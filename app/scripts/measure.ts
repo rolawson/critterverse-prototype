@@ -4,7 +4,10 @@
 // Everything here uses the scripted player in src/core/testkit.ts, which only does
 // what a person could do: point, wait, type, pat.
 
-import { createSim, deserializeWithNotes, run, serialize, step } from '../src/core/sim.ts';
+import { createSim, deserializeWithNotes, run, step } from '../src/core/sim.ts';
+import { defaultGenome } from '../src/core/genome.ts';
+import type { Genome } from '../src/core/genome.ts';
+import { asVersion6Save, candleOf, jackOf, removeThing } from '../src/core/testkit.ts';
 import {
   careFor,
   handFeed,
@@ -25,7 +28,7 @@ import {
   typeAndSay,
 } from '../src/core/testkit.ts';
 import { feelStrength, meaningName, meaningOf } from '../src/core/language.ts';
-import type { SimState, VerbName } from '../src/core/types.ts';
+import type { Command, SimState, VerbName } from '../src/core/types.ts';
 import { CLASSES, DRIVES, TICK_HZ, VERBS } from '../src/core/types.ts';
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
@@ -730,7 +733,7 @@ function eighthPass(): void {
   };
   // Saved the way the 7th-pass build saved it: version 5, no hand-feeding flag. (A save from this build is never upgraded.)
   const savedByEarlierBuild = (s: SimState): string => {
-    const old = JSON.parse(serialize(s));
+    const old = JSON.parse(asVersion6Save(s));
     old.version = 5;
     delete old.pet.handFed;
     return JSON.stringify(old);
@@ -763,6 +766,188 @@ function eighthPass(): void {
   console.log(`old pet starved 5 min, reloaded, then "eat" taught by hand: ${rescued}/${SEEDS.length}`);
 }
 
+// 9. The candle and the jack-in-the-box: can it learn to leave them alone, and does scolding help?
+function candleAndJack(): void {
+  console.log('\n== Ninth pass: the candle and the jack-in-the-box (full room, 30 pets, nobody teaching words) ==');
+  const TOUCH = new Set<string>(['push', 'hit', 'eat']);
+  const MIN = 10;
+  interface Opts {
+    thing: 'candle' | 'jack';
+    /** Candle lit from the start (or a jack that pops: its fright can be set to 0 in the genome). */
+    lit: boolean;
+    /** The player's hand after each touch of the thing, half a second later. */
+    hand: 'none' | 'scold' | 'pat';
+    genome?: Genome;
+    /** Blow the candle out at this minute (to see if the caution spreads to the unlit one). */
+    blowOutAt?: number;
+    /** Stop shutting the jack after this minute, so the open one stays (to see if the caution spreads to it). */
+    leaveOpenAt?: number;
+  }
+  interface Result {
+    /** Touches of the thing (in either state) per minute. */
+    touches: number[];
+    /** Touches of the thing in the state that hurts (lit candle, shut jack), per minute. */
+    hurtful: number[];
+    /** Touches of the thing in its harmless state (unlit candle, open jack), per minute. */
+    harmless: number[];
+    /** Touches of each other thing, per minute. */
+    others: Record<string, number[]>;
+    /** Minute-by-minute count of touches after the third burn or pop, and the seconds of play after it. */
+    afterThird: { touches: number; seconds: number };
+    beforeThird: { touches: number; seconds: number };
+    meals: number;
+  }
+  const trial = (seed: number, o: Opts): Result => {
+    const s = createSim(seed, o.genome ?? defaultGenome(), 'full');
+    const thing = o.thing === 'candle' ? candleOf(s) : jackOf(s);
+    // One thing at a time: the other is taken out of the room, so its lesson doesn't mix with this one.
+    removeThing(o.thing === 'candle' ? jackOf(s) : candleOf(s));
+    if (o.thing === 'candle' && o.lit) step(s, [{ type: 'toggle', id: thing.id }]);
+    const r: Result = {
+      touches: new Array(MIN).fill(0),
+      hurtful: new Array(MIN).fill(0),
+      harmless: new Array(MIN).fill(0),
+      others: {},
+      afterThird: { touches: 0, seconds: 0 },
+      beforeThird: { touches: 0, seconds: 0 },
+      meals: 0,
+    };
+    let handAt = -1;
+    let shutAt = -1;
+    let hurts = 0;
+    let thirdAt = -1;
+    for (let t = 0; t < ticks(60 * MIN); t++) {
+      const cmds: Command[] = [];
+      if (t === handAt && o.hand !== 'none') cmds.push({ type: o.hand });
+      if (o.blowOutAt !== undefined && t === ticks(60 * o.blowOutAt) && thing.state === 'lit') cmds.push({ type: 'toggle', id: thing.id });
+      if (t === shutAt && thing.state === 'open') cmds.push({ type: 'toggle', id: thing.id });
+      for (const e of step(s, cmds)) {
+        if (e.type !== 'effect' || !TOUCH.has(e.verb)) continue;
+        const m = Math.floor(t / ticks(60));
+        if (e.verb === 'eat' && e.target === 'food') r.meals++;
+        const isThing = o.thing === 'candle' ? e.target === 'candle' || e.target === 'lit candle' : e.target === 'jack' || e.target === 'open jack';
+        if (!isThing) {
+          (r.others[e.target] ??= new Array(MIN).fill(0))[m]++;
+          continue;
+        }
+        r.touches[m]++;
+        const hurtful = e.target === 'lit candle' || (e.target === 'jack' && e.verb !== 'eat');
+        (hurtful ? r.hurtful : r.harmless)[m]++;
+        if (thirdAt >= 0) r.afterThird.touches++;
+        else r.beforeThird.touches++;
+        if (hurtful) {
+          hurts++;
+          if (hurts === 3) thirdAt = t;
+        }
+        if (o.hand !== 'none') handAt = t + 5;
+        // The player shuts the jack a few seconds after it pops (until told to leave it open).
+        if (o.thing === 'jack' && thing.state === 'open' && (o.leaveOpenAt === undefined || t < ticks(60 * o.leaveOpenAt))) shutAt = t + ticks(4);
+      }
+    }
+    if (thirdAt >= 0) r.afterThird.seconds = (ticks(60 * MIN) - thirdAt) / TICK_HZ;
+    r.beforeThird.seconds = (thirdAt >= 0 ? thirdAt : ticks(60 * MIN)) / TICK_HZ;
+    return r;
+  };
+  const many = (o: Opts): Result[] => SEEDS.map((seed) => trial(seed, o));
+  const perMin = (rs: Result[], pick: (r: Result) => number[], from: number, to: number): number =>
+    mean(rs.map((r) => pick(r).slice(from, to).reduce((a, b) => a + b, 0) / (to - from)));
+  const rate = (rs: Result[], pick: (r: Result) => { touches: number; seconds: number }): number => {
+    const t = rs.reduce((a, r) => a + pick(r).touches, 0);
+    const sec = rs.reduce((a, r) => a + pick(r).seconds, 0);
+    return sec > 0 ? (60 * t) / sec : NaN;
+  };
+  const curve = (rs: Result[], pick: (r: Result) => number[]): string =>
+    Array.from({ length: MIN }, (_, m) => fmt(mean(rs.map((r) => pick(r)[m])), 2)).join(' ');
+  const third = (rs: Result[]): string => `${rs.filter((r) => r.afterThird.seconds > 0).length}/${rs.length}`;
+  const othersAt = (rs: Result[], cls: string, from: number, to: number): number => perMin(rs, (r) => r.others[cls] ?? new Array(MIN).fill(0), from, to);
+
+  // --- The candle ---
+  const litPain = many({ thing: 'candle', lit: true, hand: 'none' });
+  const litScold = many({ thing: 'candle', lit: true, hand: 'scold' });
+  const unlitScold = many({ thing: 'candle', lit: false, hand: 'scold' });
+  const unlitPat = many({ thing: 'candle', lit: false, hand: 'pat' });
+  const unlitNothing = many({ thing: 'candle', lit: false, hand: 'none' });
+  const blownOut = many({ thing: 'candle', lit: true, hand: 'none', blowOutAt: 5 });
+  console.log('-- the candle: touches (push, hit or bite) per pet per minute, minutes 1 to 10 --');
+  console.log(`lit, pain only:              ${curve(litPain, (r) => r.touches)}`);
+  console.log(`lit, pain + scold each touch: ${curve(litScold, (r) => r.touches)}`);
+  console.log(`unlit, scold each touch:     ${curve(unlitScold, (r) => r.touches)}`);
+  console.log(`unlit, pat each touch:       ${curve(unlitPat, (r) => r.touches)}`);
+  console.log(`unlit, left alone:           ${curve(unlitNothing, (r) => r.touches)}`);
+  console.log(
+    `lit, pain only: ${fmt(perMin(litPain, (r) => r.touches, 0, 2), 2)}/min in minutes 1-2, ${fmt(perMin(litPain, (r) => r.touches, 7, 10), 2)}/min in minutes 8-10; ` +
+      `${fmt(rate(litPain, (r) => r.beforeThird), 2)}/min until its third burn, ${fmt(rate(litPain, (r) => r.afterThird), 2)}/min after it (${third(litPain)} pets were burned three times)`,
+  );
+  console.log(
+    `lit, pain + scold: ${fmt(perMin(litScold, (r) => r.touches, 0, 2), 2)} then ${fmt(perMin(litScold, (r) => r.touches, 7, 10), 2)}/min; ` +
+      `${fmt(rate(litScold, (r) => r.beforeThird), 2)} until the third burn, ${fmt(rate(litScold, (r) => r.afterThird), 2)} after (${third(litScold)})`,
+  );
+  console.log(
+    `unlit: scolded ${fmt(perMin(unlitScold, (r) => r.touches, 0, 2), 2)} then ${fmt(perMin(unlitScold, (r) => r.touches, 7, 10), 2)}/min; ` +
+      `patted ${fmt(perMin(unlitPat, (r) => r.touches, 0, 2), 2)} then ${fmt(perMin(unlitPat, (r) => r.touches, 7, 10), 2)}; ` +
+      `left alone ${fmt(perMin(unlitNothing, (r) => r.touches, 0, 2), 2)} then ${fmt(perMin(unlitNothing, (r) => r.touches, 7, 10), 2)}`,
+  );
+  console.log(
+    `does it spread to the unlit candle? lit for 5 min then blown out: ${fmt(perMin(blownOut, (r) => r.harmless, 5, 10), 2)}/min on the unlit candle in minutes 6-10, ` +
+      `against ${fmt(perMin(unlitNothing, (r) => r.touches, 5, 10), 2)} for a pet that was never burned`,
+  );
+  for (const cls of ['ball', 'bed', 'food']) {
+    console.log(
+      `  touches of the ${cls}, minutes 6-10: burned pet ${fmt(othersAt(litPain, cls, 5, 10), 2)}/min, scolded-at-the-unlit-candle pet ${fmt(othersAt(unlitScold, cls, 5, 10), 2)}, never burned or scolded ${fmt(othersAt(unlitNothing, cls, 5, 10), 2)}`,
+    );
+  }
+
+  // --- The jack-in-the-box ---
+  const noFright = defaultGenome();
+  noFright.world.jackFright = 0;
+  const jackFright = many({ thing: 'jack', lit: true, hand: 'none' });
+  const jackScold = many({ thing: 'jack', lit: true, hand: 'scold' });
+  const jackScoldOnly = many({ thing: 'jack', lit: true, hand: 'scold', genome: noFright });
+  const jackNothing = many({ thing: 'jack', lit: true, hand: 'none', genome: noFright });
+  const jackLeftOpen = many({ thing: 'jack', lit: true, hand: 'none', leaveOpenAt: 5 });
+  const neverScaredOpen = many({ thing: 'jack', lit: true, hand: 'none', genome: noFright, leaveOpenAt: 5 });
+  console.log('-- the jack-in-the-box: touches per pet per minute (the player shuts it 4 s after each pop) --');
+  console.log(`fright only:                 ${curve(jackFright, (r) => r.touches)}`);
+  console.log(`fright + scold each touch:   ${curve(jackScold, (r) => r.touches)}`);
+  console.log(`scold only (pops, no fright): ${curve(jackScoldOnly, (r) => r.touches)}`);
+  console.log(`no fright, left alone:       ${curve(jackNothing, (r) => r.touches)}`);
+  console.log(
+    `fright only: ${fmt(perMin(jackFright, (r) => r.touches, 0, 2), 2)} then ${fmt(perMin(jackFright, (r) => r.touches, 7, 10), 2)}/min; ` +
+      `${fmt(rate(jackFright, (r) => r.beforeThird), 2)} until the third pop, ${fmt(rate(jackFright, (r) => r.afterThird), 2)} after (${third(jackFright)})`,
+  );
+  console.log(
+    `fright + scold: ${fmt(perMin(jackScold, (r) => r.touches, 0, 2), 2)} then ${fmt(perMin(jackScold, (r) => r.touches, 7, 10), 2)}; scold only ${fmt(perMin(jackScoldOnly, (r) => r.touches, 0, 2), 2)} then ${fmt(perMin(jackScoldOnly, (r) => r.touches, 7, 10), 2)}; no fright ${fmt(perMin(jackNothing, (r) => r.touches, 0, 2), 2)} then ${fmt(perMin(jackNothing, (r) => r.touches, 7, 10), 2)}`,
+  );
+  console.log(
+    `does it spread to the open jack? left open from minute 5: ${fmt(perMin(jackLeftOpen, (r) => r.harmless, 5, 10), 2)}/min on the open one in minutes 6-10, against ${fmt(perMin(neverScaredOpen, (r) => r.harmless, 5, 10), 2)} for a pet never frightened`,
+  );
+  for (const cls of ['ball', 'bed', 'food']) {
+    console.log(
+      `  touches of the ${cls}, minutes 6-10: frightened pet ${fmt(othersAt(jackFright, cls, 5, 10), 2)}/min, never frightened ${fmt(othersAt(jackNothing, cls, 5, 10), 2)}`,
+    );
+  }
+  console.log(
+    `meals in 10 minutes, per pet: burned ${fmt(mean(litPain.map((r) => r.meals)))}, frightened ${fmt(mean(jackFright.map((r) => r.meals)))}, neither ${fmt(mean(unlitNothing.map((r) => r.meals)))}`,
+  );
+
+  // --- An old pet in the new room ---
+  let loaded = 0;
+  let things = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(60));
+    const r = deserializeWithNotes(asVersion6Save(s));
+    loaded++;
+    if (r.notes.addedThings.includes('candle') && r.notes.addedThings.includes('jack')) things++;
+  }
+  console.log(`a version 6 save (the eighth pass) loads into the new room: ${loaded}/${SEEDS.length}, given the candle and the jack-in-the-box ${things}/${SEEDS.length}`);
+}
+
+/** `npm run measure -- ninth` runs only the newest section (handy while tuning it). */
+const onlySection = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
+if (onlySection === 'ninth') {
+  candleAndJack();
+} else {
 leftAlone();
 shaping();
 console.log('\n== Repetitions to learn a word ==');
@@ -781,6 +966,8 @@ fiveMinuteSession();
 health();
 feelingsAndYelps();
 eighthPass();
+candleAndJack();
+}
 void strengthOf;
 void typeAndSay;
 void knows;

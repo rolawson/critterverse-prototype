@@ -19,7 +19,7 @@
 
 import type { HeardWord, MeaningKind, SimEvent, SimState, WordEntry } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, WHO, YELPS } from './types.ts';
-import { CLASS_DEFS, VERB_DEFS } from './world.ts';
+import { affordanceFor } from './world.ts';
 
 export const MAX_WORDS_PER_UTTERANCE = 5;
 export const MAX_WORD_LENGTH = 14;
@@ -244,9 +244,8 @@ function easedByWhatItDoes(s: SimState, drive: number): boolean {
   const pet = s.pet;
   if (pet.attention < 0) return false;
   const verb = VERBS[pet.action];
-  const obj = s.objects.find((o) => o.cls === pet.attention && o.present);
-  const own = obj ? CLASS_DEFS[CLASSES[obj.cls]].affordances[verb] : undefined;
-  const aff = own ?? VERB_DEFS[verb].anywhere;
+  const obj = s.objects.find((o) => o.cls === pet.attention && o.present) ?? null;
+  const aff = affordanceFor(s.genome, verb, obj);
   const name = DRIVES[drive];
   const change = aff?.drives?.[name] ?? aff?.drivesPerSec?.[name];
   return change !== undefined && change < 0;

@@ -4,18 +4,30 @@
 
 import type { Genome } from './genome.ts';
 
+/** The rooms a pet can be born into. "classic" is the first three things; "full" is the room the page uses. */
+export type RoomName = 'classic' | 'full';
+
 /** The simulation advances in fixed steps: 10 per simulated second. */
 export const TICK_HZ = 10;
 
 /** The room is a line from 0 to 100. The view decides how to draw it. */
 export const ROOM_WIDTH = 100;
 
-/** Drives are chemicals. Each one is a level from 0 (absent) to 1 (overwhelming). */
-export const DRIVES = ['hunger', 'tiredness', 'boredom', 'loneliness', 'distress'] as const;
+/**
+ * Drives are chemicals. Each one is a level from 0 (absent) to 1 (overwhelming).
+ * New ones are only ever added at the end: a save is upgraded by matching names (see `upgradeLayout` in sim.ts).
+ * Pain (a lit candle) and fear (the jack-in-the-box) came in the ninth pass.
+ */
+export const DRIVES = ['hunger', 'tiredness', 'boredom', 'loneliness', 'distress', 'pain', 'fear'] as const;
 export type DriveName = (typeof DRIVES)[number];
 
-/** The pet sees kinds of thing, not individual things. One attention cell per kind. */
-export const CLASSES = ['food', 'ball', 'bed'] as const;
+/**
+ * The pet sees kinds of thing, not individual things. One attention cell per kind.
+ * A thing with a state the pet can see looks like a different kind in each state: a lit candle is not the same sight
+ * as an unlit one, and a jack-in-the-box that has popped open is not the same as a shut one. So it can learn to
+ * leave one alone and not the other. Only ever added to at the end (saves are upgraded by name).
+ */
+export const CLASSES = ['food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack'] as const;
 export type ClassName = (typeof CLASSES)[number];
 
 /** The nine things the pet can do. One decision cell per verb. */
@@ -33,7 +45,32 @@ export const FEELINGS: Record<DriveName, string> = {
   boredom: 'bored',
   loneliness: 'lonely',
   distress: 'upset',
+  pain: 'sore',
+  fear: 'scared',
 };
+
+/**
+ * Things about the pet itself that it can perceive, each an input cell of the decision layer (none yet: holding
+ * something and being up on the platform come later). Only ever added to at the end.
+ */
+export const STATES = [] as const;
+export type StateName = (typeof STATES)[number];
+
+/** The names every array in a save is laid out by. A save carries its own, so an older one can be upgraded by name. */
+export interface Layout {
+  classes: string[];
+  verbs: string[];
+  drives: string[];
+  states: string[];
+}
+
+export function currentLayout(): Layout {
+  return { classes: [...CLASSES], verbs: [...VERBS], drives: [...DRIVES], states: [...STATES] };
+}
+
+/** The things that can be in the room. Most look like one kind; the candle and the jack-in-the-box have states. */
+export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack'] as const;
+export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
 export const YELPS = ['hurt', 'delighted'] as const;
@@ -67,7 +104,11 @@ export interface Tract {
 
 export interface WorldObject {
   id: number;
-  /** Index into CLASSES. */
+  /** What it is. */
+  kind: KindName;
+  /** Its state, for a thing that has one ("lit" or "out" for the candle, "shut" or "open" for the jack-in-the-box). Empty otherwise. */
+  state: string;
+  /** Index into CLASSES: what it looks like to the pet right now, which for the candle depends on whether it is lit. */
   cls: number;
   x: number;
   /** Speed along the room, in room units per second. */
@@ -137,7 +178,11 @@ export interface WordEntry {
 }
 
 export interface SimState {
-  version: 6;
+  version: 7;
+  /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
+  layout: Layout;
+  /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
+  room: RoomName;
   tick: number;
   /** The random number generator's whole state: one 32-bit integer. */
   rng: number;
@@ -215,6 +260,8 @@ export type Command =
   | { type: 'select' }
   /** Hold the food up to its mouth (drag it to the pet): it takes a bite. A way to get it eating with no words at all. */
   | { type: 'feed' }
+  /** Light or blow out the candle; close the jack-in-the-box again once it has popped. */
+  | { type: 'toggle'; id: number }
   /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */
   | { type: 'forget'; word: string };
 
@@ -238,6 +285,8 @@ export type SimEvent =
   | { type: 'effect'; tick: number; verb: VerbName; target: ClassName; note: string }
   /** It fell ill, or got better. */
   | { type: 'health'; tick: number; ill: boolean }
+  /** The player lit or blew out the candle, or shut the jack-in-the-box. */
+  | { type: 'toggled'; tick: number; kind: KindName; state: string }
   /** The player held the food up to it and it took it. */
   | { type: 'handfed'; tick: number }
   /** It met a need of its own without being told to. */

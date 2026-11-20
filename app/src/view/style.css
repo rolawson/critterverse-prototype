@@ -60,6 +60,17 @@ h1 {
   margin-left: 6px;
 }
 
+.roomtools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.roomtools button {
+  min-height: 44px;
+}
+
 .tools {
   display: flex;
   gap: 6px;

@@ -19,7 +19,12 @@
         </header>
 
         <div class="stage-wrap">
-          <canvas id="stage" aria-label="The room: your pet, some food, a ball and a bed. Click a thing to point at it. Drag the food to the pet to feed it by hand. Tap the pet to say the next word is about the pet itself: its name, or once it has one, how it feels. Use the Pat button to pat it."></canvas>
+          <canvas id="stage" aria-label="The room: your pet, some food, a ball, a bed, a candle and a jack-in-the-box. Click a thing to point at it. Drag the food to the pet to feed it by hand. Tap the pet to say the next word is about the pet itself: its name, or once it has one, how it feels. Use the Pat button to pat it."></canvas>
+        </div>
+
+        <div class="roomtools" aria-label="Things in the room">
+          <button id="candle" type="button" title="Light the candle, or blow it out. A lit candle hurts to touch.">Light the candle</button>
+          <button id="jack" type="button" title="Shut the jack-in-the-box again after it has popped" disabled>Shut the jack-in-the-box</button>
         </div>
 
         <p id="notice" class="notice" role="status" hidden>

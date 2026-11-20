@@ -16,6 +16,9 @@ import {
   fadeResponsible,
   markResponsible,
   newTract,
+  attentionInputLabels,
+  decisionInputLabels,
+  remapTract,
   reinforce,
   settle,
   tractScore,
@@ -47,10 +50,14 @@ import {
   wordFor,
 } from './language.ts';
 import { nextNoise, nextRandom, seedRng } from './rng.ts';
-import type { ClassName, Command, SimEvent, SimState, Tract, VerbName, WorldObject } from './types.ts';
-import { CLASSES, DRIVES, ROOM_WIDTH, TICK_HZ, VERBS, WHO, YELPS } from './types.ts';
+import type { ClassName, Command, KindName, Layout, RoomName, SimEvent, SimState, Tract, VerbName, WorldObject } from './types.ts';
+import { CLASSES, DRIVES, KINDS, ROOM_WIDTH, TICK_HZ, VERBS, WHO, YELPS, currentLayout } from './types.ts';
 import type { Affordance } from './world.ts';
 import {
+  KIND_DEFS,
+  ROOMS,
+  affordanceFor as affordanceFrom,
+  classIndexFor,
   BALL_FRICTION_PER_SEC,
   BALL_KICK_SPEED,
   BALL_ROLL_SPEED,
@@ -94,25 +101,29 @@ function secToTicks(sec: number): number {
   return Math.max(1, Math.round(sec * TICK_HZ));
 }
 
-export function createSim(seed: number, genome: Genome = defaultGenome()): SimState {
+/** A thing in the room as it is when the room is new. */
+function newObject(id: number, kind: KindName, x: number): WorldObject {
+  const state = KIND_DEFS[kind].states[0] ?? '';
+  return { id, kind, state, cls: classIndexFor(kind, state), x, vx: 0, homeX: x, present: true, returnsAt: -1 };
+}
+
+/**
+ * A newborn pet. `room` is what is around it: the classic room is the first three things (the tests and the older
+ * measurements use it, so their numbers stay comparable); the page uses the full room.
+ */
+export function createSim(seed: number, genome: Genome = defaultGenome(), room: RoomName = 'classic'): SimState {
   // Copy the genome so the pet owns its own, and so it is plain data like everything else.
   const g = JSON.parse(JSON.stringify(genome)) as Genome;
   const attention = newTract(ATT.size, CLASSES.length);
   const decision = newTract(DEC.size, VERBS.length);
   applyInstincts(g, attention, decision);
 
-  const objects: WorldObject[] = CLASSES.map((name, i) => ({
-    id: i,
-    cls: i,
-    x: CLASS_DEFS[name].startX,
-    vx: 0,
-    homeX: CLASS_DEFS[name].startX,
-    present: true,
-    returnsAt: -1,
-  }));
+  const objects: WorldObject[] = ROOMS[room].map((r, i) => newObject(i, r.kind, r.x));
 
   return {
-    version: 6,
+    version: 7,
+    layout: currentLayout(),
+    room,
     tick: 0,
     rng: seedRng(seed),
     genome: g,
@@ -186,8 +197,108 @@ export function serialize(s: SimState): string {
 export interface LoadNotes {
   /** It was born without the urge to eat when hungry (a pet from before the 5th pass), and has been given it. */
   gaveEatingUrge: boolean;
-  /** The instincts it was born without and has now been given, as "input -> output" (only ever the urge to eat). */
+  /**
+   * The instincts it was born without and has now been given, as "input -> output": the urge to eat (a pet from before
+   * the 5th pass), and listening for words about things and actions that are new since it was saved.
+   */
   addedInstincts: string[];
+  /** Things its room has now that it was saved without (a candle, a jack-in-the-box...). */
+  addedThings: KindName[];
+}
+
+/** How the arrays of a save from before the ninth pass (version 6 and earlier) were laid out. */
+export const LAYOUT_V6: Layout = {
+  classes: ['food', 'ball', 'bed'],
+  verbs: ['wait', 'come', 'leave', 'push', 'hit', 'eat', 'rest', 'jump', 'look'],
+  drives: ['hunger', 'tiredness', 'boredom', 'loneliness', 'distress'],
+  states: [],
+};
+
+function sameLayout(a: Layout, b: Layout): boolean {
+  const same = (x: string[], y: string[]): boolean => x.length === y.length && x.every((n, i) => n === y[i]);
+  return same(a.classes, b.classes) && same(a.verbs, b.verbs) && same(a.drives, b.drives) && same(a.states, b.states);
+}
+
+function isLayout(l: unknown): l is Layout {
+  const names = (a: unknown): boolean => Array.isArray(a) && a.every((n) => typeof n === 'string');
+  const o = l as Layout;
+  return !!o && typeof o === 'object' && names(o.classes) && names(o.verbs) && names(o.drives) && names(o.states);
+}
+
+/**
+ * Lay a save's arrays out again for this build's classes, actions, drives and states, matching by name.
+ * Everything it had keeps its value; anything new starts as it would at birth. An array that is not the shape its
+ * own layout says is left alone, so the checks that follow refuse the save instead of this quietly repairing it.
+ */
+export function upgradeLayout(s: SimState, from: Layout, to: Layout = currentLayout()): void {
+  const remap = (arr: unknown, fromNames: readonly string[], toNames: readonly string[], fill: (name: string) => number): number[] => {
+    if (!Array.isArray(arr) || arr.length !== fromNames.length) return arr as number[];
+    return toNames.map((n) => {
+      const i = fromNames.indexOf(n);
+      return i >= 0 ? (arr[i] as number) : fill(n);
+    });
+  };
+  const zero = (): number => 0;
+  const byClass = (a: unknown): number[] => remap(a, from.classes, to.classes, zero);
+  const byVerb = (a: unknown): number[] => remap(a, from.verbs, to.verbs, zero);
+  const byDrive = (a: unknown): number[] => remap(a, from.drives, to.drives, zero);
+  const index = (i: unknown, fromNames: readonly string[], toNames: readonly string[], none: number): number =>
+    Number.isInteger(i) && (i as number) >= 0 && (i as number) < fromNames.length ? toNames.indexOf(fromNames[i as number]) : (i as number) === -1 ? -1 : none;
+
+  s.chem.drives = remap(s.chem.drives, from.drives, to.drives, (n) => s.genome.chem.drives[n as keyof Genome['chem']['drives']]?.start ?? 0);
+  const b = s.brain;
+  b.attentionFatigue = byClass(b.attentionFatigue);
+  b.heardNoun = byClass(b.heardNoun);
+  b.pointed = byClass(b.pointed);
+  b.attentionScores = remap(b.attentionScores, from.classes, to.classes, () => HIDDEN_SCORE);
+  b.actionFatigue = byVerb(b.actionFatigue);
+  b.heardVerb = byVerb(b.heardVerb);
+  b.tried = byVerb(b.tried);
+  b.actionScores = byVerb(b.actionScores);
+  const tractOk = (t: Tract | undefined, nIn: number, nOut: number): boolean =>
+    !!t && t.nIn === nIn && t.nOut === nOut && [t.excFast, t.excSlow, t.inhFast, t.inhSlow, t.responsible].every((a) => Array.isArray(a) && a.length === nIn * nOut);
+  const attFrom = attentionInputLabels(from);
+  const decFrom = decisionInputLabels(from);
+  if (tractOk(b.attention, attFrom.length, from.classes.length)) b.attention = remapTract(b.attention, attFrom, from.classes, attentionInputLabels(to), to.classes);
+  if (tractOk(b.decision, decFrom.length, from.verbs.length)) b.decision = remapTract(b.decision, decFrom, from.verbs, decisionInputLabels(to), to.verbs);
+  const l = s.lang;
+  l.nounTrace = byClass(l.nounTrace);
+  l.verbTrace = byVerb(l.verbTrace);
+  if (l.listening) {
+    l.listening.noun = byClass(l.listening.noun);
+    l.listening.verb = byVerb(l.listening.verb);
+    l.listening.feel = byDrive(l.listening.feel);
+  }
+  if (Array.isArray(l.words)) {
+    for (const w of l.words) {
+      if (!w || typeof w !== 'object') continue;
+      w.noun = byClass(w.noun);
+      w.verb = byVerb(w.verb);
+      w.feel = byDrive(w.feel);
+    }
+  }
+  const p = s.pet;
+  p.attention = index(p.attention, from.classes, to.classes, -2);
+  p.action = index(p.action, from.verbs, to.verbs, -2);
+  p.previousAction = index(p.previousAction, from.verbs, to.verbs, -2);
+  // Each thing keeps its place and what it looks like. (Kinds are only ever added, so every old one is still here.)
+  if (Array.isArray(s.objects)) {
+    for (const o of s.objects) {
+      if (!o || typeof o !== 'object') continue;
+      o.cls = index(o.cls, from.classes, to.classes, -2);
+    }
+  }
+  s.layout = to;
+}
+
+/** The instincts of today's newborn that involve anything (a thing, an action, a drive or a state) a save's layout lacks. */
+function instinctsNewSince(from: Layout): Genome['brain']['instincts'] {
+  const known = new Set<string>([...from.classes, ...from.verbs, ...from.drives, ...from.states]);
+  const names = (label: string): string[] =>
+    label === 'bias'
+      ? []
+      : label.split('+').map((part) => part.slice(part.indexOf(':') + 1));
+  return defaultGenome().brain.instincts.filter((g) => [...names(g.input), g.output].some((n) => !known.has(n)));
 }
 
 /**
@@ -244,7 +355,25 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     (s as { version: number }).version = 6;
     if (s.pet.handFed === undefined) s.pet.handFed = false;
   }
-  if (s.version !== 6) bad();
+  // Version 6 had three things (food, ball, bed), nine actions and five drives, and no record of its own layout.
+  // Every save from then came from the page, so it lives in the full room.
+  if ((s.version as number) === 6) {
+    (s as { version: number }).version = 7;
+    s.layout = LAYOUT_V6;
+    s.room = 'full';
+    if (Array.isArray(s.objects)) {
+      for (const o of s.objects as Partial<WorldObject>[]) {
+        if (!o || typeof o !== 'object') continue;
+        if (o.kind === undefined && Number.isInteger(o.cls)) o.kind = LAYOUT_V6.classes[o.cls as number] as KindName;
+        if (o.state === undefined) o.state = '';
+      }
+    }
+  }
+  if (s.version !== 7) bad();
+  if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full')) bad();
+  /** The layout it was saved with, before it is brought up to date. */
+  const savedLayout = s.layout;
+  if (!sameLayout(s.layout, currentLayout())) upgradeLayout(s, s.layout);
 
   const numbers = (a: unknown, length: number): boolean =>
     Array.isArray(a) && a.length === length && a.every((n) => typeof n === 'number' && Number.isFinite(n));
@@ -355,11 +484,26 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
         whole(o.homeX) &&
         whole(o.returnsAt) &&
         typeof o.present === 'boolean' &&
+        (KINDS as readonly string[]).includes(o.kind) &&
+        typeof o.state === 'string' &&
+        (KIND_DEFS[o.kind].states.length === 0 ? o.state === '' : KIND_DEFS[o.kind].states.includes(o.state)) &&
+        int(o.id) &&
         int(o.cls) &&
-        o.cls >= 0 &&
-        o.cls < C,
-    );
+        o.cls === classIndexFor(o.kind, o.state),
+    ) &&
+    new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
+    sameLayout(s.layout, currentLayout());
   if (!ok) bad();
+
+  // Anything its room has that it was saved without (a pet from before the candle) is put in the room, where a
+  // newborn would find it.
+  const addedThings: KindName[] = [];
+  let nextId = s.objects.reduce((m, o) => Math.max(m, o.id), -1) + 1;
+  for (const r of ROOMS[s.room]) {
+    if (s.objects.some((o) => o.kind === r.kind)) continue;
+    s.objects.push(newObject(nextId++, r.kind, r.x));
+    addedThings.push(r.kind);
+  }
 
   // A pet born before the 5th pass has no urge to eat when hungry, so it would never feed itself however long it
   // was played with: give it that one instinct, and nothing else, so an old pet otherwise behaves as it did.
@@ -368,9 +512,15 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   // before the fix; but a pet saved by this build or later is never changed on load, so a replay stays exact.
   const eatingUrge = defaultGenome().brain.instincts.filter((g) => g.tract === 'decision' && g.input === 'feel:hunger' && g.output === 'eat');
   const added = savedVersion < 6 ? addMissingInstincts(s.genome, s.brain.attention, s.brain.decision, eatingUrge) : [];
+  // Listening for words about anything new since it was saved: a newborn is born with these, and without them a word
+  // for the candle could never turn its head. Only for what is new, so nothing it already had is touched.
+  if (!sameLayout(savedLayout, currentLayout())) {
+    for (const g of addMissingInstincts(s.genome, s.brain.attention, s.brain.decision, instinctsNewSince(savedLayout), true)) added.push(g);
+  }
   const notes: LoadNotes = {
     gaveEatingUrge: added.some((g) => g.tract === 'decision' && g.input === 'feel:hunger' && g.output === 'eat' && g.weight > 0),
     addedInstincts: added.map((g) => `${g.input} -> ${g.output}`),
+    addedThings,
   };
   return { state: s, notes };
 }
@@ -381,9 +531,14 @@ export function objectOfClass(s: SimState, cls: number): WorldObject | null {
   return null;
 }
 
-function affordanceFor(verb: VerbName, obj: WorldObject | null): Affordance | null {
-  const own = obj ? CLASS_DEFS[CLASSES[obj.cls] as ClassName].affordances[verb] : undefined;
-  return own ?? VERB_DEFS[verb].anywhere ?? null;
+function affordanceFor(s: SimState, verb: VerbName, obj: WorldObject | null): Affordance | null {
+  return affordanceFrom(s.genome, verb, obj);
+}
+
+/** Put a thing in a new state (light the candle, pop the jack-in-the-box). What it looks like to the pet follows. */
+function setState(o: WorldObject, state: string): void {
+  o.state = state;
+  o.cls = classIndexFor(o.kind, state);
 }
 
 function say(s: SimState, text: string, ev: SimEvent[]): void {
@@ -496,6 +651,17 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     case 'feed':
       handFeed(s, ev);
       break;
+    case 'toggle': {
+      // The player lights the candle or blows it out, or shuts the jack-in-the-box once it has popped.
+      // (Opening the jack is the pet's doing, never the player's: the fright has to follow something the pet did.)
+      const o = s.objects.find((x) => x.id === c.id);
+      if (!o) break;
+      if (o.kind === 'candle') setState(o, o.state === 'lit' ? 'out' : 'lit');
+      else if (o.kind === 'jack' && o.state === 'open') setState(o, 'shut');
+      else break;
+      ev.push({ type: 'toggled', tick: s.tick, kind: o.kind, state: o.state });
+      break;
+    }
     case 'forget':
       if (typeof c.word === 'string') forgetWord(s, c.word);
       break;
@@ -688,12 +854,15 @@ function tickObjects(s: SimState): void {
     }
     if (o.vx !== 0) {
       o.x += o.vx / TICK_HZ;
-      // Rolling things bounce off the raised edge of the play mat.
-      if (o.x < MAT_LEFT) {
-        o.x = MAT_LEFT;
+      // Rolling things bounce off the raised edge of the play mat (or the walls, if it has been taken off the mat).
+      const onMat = o.homeX >= MAT_LEFT && o.homeX <= MAT_RIGHT;
+      const left = onMat ? MAT_LEFT : ROOM_MARGIN;
+      const right = onMat ? MAT_RIGHT : ROOM_WIDTH - ROOM_MARGIN;
+      if (o.x < left) {
+        o.x = left;
         o.vx = -o.vx * BOUNCE_KEEP;
-      } else if (o.x > MAT_RIGHT) {
-        o.x = MAT_RIGHT;
+      } else if (o.x > right) {
+        o.x = right;
         o.vx = -o.vx * BOUNCE_KEEP;
       }
       o.vx *= friction;
@@ -761,6 +930,9 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, aff: 
       // It shifts a little but never strays far from where it belongs.
       obj.x = Math.min(obj.homeX + NUDGE_LIMIT, Math.max(obj.homeX - NUDGE_LIMIT, obj.x + away * NUDGE_STEP));
       break;
+    case 'pop':
+      setState(obj, 'open');
+      break;
   }
 }
 
@@ -796,7 +968,7 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
     walkToward(s, clampRoom(pet.x + dir * 100));
   }
 
-  const aff = affordanceFor(verb, obj);
+  const aff = affordanceFor(s, verb, obj);
   if (aff) {
     // Slow, steady effects (resting) trickle in every tick for as long as the action lasts.
     if (aff.drivesPerSec) applyDriveChanges(s, aff.drivesPerSec, 1 / TICK_HZ, aff.note, ev);
@@ -895,6 +1067,7 @@ function decide(s: SimState, ev: SimEvent[]): void {
       tractScore(s.brain.attention, xa, c) +
       g.proximityPull * nearness +
       (obj.vx !== 0 ? g.movementPull : 0) +
+      (CLASS_DEFS[CLASSES[c] as ClassName].drawsEye?.(s.genome) ?? 0) +
       g.pointPull * s.brain.pointed[c] +
       (c === pet.attention ? g.attentionStickiness : 0) -
       s.brain.attentionFatigue[c] +

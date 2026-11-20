@@ -193,7 +193,7 @@ describe('the player', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const s = createSim(seed);
       run(s, ticks(8));
-      const target = (s.pet.attention + 1) % CLASSES.length;
+      const target = (s.pet.attention + 1) % s.objects.length;
       // You can't point at an empty plate: wait for the food to come back.
       while (!s.objects[target].present) step(s);
       step(s, [{ type: 'point', cls: target }]);

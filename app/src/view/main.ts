@@ -58,11 +58,20 @@ function showNotice(text: string): void {
 el('noticeclose').addEventListener('click', () => {
   el('notice').hidden = true;
 });
+const addedThings = client.loadNotes?.addedThings ?? [];
 if (client.loadNotes?.gaveEatingUrge) {
   // A pet saved before the 5th pass was born with no urge to eat when hungry, and would never feed itself.
   showNotice(
     'This pet was born before pets knew to eat by themselves, so it may never have fed itself. It has that urge now. ' +
       'If it still won\'t eat, drag the food to it, or press New pet for a fresh one.',
+  );
+} else if (addedThings.length > 0) {
+  // A pet from an earlier build: its room has new things in it, and it has never seen them.
+  const names: Record<string, string> = { candle: 'a candle', jack: 'a jack-in-the-box' };
+  const list = addedThings.map((k) => names[k] ?? k);
+  showNotice(
+    `New in the room: ${list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0]}. ` +
+      'Your pet has its words and habits as before; it has never seen these.',
   );
 }
 
@@ -193,6 +202,31 @@ if (!voice.supported) {
 micButton.addEventListener('click', () => voice.toggle());
 
 el('pat').addEventListener('click', () => client.send({ type: 'pat' }));
+
+// --- Things in the room: light the candle, shut the jack-in-the-box --------------------------------
+
+function thingOf(kind: string): SimState['objects'][number] | undefined {
+  return latest?.objects.find((o) => o.kind === kind && o.present);
+}
+el('candle').addEventListener('click', () => {
+  const c = thingOf('candle');
+  if (c) client.send({ type: 'toggle', id: c.id });
+});
+el('jack').addEventListener('click', () => {
+  const j = thingOf('jack');
+  if (j) client.send({ type: 'toggle', id: j.id });
+});
+function updateRoomTools(s: SimState): void {
+  const c = s.objects.find((o) => o.kind === 'candle');
+  const j = s.objects.find((o) => o.kind === 'jack');
+  const candleButton = el<HTMLButtonElement>('candle');
+  const jackButton = el<HTMLButtonElement>('jack');
+  candleButton.hidden = !c;
+  jackButton.hidden = !j;
+  const candleText = c?.state === 'lit' ? 'Blow out the candle' : 'Light the candle';
+  if (candleButton.textContent !== candleText) candleButton.textContent = candleText;
+  jackButton.disabled = j?.state !== 'open';
+}
 el('scold').addEventListener('click', () => client.send({ type: 'scold' }));
 
 // --- The room: click a thing to point at it, tap the pet, drag the food to the pet ---------------
@@ -324,6 +358,10 @@ function logEvents(events: SimEvent[]): void {
         break;
       case 'handfed':
         addLog('You held the food out and it took it from your hand.', 'you');
+        break;
+      case 'toggled':
+        if (e.kind === 'candle') addLog(e.state === 'lit' ? 'You lit the candle.' : 'You blew the candle out.', 'you');
+        else if (e.kind === 'jack') addLog('You shut the jack-in-the-box.', 'you');
         break;
       case 'reward':
         if (e.source === 'a pat') addLog('You patted it.');
@@ -497,6 +535,7 @@ function onFrame(frame: Frame): void {
   if (now - lastPanelAt > 200) {
     lastPanelAt = now;
     panel.update(frame.thinking);
+    updateRoomTools(frame.state);
     const hint = hintFor(frame.thinking);
     if (hint !== lastHint) {
       lastHint = hint;

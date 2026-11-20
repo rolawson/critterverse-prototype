@@ -46,7 +46,7 @@ export class LocalSimClient implements SimClient {
       const loaded = deserializeWithNotes(seedOrSave);
       this.state = loaded.state;
       this.loadNotes = loaded.notes;
-    } else this.state = createSim(seedOrSave);
+    } else this.state = createSim(seedOrSave, undefined, 'full');
   }
 
   send(command: Command): void {
@@ -62,7 +62,7 @@ export class LocalSimClient implements SimClient {
   }
 
   reset(seed: number): void {
-    this.state = createSim(seed);
+    this.state = createSim(seed, undefined, 'full');
     this.queue = [];
     this.accumulator = 0;
   }

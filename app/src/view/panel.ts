@@ -14,6 +14,8 @@ const FEELING: Record<string, string> = {
   boredom: 'bored',
   loneliness: 'lonely',
   distress: 'upset',
+  pain: 'sore',
+  fear: 'scared',
 };
 
 /**

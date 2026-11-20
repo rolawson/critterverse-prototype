@@ -246,6 +246,18 @@ export interface Genome {
     approachTimeoutSec: number;
   };
 
+  /** What things in the room do to it. (The older things keep their numbers in world.ts; every new one lives here.) */
+  world: {
+    /** Touching a lit candle raises pain this much. Punishment follows from the rise, as for any drive. */
+    candleBurn: number;
+    /** A flickering flame catches the eye this much, the way something moving does. */
+    flameDrawsEye: number;
+    /** Biting an unlit candle or the jack-in-the-box: wax and paint, a little yuck (distress). */
+    candleWaxBite: number;
+    /** The jack-in-the-box popping out raises fear this much. */
+    jackFright: number;
+  };
+
   /** Appearance. Only the view reads these. */
   look: {
     body: string;
@@ -289,6 +301,9 @@ export function defaultGenome(): Genome {
         boredom: { start: 0.4, driftPerSec: 0.006, halfLifeSec: 0 },
         loneliness: { start: 0.3, driftPerSec: 0.004, halfLifeSec: 0 },
         distress: { start: 0, driftPerSec: 0, halfLifeSec: 12 },
+        // A burn smarts for a few seconds; a fright takes a little longer to wear off.
+        pain: { start: 0, driftPerSec: 0, halfLifeSec: 4 },
+        fear: { start: 0, driftPerSec: 0, halfLifeSec: 6 },
       },
       rewardHalfLifeSec: 0.6,
       punishmentHalfLifeSec: 0.6,
@@ -301,7 +316,7 @@ export function defaultGenome(): Genome {
       voiceLonelinessRelief: 0.04,
       health: {
         start: 1,
-        needs: { hunger: 1, tiredness: 1, boredom: 0, loneliness: 0, distress: 0 },
+        needs: { hunger: 1, tiredness: 1, boredom: 0, loneliness: 0, distress: 0, pain: 0, fear: 0 },
         strainAbove: 0.7,
         lossPerSec: 0.006,
         recoverBelow: 0.5,
@@ -337,6 +352,10 @@ export function defaultGenome(): Genome {
         { tract: 'attention', input: 'hear:food', output: 'food', weight: 0.9 },
         { tract: 'attention', input: 'hear:ball', output: 'ball', weight: 0.9 },
         { tract: 'attention', input: 'hear:bed', output: 'bed', weight: 0.9 },
+        { tract: 'attention', input: 'hear:candle', output: 'candle', weight: 0.9 },
+        { tract: 'attention', input: 'hear:lit candle', output: 'lit candle', weight: 0.9 },
+        { tract: 'attention', input: 'hear:jack', output: 'jack', weight: 0.9 },
+        { tract: 'attention', input: 'hear:open jack', output: 'open jack', weight: 0.9 },
         { tract: 'decision', input: 'hear:wait', output: 'wait', weight: 0.8 },
         { tract: 'decision', input: 'hear:come', output: 'come', weight: 0.8 },
         { tract: 'decision', input: 'hear:leave', output: 'leave', weight: 0.8 },
@@ -396,7 +415,7 @@ export function defaultGenome(): Genome {
       triedStep: 1.0,
       triedHalfLifeSec: 15,
       guessNoiseGain: 2,
-      feelAbove: { hunger: 0.4, tiredness: 0.45, boredom: 0.65, loneliness: 0.6, distress: 0.35 },
+      feelAbove: { hunger: 0.4, tiredness: 0.45, boredom: 0.65, loneliness: 0.6, distress: 0.35, pain: 0.3, fear: 0.3 },
       feelRamp: 0.2,
       selectedFeelDrop: 0.1,
       selectedRampShare: 0.5,
@@ -445,6 +464,13 @@ export function defaultGenome(): Genome {
       comeMinSec: 0.8,
       handFedSec: 3,
       approachTimeoutSec: 6,
+    },
+
+    world: {
+      candleBurn: 0.5,
+      flameDrawsEye: 0.3,
+      candleWaxBite: 0.1,
+      jackFright: 0.45,
     },
 
     look: {

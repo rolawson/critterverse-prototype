@@ -4,12 +4,15 @@
 // The chemistry turns those into reward or punishment, and that is what the brain learns from.
 // So adding a new object later is a new entry here, not a brain change.
 
-import type { ClassName, DriveName, VerbName, YelpName } from './types.ts';
+import type { Genome } from './genome.ts';
+import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, YelpName } from './types.ts';
+import { CLASSES } from './types.ts';
 
 /** Negative numbers reduce a drive, positive numbers raise it. */
 export type DriveChanges = Partial<Record<DriveName, number>>;
 
-export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge';
+/** 'pop': the jack-in-the-box springs open. */
+export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -28,16 +31,22 @@ export interface Affordance {
   note: string;
 }
 
+/**
+ * An affordance can read its numbers from the genome (the candle's burn, the jack's fright), so every number that
+ * could differ between two pets lives in the genome. Older objects keep their fixed numbers here.
+ */
+export type AffordanceSource = Affordance | ((g: Genome) => Affordance);
+
 export interface ClassDef {
-  startX: number;
   /** If the object gets used up, how long until a new one appears. */
   returnsAfterSec: number;
-  affordances: Partial<Record<VerbName, Affordance>>;
+  affordances: Partial<Record<VerbName, AffordanceSource>>;
+  /** How much it catches the eye just by being there, like something moving (a flickering flame). From the genome. */
+  drawsEye?: (g: Genome) => number;
 }
 
 export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   food: {
-    startX: 14,
     returnsAfterSec: 6,
     affordances: {
       eat: {
@@ -53,7 +62,6 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
   },
   ball: {
-    startX: 50,
     returnsAfterSec: 0,
     affordances: {
       push: { drives: { boredom: -0.25 }, ifNoRelief: { tiredness: 0.03 }, physical: 'roll', note: 'rolled the ball' },
@@ -62,7 +70,6 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
   },
   bed: {
-    startX: 86,
     returnsAfterSec: 0,
     affordances: {
       rest: { drivesPerSec: { tiredness: -0.13, boredom: 0.02 }, note: 'rested on the bed' },
@@ -71,7 +78,87 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       push: { drives: { tiredness: 0.03 }, note: 'pushed the bed (it did not move)' },
     },
   },
+  // An unlit candle is harmless: it can be nudged about, and biting it is waxy like biting anything that isn't food.
+  candle: {
+    returnsAfterSec: 0,
+    affordances: {
+      push: { physical: 'nudge', note: 'nudged the candle' },
+      hit: { physical: 'nudge', note: 'knocked the candle' },
+      eat: (g) => ({ drives: { distress: g.world.candleWaxBite }, note: 'bit the candle (waxy, yuck)' }),
+    },
+  },
+  // A lit candle hurts to touch. Nothing special happens in the brain: the flame raises pain, the rise in pain
+  // releases punishment, and punishment is what teaches it, as with everything else.
+  'lit candle': {
+    returnsAfterSec: 0,
+    affordances: {
+      push: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'touched the lit candle (ow, hot!)' }),
+      hit: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'swatted the lit candle (ow, hot!)' }),
+      eat: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'bit the lit candle (ow, hot!)' }),
+    },
+    drawsEye: (g) => g.world.flameDrawsEye,
+  },
+  // Turning the handle (push) or whacking it (hit) makes it pop: a fright that follows what it did.
+  jack: {
+    returnsAfterSec: 0,
+    affordances: {
+      push: (g) => ({ drives: { fear: g.world.jackFright }, physical: 'pop', note: 'turned the handle and the jack-in-the-box popped out (eek!)' }),
+      hit: (g) => ({ drives: { fear: g.world.jackFright }, physical: 'pop', note: 'whacked the jack-in-the-box and it popped out (eek!)' }),
+      eat: (g) => ({ drives: { distress: g.world.candleWaxBite }, note: 'bit the jack-in-the-box (yuck)' }),
+    },
+  },
+  // Once it has popped it is just a toy on a spring until the player shuts it again.
+  'open jack': {
+    returnsAfterSec: 0,
+    affordances: {
+      push: { physical: 'none', note: 'boinged the open jack-in-the-box' },
+      hit: { physical: 'none', note: 'boinged the open jack-in-the-box' },
+      eat: (g) => ({ drives: { distress: g.world.candleWaxBite }, note: 'bit the jack-in-the-box (yuck)' }),
+    },
+  },
 };
+
+/** What a thing in a given state looks like to the pet. */
+export interface KindDef {
+  /** The state it starts in, and the states it can be in. Empty for things with no state. */
+  states: string[];
+  classFor: (state: string) => ClassName;
+}
+
+export const KIND_DEFS: Record<KindName, KindDef> = {
+  food: { states: [], classFor: () => 'food' },
+  ball: { states: [], classFor: () => 'ball' },
+  bed: { states: [], classFor: () => 'bed' },
+  candle: { states: ['out', 'lit'], classFor: (state) => (state === 'lit' ? 'lit candle' : 'candle') },
+  jack: { states: ['shut', 'open'], classFor: (state) => (state === 'open' ? 'open jack' : 'jack') },
+};
+
+export function classIndexFor(kind: KindName, state: string): number {
+  return (CLASSES as readonly string[]).indexOf(KIND_DEFS[kind].classFor(state));
+}
+
+/** What is in each room, and where. The classic room is the first three things, at the places they always had. */
+export const ROOMS: Record<RoomName, { kind: KindName; x: number }[]> = {
+  classic: [
+    { kind: 'food', x: 14 },
+    { kind: 'ball', x: 50 },
+    { kind: 'bed', x: 86 },
+  ],
+  full: [
+    { kind: 'food', x: 14 },
+    { kind: 'ball', x: 50 },
+    { kind: 'bed', x: 86 },
+    { kind: 'candle', x: 22 },
+    { kind: 'jack', x: 65 },
+  ],
+};
+
+/** What the pet doing `verb` to `obj` gives off, with any genome numbers filled in. Null if nothing. */
+export function affordanceFor(g: Genome, verb: VerbName, obj: WorldObject | null): Affordance | null {
+  const own = obj ? CLASS_DEFS[CLASSES[obj.cls] as ClassName].affordances[verb] : undefined;
+  const found = own ?? VERB_DEFS[verb].anywhere ?? null;
+  return typeof found === 'function' ? found(g) : found;
+}
 
 export interface VerbDef {
   /** The pet has to be next to the thing first, so it walks over before acting. */
@@ -113,7 +200,8 @@ export const HEARD_QUIET = 0.05;
 export const NO_RELIEF_BELOW = 0.01;
 /** The ball stays on the play mat in the middle of the room, clear of the food and the bed. */
 export const MAT_LEFT = 32;
-export const MAT_RIGHT = 68;
+/** (68 until the ninth pass; brought in so the jack-in-the-box has a place of its own beside the mat.) */
+export const MAT_RIGHT = 60;
 
 /** The sound each cry makes before it has a word for it. Shown in the speech bubble, in a different colour from words. */
 export const YELP_SOUNDS: Record<YelpName, string> = {

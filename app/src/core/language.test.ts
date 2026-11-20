@@ -14,6 +14,8 @@ import {
 } from './testkit.ts';
 import { defaultGenome } from './genome.ts';
 import { CLASSES, VERBS } from './types.ts';
+/** The three things of the classic room, the one createSim(seed) makes. */
+const CLASSIC = ['food', 'ball', 'bed'] as const;
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const BALL = CLASSES.indexOf('ball');
@@ -73,7 +75,7 @@ describe('hearing', () => {
 describe('learning a word takes a realistic number of repetitions', () => {
   it('a noun: point, wait for it to look, type. Two to six times.', () => {
     for (const seed of SEEDS) {
-      for (const cls of CLASSES) {
+      for (const cls of CLASSIC) {
         const s = createSim(seed);
         run(s, ticks(10));
         const r = teachNoun(s, cls, cls);
@@ -117,9 +119,9 @@ describe('learning a word takes a realistic number of repetitions', () => {
     for (const seed of SEEDS.slice(0, 5)) {
       const s = createSim(seed);
       run(s, ticks(5));
-      for (const cls of CLASSES) teachNoun(s, cls, cls);
+      for (const cls of CLASSIC) teachNoun(s, cls, cls);
       teachVerb(s, 'push', 'push');
-      for (const cls of CLASSES) expect(knows(s, cls, 'noun', cls), `seed ${seed}, ${cls}`).toBe(true);
+      for (const cls of CLASSIC) expect(knows(s, cls, 'noun', cls), `seed ${seed}, ${cls}`).toBe(true);
       expect(knows(s, 'push', 'verb', 'push'), `seed ${seed}`).toBe(true);
     }
   });
@@ -436,10 +438,10 @@ describe('its name', () => {
       const s = createSim(seed);
       run(s, ticks(5));
       teachName(s, 'spot');
-      for (const cls of CLASSES) teachNoun(s, cls, cls);
+      for (const cls of CLASSIC) teachNoun(s, cls, cls);
       teachVerbByPat(s, 'push', 'push');
       expect(knows(s, 'spot', 'who', 'itself'), `seed ${seed}`).toBe(true);
-      for (const cls of CLASSES) expect(knows(s, cls, 'noun', cls), `seed ${seed}, ${cls}`).toBe(true);
+      for (const cls of CLASSIC) expect(knows(s, cls, 'noun', cls), `seed ${seed}, ${cls}`).toBe(true);
       expect(knows(s, 'push', 'verb', 'push'), `seed ${seed}`).toBe(true);
     }
   });

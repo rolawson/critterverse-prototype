@@ -20,36 +20,75 @@
 //      repeated ones become the pet's lasting opinion.
 
 import type { Genome, InstinctGene } from './genome.ts';
-import type { SimState, Tract } from './types.ts';
-import { CLASSES, DRIVES, TICK_HZ, VERBS } from './types.ts';
+import type { Layout, SimState, Tract } from './types.ts';
+import { CLASSES, DRIVES, STATES, TICK_HZ, VERBS, currentLayout } from './types.ts';
 
 const C = CLASSES.length;
 const D = DRIVES.length;
 const V = VERBS.length;
+const S = STATES.length;
 
 /** Where each kind of input cell starts in the attention layer's input list. */
 export const ATT = { bias: 0, feel: 1, hear: 1 + D, size: 1 + D + C };
-/** Where each kind of input cell starts in the decision layer's input list. */
-export const DEC = { bias: 0, see: 1, feel: 1 + C, pair: 1 + C + D, hear: 1 + C + D + D * C, size: 1 + C + D + D * C + V };
+/**
+ * Where each kind of input cell starts in the decision layer's input list. The last cells are about the pet itself
+ * ("is: holding something"), so a state can call for an action the way seeing a thing can.
+ */
+export const DEC = {
+  bias: 0,
+  see: 1,
+  feel: 1 + C,
+  pair: 1 + C + D,
+  hear: 1 + C + D + D * C,
+  state: 1 + C + D + D * C + V,
+  size: 1 + C + D + D * C + V + S,
+};
 
 export function newTract(nIn: number, nOut: number): Tract {
   const zeros = (): number[] => new Array<number>(nIn * nOut).fill(0);
   return { nIn, nOut, excFast: zeros(), excSlow: zeros(), inhFast: zeros(), inhSlow: zeros(), responsible: zeros() };
 }
 
-export function attentionInputLabels(): string[] {
+export function attentionInputLabels(layout: Layout = currentLayout()): string[] {
   const out: string[] = ['bias'];
-  for (const d of DRIVES) out.push(`feel:${d}`);
-  for (const c of CLASSES) out.push(`hear:${c}`);
+  for (const d of layout.drives) out.push(`feel:${d}`);
+  for (const c of layout.classes) out.push(`hear:${c}`);
   return out;
 }
 
-export function decisionInputLabels(): string[] {
+export function decisionInputLabels(layout: Layout = currentLayout()): string[] {
   const out: string[] = ['bias'];
-  for (const c of CLASSES) out.push(`see:${c}`);
-  for (const d of DRIVES) out.push(`feel:${d}`);
-  for (const d of DRIVES) for (const c of CLASSES) out.push(`feel:${d}+see:${c}`);
-  for (const v of VERBS) out.push(`hear:${v}`);
+  for (const c of layout.classes) out.push(`see:${c}`);
+  for (const d of layout.drives) out.push(`feel:${d}`);
+  for (const d of layout.drives) for (const c of layout.classes) out.push(`feel:${d}+see:${c}`);
+  for (const v of layout.verbs) out.push(`hear:${v}`);
+  for (const st of layout.states) out.push(`is:${st}`);
+  return out;
+}
+
+/**
+ * Lay a saved bundle of connections out again under new names: each connection keeps its weights if both its input
+ * and its output still exist (matched by name), and a connection to anything new starts at zero, as at birth.
+ */
+export function remapTract(t: Tract, inFrom: readonly string[], outFrom: readonly string[], inTo: readonly string[], outTo: readonly string[]): Tract {
+  const out = newTract(inTo.length, outTo.length);
+  const inIndex = new Map(inFrom.map((label, i) => [label, i]));
+  const outIndex = new Map(outFrom.map((label, o) => [label, o]));
+  for (let i = 0; i < inTo.length; i++) {
+    const fi = inIndex.get(inTo[i]);
+    if (fi === undefined) continue;
+    for (let o = 0; o < outTo.length; o++) {
+      const fo = outIndex.get(outTo[o]);
+      if (fo === undefined) continue;
+      const from = fi * t.nOut + fo;
+      const to = i * out.nOut + o;
+      out.excFast[to] = t.excFast[from];
+      out.excSlow[to] = t.excSlow[from];
+      out.inhFast[to] = t.inhFast[from];
+      out.inhSlow[to] = t.inhSlow[from];
+      out.responsible[to] = t.responsible[from];
+    }
+  }
   return out;
 }
 
@@ -74,7 +113,13 @@ export function decisionInputs(s: SimState): number[] {
     if (seen >= 0) x[DEC.pair + d * C + seen] = level;
   }
   for (let v = 0; v < V; v++) x[DEC.hear + v] = s.brain.heardVerb[v] * s.genome.brain.wordPull;
+  for (let st = 0; st < S; st++) x[DEC.state + st] = petStateActive(s, STATES[st]) ? s.genome.brain.seeActivity : 0;
   return x;
+}
+
+/** Is this true of the pet right now? (Perceived like seeing a thing, at the same strength.) */
+export function petStateActive(_s: SimState, _state: string): boolean {
+  return false;
 }
 
 /** How strongly the inputs call for output cell `o`: pushes minus hold-backs. */
@@ -179,10 +224,20 @@ export function applyInstincts(genome: Genome, attention: Tract, decision: Tract
  * and write it into the brain the way birth would have: a push or a hold-back at least that strong.
  * An instinct it does have is left as it is, whatever its weight. Returns the instincts that were added.
  */
-export function addMissingInstincts(genome: Genome, attention: Tract, decision: Tract, current: readonly InstinctGene[]): InstinctGene[] {
+export function addMissingInstincts(
+  genome: Genome,
+  attention: Tract,
+  decision: Tract,
+  current: readonly InstinctGene[],
+  /**
+   * Write these into the brain even if the genome already lists them. For instincts about something new to the save
+   * (a thing or an action it has never had), the connection is new and so empty, whatever the genome says.
+   */
+  writeAll = false,
+): InstinctGene[] {
   const key = (g: InstinctGene): string => `${g.tract}|${g.input}|${g.output}`;
   const have = new Set(genome.brain.instincts.map(key));
-  const added = current.filter((g) => !have.has(key(g))).map((g) => ({ ...g }));
+  const added = current.filter((g) => writeAll || !have.has(key(g))).map((g) => ({ ...g }));
   if (added.length === 0) return added;
   const attIn = attentionInputLabels();
   const decIn = decisionInputLabels();
@@ -200,7 +255,7 @@ export function addMissingInstincts(genome: Genome, attention: Tract, decision: 
       t.inhFast[k] = Math.max(t.inhFast[k], w);
       t.inhSlow[k] = Math.max(t.inhSlow[k], w);
     }
-    genome.brain.instincts.push(gene);
+    if (!have.has(key(gene))) genome.brain.instincts.push(gene);
   }
   return added;
 }

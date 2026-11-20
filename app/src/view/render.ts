@@ -161,19 +161,126 @@ function drawBall(ctx: CanvasRenderingContext2D, x: number): void {
 
 function drawBed(ctx: CanvasRenderingContext2D, x: number): void {
   ctx.fillStyle = 'rgba(0,0,0,0.08)';
-  ellipse(ctx, x, FLOOR_Y + 14, 96, 10);
+  ellipse(ctx, x, FLOOR_Y + 14, 70, 10);
   ctx.fill();
   ctx.fillStyle = '#8f7ad6';
   ctx.beginPath();
-  ctx.roundRect(x - 90, FLOOR_Y - 20, 180, 34, 16);
+  ctx.roundRect(x - 65, FLOOR_Y - 20, 130, 34, 16);
   ctx.fill();
   ctx.fillStyle = '#b3a3ea';
   ctx.beginPath();
-  ctx.roundRect(x - 82, FLOOR_Y - 30, 164, 24, 12);
+  ctx.roundRect(x - 58, FLOOR_Y - 30, 116, 24, 12);
   ctx.fill();
   ctx.fillStyle = '#fdfbff';
   ctx.beginPath();
-  ctx.roundRect(x + 30, FLOOR_Y - 42, 50, 22, 11);
+  ctx.roundRect(x + 14, FLOOR_Y - 42, 42, 22, 11);
+  ctx.fill();
+}
+
+/** A candle in a dish. Lit, it has a flickering flame and a warm glow. */
+function drawCandle(ctx: CanvasRenderingContext2D, x: number, lit: boolean, time: number): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ellipse(ctx, x, FLOOR_Y + 10, 24, 5);
+  ctx.fill();
+  if (lit) {
+    const glow = ctx.createRadialGradient(x, FLOOR_Y - 66, 4, x, FLOOR_Y - 66, 70);
+    glow.addColorStop(0, 'rgba(255,196,90,0.45)');
+    glow.addColorStop(1, 'rgba(255,196,90,0)');
+    ctx.fillStyle = glow;
+    ellipse(ctx, x, FLOOR_Y - 66, 70, 70);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#c99a5b';
+  ellipse(ctx, x, FLOOR_Y + 4, 22, 6);
+  ctx.fill();
+  ctx.fillStyle = '#fbf3e4';
+  ctx.strokeStyle = '#e7d8bd';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x - 9, FLOOR_Y - 46, 18, 48, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = '#3b3029';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, FLOOR_Y - 46);
+  ctx.lineTo(x, FLOOR_Y - 53);
+  ctx.stroke();
+  if (!lit) return;
+  const flicker = 1 + 0.12 * Math.sin(time * 13) + 0.08 * Math.sin(time * 29);
+  const sway = 1.5 * Math.sin(time * 7);
+  ctx.fillStyle = '#ffb13b';
+  ctx.beginPath();
+  ctx.moveTo(x + sway, FLOOR_Y - 53 - 24 * flicker);
+  ctx.quadraticCurveTo(x + 10, FLOOR_Y - 58, x, FLOOR_Y - 50);
+  ctx.quadraticCurveTo(x - 10, FLOOR_Y - 58, x + sway, FLOOR_Y - 53 - 24 * flicker);
+  ctx.fill();
+  ctx.fillStyle = '#fff3c2';
+  ellipse(ctx, x + sway * 0.5, FLOOR_Y - 58, 3.5, 6 * flicker);
+  ctx.fill();
+}
+
+/** A jack-in-the-box: a striped box with a handle. Open, a clown head bobs on a spring above it. */
+function drawJack(ctx: CanvasRenderingContext2D, x: number, open: boolean, time: number): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ellipse(ctx, x, FLOOR_Y + 10, 30, 6);
+  ctx.fill();
+  const top = FLOOR_Y - 42;
+  ctx.fillStyle = '#e5574a';
+  ctx.beginPath();
+  ctx.roundRect(x - 24, top, 48, 46, 5);
+  ctx.fill();
+  ctx.fillStyle = '#ffd54a';
+  for (let i = 0; i < 3; i++) ctx.fillRect(x - 24 + 6 + i * 15, top, 6, 46);
+  // The handle on its side.
+  ctx.strokeStyle = '#6b5a4a';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x + 24, top + 20);
+  ctx.lineTo(x + 34, top + 20);
+  ctx.lineTo(x + 34, top + 10);
+  ctx.stroke();
+  ctx.fillStyle = '#6b5a4a';
+  ellipse(ctx, x + 34, top + 9, 3, 3);
+  ctx.fill();
+  if (!open) {
+    ctx.fillStyle = '#c7493a';
+    ctx.fillRect(x - 26, top - 5, 52, 7);
+    return;
+  }
+  // The lid, flung back.
+  ctx.fillStyle = '#c7493a';
+  ctx.save();
+  ctx.translate(x - 24, top);
+  ctx.rotate(-2.2);
+  ctx.fillRect(0, -6, 52, 7);
+  ctx.restore();
+  const bob = 6 * Math.sin(time * 6);
+  const headY = top - 46 + bob;
+  ctx.strokeStyle = '#8a8a8a';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let i = 0; i <= 6; i++) {
+    const y = top - ((top - headY - 14) * i) / 6;
+    ctx.lineTo(x + (i % 2 ? 8 : -8), y);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#fff4e6';
+  ellipse(ctx, x, headY, 16, 16);
+  ctx.fill();
+  ctx.fillStyle = '#e5574a';
+  ellipse(ctx, x, headY + 2, 4, 4);
+  ctx.fill();
+  ctx.fillStyle = '#2f2a25';
+  ellipse(ctx, x - 6, headY - 5, 2, 2.5);
+  ctx.fill();
+  ellipse(ctx, x + 6, headY - 5, 2, 2.5);
+  ctx.fill();
+  ctx.fillStyle = '#4f8fd9';
+  ctx.beginPath();
+  ctx.moveTo(x - 14, headY - 10);
+  ctx.lineTo(x, headY - 34);
+  ctx.lineTo(x + 14, headY - 10);
   ctx.fill();
 }
 
@@ -558,7 +665,11 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
       drawPlate(ctx, roomToPx(o.homeX));
       if (o.present && !opt.heldFood) drawFruit(ctx, objPx[i], FLOOR_Y - 20);
     }
-    if (CLASSES[o.cls] === 'ball') drawBall(ctx, objPx[i]);
+    if (!o.present) return;
+    const name = CLASSES[o.cls];
+    if (name === 'ball') drawBall(ctx, objPx[i]);
+    else if (name === 'candle' || name === 'lit candle') drawCandle(ctx, objPx[i], name === 'lit candle', opt.time);
+    else if (name === 'jack' || name === 'open jack') drawJack(ctx, objPx[i], name === 'open jack', opt.time);
   });
   if (opt.heldFood) drawFruit(ctx, opt.heldFood.x, opt.heldFood.y);
 
@@ -607,10 +718,14 @@ export function hitTest(s: SimState, px: number, py: number): { kind: 'pet' } | 
   for (const o of s.objects) {
     const dx = Math.abs(px - roomToPx(o.x));
     const name = CLASSES[o.cls];
+    if (!o.present) continue;
     const onIt =
       (name === 'ball' && dx < 30 && py > FLOOR_Y - 50) ||
       (name === 'food' && dx < 46 && py > FLOOR_Y - 55) ||
-      (name === 'bed' && dx < 92 && py > FLOOR_Y - 45);
+      (name === 'bed' && dx < 66 && py > FLOOR_Y - 45) ||
+      ((name === 'candle' || name === 'lit candle') && dx < 22 && py > FLOOR_Y - 85) ||
+      (name === 'jack' && dx < 34 && py > FLOOR_Y - 55) ||
+      (name === 'open jack' && dx < 34 && py > FLOOR_Y - 135);
     if (onIt) return { kind: 'object', cls: o.cls };
   }
   // 2. Otherwise a click on the pet is a tap ("this is about you").
@@ -619,7 +734,8 @@ export function hitTest(s: SimState, px: number, py: number): { kind: 'pet' } | 
   // 3. Otherwise a near miss still counts as pointing at the nearest thing.
   let best: { cls: number; dist: number } | null = null;
   for (const o of s.objects) {
-    const reach = CLASSES[o.cls] === 'bed' ? 110 : 70;
+    if (!o.present) continue;
+    const reach = CLASSES[o.cls] === 'bed' ? 80 : 40;
     const dist = Math.abs(px - roomToPx(o.x));
     if (dist < reach && py > FLOOR_Y - 120 && (!best || dist < best.dist)) best = { cls: o.cls, dist };
   }

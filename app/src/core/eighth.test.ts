@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { addMissingInstincts, DEC } from './brain.ts';
 import { defaultGenome } from './genome.ts';
 import { feelStrength, hasName } from './language.ts';
-import { createSim, deserialize, deserializeWithNotes, run, serialize, step } from './sim.ts';
+import { LAYOUT_V6, createSim, deserialize, deserializeWithNotes, run, serialize, step } from './sim.ts';
 import {
+  asVersion6Save,
   handFeed,
   knows,
   runUntil,
@@ -205,12 +206,25 @@ describe('naming it by tapping', () => {
   });
 });
 
-/** A save as an earlier build wrote it: version 5, with no hand-feeding flag. */
+/** A save as an earlier build wrote it: version 5 (the eighth-pass layout of three things), with no hand-feeding flag. */
 function savedByEarlierBuild(s: SimState): string {
-  const old = JSON.parse(serialize(s));
+  const old = JSON.parse(asVersion6Save(s));
   old.version = 5;
   delete old.pet.handFed;
   return JSON.stringify(old);
+}
+
+/**
+ * The instincts added on load that are about things the old pet already had. (Loading also gives an old pet the
+ * instincts for listening to words about anything new since: the candle and so on. Those are the ninth pass's.)
+ */
+function aboutOldThings(added: string[]): string[] {
+  const old = new Set<string>([...LAYOUT_V6.classes, ...LAYOUT_V6.verbs, ...LAYOUT_V6.drives]);
+  const names = (label: string): string[] => (label === 'bias' ? [] : label.split('+').map((p) => p.slice(p.indexOf(':') + 1)));
+  return added.filter((line) => {
+    const [input, output] = line.split(' -> ');
+    return [...names(input), output].every((n) => old.has(n));
+  });
 }
 
 describe('old saves', () => {
@@ -219,7 +233,7 @@ describe('old saves', () => {
     run(old, ticks(30));
     const { state, notes } = deserializeWithNotes(savedByEarlierBuild(old));
     expect(notes.gaveEatingUrge).toBe(true);
-    expect(notes.addedInstincts).toEqual(['feel:hunger -> eat']);
+    expect(aboutOldThings(notes.addedInstincts)).toEqual(['feel:hunger -> eat']);
     expect(state.genome.brain.instincts.some((i) => i.input === 'feel:hunger' && i.output === 'eat')).toBe(true);
     const k = (DEC.feel + HUNGER) * VERBS.length + EAT;
     expect(state.brain.decision.excSlow[k]).toBeGreaterThanOrEqual(0.35);
@@ -267,7 +281,7 @@ describe('old saves', () => {
     s.genome.brain.instincts = s.genome.brain.instincts.filter((i) => !(i.input === 'bias' && i.output === 'come'));
     run(s, ticks(20));
     const { state, notes } = deserializeWithNotes(savedByEarlierBuild(s));
-    expect(notes.addedInstincts).toEqual(['feel:hunger -> eat']);
+    expect(aboutOldThings(notes.addedInstincts)).toEqual(['feel:hunger -> eat']);
     expect(state.genome.brain.instincts.some((i) => i.input === 'bias' && i.output === 'come')).toBe(false);
   });
 
@@ -289,7 +303,7 @@ describe('old saves', () => {
     delete old.pet.handFed;
     delete old.genome.body.handFedSec;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(6);
+    expect(loaded.version).toBe(7);
     expect(loaded.pet.handFed).toBe(false);
     expect(loaded.genome.body.handFedSec).toBe(defaultGenome().body.handFedSec);
     const broken = JSON.parse(serialize(s));

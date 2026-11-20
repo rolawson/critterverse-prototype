@@ -3,9 +3,9 @@
 // takes a moment to type, and says one word. No peeking at or poking the brain.
 
 import { meaningName, meaningOf, pendingLive } from './language.ts';
-import { run, step } from './sim.ts';
-import type { ClassName, Command, DriveName, MeaningKind, SimEvent, SimState, VerbName, YelpName } from './types.ts';
-import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS } from './types.ts';
+import { LAYOUT_V6, run, serialize, step, upgradeLayout } from './sim.ts';
+import type { ClassName, Command, DriveName, MeaningKind, SimEvent, SimState, VerbName, WorldObject, YelpName } from './types.ts';
+import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, currentLayout } from './types.ts';
 
 export interface TeachOptions {
   /** Give up after this many tries. */
@@ -400,4 +400,44 @@ export function teachNameByTap(s: SimState, name: string, opts: TeachOptions = {
     for (const e of run(s, ticks(gapSec))) events.push(e);
   }
   return { learned: false, reps: maxReps, seconds: (s.tick - startTick) / TICK_HZ, events };
+}
+
+// --- Ninth pass: the candle, the jack-in-the-box, and saves from before them ------------------------------------
+
+/** The candle in the room. */
+export function candleOf(s: SimState): WorldObject {
+  return s.objects.find((o) => o.kind === 'candle')!;
+}
+
+/** The jack-in-the-box in the room. */
+export function jackOf(s: SimState): WorldObject {
+  return s.objects.find((o) => o.kind === 'jack')!;
+}
+
+/** Take a thing out of the room for good (for a measurement about something else). */
+export function removeThing(o: WorldObject): void {
+  o.present = false;
+  o.returnsAt = -1;
+}
+
+/**
+ * A save exactly as the eighth-pass build (version 6) wrote it: three classes, nine actions, five drives, no layout,
+ * no room, and things with no kind or state. Made from a pet in the classic room.
+ */
+export function asVersion6Save(s: SimState): string {
+  const copy = JSON.parse(serialize(s)) as SimState;
+  upgradeLayout(copy, currentLayout(), LAYOUT_V6);
+  // Its genome had no instincts about anything newer.
+  const known = new Set<string>([...LAYOUT_V6.classes, ...LAYOUT_V6.verbs, ...LAYOUT_V6.drives, 'bias']);
+  const names = (label: string): string[] => (label === 'bias' ? [] : label.split('+').map((p) => p.slice(p.indexOf(':') + 1)));
+  copy.genome.brain.instincts = copy.genome.brain.instincts.filter((g) => [...names(g.input), g.output].every((n) => known.has(n)));
+  const old = copy as unknown as Record<string, unknown>;
+  old.version = 6;
+  delete old.layout;
+  delete old.room;
+  for (const o of copy.objects as unknown as Record<string, unknown>[]) {
+    delete o.kind;
+    delete o.state;
+  }
+  return JSON.stringify(old);
 }

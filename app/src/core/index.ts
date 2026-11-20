@@ -1,10 +1,12 @@
 // Public surface of the simulation core.
 // The view (and later a Web Worker or a desktop wrapper) imports only from here.
 
-export { TICK_HZ, ROOM_WIDTH, DRIVES, CLASSES, VERBS, WHO, YELPS, FEELINGS } from './types.ts';
+export { TICK_HZ, ROOM_WIDTH, DRIVES, CLASSES, VERBS, WHO, YELPS, FEELINGS, KINDS, STATES } from './types.ts';
 export type {
   ActionPhase,
   ClassName,
+  KindName,
+  RoomName,
   Command,
   DriveName,
   HeardWord,
@@ -25,4 +27,4 @@ export type { LoadNotes } from './sim.ts';
 export { inspect, describeInput } from './inspect.ts';
 export type { Thinking, ThinkingWord } from './inspect.ts';
 export { tokenize, unitsOf, meaningOf, wordFor } from './language.ts';
-export { MAT_LEFT, MAT_RIGHT } from './world.ts';
+export { MAT_LEFT, MAT_RIGHT, ROOMS, KIND_DEFS } from './world.ts';
