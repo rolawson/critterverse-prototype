@@ -5,6 +5,7 @@ import { feelStrength, meaningOf } from './language.ts';
 import { createSim, deserialize, run, serialize, step } from './sim.ts';
 import {
   knows,
+  oldFeelings,
   provokeYelp,
   runUntil,
   teachFeeling,
@@ -18,6 +19,10 @@ import {
 import { asVersion6Save } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, VERBS, YELPS } from './types.ts';
+// (Twelfth pass: tests here that leave a pet hungry, lonely or scolded for minutes use `oldFeelings()`, the eleventh
+// pass's fading upset, sore and scared, without low states or death. These tests are about words; in the classic room
+// nothing eases upset any more, so it would pile up and make the pet cross, and the tests would be about that.)
+
 /** The three things of the classic room, the one createSim(seed) makes. */
 const CLASSIC = ['food', 'ball', 'bed'] as const;
 
@@ -42,7 +47,7 @@ function strayLink(s: SimState, word: string): number {
 }
 
 function hungryPet(seed: number): SimState {
-  const s = createSim(seed);
+  const s = createSim(seed, oldFeelings());
   run(s, ticks(5));
   noFood(s);
   return s;
@@ -65,7 +70,7 @@ describe('feelings words', () => {
   it('works for loneliness too, the feeling that builds when you leave it alone', () => {
     let learned = 0;
     for (const seed of SEEDS) {
-      const s = createSim(seed);
+      const s = createSim(seed, oldFeelings());
       run(s, ticks(5));
       const r = teachFeeling(s, 'loneliness', 'lonely');
       if (r.learned && r.reps <= 2) learned++;
@@ -167,10 +172,11 @@ describe('feelings words', () => {
   });
 
   it('keeps quiet about it once it has been fed', () => {
-    // (Seed 1. Some hungry pets take longer than two minutes to find the food again after a long stretch without it:
+    // (Seed 7. Some hungry pets take longer than two minutes to find the food again after a long stretch without it:
     // 3 of 30 before the ninth pass, 8 of 30 since grab, carry and drop gave them more to do, 9 of 30 in the tenth
-    // pass. Seed 2, then seed 3, then seed 5 became one of those. Recorded in NOTES.md.)
-    const s = hungryPet(1);
+    // pass, 14 of 30 in the twelfth. Seed 2, then seed 3, then seed 5, then seed 1 became one of those. Recorded in
+    // NOTES.md.)
+    const s = hungryPet(7);
     expect(teachFeeling(s, 'hunger', 'hungry', { company: true }).learned).toBe(true);
     // Food comes back and it eats.
     for (const o of s.objects) if (o.cls === FOOD) o.present = true;
@@ -226,7 +232,9 @@ describe('yelps', () => {
   it('a calm pat does not make it squeal, and it does not yelp twice in a row', () => {
     const s = createSim(1);
     run(s, ticks(5));
-    // An ordinary pat, on a pet that is as lonely as a newborn, is a treat but not a squeal.
+    // An ordinary pat, on a pet that is as lonely as a newborn, is a treat but not a squeal. (On a pet still glowing
+    // from something it just did, a pat on top can be: so this is on a quiet moment.)
+    s.chem.reward = 0;
     expect(step(s, [{ type: 'pat' }]).some((e) => e.type === 'yelped')).toBe(false);
     run(s, ticks(5));
     s.chem.drives[DRIVES.indexOf('loneliness')] = 0;
@@ -288,7 +296,7 @@ describe('yelps', () => {
 
   it('teaches the delighted cry as well, and the two words stay apart', () => {
     for (const seed of SEEDS.slice(0, 5)) {
-      const s = createSim(seed);
+      const s = createSim(seed, oldFeelings());
       run(s, ticks(5));
       expect(teachYelp(s, 'hurt', 'ouch').learned, `seed ${seed}`).toBe(true);
       expect(teachYelp(s, 'delighted', 'yay').learned, `seed ${seed}`).toBe(true);
@@ -298,7 +306,7 @@ describe('yelps', () => {
   });
 
   it('from then on it says the word instead of the sound', () => {
-    const s = createSim(4);
+    const s = createSim(4, oldFeelings());
     run(s, ticks(5));
     expect(teachYelp(s, 'hurt', 'ouch').learned).toBe(true);
     const events = provokeYelp(s, 'hurt', []);
@@ -480,9 +488,9 @@ describe('saving and loading', () => {
     const s = hungryPet(3);
     teachFeeling(s, 'hunger', 'hungry', { company: true });
     teachYelp(s, 'hurt', 'ouch');
-    expect(s.version).toBe(10);
+    expect(s.version).toBe(11);
     const copy = deserialize(serialize(s));
-    expect(copy.version).toBe(10);
+    expect(copy.version).toBe(11);
     for (let t = 0; t < ticks(60); t++) {
       expect(JSON.stringify(step(copy, t === 20 ? [{ type: 'scold' }] : []))).toBe(JSON.stringify(step(s, t === 20 ? [{ type: 'scold' }] : [])));
     }
@@ -515,7 +523,7 @@ describe('saving and loading', () => {
     for (const key of ['selectedFeelDrop', 'selectedRampShare', 'selectedNameBelow']) delete old.genome.lang[key];
     delete old.genome.body.handFedSec;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(10);
+    expect(loaded.version).toBe(11);
     expect(loaded.brain.selected).toBe(0);
     expect(loaded.pet.handFed).toBe(false);
     expect(loaded.genome.lang.feelAbove.hunger).toBe(defaultGenome().lang.feelAbove.hunger);

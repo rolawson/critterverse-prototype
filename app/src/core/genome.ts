@@ -14,6 +14,40 @@ export interface DriveGene {
   driftPerSec: number;
   /** How fast it fades by itself. 0 means it never fades on its own. */
   halfLifeSec: number;
+  /**
+   * Once something has set it off (it is above `climbsAbove`), it keeps rising by itself, by this share of its own level
+   * a second, until something eases it (twelfth pass: upset and sore). So a little upset grows slowly and a lot grows
+   * fast. Unpunished, like the drift. 0 for a drive that doesn't.
+   */
+  climbShare: number;
+  climbsAbove: number;
+}
+
+/**
+ * What one low state does to the pet while it is in it (twelfth pass). 1 (or 0 for the added amounts) means no change.
+ * Several at once multiply (or add up).
+ */
+export interface LowEffect {
+  /** Its name, shown on the page ("stupor"). */
+  name: string;
+  /** Share of its walking speed it keeps. */
+  walk: number;
+  /** Drives that build up by themselves while it is in it, a second. Unpunished, like a drive's drift (negative eases). */
+  drives: Record<DriveName, number>;
+  /** How much its feelings count in the brain, as inputs (less: drives count for less). */
+  feelInputs: number;
+  /** How much it looks about (the randomness of what it looks at). */
+  attentionNoise: number;
+  /** How random its choices are. Below 1 it sticks to its habits more; above 1 its habits count for less, it is reckless. */
+  decisionNoise: number;
+  /** How much longer it sleeps. */
+  sleepLonger: number;
+  /** Added to standing about: it does less. */
+  doesLess: number;
+  /** Added to walking away: it avoids things. */
+  avoids: number;
+  /** How much a pat, a scolding, pointing, showing and your hand count (below 1 it responds less to you; above, it relies on you more). */
+  answers: number;
 }
 
 /**
@@ -49,21 +83,28 @@ export interface Genome {
     scoldPunishmentFloor: number;
     /** Being spoken to is a little company: each thing the player says eases loneliness by this much. */
     voiceLonelinessRelief: number;
-    health: {
-      start: number;
-      /** How much each drive wears on its health when it stays too high. 0 means that drive never makes it ill. */
-      needs: Record<DriveName, number>;
-      /** A need starts to wear on its health above this level. */
-      strainAbove: number;
-      /** Health lost per second with one need at its worst. */
-      lossPerSec: number;
-      /** Health comes back only while every need that matters is below this. */
-      recoverBelow: number;
-      gainPerSec: number;
-      /** It falls ill below this, and is well again above the other. */
-      illBelow: number;
-      wellAbove: number;
-    };
+    /** A pat also eases tiredness and fear this much (twelfth pass). It doesn't wake a sleeping pet. */
+    patTirednessRelief: number;
+    patFearRelief: number;
+  };
+
+  /**
+   * Low states and death (twelfth pass, in place of the single "ill" state and the health level). Each feeling has its
+   * own low state: it goes into it while the feeling is above `above`, and comes out slowly once it is below
+   * `leaveBelow`. A feeling at `deathAt` or more for `deathAfterSec` (counted only while the game is in view) kills it.
+   */
+  low: {
+    above: number;
+    leaveBelow: number;
+    /** Out of the low state this long after the feeling has eased. */
+    recoverSec: number;
+    deathAt: number;
+    deathAfterSec: number;
+    /** Below `deathAt` the death clock runs back this many times as fast as it ran up. */
+    deathClockBack: number;
+    /** Lonely and low, it sobs about this often. */
+    sobEverySec: number;
+    states: Record<DriveName, LowEffect>;
   };
 
   brain: {
@@ -101,6 +142,19 @@ export interface Genome {
     /** The player pointing at something draws the eye. */
     pointPull: number;
     pointHalfLifeSec: number;
+    /**
+     * The player showing it a thing (holding it up in its sight) draws the eye this much, and for this long after it is
+     * put down (twelfth pass). Separate from pointing, so the two can be measured apart.
+     */
+    showPull: number;
+    showHalfLifeSec: number;
+    /**
+     * What it can see from the floor, as a share of the room's width on each side of it: showing a thing and hearing the
+     * jambox only count within it. From the floating platform it sees the whole room.
+     */
+    sightShare: number;
+    /** A thing that has just caught its eye (dropped, thrown, popped, filled) fades from it by half every so many seconds. */
+    eyeCatchHalfLifeSec: number;
     /** How loud a heard word is as an input to the brain. */
     wordPull: number;
     heardHalfLifeSec: number;
@@ -141,6 +195,14 @@ export interface Genome {
     pointingGain: number;
     /** While the player is pointing, everything except the pointed-at thing is muted by this much. */
     pointingMutesOthers: number;
+    /** Showing it a thing makes that thing the subject of the next word, like pointing (twelfth pass). */
+    showGain: number;
+    /**
+     * Its name said on its own with your hand on a thing (within this many steps) means "come and look at this": it
+     * comes to the thing and looks at it. `nameNearShows` above 0 also counts as showing the thing (0 by default).
+     */
+    nameNearRange: number;
+    nameNearShows: number;
     /** How long the "you started typing at this moment" note stays usable. */
     listenWindowSec: number;
     /** When there is such a note, how much the moment the word finally arrives still counts. */
@@ -239,8 +301,6 @@ export interface Genome {
     standOff: number;
     /** Where it stands when told to come: closer than for acting. */
     comeStandOff: number;
-    /** Share of its walking speed it keeps while ill. */
-    illWalkSpeed: number;
     /** Tiredness gained per room unit walked. (0.0002 until the tenth pass made the room wider.) */
     walkTirePerUnit: number;
     actSeconds: Record<VerbName, number>;
@@ -262,6 +322,8 @@ export interface Genome {
     sleepWakeBelow: number;
     sleepMinSec: number;
     sleepMaxSec: number;
+    /** A thrown thing leaves its paws this fast (room units a second), then rolls to a stop. */
+    throwSpeed: number;
   };
 
   /** What things in the room do to it. (The older things keep their numbers in world.ts; every new one lives here.) */
@@ -270,8 +332,15 @@ export interface Genome {
     candleBurn: number;
     /** A flickering flame catches the eye this much, the way something moving does. */
     flameDrawsEye: number;
-    /** Biting an unlit candle, the jack-in-the-box, the doll or the lamp: a little yuck (distress), like the ball. */
+    /**
+     * Biting an unlit candle, the jack-in-the-box, the doll or the lamp: a little yuck (distress), like the ball. Since
+     * the twelfth pass upset no longer fades, so these are half what they were (0.1; the ball 0.15, chewing the bed 0.12,
+     * hitting it 0.1).
+     */
     toyBite: number;
+    ballBite: number;
+    bedChew: number;
+    bedHit: number;
     /** The jack-in-the-box popping out raises fear this much. */
     jackFright: number;
     /**
@@ -286,10 +355,35 @@ export interface Genome {
     lampLookPerSec: number;
     /** The lava lamp's slow blobs catch the eye this much. */
     lampDrawsEye: number;
-    /** Holding the doll eases loneliness this much a second, for as long as it holds it. (0.03 until the tenth pass.) */
-    dollHoldPerSec: number;
-    /** A short lie-down on the bed eases tiredness this much a second. (0.13 until the tenth pass; sleep does the real work now.) */
+    /**
+     * Holding (or carrying) the doll eases boredom this much a second, and tires it this much (unpunished) (twelfth
+     * pass; until then holding it eased loneliness, 0.06 a second).
+     */
+    dollHoldFunPerSec: number;
+    dollHoldTirePerSec: number;
+    /** Cuddling the doll (lying down with it) eases fear this much a second (twelfth pass). */
+    dollCuddleFearPerSec: number;
+    /** Holding or carrying the ball eases boredom this much a second. */
+    ballHoldFunPerSec: number;
+    /**
+     * A short lie-down on the bed eases tiredness this much a second (0.13 until the tenth pass, 0.05 until the
+     * twelfth); anywhere else, the other. Both below sleep on the bed, which is the best way (Rob, 11/20). A lie-down only
+     * eases tiredness above `restPaysAbove`; below it the boredom it costs is all it gets.
+     */
     bedRestPerSec: number;
+    floorRestPerSec: number;
+    restPaysAbove: number;
+    /** Lying down is a little boring, a second (punished, as any rise is). */
+    restBoredPerSec: number;
+    /** Resting on the bed eases soreness slowly, a second. */
+    bedRestSorePerSec: number;
+    /** Resting or sleeping on the bed makes it bored and a little hungrier, a second (unpunished, like a drift). */
+    bedBoredPerSec: number;
+    bedHungryPerSec: number;
+    /** Asleep with the doll, tiredness eased per second (between the floor's and the bed's). */
+    sleepDollPerSec: number;
+    /** Any sleep eases fear this much a second. */
+    sleepCalmsFearPerSec: number;
     /** Asleep on the bed, tiredness eased per second. */
     sleepBedPerSec: number;
     /** Asleep anywhere else (on the floor, or curled up with the doll), tiredness eased per second. */
@@ -365,6 +459,49 @@ export interface Genome {
     /** A lit candle lights up what is near it: things within this distance catch the eye up to this much more. */
     candleLightPull: number;
     candleLightRange: number;
+    /**
+     * In the candle's glow (within its light, beyond its reach) it gets drowsy: tiredness up this much a second,
+     * unpunished. Right by the flame (within its reach) it perks up: tiredness down this much a second, unrewarded.
+     */
+    candleDrowsyPerSec: number;
+    candlePerkPerSec: number;
+    /** The jack-in-the-box popping also upsets it this much (twelfth pass). */
+    jackUpset: number;
+    /** A squeak eases upset this much (twelfth pass). Its fright creeps back: what it got used to halves every so many quiet seconds. */
+    squeakCalm: number;
+    squeakForgetHalfLifeSec: number;
+    /** The soup eases soreness (the best way) and fear, and speeds recovery from a low state: each one this much nearer its end. */
+    soupHeal: number;
+    soupSoothe: number;
+    soupMends: number;
+    /** The soup's smell catches the eye this much while it is full. */
+    soupSmellDrawsEye: number;
+    /** Throwing: boredom it eases for the apple, the ball and anything else; the ball also tires it. */
+    appleThrowFun: number;
+    ballThrowFun: number;
+    ballThrowTire: number;
+    throwFun: number;
+    /** How strongly each of these catches the eye, at first: dropping a thing, throwing it, the jack popping, a bounce on the bed, filling the soup, starting the jambox. */
+    dropCatch: number;
+    throwCatch: number;
+    popCatch: number;
+    bounceCatch: number;
+    fillCatch: number;
+    musicCatch: number;
+    /**
+     * The jambox (twelfth pass): pressed, it plays for `jamSec`. While it plays, within `jamNearRange` (but beyond its
+     * reach) it eases tiredness, boredom and upset this much a second; farther off, less, down to nothing at the edge of
+     * its sight. Within its reach it is too loud: fear up, and none of the good. Pressing it is a little fun at once.
+     * Played more than `jamTooMuchSec` of the last ten minutes, music bores and upsets it instead.
+     */
+    jamSec: number;
+    jamNearRange: number;
+    jamTiredPerSec: number;
+    jamBoredPerSec: number;
+    jamUpsetPerSec: number;
+    jamLoudFearPerSec: number;
+    jamStartFun: number;
+    jamTooMuchSec: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -399,21 +536,69 @@ export function completeGenome(saved: unknown): Genome {
   return fill(defaultGenome(), saved) as Genome;
 }
 
+/** A low state's effects: anything not given is "no change". */
+function lowEffect(name: string, given: Partial<Omit<LowEffect, 'name' | 'drives'>> & { drives?: Partial<Record<DriveName, number>> }): LowEffect {
+  const drives: Record<DriveName, number> = { hunger: 0, tiredness: 0, boredom: 0, loneliness: 0, distress: 0, pain: 0, fear: 0 };
+  Object.assign(drives, given.drives ?? {});
+  return {
+    name,
+    walk: given.walk ?? 1,
+    drives,
+    feelInputs: given.feelInputs ?? 1,
+    attentionNoise: given.attentionNoise ?? 1,
+    decisionNoise: given.decisionNoise ?? 1,
+    sleepLonger: given.sleepLonger ?? 1,
+    doesLess: given.doesLess ?? 0,
+    avoids: given.avoids ?? 0,
+    answers: given.answers ?? 1,
+  };
+}
+
+/**
+ * Numbers whose meaning changed in the twelfth pass, as paths into the genome. A pet saved before it gets today's
+ * values for these on load, so the new rules (feelings that hold, the doll and the bed's new effects) apply to it too.
+ * Every other number it was born with stays as it was.
+ */
+export const RETUNED_V11: readonly string[] = [
+  'chem.drives.distress.halfLifeSec',
+  'chem.drives.pain.halfLifeSec',
+  'chem.drives.fear.halfLifeSec',
+  'world.dollCuddleSleepy',
+  'world.bedRestPerSec',
+];
+
+/** Set each of these genome paths to its value in `from`. */
+export function retune(g: Genome, from: Genome, paths: readonly string[]): void {
+  for (const path of paths) {
+    const keys = path.split('.');
+    let to: Record<string, unknown> = g as unknown as Record<string, unknown>;
+    let src: Record<string, unknown> = from as unknown as Record<string, unknown>;
+    for (const k of keys.slice(0, -1)) {
+      to = to[k] as Record<string, unknown>;
+      src = src[k] as Record<string, unknown>;
+      if (!to || !src) break;
+    }
+    const last = keys[keys.length - 1];
+    if (to && src && last in src) to[last] = src[last];
+  }
+}
+
 export function defaultGenome(): Genome {
   return {
     version: 1,
 
     chem: {
       drives: {
-        hunger: { start: 0.15, driftPerSec: 0.004, halfLifeSec: 0 },
+        hunger: { start: 0.15, driftPerSec: 0.004, halfLifeSec: 0, climbShare: 0, climbsAbove: 0 },
         // (0.002 until the tenth pass. With sleep, tiredness is something it sleeps off every few minutes.)
-        tiredness: { start: 0.1, driftPerSec: 0.001, halfLifeSec: 0 },
-        boredom: { start: 0.4, driftPerSec: 0.006, halfLifeSec: 0 },
-        loneliness: { start: 0.3, driftPerSec: 0.004, halfLifeSec: 0 },
-        distress: { start: 0, driftPerSec: 0, halfLifeSec: 12 },
-        // A burn smarts for a few seconds; a fright takes a little longer to wear off.
-        pain: { start: 0, driftPerSec: 0, halfLifeSec: 4 },
-        fear: { start: 0, driftPerSec: 0, halfLifeSec: 6 },
+        tiredness: { start: 0.1, driftPerSec: 0.001, halfLifeSec: 0, climbShare: 0, climbsAbove: 0 },
+        boredom: { start: 0.4, driftPerSec: 0.006, halfLifeSec: 0, climbShare: 0, climbsAbove: 0 },
+        loneliness: { start: 0.3, driftPerSec: 0.0015, halfLifeSec: 0, climbShare: 0, climbsAbove: 0 },
+        // Twelfth pass (Rob, 11/20): upset and sore no longer fade. Once something sets them off they keep rising until
+        // something eases them; scared holds where it is. (Until then upset halved every 12 s, sore every 4 s, scared every 6 s.)
+        distress: { start: 0, driftPerSec: 0, halfLifeSec: 0, climbShare: 0.0015, climbsAbove: 0.3 },
+        pain: { start: 0, driftPerSec: 0, halfLifeSec: 0, climbShare: 0.001, climbsAbove: 0.3 },
+        fear: { start: 0, driftPerSec: 0, halfLifeSec: 0, climbShare: 0, climbsAbove: 0 },
       },
       rewardHalfLifeSec: 0.6,
       punishmentHalfLifeSec: 0.6,
@@ -424,15 +609,33 @@ export function defaultGenome(): Genome {
       scoldDistress: 0.25,
       scoldPunishmentFloor: 0.15,
       voiceLonelinessRelief: 0.04,
-      health: {
-        start: 1,
-        needs: { hunger: 1, tiredness: 1, boredom: 0, loneliness: 0, distress: 0, pain: 0, fear: 0 },
-        strainAbove: 0.7,
-        lossPerSec: 0.006,
-        recoverBelow: 0.5,
-        gainPerSec: 0.015,
-        illBelow: 0.35,
-        wellAbove: 0.6,
+      patTirednessRelief: 0.1,
+      patFearRelief: 0.15,
+    },
+
+    low: {
+      above: 0.7,
+      leaveBelow: 0.6,
+      recoverSec: 20,
+      deathAt: 0.95,
+      deathAfterSec: 180,
+      deathClockBack: 2,
+      sobEverySec: 20,
+      states: {
+        // Hungry: slow, tired, sore, upset, not interested in doing things.
+        hunger: lowEffect('stupor', { walk: 0.6, drives: { tiredness: 0.001, pain: 0.0005, distress: 0.0005 }, doesLess: 0.15 }),
+        // Tired: slow, drives count for less, sleeps longer, looks about less.
+        tiredness: lowEffect('languor', { walk: 0.7, feelInputs: 0.6, sleepLonger: 1.5, attentionNoise: 0.5 }),
+        // Bored: tired, drives count for less, looks about less, sticks to its habits more.
+        boredom: lowEffect('depression', { drives: { tiredness: 0.001 }, feelInputs: 0.6, attentionNoise: 0.5, decisionNoise: 0.6 }),
+        // Lonely: does less, sad, frowns, cries (the sobbing: see `sobEverySec`).
+        loneliness: lowEffect('depression', { doesLess: 0.4 }),
+        // Upset: less careful, reckless, responds less to pats, scolds, pointing and you.
+        distress: lowEffect('anger', { decisionNoise: 1.6, attentionNoise: 1.4, answers: 0.5 }),
+        // Sore: slow, tired, upset, scared, does less.
+        pain: lowEffect('handicapped', { walk: 0.5, drives: { tiredness: 0.001, distress: 0.0005, fear: 0.0005 }, doesLess: 0.15 }),
+        // Scared: habits count for less, relies on you more, avoids things, upset, less tired.
+        fear: lowEffect('trauma', { decisionNoise: 1.5, answers: 1.5, avoids: 0.4, drives: { distress: 0.0005, tiredness: -0.001 } }),
       },
     },
 
@@ -455,6 +658,10 @@ export function defaultGenome(): Genome {
       movementPull: 0.3,
       pointPull: 2.0,
       pointHalfLifeSec: 3,
+      showPull: 2.0,
+      showHalfLifeSec: 3,
+      sightShare: 0.5,
+      eyeCatchHalfLifeSec: 2.5,
       wordPull: 2.0,
       heardHalfLifeSec: 3,
       reactionSec: 0.3,
@@ -490,6 +697,9 @@ export function defaultGenome(): Genome {
         { tract: 'attention', input: 'hear:empty bowl', output: 'empty bowl', weight: 0.9 },
         { tract: 'decision', input: 'hear:climb', output: 'climb', weight: 0.8 },
         { tract: 'decision', input: 'hear:descend', output: 'descend', weight: 0.8 },
+        { tract: 'decision', input: 'hear:throw', output: 'throw', weight: 0.8 },
+        { tract: 'attention', input: 'hear:jambox', output: 'jambox', weight: 0.9 },
+        { tract: 'attention', input: 'hear:playing jambox', output: 'playing jambox', weight: 0.9 },
         // It is born playful and knows to lie down when tired. When hungry it has the urge to put
         // things in its mouth, but it does NOT know which thing is food: that it finds out by
         // biting the wrong things, or sooner if you tell it.
@@ -533,6 +743,9 @@ export function defaultGenome(): Genome {
       nounSalienceUnpointed: 0.45,
       pointingGain: 1.6,
       pointingMutesOthers: 0.9,
+      showGain: 1.6,
+      nameNearRange: 8,
+      nameNearShows: 0,
       listenWindowSec: 5,
       arrivalWeight: 0.5,
       confirmUp: 0.55,
@@ -578,7 +791,6 @@ export function defaultGenome(): Genome {
 
     body: {
       walkSpeed: 24,
-      illWalkSpeed: 0.6,
       reach: 9,
       standOff: 0.8,
       comeStandOff: 0.4,
@@ -601,6 +813,7 @@ export function defaultGenome(): Genome {
         'wake up': 1.2,
         climb: 1.0,
         descend: 0.8,
+        throw: 1.0,
       },
       comeMinSec: 0.8,
       handFedSec: 3,
@@ -610,24 +823,40 @@ export function defaultGenome(): Genome {
       approachTimeoutSec: 12,
       sleepAbove: 0.6,
       sleepWakeBelow: 0.06,
-      sleepMinSec: 30,
+      sleepMinSec: 20,
       sleepMaxSec: 60,
+      throwSpeed: 25,
     },
 
     world: {
       candleBurn: 0.5,
       flameDrawsEye: 0.3,
-      toyBite: 0.1,
+      toyBite: 0.05,
+      ballBite: 0.08,
+      bedChew: 0.06,
+      bedHit: 0.05,
       jackFright: 0.45,
       dollCuddleCalmPerSec: 0.03,
       dollCuddleFunPerSec: 0.03,
-      dollCuddleSleepy: 0.04,
+      // (0.04 in the eleventh pass: Rob, 11/20, "cuddling with the doll doesn't make it sleepy".)
+      dollCuddleSleepy: 0,
       lampLookPerSec: 0.1,
       lampDrawsEye: 0.15,
-      dollHoldPerSec: 0.06,
-      bedRestPerSec: 0.05,
-      sleepBedPerSec: 0.02,
-      sleepFloorPerSec: 0.012,
+      dollHoldFunPerSec: 0.02,
+      dollHoldTirePerSec: 0.002,
+      dollCuddleFearPerSec: 0.03,
+      ballHoldFunPerSec: 0.01,
+      bedRestPerSec: 0.018,
+      floorRestPerSec: 0.01,
+      restPaysAbove: 0.3,
+      restBoredPerSec: 0.01,
+      bedRestSorePerSec: 0.01,
+      bedBoredPerSec: 0.003,
+      bedHungryPerSec: 0.001,
+      sleepDollPerSec: 0.024,
+      sleepCalmsFearPerSec: 0.01,
+      sleepBedPerSec: 0.03,
+      sleepFloorPerSec: 0.018,
       dollSleepPerSec: 0.01,
       bedJumpFun: 0.08,
       bedJumpTire: 0.03,
@@ -664,6 +893,33 @@ export function defaultGenome(): Genome {
       squeakHalfLifeSec: 4,
       candleLightPull: 0.25,
       candleLightRange: 30,
+      candleDrowsyPerSec: 0.002,
+      candlePerkPerSec: 0.004,
+      jackUpset: 0.1,
+      squeakCalm: 0.05,
+      squeakForgetHalfLifeSec: 90,
+      soupHeal: 0.25,
+      soupSoothe: 0.15,
+      soupMends: 0.5,
+      soupSmellDrawsEye: 0.1,
+      appleThrowFun: 0.1,
+      ballThrowFun: 0.3,
+      ballThrowTire: 0.04,
+      throwFun: 0.05,
+      dropCatch: 0.4,
+      throwCatch: 0.4,
+      popCatch: 0.6,
+      bounceCatch: 0.25,
+      fillCatch: 0.5,
+      musicCatch: 0.6,
+      jamSec: 60,
+      jamNearRange: 30,
+      jamTiredPerSec: 0.004,
+      jamBoredPerSec: 0.008,
+      jamUpsetPerSec: 0.006,
+      jamLoudFearPerSec: 0.01,
+      jamStartFun: 0.04,
+      jamTooMuchSec: 180,
     },
 
     look: {

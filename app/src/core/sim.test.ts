@@ -196,7 +196,7 @@ describe('the player', () => {
       run(s, ticks(8));
       const target = (s.pet.attention + 1) % s.objects.length;
       // You can't point at an empty plate: wait for the food to come back.
-      while (!s.objects[target].present) step(s);
+      for (let i = 0; i < 600 && !s.objects[target].present; i++) step(s);
       step(s, [{ type: 'point', cls: target }]);
       run(s, ticks(1));
       if (s.pet.attention === target) looked++;

@@ -7,5 +7,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    // Several tests run a pet for minutes of game time; with every file running at once, 5 s was too tight (twelfth pass).
+    testTimeout: 20000,
   },
 });

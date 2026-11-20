@@ -29,18 +29,18 @@ export type DriveName = (typeof DRIVES)[number];
  * as an unlit one, and a jack-in-the-box that has popped open is not the same as a shut one. So it can learn to
  * leave one alone and not the other. Only ever added to at the end (saves are upgraded by name).
  */
-export const CLASSES = ['food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'empty bowl'] as const;
+export const CLASSES = ['food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'empty bowl', 'jambox', 'playing jambox'] as const;
 export type ClassName = (typeof CLASSES)[number];
 
 /**
  * The things the pet can do. One decision cell per verb. Added to at the end (saves are upgraded by name); a verb taken
  * out is listed in RETIRED below. grab, carry and drop came in the ninth pass; sleep and wake up in the tenth; climb and
- * descend in the eleventh, with the floating platform. (The ninth pass's platform had climb and "get down"; the tenth
+ * descend in the eleventh, with the floating platform; throw in the twelfth. (The ninth pass's platform had climb and "get down"; the tenth
  * took them out; the eleventh brought climb back and renamed "get down" to descend: see RENAMED.) Some can only be done in some situations
  * (drop needs something held, wake up needs it asleep), and the pet never picks one it can't do (see `canDo` in
  * sim.ts), so more of them don't make guessing slower.
  */
-export const VERBS = ['wait', 'come', 'leave', 'push', 'hit', 'eat', 'rest', 'jump', 'look', 'grab', 'carry', 'drop', 'sleep', 'wake up', 'climb', 'descend'] as const;
+export const VERBS = ['wait', 'come', 'leave', 'push', 'hit', 'eat', 'rest', 'jump', 'look', 'grab', 'carry', 'drop', 'sleep', 'wake up', 'climb', 'descend', 'throw'] as const;
 export type VerbName = (typeof VERBS)[number];
 
 /** Who a word can be about. Only the pet itself for now. (The owner's hand is a thing it sees, in CLASSES.) */
@@ -93,12 +93,14 @@ export const RETIRED_KINDS: readonly string[] = [];
  */
 export const RENAMED: Record<keyof Layout, Record<string, string>> = { classes: {}, verbs: { 'get down': 'descend' }, drives: {}, states: {} };
 
-/** The things that can be in the room. Most look like one kind; the candle and the jack-in-the-box have states. */
 /**
+ * The things that can be in the room. Most look like one kind; the candle, the jack-in-the-box, the soup bowl and the
+ * jambox (twelfth pass: a music speaker) have states.
+ *
  * The hand (tenth pass) is the player's: it is in the room while the pointer is over the room (on a phone, for a few
  * seconds after a touch), and gone otherwise. The pet sees it like any thing.
  */
-export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup'] as const;
+export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -149,6 +151,12 @@ export interface WorldObject {
   returnsAt: number;
   /** The id of the floating platform it sits on, or -1 on the floor (or held). Since version 10. */
   on: number;
+  /**
+   * Something just made it catch the eye (dropped, thrown, popped, filled, bounced on, music started): how strongly, and
+   * when. It fades (see `eyeCatchHalfLifeSec` in the genome). Tick -1 for never. Since version 11.
+   */
+  catchAt: number;
+  catchPull: number;
 }
 
 export type ActionPhase = 'approach' | 'act';
@@ -179,8 +187,32 @@ export interface PetState {
   lastScoldedAt: number;
   /** Tick it was last called (by the Call button or by its name). -1 for never. */
   calledAt: number;
-  /** True while its health is low. It is slow and miserable until it has been looked after. */
+  /**
+   * True while it is in any low state (see `low`). Kept from the passes that had one "ill" state; since the twelfth pass
+   * it is worked out from `low` every tick.
+   */
   ill: boolean;
+  /**
+   * How deep it is in each feeling's low state (twelfth pass), by drive: 0 is not in it, 1 is fully in it. It goes to 1
+   * while the feeling is high, and back down slowly once the feeling has eased (soup speeds that up). Same order as
+   * DRIVES. Stupor (hunger), languor (tiredness), depression (boredom, loneliness), anger (upset), handicapped (sore),
+   * trauma (scared).
+   */
+  low: number[];
+  /** Seconds each feeling has been at its worst, counted only while the game is in view. At the genome's limit it dies. */
+  deathClock: number[];
+  /** True once it has died. Nothing more happens to it; the page offers a new pet. */
+  dead: boolean;
+  /** The drive it died of (index into DRIVES), and the tick, or -1. */
+  diedOf: number;
+  diedAt: number;
+  /** The tick it last sobbed (lonely and low), or -1. */
+  lastSobAt: number;
+  /**
+   * How used it is to the doll's squeak right now: one more for each squeak, slowly forgotten during quiet spells, so the
+   * fright creeps back (twelfth pass). `squeaksHeard` still counts every squeak ever, for the doll's comfort.
+   */
+  squeakHabit: number;
   /** Its last cry (index into YELPS) and when. Kind -1 means it has never cried out. */
   lastYelp: { kind: number; tick: number };
   /** It will not cry out again before this tick. */
@@ -229,7 +261,7 @@ export interface WordEntry {
 }
 
 export interface SimState {
-  version: 10;
+  version: 11;
   /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
   layout: Layout;
   /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
@@ -243,7 +275,10 @@ export interface SimState {
     drives: number[];
     reward: number;
     punishment: number;
-    /** 1 is thriving, 0 is as poorly as it gets. Falls while it stays very hungry or very tired. */
+    /**
+     * How much life it has left, 0 to 1 (twelfth pass). It stays at 1 until a feeling sits at its worst, then falls with
+     * the death clock. (Until the eleventh pass this was a health level that fell while it went hungry or tired.)
+     */
     health: number;
   };
   brain: {
@@ -258,6 +293,11 @@ export interface SimState {
     heardVerb: number[];
     /** The player pointing at a class. Fades. */
     pointed: number[];
+    /**
+     * The player showing it a thing: holding it up in its sight (dragging it), or for a few seconds after putting it
+     * down. It works like pointing, with its own genes. Same order as CLASSES. Fades. Since version 11.
+     */
+    shown: number[];
     /** The player calling the pet ("hey, you"). Fades. A word heard now is about the pet itself. */
     called: number;
     /**
@@ -295,6 +335,15 @@ export interface SimState {
   };
   pet: PetState;
   objects: WorldObject[];
+  /** Is the game in view (the page visible)? The death clock only counts while it is. Headless runs are always in view. */
+  seen: boolean;
+  /** The thing the player is holding up by hand (dragging), or -1. It moves with the hand; the pet can't touch it. */
+  youHold: number;
+  /**
+   * The jambox's music: the tick it stops (-1 when it isn't playing), and how many seconds it played in each of the last
+   * ten minutes (`log[i]` is minute `minute - i`), so it can tell when it has played too much.
+   */
+  jam: { until: number; log: number[]; minute: number };
 }
 
 /** What the player can do. The view sends these; the core never reads the mouse or keyboard. */
@@ -311,8 +360,14 @@ export type Command =
   | { type: 'select' }
   /** Hold the food up to its mouth (drag it to the pet): it takes a bite. A way to get it eating with no words at all. */
   | { type: 'feed' }
-  /** Light or blow out the candle; close the jack-in-the-box again once it has popped; squeak the doll; refill the soup. */
+  /** Light or blow out the candle; close the jack-in-the-box again once it has popped; squeak the doll; refill the soup; press the jambox. */
   | { type: 'toggle'; id: number }
+  /** Take back a pointing: the tap that opened a thing's button was about the button, not about naming the thing. */
+  | { type: 'unpoint' }
+  /** The player is holding a thing in the room by hand (dragging it) at x; it moves with the hand. Id -1: let go of it where it is. */
+  | { type: 'hold'; id: number; x?: number }
+  /** The game has come into view, or gone out of it (another tab, a minimised window). */
+  | { type: 'seen'; on: boolean }
   /** Pick a thing up and put it down somewhere else in the room. */
   | { type: 'move'; id: number; x: number; onto?: number }
   /** The player's hand is in the room at x (the pointer is over the room), or has left it (null). */
@@ -340,8 +395,20 @@ export type SimEvent =
   | { type: 'yelped'; tick: number; kind: YelpName; word: string | null }
   | { type: 'decided'; tick: number; verb: VerbName; target: ClassName }
   | { type: 'effect'; tick: number; verb: VerbName; target: ClassName; note: string }
-  /** It fell ill, or got better. */
+  /** It went into its first low state (ill), or came out of the last one. */
   | { type: 'health'; tick: number; ill: boolean }
+  /** It went into a feeling's low state, or came out of it. `state` is its name ("stupor"). */
+  | { type: 'low'; tick: number; drive: DriveName; state: string; on: boolean }
+  /** A feeling has been at its worst a while: it is close to the end. Once, when the death clock starts. */
+  | { type: 'dying'; tick: number; drive: DriveName }
+  /** It died: a feeling stayed at its worst too long. */
+  | { type: 'died'; tick: number; drive: DriveName }
+  /** Lonely and low, it sobbed. */
+  | { type: 'sob'; tick: number }
+  /** It threw a thing. */
+  | { type: 'thrown'; tick: number; kind: KindName }
+  /** The jambox started playing (or started again), or stopped. */
+  | { type: 'music'; tick: number; on: boolean; by: 'you' | 'it' | 'itself' }
   /** The player moved a thing. */
   | { type: 'moved'; tick: number; kind: KindName; x: number; /** Put up on the platform. */ on: boolean }
   /** It picked a thing up, or let go of it. */

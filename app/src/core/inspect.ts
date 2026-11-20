@@ -4,7 +4,8 @@
 
 import { DEC, decisionInputLabels, decisionInputs } from './brain.ts';
 import { feelStrength, isGuessing, meaningName, meaningOf, shownOf, shownText } from './language.ts';
-import { HIDDEN_SCORE } from './sim.ts';
+import { HIDDEN_SCORE, musicPlayedSec, tooMuchMusic } from './sim.ts';
+import { lowName } from './low.ts';
 import type { ActionPhase, ClassName, DriveName, MeaningKind, SimState, VerbName, YelpName } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, YELPS } from './types.ts';
 
@@ -26,8 +27,18 @@ export interface Thinking {
   drives: { name: DriveName; level: number }[];
   reward: number;
   punishment: number;
+  /** How much life it has left, 0 to 1: 1 until a feeling sits at its worst. */
   health: number;
+  /** In any low state. */
   ill: boolean;
+  /** The low states it is in, strongest cause first: the feeling, the state's name, and how deep (1 while the feeling is still high). */
+  lows: { drive: DriveName; feeling: string; state: string; depth: number }[];
+  /** A feeling at its worst, and how many seconds it has left before it dies of it (in view). Null when none is. */
+  dying: { drive: DriveName; feeling: string; secondsLeft: number } | null;
+  /** It has died, and of what. */
+  dead: { drive: DriveName; feeling: string } | null;
+  /** The jambox: seconds of music left (null when it isn't playing), how much it played in the last ten minutes, and whether that is too much. */
+  music: { secondsLeft: number | null; playedSec: number; tooMuch: boolean } | null;
   lookingAt: ClassName | null;
   doing: VerbName;
   phase: ActionPhase;
@@ -141,6 +152,23 @@ export function inspect(s: SimState): Thinking {
     yelp = { name: YELPS[cry], strength: s.lang.yelpTrace[cry], recent: s.lang.yelpTrace[cry] >= s.genome.lang.yelpHoldAbove, wordKnown: knownMeaning('yelp', cry) };
   }
 
+  const lows: Thinking['lows'] = [];
+  for (let d = 0; d < DRIVES.length; d++) {
+    if (s.pet.low[d] > 0) lows.push({ drive: DRIVES[d], feeling: FEELINGS[DRIVES[d]], state: lowName(s, d), depth: s.pet.low[d] });
+  }
+  lows.sort((a, b) => s.chem.drives[DRIVES.indexOf(b.drive)] - s.chem.drives[DRIVES.indexOf(a.drive)]);
+  let dying: Thinking['dying'] = null;
+  for (let d = 0; d < DRIVES.length; d++) {
+    const clock = s.pet.deathClock[d];
+    if (clock <= 0) continue;
+    const left = Math.max(0, s.genome.low.deathAfterSec - clock);
+    if (!dying || left < dying.secondsLeft) dying = { drive: DRIVES[d], feeling: FEELINGS[DRIVES[d]], secondsLeft: left };
+  }
+  const box = s.objects.find((o) => o.kind === 'jambox');
+  const music: Thinking['music'] = box
+    ? { secondsLeft: box.state === 'playing' && s.jam.until >= 0 ? Math.max(0, (s.jam.until - s.tick) / TICK_HZ) : null, playedSec: musicPlayedSec(s), tooMuch: tooMuchMusic(s) }
+    : null;
+
   return {
     seconds: s.tick / TICK_HZ,
     drives: DRIVES.map((name, d) => ({ name, level: s.chem.drives[d] })),
@@ -148,6 +176,10 @@ export function inspect(s: SimState): Thinking {
     punishment: s.chem.punishment,
     health: s.chem.health,
     ill: s.pet.ill,
+    lows,
+    dying,
+    dead: s.pet.dead && s.pet.diedOf >= 0 ? { drive: DRIVES[s.pet.diedOf], feeling: FEELINGS[DRIVES[s.pet.diedOf]] } : null,
+    music,
     lookingAt: pet.attention >= 0 ? (CLASSES[pet.attention] as ClassName) : null,
     doing: VERBS[pet.action] as VerbName,
     phase: pet.phase,

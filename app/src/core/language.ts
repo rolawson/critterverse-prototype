@@ -17,7 +17,7 @@
 //   - a pat just after an unsure word means "yes, that" and pins the word on what is present;
 //   - a scolding means "no, not that" and unpins it.
 
-import type { HeardWord, MeaningKind, SimEvent, SimState, WordEntry } from './types.ts';
+import type { HeardWord, MeaningKind, SimEvent, SimState, WordEntry, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, WHO, YELPS } from './types.ts';
 import { affordanceFor } from './world.ts';
 
@@ -253,7 +253,10 @@ function claimedByOthers(s: SimState, self: WordEntry, kind: MeaningKind, index:
 function singledOutOutward(s: SimState): number {
   let pointing = s.brain.called;
   for (const p of s.brain.pointed) if (p > pointing) pointing = p;
-  return Math.min(1, pointing * s.genome.lang.pointingGain);
+  // (Showing a thing, twelfth pass, singles it out the same way, with its own gain.)
+  let shown = 0;
+  for (const p of s.brain.shown ?? []) if (p > shown) shown = p;
+  return Math.min(1, Math.max(pointing * s.genome.lang.pointingGain, shown * s.genome.lang.showGain));
 }
 
 /** How hard the player has tapped the pet itself: "this is about you". */
@@ -377,7 +380,7 @@ export function presenceNow(s: SimState, kind: MeaningKind, index: number): numb
     return Math.max(byName, byTap);
   }
   if (kind === 'verb') return s.lang.verbTrace[index] * mute;
-  const pointedHere = Math.min(1, s.brain.pointed[index] * g.pointingGain);
+  const pointedHere = Math.min(1, Math.max(s.brain.pointed[index] * g.pointingGain, (s.brain.shown?.[index] ?? 0) * g.showGain));
   const lookedAt = s.lang.nounTrace[index] * g.nounSalienceUnpointed * mute;
   return Math.max(pointedHere, lookedAt);
 }
@@ -447,7 +450,10 @@ function answerPresence(s: SimState, kind: MeaningKind, index: number): number {
 function nameLanded(s: SimState, w: WordEntry): void {
   const m = meaningOf(w);
   if (!w.known || !m) return;
-  if (m.kind === 'noun') s.brain.pointed[m.index] = 0;
+  if (m.kind === 'noun') {
+    s.brain.pointed[m.index] = 0;
+    s.brain.shown[m.index] = 0;
+  }
   if (m.kind === 'who') s.brain.called = 0;
   // Tapped for a name, a feeling or a cry: that has been used up.
   if (m.kind === 'who' || m.kind === 'feel' || m.kind === 'yelp') s.brain.selected = 0;
@@ -568,6 +574,7 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   // moved on to saying something else: let go of that thing, or this would be taken as its name too.
   if (pendingLive(s) && !s.lang.pending.guessing && !units.some((u) => s.lang.pending.texts.includes(u))) {
     s.brain.pointed.fill(0);
+    s.brain.shown.fill(0);
     s.brain.called = 0;
     s.brain.selected = 0;
   }
@@ -602,7 +609,19 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   if (nameCall > 0) {
     s.pet.calledAt = s.tick;
     const hand = s.objects.find((o) => o.kind === 'hand' && o.present);
-    if (!otherCall && hand) {
+    // Its name said on its own with your hand on a thing means "come and look at this" (twelfth pass): it comes to the
+    // thing and looks at it, not at your hand. (Only its name, alone: "Spot" and a new word together is not this.)
+    const near = hand && heard.length === 1 ? thingNearHand(s, hand.x) : null;
+    if (near) {
+      if (nameCall > s.brain.heardNoun[near.cls]) s.brain.heardNoun[near.cls] = nameCall;
+      if (nameCall > s.brain.heardVerb[COME]) s.brain.heardVerb[COME] = nameCall;
+      // (Counted as showing the thing too, only if the genome says so: off by default, for the naming test.)
+      if (g.nameNearShows > 0) {
+        s.brain.shown.fill(0);
+        s.brain.pointed.fill(0);
+        s.brain.shown[near.cls] = Math.min(1, g.nameNearShows);
+      }
+    } else if (!otherCall && hand) {
       if (nameCall > s.brain.heardNoun[hand.cls]) s.brain.heardNoun[hand.cls] = nameCall;
       if (nameCall > s.brain.heardVerb[COME]) s.brain.heardVerb[COME] = nameCall;
     } else if (!otherCall && nameCall > s.brain.heardVerb[WAIT]) s.brain.heardVerb[WAIT] = nameCall;
@@ -629,6 +648,21 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   s.lang.listening.tick = -1;
   if (heard.length > 0) ev.push({ type: 'heard', tick: s.tick, words: heard });
   return loudest;
+}
+
+/** The thing your hand is on or right by (within `nameNearRange`), if any: the nearest one. Never the hand itself. */
+export function thingNearHand(s: SimState, x: number): WorldObject | null {
+  let best: WorldObject | null = null;
+  let bestD = s.genome.lang.nameNearRange;
+  for (const o of s.objects) {
+    if (!o.present || o.kind === 'hand' || o.id === s.pet.holding) continue;
+    const d = Math.abs(o.x - x);
+    if (d <= bestD) {
+      best = o;
+      bestD = d;
+    }
+  }
+  return best;
 }
 
 /**

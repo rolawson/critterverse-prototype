@@ -14,9 +14,10 @@ export type DriveChanges = Partial<Record<DriveName, number>>;
 /**
  * 'pop': the jack-in-the-box springs open. 'grab': it picks the thing up. 'drop': it puts down what it holds. 'climb'
  * and 'descend': up onto the floating platform and down again. 'squeak': the doll squeaks. 'empty': the soup bowl is
- * empty now (eaten or spilled) until the player refills it.
+ * empty now (eaten or spilled) until the player refills it. 'throw': it throws the thing (twelfth pass), which flies and
+ * rolls. 'play': the jambox starts its music, or starts it again.
  */
-export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop' | 'climb' | 'descend' | 'squeak' | 'empty';
+export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop' | 'climb' | 'descend' | 'squeak' | 'empty' | 'throw' | 'play';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -43,6 +44,15 @@ export interface Affordance {
   tires?: number;
   /** It gets up onto the thing to do this (jumping on the bed or the trampoline): it walks to where the thing is. */
   onIt?: boolean;
+  /**
+   * Drives that build up a second while the action lasts, the way they drift: no punishment comes of it (sleeping on the
+   * bed makes it a little bored and hungry).
+   */
+  drifts?: DriveChanges;
+  /** Brings it this much nearer the end of every low state it is in (the soup is medicine). */
+  mends?: number;
+  /** The thing catches its eye this much when the action lands (a bounce on the bed). */
+  catches?: number;
   /** Plain words for the event log. "{thing}" is filled in with what it was done to. */
   note: string;
 }
@@ -77,6 +87,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       },
       push: { physical: 'nudge', note: 'nudged the food' },
       hit: { physical: 'nudge', note: 'knocked the food' },
+      throw: (g) => ({ drives: { boredom: -g.world.appleThrowFun }, physical: 'throw', note: 'threw the apple' }),
     },
   },
   ball: {
@@ -84,19 +95,35 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       push: { drives: { boredom: -0.25 }, ifNoRelief: { tiredness: 0.03 }, physical: 'roll', note: 'rolled the ball' },
       hit: { drives: { boredom: -0.2 }, ifNoRelief: { tiredness: 0.04 }, physical: 'kick', note: 'whacked the ball' },
-      eat: { drives: { distress: 0.15 }, note: 'bit the ball (yuck)' },
+      eat: (g) => ({ drives: { distress: g.world.ballBite }, note: 'bit the ball (yuck)' }),
+      // Throwing it is the most fun of all, and tiring (twelfth pass).
+      throw: (g) => ({ drives: { boredom: -g.world.ballThrowFun }, tires: g.world.ballThrowTire, physical: 'throw', note: 'threw the ball' }),
     },
+    extras: (g) => [`holding or carrying it: boredom −${g.world.ballHoldFunPerSec} a second`],
   },
   bed: {
     returnsAfterSec: 0,
     affordances: {
-      rest: (g) => ({ drivesPerSec: { tiredness: -g.world.bedRestPerSec, boredom: 0.02 }, note: 'rested on the bed' }),
-      // A proper sleep: slower than a lie-down, but it lasts (see `sleep` in the genome's body numbers).
-      sleep: (g) => ({ drivesPerSec: { tiredness: -g.world.sleepBedPerSec }, note: 'slept on the bed' }),
+      // A short lie-down: it eases tiredness only once it is tired enough (`restPaysAbove`), and soreness slowly; it is a
+      // little boring, and the bed makes it a little hungrier (twelfth pass).
+      rest: (g) => ({
+        drivesPerSec: { tiredness: -g.world.bedRestPerSec, boredom: g.world.restBoredPerSec, pain: -g.world.bedRestSorePerSec },
+        floors: { tiredness: g.world.restPaysAbove },
+        drifts: { hunger: g.world.bedHungryPerSec },
+        note: 'rested on the bed',
+      }),
+      // A proper sleep: the best way to ease tiredness, a second as well as in all (Rob, 11/20). It lasts (see `sleep`
+      // in the genome's body numbers), calms its fears, and leaves it a little bored and hungry.
+      sleep: (g) => ({
+        drivesPerSec: { tiredness: -g.world.sleepBedPerSec, fear: -g.world.sleepCalmsFearPerSec },
+        drifts: { boredom: g.world.bedBoredPerSec, hunger: g.world.bedHungryPerSec },
+        note: 'slept on the bed',
+      }),
       // Bouncing on the bed: fun, and tiring (unpunished, like walking), so a bored pet wears itself out for bedtime.
-      jump: (g) => ({ drives: { boredom: -g.world.bedJumpFun }, tires: g.world.bedJumpTire, onIt: true, note: 'bounced on the bed' }),
-      eat: { drives: { distress: 0.12 }, note: 'chewed the bed (yuck)' },
-      hit: { drives: { distress: 0.1 }, note: 'hit the bed (ow)' },
+      // It catches the eye, briefly.
+      jump: (g) => ({ drives: { boredom: -g.world.bedJumpFun }, tires: g.world.bedJumpTire, onIt: true, catches: g.world.bounceCatch, note: 'bounced on the bed' }),
+      eat: (g) => ({ drives: { distress: g.world.bedChew }, note: 'chewed the bed (yuck)' }),
+      hit: (g) => ({ drives: { distress: g.world.bedHit }, note: 'hit the bed (ow)' }),
       push: { drives: { tiredness: 0.03 }, note: 'pushed the bed (it did not move)' },
     },
   },
@@ -120,21 +147,27 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // It can't be held lit: it burns and it lets go.
       grab: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'grabbed the lit candle (ow, hot!)' }),
       carry: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'grabbed the lit candle (ow, hot!)' }),
+      throw: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'grabbed the lit candle (ow, hot!)' }),
     },
     drawsEye: (g) => g.world.flameDrawsEye,
     // (Its light: see `visibility` in sim.ts.)
-    extras: (g) => [`its light: things within ${g.world.candleLightRange} steps of it catch the eye up to +${g.world.candleLightPull} more, the nearer the more`],
+    extras: (g) => [
+      `its light: things within ${g.world.candleLightRange} steps of it catch the eye up to +${g.world.candleLightPull} more, the nearer the more`,
+      `its glow: within ${g.world.candleLightRange} steps it gets drowsy (tiredness +${g.world.candleDrowsyPerSec} a second, not unpleasant); right by the flame (within ${g.body.reach} steps) it perks up (tiredness −${g.world.candlePerkPerSec} a second)`,
+    ],
   },
-  // Turning the handle (push) or whacking it (hit) makes it pop: a fright that follows what it did.
+  // Turning the handle (push) or whacking it (hit) makes it pop: a fright that follows what it did. Since the twelfth
+  // pass the pop upsets it too.
   jack: {
     returnsAfterSec: 0,
     affordances: {
-      push: (g) => ({ drives: { fear: g.world.jackFright }, physical: 'pop', note: 'turned the handle and the jack-in-the-box popped out (eek!)' }),
-      hit: (g) => ({ drives: { fear: g.world.jackFright }, physical: 'pop', note: 'whacked the jack-in-the-box and it popped out (eek!)' }),
+      push: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset }, physical: 'pop', note: 'turned the handle and the jack-in-the-box popped out (eek!)' }),
+      hit: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset }, physical: 'pop', note: 'whacked the jack-in-the-box and it popped out (eek!)' }),
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the jack-in-the-box (yuck)' }),
-      // Picking it up jolts the handle: it pops (and it is not picked up).
-      grab: (g) => ({ drives: { fear: g.world.jackFright }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
-      carry: (g) => ({ drives: { fear: g.world.jackFright }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
+      // Picking it up (or trying to throw it) jolts the handle: it pops (and it is not picked up). Rob, 11/20: keep popping.
+      grab: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
+      carry: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
+      throw: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
     },
   },
   // Once it has popped it is just a toy on a spring until the player shuts it again.
@@ -146,17 +179,21 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the jack-in-the-box (yuck)' }),
     },
   },
-  // The doll: lying down with it is a cuddle, and a cuddle eases loneliness. A comfort it has to find for itself.
+  // The doll: a cuddle (lying down with it) calms it; its squeak is company; holding it passes the time.
   doll: {
     returnsAfterSec: 0,
     affordances: {
-      // A cuddle calms it and passes the time, and makes it sleepy (Rob, eleventh pass).
+      // A cuddle calms it, eases its fears and passes the time. It no longer makes it sleepy (Rob, 11/20).
       rest: (g) => ({
-        drivesPerSec: { distress: -g.world.dollCuddleCalmPerSec, boredom: -g.world.dollCuddleFunPerSec },
+        drivesPerSec: { distress: -g.world.dollCuddleCalmPerSec, boredom: -g.world.dollCuddleFunPerSec, fear: -g.world.dollCuddleFearPerSec },
         tires: g.world.dollCuddleSleepy,
         note: 'cuddled the doll',
       }),
-      sleep: (g) => ({ drivesPerSec: { tiredness: -g.world.sleepFloorPerSec, loneliness: -g.world.dollSleepPerSec }, note: 'slept with the doll' }),
+      // Asleep with the doll it sleeps better than on the floor, not as well as on the bed (Rob, 11/20).
+      sleep: (g) => ({
+        drivesPerSec: { tiredness: -g.world.sleepDollPerSec, loneliness: -g.world.dollSleepPerSec, fear: -g.world.sleepCalmsFearPerSec },
+        note: 'slept with the doll',
+      }),
       grab: { physical: 'grab', note: 'picked up the doll for a hug' },
       // Pushing or hitting it makes it squeak (see `squeak` in sim.ts for what a squeak does).
       push: { physical: 'squeak', note: 'squeezed the doll and it squeaked' },
@@ -164,9 +201,9 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the doll (yuck)' }),
     },
     extras: (g) => [
-      `holding it: loneliness −${g.world.dollHoldPerSec} a second, for as long as it holds it`,
-      'holding it (or sleeping with it) is company only once it has heard the doll squeak',
-      `a squeak (you press its button, or it pushes or hits it): scared +${g.world.squeakFright} the first time, ${Math.round(100 * g.world.squeakGetsUsed)}% of that each time after; loneliness −${g.world.squeakComfort}; tiredness −${g.world.squeakWakes}; catches its eye (+${g.world.squeakDrawsEye}, fading)`,
+      `holding or carrying it: boredom −${g.world.dollHoldFunPerSec} a second, and tiring (tiredness +${g.world.dollHoldTirePerSec} a second, not unpleasant)`,
+      'sleeping with it is company only once it has heard the doll squeak',
+      `a squeak (you press its button, or it pushes or hits it): scared +${g.world.squeakFright} the first time, ${Math.round(100 * g.world.squeakGetsUsed)}% of that each time after (it forgets half of that every ${g.world.squeakForgetHalfLifeSec} quiet seconds); loneliness −${g.world.squeakComfort}; upset −${g.world.squeakCalm}; tiredness −${g.world.squeakWakes}; catches its eye (+${g.world.squeakDrawsEye}, fading)`,
     ],
   },
   // The lava lamp: slow blobs rising and falling. Watching it (the look action) eases boredom while it lasts.
@@ -200,12 +237,16 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   hand: {
     returnsAfterSec: 0,
     affordances: {
-      come: (g) => ({ drives: { loneliness: -g.world.handNearRelief }, floors: { loneliness: g.world.handComfortAbove }, note: 'came to your hand' }),
-      push: (g) => ({ drives: { loneliness: -g.world.handTouchRelief }, floors: { loneliness: g.world.handComfortAbove }, note: 'nuzzled your hand' }),
-      hit: (g) => ({ drives: { loneliness: -g.world.handTouchRelief }, floors: { loneliness: g.world.handComfortAbove }, note: 'pawed at your hand' }),
+      // (Twelfth pass: your hand calms its fears too, at any level.)
+      come: (g) => ({ drives: { loneliness: -g.world.handNearRelief, fear: -g.world.handNearRelief }, floors: { loneliness: g.world.handComfortAbove }, note: 'came to your hand' }),
+      push: (g) => ({ drives: { loneliness: -g.world.handTouchRelief, fear: -g.world.handTouchRelief }, floors: { loneliness: g.world.handComfortAbove }, note: 'nuzzled your hand' }),
+      hit: (g) => ({ drives: { loneliness: -g.world.handTouchRelief, fear: -g.world.handTouchRelief }, floors: { loneliness: g.world.handComfortAbove }, note: 'pawed at your hand' }),
       eat: { note: 'nibbled your fingers' },
     },
-    extras: (g) => [`seeing it: loneliness −${g.world.handSeePerSec} a second while it looks at it; only while loneliness is above ${g.world.handComfortAbove}`],
+    extras: (g) => [
+      `seeing it: loneliness −${g.world.handSeePerSec} a second while it looks at it; only while loneliness is above ${g.world.handComfortAbove}`,
+      'it calms its fears too, the same amounts as loneliness, at any level (twelfth pass)',
+    ],
   },
   // The floating platform (eleventh pass; the ninth pass had a low one). Climbing up is fun and calming, and a little
   // scary. Up there it sees the whole room (see `visibility` in sim.ts), and it may fall off (see `tickPerch`).
@@ -233,9 +274,11 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   soup: {
     returnsAfterSec: 0,
     affordances: {
+      // Twelfth pass: medicine too. The best thing for soreness, it calms fear, and it speeds recovery from a low state.
       eat: (g) => ({
-        drives: { hunger: -g.world.soupFill, distress: -g.world.soupCalm },
+        drives: { hunger: -g.world.soupFill, distress: -g.world.soupCalm, pain: -g.world.soupHeal, fear: -g.world.soupSoothe },
         tires: g.world.soupSleepy,
+        mends: g.world.soupMends,
         ifNoRelief: { distress: g.world.soupAche },
         worthwhileAbove: g.world.soupWorthAbove,
         physical: 'empty',
@@ -244,6 +287,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       push: { physical: 'nudge', note: 'nudged the bowl' },
       hit: (g) => ({ drives: { distress: g.world.soupSpill }, physical: 'empty', note: 'knocked the bowl over (soup everywhere)' }),
     },
+    // Its smell stands in for a sense of smell for now: a full bowl catches the eye a little (and a lot just after you fill it).
+    drawsEye: (g) => g.world.soupSmellDrawsEye,
   },
   'empty bowl': {
     returnsAfterSec: 0,
@@ -253,7 +298,36 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: { physical: 'nudge', note: 'knocked the empty bowl' },
     },
   },
+  // The jambox (twelfth pass): a music speaker. Pushing or hitting it presses it, and it plays for a minute (see
+  // `tickMusic` in sim.ts for what the music does, by how far away it is). Pressing it is a little fun at once.
+  jambox: {
+    returnsAfterSec: 0,
+    affordances: {
+      push: (g) => ({ drives: { boredom: -g.world.jamStartFun }, physical: 'play', note: 'pressed the jambox and music came on' }),
+      hit: (g) => ({ drives: { boredom: -g.world.jamStartFun }, physical: 'play', note: 'bopped the jambox and music came on' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the jambox (yuck)' }),
+    },
+    extras: jamboxExtras,
+  },
+  'playing jambox': {
+    returnsAfterSec: 0,
+    affordances: {
+      push: (g) => ({ drives: { boredom: -g.world.jamStartFun }, physical: 'play', note: 'pressed the jambox: the song started again' }),
+      hit: (g) => ({ drives: { boredom: -g.world.jamStartFun }, physical: 'play', note: 'bopped the jambox: the song started again' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the jambox (yuck)' }),
+    },
+  },
 };
+
+function jamboxExtras(g: Genome): string[] {
+  const w = g.world;
+  return [
+    `pressed (by you, or it pushes or hits it): it plays for ${w.jamSec} s; pressed again, it starts again; starting catches its eye (+${w.musicCatch}, fading)`,
+    `while it plays, ${g.body.reach} to ${w.jamNearRange} steps away: tiredness −${w.jamTiredPerSec}, boredom −${w.jamBoredPerSec}, upset −${w.jamUpsetPerSec} a second; farther away less, and nothing out of sight`,
+    `closer than ${g.body.reach} steps it is too loud: fear +${w.jamLoudFearPerSec} a second, and none of the good`,
+    `played more than ${w.jamTooMuchSec} s of the last ten minutes, music bores and upsets it instead, until it has had a rest from it`,
+  ];
+}
 
 /** What a thing in a given state looks like to the pet. */
 export interface KindDef {
@@ -276,6 +350,7 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   hand: { states: [], classFor: () => 'hand', away: true },
   platform: { states: [], classFor: () => 'platform' },
   soup: { states: ['full', 'empty'], classFor: (state) => (state === 'empty' ? 'empty bowl' : 'soup') },
+  jambox: { states: ['off', 'playing'], classFor: (state) => (state === 'playing' ? 'playing jambox' : 'jambox') },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -311,9 +386,10 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'bed', x: 86 },
     ],
   },
-  // (Eleventh pass: 190 wide, with the soup beside the apple and the floating platform between the mat and the candle.)
+  // (Eleventh pass: 190 wide, with the soup beside the apple and the floating platform between the mat and the candle.
+  // Twelfth: 205, with the jambox in a music corner at the right end, past the trampoline.)
   full: {
-    width: 190,
+    width: 205,
     petX: 97,
     mat: [84, 110],
     things: [
@@ -329,6 +405,7 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'hand', x: 97 },
       { kind: 'platform', x: 125 },
       { kind: 'soup', x: 71 },
+      { kind: 'jambox', x: 196 },
     ],
   },
 };
@@ -365,7 +442,15 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
   push: { needsContact: true },
   hit: { needsContact: true },
   eat: { needsContact: true },
-  rest: { needsContact: true, anywhere: { drivesPerSec: { tiredness: -0.03, boredom: 0.02 }, note: 'lay on the floor' } },
+  // (Twelfth pass: a lie-down eases tiredness only once it is tired enough, and more slowly than sleep: Rob, 11/20.)
+  rest: {
+    needsContact: true,
+    anywhere: (g) => ({
+      drivesPerSec: { tiredness: -g.world.floorRestPerSec, boredom: g.world.restBoredPerSec },
+      floors: { tiredness: g.world.restPaysAbove },
+      note: 'lay on the floor',
+    }),
+  },
   jump: { needsContact: false, anywhere: { drives: { boredom: -0.08 }, ifNoRelief: { tiredness: 0.03 }, note: 'jumped' } },
   look: { needsContact: false, anywhere: { drives: { boredom: -0.04 }, note: 'had a good look' } },
   grab: { needsContact: true, needsGrabbable: true, anywhere: { physical: 'grab', note: 'picked up the {thing}' } },
@@ -373,11 +458,13 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
   drop: { needsContact: false, anywhere: { physical: 'drop', note: 'put it down' } },
   // A proper sleep, only when tired enough, and long (see `sleepAbove` and the rest in the genome's body numbers).
   // Best on the bed; anywhere else it curls up on the floor.
-  sleep: { needsContact: true, anywhere: (g) => ({ drivesPerSec: { tiredness: -g.world.sleepFloorPerSec }, note: 'slept on the floor' }) },
+  sleep: { needsContact: true, anywhere: (g) => ({ drivesPerSec: { tiredness: -g.world.sleepFloorPerSec, fear: -g.world.sleepCalmsFearPerSec }, note: 'slept on the floor' }) },
   'wake up': { needsContact: false, anywhere: { note: 'woke up' } },
   // Up onto the floating platform (it walks underneath first), and down again from wherever it is up.
   climb: { needsContact: true },
   descend: { needsContact: false, anywhere: { physical: 'descend', note: 'climbed down' } },
+  // Throwing (twelfth pass): anything it can pick up. It picks it up if it has to, and throws it the way it faces.
+  throw: { needsContact: true, needsGrabbable: true, anywhere: (g) => ({ drives: { boredom: -g.world.throwFun }, ifNoRelief: { tiredness: 0.02 }, physical: 'throw', note: 'threw the {thing}' }) },
 };
 
 /**

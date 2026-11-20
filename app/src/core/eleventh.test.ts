@@ -304,7 +304,7 @@ describe('things on the platform (eleventh pass, second round)', () => {
     v9.version = 9;
     for (const o of v9.objects) delete o.on;
     const loaded = deserialize(JSON.stringify(v9));
-    expect(loaded.version).toBe(10);
+    expect(loaded.version).toBe(11);
     expect(loaded.objects.every((o) => o.on === -1)).toBe(true);
   });
 });
@@ -380,7 +380,8 @@ describe('the doll', () => {
     step(t, [{ type: 'toggle', id: thing(t, 'doll').id }]);
     const fresh = visibility(t, thing(t, 'doll'));
     expect(fresh).toBeGreaterThan(before + w.squeakDrawsEye * 0.9);
-    run(t, ticks(20));
+    // (Only the clock moves on: carried and thrown, the doll would catch its eye again, a twelfth-pass rule.)
+    t.tick += ticks(20);
     expect(visibility(t, thing(t, 'doll'))).toBeLessThan(before + 0.1);
     // Its push squeaks it too.
     const p = createSim(3, undefined, 'full');
@@ -421,7 +422,7 @@ describe('the doll', () => {
     expect(a.pet.attention).toBe(DOLL);
   });
 
-  it('a cuddle calms it, passes the time and makes it sleepy; holding it is company only once it has squeaked', () => {
+  it('a cuddle calms it and passes the time, and (twelfth pass) no longer makes it sleepy; holding it passes the time, not company', () => {
     const s = createSim(1, undefined, 'full');
     s.chem.drives[D('distress')] = 0.4;
     s.chem.drives[D('boredom')] = 0.5;
@@ -433,19 +434,25 @@ describe('the doll', () => {
     run(s, ticks(1));
     expect(s.chem.drives[D('distress')]).toBeLessThan(0.4);
     expect(s.chem.drives[D('boredom')]).toBeLessThan(0.5);
-    expect(s.chem.drives[D('tiredness')]).toBeGreaterThan(0.2);
-    // Holding it: nothing for loneliness before a squeak, something after.
-    const lonelyAfterHolding = (squeaked: boolean): number => {
+    // (Walking over tires it a hair; the cuddle itself adds nothing.)
+    expect(s.chem.drives[D('tiredness')]).toBeLessThan(0.2 + 0.03);
+    // Holding it: it passes the time (boredom down) and tires it a little; loneliness is left alone, squeaked or not.
+    const afterHolding = (squeaked: boolean): { lonely: number; bored: number; tired: number } => {
       const h = createSim(4, undefined, 'full');
       if (squeaked) h.pet.squeaksHeard = 1;
-      h.chem.drives[D('loneliness')] = 0.8;
+      h.chem.drives[D('loneliness')] = 0.5;
+      h.chem.drives[D('boredom')] = 0.5;
+      h.chem.drives[D('tiredness')] = 0.2;
       h.pet.holding = thing(h, 'doll').id;
       h.pet.action = V('wait');
       h.brain.redecideAt = h.tick + ticks(20);
       for (let i = 0; i < ticks(5); i++) step(h);
-      return h.chem.drives[D('loneliness')];
+      return { lonely: h.chem.drives[D('loneliness')], bored: h.chem.drives[D('boredom')], tired: h.chem.drives[D('tiredness')] };
     };
-    expect(lonelyAfterHolding(true)).toBeLessThan(lonelyAfterHolding(false) - 0.1);
+    const held = afterHolding(true);
+    expect(held.bored).toBeLessThan(0.5 - 0.05);
+    expect(held.tired).toBeGreaterThan(0.2);
+    expect(held.lonely).toBeCloseTo(afterHolding(false).lonely, 6);
   });
 });
 
@@ -471,8 +478,8 @@ describe('saves and cards', () => {
     const v8 = asVersion8Save(s);
     expect(JSON.parse(v8).layout.classes).not.toContain('platform');
     const { state: loaded, notes } = deserializeWithNotes(v8);
-    expect(loaded.version).toBe(10);
-    expect(notes.addedThings.sort()).toEqual(['platform', 'soup']);
+    expect(loaded.version).toBe(11);
+    expect(notes.addedThings.sort()).toEqual(['jambox', 'platform', 'soup']);
     expect(notes.respread).toBe(true);
     expect(loaded.objects.some((o) => o.kind === 'soup' && o.state === 'full')).toBe(true);
     expect(loaded.pet.perch).toBe(-1);
@@ -495,7 +502,7 @@ describe('saves and cards', () => {
   it('an eighth-pass save (version 6) still loads', () => {
     const s = createSim(2);
     run(s, ticks(20));
-    expect(deserialize(asVersion6Save(s)).version).toBe(10);
+    expect(deserialize(asVersion6Save(s)).version).toBe(11);
   });
 
   it('the new things have cards', () => {

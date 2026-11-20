@@ -22,6 +22,7 @@
 import type { Genome, InstinctGene } from './genome.ts';
 import type { Layout, SimState, Tract } from './types.ts';
 import { CLASSES, DRIVES, STATES, TICK_HZ, VERBS, currentLayout } from './types.ts';
+import { lowMods } from './low.ts';
 
 const C = CLASSES.length;
 const D = DRIVES.length;
@@ -96,7 +97,9 @@ export function remapTract(t: Tract, inFrom: readonly string[], outFrom: readonl
 export function attentionInputs(s: SimState): number[] {
   const x = new Array<number>(ATT.size).fill(0);
   x[ATT.bias] = s.genome.brain.biasActivity;
-  for (let d = 0; d < D; d++) x[ATT.feel + d] = s.chem.drives[d];
+  // (In some low states its feelings count for less: see low.ts.)
+  const feel = lowMods(s).feelInputs;
+  for (let d = 0; d < D; d++) x[ATT.feel + d] = s.chem.drives[d] * feel;
   for (let c = 0; c < C; c++) x[ATT.hear + c] = s.brain.heardNoun[c] * s.genome.brain.wordPull;
   return x;
 }
@@ -107,8 +110,9 @@ export function decisionInputs(s: SimState): number[] {
   const seen = s.pet.attention;
   x[DEC.bias] = s.genome.brain.biasActivity;
   if (seen >= 0) x[DEC.see + seen] = s.genome.brain.seeActivity;
+  const feel = lowMods(s).feelInputs;
   for (let d = 0; d < D; d++) {
-    const level = s.chem.drives[d];
+    const level = s.chem.drives[d] * feel;
     x[DEC.feel + d] = level;
     if (seen >= 0) x[DEC.pair + d * C + seen] = level;
   }

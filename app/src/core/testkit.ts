@@ -3,6 +3,8 @@
 // takes a moment to type, and says one word. No peeking at or poking the brain.
 
 import { meaningName, meaningOf, pendingLive } from './language.ts';
+import type { Genome } from './genome.ts';
+import { defaultGenome } from './genome.ts';
 import { LAYOUT_V6, run, serialize, step, upgradeLayout } from './sim.ts';
 import type { ClassName, Command, DriveName, MeaningKind, SimEvent, SimState, VerbName, WorldObject, YelpName } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, currentLayout } from './types.ts';
@@ -63,6 +65,33 @@ export function knows(s: SimState, word: string, kind: MeaningKind, name: string
 export function strengthOf(s: SimState, word: string): number {
   const w = s.lang.words.find((entry) => entry.text === word.toLowerCase());
   return w ? (meaningOf(w)?.strength ?? 0) : 0;
+}
+
+/**
+ * A genome with death switched off (twelfth pass), for tests about something else that run a pet a long while. The
+ * classic room has nothing that eases upset, so there a pet that bites the wrong things dies of it in time.
+ */
+export function noDeath(g: Genome = defaultGenome()): Genome {
+  g.low.deathAfterSec = 0;
+  return g;
+}
+
+/**
+ * A genome with the feelings of the eleventh pass (twelfth pass), for tests about something else in the classic room.
+ * Upset, sore and scared fade by themselves again and never climb, there are no low states and no death. The classic
+ * room has nothing that eases upset, so with today's rules a scolding or a bitten ball stays with the pet for good,
+ * and tests about words would be about that instead.
+ */
+export function oldFeelings(g: Genome = defaultGenome()): Genome {
+  const halfLives = { distress: 12, pain: 4, fear: 6 } as const;
+  for (const [d, h] of Object.entries(halfLives)) {
+    const gene = g.chem.drives[d as keyof typeof halfLives];
+    gene.halfLifeSec = h;
+    gene.climbShare = 0;
+  }
+  g.low.above = 1.01;
+  g.low.deathAfterSec = 0;
+  return g;
 }
 
 /** How long a person takes to notice something and reach for the keyboard, in seconds. */
@@ -167,21 +196,29 @@ export interface CareResult {
   restCommands: number;
   /** Meals it took without being told. */
   ownMeals: number;
+  /**
+   * It went into a low state from hunger or tiredness (stupor or languor), the two needs this carer sees to. (Until the
+   * twelfth pass: it fell ill, which only those two could cause.)
+   */
   everIll: boolean;
+  /** Times the carer patted it because it was lonely (twelfth pass: loneliness can kill now). */
+  pats: number;
   events: SimEvent[];
 }
 
 /**
  * Look after the pet for a while the way an attentive owner would: when it is plainly hungry
- * and not eating, tell it to eat the food; when it is plainly tired and not in bed, tell it to sleep.
- * Uses only words the pet has already been taught.
+ * and not eating, tell it to eat the food; when it is plainly tired and not in bed, tell it to sleep; when it is plainly
+ * lonely, pat it. Uses only words the pet has already been taught.
  */
 export function careFor(s: SimState, seconds: number, words: CareWords): CareResult {
   const HUNGER = DRIVES.indexOf('hunger');
   const TIRED = DRIVES.indexOf('tiredness');
+  const LONELY = DRIVES.indexOf('loneliness');
   const food = CLASSES.indexOf('food');
   const bed = CLASSES.indexOf('bed');
-  const result: CareResult = { eatCommands: 0, restCommands: 0, ownMeals: 0, everIll: s.pet.ill, events: [] };
+  const needsLow = (): boolean => s.pet.low[HUNGER] > 0 || s.pet.low[TIRED] > 0;
+  const result: CareResult = { eatCommands: 0, restCommands: 0, ownMeals: 0, everIll: needsLow(), pats: 0, events: [] };
   let lastSpoke = -1000;
   const end = s.tick + ticks(seconds);
   while (s.tick < end) {
@@ -201,13 +238,18 @@ export function careFor(s: SimState, seconds: number, words: CareWords): CareRes
         commands.push({ type: 'say', text: `${words.rest} ${words.bed}` });
         result.restCommands++;
         lastSpoke = s.tick;
+      } else if (s.chem.drives[LONELY] > 0.7) {
+        commands.push({ type: 'pat' });
+        result.pats++;
+        lastSpoke = s.tick;
       }
     }
     for (const e of step(s, commands)) {
       result.events.push(e);
       if (e.type === 'selfcare' && e.verb === 'eat') result.ownMeals++;
     }
-    if (s.pet.ill) result.everIll = true;
+    if (needsLow()) result.everIll = true;
+    if (s.pet.dead) break;
   }
   return result;
 }

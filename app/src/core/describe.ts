@@ -44,6 +44,7 @@ export const THING_NAMES: Record<KindName, string> = {
   hand: 'Your hand',
   platform: 'Floating platform',
   soup: 'Bowl of soup',
+  jambox: 'Jambox',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -54,6 +55,8 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'open jack': 'popped open',
   soup: 'full',
   'empty bowl': 'empty',
+  jambox: 'off',
+  'playing jambox': 'playing',
 };
 
 /** What each verb is called on a card (the way a player would say it). */
@@ -82,6 +85,10 @@ export function describeAffordance(a: Affordance, returnsAfterSec = 0, verb: Ver
   if (once.length) parts.push(once.join(', '));
   if (perSec.length) parts.push(`${perSec.join(', ')} while it lasts`);
   if (a.tires) parts.push(`tiredness ${num(a.tires)} (tiring, but not unpleasant)`);
+  const drifts = changes(a.drifts, ' a second');
+  if (drifts.length) parts.push(`${drifts.join(', ')} while it lasts (not unpleasant)`);
+  if (a.mends) parts.push(`it gets over a low state faster (${Math.round(a.mends * 100)}% nearer the end of each)`);
+  if (a.catches) parts.push(`catches its eye (+${a.catches}, fading)`);
   if (a.floors) for (const [d, v] of Object.entries(a.floors) as [DriveName, number][]) parts.push(`only while ${DRIVE_WORD[d]} is above ${v}`);
   if (a.ifNoRelief) {
     const eased = (Object.entries(a.drives ?? {}) as [DriveName, number][]).find(([, v]) => v < 0)?.[0];
@@ -119,6 +126,12 @@ export function describeAffordance(a: Affordance, returnsAfterSec = 0, verb: Ver
       break;
     case 'empty':
       parts.push('the bowl is empty until you refill it');
+      break;
+    case 'throw':
+      parts.push('it picks it up and throws it: it flies and rolls, and catches its eye');
+      break;
+    case 'play':
+      parts.push('music (see below)');
       break;
   }
   return parts.join('; ');

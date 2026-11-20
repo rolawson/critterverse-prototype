@@ -71,15 +71,20 @@ describe('the candle', () => {
     expect(s.chem.drives[PAIN]).toBe(0);
   });
 
-  it('pain fades by itself', () => {
+  it('pain does not fade by itself (twelfth pass): it holds, and climbs once it is high; soup eases it', () => {
     const s = createSim(1, undefined, 'full');
     step(s, [{ type: 'toggle', id: candleOf(s).id }]);
     pushIt(s, 'lit candle');
     const after = s.chem.drives[PAIN];
+    expect(after).toBeGreaterThan(0);
     // (Blown out, so it can't burn itself again in the meantime.)
     step(s, [{ type: 'toggle', id: candleOf(s).id }]);
     run(s, ticks(20));
-    expect(s.chem.drives[PAIN]).toBeLessThan(after * 0.1);
+    expect(s.chem.drives[PAIN]).toBeGreaterThanOrEqual(after - 1e-9);
+    // High, it climbs by itself.
+    s.chem.drives[PAIN] = 0.5;
+    run(s, ticks(10));
+    expect(s.chem.drives[PAIN]).toBeGreaterThan(0.5);
   });
 
   it('a pet left with a lit candle learns to leave it alone: far fewer touches in minutes 8-10 than in minutes 1-2', () => {
@@ -189,9 +194,9 @@ describe('old saves in the new room', () => {
       expect(old.brain.decision.nOut).toBe(9);
       expect(old.chem.drives.length).toBe(5);
       const { state, notes } = deserializeWithNotes(json);
-      expect(state.version).toBe(10);
+      expect(state.version).toBe(11);
       expect(state.room).toBe('full');
-      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup']);
+      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox']);
       // (Since the tenth pass the full room is wider, and its things have new places.)
       expect(notes.respread).toBe(true);
       expect(notes.gaveEatingUrge).toBe(false);
@@ -358,17 +363,19 @@ describe('grab, carry and drop', () => {
     expect(ev.some((e) => e.type === 'punishment')).toBe(false);
   });
 
-  it('holding the doll eases loneliness (once it has heard the doll squeak: eleventh pass)', () => {
+  it('holding the doll passes the time (twelfth pass: it was loneliness)', () => {
+    const BORED = DRIVES.indexOf('boredom');
     const LONELY = DRIVES.indexOf('loneliness');
-    const a = createSim(5, undefined, 'full');
-    const b = createSim(5, undefined, 'full');
-    for (const s of [a, b]) {
-      s.chem.drives[LONELY] = 0.9;
-      s.pet.squeaksHeard = 1;
-    }
-    doIt(a, 'doll', 'grab');
-    doIt(b, 'ball', 'grab');
-    expect(a.chem.drives[LONELY]).toBeLessThan(b.chem.drives[LONELY]);
+    const s = createSim(5, undefined, 'full');
+    s.chem.drives[BORED] = 0.5;
+    s.chem.drives[LONELY] = 0.5;
+    s.pet.squeaksHeard = 1;
+    s.pet.holding = s.objects.find((o) => o.kind === 'doll')!.id;
+    s.pet.action = VERBS.indexOf('wait');
+    s.brain.redecideAt = s.tick + ticks(20);
+    run(s, ticks(5));
+    expect(s.chem.drives[BORED]).toBeLessThan(0.5 - 0.05);
+    expect(s.chem.drives[LONELY]).toBeGreaterThanOrEqual(0.5);
   });
 
   it('moving the thing it is about to eat cuts the meal short', () => {
@@ -398,8 +405,8 @@ describe('grab, carry and drop', () => {
     expect(bed.homeX).toBe(40);
     expect(ev.some((e) => e.type === 'moved' && e.kind === 'bed')).toBe(true);
     step(s, [{ type: 'move', id: bed.id, x: 500 }]);
-    // (The full room is 190 wide since the eleventh pass; walls 5 in from each end.)
-    expect(bed.x).toBeLessThanOrEqual(185);
+    // (The full room is 205 wide since the twelfth pass; walls 5 in from each end.)
+    expect(bed.x).toBeLessThanOrEqual(200);
     const ball = s.objects.find((o) => o.kind === 'ball')!;
     doIt(s, 'ball', 'grab');
     expect(s.pet.holding).toBe(ball.id);

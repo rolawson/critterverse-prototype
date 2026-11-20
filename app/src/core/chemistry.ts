@@ -81,6 +81,14 @@ export function applyDriveChanges(
   return relief;
 }
 
+/**
+ * A drive that changes by itself, the way the drift does: no reward or punishment comes of it (walking tires it; a candle's
+ * glow makes it drowsy). Negative amounts bring it down.
+ */
+export function driftDrive(s: SimState, drive: number, amount: number): void {
+  s.chem.drives[drive] = clamp01(s.chem.drives[drive] + amount);
+}
+
 /** Reward given straight to the bloodstream. Only the player's hand does this. */
 export function injectReward(s: SimState, amount: number): void {
   s.chem.reward = clamp01(s.chem.reward + amount);
@@ -96,6 +104,8 @@ export function tickChemistry(s: SimState): void {
   for (let d = 0; d < DRIVES.length; d++) {
     const gene = g.drives[DRIVES[d] as DriveName];
     let level = s.chem.drives[d] + gene.driftPerSec / TICK_HZ;
+    // Once set off, upset and sore keep rising by themselves until something eases them (twelfth pass).
+    if (gene.climbShare > 0 && s.chem.drives[d] > gene.climbsAbove) level += (gene.climbShare * s.chem.drives[d]) / TICK_HZ;
     level *= fadePerTick(gene.halfLifeSec);
     s.chem.drives[d] = clamp01(level);
   }

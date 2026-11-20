@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGenome } from './genome.ts';
 import { createSim, deserialize, run, serialize, step } from './sim.ts';
-import { careFor, teachCareWords, ticks } from './testkit.ts';
+import { careFor, noDeath, teachCareWords, ticks } from './testkit.ts';
 import { asVersion6Save } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
@@ -48,15 +48,24 @@ describe('health', () => {
     }
   });
 
-  it('never gets worse than ill, however long it goes without', () => {
+  it('twelfth pass: with nothing to eat it sinks into a stupor first, and dies about three minutes after its hunger is at its worst', () => {
     const s = createSim(2);
     setFood(s, false);
-    run(s, ticks(900));
-    expect(s.pet.ill).toBe(true);
-    expect(s.chem.health).toBeGreaterThanOrEqual(0);
+    const events: SimEvent[] = [];
+    for (let t = 0; t < ticks(900) && !s.pet.dead; t++) for (const e of step(s)) events.push(e);
+    const stupor = events.find((e) => e.type === 'low' && e.drive === 'hunger' && e.on);
+    const dying = events.find((e) => e.type === 'dying' && e.drive === 'hunger');
+    const died = events.find((e) => e.type === 'died');
+    expect(stupor && dying && died).toBeTruthy();
+    expect(stupor!.tick).toBeLessThan(dying!.tick);
+    expect(died!.type === 'died' && died!.drive).toBe('hunger');
+    // About three minutes (the clock runs back a little while hunger dips below its worst after a nibble of something).
+    expect((died!.tick - dying!.tick) / 10).toBeGreaterThanOrEqual(180);
+    expect((died!.tick - dying!.tick) / 10).toBeLessThan(240);
+    expect(s.chem.health).toBe(0);
     expect(serialize(s)).not.toMatch(/null|NaN|Infinity/);
-    // It is still alive and still doing things.
-    expect(run(s, ticks(30)).some((e) => e.type === 'decided')).toBe(true);
+    // After that nothing more happens to it.
+    expect(run(s, ticks(30)).some((e) => e.type === 'decided')).toBe(false);
   });
 
   it('says so once when it falls ill', () => {
@@ -76,14 +85,15 @@ describe('health', () => {
       s.pet.action = VERBS.indexOf('come');
       s.pet.phase = 'act';
       s.pet.phaseTicks = 0;
-      s.pet.ill = ill;
-      s.chem.health = ill ? 0.1 : 1;
+      // In a stupor (hungry and low), it is slow.
+      s.pet.low[HUNGER] = ill ? 1 : 0;
+      s.chem.drives[HUNGER] = ill ? 0.8 : 0.1;
       s.brain.redecideAt = -1;
       for (let i = 0; i < 10; i++) step(s);
       return s.pet.x - 20;
     };
     expect(distance(false)).toBeGreaterThan(10);
-    expect(distance(true)).toBeCloseTo(distance(false) * defaultGenome().body.illWalkSpeed, 5);
+    expect(distance(true)).toBeCloseTo(distance(false) * defaultGenome().low.states.hunger.walk, 5);
   });
 
   it('has the urge to eat when hungry, without knowing which thing is food', () => {
@@ -109,7 +119,7 @@ describe('health', () => {
     for (const seed of SEEDS) {
       const s = createSim(seed);
       run(s, ticks(360));
-      if (!s.pet.ill && s.chem.drives[HUNGER] < 0.7) fed++;
+      if (s.pet.low[HUNGER] === 0 && s.chem.drives[HUNGER] < 0.7) fed++;
     }
     expect(fed).toBeGreaterThanOrEqual(8);
   });
@@ -170,13 +180,15 @@ describe('health', () => {
       const s = createSim(seed);
       run(s, ticks(8));
       teachCareWords(s, WORDS);
-      starveUntilIll(s, 600);
-      expect(s.pet.ill, `seed ${seed}`).toBe(true);
+      // (Twelfth pass: until it is in a stupor from hunger, its own low state, and out of that one.)
+      setFood(s, false);
+      for (let t = 0; t < ticks(600) && s.pet.low[HUNGER] === 0; t++) step(s);
+      expect(s.pet.low[HUNGER], `seed ${seed}`).toBeGreaterThan(0);
       // The food is back, and it is told what to do whenever it needs telling.
       setFood(s, true);
       const care = careFor(s, 180, WORDS);
-      expect(s.pet.ill, `seed ${seed}`).toBe(false);
-      expect(care.events.some((e) => e.type === 'health' && !e.ill), `seed ${seed}`).toBe(true);
+      expect(s.pet.low[HUNGER], `seed ${seed}`).toBe(0);
+      expect(care.events.some((e) => e.type === 'low' && e.drive === 'hunger' && !e.on), `seed ${seed}`).toBe(true);
     }
   });
 
@@ -192,7 +204,7 @@ describe('health', () => {
       let ill = false;
       for (let t = 0; t < ticks(300); t++) {
         step(s);
-        if (s.pet.ill) ill = true;
+        if (s.pet.low[HUNGER] > 0) ill = true;
       }
       if (!ill && s.chem.drives[HUNGER] < 0.7) stayedWell++;
     }
@@ -201,12 +213,14 @@ describe('health', () => {
   });
 
   it('notices when it meets a need without being told', () => {
-    const s = createSim(1);
+    // (Twelfth pass: the classic room has nothing that eases upset, so in eight minutes this pet would die of it.)
+    const s = createSim(1, noDeath());
     run(s, ticks(8));
     teachCareWords(s, WORDS);
     careFor(s, 480, WORDS);
-    // Hungry again, and nobody says anything: its own meal is reported as its own.
-    s.chem.drives[HUNGER] = 0.8;
+    // Hungry again, and nobody says anything: its own meal is reported as its own. (Plainly hungry, not yet in a stupor,
+    // which would slow it down: twelfth pass.)
+    s.chem.drives[HUNGER] = 0.65;
     const events = run(s, ticks(60));
     expect(events.some((e) => e.type === 'selfcare' && e.verb === 'eat' && e.target === 'food')).toBe(true);
   });
@@ -215,7 +229,7 @@ describe('health', () => {
     const s = createSim(1);
     run(s, ticks(8));
     teachCareWords(s, WORDS);
-    s.chem.drives[HUNGER] = 0.8;
+    s.chem.drives[HUNGER] = 0.65;
     const events = step(s, [{ type: 'say', text: 'eat apple' }]);
     for (const e of run(s, ticks(4))) events.push(e);
     expect(events.some((e) => e.type === 'effect' && e.verb === 'eat' && e.target === 'food')).toBe(true);
@@ -230,12 +244,12 @@ describe('health', () => {
       careFor(s, 480, WORDS);
       s.chem.drives[HUNGER] = 0.8;
       const food = CLASSES.indexOf('food');
-      while (!s.objects.some((o) => o.cls === food && o.present)) step(s);
+      for (let i = 0; i < ticks(30) && !s.objects.some((o) => o.cls === food && o.present); i++) step(s);
       const events = step(s, [{ type: 'point', cls: food }]);
       // Only the choice it makes straight after the click is yours.
       for (let i = 0; i < ticks(1); i++) for (const e of step(s)) events.push(e);
       const start = s.pet.actionStartedAt;
-      while (s.pet.actionStartedAt === start) for (const e of step(s)) events.push(e);
+      for (let i = 0; i < ticks(60) && s.pet.actionStartedAt === start; i++) for (const e of step(s)) events.push(e);
       // (Only the meal: an action already under way before the click, like pushing the ball, can still land.)
       expect(events.some((e) => e.type === 'selfcare' && e.verb === 'eat'), `seed ${seed}`).toBe(false);
     }
@@ -255,14 +269,14 @@ describe('health', () => {
     expect(events.some((e) => e.type === 'punishment' && e.source.includes('for nothing'))).toBe(false);
   });
 
-  it('does not flip between ill and well if a genome has the two thresholds the wrong way round', () => {
+  it('does not flip in and out of a low state if a genome has the two levels the wrong way round', () => {
     const g = defaultGenome();
-    g.chem.health.illBelow = 0.7;
-    g.chem.health.wellAbove = 0.4;
+    g.low.above = 0.5;
+    g.low.leaveBelow = 0.7;
     const s = createSim(1, g);
-    s.chem.health = 0.5;
-    const reports = run(s, ticks(5)).filter((e) => e.type === 'health');
-    expect(reports.length).toBeLessThanOrEqual(1);
+    s.chem.drives[HUNGER] = 0.6;
+    const reports = run(s, ticks(5)).filter((e) => e.type === 'health' || e.type === 'low');
+    expect(reports.length).toBeLessThanOrEqual(2);
   });
 
   it('refuses a save whose health is out of range', () => {
@@ -273,12 +287,15 @@ describe('health', () => {
     expect(() => deserialize(JSON.stringify(bad))).toThrow();
   });
 
-  it('is governed by the genome: with no needs that matter, nothing makes it ill', () => {
+  it('is governed by the genome: with the low level out of reach and death switched off, nothing makes it low or kills it', () => {
     const g = defaultGenome();
-    for (const d of DRIVES) g.chem.health.needs[d] = 0;
+    g.low.above = 1.01;
+    g.low.deathAfterSec = 0;
     const s = createSim(2, g);
-    run(s, ticks(600));
+    setFood(s, false);
+    run(s, ticks(900));
     expect(s.pet.ill).toBe(false);
+    expect(s.pet.dead).toBe(false);
     expect(s.chem.health).toBe(1);
   });
 
@@ -292,7 +309,7 @@ describe('health', () => {
     delete old.genome.chem.health;
     delete old.pet.handFed;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(10);
+    expect(loaded.version).toBe(11);
     expect(loaded.chem.health).toBe(1);
     expect(loaded.pet.ill).toBe(false);
     run(loaded, ticks(60));
