@@ -111,6 +111,9 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       push: (g) => ({ drives: { fear: g.world.jackFright }, physical: 'pop', note: 'turned the handle and the jack-in-the-box popped out (eek!)' }),
       hit: (g) => ({ drives: { fear: g.world.jackFright }, physical: 'pop', note: 'whacked the jack-in-the-box and it popped out (eek!)' }),
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the jack-in-the-box (yuck)' }),
+      // Picking it up jolts the handle: it pops (and it is not picked up).
+      grab: (g) => ({ drives: { fear: g.world.jackFright }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
+      carry: (g) => ({ drives: { fear: g.world.jackFright }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
     },
   },
   // Once it has popped it is just a toy on a spring until the player shuts it again.
@@ -126,7 +129,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   doll: {
     returnsAfterSec: 0,
     affordances: {
-      rest: (g) => ({ drivesPerSec: { loneliness: -g.world.dollCuddlePerSec, tiredness: -0.03 }, note: 'cuddled the doll' }),
+      rest: (g) => ({ drivesPerSec: { loneliness: -g.world.dollCuddlePerSec, tiredness: -g.world.dollRestPerSec }, note: 'cuddled the doll' }),
       grab: { physical: 'grab', note: 'picked up the doll for a hug' },
       push: { physical: 'nudge', note: 'nudged the doll' },
       hit: { physical: 'nudge', note: 'bopped the doll' },
@@ -149,8 +152,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     returnsAfterSec: 0,
     affordances: {
       climb: (g) => ({ drives: { boredom: -g.world.climbFun }, physical: 'climb', note: 'jumped up onto the platform' }),
-      push: { drives: { tiredness: 0.03 }, note: 'pushed the platform (it did not move)' },
-      hit: { drives: { distress: 0.1 }, note: 'hit the platform (ow)' },
+      push: (g) => ({ drives: { tiredness: g.world.platformPushTire }, note: 'pushed the platform (it did not move)' }),
+      hit: (g) => ({ drives: { distress: g.world.platformHitHurt }, note: 'hit the platform (ow)' }),
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the platform (yuck)' }),
     },
   },

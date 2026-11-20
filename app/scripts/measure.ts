@@ -32,6 +32,8 @@ import type { Command, SimState, VerbName } from '../src/core/types.ts';
 import { CLASSES, DRIVES, TICK_HZ, VERBS } from '../src/core/types.ts';
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
+/** The three things of the classic room, the one createSim(seed) makes. (The older sections all use it.) */
+const CLASSIC = ['food', 'ball', 'bed'] as const;
 
 function mean(xs: number[]): number {
   return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN;
@@ -79,7 +81,7 @@ function nounReps(typingSec: number): void {
   const secs: number[] = [];
   let failed = 0;
   for (const seed of SEEDS) {
-    for (const cls of CLASSES) {
+    for (const cls of CLASSIC) {
       const s = createSim(seed);
       run(s, ticks(10));
       const r = teachNoun(s, cls, cls, { typingSec });
@@ -90,7 +92,7 @@ function nounReps(typingSec: number): void {
     }
   }
   console.log(
-    `noun, typing ${typingSec}s: median ${median(reps)} reps (range ${range(reps)}), median ${fmt(median(secs))}s, failed ${failed}/${SEEDS.length * CLASSES.length}`,
+    `noun, typing ${typingSec}s: median ${median(reps)} reps (range ${range(reps)}), median ${fmt(median(secs))}s, failed ${failed}/${SEEDS.length * CLASSIC.length}`,
   );
 }
 
@@ -104,7 +106,7 @@ function verbReps(verb: VerbName, nounsFirst: boolean, typingSec: number): void 
   for (const seed of SEEDS) {
     const s = createSim(seed);
     run(s, ticks(5));
-    if (nounsFirst) for (const cls of CLASSES) teachNoun(s, cls, cls, { typingSec });
+    if (nounsFirst) for (const cls of CLASSIC) teachNoun(s, cls, cls, { typingSec });
     const r = teachVerb(s, verb, `${verb}word`, { typingSec });
     if (r.learned) {
       reps.push(r.reps);
@@ -154,7 +156,7 @@ function namesWithPat(): void {
   const namePatReps: number[] = [];
   let failed = 0;
   for (const seed of SEEDS) {
-    for (const cls of CLASSES) {
+    for (const cls of CLASSIC) {
       const s = createSim(seed);
       run(s, ticks(10));
       const r = teachNoun(s, cls, cls, { pat: true });
@@ -189,7 +191,7 @@ function obedience(): void {
   for (const seed of SEEDS) {
     const s = createSim(seed);
     run(s, ticks(5));
-    for (const cls of CLASSES) teachNoun(s, cls, cls);
+    for (const cls of CLASSIC) teachNoun(s, cls, cls);
     const pushed = teachVerb(s, 'push', 'push');
     if (!pushed.learned) continue;
     const ball = CLASSES.indexOf('ball');
@@ -831,7 +833,7 @@ function candleAndJack(): void {
           continue;
         }
         r.touches[m]++;
-        const hurtful = e.target === 'lit candle' || (e.target === 'jack' && (e.verb === 'push' || e.verb === 'hit'));
+        const hurtful = e.target === 'lit candle' || (e.target === 'jack' && e.verb !== 'eat');
         (hurtful ? r.hurtful : r.harmless)[m]++;
         if (thirdAt >= 0) r.afterThird.touches++;
         else r.beforeThird.touches++;

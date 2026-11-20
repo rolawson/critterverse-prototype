@@ -245,6 +245,10 @@ export interface Genome {
     handFedSec: number;
     /** Carrying something, it walks at this share of its usual speed. */
     carrySpeed: number;
+    /** A held thing sits this far in front of it (room units). */
+    holdAhead: number;
+    /** Starting to carry something this close to a wall it is facing, it turns round first (room units). */
+    carryTurnFromWall: number;
     approachTimeoutSec: number;
   };
 
@@ -268,6 +272,12 @@ export interface Genome {
     dollHoldPerSec: number;
     /** Jumping up onto the platform is a little fun: it eases boredom this much. */
     climbFun: number;
+    /** Lying with the doll is a rest too: tiredness eased per second. */
+    dollRestPerSec: number;
+    /** Pushing the platform, which doesn't move: tiredness it costs. */
+    platformPushTire: number;
+    /** Hitting the platform hurts a little: distress. */
+    platformHitHurt: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -489,6 +499,8 @@ export function defaultGenome(): Genome {
       comeMinSec: 0.8,
       handFedSec: 3,
       carrySpeed: 0.7,
+      holdAhead: 2,
+      carryTurnFromWall: 20,
       approachTimeoutSec: 6,
     },
 
@@ -502,6 +514,9 @@ export function defaultGenome(): Genome {
       lampDrawsEye: 0.15,
       dollHoldPerSec: 0.03,
       climbFun: 0.06,
+      dollRestPerSec: 0.03,
+      platformPushTire: 0.03,
+      platformHitHurt: 0.1,
     },
 
     look: {

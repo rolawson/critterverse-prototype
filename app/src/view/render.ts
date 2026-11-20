@@ -865,17 +865,20 @@ export function hitTest(
   for (const o of s.objects) {
     const dx = Math.abs(px - roomToPx(o.x));
     const name = CLASSES[o.cls];
+    // A thing the pet holds is drawn lifted to its mouth; test the click where it is drawn.
+    const lift = s.pet.holding === o.id ? 34 + (s.pet.perch >= 0 ? PLATFORM_H - 4 : 0) : 0;
     if (!o.present) continue;
+    const y = py + lift;
     const onIt =
-      (name === 'ball' && dx < 30 && py > FLOOR_Y - 50) ||
-      (name === 'food' && dx < 46 && py > FLOOR_Y - 55) ||
-      (name === 'bed' && dx < 66 && py > FLOOR_Y - 45) ||
-      ((name === 'candle' || name === 'lit candle') && dx < 22 && py > FLOOR_Y - 85) ||
-      (name === 'jack' && dx < 34 && py > FLOOR_Y - 55) ||
-      (name === 'open jack' && dx < 34 && py > FLOOR_Y - 135) ||
-      (name === 'doll' && dx < 22 && py > FLOOR_Y - 60) ||
-      (name === 'lamp' && dx < 22 && py > FLOOR_Y - 110) ||
-      (name === 'platform' && dx < 40 && py > FLOOR_Y - PLATFORM_H - 4 && !(s.pet.perch === o.id && py < FLOOR_Y - PLATFORM_H + 10));
+      (name === 'ball' && dx < 30 && y > FLOOR_Y - 50) ||
+      (name === 'food' && dx < 46 && y > FLOOR_Y - 55) ||
+      (name === 'bed' && dx < 66 && y > FLOOR_Y - 45) ||
+      ((name === 'candle' || name === 'lit candle') && dx < 22 && y > FLOOR_Y - 85) ||
+      (name === 'jack' && dx < 34 && y > FLOOR_Y - 55) ||
+      (name === 'open jack' && dx < 34 && y > FLOOR_Y - 135) ||
+      (name === 'doll' && dx < 22 && y > FLOOR_Y - 60) ||
+      (name === 'lamp' && dx < 22 && y > FLOOR_Y - 110) ||
+      (name === 'platform' && dx < 40 && y > FLOOR_Y - PLATFORM_H - 4 && !(s.pet.perch === o.id && y < FLOOR_Y - PLATFORM_H + 10));
     if (onIt) return { kind: 'object', cls: o.cls, id: o.id, square: true };
   }
   // 2. Otherwise a click on the pet is a tap ("this is about you").

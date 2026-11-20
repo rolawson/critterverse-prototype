@@ -369,6 +369,11 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
         if (!o || typeof o !== 'object') continue;
         if (o.kind === undefined && Number.isInteger(o.cls)) o.kind = LAYOUT_V6.classes[o.cls as number] as KindName;
         if (o.state === undefined) o.state = '';
+        // The play mat is narrower since the ninth pass (the jack-in-the-box stands beside it): a thing that lives on
+        // the mat is put back inside its edges, rather than jumping there the next time it rolls.
+        if (typeof o.homeX === 'number' && typeof o.x === 'number' && o.homeX >= MAT_LEFT && o.homeX <= MAT_RIGHT) {
+          o.x = Math.min(MAT_RIGHT, Math.max(MAT_LEFT, o.x));
+        }
       }
     }
   }
@@ -380,6 +385,13 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full')) bad();
   /** The layout it was saved with, before it is brought up to date. */
   const savedLayout = s.layout;
+  // Only ever upgraded, never cut down: a save naming anything this build doesn't have (made by a newer build, or
+  // broken) is refused, rather than loaded with what it learned about that thing thrown away. Names must be unique.
+  {
+    const now = currentLayout();
+    const fits = (from: string[], to: string[]): boolean => new Set(from).size === from.length && from.every((n) => to.includes(n));
+    if (!fits(savedLayout.classes, now.classes) || !fits(savedLayout.verbs, now.verbs) || !fits(savedLayout.drives, now.drives) || !fits(savedLayout.states, now.states)) bad();
+  }
   if (!sameLayout(s.layout, currentLayout())) upgradeLayout(s, s.layout);
 
   const numbers = (a: unknown, length: number): boolean =>
@@ -500,7 +512,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     ) &&
     new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
     int(s.pet.holding) &&
-    (s.pet.holding === -1 || s.objects.some((o) => o.id === s.pet.holding && o.present)) &&
+    (s.pet.holding === -1 ||
+      (s.pet.holding !== s.pet.perch && s.objects.some((o) => o.id === s.pet.holding && o.present && GRABBABLE.includes(o.kind)))) &&
     int(s.pet.perch) &&
     (s.pet.perch === -1 || s.objects.some((o) => o.id === s.pet.perch && o.kind === 'platform')) &&
     sameLayout(s.layout, currentLayout());
@@ -667,6 +680,12 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       const o = s.objects.find((x) => x.id === c.id);
       if (!o || !o.present || typeof c.x !== 'number' || !Number.isFinite(c.x)) break;
       if (s.pet.holding === o.id) letGo(s, ev);
+      // Whatever it was doing to the thing is cut short: it is no longer where the pet reached for it.
+      if (s.pet.attention === o.cls && !s.pet.effectDone && s.pet.perch !== o.id) {
+        s.pet.effectDone = true;
+        s.pet.handFed = false;
+        scheduleRedecide(s, s.genome.brain.reactionSec);
+      }
       o.x = clampRoom(c.x);
       o.homeX = o.x;
       o.vx = 0;
@@ -680,6 +699,9 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       // (Opening the jack is the pet's doing, never the player's: the fright has to follow something the pet did.)
       const o = s.objects.find((x) => x.id === c.id);
       if (!o) break;
+      // Lighting a candle the pet holds: the player takes it and puts it down first. A burn the pet didn't cause would
+      // punish whatever it happened to be doing.
+      if (o.kind === 'candle' && s.pet.holding === o.id) letGo(s, ev);
       if (o.kind === 'candle') setState(o, o.state === 'lit' ? 'out' : 'lit');
       else if (o.kind === 'jack' && o.state === 'open') setState(o, 'shut');
       else break;
@@ -928,6 +950,9 @@ function walkToward(s: SimState, x: number): boolean {
   return false;
 }
 
+/** Actions that need the thing it holds back on the floor first. */
+const PUT_DOWN_FIRST: readonly VerbName[] = ['come', 'leave', 'push', 'hit', 'rest'];
+
 /** Put down whatever it is holding, where it is. A thing put down somewhere belongs there now (food keeps its plate). */
 function letGo(s: SimState, ev: SimEvent[]): void {
   const o = s.objects.find((x) => x.id === s.pet.holding);
@@ -950,11 +975,11 @@ function tickHolding(s: SimState, ev: SimEvent[]): void {
     pet.holding = -1;
     return;
   }
-  o.x = clampRoom(pet.x + pet.facing * 2);
+  o.x = clampRoom(pet.x + pet.facing * s.genome.body.holdAhead);
   o.vx = 0;
+  // (Only a thing that can be held is ever held: lighting a held candle puts it down first. This is a safety net.)
   const grip = affordanceFor(s, 'grab', o);
   if (grip && grip.physical !== 'grab') {
-    applyDriveChanges(s, grip.drives, 1, grip.note, ev);
     letGo(s, ev);
     return;
   }
@@ -970,8 +995,6 @@ export function canDo(s: SimState, v: number): boolean {
   const pet = s.pet;
   const obj = objectOfClass(s, pet.attention);
   if (verb === 'get down') return pet.perch >= 0;
-  // The thing in its mouth can be eaten, carried, dropped or looked at; it can't be pushed, hit, walked to or lain on.
-  if (obj && obj.id === pet.holding && ['come', 'leave', 'push', 'hit', 'rest', 'climb'].includes(verb)) return false;
   if (verb === 'climb') return pet.perch < 0 && !!obj && obj.kind === 'platform';
   if (pet.perch >= 0) {
     // Up on the platform it can't walk anywhere: only what it can do where it is (to the platform itself, or to what
@@ -1086,7 +1109,8 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
       if (aff) applyEffect(s, verb, obj, aff, ev);
       if (pet.holding < 0) return finishAction(s);
       // Away from the wall it is facing, if it is close to one.
-      if ((pet.facing > 0 && pet.x > ROOM_WIDTH - 20) || (pet.facing < 0 && pet.x < 20)) pet.facing = -pet.facing;
+      const turn = s.genome.body.carryTurnFromWall;
+      if ((pet.facing > 0 && pet.x > ROOM_WIDTH - turn) || (pet.facing < 0 && pet.x < turn)) pet.facing = -pet.facing;
     }
     walkToward(s, clampRoom(pet.x + pet.facing * 100));
   }
@@ -1141,6 +1165,8 @@ function beginAction(s: SimState, ev: SimEvent[]): void {
   pet.effectDone = false;
   pet.actionStartedAt = s.tick;
   pet.handFed = false;
+  // To push, hit, lie on, go to or walk away from the thing in its mouth, it puts it down first.
+  if (obj && obj.id === pet.holding && PUT_DOWN_FIRST.includes(verb)) letGo(s, ev);
   // Did the player have a hand in this? A word for the action or the thing still ringing, or a click on the thing.
   pet.prompted =
     s.brain.heardVerb[pet.action] >= HEARD_QUIET ||

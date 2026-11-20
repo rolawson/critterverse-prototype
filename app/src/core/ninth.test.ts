@@ -240,6 +240,17 @@ describe('old saves in the new room', () => {
       (o) => (o.room = 'kitchen'),
       (o) => (o.layout = { classes: 'food' }),
       (o) => (o.chem.drives = [0, 0, 0]),
+      // A save from a newer build (a state this build has never heard of) is refused, not half-loaded.
+      (o) => (o.layout = { ...o.layout, states: [...o.layout.states, 'asleep'] }),
+      (o) => (o.layout = { ...o.layout, verbs: [...o.layout.verbs.slice(0, -1), 'fly'] }),
+      (o) => (o.layout = { ...o.layout, classes: [...o.layout.classes.slice(0, -1), 'food'] }),
+      // Holding something it can't hold.
+      (o) => (o.pet.holding = o.objects.find((x: { kind: string }) => x.kind === 'bed').id),
+      (o) => {
+        const p = o.objects.find((x: { kind: string }) => x.kind === 'platform').id;
+        o.pet.perch = p;
+        o.pet.holding = p;
+      },
     ];
     for (const breakIt of breakers) {
       const o = fresh();
@@ -269,9 +280,11 @@ function doIt(s: SimState, cls: string, verb: string, seconds = 2): SimEvent[] {
   s.pet.effectDone = false;
   s.brain.redecideAt = s.tick + ticks(seconds) + 1;
   const events: SimEvent[] = [];
+  // Stop on the action's last tick, before it finishes and chooses something else.
+  const last = Math.max(1, Math.round(s.genome.body.actSeconds[verb as keyof typeof s.genome.body.actSeconds] * 10)) - 1;
   for (let t = 0; t < ticks(seconds); t++) {
     for (const e of step(s)) events.push(e);
-    if (s.brain.redecideAt === -1 || s.brain.redecideAt <= s.tick) break;
+    if (s.pet.action !== VERBS.indexOf(verb as (typeof VERBS)[number]) || s.pet.phaseTicks >= last) break;
   }
   s.brain.redecideAt = s.tick + ticks(30);
   return events;
@@ -284,6 +297,10 @@ describe('grab, carry and drop', () => {
     const ev = doIt(s, 'ball', 'grab');
     expect(s.pet.holding).toBe(ball.id);
     expect(ev.some((e) => e.type === 'holding' && e.held && e.kind === 'ball')).toBe(true);
+    // Standing still (waiting), carried somewhere else.
+    s.pet.action = VERBS.indexOf('wait');
+    s.pet.phaseTicks = 0;
+    s.brain.redecideAt = s.tick + ticks(30);
     s.pet.x = 80;
     step(s);
     expect(Math.abs(ball.x - s.pet.x)).toBeLessThan(3);
@@ -323,7 +340,7 @@ describe('grab, carry and drop', () => {
     }
   });
 
-  it('grabbing a lit candle burns and it lets go; lighting a held candle does the same', () => {
+  it('grabbing a lit candle burns and it lets go; lighting a held candle makes the player put it down, with no burn', () => {
     const s = createSim(4, undefined, 'full');
     const c = candleOf(s);
     step(s, [{ type: 'toggle', id: c.id }]);
@@ -333,10 +350,13 @@ describe('grab, carry and drop', () => {
     const t = createSim(4, undefined, 'full');
     doIt(t, 'candle', 'grab');
     expect(t.pet.holding).toBe(candleOf(t).id);
-    step(t, [{ type: 'toggle', id: candleOf(t).id }]);
+    const ev = step(t, [{ type: 'toggle', id: candleOf(t).id }]);
     step(t);
     expect(t.pet.holding).toBe(-1);
-    expect(t.chem.drives[PAIN]).toBeGreaterThan(0.3);
+    expect(candleOf(t).state).toBe('lit');
+    // The burn would have been nothing it did, so there is none: no pain, no punishment.
+    expect(t.chem.drives[PAIN]).toBe(0);
+    expect(ev.some((e) => e.type === 'punishment')).toBe(false);
   });
 
   it('holding the doll eases loneliness', () => {
@@ -347,6 +367,25 @@ describe('grab, carry and drop', () => {
     doIt(a, 'doll', 'grab');
     doIt(b, 'ball', 'grab');
     expect(a.chem.drives[LONELY]).toBeLessThan(b.chem.drives[LONELY]);
+  });
+
+  it('moving the thing it is about to eat cuts the meal short', () => {
+    const s = createSim(10, undefined, 'full');
+    const food = s.objects.find((o) => o.kind === 'food')!;
+    s.chem.drives[0] = 0.8;
+    const o = food;
+    s.pet.x = o.x - 4;
+    s.pet.attention = o.cls;
+    s.pet.action = VERBS.indexOf('eat');
+    s.pet.phase = 'act';
+    s.pet.phaseTicks = 0;
+    s.pet.effectDone = false;
+    s.brain.redecideAt = -1;
+    step(s);
+    const ev = step(s, [{ type: 'move', id: food.id, x: 80 }]);
+    for (let t = 0; t < ticks(1); t++) for (const e of step(s)) ev.push(e);
+    expect(ev.some((e) => e.type === 'effect' && e.verb === 'eat' && e.target === 'food')).toBe(false);
+    expect(food.present).toBe(true);
   });
 
   it('the player can move any thing; a thing the pet holds is taken from it', () => {

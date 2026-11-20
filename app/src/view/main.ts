@@ -251,8 +251,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (hit?.kind === 'object' && (hit.square || food)) {
     // Maybe a click (point at it), maybe the start of a drag (move it, or feed the food to the pet). Decided when the
     // pointer moves or lets go.
-    const id = food ? (latest.objects.find((o) => o.kind === 'food' && o.present)?.id ?? hit.id) : hit.id;
-    press = { startX: p.x, startY: p.y, cls: hit.cls, id, food, dragging: false };
+    const fruit = food ? latest.objects.find((o) => o.kind === 'food' && o.present) : undefined;
+    press = { startX: p.x, startY: p.y, cls: fruit?.cls ?? hit.cls, id: fruit?.id ?? hit.id, food, dragging: false };
     canvas.setPointerCapture(e.pointerId);
     return;
   }
@@ -367,7 +367,8 @@ function logEvents(events: SimEvent[]): void {
         addLog(`You moved the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind === 'lamp' ? 'lava lamp' : e.kind}.`, 'you');
         break;
       case 'holding':
-        if (!e.held) addLog(`It let go of the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind}.`);
+        // (Not when it is you who took it: "You moved the..." says so.)
+        if (!e.held && !events.some((x) => x.type === 'moved' || x.type === 'toggled')) addLog(`It let go of the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind}.`);
         break;
       case 'toggled':
         if (e.kind === 'candle') addLog(e.state === 'lit' ? 'You lit the candle.' : 'You blew the candle out.', 'you');
