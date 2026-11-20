@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.core.json && tsc --noEmit -p tsconfig.json",
-    "measure": "node scripts/measure.ts"
+    "measure": "node scripts/measure.ts",
+    "naturalist": "node scripts/naturalist.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
