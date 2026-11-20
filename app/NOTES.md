@@ -1,27 +1,26 @@
 # Critters, Stage 1 prototype: build notes
 
-## Ten minutes of play (tenth pass)
+## Ten minutes of play (eleventh pass)
 
-Run `npm run dev` in `app/`, open http://localhost:5173. Your pet loads: a notice says the room is bigger, the platform is now a trampoline, and it forgot any platform words. Close the notice.
+Run `npm run dev` in `app/`, open http://localhost:5173. Your pet loads in a wider room with two new things; close the notice. (Each round button below sits on the thing itself.)
 
-**1. Your hand, and calling it (4 minutes)**
-- Move the mouse over the room: a hand appears where the pointer is. Put it a few steps from the pet. (On a phone, touch the floor.)
-- Click the text box, type its name, press Enter. It walks over to your hand. (The hand stays put for 8 seconds after the pointer leaves the room, and for as long as you keep typing.) It may nuzzle it: the log says "nuzzled your hand".
-- Keep the pointer off the room for 10 seconds, so the hand goes. Type its name again: now it only stops and looks up.
-- Tick **Show the numbers** (under the room), then click the apple: its card says what eating it does. Click a few more things.
+**1. The doll (3 minutes)**
+- Drag the strip under the room to the left end. Press the round button by the doll's head: "squeak!", a chirp, and the log says "It jumped!".
+- Squeeze it again every half minute or so. The log goes from "It jumped!" to "It flinched." to "It barely noticed.": it is getting used to it.
+- Watch the strip: right after a squeak the doll's bar shoots up (it catches the pet's eye), then sinks back.
 
-**2. Sleep and "wake up" (3 minutes)**
-- When it is tired, it falls asleep for 30 to 60 seconds (eyes shut, z's). The hint under the room says so. To hurry it, type **sleep**, Enter, and press **Pat** when it curls up.
-- While it is asleep, type **wake up**, Enter. Press **Pat** the moment it stretches and gets up. If it sleeps on, say it again. Once it knows the words, "wake up" wakes it.
+**2. The floating platform (4 minutes)**
+- Click the floating platform, type **platform**, Enter, **Pat**.
+- Type **climb**, Enter, press **Pat** the moment it hops up. Then **climb platform**, Enter.
+- While it is up there, type **descend**, Enter, **Pat** when it climbs down. (An old pet that knew "get down" still knows it: that word means descend now.) Up there the bars of far-off things on the strip grow: it sees the whole room. If it bounces up there it may fall ("It fell off the platform!").
 
-**3. The trampoline, the candle and the jack (3 minutes)**
-- Drag the empty floor sideways (or the strip under the room) to scroll right to the trampoline. Click it, type **trampoline**, Enter, **Pat**. Then type **jump trampoline**, Enter.
-- Click the round button above the candle to light it; click it again to blow it out.
-- When the jack-in-the-box pops, click the clown (or its round button) to shut it.
+**3. Soup and candle light (3 minutes)**
+- When it is hungry it may eat the soup (next to the apple). Then the bowl is empty: press the round orange-drop button on it to refill it.
+- Press **Light the candle**. A warm glow spreads; on the strip, the bars of the things beside the candle (the platform, the jack-in-the-box) rise.
 
-_Each thing is about 3 minutes. If anything feels off, a one-line note is plenty._
+_About ten minutes. If anything feels off, a one-line note is plenty._
 
-_Written 2026-11-19 as the prototype was built, and updated after each pass since. The ninth pass (overnight 11/19 to 11/20: the candle, the jack-in-the-box, the doll, the lava lamp, grab and carry, the platform) and the tenth pass (11/20: sleep, the trampoline, the wider room, your hand, info cards) are the sections of those names below. Numbers come from `npm run measure` (a scripted player, 30 pets) unless marked "by hand"._
+_Written 2026-11-19 as the prototype was built, and updated after each pass since. The ninth pass (overnight 11/19 to 11/20: the candle, the jack-in-the-box, the doll, the lava lamp, grab and carry, the platform) and the tenth pass (11/20: sleep, the trampoline, the wider room, your hand, info cards) are the sections of those names below, and the eleventh pass (11/20: the floating platform, soup, the squeaking doll, candle light) after them. Numbers come from `npm run measure` (a scripted player, 30 pets) unless marked "by hand"._
 
 ## Run it
 
@@ -31,8 +30,8 @@ npm run dev
 
 Run that inside `app/`, then open http://localhost:5173. First time only, run `npm install` before it.
 
-- `npm test` runs 239 tests (the core's, the naturalist's and the mic's).
-- `npm run measure` reprints every number in this note (needs Node 23.6 or newer). `npm run measure -- ninth`, `-- comfort`, `-- teach`, `-- tenth` or `-- hand` runs just one section.
+- `npm test` runs 254 tests (the core's, the naturalist's and the mic's).
+- `npm run measure` reprints every number in this note (needs Node 23.6 or newer). `npm run measure -- ninth`, `-- comfort`, `-- teach`, `-- tenth`, `-- hand` or `-- eleventh` runs just one section.
 - `npm run build` makes a static copy in `dist/` that works from any folder.
 - Add `?seed=7` to the address to get the same newborn every time. Without it the pet is saved in the browser and comes back when you reload.
 
@@ -608,6 +607,66 @@ An independent read-only review of the whole pass found nothing serious in the s
 - It could fall asleep with the ball in its mouth. Now it puts down what it holds. Tested.
 - A tap on the head of a pet holding the candle could light the candle. Now the candle's button is off while it's in its mouth (the button under the room still works).
 
+## Eleventh pass: a floating platform, soup, a squeaking doll, candle light (11/20)
+
+Rob's asks, the same afternoon. `npm run measure -- eleventh` prints the new numbers.
+
+### What was built
+
+- **"Visibility"**: how much a thing catches the pet's eye right now, before anything it has learned. One function (`visibility` in sim.ts) adds up nearness, moving, a thing's own eye-catch (a flame, the lava lamp), the candle's light and a fresh squeak. The brain uses it, and the strip under the room shows it: each thing's bar is taller and stronger the more it catches the eye.
+- **The floating platform** hangs on a cloud between the play mat and the candle. "climb" (it walks underneath and hops up) eases boredom (−0.1) and upset (−0.08), and is a little scary (+0.03). Up there it sees the whole room: far things count as much as near ones. "descend" brings it down. Up there it can't walk off, pick things up or go to sleep. It may fall: about once in 100 seconds keeping still, six times as often bouncing, pushing or hitting. A fall: soreness +0.2, fear +0.25, upset +0.15, and those rises punish whatever it was doing up there.
+- **Soup**, in a bowl beside the apple: hunger −0.3 (the apple is −0.45), upset −0.12, tiredness +0.06 (sleepy, not a punishment). Then the bowl is empty until you press its refill button. Knocking it over spills it.
+- **The doll squeaks** when you press its button or the pet pushes or hits it: "squeak!", a short chirp (made in the browser; no sound files) and a log line. A squeak scares it +0.3 the first time (the jack-in-the-box is 0.45), 80% of that each time after (0.30, 0.24, 0.19, 0.15, 0.12, 0.10); eases loneliness (−0.06) and tiredness (−0.04); and catches its eye for a few seconds. Holding the doll (or sleeping with it) is company only once it has heard a squeak. A cuddle (lying down with it) eases upset and boredom and makes it sleepy (Rob's note mid-pass).
+- **A lit candle lights up what's near it**: things within 30 steps catch the eye up to +0.25 more, the nearer the more. A warm glow shows how far.
+- **The drawn hand is gone.** The hand still works (the cursor shows where it is).
+
+### Choices I made for Rob
+
+- **Visibility** read as above, with "the platform increases visibility" meaning it sees the whole room from up there.
+- **The doll's comfort switches on at its first squeak, for good** (not only for a while after each squeak).
+- **The refill is yours**: a round button on the empty bowl. It never refills by itself.
+- **The ninth pass's platform words come back.** An old pet that knew "platform", "climb" and "get down" keeps them; "get down" now means descend (a rename, so its weights carry over). Nothing is forgotten any more.
+- **The room is 190 wide** (was 170); older pets' things move to the new spots.
+- **One fix along the way:** a word that woke it (say "eat apple" to a sleeping pet) stays on its mind while it stretches, so it does what you said once it's up. Before, the word faded during the stretch and it sometimes bit the bed.
+
+### What I measured (30 pets, full room, a newborn left alone 10 minutes unless it says otherwise)
+
+| | Tenth pass | Eleventh |
+|---|---|---|
+| Mean loneliness, left alone | 0.30 | 0.63 |
+| Loneliness with you squeezing the doll every 30 s | | 0.09 |
+| Fell ill, left alone | 11 of 30 | 13 of 30 |
+| Fell ill, soup refilled 10 s after it empties | | 5 of 30 |
+| Time lying down, per minute | 10.3 s | 9.2 s |
+| Teaching, median of 11 actions' medians | 11.8 s | 11.0 s |
+| 12-word session, full room | 102.8 s, 30 of 30 right | 96.6 s, 29 of 30 right |
+| Five-minute session, classic room | 134 s | 141 s |
+
+- **Loneliness more than doubled** for a pet left alone: a cuddle no longer eases it (Rob's change), and holding the doll only does once it has squeaked. The doll now needs you. Squeezing it every 30 s keeps loneliness near zero, and those pets keep coming back to the doll (0.8 pushes or hits a minute in minutes 1-2, 0.7 in 9-10). Left alone, a pet that squeaks the doll itself gets a fright and goes off it (0.48 a minute, then 0.12).
+- **The platform:** 24 of 30 newborns climbed it in 10 minutes, about once every four minutes, but each stays up only about 2 seconds, so only 2 of 30 fell. Nothing makes staying up there pay. Taught: "climb" learned 30 of 30 (median 12.5 s with the platform named first), then "climb platform" obeyed 30 of 30.
+- **Soup**, never refilled: eaten by 16 of 30. Refilled: about one bowl a minute, and far fewer pets fall ill.
+- **Candle light:** the share of its attention on the things beside the candle (the platform, the jack-in-the-box) goes from 8% to 11% when it's lit.
+- **Attention, left alone:** lamp 26%, bed 20%, food 11%, doll 10%, ball 9%, the empty bowl 8%, candle 4%, open jack 4%, platform 4%, trampoline 2%, soup 2%, shut jack 1%.
+- **The hand still doesn't hog attention:** 12% of decisions resting mid-room, 17% hovering beside the pet (an even share is now 9%). It's a little more than before because pets are lonelier now.
+
+### Tests
+
+254 tests (was 239). 15 new ones in `eleventh.test.ts`. Changed: the save version (9), the room width, the real ninth-pass saves now keep their platform words, holding the doll needs a squeak first, and one health test now checks only the meal (a ball push already under way could land after the click and count as looking after itself).
+
+### Checked in the browser, and what wasn't
+
+- **Checked** (test server only, never Rob's save): the floating platform draws above the pet, and a pet up there stands on it (from a made-up save); the soup steams, and the refill button refills an empty bowl ("You filled the soup bowl."); the doll's button squeaks it, the pet yelps and looks at it, and its bar on the strip jumps; the candle's glow; no drawn hand; no console errors.
+- **Not checked:** whether the chirp is audible (the pane can't play sound to me), a fall on screen, the climb animation, phone width for this pass, and Rob's own saved pet.
+
+### Review
+
+An independent read-only review found nothing serious: the rename, the platform rules, the doll's gate, the soup on load, and the hard rules (core out of the browser, same seed same run, punishment reaches attention as before) all hold. Fixed from it: the squeak's sound may never have played on an iPhone (now switched on at the first press); dragging the platform drew it far above the pointer; food dropped on a pet up on the platform didn't feed it; a tap on the pet beside its doll squeezed the doll; a tenth-pass pet saved asleep woke up in the middle of the floor; the doll's no-company rule was missing from its feelings words; two numbers weren't in the genome.
+
+Left for Rob:
+- **Your squeeze scares the pet about whatever it is doing at that moment.** The fright is a punishment like any other, and it lands on what it was doing (squeeze it while it eats, and eating the apple gets a little scary). The jack-in-the-box and the candle only ever hurt because of something the pet did. This is the open question for the next pass.
+- **It doesn't stay on the platform.** It hops up, looks round and hops down within a few seconds, because nothing makes staying pay. If it should linger, being up there could ease boredom a little each second.
+- A doll the pet is holding can't be squeezed (its button is on the pet's mouth, and there is no button under the room for it).
+
 ## What feels off
 
 1. **The health loop has gone quiet** (in the old three-thing room; the ninth pass's busier room brings it back, see above). Since the eating fix the pet feeds itself inside a minute, so it almost never falls ill and your words are a help, not a need. "More and more specific commands" needs a harder world: food that is bad for it, food that has to be fetched.
@@ -625,7 +684,7 @@ An independent read-only review of the whole pass found nothing serious in the s
 
 ## Next
 
-0. **Rob plays the ten-minute list at the top of this note** (tenth pass): calling it to your hand, sleep and "wake up", the trampoline. Is the hand worth keeping as it is? Is a sleep every five minutes about right?
+0. **Rob plays the ten-minute list at the top of this note** (eleventh pass): the squeaking doll, the floating platform, soup and candle light. Then two calls: should your squeeze scare it about what it is doing, and should it linger on the platform? (See "Eleventh pass", Review.)
 1. **Rob reloads with his saved pet.** If the red notice appears, his pet was the old kind. Then drag the apple to it, say "eat", press Pat; and tap it, say its name, press Pat. Does it now eat, and does it learn its name?
 2. **Rob tries the mic on "eat" with a real voice.** The box now shows what it heard.
 3. **More things, with traits ("framing"), and a harder world.** Apple, doll, a second toy, something that looks like food and isn't. Each thing carries traits (round, toy, food). A word heard across several things that share a trait attaches to the trait, so "round" and "toy" can be learned and "push toy" works on any toy. This is also what makes commands need to get more specific.
