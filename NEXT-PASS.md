@@ -2,7 +2,9 @@
 
 Source: Rob's SideNotes Critters folder (notes from 11/19 and 11/20, first `/crittersync` check), and Rob's answers in chat on 11/20. Where Rob answered a question, it says **Rob**. Where his note was clear and nobody asked, it says **note**. Where HQ filled a gap, it says **default**: check those with Rob if they matter.
 
-Nothing here is built yet. When the pass is done, move what was built into `DESIGN.md` and `app/NOTES.md` as usual, and update `status/status.json` (P8 changes, see below).
+**Built (twelfth pass, 11/20).** Sections 1 to 10 are built, with the "could tapping stop pointing?" test in section 6 run and reported (pointing stays). What was built, the defaults that changed and the numbers are in `app/NOTES.md`, "Twelfth pass". Not built: dancing to the music (on Rob's actions list, not this pass).
+
+_The plan as it was written before the build:_ when the pass is done, move what was built into `DESIGN.md` and `app/NOTES.md` as usual, and update `status/status.json` (P8 changes, see below).
 
 ## 1. How feelings behave
 
@@ -197,6 +199,16 @@ A new thing in the room: a music speaker. Press it and it plays for 60 seconds.
 - **The sound:** a short tune made in the browser, the way the squeak's chirp is. No sound files. **default.**
 - **Fitting it in:** it is a new class at the end of `CLASSES` (with a playing state, the way the candle has lit and out). It needs a spot in the full room, its own icon and button (section 7), an info card, and its words. Old saves get a jambox when they load.
 - Dancing to the music is on Rob's actions list. It is not in this pass.
+
+## 10. Exercise (Rob, 11/20, added mid-pass)
+
+Rob: "repeated 'exercise' should raise hungry and tired a little. including all jumping, throwing, and climbing, as well as pushing/hitting the ball."
+
+- **What counts:** every jump (on the bed, on the trampoline, and on the spot), every throw, every climb onto the platform, and pushing or hitting the ball. **Rob**
+- **Each go costs a little hunger and a little tiredness**, so lots of play adds up while one go barely matters. **default:** start around +0.01 of each a go, and tune. _Built at hunger +0.005 and tiredness +0.005 a go: at 0.01, newborns in the small room tipped into a stupor inside two minutes, and a cared-for pet lay down more._
+- **Unpunished**, the way walking's tiring is today, so the pet doesn't learn to stop playing. Numbers in the genome. **default**
+- These stack with the costs already there (the bed bounce's tiring, the ball's pointless-effort tiredness). Say in the notes what each action now costs in total.
+- Measure it: it mustn't cut play much, or push lying down above the section 8 target.
 
 ## The object-effects graph
 
