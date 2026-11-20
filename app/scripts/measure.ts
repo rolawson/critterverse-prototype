@@ -4,7 +4,7 @@
 // Everything here uses the scripted player in src/core/testkit.ts, which only does
 // what a person could do: point, wait, type, pat.
 
-import { createSim, deserializeWithNotes, run, step } from '../src/core/sim.ts';
+import { createSim, deserializeWithNotes, run, step, visibility } from '../src/core/sim.ts';
 import { defaultGenome } from '../src/core/genome.ts';
 import type { Genome } from '../src/core/genome.ts';
 import { asVersion6Save, candleOf, jackOf, removeThing } from '../src/core/testkit.ts';
@@ -1013,8 +1013,9 @@ function comfort(): void {
 // 11. Teaching time in the full room: does a bigger room, and more actions, make word teaching slower?
 function teachingInFullRoom(): void {
   console.log('\n== Ninth pass: teaching actions in the full room (say then pat, 30 pets) ==');
-  // (Sleep and wake up are measured in the tenth-pass section: they can only be taught when it is tired, or asleep.)
-  const verbs = VERBS.filter((v) => !['wait', 'sleep', 'wake up'].includes(v)) as VerbName[];
+  // (Sleep and wake up are measured in the tenth-pass section: they can only be taught when it is tired, or asleep.
+  // Climb and descend in the eleventh's, so this list stays the same 11 actions from pass to pass.)
+  const verbs = VERBS.filter((v) => !['wait', 'sleep', 'wake up', 'climb', 'descend'].includes(v)) as VerbName[];
   const medians: number[] = [];
   for (const verb of verbs) {
     const secs: number[] = [];
@@ -1280,6 +1281,118 @@ function hand(): void {
   console.log(`its name called with the hand 60 units away: came to the hand within 12 s ${came.length}/${calls}, median ${fmt(median(came))} s`);
 }
 
+// 14. Eleventh pass: the floating platform, the soup, the squeaking doll, candle light.
+function eleventhPass(): void {
+  console.log('\n== Eleventh pass: platform, soup, squeak, candle light (full room, newborn alone 10 minutes, 30 pets) ==');
+  const LONELY = DRIVES.indexOf('loneliness');
+  const TIRED = DRIVES.indexOf('tiredness');
+  const REST = VERBS.indexOf('rest');
+  const SLEEP = VERBS.indexOf('sleep');
+  const DOLL = CLASSES.indexOf('doll');
+  interface R { climbs: number; falls: number; upTicks: number; soups: number; squeaks: number; dollTouchEarly: number; dollTouchLate: number; ill: boolean; lyingTicks: number; lonely: number; attn: Record<string, number>; decisions: number }
+  const trial = (seed: number, opts: { refillAfterSec?: number; squeezeEverySec?: number; candleLit?: boolean } = {}): R => {
+    const s = createSim(seed, undefined, 'full');
+    const r: R = { climbs: 0, falls: 0, upTicks: 0, soups: 0, squeaks: 0, dollTouchEarly: 0, dollTouchLate: 0, ill: false, lyingTicks: 0, lonely: 0, attn: {}, decisions: 0 };
+    const bowl = s.objects.find((o) => o.kind === 'soup')!;
+    const doll = s.objects.find((o) => o.kind === 'doll')!;
+    if (opts.candleLit) step(s, [{ type: 'toggle', id: s.objects.find((o) => o.kind === 'candle')!.id }]);
+    let emptySince = -1;
+    for (let t = 0; t < ticks(600); t++) {
+      const commands: Command[] = [];
+      if (opts.refillAfterSec !== undefined && bowl.state === 'empty') {
+        if (emptySince < 0) emptySince = t;
+        if (t - emptySince >= ticks(opts.refillAfterSec)) {
+          commands.push({ type: 'toggle', id: bowl.id });
+          emptySince = -1;
+        }
+      }
+      if (opts.squeezeEverySec && t > 0 && t % ticks(opts.squeezeEverySec) === 0) commands.push({ type: 'toggle', id: doll.id });
+      for (const e of step(s, commands)) {
+        if (e.type === 'effect' && e.verb === 'climb') r.climbs++;
+        if (e.type === 'fell') r.falls++;
+        if (e.type === 'effect' && e.verb === 'eat' && e.target === 'soup') r.soups++;
+        if (e.type === 'squeak' && e.by === 'it') r.squeaks++;
+        if (e.type === 'effect' && e.target === 'doll' && (e.verb === 'push' || e.verb === 'hit')) {
+          if (t < ticks(120)) r.dollTouchEarly++;
+          else if (t >= ticks(480)) r.dollTouchLate++;
+        }
+        if (e.type === 'health' && e.ill) r.ill = true;
+        if (e.type === 'decided') {
+          r.decisions++;
+          r.attn[e.target] = (r.attn[e.target] ?? 0) + 1;
+        }
+      }
+      if (s.pet.perch >= 0) r.upTicks++;
+      if (s.pet.phase === 'act' && (s.pet.action === REST || s.pet.action === SLEEP)) r.lyingTicks++;
+      r.lonely += s.chem.drives[LONELY] / ticks(600);
+    }
+    void TIRED;
+    void DOLL;
+    return r;
+  };
+  const per = (xs: number[]): string => fmt(mean(xs) / 10, 2);
+  const alone = SEEDS.map((seed) => trial(seed));
+  console.log(
+    `the platform: climbs ${per(alone.map((r) => r.climbs))} a minute, falls ${per(alone.map((r) => r.falls))} a minute, ` +
+      `up there ${fmt((100 * mean(alone.map((r) => r.upTicks))) / ticks(600), 1)}% of the time; pets that ever climbed ${alone.filter((r) => r.climbs > 0).length}/30, ever fell ${alone.filter((r) => r.falls > 0).length}/30`,
+  );
+  console.log(`time lying down: ${fmt(mean(alone.map((r) => r.lyingTicks)) / TICK_HZ / 10)} s a minute; fell ill ${alone.filter((r) => r.ill).length}/30; mean loneliness ${fmt(mean(alone.map((r) => r.lonely)), 2)}`);
+  const decisions = alone.reduce((a, r) => a + r.decisions, 0);
+  const attn: Record<string, number> = {};
+  for (const r of alone) for (const [k, v] of Object.entries(r.attn)) attn[k] = (attn[k] ?? 0) + v;
+  console.log(`where its attention goes: ${Object.entries(attn).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${fmt((100 * v) / decisions, 0)}%`).join(', ')}`);
+  console.log(`the soup, never refilled: eaten by ${alone.filter((r) => r.soups > 0).length}/30 pets`);
+  const refilled = SEEDS.map((seed) => trial(seed, { refillAfterSec: 10 }));
+  console.log(
+    `the soup, refilled 10 s after it empties: ${per(refilled.map((r) => r.soups))} bowls a minute; fell ill ${refilled.filter((r) => r.ill).length}/30 (alone, never refilled: ${alone.filter((r) => r.ill).length}/30)`,
+  );
+  console.log(`the doll, nobody squeezing it: it squeaked it ${per(alone.map((r) => r.squeaks))} times a minute; pushes or hits of the doll ${per(alone.map((r) => r.dollTouchEarly * 5))}/min in minutes 1-2, ${per(alone.map((r) => r.dollTouchLate * 5))}/min in 9-10`);
+  const squeezed = SEEDS.map((seed) => trial(seed, { squeezeEverySec: 30 }));
+  console.log(
+    `the doll, squeezed by you every 30 s: pushes or hits of the doll ${per(squeezed.map((r) => r.dollTouchEarly * 5))}/min in minutes 1-2, ${per(squeezed.map((r) => r.dollTouchLate * 5))}/min in 9-10; mean loneliness ${fmt(mean(squeezed.map((r) => r.lonely)), 2)} (not squeezed ${fmt(mean(alone.map((r) => r.lonely)), 2)})`,
+  );
+  // The fright of each squeak, for a pet squeezed at every 30 s: how fast it gets used to it.
+  const g = defaultGenome().world;
+  console.log(`a squeak's fright, the 1st to the 6th: ${[0, 1, 2, 3, 4, 5].map((n) => fmt(g.squeakFright * Math.pow(g.squeakGetsUsed, n), 2)).join(', ')} (the jack-in-the-box: ${g.jackFright})`);
+  // Candle light: share of decisions on the things near the candle (the platform, the jack), unlit vs lit.
+  const lit = SEEDS.map((seed) => trial(seed, { candleLit: true }));
+  const share = (rs: R[], names: string[]): string => {
+    const d = rs.reduce((a, r) => a + r.decisions, 0);
+    const n = rs.reduce((a, r) => a + names.reduce((b, k) => b + (r.attn[k] ?? 0), 0), 0);
+    return `${fmt((100 * n) / d, 0)}%`;
+  };
+  console.log(`candle light: share of its attention on the things beside the candle (platform, jack, open jack): unlit ${share(alone, ['platform', 'jack', 'open jack'])}, lit ${share(lit, ['platform', 'jack', 'open jack'])}`);
+  {
+    const s = createSim(1, undefined, 'full');
+    const show = (): string => s.objects.filter((o) => o.present && o.kind !== 'hand').map((o) => `${o.kind} ${fmt(visibility(s, o), 2)}`).join(', ');
+    console.log(`visibility of each thing from the middle of the room: ${show()}`);
+  }
+  // Teaching the new actions: "climb" (say then pat) and "climb platform" once both are known.
+  const learned: number[] = [];
+  let obeyed = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed, undefined, 'full');
+    run(s, ticks(5));
+    teachNoun(s, 'platform', 'platform', { pat: true });
+    const start = s.tick;
+    const r = teachVerbByPat(s, 'climb', 'climb');
+    if (!r.learned) continue;
+    learned.push((s.tick - start) / TICK_HZ);
+    if (s.pet.perch >= 0) {
+      s.pet.attention = CLASSES.indexOf('platform');
+      s.pet.action = VERBS.indexOf('descend');
+      s.pet.phase = 'act';
+      s.pet.phaseTicks = 0;
+      s.pet.effectDone = false;
+      run(s, ticks(2));
+    }
+    run(s, ticks(3));
+    typeAndSay(s, 'climb platform');
+    if (runUntil(s, () => s.pet.perch >= 0, ticks(15))) obeyed++;
+  }
+  console.log(`"climb" (say then pat, platform named first): learned ${learned.length}/30, median ${fmt(median(learned))} s; then "climb platform" obeyed within 15 s ${obeyed}/${learned.length}`);
+}
+
 /** Actions that need something to act on are taught with that thing pointed at first. */
 const TEACH_ON: Partial<Record<string, string>> = {};
 
@@ -1289,6 +1402,7 @@ if (onlySection === 'comfort') comfort();
 else if (onlySection === 'teach') teachingInFullRoom();
 else if (onlySection === 'tenth') tenthPass();
 else if (onlySection === 'hand') hand();
+else if (onlySection === 'eleventh') eleventhPass();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();
@@ -1316,6 +1430,7 @@ comfort();
 teachingInFullRoom();
 tenthPass();
 hand();
+eleventhPass();
 }
 void strengthOf;
 void typeAndSay;

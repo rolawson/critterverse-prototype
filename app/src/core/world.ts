@@ -234,8 +234,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       eat: (g) => ({
         drives: { hunger: -g.world.soupFill, distress: -g.world.soupCalm },
         tires: g.world.soupSleepy,
-        ifNoRelief: { distress: 0.04 },
-        worthwhileAbove: 0.2,
+        ifNoRelief: { distress: g.world.soupAche },
+        worthwhileAbove: g.world.soupWorthAbove,
         physical: 'empty',
         note: 'ate the soup (warm and cosy)',
       }),
@@ -331,11 +331,20 @@ export const ROOMS: Record<RoomName, RoomDef> = {
   },
 };
 
-/** What the pet doing `verb` to `obj` gives off, with any genome numbers filled in. Null if nothing. */
-export function affordanceFor(g: Genome, verb: VerbName, obj: WorldObject | null): Affordance | null {
+/**
+ * What the pet doing `verb` to `obj` gives off, with any genome numbers filled in. Null if nothing. `dollWoken`: has
+ * this pet heard the doll squeak yet? Until it has, the doll is no company: sleeping with it eases no loneliness
+ * (Rob, eleventh pass: "the doll doesn't decrease loneliness until tapped"). Holding it: see tickHolding in sim.ts.
+ */
+export function affordanceFor(g: Genome, verb: VerbName, obj: WorldObject | null, dollWoken = true): Affordance | null {
   const own = obj ? CLASS_DEFS[CLASSES[obj.cls] as ClassName].affordances[verb] : undefined;
   const found = own ?? VERB_DEFS[verb].anywhere ?? null;
-  return typeof found === 'function' ? found(g) : found;
+  const a = typeof found === 'function' ? found(g) : found;
+  if (a && !dollWoken && obj?.kind === 'doll' && a.drivesPerSec?.loneliness) {
+    const { loneliness: _, ...rest } = a.drivesPerSec;
+    return { ...a, drivesPerSec: rest };
+  }
+  return a;
 }
 
 export interface VerbDef {

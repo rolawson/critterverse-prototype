@@ -292,6 +292,17 @@ describe('saves and cards', () => {
     expect(serialize(loaded)).not.toMatch(/null|NaN|Infinity/);
   });
 
+  it('a tenth-pass pet saved asleep on its bed loads still on its bed, in its new place', () => {
+    const s = createSim(4, undefined, 'full');
+    s.chem.drives[D('tiredness')] = 0.9;
+    startDoing(s, 'bed', 'sleep');
+    runUntil(s, () => s.pet.asleep, ticks(20));
+    expect(s.pet.asleep).toBe(true);
+    const loaded = deserialize(asVersion8Save(s));
+    expect(loaded.pet.asleep).toBe(true);
+    expect(loaded.pet.x).toBe(thing(loaded, 'bed').x);
+  });
+
   it('an eighth-pass save (version 6) still loads', () => {
     const s = createSim(2);
     run(s, ticks(20));

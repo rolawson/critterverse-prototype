@@ -1082,7 +1082,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   if (opt.dragging && inHand) {
     ctx.save();
     ctx.globalAlpha = 0.9;
-    ctx.translate(0, opt.dragging.y - (FLOOR_Y - 20));
+    // (The platform floats: it is held by its slab, not by its foot.)
+    ctx.translate(0, opt.dragging.y - (inHand.kind === 'platform' ? FLOOR_Y - PLATFORM_TOP + 8 : FLOOR_Y - 20));
     drawThing(ctx, s, inHand, opt.dragging.x, opt.time);
     ctx.restore();
   }
@@ -1206,7 +1207,15 @@ export function hitTest(
 /** Is this point close enough to the pet to count as holding something up to it? */
 export function nearPet(s: SimState, px: number, py: number): boolean {
   const petPx = roomToPx(s.pet.x);
-  return Math.abs(px - petPx) < 90 && py > FLOOR_Y - 170 && py < FLOOR_Y + 40;
+  const up = s.pet.perch >= 0 ? PLATFORM_TOP : 0;
+  return Math.abs(px - petPx) < 90 && py + up > FLOOR_Y - 170 && py + up < FLOOR_Y + 40;
+}
+
+/** Is this point on the pet's body (where it is drawn, up on the platform if it is)? */
+export function onPet(s: SimState, px: number, py: number): boolean {
+  const petPx = roomToPx(s.pet.x);
+  const up = s.pet.perch >= 0 ? PLATFORM_TOP : 0;
+  return Math.abs(px - petPx) < 50 && py + up > FLOOR_Y - 125 && py + up < FLOOR_Y + 20;
 }
 
 /** Is this point on the fruit (not just its plate), so it can be picked up? */

@@ -285,7 +285,7 @@ function easedByWhatItDoes(s: SimState, drive: number): boolean {
   if (pet.attention < 0) return false;
   const verb = VERBS[pet.action];
   const obj = s.objects.find((o) => o.cls === pet.attention && o.present) ?? null;
-  const aff = affordanceFor(s.genome, verb, obj);
+  const aff = affordanceFor(s.genome, verb, obj, s.pet.squeaksHeard > 0);
   const name = DRIVES[drive];
   const change = aff?.drives?.[name] ?? aff?.drivesPerSec?.[name];
   return change !== undefined && change < 0;

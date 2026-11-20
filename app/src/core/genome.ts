@@ -345,6 +345,9 @@ export interface Genome {
     soupSleepy: number;
     /** Knocking the bowl over spills it: a little upset. */
     soupSpill: number;
+    /** Like the apple: eating it when not really hungry (less relief than `soupWorthAbove`) is a little tummy ache. */
+    soupAche: number;
+    soupWorthAbove: number;
     /**
      * The doll squeaks when the player squeezes it or the pet pushes or hits it. A squeak frightens it this much the
      * first time, times `squeakGetsUsed` for each squeak it has heard since (it gets used to it)...
@@ -647,6 +650,8 @@ export function defaultGenome(): Genome {
       soupCalm: 0.12,
       soupSleepy: 0.06,
       soupSpill: 0.06,
+      soupAche: 0.04,
+      soupWorthAbove: 0.2,
       squeakFright: 0.3,
       squeakGetsUsed: 0.8,
       squeakComfort: 0.06,

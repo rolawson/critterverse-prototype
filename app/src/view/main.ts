@@ -9,7 +9,7 @@ import { Panel, describeMeaning } from './panel.ts';
 import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
-import { STAGE_H, STAGE_W, STAGE_W_NARROW, controlAt, draw, drawMinimap, hitTest, nearPet, onFood, pxToRoom, roomToPx, snapshotPositions, worldWidthPx } from './render.ts';
+import { STAGE_H, STAGE_W, STAGE_W_NARROW, controlAt, draw, drawMinimap, hitTest, nearPet, onFood, onPet, pxToRoom, roomToPx, snapshotPositions, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
 
 const SAVE_KEY = 'critters.save.v2';
@@ -435,7 +435,9 @@ canvas.addEventListener('pointerdown', (e) => {
   const control = controlAt(latest, p.x, p.y);
   // (Not the candle in its mouth: its button is lifted to the pet's head, and a tap there is for the pet. The button
   // under the room still lights it.)
-  if (control !== null && control !== latest.pet.holding) {
+  // (Nor the doll's, where it overlaps the pet: a tap on the pet beside its doll is for the pet, not a squeeze.)
+  const onTheDoll = control !== null && latest.objects.find((o) => o.id === control)?.kind === 'doll' && onPet(latest, p.x, p.y);
+  if (control !== null && control !== latest.pet.holding && !onTheDoll) {
     client.send({ type: 'toggle', id: control });
     return;
   }
@@ -642,14 +644,23 @@ const DOING: Record<string, string> = {
 };
 
 /**
- * The doll's squeak: a short rising chirp, made on the spot (no sound files). Browsers only allow sound after the
- * player has clicked something, which squeezing the doll is; a squeak before any click is silent.
+ * The doll's squeak: a short rising chirp, made on the spot (no sound files). Browsers (Safari on a phone most of all)
+ * only let a page make sound once the player has touched it, from inside that touch: so the sound is switched on at
+ * the first press anywhere on the page, and a squeak before that is silent.
  */
 let audio: AudioContext | null = null;
-function playSqueak(): void {
+function unlockAudio(): void {
   try {
     audio ??= new AudioContext();
     if (audio.state === 'suspended') void audio.resume();
+  } catch {
+    // No sound in this browser.
+  }
+}
+document.addEventListener('pointerdown', unlockAudio, { capture: true });
+function playSqueak(): void {
+  if (!audio || audio.state !== 'running') return;
+  try {
     const t = audio.currentTime;
     const osc = audio.createOscillator();
     const gain = audio.createGain();

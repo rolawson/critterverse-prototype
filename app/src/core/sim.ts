@@ -560,6 +560,9 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
       o.vx = 0;
     }
     s.pet.x = room.petX;
+    // (A pet saved asleep wakes up where it went to sleep: on its bed, or by the doll.)
+    const bed = s.pet.asleep ? s.objects.find((o) => o.cls === s.pet.attention && o.present) : undefined;
+    if (bed) s.pet.x = bed.x;
     s.genome.body.approachTimeoutSec = Math.max(s.genome.body.approachTimeoutSec, defaultGenome().body.approachTimeoutSec);
   }
 
@@ -740,14 +743,7 @@ export function objectOfClass(s: SimState, cls: number): WorldObject | null {
 }
 
 function affordanceFor(s: SimState, verb: VerbName, obj: WorldObject | null): Affordance | null {
-  const a = affordanceFrom(s.genome, verb, obj);
-  // The doll is no company until it has squeaked for the first time (eleventh pass: Rob's "doesn't decrease loneliness
-  // until tapped"): sleeping with it eases no loneliness until then. (Holding it: see tickHolding.)
-  if (a && obj?.kind === 'doll' && s.pet.squeaksHeard === 0 && a.drivesPerSec?.loneliness) {
-    const { loneliness: _, ...rest } = a.drivesPerSec;
-    return { ...a, drivesPerSec: rest };
-  }
-  return a;
+  return affordanceFrom(s.genome, verb, obj, s.pet.squeaksHeard > 0);
 }
 
 /** Put a thing in a new state (light the candle, pop the jack-in-the-box). What it looks like to the pet follows. */
@@ -1456,7 +1452,7 @@ function tickPerch(s: SimState, ev: SimEvent[]): void {
   if (nextRandom(s) >= chance) return;
   const from = s.objects.find((o) => o.id === pet.perch);
   pet.perch = -1;
-  if (from) pet.x = clampRoom(s, from.x + pet.facing * s.genome.body.reach * 0.5);
+  if (from) pet.x = clampRoom(s, from.x + pet.facing * s.genome.body.reach * s.genome.body.standOff);
   applyDriveChanges(s, { pain: w.fallHurt, fear: w.fallScare, distress: w.fallUpset }, 1, 'fell off the platform (ow!)', ev);
   ev.push({ type: 'fell', tick: s.tick });
   // Whatever it was doing up there is over.
