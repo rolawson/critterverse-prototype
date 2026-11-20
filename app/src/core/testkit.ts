@@ -78,7 +78,8 @@ export function noDeath(g: Genome = defaultGenome()): Genome {
 
 /**
  * A genome with the feelings of the eleventh pass (twelfth pass), for tests about something else in the classic room.
- * Upset, sore and scared fade by themselves again and never climb, there are no low states and no death. The classic
+ * Upset, sore and scared fade by themselves again and never climb, there are no low states, no death and no extra cost
+ * for exercise. The classic
  * room has nothing that eases upset, so with today's rules a scolding or a bitten ball stays with the pet for good,
  * and tests about words would be about that instead.
  */
@@ -91,6 +92,9 @@ export function oldFeelings(g: Genome = defaultGenome()): Genome {
   }
   g.low.above = 1.01;
   g.low.deathAfterSec = 0;
+  // (And exercise costs nothing extra, as before Rob's rule of 11/20.)
+  g.body.exerciseHunger = 0;
+  g.body.exerciseTire = 0;
   return g;
 }
 

@@ -3,6 +3,7 @@ import { tokenize, unitsOf } from './language.ts';
 import { createSim, run, step } from './sim.ts';
 import {
   knows,
+  oldFeelings,
   runUntil,
   strengthOf,
   teachName,
@@ -160,7 +161,8 @@ describe('responding to words it knows', () => {
     let pushed = 0;
     let pushedBall = 0;
     for (const seed of SEEDS) {
-      const s = createSim(seed);
+      // (The eleventh pass's feelings: this is about speaking, not about a pet that gets cross or tired. Twelfth pass.)
+      const s = createSim(seed, oldFeelings());
       run(s, ticks(5));
       teachNoun(s, 'ball', 'ball');
       teachVerb(s, 'push', 'push');
@@ -197,7 +199,8 @@ describe('speaking', () => {
   it('says two-word phrases of its own once it has a verb and a noun', () => {
     let spoke = 0;
     for (const seed of SEEDS) {
-      const s = createSim(seed);
+      // (The eleventh pass's feelings: this is about speaking, not about a pet that gets cross or tired. Twelfth pass.)
+      const s = createSim(seed, oldFeelings());
       run(s, ticks(5));
       teachNoun(s, 'ball', 'ball');
       teachVerb(s, 'push', 'push');

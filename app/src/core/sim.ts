@@ -59,6 +59,7 @@ import { CLASSES, DRIVES, KINDS, RENAMED, RETIRED, RETIRED_KINDS, TICK_HZ, VERBS
 import type { Affordance } from './world.ts';
 import {
   GRABBABLE,
+  isExercise,
   KIND_DEFS,
   PLATFORM_HALF_WIDTH,
   canGoOnPlatform,
@@ -86,6 +87,7 @@ import {
 /** Score shown for a class the pet can't see right now. */
 export const HIDDEN_SCORE = -99;
 
+const HUNGER = DRIVES.indexOf('hunger');
 const LONELINESS = DRIVES.indexOf('loneliness');
 const DISTRESS = DRIVES.indexOf('distress');
 const TIREDNESS = DRIVES.indexOf('tiredness');
@@ -1690,6 +1692,11 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
   const relief = applyDriveChanges(s, aff.drives, scaleBy, aff.note, ev, aff.floors);
   // Tiring, the way walking is: no punishment.
   if (aff.tires) s.chem.drives[TIREDNESS] = Math.min(1, s.chem.drives[TIREDNESS] + aff.tires);
+  // Exercise makes it a little hungry and tired, the same way (Rob, 11/20).
+  if (isExercise(verb, obj?.kind ?? null)) {
+    driftDrive(s, HUNGER, s.genome.body.exerciseHunger);
+    driftDrive(s, TIREDNESS, s.genome.body.exerciseTire);
+  }
   // Medicine: nearer the end of each low state it is in.
   if (aff.mends) mend(s, aff.mends);
   if (aff.catches && obj) catchEye(s, obj, aff.catches);

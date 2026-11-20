@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGenome } from './genome.ts';
 import { createSim, deserialize, run, serialize, step } from './sim.ts';
-import { careFor, noDeath, teachCareWords, ticks } from './testkit.ts';
+import { careFor, oldFeelings, teachCareWords, ticks } from './testkit.ts';
 import { asVersion6Save } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
@@ -30,11 +30,14 @@ function starveUntilIll(s: SimState, maxSec: number): SimEvent[] {
 }
 
 describe('health', () => {
-  it('a newborn is well, and stays well for the first two minutes even if ignored', () => {
+  it('a newborn is well, and stays well for the first 100 seconds even if ignored', () => {
+    // (Twelfth pass: 100 s, was two minutes. A newborn that hasn't eaten is at hunger 0.63 by two minutes from the drift
+    // alone, and playing with the ball now makes it a little hungrier (exercise, Rob 11/20), so it can tip into a stupor
+    // just before then.)
     for (const seed of SEEDS) {
       const s = createSim(seed);
       expect(s.chem.health).toBe(1);
-      run(s, ticks(120));
+      run(s, ticks(100));
       expect(s.pet.ill, `seed ${seed}`).toBe(false);
       expect(s.chem.health, `seed ${seed}`).toBeGreaterThan(0.9);
     }
@@ -213,8 +216,9 @@ describe('health', () => {
   });
 
   it('notices when it meets a need without being told', () => {
-    // (Twelfth pass: the classic room has nothing that eases upset, so in eight minutes this pet would die of it.)
-    const s = createSim(1, noDeath());
+    // (Twelfth pass: the classic room has nothing that eases upset, so in eight minutes this pet would be cross and,
+    // in time, die of it. The eleventh pass's feelings, for a test about something else.)
+    const s = createSim(1, oldFeelings());
     run(s, ticks(8));
     teachCareWords(s, WORDS);
     careFor(s, 480, WORDS);

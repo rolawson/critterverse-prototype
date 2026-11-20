@@ -463,7 +463,7 @@ describe('existing words are learned as before', () => {
 
   it('a new pet taught the three things and nine actions the usual way ends up with all twelve right', () => {
     for (const seed of SEEDS.slice(0, 4)) {
-      const s = createSim(seed);
+      const s = createSim(seed, oldFeelings());
       run(s, ticks(8));
       for (const cls of CLASSIC) {
         teachNoun(s, cls, cls, { pat: true });

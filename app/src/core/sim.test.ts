@@ -150,6 +150,7 @@ describe('the genome', () => {
     const still = defaultGenome();
     for (const d of DRIVES) still.chem.drives[d].driftPerSec = 0;
     still.chem.drives.hunger.start = 0.2;
+    still.body.exerciseHunger = 0;
     // Take away everything that could change hunger: it must then stay exactly where it started.
     const s = createSim(1, still);
     s.objects.find((o) => CLASSES[o.cls] === 'food')!.present = false;
@@ -159,6 +160,7 @@ describe('the genome', () => {
     const hungry = defaultGenome();
     hungry.chem.drives.hunger.start = 0.2;
     hungry.chem.drives.hunger.driftPerSec = 0.05;
+    hungry.body.exerciseHunger = 0;
     const h = createSim(1, hungry);
     h.objects.find((o) => CLASSES[o.cls] === 'food')!.present = false;
     run(h, 50);

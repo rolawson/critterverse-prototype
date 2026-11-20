@@ -7,7 +7,7 @@ import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, VerbName } from './types.ts';
 import { CLASSES, VERBS } from './types.ts';
 import type { Affordance, AffordanceSource, DriveChanges } from './world.ts';
-import { CLASS_DEFS, GRABBABLE, KIND_DEFS, NO_RELIEF_BELOW, VERB_DEFS } from './world.ts';
+import { CLASS_DEFS, GRABBABLE, KIND_DEFS, NO_RELIEF_BELOW, VERB_DEFS, isExercise } from './world.ts';
 
 /** What each drive is called on a card. */
 const DRIVE_WORD: Record<DriveName, string> = {
@@ -159,7 +159,8 @@ export function thingCard(g: Genome, kind: KindName): ThingCard {
       // Picking up and carrying: the same for everything small enough, unless the thing says otherwise.
       if (!a && VERB_DEFS[verb].needsGrabbable && GRABBABLE.includes(kind)) a = resolve(g, VERB_DEFS[verb].anywhere);
       if (!a) continue;
-      const said = describeAffordance(a, def.returnsAfterSec, verb);
+      let said = describeAffordance(a, def.returnsAfterSec, verb);
+      if (isExercise(verb, kind)) said = `${said ? `${said}; ` : ''}exercise: hunger ${num(g.body.exerciseHunger)}, tiredness ${num(g.body.exerciseTire)} (not unpleasant)`;
       lines.push(`${prefix}${VERB_WORD[verb] ?? verb}: ${said || 'nothing happens to it'}`);
     }
     for (const extra of def.extras?.(g) ?? []) lines.push(`${prefix}${extra}`);

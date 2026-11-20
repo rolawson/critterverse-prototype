@@ -324,6 +324,13 @@ export interface Genome {
     sleepMaxSec: number;
     /** A thrown thing leaves its paws this fast (room units a second), then rolls to a stop. */
     throwSpeed: number;
+    /**
+     * Exercise (Rob, 11/20): every jump (on the bed, the trampoline or the spot), every throw, every climb onto the
+     * platform, and pushing or hitting the ball cost this much hunger and tiredness a go. Unpunished, like walking's
+     * tiring, so it doesn't learn to stop playing; it adds up over lots of play. On top of any cost the action had already.
+     */
+    exerciseHunger: number;
+    exerciseTire: number;
   };
 
   /** What things in the room do to it. (The older things keep their numbers in world.ts; every new one lives here.) */
@@ -334,11 +341,17 @@ export interface Genome {
     flameDrawsEye: number;
     /**
      * Biting an unlit candle, the jack-in-the-box, the doll or the lamp: a little yuck (distress), like the ball. Since
-     * the twelfth pass upset no longer fades, so these are half what they were (0.1; the ball 0.15, chewing the bed 0.12,
-     * hitting it 0.1).
+     * the twelfth pass upset no longer fades, so these are a quarter of what they were (0.1; the ball 0.15, chewing the
+     * bed 0.12, hitting it 0.1). At half, a newborn exploring was at upset 0.56 after 5 minutes even when fed, and most
+     * then died of it once left alone.
      */
     toyBite: number;
     ballBite: number;
+    /**
+     * Eating the apple when it is barely hungry: a tummy ache (upset). Was 0.04, written into the apple; the twelfth pass
+     * makes it a quarter of that, like the other yucks, since upset no longer fades.
+     */
+    tummyAche: number;
     bedChew: number;
     bedHit: number;
     /** The jack-in-the-box popping out raises fear this much. */
@@ -557,14 +570,20 @@ function lowEffect(name: string, given: Partial<Omit<LowEffect, 'name' | 'drives
 /**
  * Numbers whose meaning changed in the twelfth pass, as paths into the genome. A pet saved before it gets today's
  * values for these on load, so the new rules (feelings that hold, the doll and the bed's new effects) apply to it too.
- * Every other number it was born with stays as it was.
+ * Some were retuned because of the new rules: loneliness builds slower and the yucks are smaller because they no longer
+ * fade, and sleep is a little shorter and does more. Every other number it was born with stays as it was.
  */
 export const RETUNED_V11: readonly string[] = [
   'chem.drives.distress.halfLifeSec',
   'chem.drives.pain.halfLifeSec',
   'chem.drives.fear.halfLifeSec',
+  'chem.drives.loneliness.driftPerSec',
   'world.dollCuddleSleepy',
   'world.bedRestPerSec',
+  'world.toyBite',
+  'world.sleepBedPerSec',
+  'world.sleepFloorPerSec',
+  'body.sleepMinSec',
 ];
 
 /** Set each of these genome paths to its value in `from`. */
@@ -826,15 +845,18 @@ export function defaultGenome(): Genome {
       sleepMinSec: 20,
       sleepMaxSec: 60,
       throwSpeed: 25,
+      exerciseHunger: 0.005,
+      exerciseTire: 0.005,
     },
 
     world: {
       candleBurn: 0.5,
       flameDrawsEye: 0.3,
-      toyBite: 0.05,
-      ballBite: 0.08,
-      bedChew: 0.06,
-      bedHit: 0.05,
+      toyBite: 0.025,
+      ballBite: 0.04,
+      tummyAche: 0.01,
+      bedChew: 0.03,
+      bedHit: 0.025,
       jackFright: 0.45,
       dollCuddleCalmPerSec: 0.03,
       dollCuddleFunPerSec: 0.03,

@@ -420,3 +420,54 @@ describe('same seed, same run', () => {
     expect(go()).toBe(go());
   });
 });
+
+describe('exercise (section 10, Rob)', () => {
+  it('every jump, throw and climb, and pushing or hitting the ball, costs a little hunger and tiredness, unpunished', () => {
+    const g = defaultGenome();
+    const go = (cls: string, verb: string, exercise: boolean): void => {
+      const s = createSim(2, undefined, 'full');
+      s.chem.drives[D('boredom')] = 0.6;
+      s.chem.drives[D('hunger')] = 0.3;
+      startDoing(s, cls, verb);
+      // Walking there costs tiredness too, so look at the moment of the effect only.
+      const ev: SimEvent[] = [];
+      let before = [0, 0];
+      for (let i = 0; i < ticks(20); i++) {
+        before = [s.chem.drives[D('hunger')], s.chem.drives[D('tiredness')]];
+        const out = step(s);
+        for (const e of out) ev.push(e);
+        if (out.some((e) => e.type === 'effect' && e.verb === verb)) break;
+      }
+      const effect = ev.find((e) => e.type === 'effect' && e.verb === verb);
+      expect(effect, `${verb} ${cls}`).toBeDefined();
+      const hungerUp = s.chem.drives[D('hunger')] - before[0];
+      if (exercise) expect(hungerUp, `${verb} ${cls}`).toBeGreaterThan(g.body.exerciseHunger * 0.9);
+      else expect(hungerUp, `${verb} ${cls}`).toBeLessThan(g.body.exerciseHunger * 0.5);
+      // Not a punishment: no punishment event names the exercise.
+      expect(ev.some((e) => e.type === 'punishment' && e.source.includes('exercise'))).toBe(false);
+    };
+    go('ball', 'push', true);
+    go('ball', 'hit', true);
+    go('trampoline', 'jump', true);
+    go('bed', 'jump', true);
+    go('ball', 'throw', true);
+    go('platform', 'climb', true);
+    go('doll', 'push', false);
+    go('lamp', 'look', false);
+  });
+
+  it('the genome can switch it off', () => {
+    const g = defaultGenome();
+    g.body.exerciseHunger = 0;
+    g.body.exerciseTire = 0;
+    const s = createSim(2, g, 'full');
+    s.chem.drives[D('hunger')] = 0.3;
+    startDoing(s, 'ball', 'push');
+    let before = 0;
+    for (let i = 0; i < ticks(20); i++) {
+      before = s.chem.drives[D('hunger')];
+      if (step(s).some((e) => e.type === 'effect' && e.verb === 'push')) break;
+    }
+    expect(s.chem.drives[D('hunger')] - before).toBeLessThan(0.005);
+  });
+});

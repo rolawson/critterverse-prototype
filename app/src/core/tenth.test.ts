@@ -89,7 +89,7 @@ describe('info cards', () => {
     }
     const apple = thingCard(g, 'food');
     expect(apple.title).toBe('Apple');
-    expect(apple.lines).toContain("eat: hunger −0.45; if it wasn't really hungry: upset +0.04 (a tummy ache); it's gone; another comes in 6 s");
+    expect(apple.lines).toContain("eat: hunger −0.45; if it wasn't really hungry: upset +0.01 (a tummy ache); it's gone; another comes in 6 s");
   });
 
   it('numbers from the genome show as that pet has them', () => {
@@ -271,10 +271,9 @@ describe('sleep', () => {
     run(a, ticks(90));
     run(b, ticks(90));
     expect(serialize(a)).toBe(serialize(b));
-    // (Twelfth pass: seed 4 and two minutes, was seed 7 and ten. Left alone, seed 7 now lies down to rest 87 times in
-    // ten minutes and never sleeps; most pets sleep within five.)
-    const one = createSim(4, undefined, 'full');
-    const two = createSim(4, undefined, 'full');
+    // (Twelfth pass: two minutes, was ten. Most pets left alone now sleep within five; seed 8 within two.)
+    const one = createSim(8, undefined, 'full');
+    const two = createSim(8, undefined, 'full');
     const ev = run(one, ticks(120));
     run(two, ticks(120));
     expect(serialize(one)).toBe(serialize(two));

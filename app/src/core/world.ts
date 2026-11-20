@@ -73,18 +73,27 @@ export interface ClassDef {
   extras?: (g: Genome) => string[];
 }
 
+/**
+ * Is this exercise (Rob, 11/20)? Every jump, throw and climb, and pushing or hitting the ball. Exercise costs a little
+ * hunger and tiredness a go, unpunished (`exerciseHunger` and `exerciseTire` in the genome's body numbers).
+ */
+export function isExercise(verb: VerbName, kind: string | null): boolean {
+  if (verb === 'jump' || verb === 'throw' || verb === 'climb') return true;
+  return (verb === 'push' || verb === 'hit') && kind === 'ball';
+}
+
 export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   food: {
     returnsAfterSec: 6,
     affordances: {
-      eat: {
+      eat: (g) => ({
         drives: { hunger: -0.45 },
         // Eating when it is barely hungry gives it a tummy ache, so it learns to wait until it needs to.
-        ifNoRelief: { distress: 0.04 },
+        ifNoRelief: { distress: g.world.tummyAche },
         worthwhileAbove: 0.2,
         physical: 'consume',
         note: 'ate the food',
-      },
+      }),
       push: { physical: 'nudge', note: 'nudged the food' },
       hit: { physical: 'nudge', note: 'knocked the food' },
       throw: (g) => ({ drives: { boredom: -g.world.appleThrowFun }, physical: 'throw', note: 'threw the apple' }),
