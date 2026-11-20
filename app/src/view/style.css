@@ -107,22 +107,109 @@ button.pat {
   min-width: 44px;
 }
 
+/* The microphone sits inside the text box, at its right-hand end. */
+.saybox {
+  position: relative;
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+}
+
+.saybox input {
+  flex: 1 1 auto;
+  /* Tall enough to hold the 44px mic button, with room for it on the right. */
+  min-height: 48px;
+  padding-right: 54px;
+}
+
+.saybox input.heard {
+  color: var(--muted);
+  font-style: italic;
+}
+
+button.mic {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  /* A 44px tap target, the smallest a finger hits reliably. */
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+
+button.mic:hover {
+  color: var(--ink);
+  background: var(--track);
+}
+
+button.mic:active {
+  transform: translateY(-50%);
+}
+
 button.mic[aria-pressed='true'] {
   background: #c7493a;
-  border-color: #c7493a;
   color: #fff;
-  font-weight: 600;
+  animation: mic-on 1.6s ease-in-out infinite;
+}
+
+button.mic:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@keyframes mic-on {
+  50% {
+    box-shadow: 0 0 0 5px rgba(199, 73, 58, 0.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.mic[aria-pressed='true'] {
+    animation: none;
+  }
 }
 
 button[hidden] {
   display: none;
 }
 
-button.call {
-  border-color: #c9c2ea;
-  background: #f3f0fc;
-  color: #4b3f8f;
-  font-weight: 600;
+.notice {
+  margin: 10px 2px 0;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid #ecc3bb;
+  background: #fcefec;
+  color: #7a2f24;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.4;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.notice[hidden] {
+  display: none;
+}
+
+.notice span {
+  flex: 1 1 auto;
+}
+
+.notice button.close {
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+  line-height: 1.2;
+  color: inherit;
 }
 
 button.scold {
@@ -144,7 +231,12 @@ canvas#stage {
   width: 100%;
   aspect-ratio: 1000 / 430;
   cursor: pointer;
-  touch-action: manipulation;
+  /* So the food can be dragged to the pet with a finger without the page scrolling. */
+  touch-action: none;
+}
+
+canvas#stage.dragging {
+  cursor: grabbing;
 }
 
 .hint {
@@ -165,7 +257,6 @@ canvas#stage {
 }
 
 .talk input {
-  flex: 1 1 180px;
   min-width: 0;
   font: inherit;
   font-size: 17px;
@@ -416,10 +507,10 @@ summary {
   .log {
     min-height: 0;
   }
-  .talk input {
+  .talk .saybox {
     flex-basis: 100%;
   }
-  .talk button {
+  .talk > button {
     flex: 1 1 0;
   }
 }

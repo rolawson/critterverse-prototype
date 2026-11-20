@@ -20,7 +20,8 @@ export type {
 } from './types.ts';
 export { defaultGenome } from './genome.ts';
 export type { Genome, InstinctGene, DriveGene } from './genome.ts';
-export { createSim, step, run, serialize, deserialize, objectOfClass } from './sim.ts';
+export { createSim, step, run, serialize, deserialize, deserializeWithNotes, objectOfClass } from './sim.ts';
+export type { LoadNotes } from './sim.ts';
 export { inspect, describeInput } from './inspect.ts';
 export type { Thinking, ThinkingWord } from './inspect.ts';
 export { tokenize, unitsOf, meaningOf, wordFor } from './language.ts';

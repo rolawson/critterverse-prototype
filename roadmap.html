@@ -1,0 +1,331 @@
+<title>Critters Roadmap</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+  /* Layout: one overview grid (three lanes across four phases), then the phases stacked top to bottom in the order they happen. */
+  :root {
+    --bg: #edf2ee;
+    --surface: #f9fbf9;
+    --ink: #16241e;
+    --muted: #58695f;
+    --line: #cdd8d0;
+    --run: #0d7558;
+    --run-soft: #d6ece3;
+    --you: #a55a00;
+    --you-soft: #f6e6cc;
+    --next: #2d5aa3;
+    --next-soft: #dbe5f5;
+    --later-soft: #e2e8e4;
+    --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", sans-serif;
+    --font-body: "Inter", -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1713; --surface: #16211b; --ink: #e3ebe6; --muted: #92a59a; --line: #2a3a31;
+      --run: #55c9a2; --run-soft: #17382d; --you: #f0aa4f; --you-soft: #3b2c14;
+      --next: #8db2ee; --next-soft: #1c2a42; --later-soft: #212d26;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1713; --surface: #16211b; --ink: #e3ebe6; --muted: #92a59a; --line: #2a3a31;
+    --run: #55c9a2; --run-soft: #17382d; --you: #f0aa4f; --you-soft: #3b2c14;
+    --next: #8db2ee; --next-soft: #1c2a42; --later-soft: #212d26;
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .page {
+    max-width: 880px;
+    margin: 0 auto;
+    padding-block: 28px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 36px;
+  }
+  h1, h2 { font-family: var(--font-display); text-wrap: balance; margin: 0; }
+  h1 { font-size: 2rem; line-height: 1.1; font-weight: 700; letter-spacing: -0.01em; }
+  h2 { font-size: 1.25rem; line-height: 1.2; font-weight: 600; }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.875rem; }
+
+  header { display: flex; flex-direction: column; gap: 10px; }
+  .asof {
+    font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600;
+  }
+  .lede { max-width: 62ch; }
+
+  /* Overview grid */
+  .overview { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; min-width: 620px; }
+  th, td { text-align: left; vertical-align: top; padding: 12px; border-bottom: 1px solid var(--line); }
+  tr:last-child th, tr:last-child td { border-bottom: 0; }
+  thead th {
+    font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; color: var(--muted);
+  }
+  thead th.now { color: var(--run); }
+  thead th.nxt { color: var(--next); }
+  tbody th { font-family: var(--font-display); font-weight: 600; font-size: 0.95rem; width: 18%; }
+  tbody th span { display: block; font-family: var(--font-body); font-weight: 400; font-size: 0.75rem; color: var(--muted); }
+  td { width: 20.5%; }
+  .chips { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .chip {
+    font-size: 0.8125rem; line-height: 1.3; padding: 4px 8px; border-radius: 6px;
+    background: var(--later-soft); color: var(--ink);
+  }
+  .chip.done { background: transparent; color: var(--muted); padding-left: 0; }
+  .chip.done::before { content: "✓ "; }
+  .chip.run { background: var(--run-soft); color: var(--run); font-weight: 600; }
+  .chip.you { background: var(--you-soft); color: var(--you); font-weight: 600; }
+  .chip.nxt { background: var(--next-soft); color: var(--next); font-weight: 600; }
+  .none { color: var(--line); }
+
+  /* Phases */
+  section { display: flex; flex-direction: column; gap: 14px; }
+  .phase-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+  .phase-head p { color: var(--muted); font-size: 0.9rem; }
+  .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .item {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: start;
+  }
+  .item .body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .item h3 { margin: 0; font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; line-height: 1.25; }
+  .item p { font-size: 0.925rem; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+  .lane {
+    font-size: 0.6875rem; letter-spacing: 0.07em; text-transform: uppercase; font-weight: 600;
+    color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px;
+  }
+  .when { font-size: 0.8125rem; color: var(--muted); }
+  .when b { color: var(--ink); font-weight: 600; }
+
+  .mark {
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    font-family: var(--font-display); font-weight: 700; font-size: 0.9rem; margin-top: 1px;
+  }
+  .mark.run { background: var(--run-soft); }
+  .mark.run i { width: 10px; height: 10px; border-radius: 50%; background: var(--run); display: block; animation: pulse 1.8s ease-in-out infinite; }
+  .mark.you { background: var(--you-soft); color: var(--you); font-size: 0.7rem; letter-spacing: 0.02em; }
+  .mark.nxt { background: var(--next-soft); color: var(--next); font-variant-numeric: tabular-nums; }
+  .mark.later { background: var(--later-soft); color: var(--muted); font-size: 0.75rem; }
+  @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.6); opacity: 0.55; } }
+  @media (prefers-reduced-motion: reduce) { .mark.run i { animation: none; } }
+
+  .you-list .item { border-color: var(--you); border-style: dashed; }
+  .mins { font-family: var(--font-display); font-weight: 600; color: var(--you); font-variant-numeric: tabular-nums; }
+
+  .done-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 8px; }
+  .done-list li { font-size: 0.875rem; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; }
+  .done-list li::before { content: "✓ "; color: var(--run); }
+
+  footer { border-top: 1px solid var(--line); padding-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+  footer p { font-size: 0.9rem; color: var(--muted); max-width: 68ch; }
+  footer b { color: var(--ink); font-weight: 600; }
+
+  @media (max-width: 520px) {
+    h1 { font-size: 1.6rem; }
+    .item { padding: 12px; gap: 4px 10px; }
+  }
+</style>
+
+<div class="page">
+  <header>
+    <div class="asof">As of Thursday 19 November, late evening</div>
+    <h1>Critters roadmap</h1>
+    <p class="lede">A pet that learns words from nothing. This page shows the order things get built in and what each one waits for. Nothing has a calendar date yet, so read it top to bottom as a queue.</p>
+  </header>
+
+  <section aria-labelledby="ov">
+    <h2 id="ov">The whole picture</h2>
+    <div class="overview">
+      <table>
+        <thead>
+          <tr><th scope="col">Lane</th><th scope="col">Done</th><th scope="col" class="now">Now</th><th scope="col" class="nxt">Next</th><th scope="col">Later</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">First milestone<span>link, clip, write-up</span></th>
+            <td><div class="chips"><span class="chip done">Prototype</span><span class="chip done">Write-up draft</span></div></td>
+            <td><div class="chips"><span class="chip run">Fix pass</span><span class="chip run">Mic word correction</span></div></td>
+            <td><div class="chips"><span class="chip you">You: play, clip, read</span><span class="chip you">You: say go to put it online</span></div></td>
+            <td><div class="chips"><span class="chip">The pet as a link</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Language ladder<span>one rung per build</span></th>
+            <td><div class="chips"><span class="chip done">Feelings and cries</span><span class="chip done">Tap the pet</span></div></td>
+            <td><span class="none">none</span></td>
+            <td><div class="chips"><span class="chip nxt">More objects</span><span class="chip nxt">More actions</span></div></td>
+            <td><div class="chips"><span class="chip">A second critter</span><span class="chip">Carry, drop, throw, climb</span><span class="chip">Places and owner</span><span class="chip">Breeding</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Beside the pet<span>where a language model helps</span></th>
+            <td><div class="chips"><span class="chip done">The naturalist, first version</span></div></td>
+            <td><span class="none">none</span></td>
+            <td><div class="chips"><span class="chip nxt">Mistakes with receipts</span></div></td>
+            <td><span class="none">none</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="now">
+    <div class="phase-head"><h2 id="now">Running now</h2><p>Two pieces, working in different files.</p></div>
+    <ul class="items">
+      <li class="item">
+        <div class="mark run" aria-hidden="true"><i></i></div>
+        <div class="body">
+          <h3>Fix pass from tonight's play</h3>
+          <p>One input in place of Say, Mic and Name it. Fixes for the pet that would not eat and would not learn its name.</p>
+          <div class="meta"><span class="lane">First milestone</span><span class="when">Not committed yet. Gets a review before it is called done.</span></div>
+        </div>
+      </li>
+      <li class="item">
+        <div class="mark run" aria-hidden="true"><i></i></div>
+        <div class="body">
+          <h3>Mic word correction</h3>
+          <p>When the mic spells a word the pet already has a different way ("rollie" for "rolly"), it uses the pet's word. It also picks "eat" over "it" when the pet knows "eat".</p>
+          <div class="meta"><span class="lane">First milestone</span><span class="when">The matching part is being built now. It gets wired into the input once the fix pass lands.</span></div>
+        </div>
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="you" class="you-list">
+    <div class="phase-head"><h2 id="you">Waiting on you</h2><p>About 27 minutes in all. These finish the first milestone.</p></div>
+    <ul class="items">
+      <li class="item">
+        <div class="mark you" aria-hidden="true">YOU</div>
+        <div class="body">
+          <h3>Play the fixed build <span class="mins">· 10 min</span></h3>
+          <div class="meta"><span class="when"><b>Starts when:</b> the fix pass lands. Press New pet first.</span></div>
+        </div>
+      </li>
+      <li class="item">
+        <div class="mark you" aria-hidden="true">YOU</div>
+        <div class="body">
+          <h3>Record the clip of a word being learned <span class="mins">· 15 min</span></h3>
+          <div class="meta"><span class="when"><b>Ready now:</b> the shot list is written.</span></div>
+        </div>
+      </li>
+      <li class="item">
+        <div class="mark you" aria-hidden="true">YOU</div>
+        <div class="body">
+          <h3>Read the one-page write-up <span class="mins">· 2 min</span></h3>
+          <div class="meta"><span class="when"><b>Ready now:</b> the draft is 530 words.</span></div>
+        </div>
+      </li>
+      <li class="item">
+        <div class="mark you" aria-hidden="true">YOU</div>
+        <div class="body">
+          <h3>Say go to put it online</h3>
+          <div class="meta"><span class="when"><b>Starts when:</b> you have played the fixed build and like it.</span></div>
+        </div>
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="next">
+    <div class="phase-head"><h2 id="next">Next builds</h2><p>In this order. Each is one background session.</p></div>
+    <ul class="items">
+      <li class="item">
+        <div class="mark nxt" aria-hidden="true">1</div>
+        <div class="body">
+          <h3>Mistakes with receipts</h3>
+          <p>Let a small share of wrong meanings through, and show "why it thinks that" from the event log. A pet that is sometimes wrong has more character than one that obeys every time.</p>
+          <div class="meta"><span class="lane">Your idea</span><span class="when"><b>Ready to start:</b> the naturalist's first version is in.</span></div>
+        </div>
+      </li>
+      <li class="item">
+        <div class="mark nxt" aria-hidden="true">2</div>
+        <div class="body">
+          <h3>More objects, with traits, and a harder world</h3>
+          <p>An apple, a doll, a drink, something that looks like food and isn't. The pet can learn "round" and "toy", and your words matter for its health again.</p>
+          <div class="meta"><span class="lane">Language ladder · B2a</span><span class="when"><b>Starts when:</b> the fix pass is committed. It edits the same core files.</span></div>
+        </div>
+      </li>
+      <li class="item">
+        <div class="mark nxt" aria-hidden="true">3</div>
+        <div class="body">
+          <h3>More actions</h3>
+          <p>The cheap ones from your list first: run, crouch, drink, touch. Sleep becomes a state it stays in. Two or three body reactions, like a sneeze when ill and a head tilt when confused.</p>
+          <div class="meta"><span class="lane">Language ladder · B2b</span><span class="when"><b>Starts when:</b> the new objects are in. Needs a plan first so more actions do not slow teaching.</span></div>
+        </div>
+      </li>
+      <li class="item">
+        <div class="mark nxt" aria-hidden="true">4</div>
+        <div class="body">
+          <h3>The pet as a link: it only understands you</h3>
+          <p>Share your pet as a link. A friend's words mean nothing to it, because it learned yours.</p>
+          <div class="meta"><span class="lane">Your idea</span><span class="when"><b>Starts when:</b> the build is online.</span></div>
+        </div>
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="later">
+    <div class="phase-head"><h2 id="later">Later</h2><p>Each one builds on the one before.</p></div>
+    <ul class="items">
+      <li class="item">
+        <div class="mark later" aria-hidden="true">B3</div>
+        <div class="body">
+          <h3>A second critter</h3>
+          <p>They learn each other's names, copy each other and share words. First slice of your idea "words that outlive the pet": one critter teaches another and mishears.</p>
+        </div>
+      </li>
+      <li class="item">
+        <div class="mark later" aria-hidden="true">B4</div>
+        <div class="body">
+          <h3>Objects that can be carried and combined</h3>
+          <p>The actions that need them: grab, carry, drop, put, throw, climb. Then the first talent: harvest, then eat.</p>
+        </div>
+      </li>
+      <li class="item">
+        <div class="mark later" aria-hidden="true">B5</div>
+        <div class="body">
+          <h3>Places, then you as a hand in the room</h3>
+          <p>"home", and then "rob pat spot".</p>
+        </div>
+      </li>
+      <li class="item">
+        <div class="mark later" aria-hidden="true">S4</div>
+        <div class="body">
+          <h3>Breeding, and a dialect that is passed down</h3>
+          <p>The full version of "words that outlive the pet".</p>
+        </div>
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="done">
+    <div class="phase-head"><h2 id="done">Done on 19 November</h2><p>Saved in two local checkpoints.</p></div>
+    <ul class="done-list">
+      <li>Stage 1 prototype</li>
+      <li>A pat means "yes, that"</li>
+      <li>Phrases like "lie down"</li>
+      <li>Its own name</li>
+      <li>Ill, but recovers</li>
+      <li>Mic input</li>
+      <li>Eating fix</li>
+      <li>Feelings words and cries</li>
+      <li>Tap the pet</li>
+      <li>Write-up draft and shot list</li>
+      <li>The naturalist, first version (not committed yet)</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p><b>Left off on purpose:</b> pronouns, conjunctions, prepositions and abstract ideas. The small brain cannot reach them yet, and faking them would undo the point of the pet.</p>
+    <p><b>Still open:</b> 2D or 3D, a cute voice that runs on the device at no cost per use, and whether a language model ever goes inside the pet.</p>
+  </footer>
+</div>

@@ -221,6 +221,19 @@ export function selectedNow(s: SimState): number {
   return Math.min(1, s.brain.selected * s.genome.lang.pointingGain);
 }
 
+/** Does it have a name yet: a known word whose main meaning is itself? */
+export function hasName(s: SimState): boolean {
+  return wordFor(s, 'who', SELF) !== null;
+}
+
+/**
+ * Tapped before it has a name: the word is its name, whatever it is feeling. A pet that is always hungry would
+ * otherwise never get a name by tapping, because every tapped word would go to the hunger.
+ */
+function tappedForName(s: SimState): boolean {
+  return selectedNow(s) > 0 && !hasName(s);
+}
+
 /** How hard the player is singling something out right now: a thing they clicked, the pet they called or tapped. */
 function singledOut(s: SimState): number {
   return Math.max(singledOutOutward(s), selectedNow(s));
@@ -282,9 +295,18 @@ function innerOf(s: SimState, kind: MeaningKind, index: number): number {
   return kind === 'feel' ? feelStrength(s, index) : s.lang.yelpTrace[index];
 }
 
-/** Pointing at a thing or calling the pet mutes its inside; tapping the pet does not. */
+/**
+ * Is it eating from the player's hand right now? Then the player has shown what is going on, as plainly as pointing:
+ * a word said over it is about the eating, not about how lonely or bored it happens to be.
+ */
+export function handFedNow(s: SimState): boolean {
+  return s.pet.handFed && VERBS[s.pet.action] === 'eat';
+}
+
+/** Pointing at a thing, calling the pet or feeding it by hand mutes its inside. Tapping the pet does not, once it has a name. */
 function muteInner(s: SimState): number {
-  return 1 - s.genome.lang.pointingMutesOthers * singledOutOutward(s);
+  const by = handFedNow(s) ? 1 : tappedForName(s) ? singledOut(s) : singledOutOutward(s);
+  return 1 - s.genome.lang.pointingMutesOthers * by;
 }
 
 /**
@@ -293,8 +315,9 @@ function muteInner(s: SimState): number {
  * The rule the player can rely on:
  *   - Point at a thing, then say a word: the word is about that thing. Everything else is muted.
  *   - Call the pet ("Name it"), then say a word: the word is about the pet. That is how it gets a name.
- *   - Tap the pet, then say a word: the word is about the pet's inside. Things and actions are muted.
- *     It is its name, unless it is feeling something (or has just cried out): then it is that.
+ *   - Tap the pet, then say a word: the word is about the pet itself. Things and actions are muted.
+ *     Until it has a name, it is its name, whatever it is feeling. Once it has one, it is how it feels
+ *     (or the cry it has just made) if it is feeling something, and otherwise its name.
  *   - Say a word without any of these: the word is mostly about what the pet is doing.
  *     What it is looking at counts too, but less.
  *   - A feeling counts only while it is strong, and pointing or calling mutes it like everything else.
@@ -305,13 +328,13 @@ export function presenceNow(s: SimState, kind: MeaningKind, index: number): numb
   const g = s.genome.lang;
   const mute = 1 - g.pointingMutesOthers * singledOut(s);
   if (kind === 'feel' || kind === 'yelp') {
-    const cap = selectedNow(s) > 0 ? 1 : g.innerCap;
+    const cap = selectedNow(s) > 0 && !tappedForName(s) ? 1 : g.innerCap;
     return innerOf(s, kind, index) * muteInner(s) * cap;
   }
   if (kind === 'who') {
     if (index !== SELF) return 0;
     const byName = Math.min(1, s.brain.called * g.pointingGain);
-    const byTap = innerStrongest(s) < g.selectedNameBelow ? selectedNow(s) : 0;
+    const byTap = tappedForName(s) || innerStrongest(s) < g.selectedNameBelow ? selectedNow(s) : 0;
     return Math.max(byName, byTap);
   }
   if (kind === 'verb') return s.lang.verbTrace[index] * mute;
@@ -346,15 +369,19 @@ export function startListening(s: SimState): void {
   };
 }
 
-/** The action a pat or a scolding is about: what it is doing, or what it only just stopped doing. */
+/**
+ * The action a pat or a scolding is about: what it is doing, or what it only just stopped doing.
+ * A bite the player is feeding it by hand is the player's own doing, so a pat is about it from the first moment.
+ */
 export function actionInFocus(s: SimState): number {
+  if (s.pet.handFed) return s.pet.action;
   const late = s.tick - s.pet.actionStartedAt < s.genome.lang.patLagSec * TICK_HZ;
   return late ? s.pet.previousAction : s.pet.action;
 }
 
 /** Is it still just listening, because it was plainly feeling something when it heard the word? */
 function holding(s: SimState): boolean {
-  return s.tick < s.lang.pending.holdUntil && plainInside(s, s.genome.lang.feelHoldKeep);
+  return s.tick < s.lang.pending.holdUntil && !handFedNow(s) && plainInside(s, s.genome.lang.feelHoldKeep);
 }
 
 /**
@@ -368,8 +395,8 @@ function answerPresence(s: SimState, kind: MeaningKind, index: number): number {
   const g = s.genome.lang;
   if (kind === 'feel' || kind === 'yelp') {
     const full = innerOf(s, kind, index) * muteInner(s);
-    // Tapped, or a pat straight after the word: it is about how it feels.
-    return holding(s) || selectedNow(s) > 0 ? full : full * g.confirmSpill;
+    // Tapped (once it has a name), or a pat straight after the word: it is about how it feels.
+    return holding(s) || (selectedNow(s) > 0 && !tappedForName(s)) ? full : full * g.confirmSpill;
   }
   const here = presenceNow(s, kind, index);
   if (kind !== 'verb') return here;
@@ -539,7 +566,7 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   if (unsure.length > 0) {
     const guessing = !naming && !heardKnownVerb;
     // Plainly feeling something (or just cried out)? Then wait a moment for a pat before going off guessing.
-    const feelingOn = guessing && plainInside(s);
+    const feelingOn = guessing && !handFedNow(s) && plainInside(s);
     s.lang.pending = {
       texts: unsure,
       since: s.tick,

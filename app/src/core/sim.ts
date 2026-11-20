@@ -8,6 +8,7 @@
 import {
   ATT,
   DEC,
+  addMissingInstincts,
   applyInstincts,
   attentionInputs,
   decisionInputs,
@@ -75,6 +76,8 @@ const LONELINESS = DRIVES.indexOf('loneliness');
 const DISTRESS = DRIVES.indexOf('distress');
 const TIREDNESS = DRIVES.indexOf('tiredness');
 const WAIT = VERBS.indexOf('wait');
+const EAT = VERBS.indexOf('eat');
+const FOOD = CLASSES.indexOf('food');
 const SELF = WHO.indexOf('self');
 const HURT = YELPS.indexOf('hurt');
 const DELIGHTED = YELPS.indexOf('delighted');
@@ -109,7 +112,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome()): SimSt
   }));
 
   return {
-    version: 5,
+    version: 6,
     tick: 0,
     rng: seedRng(seed),
     genome: g,
@@ -169,6 +172,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome()): SimSt
       lastYelp: { kind: -1, tick: -1 },
       yelpReadyAt: 0,
       lastFeltAt: -1,
+      handFed: false,
     },
     objects,
   };
@@ -178,17 +182,31 @@ export function serialize(s: SimState): string {
   return JSON.stringify(s);
 }
 
+/** What loading an older save changed, so the page can say so. */
+export interface LoadNotes {
+  /** It was born without the urge to eat when hungry (a pet from before the 5th pass), and has been given it. */
+  gaveEatingUrge: boolean;
+  /** The instincts it was born without and has now been given, as "input -> output" (only ever the urge to eat). */
+  addedInstincts: string[];
+}
+
 /**
  * Load a save. A save from an older build gets any missing genome numbers filled in from the
- * defaults. Anything whose shape doesn't match what this build expects is refused, so a broken
- * save can never half-load and poison the maths.
+ * defaults, and the urge to eat when hungry if it was born without it. Anything whose shape doesn't
+ * match what this build expects is refused, so a broken save can never half-load and poison the maths.
  */
 export function deserialize(json: string): SimState {
+  return deserializeWithNotes(json).state;
+}
+
+export function deserializeWithNotes(json: string): { state: SimState; notes: LoadNotes } {
   const bad = (): never => {
     throw new Error('Not a Critters save this version can read');
   };
   const s = JSON.parse(json) as SimState;
   if (!s || typeof s !== 'object' || !s.genome || !s.brain || !s.pet || !s.chem || !s.lang) bad();
+  /** The version it was saved as, before the upgrades below. */
+  const savedVersion = s.version as number;
   s.genome = completeGenome(s.genome);
   // A pet saved before health existed: it starts out well. (Its instincts stay as they were.)
   if (s.pet.prompted === undefined) s.pet.prompted = false;
@@ -221,7 +239,12 @@ export function deserialize(json: string): SimState {
     (s as { version: number }).version = 5;
     if (s.brain.selected === undefined) s.brain.selected = 0;
   }
-  if (s.version !== 5) bad();
+  // Version 5 had no hand-feeding.
+  if ((s.version as number) === 5) {
+    (s as { version: number }).version = 6;
+    if (s.pet.handFed === undefined) s.pet.handFed = false;
+  }
+  if (s.version !== 6) bad();
 
   const numbers = (a: unknown, length: number): boolean =>
     Array.isArray(a) && a.length === length && a.every((n) => typeof n === 'number' && Number.isFinite(n));
@@ -322,6 +345,7 @@ export function deserialize(json: string): SimState {
     whole(s.pet.lastYelp.tick) &&
     int(s.pet.yelpReadyAt) &&
     int(s.pet.lastFeltAt) &&
+    typeof s.pet.handFed === 'boolean' &&
     Array.isArray(s.objects) &&
     s.objects.every(
       (o) =>
@@ -336,7 +360,19 @@ export function deserialize(json: string): SimState {
         o.cls < C,
     );
   if (!ok) bad();
-  return s;
+
+  // A pet born before the 5th pass has no urge to eat when hungry, so it would never feed itself however long it
+  // was played with: give it that one instinct, and nothing else, so an old pet otherwise behaves as it did.
+  // Only for a save made before this build (version 6). The eating fix did not change the save version, and later
+  // builds re-saved old pets as version 4 or 5 with their old genome, so the version alone can't tell a pet born
+  // before the fix; but a pet saved by this build or later is never changed on load, so a replay stays exact.
+  const eatingUrge = defaultGenome().brain.instincts.filter((g) => g.tract === 'decision' && g.input === 'feel:hunger' && g.output === 'eat');
+  const added = savedVersion < 6 ? addMissingInstincts(s.genome, s.brain.attention, s.brain.decision, eatingUrge) : [];
+  const notes: LoadNotes = {
+    gaveEatingUrge: added.some((g) => g.tract === 'decision' && g.input === 'feel:hunger' && g.output === 'eat' && g.weight > 0),
+    addedInstincts: added.map((g) => `${g.input} -> ${g.output}`),
+  };
+  return { state: s, notes };
 }
 
 /** The object of a class that the pet can currently perceive, if any. */
@@ -457,10 +493,50 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       scheduleRedecide(s, g.brain.reactionSec);
       break;
     }
+    case 'feed':
+      handFeed(s, ev);
+      break;
     case 'forget':
       if (typeof c.word === 'string') forgetWord(s, c.word);
       break;
   }
+}
+
+/**
+ * The player holds the food up to its mouth, and it takes it: luring, as you would with a puppy. It needs no words,
+ * so it is the way to get a bite out of a pet that doesn't know "eat" yet, and the bite is an "eat" the player can
+ * say the word over and pat. It is a real meal: a hungry pet feels the relief, and that teaches it food is good.
+ * The pet chews from the hand for longer than a meal it takes itself, so there is time to say the word.
+ */
+function handFeed(s: SimState, ev: SimEvent[]): void {
+  const food = objectOfClass(s, FOOD);
+  if (!food) return;
+  // Picking the food up was about getting it, not naming it: nothing is singled out any more.
+  if (pendingLive(s) && !s.lang.pending.guessing) s.lang.pending.until = -1;
+  // If it was guessing what a word means, the guessing is set aside while it eats from your hand: the clock stops for
+  // the bite, and the bite is not one of its guesses (an unpatted one does not count as "not eat", see decide()).
+  if (pendingLive(s) && s.lang.pending.guessing) s.lang.pending.until += secToTicks(s.genome.body.handFedSec);
+  // A word said just before is about this bite, not about how it was feeling: stop waiting for a pat about that.
+  s.lang.pending.holdUntil = -1;
+  s.brain.pointed.fill(0);
+  s.brain.called = 0;
+  s.brain.selected = 0;
+  // The food ends up right in front of it. If it is not finished, it stays there on the floor.
+  const pet = s.pet;
+  food.vx = 0;
+  food.x = clampRoom(pet.x + pet.facing * s.genome.body.reach * 0.5);
+  if (Math.abs(food.x - pet.x) < 1) food.x = clampRoom(pet.x - pet.facing * s.genome.body.reach * 0.5);
+  pet.previousAction = pet.action;
+  pet.attention = FOOD;
+  pet.action = EAT;
+  s.brain.redecideAt = -1;
+  beginAction(s, ev);
+  pet.handFed = true;
+  pet.prompted = true;
+  // It is on its mind at once, so a word said in the same moment is pinned on the bite.
+  s.lang.nounTrace[FOOD] = 1;
+  s.lang.verbTrace[EAT] = s.genome.lang.verbSalienceActing;
+  ev.push({ type: 'handfed', tick: s.tick });
 }
 
 // --- Crying out, and saying how it feels ---------------------------------------------------
@@ -708,7 +784,7 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
     return;
   }
 
-  const actTicks = secToTicks(g.actSeconds[verb]);
+  const actTicks = secToTicks(pet.handFed ? g.handFedSec : g.actSeconds[verb]);
 
   if (verb === 'come') {
     if (!obj) return finishAction(s);
@@ -769,6 +845,7 @@ function beginAction(s: SimState, ev: SimEvent[]): void {
   pet.phaseTicks = 0;
   pet.effectDone = false;
   pet.actionStartedAt = s.tick;
+  pet.handFed = false;
   // Did the player have a hand in this? A word for the action or the thing still ringing, or a click on the thing.
   pet.prompted =
     s.brain.heardVerb[pet.action] >= HEARD_QUIET ||
@@ -792,8 +869,9 @@ function decide(s: SimState, ev: SimEvent[]): void {
   const guessing = isGuessing(s);
   if (guessing) {
     // The guess it just finished went unpatted: probably not that, then.
-    // (A pat in its first moments was a late pat for the thing before, so it doesn't count.)
-    const wasAGuess = pet.attention >= 0 && pet.actionStartedAt > s.lang.pending.since;
+    // (A pat in its first moments was a late pat for the thing before, so it doesn't count.
+    // A bite from the player's hand was the player's doing, not a guess.)
+    const wasAGuess = pet.attention >= 0 && pet.actionStartedAt > s.lang.pending.since && !pet.handFed;
     const patCountsFrom = pet.actionStartedAt + Math.round(s.genome.lang.patLagSec * TICK_HZ);
     if (wasAGuess && pet.lastPattedAt < patCountsFrom) missPending(s, pet.action);
     recallPending(s);

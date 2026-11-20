@@ -115,6 +115,8 @@ export interface PetState {
   yelpReadyAt: number;
   /** Tick it last said a feeling word by itself. -1 for never. */
   lastFeltAt: number;
+  /** True while it eats food the player is holding up to its mouth. It chews for longer, so a word said over it lands. */
+  handFed: boolean;
 }
 
 export interface WordEntry {
@@ -135,7 +137,7 @@ export interface WordEntry {
 }
 
 export interface SimState {
-  version: 5;
+  version: 6;
   tick: number;
   /** The random number generator's whole state: one 32-bit integer. */
   rng: number;
@@ -209,8 +211,10 @@ export type Command =
   | { type: 'point'; cls: number }
   /** Get the pet's attention: "hey, you". The next word is taken as its name. */
   | { type: 'call' }
-  /** Tap the pet: the next word is about the pet itself, whether its name or how it feels. */
+  /** Tap the pet: the next word is about the pet itself. Its name, until it has one; after that its name or how it feels. */
   | { type: 'select' }
+  /** Hold the food up to its mouth (drag it to the pet): it takes a bite. A way to get it eating with no words at all. */
+  | { type: 'feed' }
   /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */
   | { type: 'forget'; word: string };
 
@@ -234,6 +238,8 @@ export type SimEvent =
   | { type: 'effect'; tick: number; verb: VerbName; target: ClassName; note: string }
   /** It fell ill, or got better. */
   | { type: 'health'; tick: number; ill: boolean }
+  /** The player held the food up to it and it took it. */
+  | { type: 'handfed'; tick: number }
   /** It met a need of its own without being told to. */
   | { type: 'selfcare'; tick: number; verb: VerbName; target: ClassName }
   | { type: 'reward'; tick: number; amount: number; source: string }

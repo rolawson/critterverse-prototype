@@ -97,7 +97,7 @@ function drawAttentionRing(ctx: CanvasRenderingContext2D, x: number, time: numbe
   }
 }
 
-function drawFood(ctx: CanvasRenderingContext2D, x: number, present: boolean): void {
+function drawPlate(ctx: CanvasRenderingContext2D, x: number): void {
   ctx.fillStyle = 'rgba(0,0,0,0.08)';
   ellipse(ctx, x, FLOOR_Y + 12, 44, 8);
   ctx.fill();
@@ -107,8 +107,10 @@ function drawFood(ctx: CanvasRenderingContext2D, x: number, present: boolean): v
   ellipse(ctx, x, FLOOR_Y + 4, 42, 10);
   ctx.fill();
   ctx.stroke();
-  if (!present) return;
-  const y = FLOOR_Y - 20;
+}
+
+/** The fruit, centred on (x, y). On its plate y is FLOOR_Y - 20. */
+function drawFruit(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   ctx.fillStyle = '#e2523f';
   ellipse(ctx, x - 7, y, 19, 21);
   ctx.fill();
@@ -501,6 +503,8 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
 }
 
 export interface DrawOptions {
+  /** The food while the player drags it to the pet, in stage pixels. Null when nobody is holding it. */
+  heldFood?: { x: number; y: number } | null;
   /** Seconds, for idle animation only. */
   time: number;
   alpha: number;
@@ -548,10 +552,15 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   drawPet(ctx, s, poseFor(s, petPx, opt.time, opt.listening), opt.time);
 
   // Small things are drawn in front of the pet, so they can always be seen and clicked.
+  // The plate stays where it belongs; food held out to the pet, or dropped by it, can be elsewhere.
   s.objects.forEach((o, i) => {
-    if (CLASSES[o.cls] === 'food') drawFood(ctx, objPx[i], o.present);
+    if (CLASSES[o.cls] === 'food') {
+      drawPlate(ctx, roomToPx(o.homeX));
+      if (o.present && !opt.heldFood) drawFruit(ctx, objPx[i], FLOOR_Y - 20);
+    }
     if (CLASSES[o.cls] === 'ball') drawBall(ctx, objPx[i]);
   });
+  if (opt.heldFood) drawFruit(ctx, opt.heldFood.x, opt.heldFood.y);
 
   // A small health meter in the corner, so it can be seen without the panel.
   {
@@ -604,7 +613,7 @@ export function hitTest(s: SimState, px: number, py: number): { kind: 'pet' } | 
       (name === 'bed' && dx < 92 && py > FLOOR_Y - 45);
     if (onIt) return { kind: 'object', cls: o.cls };
   }
-  // 2. Otherwise a click on the pet is a pat.
+  // 2. Otherwise a click on the pet is a tap ("this is about you").
   const petPx = roomToPx(s.pet.x);
   if (Math.abs(px - petPx) < 58 && py > FLOOR_Y - 130 && py < FLOOR_Y + 30) return { kind: 'pet' };
   // 3. Otherwise a near miss still counts as pointing at the nearest thing.
@@ -615,4 +624,17 @@ export function hitTest(s: SimState, px: number, py: number): { kind: 'pet' } | 
     if (dist < reach && py > FLOOR_Y - 120 && (!best || dist < best.dist)) best = { cls: o.cls, dist };
   }
   return best ? { kind: 'object', cls: best.cls } : null;
+}
+
+/** Is this point close enough to the pet to count as holding something up to it? */
+export function nearPet(s: SimState, px: number, py: number): boolean {
+  const petPx = roomToPx(s.pet.x);
+  return Math.abs(px - petPx) < 90 && py > FLOOR_Y - 170 && py < FLOOR_Y + 40;
+}
+
+/** Is this point on the fruit (not just its plate), so it can be picked up? */
+export function onFood(s: SimState, px: number, py: number): boolean {
+  const food = s.objects.find((o) => CLASSES[o.cls] === 'food' && o.present);
+  if (!food) return false;
+  return Math.abs(px - roomToPx(food.x)) < 46 && py > FLOOR_Y - 60 && py < FLOOR_Y + 20;
 }

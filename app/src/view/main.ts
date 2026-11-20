@@ -3,10 +3,12 @@
 import { TICK_HZ } from '../core/index.ts';
 import type { SimEvent, SimState, Thinking } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
-import type { Frame, SimClient } from './client.ts';
+import type { Frame } from './client.ts';
 import { Panel, describeMeaning } from './panel.ts';
 import { createVoice } from './voice.ts';
-import { STAGE_H, STAGE_W, draw, hitTest, snapshotPositions } from './render.ts';
+import { typedOverHeard } from './heard.ts';
+import { pickHeard } from './soundalike.ts';
+import { STAGE_H, STAGE_W, draw, hitTest, nearPet, onFood, snapshotPositions } from './render.ts';
 import type { Previous } from './render.ts';
 
 const SAVE_KEY = 'critters.save.v2';
@@ -33,7 +35,7 @@ function freshSeed(): number {
   return seedParam !== null ? Number(seedParam) | 0 : (Date.now() % 1_000_000) | 0;
 }
 
-function makeClient(): SimClient {
+function makeClient(): LocalSimClient {
   const save = loadSave();
   if (save) {
     try {
@@ -46,6 +48,23 @@ function makeClient(): SimClient {
 }
 
 const client = makeClient();
+
+// --- A notice that stays until it is closed: for things the player must not miss -------------
+
+function showNotice(text: string): void {
+  el('noticetext').textContent = text;
+  el('notice').hidden = false;
+}
+el('noticeclose').addEventListener('click', () => {
+  el('notice').hidden = true;
+});
+if (client.loadNotes?.gaveEatingUrge) {
+  // A pet saved before the 5th pass was born with no urge to eat when hungry, and would never feed itself.
+  showNotice(
+    'This pet was born before pets knew to eat by themselves, so it may never have fed itself. It has that urge now. ' +
+      'If it still won\'t eat, drag the food to it, or press New pet for a fresh one.',
+  );
+}
 
 // --- Canvas ------------------------------------------------------------------------------
 
@@ -69,8 +88,27 @@ let typing = false;
 let lastKeyAt = 0;
 let playerSaid: { text: string; at: number } | null = null;
 let latest: SimState | null = null;
+/** Text the microphone put in the box (not typed). Cleared a moment after it has been sent. */
+let heardTimer = 0;
+let heardText = '';
 
-input.addEventListener('input', () => {
+function clearHeard(): void {
+  window.clearTimeout(heardTimer);
+  if (input.classList.contains('heard')) {
+    input.classList.remove('heard');
+    input.value = '';
+  }
+}
+
+input.addEventListener('input', (e) => {
+  // Typing over what the microphone heard: the keystroke replaces it, it is the player's text now.
+  window.clearTimeout(heardTimer);
+  if (input.classList.contains('heard')) {
+    input.classList.remove('heard');
+    const typed = e instanceof InputEvent ? e.data : null;
+    input.value = typedOverHeard(heardText, input.value, typed);
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
   const hasText = input.value.trim().length > 0;
   // First keystroke: the pet notes what it is looking at and doing right now.
   if (hasText && !typing) client.send({ type: 'listen' });
@@ -85,8 +123,10 @@ function sayToPet(text: string): void {
   addLog(`You: ${text}`, 'you');
 }
 
+// Enter sends. (The box is the form's only field, so Enter submits it.)
 el<HTMLFormElement>('talk').addEventListener('submit', (e) => {
   e.preventDefault();
+  if (input.classList.contains('heard')) return clearHeard(); // already sent by the microphone
   const text = input.value.trim();
   if (!text) return;
   // If the word was typed ahead and held back for the right moment, that moment is now.
@@ -99,9 +139,19 @@ el<HTMLFormElement>('talk').addEventListener('submit', (e) => {
 
 // --- Voice: the same words, said out loud -----------------------------------------------------
 
-const TYPE_PROMPT = 'Type a word or two…';
+const TYPE_PROMPT = 'Type a word, press Enter';
+const MIC_PROMPT = 'Listening… just say the words';
 const micButton = el<HTMLButtonElement>('mic');
 let hearing = false;
+
+/** Show what the microphone is hearing in the box, so a mishearing ("eat" heard as "it") can be seen. Never over typing. */
+function showHeard(text: string): void {
+  if (typing) return;
+  window.clearTimeout(heardTimer);
+  input.classList.add('heard');
+  input.value = text;
+  heardText = text;
+}
 
 const voice = createVoice({
   // The moment the player starts to speak is the moment the pet pins the word on,
@@ -110,19 +160,28 @@ const voice = createVoice({
     hearing = true;
     client.send({ type: 'listen' });
   },
-  onHearing: (text) => {
-    input.placeholder = `Hearing: ${text}…`;
-  },
-  onSaid: (text) => {
+  onHearing: (text) => showHeard(`${text.toLowerCase()}…`),
+  onSaid: (text, alternatives) => {
     hearing = false;
-    input.placeholder = 'Listening… just say the words';
-    sayToPet(text.toLowerCase());
+    // The microphone spells one spoken word several ways ("rolly", "rollie") and offers several
+    // guesses. Use the guess, and the spelling, that matches words the pet already knows.
+    const known = (latest?.lang.words ?? []).filter((w) => w.known).map((w) => w.text);
+    // With nothing to correct, what the mic wrote is sent exactly as before.
+    const wrote = text.toLowerCase();
+    const picked = pickHeard(alternatives?.length ? alternatives : [text], known);
+    const said = picked.changed && picked.text ? picked.text : wrote;
+    if (said !== wrote) addLog(`The mic wrote "${wrote}". Taken as "${said}".`);
+    // The words stay in the box for a moment after they are sent, so you can see what it heard.
+    showHeard(said);
+    sayToPet(said);
+    heardTimer = window.setTimeout(clearHeard, 1800);
   },
   onState: (on, problem) => {
     hearing = false;
     micButton.setAttribute('aria-pressed', String(on));
-    micButton.textContent = on ? 'Mic on' : 'Mic';
-    input.placeholder = on ? 'Listening… just say the words' : TYPE_PROMPT;
+    micButton.setAttribute('aria-label', on ? 'Microphone on: tap to turn it off' : 'Microphone');
+    input.placeholder = on ? MIC_PROMPT : TYPE_PROMPT;
+    if (!on) clearHeard();
     if (problem) addLog(problem, 'bad');
   },
 });
@@ -135,31 +194,71 @@ micButton.addEventListener('click', () => voice.toggle());
 
 el('pat').addEventListener('click', () => client.send({ type: 'pat' }));
 el('scold').addEventListener('click', () => client.send({ type: 'scold' }));
-el('call').addEventListener('click', () => {
-  client.send({ type: 'call' });
-  // Then the name: put the cursor in the box so it can follow straight away (unless they are speaking).
-  if (!voice.on) input.focus();
-});
+
+// --- The room: click a thing to point at it, tap the pet, drag the food to the pet ---------------
+
+/** Where a pointer is, in stage pixels. */
+function stagePoint(e: PointerEvent): { x: number; y: number } {
+  const rect = canvas.getBoundingClientRect();
+  return { x: ((e.clientX - rect.left) / rect.width) * STAGE_W, y: ((e.clientY - rect.top) / rect.height) * STAGE_H };
+}
+
+/** The food, from the moment it is pressed until the pointer lets go. It only counts as a drag once it has moved. */
+let foodPress: { startX: number; startY: number; cls: number; dragging: boolean } | null = null;
+let heldFood: { x: number; y: number } | null = null;
+const DRAG_PX = 14;
 
 canvas.addEventListener('pointerdown', (e) => {
   if (!latest) return;
-  const rect = canvas.getBoundingClientRect();
-  const px = ((e.clientX - rect.left) / rect.width) * STAGE_W;
-  const py = ((e.clientY - rect.top) / rect.height) * STAGE_H;
-  const hit = hitTest(latest, px, py);
+  const p = stagePoint(e);
+  e.preventDefault();
+  const hit = hitTest(latest, p.x, p.y);
+  if (hit?.kind === 'object' && onFood(latest, p.x, p.y)) {
+    // Maybe a click (point at it), maybe the start of a drag (feed it). Decided when the pointer moves or lets go.
+    foodPress = { startX: p.x, startY: p.y, cls: hit.cls, dragging: false };
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
   if (!hit) return;
   if (hit.kind === 'pet') {
-    // Tapping the pet means "this is about you": the next word is its name or how it feels. (Pat has its own button.)
+    // Tapping the pet means "this is about you": its name until it has one, then its name or how it feels.
     client.send({ type: 'select' });
-    e.preventDefault();
-    if (!voice.on) input.focus();
   } else {
     client.send({ type: 'point', cls: hit.cls });
-    // Point, then type: put the cursor in the box so the name can follow straight away.
-    e.preventDefault();
-    if (!voice.on) input.focus();
+  }
+  // Point or tap, then type: put the cursor in the box so the word can follow straight away.
+  if (!voice.on) input.focus();
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!foodPress) return;
+  const p = stagePoint(e);
+  if (!foodPress.dragging && Math.hypot(p.x - foodPress.startX, p.y - foodPress.startY) > DRAG_PX) foodPress.dragging = true;
+  if (foodPress.dragging) {
+    heldFood = p;
+    canvas.classList.add('dragging');
   }
 });
+
+function endFoodPress(e: PointerEvent, cancelled: boolean): void {
+  if (!foodPress) return;
+  const press = foodPress;
+  foodPress = null;
+  heldFood = null;
+  canvas.classList.remove('dragging');
+  if (cancelled || !latest) return;
+  const p = stagePoint(e);
+  if (press.dragging) {
+    // Let go over the pet: it takes the food from your hand. Anywhere else, the food goes back on its plate.
+    if (nearPet(latest, p.x, p.y)) client.send({ type: 'feed' });
+    return;
+  }
+  // A click on the food: point at it, so the next word is its name.
+  client.send({ type: 'point', cls: press.cls });
+  if (!voice.on) input.focus();
+}
+canvas.addEventListener('pointerup', (e) => endFoodPress(e, false));
+canvas.addEventListener('pointercancel', (e) => endFoodPress(e, true));
 
 let paused = false;
 el('pause').addEventListener('click', () => {
@@ -223,6 +322,9 @@ function logEvents(events: SimEvent[]): void {
       case 'selfcare':
         if (e.verb === 'eat') addLog('It was hungry and fed itself, without being told.', 'learned');
         break;
+      case 'handfed':
+        addLog('You held the food out and it took it from your hand.', 'you');
+        break;
       case 'reward':
         if (e.source === 'a pat') addLog('You patted it.');
         break;
@@ -257,20 +359,22 @@ function hintFor(t: Thinking): string {
     known.find((w) => w.meaning?.kind === kind && w.meaning.name === what)?.text ?? null;
   const level = (drive: string): number => t.drives.find((d) => d.name === drive)?.level ?? 0;
   if (t.guessing) {
-    return `It's trying things to work out "${t.guessing}". *Press Pat the moment it does what you meant.* Scold means "no, not that".`;
+    const feedTip = level('hunger') >= 0.6 && !wordFor('verb', 'eat') ? ' If you meant eating, *drag the food to it*.' : '';
+    return `It's trying things to work out "${t.guessing}". *Press Pat the moment it does what you meant.* Scold means "no, not that".${feedTip}`;
   }
   if (t.unsureOf) {
     return `It's unsure about "${t.unsureOf}". *Press Pat* to say "yes, that". Or click the thing and say it once more.`;
   }
-  // Tapped: the next word is about its inside.
+  // Tapped: the next word is about the pet itself. Until it has a name, that is its name, whatever it feels.
   if (t.selected) {
+    if (!name) return 'You tapped it: the next word is *its name*. Say the name, then press *Pat*.';
     return t.feeling
       ? `You tapped it, and it is feeling ${t.feeling.adjective}. Say a word for that, then press *Pat*.`
-      : 'You tapped it: the next word is about the pet itself. Say its name, then press *Pat*.';
+      : 'You tapped it: the next word is about the pet itself. Say it, then press *Pat*.';
   }
   const anyFeelingWord = known.some((w) => w.meaning?.kind === 'feel');
-  // "Plainly" is the pet's own level for treating a word as being about the feeling.
-  const plainFeeling = t.feeling && t.feeling.plain && !t.feeling.wordKnown && !anyFeelingWord ? t.feeling : null;
+  // "Plainly" is the pet's own level for treating a word as being about the feeling. A tap means its name until it has one.
+  const plainFeeling = name && t.feeling && t.feeling.plain && !t.feeling.wordKnown && !anyFeelingWord ? t.feeling : null;
   const teachFeeling = plainFeeling
     ? `*tap the pet*, say *${plainFeeling.adjective}*, then press *Pat*`
     : '';
@@ -284,8 +388,8 @@ function hintFor(t: Thinking): string {
       const more = plainFeeling?.drive === 'hunger' ? ` Or teach it to say so: ${teachFeeling}.` : '';
       return `${state} Tell it: *${eat} ${food}*.${more}`;
     }
-    if (eat) return `${state} It knows "${eat}" but not what to eat. *Click the food*, say a name for it and pat. Then say *${eat}* and the name.`;
-    return `${state} To teach it a word for eating: *the moment it bites something*, say *eat* (nothing clicked) and *pat it*.`;
+    if (eat) return `${state} Tell it: *${eat}*. Or *drag the food to it*.`;
+    return `${state} *Drag the food to it* and it will eat from your hand. While it chews, say *eat* and press *Pat*.`;
   }
   if (level('tiredness') >= (t.ill ? 0.5 : 0.75) && !(t.doing === 'rest')) {
     const rest = wordFor('verb', 'rest');
@@ -305,13 +409,16 @@ function hintFor(t: Thinking): string {
     return "It's ill, but it has what it needs now. Give it a minute and it will be well again.";
   }
   if (known.length === 0) {
-    return 'It knows no words. *Click the ball* so it looks at it, then say *ball*: type it and press Enter, or turn the *Mic* on and say it out loud. Then press *Pat* to say "yes".';
+    return 'It knows no words yet. Give it a name: *tap the pet*, say a name (type it and press Enter, or use the mic), then press *Pat*.';
+  }
+  if (!name) {
+    return 'Give it a name: *tap the pet*, say the name, then press *Pat*.';
+  }
+  if (nouns.length === 0) {
+    return `It knows its name, "${name.text}". Now a thing: *click the ball*, say *ball*, then press *Pat*.`;
   }
   if (verbs.length === 0) {
     return `It knows "${known[0].text}". Now an action: *don't click anything*, just say a word like *push* or *sleep*. It will start trying things (right now it is ${DOING[t.doing] ?? t.doing}). *Pat it the moment it does what you meant.*`;
-  }
-  if (!name) {
-    return 'Give it a name: press *Name it* so it looks at you, say the name, then *pat it*.';
   }
   if (plainFeeling) {
     return `It's feeling ${plainFeeling.adjective}. To teach it a word for that: ${teachFeeling}.`;
@@ -383,14 +490,13 @@ function onFrame(frame: Frame): void {
       hearing ||
       (frame.state.lang.listening.tick >= 0 && frame.state.tick - frame.state.lang.listening.tick < TICK_HZ),
     playerSaid: playerSaid ? { text: playerSaid.text, age: (now - playerSaid.at) / 1000 } : null,
+    heldFood,
   });
 
   // The panel is text and bars: five updates a second is plenty.
   if (now - lastPanelAt > 200) {
     lastPanelAt = now;
     panel.update(frame.thinking);
-    // Naming is a one-off: once it has a name, saying the name does what the button did.
-    el('call').hidden = frame.thinking.words.some((w) => w.known && w.meaning?.kind === 'who');
     const hint = hintFor(frame.thinking);
     if (hint !== lastHint) {
       lastHint = hint;

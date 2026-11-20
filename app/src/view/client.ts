@@ -6,8 +6,8 @@
 // way and the same frames the other, and the rest of the view would not change.
 // A desktop wrapper for Steam would load this same page.
 
-import { TICK_HZ, createSim, deserialize, inspect, serialize, step } from '../core/index.ts';
-import type { Command, SimEvent, SimState, Thinking } from '../core/index.ts';
+import { TICK_HZ, createSim, deserializeWithNotes, inspect, serialize, step } from '../core/index.ts';
+import type { Command, LoadNotes, SimEvent, SimState, Thinking } from '../core/index.ts';
 
 export interface Frame {
   /** Read-only by convention. The view never writes to it. */
@@ -32,6 +32,8 @@ export interface SimClient {
 }
 
 export class LocalSimClient implements SimClient {
+  /** What loading the save changed (an old pet given an instinct it was born without). Null for a newborn. */
+  readonly loadNotes: LoadNotes | null = null;
   private state: SimState;
   private queue: Command[] = [];
   private paused = false;
@@ -40,7 +42,11 @@ export class LocalSimClient implements SimClient {
   private last = 0;
 
   constructor(seedOrSave: number | string) {
-    this.state = typeof seedOrSave === 'string' ? deserialize(seedOrSave) : createSim(seedOrSave);
+    if (typeof seedOrSave === 'string') {
+      const loaded = deserializeWithNotes(seedOrSave);
+      this.state = loaded.state;
+      this.loadNotes = loaded.notes;
+    } else this.state = createSim(seedOrSave);
   }
 
   send(command: Command): void {

@@ -9,6 +9,7 @@ interface Recogniser {
   continuous: boolean;
   interimResults: boolean;
   lang: string;
+  maxAlternatives: number;
   onstart: (() => void) | null;
   onresult: ((e: RecogniserResultEvent) => void) | null;
   onerror: ((e: { error?: string }) => void) | null;
@@ -34,8 +35,9 @@ export interface VoiceHandlers {
   onSpeechStart(): void;
   /** A running guess at what is being said. */
   onHearing(text: string): void;
-  /** What was said, once the browser has settled on it. */
-  onSaid(text: string): void;
+  /** What was said, once the browser has settled on it. `alternatives` holds every candidate
+   *  transcript for the same utterance, best first (the first equals `text`). */
+  onSaid(text: string, alternatives?: string[]): void;
   /** The mic was switched on or off, by the player or because something went wrong. */
   onState(on: boolean, problem: string | null): void;
 }
@@ -49,6 +51,8 @@ export interface Voice {
 /** Stop restarting if the browser ends the session this many times in quick succession. */
 const MAX_QUICK_RESTARTS = 5;
 const QUICK_MS = 1000;
+/** How many candidate transcripts to ask the browser for per utterance. */
+const MAX_ALTERNATIVES = 4;
 
 export function createVoice(handlers: VoiceHandlers): Voice {
   let rec: Recogniser | null = null;
@@ -80,6 +84,7 @@ export function createVoice(handlers: VoiceHandlers): Voice {
     r.continuous = true;
     r.interimResults = true;
     r.lang = navigator.language || 'en-US';
+    r.maxAlternatives = MAX_ALTERNATIVES;
     r.onresult = (e) => {
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const result = e.results[i];
@@ -91,7 +96,12 @@ export function createVoice(handlers: VoiceHandlers): Voice {
         }
         if (result.isFinal) {
           speaking = false;
-          handlers.onSaid(text);
+          const alternatives: string[] = [];
+          for (let j = 0; j < result.length; j++) {
+            const alt = (result[j]?.transcript ?? '').trim();
+            if (alt) alternatives.push(alt);
+          }
+          handlers.onSaid(text, alternatives);
         } else handlers.onHearing(text);
       }
     };

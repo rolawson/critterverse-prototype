@@ -321,10 +321,19 @@ describe('yelps', () => {
   });
 });
 
+/** A pet that already has a name ("spot", taught with Name it while calm), then has its food taken away. */
+function namedHungryPet(seed: number): SimState {
+  const s = createSim(seed);
+  run(s, ticks(5));
+  teachName(s, 'spot', { pat: true });
+  noFood(s);
+  return s;
+}
+
 describe('tapping the pet: "this is about you"', () => {
   it('a feeling word is learned in one go even while the pet is busy, and the pat can come late', () => {
     for (const seed of SEEDS) {
-      const s = hungryPet(seed);
+      const s = namedHungryPet(seed);
       const r = teachFeeling(s, 'hunger', 'famished', { company: true, select: true, patDelaySec: 4 });
       expect(r.learned, `seed ${seed}`).toBe(true);
       expect(r.reps, `seed ${seed}`).toBe(1);
@@ -336,7 +345,7 @@ describe('tapping the pet: "this is about you"', () => {
   it('a plainly hungry pet taught an action word after a tap is not fooled either way: the word goes to the feeling', () => {
     // With the pet tapped, things and actions are muted, so what it happens to be doing cannot take the word.
     for (const seed of SEEDS) {
-      const s = hungryPet(seed);
+      const s = namedHungryPet(seed);
       runUntil(s, () => feelStrength(s, HUNGER) >= 1, ticks(300));
       step(s, [{ type: 'select' }]);
       typeAndSay(s, 'push');
@@ -350,7 +359,7 @@ describe('tapping the pet: "this is about you"', () => {
   it('counts a mildly hungry pet that the player has said something about', () => {
     let learned = 0;
     for (const seed of SEEDS) {
-      const s = hungryPet(seed);
+      const s = namedHungryPet(seed);
       runUntil(s, () => s.chem.drives[HUNGER] >= 0.42, ticks(300));
       step(s, [{ type: 'select' }]);
       typeAndSay(s, 'famished');
@@ -459,13 +468,13 @@ describe('existing words are learned as before', () => {
 });
 
 describe('saving and loading', () => {
-  it('a save is version 5, and a pet with feeling and cry words carries on identically after a reload', () => {
+  it('a save is version 6, and a pet with feeling and cry words carries on identically after a reload', () => {
     const s = hungryPet(3);
     teachFeeling(s, 'hunger', 'hungry', { company: true });
     teachYelp(s, 'hurt', 'ouch');
-    expect(s.version).toBe(5);
+    expect(s.version).toBe(6);
     const copy = deserialize(serialize(s));
-    expect(copy.version).toBe(5);
+    expect(copy.version).toBe(6);
     for (let t = 0; t < ticks(60); t++) {
       expect(JSON.stringify(step(copy, t === 20 ? [{ type: 'scold' }] : []))).toBe(JSON.stringify(step(s, t === 20 ? [{ type: 'scold' }] : [])));
     }
@@ -486,6 +495,7 @@ describe('saving and loading', () => {
     delete old.pet.lastYelp;
     delete old.pet.yelpReadyAt;
     delete old.pet.lastFeltAt;
+    delete old.pet.handFed;
     for (const w of old.lang.words) {
       delete w.feel;
       delete w.yelp;
@@ -495,9 +505,11 @@ describe('saving and loading', () => {
     }
     delete old.brain.selected;
     for (const key of ['selectedFeelDrop', 'selectedRampShare', 'selectedNameBelow']) delete old.genome.lang[key];
+    delete old.genome.body.handFedSec;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(5);
+    expect(loaded.version).toBe(6);
     expect(loaded.brain.selected).toBe(0);
+    expect(loaded.pet.handFed).toBe(false);
     expect(loaded.genome.lang.feelAbove.hunger).toBe(defaultGenome().lang.feelAbove.hunger);
     expect(knows(loaded, 'ball', 'noun', 'ball')).toBe(true);
     expect(loaded.lang.words.every((w) => w.feel.length === DRIVES.length && w.yelp.length === YELPS.length)).toBe(true);

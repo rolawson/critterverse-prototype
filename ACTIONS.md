@@ -28,4 +28,4 @@ Today the pet has 9 actions: wait, come, leave, push, hit, eat, rest, jump, look
 
 ## Also noted
 
-Say, Name it and Mic should be one input: a single box, a mic icon inside it, and clicking the pet to name it (the same way you click the ball). That removes the Name it button. Not built yet; the clip shot list describes today's build.
+Say, Name it and Mic should be one input: a single box, a mic icon inside it, and clicking the pet to name it (the same way you click the ball). That removes the Name it button. Built in the eighth pass (11/19), with feeding by hand (drag the food to the pet) added at the same time; the clip shot list still describes the earlier build.

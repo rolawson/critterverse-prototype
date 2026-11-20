@@ -241,6 +241,8 @@ export interface Genome {
     actSeconds: Record<VerbName, number>;
     /** Coming over always takes at least this long, so the player can see it happen. */
     comeMinSec: number;
+    /** Eating from the player's hand takes this long: long enough to say a word over it and pat. */
+    handFedSec: number;
     approachTimeoutSec: number;
   };
 
@@ -441,6 +443,7 @@ export function defaultGenome(): Genome {
         look: 1.4,
       },
       comeMinSec: 0.8,
+      handFedSec: 3,
       approachTimeoutSec: 6,
     },
 

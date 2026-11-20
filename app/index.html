@@ -19,28 +19,39 @@
         </header>
 
         <div class="stage-wrap">
-          <canvas id="stage" aria-label="The room: your pet, some food, a ball and a bed. Click a thing to point at it. Tap the pet to say the next word is about the pet itself: its name or how it feels. Use the Pat button to pat it."></canvas>
+          <canvas id="stage" aria-label="The room: your pet, some food, a ball and a bed. Click a thing to point at it. Drag the food to the pet to feed it by hand. Tap the pet to say the next word is about the pet itself: its name, or once it has one, how it feels. Use the Pat button to pat it."></canvas>
         </div>
+
+        <p id="notice" class="notice" role="status" hidden>
+          <span id="noticetext"></span>
+          <button id="noticeclose" type="button" class="close" aria-label="Close this notice">×</button>
+        </p>
 
         <p id="hint" class="hint" aria-live="polite"></p>
 
         <form id="talk" class="talk" autocomplete="off">
-          <input
-            id="say"
-            type="text"
-            inputmode="text"
-            autocapitalize="off"
-            autocorrect="off"
-            spellcheck="false"
-            maxlength="40"
-            placeholder="Type a word or two…"
-            aria-label="Say something to your pet"
-          />
-          <button type="submit" class="primary">Say</button>
-          <button id="mic" type="button" class="mic" aria-pressed="false" title="Turn the microphone on, then just say the words">Mic</button>
-          <button id="pat" type="button" class="pat" title="Reward: it will do more of what it just did">Pat</button>
-          <button id="scold" type="button" class="scold" title="Punish: it will do less of what it just did">Scold</button>
-          <button id="call" type="button" class="call" title="It looks at you. The next word you say becomes its name, even if it is feeling something.">Name it</button>
+          <div class="saybox">
+            <input
+              id="say"
+              type="text"
+              inputmode="text"
+              enterkeyhint="send"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              maxlength="40"
+              placeholder="Type a word, press Enter"
+              aria-label="Say something to your pet: type it and press Enter, or use the microphone"
+            />
+            <button id="mic" type="button" class="mic" aria-pressed="false" aria-label="Microphone" title="Microphone: tap to turn it on, then just say the words. Tap again to turn it off.">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
+                <path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+          <button id="pat" type="button" class="pat" title="Reward: it will do more of what it just did. Just after a word, it means &quot;yes, that&quot;.">Pat</button>
+          <button id="scold" type="button" class="scold" title="Punish: it will do less of what it just did. Just after a word, it means &quot;no, not that&quot;.">Scold</button>
         </form>
 
         <ol id="log" class="log" aria-label="What just happened"></ol>

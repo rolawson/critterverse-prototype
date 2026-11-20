@@ -172,3 +172,35 @@ export function applyInstincts(genome: Genome, attention: Tract, decision: Tract
     }
   }
 }
+
+/**
+ * A pet saved by an older build may have been born without an instinct today's pets have (the 3rd-pass pet had no
+ * urge to eat when hungry, so it never fed itself). Give it each one it is missing, matched by tract, input and output,
+ * and write it into the brain the way birth would have: a push or a hold-back at least that strong.
+ * An instinct it does have is left as it is, whatever its weight. Returns the instincts that were added.
+ */
+export function addMissingInstincts(genome: Genome, attention: Tract, decision: Tract, current: readonly InstinctGene[]): InstinctGene[] {
+  const key = (g: InstinctGene): string => `${g.tract}|${g.input}|${g.output}`;
+  const have = new Set(genome.brain.instincts.map(key));
+  const added = current.filter((g) => !have.has(key(g))).map((g) => ({ ...g }));
+  if (added.length === 0) return added;
+  const attIn = attentionInputLabels();
+  const decIn = decisionInputLabels();
+  for (const gene of added) {
+    const t = gene.tract === 'attention' ? attention : decision;
+    const i = (gene.tract === 'attention' ? attIn : decIn).indexOf(gene.input);
+    const o = ((gene.tract === 'attention' ? CLASSES : VERBS) as readonly string[]).indexOf(gene.output);
+    if (i < 0 || o < 0) continue;
+    const k = i * t.nOut + o;
+    const w = Math.min(1, Math.abs(gene.weight));
+    if (gene.weight >= 0) {
+      t.excFast[k] = Math.max(t.excFast[k], w);
+      t.excSlow[k] = Math.max(t.excSlow[k], w);
+    } else {
+      t.inhFast[k] = Math.max(t.inhFast[k], w);
+      t.inhSlow[k] = Math.max(t.inhSlow[k], w);
+    }
+    genome.brain.instincts.push(gene);
+  }
+  return added;
+}

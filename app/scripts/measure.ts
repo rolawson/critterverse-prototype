@@ -4,16 +4,19 @@
 // Everything here uses the scripted player in src/core/testkit.ts, which only does
 // what a person could do: point, wait, type, pat.
 
-import { createSim, run, step } from '../src/core/sim.ts';
+import { createSim, deserializeWithNotes, run, serialize, step } from '../src/core/sim.ts';
 import {
   careFor,
+  handFeed,
   knows,
   provokeYelp,
   runUntil,
   strengthOf,
   teachCareWords,
+  teachEatByHand,
   teachFeeling,
   teachName,
+  teachNameByTap,
   teachNoun,
   teachVerb,
   teachVerbByPat,
@@ -460,11 +463,13 @@ function feelingsAndYelps(): void {
   summary('"lonely" (left alone until plainly lonely and nothing else pressing, said once, pat)', results, strays);
 
   // Tapped first: "famished", then the pat comes four seconds later, and nothing clicks the pet but the tap.
+  // (Since the 8th pass a pet with no name takes a tapped word as its name, so it is named first, while calm.)
   results = [];
   strays = 0;
   for (const seed of SEEDS) {
     const s = createSim(seed);
     run(s, ticks(5));
+    teachName(s, 'spot', { pat: true });
     noFood(s);
     results.push(teachFeeling(s, 'hunger', 'famished', { company: true, select: true, patDelaySec: 4 }));
     strays += stray(s, 'famished');
@@ -477,6 +482,7 @@ function feelingsAndYelps(): void {
   for (const seed of SEEDS) {
     const s = createSim(seed);
     run(s, ticks(5));
+    teachName(s, 'spot', { pat: true });
     noFood(s);
     runUntil(s, () => s.chem.drives[HUNGER] >= 0.42, ticks(300));
     step(s, [{ type: 'select' }]);
@@ -492,7 +498,7 @@ function feelingsAndYelps(): void {
     step(c, [{ type: 'pat' }]);
     if (knows(c, 'spot', 'who', 'itself')) named++;
   }
-  console.log(`tap then say, pat: a pet only mildly hungry (0.42) learned the feeling in ${mild}/${SEEDS.length}; a calm pet learned its name in ${named}/${SEEDS.length}`);
+  console.log(`tap then say, pat (pet already named): a pet only mildly hungry (0.42) learned the feeling in ${mild}/${SEEDS.length}; a calm unnamed pet learned its name in ${named}/${SEEDS.length}`);
 
   // A plainly hungry pet, tapped, taught push: the word goes to the feeling, not the action (so tapping is for feelings).
   let tapStolen = 0;
@@ -500,6 +506,7 @@ function feelingsAndYelps(): void {
   for (const seed of SEEDS) {
     const s = createSim(seed);
     run(s, ticks(5));
+    teachName(s, 'spot', { pat: true });
     noFood(s);
     runUntil(s, () => feelStrength(s, HUNGER) >= 1, ticks(300));
     tapTried++;
@@ -509,7 +516,7 @@ function feelingsAndYelps(): void {
     step(s, [{ type: 'pat' }]);
     if (knows(s, 'push', 'feel', 'hungry')) tapStolen++;
   }
-  console.log(`a plainly hungry pet, tapped, told "push": taken as the feeling in ${tapStolen}/${tapTried} (as it should be: a tap means "about you")`);
+  console.log(`a plainly hungry named pet, tapped, told "push": taken as the feeling in ${tapStolen}/${tapTried} (as it should be: a tap means "about you")`);
 
   // Cries
   for (const [cry, word] of [['hurt', 'ouch'], ['delighted', 'yay']] as const) {
@@ -598,6 +605,164 @@ function feelingsAndYelps(): void {
   void provokeYelp;
 }
 
+// 9. Eighth pass: eating with no words (hand-feeding), naming by tap, old saves.
+function eighthPass(): void {
+  console.log('\n== Eighth pass: hand-feeding, naming by tap, old saves ==');
+  const HUNGER = DRIVES.indexOf('hunger');
+  const LONELY = DRIVES.indexOf('loneliness');
+  const FOOD = CLASSES.indexOf('food');
+  const EAT = VERBS.indexOf('eat');
+  const noFood = (s: SimState): void => {
+    for (const o of s.objects) if (o.cls === FOOD) { o.present = false; o.returnsAt = -1; }
+  };
+  const foodBack = (s: SimState): void => {
+    for (const o of s.objects) if (o.cls === FOOD) { o.present = true; o.x = o.homeX; }
+  };
+  const firstMeal = (s: SimState, maxSec: number): number => {
+    for (let t = 0; t < ticks(maxSec); t++) for (const e of step(s)) if (e.type === 'effect' && e.verb === 'eat' && e.target === 'food') return t / TICK_HZ;
+    return NaN;
+  };
+
+  // A newborn, left alone: does it still feed itself inside about a minute?
+  const meals: number[] = [];
+  for (const seed of SEEDS) meals.push(firstMeal(createSim(seed), 600));
+  const ate = meals.filter((m) => !Number.isNaN(m));
+  console.log(`newborn left alone: first meal at median ${fmt(median(ate), 0)}s; within 60 s ${meals.filter((m) => m <= 60).length}/${SEEDS.length}, within 2 min ${meals.filter((m) => m <= 120).length}/${SEEDS.length}, ever ${ate.length}/${SEEDS.length}`);
+
+  // Drag the food to it: does it take a bite, whatever it was doing?
+  let bites = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(5 + (seed % 7) * 9));
+    const ev: ReturnType<typeof step> = [];
+    // A person can only drag the food while it is on its plate.
+    for (let tries = 0; tries < 3; tries++) {
+      runUntil(s, () => s.objects.some((o) => o.cls === FOOD && o.present), ticks(15));
+      if (handFeed(s, ev)) break;
+    }
+    for (const e of run(s, ticks(3))) ev.push(e);
+    if (ev.some((e) => e.type === 'effect' && e.verb === 'eat' && e.target === 'food')) bites++;
+  }
+  console.log(`food dragged to the pet: it ate it in ${bites}/${SEEDS.length}`);
+
+  // Teach "eat" from a hand-fed bite: one say, one pat.
+  const setups: [string, (s: SimState) => void][] = [
+    ['a newborn (5 s old)', () => {}],
+    ['plainly lonely (left alone 3 min, food away)', (s) => {
+      noFood(s);
+      runUntil(s, () => feelStrength(s, LONELY) >= 1, ticks(400));
+      foodBack(s);
+    }],
+    ['plainly hungry (food away until hungry)', (s) => {
+      noFood(s);
+      runUntil(s, () => feelStrength(s, HUNGER) >= 1, ticks(400));
+      foodBack(s);
+    }],
+  ];
+  for (const order of ['sayFirst', 'feedFirst'] as const) {
+    for (const [label, setup] of setups) {
+      let one = 0;
+      let learned = 0;
+      const secs: number[] = [];
+      for (const seed of SEEDS) {
+        const s = createSim(seed);
+        run(s, ticks(5));
+        setup(s);
+        const r = teachEatByHand(s, 'eat', order);
+        if (r.learned) {
+          learned++;
+          secs.push(r.seconds);
+          if (r.reps === 1) one++;
+        }
+      }
+      const how = order === 'sayFirst' ? 'say "eat", drag the food, pat' : 'drag the food, say "eat" while it chews, pat';
+      console.log(`${how}; ${label}: one say and one pat ${one}/${SEEDS.length}, at all ${learned}/${SEEDS.length}, median ${fmt(median(secs))}s`);
+    }
+  }
+
+  // Once taught that way, does "eat" work as a command on a hungry pet?
+  let obeyed = 0;
+  let asked = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(5));
+    if (!teachEatByHand(s, 'eat', 'feedFirst').learned) continue;
+    for (let trial = 0; trial < 3; trial++) {
+      noFood(s);
+      runUntil(s, () => s.chem.drives[HUNGER] >= 0.6, ticks(300));
+      foodBack(s);
+      runUntil(s, () => s.pet.action !== EAT, ticks(10));
+      asked++;
+      const ev = step(s, [{ type: 'say', text: 'eat' }]);
+      for (let t = 0; t < ticks(8); t++) for (const e of step(s)) ev.push(e);
+      if (ev.some((e) => e.type === 'effect' && e.verb === 'eat' && e.target === 'food')) obeyed++;
+    }
+  }
+  console.log(`after that, "eat" said to a hungry pet with the food back on its plate: ate it within 8 s in ${obeyed}/${asked}`);
+
+  // An unnamed pet, tapped, a word, a pat: is it its name, however it feels?
+  for (const [label, setup] of setups.slice(0, 3)) {
+    let named = 0;
+    for (const seed of SEEDS) {
+      const s = createSim(seed);
+      run(s, ticks(5));
+      setup(s);
+      if (teachNameByTap(s, 'spot', { maxReps: 1 }).learned) named++;
+    }
+    console.log(`unnamed pet, ${label}: tap, "spot", Pat learned its name in one go ${named}/${SEEDS.length}`);
+  }
+  // Once named, the tap still teaches feelings.
+  let feelAfter = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(5));
+    teachNameByTap(s, 'spot');
+    noFood(s);
+    if (teachFeeling(s, 'hunger', 'famished', { company: true, select: true, maxReps: 1 }).learned) feelAfter++;
+  }
+  console.log(`named that way, then plainly hungry: tap, "famished", Pat learned the feeling in one go ${feelAfter}/${SEEDS.length}`);
+
+  // Old saves: a pet born without the urge to eat when hungry (before the 5th pass).
+  const oldPet = (seed: number): SimState => {
+    const g = createSim(seed).genome;
+    g.brain.instincts = g.brain.instincts.filter((i) => !(i.input === 'feel:hunger' && i.output === 'eat'));
+    return createSim(seed, g);
+  };
+  // Saved the way the 7th-pass build saved it: version 5, no hand-feeding flag. (A save from this build is never upgraded.)
+  const savedByEarlierBuild = (s: SimState): string => {
+    const old = JSON.parse(serialize(s));
+    old.version = 5;
+    delete old.pet.handFed;
+    return JSON.stringify(old);
+  };
+  let oldAte = 0;
+  for (const seed of SEEDS) if (!Number.isNaN(firstMeal(oldPet(seed), 300))) oldAte++;
+  console.log(`old pet (no urge to eat), as it was, left alone 5 min: ate in ${oldAte}/${SEEDS.length}`);
+  for (const playedMin of [0, 5]) {
+    let flagged = 0;
+    const m: number[] = [];
+    for (const seed of SEEDS) {
+      const s = oldPet(seed);
+      run(s, ticks(5 + playedMin * 60));
+      const loaded = deserializeWithNotes(savedByEarlierBuild(s));
+      if (loaded.notes.gaveEatingUrge) flagged++;
+      m.push(firstMeal(loaded.state, 180));
+    }
+    const got = m.filter((x) => !Number.isNaN(x));
+    console.log(
+      `old pet, ${playedMin ? `starved ${playedMin} min, ` : ''}reloaded by this build: notice shown ${flagged}/${SEEDS.length}; fed itself within 60 s ${m.filter((x) => x <= 60).length}/${SEEDS.length}, within 3 min ${got.length}/${SEEDS.length} (median ${fmt(median(got), 0)}s)`,
+    );
+  }
+  let rescued = 0;
+  for (const seed of SEEDS) {
+    const s = oldPet(seed);
+    run(s, ticks(305));
+    const loaded = deserializeWithNotes(savedByEarlierBuild(s)).state;
+    if (teachEatByHand(loaded, 'eat', 'feedFirst').learned) rescued++;
+  }
+  console.log(`old pet starved 5 min, reloaded, then "eat" taught by hand: ${rescued}/${SEEDS.length}`);
+}
+
 leftAlone();
 shaping();
 console.log('\n== Repetitions to learn a word ==');
@@ -615,6 +780,7 @@ obedience();
 fiveMinuteSession();
 health();
 feelingsAndYelps();
+eighthPass();
 void strengthOf;
 void typeAndSay;
 void knows;

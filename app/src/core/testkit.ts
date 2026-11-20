@@ -337,3 +337,67 @@ export function teachYelp(s: SimState, cry: YelpName, word: string, opts: TeachO
   }
   return { learned: false, reps: maxReps, seconds: (s.tick - startTick) / TICK_HZ, events };
 }
+
+/** How long a person takes to pick the food up and drag it over to the pet, in seconds. */
+export const DRAG_SEC = 1;
+
+/** Drag the food to the pet. Returns false if there was no food to drag. */
+export function handFeed(s: SimState, events: SimEvent[] = []): boolean {
+  const food = CLASSES.indexOf('food');
+  if (!s.objects.some((o) => o.cls === food && o.present)) return false;
+  for (const e of run(s, ticks(DRAG_SEC))) events.push(e);
+  if (!s.objects.some((o) => o.cls === food && o.present)) return false;
+  for (const e of step(s, [{ type: 'feed' }])) events.push(e);
+  return true;
+}
+
+/**
+ * Teach a word for eating with the food in hand, for a pet that doesn't know one yet.
+ * - 'sayFirst': say the word (nothing clicked), drag the food to it, pat while it chews.
+ * - 'feedFirst': drag the food to it, say the word while it chews, then pat.
+ * Repeats on the next moment the food is back if it didn't take.
+ */
+export function teachEatByHand(s: SimState, word: string, order: 'sayFirst' | 'feedFirst', opts: TeachOptions = {}): TeachResult {
+  const { maxReps = 4, typingSec = 1 } = opts;
+  const food = CLASSES.indexOf('food');
+  const eat = VERBS.indexOf('eat');
+  const events: SimEvent[] = [];
+  const startTick = s.tick;
+  const done = (): boolean => knows(s, word, 'verb', 'eat');
+  for (let rep = 1; rep <= maxReps; rep++) {
+    runUntil(s, () => s.objects.some((o) => o.cls === food && o.present), ticks(15), events);
+    if (order === 'sayFirst') {
+      for (const e of typeAndSay(s, word, typingSec)) events.push(e);
+      if (!handFeed(s, events)) continue;
+    } else {
+      if (!handFeed(s, events)) continue;
+      for (const e of typeAndSay(s, word, typingSec)) events.push(e);
+    }
+    if (!done()) {
+      for (const e of run(s, ticks(NOTICE_SEC))) events.push(e);
+      // A person pats while it is still eating from their hand.
+      if (s.pet.action === eat) for (const e of step(s, [{ type: 'pat' }])) events.push(e);
+    }
+    if (done()) return { learned: true, reps: rep, seconds: (s.tick - startTick) / TICK_HZ, events };
+    for (const e of run(s, ticks(2))) events.push(e);
+  }
+  return { learned: false, reps: maxReps, seconds: (s.tick - startTick) / TICK_HZ, events };
+}
+
+/** Teach the pet its name by tapping it: tap, type the name, pat. Repeat. */
+export function teachNameByTap(s: SimState, name: string, opts: TeachOptions = {}): TeachResult {
+  const { maxReps = 6, typingSec = 1, gapSec = 2, patDelaySec = 1 } = opts;
+  const events: SimEvent[] = [];
+  const startTick = s.tick;
+  for (let rep = 1; rep <= maxReps; rep++) {
+    for (const e of step(s, [{ type: 'select' }])) events.push(e);
+    for (const e of typeAndSay(s, name, typingSec)) events.push(e);
+    if (!knows(s, name, 'who', 'itself')) {
+      for (const e of run(s, ticks(patDelaySec))) events.push(e);
+      for (const e of step(s, [{ type: 'pat' }])) events.push(e);
+    }
+    if (knows(s, name, 'who', 'itself')) return { learned: true, reps: rep, seconds: (s.tick - startTick) / TICK_HZ, events };
+    for (const e of run(s, ticks(gapSec))) events.push(e);
+  }
+  return { learned: false, reps: maxReps, seconds: (s.tick - startTick) / TICK_HZ, events };
+}
