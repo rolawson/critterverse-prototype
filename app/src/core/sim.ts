@@ -35,6 +35,7 @@ import {
   confirmPending,
   denyPending,
   echoFor,
+  feelStrength,
   forgetWord,
   hear,
   isGuessing,
@@ -46,7 +47,7 @@ import {
 } from './language.ts';
 import { nextNoise, nextRandom, seedRng } from './rng.ts';
 import type { ClassName, Command, SimEvent, SimState, Tract, VerbName, WorldObject } from './types.ts';
-import { CLASSES, DRIVES, ROOM_WIDTH, TICK_HZ, VERBS, WHO } from './types.ts';
+import { CLASSES, DRIVES, ROOM_WIDTH, TICK_HZ, VERBS, WHO, YELPS } from './types.ts';
 import type { Affordance } from './world.ts';
 import {
   BALL_FRICTION_PER_SEC,
@@ -64,6 +65,7 @@ import {
   SELF_CARE_RELIEF,
   STOP_SPEED,
   VERB_DEFS,
+  YELP_SOUNDS,
 } from './world.ts';
 
 /** Score shown for a class the pet can't see right now. */
@@ -74,6 +76,8 @@ const DISTRESS = DRIVES.indexOf('distress');
 const TIREDNESS = DRIVES.indexOf('tiredness');
 const WAIT = VERBS.indexOf('wait');
 const SELF = WHO.indexOf('self');
+const HURT = YELPS.indexOf('hurt');
+const DELIGHTED = YELPS.indexOf('delighted');
 
 function zeros(n: number): number[] {
   return new Array<number>(n).fill(0);
@@ -105,7 +109,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome()): SimSt
   }));
 
   return {
-    version: 3,
+    version: 5,
     tick: 0,
     rng: seedRng(seed),
     genome: g,
@@ -124,6 +128,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome()): SimSt
       heardVerb: zeros(VERBS.length),
       pointed: zeros(CLASSES.length),
       called: 0,
+      selected: 0,
       tried: zeros(VERBS.length),
       attentionScores: zeros(CLASSES.length),
       actionScores: zeros(VERBS.length),
@@ -133,8 +138,16 @@ export function createSim(seed: number, genome: Genome = defaultGenome()): SimSt
       words: [],
       nounTrace: zeros(CLASSES.length),
       verbTrace: zeros(VERBS.length),
-      listening: { tick: -1, noun: zeros(CLASSES.length), verb: zeros(VERBS.length), who: zeros(WHO.length) },
-      pending: { texts: [], since: -1, until: -1, guessing: false },
+      yelpTrace: zeros(YELPS.length),
+      listening: {
+        tick: -1,
+        noun: zeros(CLASSES.length),
+        verb: zeros(VERBS.length),
+        who: zeros(WHO.length),
+        feel: zeros(DRIVES.length),
+        yelp: zeros(YELPS.length),
+      },
+      pending: { texts: [], since: -1, until: -1, guessing: false, holdUntil: -1 },
     },
     pet: {
       x: 36,
@@ -153,6 +166,9 @@ export function createSim(seed: number, genome: Genome = defaultGenome()): SimSt
       lastScoldedAt: -1,
       calledAt: -1,
       ill: false,
+      lastYelp: { kind: -1, tick: -1 },
+      yelpReadyAt: 0,
+      lastFeltAt: -1,
     },
     objects,
   };
@@ -177,11 +193,35 @@ export function deserialize(json: string): SimState {
   // A pet saved before health existed: it starts out well. (Its instincts stay as they were.)
   if (s.pet.prompted === undefined) s.pet.prompted = false;
   if ((s.version as number) === 2) {
-    s.version = 3;
+    (s as { version: number }).version = 3;
     if (s.chem.health === undefined) s.chem.health = s.genome.chem.health.start;
     if (s.pet.ill === undefined) s.pet.ill = false;
   }
-  if (s.version !== 3) bad();
+  // Version 3 had no feeling words or cries: every word gets empty links for them, and the pet has never cried out.
+  if ((s.version as number) === 3) {
+    (s as { version: number }).version = 4;
+    const words = (s.lang as { words?: unknown }).words;
+    if (Array.isArray(words)) {
+      for (const w of words as Partial<SimState['lang']['words'][number]>[]) {
+        if (!w || typeof w !== 'object') continue;
+        if (w.feel === undefined) w.feel = zeros(DRIVES.length);
+        if (w.yelp === undefined) w.yelp = zeros(YELPS.length);
+      }
+    }
+    if (s.lang.yelpTrace === undefined) s.lang.yelpTrace = zeros(YELPS.length);
+    if (s.lang.listening && s.lang.listening.feel === undefined) s.lang.listening.feel = zeros(DRIVES.length);
+    if (s.lang.listening && s.lang.listening.yelp === undefined) s.lang.listening.yelp = zeros(YELPS.length);
+    if (s.pet.lastYelp === undefined) s.pet.lastYelp = { kind: -1, tick: -1 };
+    if (s.pet.yelpReadyAt === undefined) s.pet.yelpReadyAt = 0;
+    if (s.pet.lastFeltAt === undefined) s.pet.lastFeltAt = -1;
+    if (s.lang.pending && s.lang.pending.holdUntil === undefined) s.lang.pending.holdUntil = -1;
+  }
+  // Version 4 had no tapping the pet.
+  if ((s.version as number) === 4) {
+    (s as { version: number }).version = 5;
+    if (s.brain.selected === undefined) s.brain.selected = 0;
+  }
+  if (s.version !== 5) bad();
 
   const numbers = (a: unknown, length: number): boolean =>
     Array.isArray(a) && a.length === length && a.every((n) => typeof n === 'number' && Number.isFinite(n));
@@ -193,7 +233,10 @@ export function deserialize(json: string): SimState {
   const C = CLASSES.length;
   const V = VERBS.length;
   const W = WHO.length;
+  const Y = YELPS.length;
+  const D = DRIVES.length;
   const whole = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n);
+  const unitNumbers = (a: unknown, length: number): boolean => numbers(a, length) && (a as number[]).every((n) => n >= 0 && n <= 1);
   const int = (n: unknown): boolean => Number.isInteger(n);
 
   const ok =
@@ -215,22 +258,27 @@ export function deserialize(json: string): SimState {
     numbers(s.brain.heardVerb, V) &&
     numbers(s.brain.pointed, C) &&
     whole(s.brain.called) &&
+    whole(s.brain.selected) &&
     numbers(s.brain.tried, V) &&
     numbers(s.brain.attentionScores, C) &&
     numbers(s.brain.actionScores, V) &&
     whole(s.brain.redecideAt) &&
     numbers(s.lang.nounTrace, C) &&
     numbers(s.lang.verbTrace, V) &&
+    unitNumbers(s.lang.yelpTrace, Y) &&
     !!s.lang.listening &&
     whole(s.lang.listening.tick) &&
     numbers(s.lang.listening.noun, C) &&
     numbers(s.lang.listening.verb, V) &&
     numbers(s.lang.listening.who, W) &&
+    unitNumbers(s.lang.listening.feel, D) &&
+    unitNumbers(s.lang.listening.yelp, Y) &&
     !!s.lang.pending &&
     Array.isArray(s.lang.pending.texts) &&
     s.lang.pending.texts.every((t) => typeof t === 'string') &&
     whole(s.lang.pending.since) &&
     whole(s.lang.pending.until) &&
+    whole(s.lang.pending.holdUntil) &&
     typeof s.lang.pending.guessing === 'boolean' &&
     Array.isArray(s.lang.words) &&
     s.lang.words.every(
@@ -240,6 +288,8 @@ export function deserialize(json: string): SimState {
         numbers(w.noun, C) &&
         numbers(w.verb, V) &&
         numbers(w.who, W) &&
+        unitNumbers(w.feel, D) &&
+        unitNumbers(w.yelp, Y) &&
         whole(w.timesHeard) &&
         typeof w.known === 'boolean',
     ) &&
@@ -265,6 +315,13 @@ export function deserialize(json: string): SimState {
     !!s.pet.said &&
     typeof s.pet.said.text === 'string' &&
     whole(s.pet.calledAt) &&
+    !!s.pet.lastYelp &&
+    int(s.pet.lastYelp.kind) &&
+    s.pet.lastYelp.kind >= -1 &&
+    s.pet.lastYelp.kind < Y &&
+    whole(s.pet.lastYelp.tick) &&
+    int(s.pet.yelpReadyAt) &&
+    int(s.pet.lastFeltAt) &&
     Array.isArray(s.objects) &&
     s.objects.every(
       (o) =>
@@ -316,8 +373,9 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     case 'say': {
       if (typeof c.text !== 'string') break;
       const before = ev.length;
-      reduceDrive(s, LONELINESS, g.chem.voiceLonelinessRelief, 'your voice');
+      // It hears the words first, then enjoys the company (so "lonely" is heard while it is still lonely).
       const loudest = hear(s, c.text, ev);
+      reduceDrive(s, LONELINESS, g.chem.voiceLonelinessRelief, 'your voice');
       const heardEvent = ev.slice(before).find((e) => e.type === 'heard');
       if (heardEvent && heardEvent.type === 'heard') say(s, echoFor(heardEvent.words), ev);
       // If any of it meant something, stop and think again.
@@ -325,17 +383,22 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       break;
     }
     case 'pat': {
+      // A pat that answers a word ("yes, that") is not a surprise: it won't make the pet cry out.
+      // The answer is worked out before the pat eases its loneliness, so "lonely" can still be confirmed.
+      const answering = pendingLive(s);
+      const confirmed = answering ? confirmPending(s, ev) : [];
+      if (answering) quietYelps(s);
       // Mostly a drive reducer (company eases loneliness), plus a small reward that is always there
       // so teaching feels fair even when the pet isn't lonely.
       const fromDrive = reduceDrive(s, LONELINESS, g.chem.patLonelinessRelief, 'a pat');
       injectReward(s, g.chem.patRewardFloor);
       s.pet.lastPattedAt = s.tick;
       ev.push({ type: 'reward', tick: s.tick, amount: fromDrive + g.chem.patRewardFloor, source: 'a pat' });
-      // If a word is still on its mind, the pat also means "yes, that's what it means".
-      if (pendingLive(s)) say(s, echoFor(confirmPending(s, ev)), ev);
+      if (answering) say(s, echoFor(confirmed), ev);
       break;
     }
     case 'scold': {
+      if (pendingLive(s)) quietYelps(s);
       const fromDrive = raiseDrive(s, DISTRESS, g.chem.scoldDistress, 'a scolding');
       injectPunishment(s, g.chem.scoldPunishmentFloor);
       s.pet.lastScoldedAt = s.tick;
@@ -359,6 +422,7 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
         s.brain.pointed.fill(0);
         s.brain.pointed[c.cls] = 1;
         s.brain.called = 0;
+        s.brain.selected = 0;
         // If the player had already started typing, the point changes what the word is about:
         // take the note again so it includes the pointing.
         const note = s.lang.listening;
@@ -367,10 +431,24 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       }
       break;
     }
+    case 'select': {
+      // Tapping the pet: "this is about you". It stops and looks at the player; the next word is about its inside.
+      if (pendingLive(s) && !s.lang.pending.guessing) s.lang.pending.until = -1;
+      s.brain.selected = 1;
+      s.brain.called = 0;
+      s.brain.pointed.fill(0);
+      s.pet.calledAt = s.tick;
+      if (s.brain.heardVerb[WAIT] < 1) s.brain.heardVerb[WAIT] = 1;
+      const note = s.lang.listening;
+      if (note.tick >= 0 && s.tick - note.tick <= g.lang.listenWindowSec * TICK_HZ) startListening(s);
+      scheduleRedecide(s, g.brain.reactionSec);
+      break;
+    }
     case 'call': {
       // "Hey, you." It stops and looks at the player, and the next word is about the pet itself.
       if (pendingLive(s) && !s.lang.pending.guessing) s.lang.pending.until = -1;
       s.brain.called = 1;
+      s.brain.selected = 0;
       s.brain.pointed.fill(0);
       s.pet.calledAt = s.tick;
       if (s.brain.heardVerb[WAIT] < 1) s.brain.heardVerb[WAIT] = 1;
@@ -383,6 +461,75 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       if (typeof c.word === 'string') forgetWord(s, c.word);
       break;
   }
+}
+
+// --- Crying out, and saying how it feels ---------------------------------------------------
+
+/** A pat or a scolding that answers a word is an answer, not a reaction: no cry for a moment. */
+function quietYelps(s: SimState): void {
+  const until = s.tick + secToTicks(s.genome.lang.yelpAnswerQuietSec);
+  if (until > s.pet.yelpReadyAt) s.pet.yelpReadyAt = until;
+}
+
+/**
+ * Hurt (a strong punishment) or delighted (a strong reward): it cries out. The cry is innate and not a word.
+ * If the player has taught it a word for that cry, it says the word instead.
+ * Either way the cry stays on its mind for a few seconds, so a word said straight after is about the cry.
+ */
+function tickYelp(s: SimState, ev: SimEvent[]): void {
+  const g = s.genome.lang;
+  if (s.tick < s.pet.yelpReadyAt) return;
+  let kind = -1;
+  // (A level of 0 or less switches that cry off, rather than making it cry forever.)
+  if (g.yelpHurtAbove > 0 && s.chem.punishment >= g.yelpHurtAbove) kind = HURT;
+  else if (g.yelpDelightAbove > 0 && s.chem.reward >= g.yelpDelightAbove) kind = DELIGHTED;
+  if (kind < 0) return;
+
+  s.pet.yelpReadyAt = s.tick + secToTicks(g.yelpCooldownSec);
+  s.pet.lastYelp = { kind, tick: s.tick };
+  s.lang.yelpTrace[kind] = 1;
+  const word = wordFor(s, 'yelp', kind);
+  if (word) {
+    say(s, `${word.text}!`, ev);
+    word.yelp[kind] += g.rehearsal * (1 - word.yelp[kind]);
+  } else {
+    // A sound, not a word: it opens its mouth but this is not speech.
+    s.pet.said = { text: YELP_SOUNDS[YELPS[kind]], tick: s.tick };
+    s.pet.lastSpokeAt = s.tick;
+  }
+  ev.push({ type: 'yelped', tick: s.tick, kind: YELPS[kind], word: word ? word.text : null });
+}
+
+/**
+ * Once it has a word for a feeling, it says it by itself while it plainly feels that way:
+ * "spot hungry", with its name first if it has one. Rarely, so it doesn't nag, and never while it is
+ * busy working out what a new word means.
+ */
+function maybeSayFeeling(s: SimState, ev: SimEvent[]): void {
+  const g = s.genome.lang;
+  const pet = s.pet;
+  if (pendingLive(s)) return;
+  if (pet.lastSpokeAt >= 0 && s.tick - pet.lastSpokeAt < g.speakCooldownSec * TICK_HZ) return;
+  if (pet.lastFeltAt >= 0 && s.tick - pet.lastFeltAt < g.feelSpeakCooldownSec * TICK_HZ) return;
+  let drive = -1;
+  let strongest = 0;
+  for (let d = 0; d < DRIVES.length; d++) {
+    const strength = feelStrength(s, d);
+    if (strength > strongest && wordFor(s, 'feel', d)) {
+      drive = d;
+      strongest = strength;
+    }
+  }
+  if (drive < 0) return;
+  if (nextRandom(s) >= (g.feelTalkPerSec * strongest) / TICK_HZ) return;
+  const feelWord = wordFor(s, 'feel', drive);
+  if (!feelWord) return;
+  const nameWord = wordFor(s, 'who', SELF);
+  say(s, nameWord ? `${nameWord.text} ${feelWord.text}` : feelWord.text, ev);
+  pet.lastFeltAt = s.tick;
+  // Practice, as with every word it uses.
+  feelWord.feel[drive] += g.rehearsal * (1 - feelWord.feel[drive]);
+  if (nameWord) nameWord.who[SELF] += g.rehearsal * (1 - nameWord.who[SELF]);
 }
 
 // --- Health -------------------------------------------------------------------------------
@@ -448,6 +595,8 @@ function tickFading(s: SimState): void {
   scale(s.brain.pointed, fadePerTick(g.pointHalfLifeSec));
   const called = s.brain.called * fadePerTick(g.pointHalfLifeSec);
   s.brain.called = called < 1e-4 ? 0 : called;
+  const selected = s.brain.selected * fadePerTick(g.pointHalfLifeSec);
+  s.brain.selected = selected < 1e-4 ? 0 : selected;
 }
 
 // --- The room -----------------------------------------------------------------------------
@@ -715,6 +864,10 @@ function tickTraces(s: SimState): void {
   const fade = fadePerTick(g.traceHalfLifeSec);
   scale(s.lang.nounTrace, fade);
   scale(s.lang.verbTrace, fade);
+  // A cry stays on its mind while a word said after it waits to be confirmed ("ouch", then a pat).
+  const sinceCry = s.lang.pending.since - s.pet.lastYelp.tick;
+  const holdingCry = pendingLive(s) && sinceCry >= 0 && sinceCry <= g.yelpWordWindowSec * TICK_HZ;
+  if (!holdingCry) scale(s.lang.yelpTrace, fadePerTick(g.yelpTraceHalfLifeSec));
   const pet = s.pet;
   if (pet.attention < 0) return;
 
@@ -754,6 +907,8 @@ function tickLearning(s: SimState): void {
 export function step(s: SimState, commands: readonly Command[] = []): SimEvent[] {
   const ev: SimEvent[] = [];
   for (const c of commands) applyCommand(s, c, ev);
+  // (Before the body's own clockwork, so a reward or a punishment is seen at its full strength.)
+  tickYelp(s, ev);
   tickChemistry(s);
   tickHealth(s, ev);
   tickFading(s);
@@ -763,6 +918,7 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     s.brain.redecideAt = -1;
     decide(s, ev);
   }
+  maybeSayFeeling(s, ev);
   tickTraces(s);
   tickLearning(s);
   s.tick++;

@@ -165,6 +165,54 @@ export interface Genome {
     triedHalfLifeSec: number;
     /** While guessing it is this many times more random than usual. */
     guessNoiseGain: number;
+    /**
+     * A feeling is "present" for a word heard now only above this level of the drive, and in proportion
+     * to how far above. So a calm pet doesn't pin every word on a feeling.
+     */
+    feelAbove: Record<DriveName, number>;
+    /** How far above that level a drive has to climb for the feeling to be fully present. */
+    feelRamp: number;
+    /** With the pet tapped ("this is about you"), a feeling counts this much lower down... */
+    selectedFeelDrop: number;
+    /** ...and reaches full strength in this share of the usual climb. */
+    selectedRampShare: number;
+    /** With the pet tapped and a word heard, the word is its name unless a feeling is at least this strong. */
+    selectedNameBelow: number;
+    /**
+     * How present a feeling or a cry can be for a word heard while the pet is also doing something. Held below the
+     * "action in full swing" level, so an action word taught while it happens to be hungry stays an action word.
+     */
+    innerCap: number;
+    /**
+     * A word said while a feeling is at least this strongly present (or a cry at least `yelpHoldAbove`) waits for a
+     * pat "straight away": for `feelHoldSec` the pet doesn't start guessing, and a pat in that time is about how it
+     * feels, not about what it is doing. Set high on purpose: only a plainly felt feeling gets this.
+     */
+    feelHoldAbove: number;
+    yelpHoldAbove: number;
+    /** When the pat arrives, the waiting counts as long as the feeling is still at least this share of that. */
+    feelHoldKeep: number;
+    feelHoldSec: number;
+    /** Like `oneMeaningPerWord`, for a word whose main meaning is a feeling or a cry. */
+    innerOneMeaning: number;
+    /** How long a cry stays on its mind as the thing a word said now is about. */
+    yelpTraceHalfLifeSec: number;
+    /** It cries out "hurt" when punishment is at least this strong. */
+    yelpHurtAbove: number;
+    /** It cries out "delighted" when reward is at least this strong. */
+    yelpDelightAbove: number;
+    /** Only a word said within this long after a cry can be about the cry (and keeps it on its mind while it waits for a pat). */
+    yelpWordWindowSec: number;
+    /** A cry still counts as "a moment ago" in the thinking readout while this much of it is left in its mind. */
+    yelpFreshAbove: number;
+    /** It won't cry out again for this long. */
+    yelpCooldownSec: number;
+    /** A pat or a scolding that answers a word isn't a reaction: no cry for this long after one. */
+    yelpAnswerQuietSec: number;
+    /** Once it knows a word for a feeling, it says it by itself no more often than this. */
+    feelSpeakCooldownSec: number;
+    /** Chance per second of saying it, while the feeling is at its strongest and the cooldown is over. */
+    feelTalkPerSec: number;
     /** The longest run of words it will take as one word ("wake up"). */
     maxPhraseWords: number;
     /** Chance it puts its own name in front of what it says, once it has one. */
@@ -346,6 +394,26 @@ export function defaultGenome(): Genome {
       triedStep: 1.0,
       triedHalfLifeSec: 15,
       guessNoiseGain: 2,
+      feelAbove: { hunger: 0.4, tiredness: 0.45, boredom: 0.65, loneliness: 0.6, distress: 0.35 },
+      feelRamp: 0.2,
+      selectedFeelDrop: 0.1,
+      selectedRampShare: 0.5,
+      selectedNameBelow: 0.5,
+      innerCap: 0.6,
+      innerOneMeaning: 0.9,
+      feelHoldAbove: 0.9,
+      yelpHoldAbove: 0.5,
+      yelpWordWindowSec: 6,
+      yelpFreshAbove: 0.2,
+      feelHoldKeep: 0.6,
+      feelHoldSec: 1.5,
+      yelpTraceHalfLifeSec: 5,
+      yelpHurtAbove: 0.45,
+      yelpDelightAbove: 0.85,
+      yelpCooldownSec: 8,
+      yelpAnswerQuietSec: 1,
+      feelSpeakCooldownSec: 60,
+      feelTalkPerSec: 0.25,
       maxPhraseWords: 3,
       selfTalk: 0.6,
       rehearsal: 0.04,

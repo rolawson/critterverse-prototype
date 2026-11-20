@@ -8,17 +8,20 @@ import { createSim, run, step } from '../src/core/sim.ts';
 import {
   careFor,
   knows,
+  provokeYelp,
   runUntil,
   strengthOf,
   teachCareWords,
+  teachFeeling,
   teachName,
   teachNoun,
   teachVerb,
   teachVerbByPat,
+  teachYelp,
   ticks,
   typeAndSay,
 } from '../src/core/testkit.ts';
-import { meaningName, meaningOf } from '../src/core/language.ts';
+import { feelStrength, meaningName, meaningOf } from '../src/core/language.ts';
 import type { SimState, VerbName } from '../src/core/types.ts';
 import { CLASSES, DRIVES, TICK_HZ, VERBS } from '../src/core/types.ts';
 
@@ -414,6 +417,187 @@ function health(): void {
   }
 }
 
+// 8. Feelings words and cries (rung B1)
+function feelingsAndYelps(): void {
+  console.log('\n== Feelings words and cries ==');
+  const HUNGER = DRIVES.indexOf('hunger');
+  const FOOD = CLASSES.indexOf('food');
+  const summary = (label: string, results: { learned: boolean; reps: number; seconds: number }[], strays: number): void => {
+    const done = results.filter((r) => r.learned);
+    console.log(
+      `${label}: learned in ${done.length}/${results.length}; said ${median(done.map((r) => r.reps))} time(s) (range ${range(done.map((r) => r.reps))}), median ${fmt(median(done.map((r) => r.seconds)), 0)}s from the first try; ${strays} kept a stray link of 0.2 or more to a thing or an action`,
+    );
+  };
+  const stray = (s: SimState, word: string): number => {
+    const w = s.lang.words.find((entry) => entry.text === word);
+    return w && Math.max(...w.noun, ...w.verb, ...w.who) >= 0.2 ? 1 : 0;
+  };
+  const noFood = (s: SimState): void => {
+    for (const o of s.objects) if (o.cls === FOOD) { o.present = false; o.returnsAt = -1; }
+  };
+
+  // "hungry": the food is taken away until it is plainly hungry, and the carer fusses over it meanwhile.
+  let results = [];
+  let strays = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(5));
+    noFood(s);
+    results.push(teachFeeling(s, 'hunger', 'hungry', { company: true }));
+    strays += stray(s, 'hungry');
+  }
+  summary('"hungry" (food taken away, fussed over, waited until plainly hungry, said once, pat)', results, strays);
+
+  // "lonely": simply left alone until it is plainly lonely.
+  results = [];
+  strays = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(5));
+    results.push(teachFeeling(s, 'loneliness', 'lonely'));
+    strays += stray(s, 'lonely');
+  }
+  summary('"lonely" (left alone until plainly lonely and nothing else pressing, said once, pat)', results, strays);
+
+  // Tapped first: "famished", then the pat comes four seconds later, and nothing clicks the pet but the tap.
+  results = [];
+  strays = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(5));
+    noFood(s);
+    results.push(teachFeeling(s, 'hunger', 'famished', { company: true, select: true, patDelaySec: 4 }));
+    strays += stray(s, 'famished');
+  }
+  summary('"famished" with a tap first (pat four seconds late)', results, strays);
+
+  // Tapped when only mildly hungry, and tapped on a calm pet for its name.
+  let mild = 0;
+  let named = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(5));
+    noFood(s);
+    runUntil(s, () => s.chem.drives[HUNGER] >= 0.42, ticks(300));
+    step(s, [{ type: 'select' }]);
+    typeAndSay(s, 'famished', 1);
+    run(s, ticks(1));
+    step(s, [{ type: 'pat' }]);
+    if (knows(s, 'famished', 'feel', 'hungry')) mild++;
+    const c = createSim(seed);
+    run(c, ticks(10));
+    step(c, [{ type: 'select' }]);
+    typeAndSay(c, 'spot', 1);
+    run(c, ticks(1));
+    step(c, [{ type: 'pat' }]);
+    if (knows(c, 'spot', 'who', 'itself')) named++;
+  }
+  console.log(`tap then say, pat: a pet only mildly hungry (0.42) learned the feeling in ${mild}/${SEEDS.length}; a calm pet learned its name in ${named}/${SEEDS.length}`);
+
+  // A plainly hungry pet, tapped, taught push: the word goes to the feeling, not the action (so tapping is for feelings).
+  let tapStolen = 0;
+  let tapTried = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(5));
+    noFood(s);
+    runUntil(s, () => feelStrength(s, HUNGER) >= 1, ticks(300));
+    tapTried++;
+    step(s, [{ type: 'select' }]);
+    typeAndSay(s, 'push', 1);
+    run(s, ticks(3));
+    step(s, [{ type: 'pat' }]);
+    if (knows(s, 'push', 'feel', 'hungry')) tapStolen++;
+  }
+  console.log(`a plainly hungry pet, tapped, told "push": taken as the feeling in ${tapStolen}/${tapTried} (as it should be: a tap means "about you")`);
+
+  // Cries
+  for (const [cry, word] of [['hurt', 'ouch'], ['delighted', 'yay']] as const) {
+    results = [];
+    strays = 0;
+    for (const seed of SEEDS) {
+      const s = createSim(seed);
+      run(s, ticks(5));
+      results.push(teachYelp(s, cry, word));
+      strays += stray(s, word);
+    }
+    summary(`"${word}" for its ${cry} cry (${cry === 'hurt' ? 'scold' : 'three quick pats'}, word, pat)`, results, strays);
+  }
+
+  // How often does it cry in ordinary play, and how often does it say a feeling word?
+  let cries = 0;
+  let talk = 0;
+  let talkSeconds = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(8));
+    teachNoun(s, 'ball', 'ball', { pat: true });
+    teachVerbByPat(s, 'push', 'push');
+    for (const e of run(s, ticks(120))) if (e.type === 'yelped') cries++;
+  }
+  console.log(`ordinary play (a word, a verb, two minutes more, no scolding): ${fmt(cries / SEEDS.length, 2)} cries per pet`);
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(5));
+    noFood(s);
+    if (!teachFeeling(s, 'hunger', 'hungry', { company: true }).learned) continue;
+    for (let t = 0; t < ticks(300); t++) {
+      for (const e of step(s)) if (e.type === 'said' && e.text.includes('hungry')) talk++;
+      if (feelStrength(s, HUNGER) > 0) talkSeconds += 1 / TICK_HZ;
+    }
+  }
+  console.log(`once it knows "hungry" and stays hungry: says it ${fmt(talk / Math.max(1, talkSeconds / 60), 1)} times per minute of plain hunger`);
+
+  // Did anything it was already taught get taken for a feeling? The five-minute session again, all words checked.
+  let wrong = 0;
+  let total = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(8));
+    teachNoun(s, 'ball', 'ball', { pat: true });
+    run(s, ticks(3));
+    teachVerbByPat(s, 'push', 'push');
+    run(s, ticks(3));
+    teachName(s, 'spot', { pat: true });
+    for (const cls of ['food', 'bed'] as const) {
+      run(s, ticks(3));
+      teachNoun(s, cls, cls, { pat: true });
+    }
+    for (const verb of ['eat', 'rest', 'jump', 'look', 'hit', 'come', 'leave'] as const) {
+      run(s, ticks(3));
+      teachVerbByPat(s, verb, verb === 'rest' ? 'lie down' : verb);
+    }
+    const expect: [string, 'noun' | 'verb' | 'who', string][] = [
+      ['ball', 'noun', 'ball'], ['push', 'verb', 'push'], ['spot', 'who', 'itself'], ['food', 'noun', 'food'], ['bed', 'noun', 'bed'],
+      ['eat', 'verb', 'eat'], ['lie down', 'verb', 'rest'], ['jump', 'verb', 'jump'], ['look', 'verb', 'look'], ['hit', 'verb', 'hit'],
+      ['come', 'verb', 'come'], ['leave', 'verb', 'leave'],
+    ];
+    for (const [word, kind, name] of expect) {
+      total++;
+      if (!knows(s, word, kind, name)) wrong++;
+    }
+  }
+  console.log(`five-minute session, every word checked for its right meaning: ${total - wrong}/${total} right`);
+
+  // A hungry pet taught an action word.
+  let stolen = 0;
+  let tried = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed);
+    run(s, ticks(5));
+    noFood(s);
+    runUntil(s, () => feelStrength(s, HUNGER) >= 1, ticks(300));
+    for (const verb of ['push', 'jump', 'hit', 'come'] as const) {
+      tried++;
+      run(s, ticks(3));
+      teachVerbByPat(s, verb, verb);
+      if (!knows(s, verb, 'verb', verb)) stolen++;
+    }
+  }
+  console.log(`a plainly hungry pet taught push, jump, hit and come by say-then-pat: ${tried - stolen}/${tried} right`);
+  void provokeYelp;
+}
+
 leftAlone();
 shaping();
 console.log('\n== Repetitions to learn a word ==');
@@ -430,6 +614,7 @@ verbReps('push', true, 2);
 obedience();
 fiveMinuteSession();
 health();
+feelingsAndYelps();
 void strengthOf;
 void typeAndSay;
 void knows;

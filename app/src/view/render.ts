@@ -227,7 +227,7 @@ function poseFor(s: SimState, petPx: number, time: number, listening: boolean): 
   pose.wondering = pending.guessing && pending.texts.length > 0 && s.tick <= pending.until;
   // Called by the button or by its name: it turns to face you for a moment.
   const sinceCalled = pet.calledAt >= 0 ? (s.tick - pet.calledAt) / TICK_HZ : Infinity;
-  if (sinceCalled < 1.6 || s.brain.called > 0.35) {
+  if (sinceCalled < 1.6 || s.brain.called > 0.35 || s.brain.selected > 0.35) {
     pose.front = true;
     pose.lookX = 0;
     pose.earPerk = 1;
@@ -470,13 +470,15 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
   const sinceSaid = (s.tick - s.pet.said.tick) / TICK_HZ;
   if (s.pet.said.text && s.pet.said.tick >= 0 && sinceSaid >= 0 && sinceSaid < 2.6) {
     const text = s.pet.said.text;
-    ctx.font = '700 24px system-ui, sans-serif';
+    // A cry (or the word it has for one) gets its own colours, so it reads as a reaction, not as talk.
+    const cry = s.pet.lastYelp.kind >= 0 && s.pet.lastYelp.tick === s.pet.said.tick ? s.pet.lastYelp.kind : -1;
+    ctx.font = cry >= 0 ? 'italic 800 26px system-ui, sans-serif' : '700 24px system-ui, sans-serif';
     const w = ctx.measureText(text).width + 30;
     const bx = Math.min(STAGE_W - w - 10, Math.max(10, cx - w / 2));
     const by = Math.max(10, cy - ry - 92 - pose.lift * 0.2);
     ctx.globalAlpha = Math.min(1, (2.6 - sinceSaid) * 3);
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#e2703a';
+    ctx.fillStyle = cry === 0 ? '#ffe9e6' : cry === 1 ? '#fff6d6' : '#fff';
+    ctx.strokeStyle = cry === 0 ? '#d6453d' : cry === 1 ? '#d99a00' : '#e2703a';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.roundRect(bx, by, w, 44, 16);
@@ -486,7 +488,7 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
     ctx.moveTo(cx - 8, by + 43);
     ctx.lineTo(cx, by + 58);
     ctx.lineTo(cx + 10, by + 43);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = cry === 0 ? '#ffe9e6' : cry === 1 ? '#fff6d6' : '#fff';
     ctx.fill();
     ctx.stroke();
     ctx.fillRect(cx - 9, by + 38, 20, 6);
@@ -535,10 +537,11 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   }
 
   // Called: a ring under the pet, the same way a clicked thing gets one.
-  if (s.brain.called > 0.05) {
-    ctx.strokeStyle = `rgba(110,90,200,${Math.min(0.7, s.brain.called)})`;
+  const attending = Math.max(s.brain.called, s.brain.selected);
+  if (attending > 0.05) {
+    ctx.strokeStyle = `rgba(110,90,200,${Math.min(0.7, attending)})`;
     ctx.lineWidth = 3;
-    ellipse(ctx, petPx, FLOOR_Y + 14, 62 + (1 - s.brain.called) * 30, 13 + (1 - s.brain.called) * 7);
+    ellipse(ctx, petPx, FLOOR_Y + 14, 62 + (1 - attending) * 30, 13 + (1 - attending) * 7);
     ctx.stroke();
   }
 

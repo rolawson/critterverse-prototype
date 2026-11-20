@@ -26,8 +26,24 @@ export type VerbName = (typeof VERBS)[number];
 export const WHO = ['self'] as const;
 export type WhoName = (typeof WHO)[number];
 
-/** The three kinds of thing a word can mean: a thing, an action, or somebody. */
-export type MeaningKind = 'noun' | 'verb' | 'who';
+/** What each drive is called when the pet feels it: "spot hungry". Same words the player is taught to use. */
+export const FEELINGS: Record<DriveName, string> = {
+  hunger: 'hungry',
+  tiredness: 'tired',
+  boredom: 'bored',
+  loneliness: 'lonely',
+  distress: 'upset',
+};
+
+/** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
+export const YELPS = ['hurt', 'delighted'] as const;
+export type YelpName = (typeof YELPS)[number];
+
+/**
+ * The five kinds of thing a word can mean: a thing, an action, somebody, a feeling (one of the
+ * drives) or one of its two cries.
+ */
+export type MeaningKind = 'noun' | 'verb' | 'who' | 'feel' | 'yelp';
 
 /**
  * A bundle of connections from one layer of cells to another.
@@ -93,6 +109,12 @@ export interface PetState {
   calledAt: number;
   /** True while its health is low. It is slow and miserable until it has been looked after. */
   ill: boolean;
+  /** Its last cry (index into YELPS) and when. Kind -1 means it has never cried out. */
+  lastYelp: { kind: number; tick: number };
+  /** It will not cry out again before this tick. */
+  yelpReadyAt: number;
+  /** Tick it last said a feeling word by itself. -1 for never. */
+  lastFeltAt: number;
 }
 
 export interface WordEntry {
@@ -103,13 +125,17 @@ export interface WordEntry {
   verb: number[];
   /** Link strength to each somebody, 0 to 1. Same order as WHO. A strong link to "self" makes this its name. */
   who: number[];
+  /** Link strength to each drive, 0 to 1. Same order as DRIVES. A strong link to "hunger" makes this its word for being hungry. */
+  feel: number[];
+  /** Link strength to each cry, 0 to 1. Same order as YELPS. */
+  yelp: number[];
   timesHeard: number;
   /** True once the strongest link has crossed the genome's "known" threshold. */
   known: boolean;
 }
 
 export interface SimState {
-  version: 3;
+  version: 5;
   tick: number;
   /** The random number generator's whole state: one 32-bit integer. */
   rng: number;
@@ -136,6 +162,11 @@ export interface SimState {
     pointed: number[];
     /** The player calling the pet ("hey, you"). Fades. A word heard now is about the pet itself. */
     called: number;
+    /**
+     * The player has tapped the pet itself ("this is about you"). Fades. A word heard now is about the pet's inside:
+     * its name, how it feels or a cry. Things and actions are muted, as when pointing at a thing.
+     */
+    selected: number;
     /** Actions it has already tried while guessing what a new word means. Fades. */
     tried: number[];
     /** Scores from the last decision, kept so the thinking panel can show them. */
@@ -149,16 +180,20 @@ export interface SimState {
     /** How present each class / action is in the pet's mind right now. Fades. */
     nounTrace: number[];
     verbTrace: number[];
+    /** How present each of its cries still is in its mind: 1 at the cry, fading. A word said soon after is about the cry. */
+    yelpTrace: number[];
     /**
      * What was present at the moment the player started typing.
      * People type slowly, so the word is pinned on that moment as well as on the moment it arrives.
      */
-    listening: { tick: number; noun: number[]; verb: number[]; who: number[] };
+    listening: { tick: number; noun: number[]; verb: number[]; who: number[]; feel: number[]; yelp: number[] };
     /**
      * Words it has just heard and isn't sure about yet. Until `until`, a pat means "yes, that"
      * and a scolding means "no, not that". While `guessing`, it tries things to find out.
+     * Until `holdUntil` it is still just listening: it was plainly feeling something when it heard the word,
+     * so a pat straight away is about the feeling. -1 for no such moment.
      */
-    pending: { texts: string[]; since: number; until: number; guessing: boolean };
+    pending: { texts: string[]; since: number; until: number; guessing: boolean; holdUntil: number };
   };
   pet: PetState;
   objects: WorldObject[];
@@ -174,6 +209,8 @@ export type Command =
   | { type: 'point'; cls: number }
   /** Get the pet's attention: "hey, you". The next word is taken as its name. */
   | { type: 'call' }
+  /** Tap the pet: the next word is about the pet itself, whether its name or how it feels. */
+  | { type: 'select' }
   /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */
   | { type: 'forget'; word: string };
 
@@ -191,6 +228,8 @@ export type SimEvent =
   | { type: 'heard'; tick: number; words: HeardWord[] }
   | { type: 'learned'; tick: number; word: string; kind: MeaningKind; name: string }
   | { type: 'said'; tick: number; text: string }
+  /** It cried out. `word` is the word it used instead, if it has been taught one for that cry. */
+  | { type: 'yelped'; tick: number; kind: YelpName; word: string | null }
   | { type: 'decided'; tick: number; verb: VerbName; target: ClassName }
   | { type: 'effect'; tick: number; verb: VerbName; target: ClassName; note: string }
   /** It fell ill, or got better. */

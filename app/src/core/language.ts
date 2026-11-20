@@ -1,7 +1,8 @@
 // Language: the pet starts with no words at all.
 //
 // A word is just a string with a link strength to each thing the brain can attend to (nouns),
-// each thing it can do (verbs) and each somebody (only itself, for now). All links start at zero.
+// each thing it can do (verbs), each somebody (only itself, for now), each drive it can feel
+// (feelings) and each of its two cries (yelps). All links start at zero.
 // A "word" can be a short phrase: "wake up" is one word to the pet.
 //
 // When the pet hears a word:
@@ -17,12 +18,13 @@
 //   - a scolding means "no, not that" and unpins it.
 
 import type { HeardWord, MeaningKind, SimEvent, SimState, WordEntry } from './types.ts';
-import { CLASSES, TICK_HZ, VERBS, WHO } from './types.ts';
+import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, WHO, YELPS } from './types.ts';
+import { CLASS_DEFS, VERB_DEFS } from './world.ts';
 
 export const MAX_WORDS_PER_UTTERANCE = 5;
 export const MAX_WORD_LENGTH = 14;
 
-const KINDS: readonly MeaningKind[] = ['noun', 'verb', 'who'];
+const KINDS: readonly MeaningKind[] = ['noun', 'verb', 'who', 'feel', 'yelp'];
 const SELF = WHO.indexOf('self');
 const WAIT = VERBS.indexOf('wait');
 
@@ -102,10 +104,21 @@ export interface Meaning {
   strength: number;
 }
 
-type Links = Pick<WordEntry, 'noun' | 'verb' | 'who'>;
+type Links = Pick<WordEntry, 'noun' | 'verb' | 'who' | 'feel' | 'yelp'>;
 
 function linksOf(w: Links, kind: MeaningKind): number[] {
-  return kind === 'noun' ? w.noun : kind === 'verb' ? w.verb : w.who;
+  switch (kind) {
+    case 'noun':
+      return w.noun;
+    case 'verb':
+      return w.verb;
+    case 'who':
+      return w.who;
+    case 'feel':
+      return w.feel;
+    default:
+      return w.yelp;
+  }
 }
 
 /** The word's strongest link, or null if it has none yet. */
@@ -123,10 +136,12 @@ export function meaningOf(w: WordEntry): Meaning | null {
 export function meaningName(m: Meaning): string {
   if (m.kind === 'noun') return CLASSES[m.index];
   if (m.kind === 'verb') return VERBS[m.index];
+  if (m.kind === 'feel') return FEELINGS[DRIVES[m.index]];
+  if (m.kind === 'yelp') return YELPS[m.index];
   return 'itself';
 }
 
-/** The word the pet would use for a class, an action or itself: a known word whose main meaning is that. */
+/** The word the pet would use for a class, an action, itself, a feeling or a cry: a known word whose main meaning is that. */
 export function wordFor(s: SimState, kind: MeaningKind, index: number): WordEntry | null {
   let best: WordEntry | null = null;
   let bestStrength = 0;
@@ -167,6 +182,8 @@ function findOrAddWord(s: SimState, text: string, keep: readonly string[]): Word
     noun: new Array<number>(CLASSES.length).fill(0),
     verb: new Array<number>(VERBS.length).fill(0),
     who: new Array<number>(WHO.length).fill(0),
+    feel: new Array<number>(DRIVES.length).fill(0),
+    yelp: new Array<number>(YELPS.length).fill(0),
     timesHeard: 0,
     known: false,
   };
@@ -192,27 +209,112 @@ function claimedByOthers(s: SimState, self: WordEntry, kind: MeaningKind, index:
   return max;
 }
 
-/** How hard the player is singling something out right now: a thing they clicked, or the pet they called. */
-function singledOut(s: SimState): number {
+/** How hard the player is pointing at a thing or calling the pet by name right now: this mutes feelings and cries too. */
+function singledOutOutward(s: SimState): number {
   let pointing = s.brain.called;
   for (const p of s.brain.pointed) if (p > pointing) pointing = p;
   return Math.min(1, pointing * s.genome.lang.pointingGain);
 }
 
+/** How hard the player has tapped the pet itself: "this is about you". */
+export function selectedNow(s: SimState): number {
+  return Math.min(1, s.brain.selected * s.genome.lang.pointingGain);
+}
+
+/** How hard the player is singling something out right now: a thing they clicked, the pet they called or tapped. */
+function singledOut(s: SimState): number {
+  return Math.max(singledOutOutward(s), selectedNow(s));
+}
+
+/** Is what the pet is doing right now (or walking over to do) the thing that eases this drive? Eating, when hungry. */
+function easedByWhatItDoes(s: SimState, drive: number): boolean {
+  const pet = s.pet;
+  if (pet.attention < 0) return false;
+  const verb = VERBS[pet.action];
+  const obj = s.objects.find((o) => o.cls === pet.attention && o.present);
+  const own = obj ? CLASS_DEFS[CLASSES[obj.cls]].affordances[verb] : undefined;
+  const aff = own ?? VERB_DEFS[verb].anywhere;
+  const name = DRIVES[drive];
+  const change = aff?.drives?.[name] ?? aff?.drivesPerSec?.[name];
+  return change !== undefined && change < 0;
+}
+
 /**
- * How present a class, an action or the pet itself is in its mind at the moment it hears a word, 0 to 1.
+ * How strongly the pet is plainly feeling a drive right now, 0 to 1: nothing below the genome's level
+ * for that drive, then growing in proportion to how far above it the drive is.
+ * Nothing while what it is doing is easing that very drive: a word said while it eats is about eating.
+ * With the pet tapped ("this is about you") the player has said so, so the feeling counts a little lower
+ * down and climbs faster, and what it happens to be doing no longer matters.
+ */
+export function feelStrength(s: SimState, drive: number): number {
+  const g = s.genome.lang;
+  const tapped = selectedNow(s) > 0;
+  const above = g.feelAbove[DRIVES[drive]] - (tapped ? g.selectedFeelDrop : 0);
+  const ramp = g.feelRamp * (tapped ? g.selectedRampShare : 1);
+  const level = s.chem.drives[drive];
+  if (!(level > above) || !(ramp > 0)) return 0;
+  if (!tapped && easedByWhatItDoes(s, drive)) return 0;
+  const strength = (level - above) / ramp;
+  return strength > 1 ? 1 : strength;
+}
+
+/** The strongest feeling or cry on its mind right now, 0 to 1. */
+function innerStrongest(s: SimState): number {
+  let strongest = 0;
+  for (let d = 0; d < DRIVES.length; d++) strongest = Math.max(strongest, feelStrength(s, d));
+  for (const y of s.lang.yelpTrace) strongest = Math.max(strongest, y);
+  return strongest;
+}
+
+/**
+ * Is something plainly going on inside it: a feeling it plainly has, or a cry it made a moment ago?
+ * `scale` lets the same question be asked more loosely later, when a pat arrives and the feeling may
+ * have faded a little (talking to it eases loneliness a touch).
+ */
+function plainInside(s: SimState, scale = 1): boolean {
+  const g = s.genome.lang;
+  for (let d = 0; d < DRIVES.length; d++) if (feelStrength(s, d) >= g.feelHoldAbove * scale) return true;
+  return s.lang.yelpTrace.some((y) => y >= g.yelpHoldAbove * scale);
+}
+
+/** A feeling or a cry as it is in its mind right now, before any cap: 0 to 1. */
+function innerOf(s: SimState, kind: MeaningKind, index: number): number {
+  return kind === 'feel' ? feelStrength(s, index) : s.lang.yelpTrace[index];
+}
+
+/** Pointing at a thing or calling the pet mutes its inside; tapping the pet does not. */
+function muteInner(s: SimState): number {
+  return 1 - s.genome.lang.pointingMutesOthers * singledOutOutward(s);
+}
+
+/**
+ * How present a class, an action, the pet itself, a feeling or a cry is in its mind at the moment it hears a word, 0 to 1.
  *
  * The rule the player can rely on:
  *   - Point at a thing, then say a word: the word is about that thing. Everything else is muted.
- *   - Call the pet, then say a word: the word is about the pet. That is how it gets a name.
- *   - Say a word without either: the word is mostly about what the pet is doing.
+ *   - Call the pet ("Name it"), then say a word: the word is about the pet. That is how it gets a name.
+ *   - Tap the pet, then say a word: the word is about the pet's inside. Things and actions are muted.
+ *     It is its name, unless it is feeling something (or has just cried out): then it is that.
+ *   - Say a word without any of these: the word is mostly about what the pet is doing.
  *     What it is looking at counts too, but less.
+ *   - A feeling counts only while it is strong, and pointing or calling mutes it like everything else.
+ *     Heard in passing it never counts for more than an action in full swing (`innerCap`); a pat straight
+ *     after the word is where a feeling is confirmed (see `answerPresence`).
  */
 export function presenceNow(s: SimState, kind: MeaningKind, index: number): number {
   const g = s.genome.lang;
   const mute = 1 - g.pointingMutesOthers * singledOut(s);
+  if (kind === 'feel' || kind === 'yelp') {
+    const cap = selectedNow(s) > 0 ? 1 : g.innerCap;
+    return innerOf(s, kind, index) * muteInner(s) * cap;
+  }
+  if (kind === 'who') {
+    if (index !== SELF) return 0;
+    const byName = Math.min(1, s.brain.called * g.pointingGain);
+    const byTap = innerStrongest(s) < g.selectedNameBelow ? selectedNow(s) : 0;
+    return Math.max(byName, byTap);
+  }
   if (kind === 'verb') return s.lang.verbTrace[index] * mute;
-  if (kind === 'who') return index === SELF ? Math.min(1, s.brain.called * g.pointingGain) : 0;
   const pointedHere = Math.min(1, s.brain.pointed[index] * g.pointingGain);
   const lookedAt = s.lang.nounTrace[index] * g.nounSalienceUnpointed * mute;
   return Math.max(pointedHere, lookedAt);
@@ -239,6 +341,8 @@ export function startListening(s: SimState): void {
     noun: CLASSES.map((_, c) => presenceNow(s, 'noun', c)),
     verb: VERBS.map((_, v) => presenceNow(s, 'verb', v)),
     who: WHO.map((_, p) => presenceNow(s, 'who', p)),
+    feel: DRIVES.map((_, d) => presenceNow(s, 'feel', d)),
+    yelp: YELPS.map((_, y) => presenceNow(s, 'yelp', y)),
   };
 }
 
@@ -248,11 +352,29 @@ export function actionInFocus(s: SimState): number {
   return late ? s.pet.previousAction : s.pet.action;
 }
 
-/** Presence for a "yes" or a "no": like presenceNow, but sharply about the one action in focus. */
+/** Is it still just listening, because it was plainly feeling something when it heard the word? */
+function holding(s: SimState): boolean {
+  return s.tick < s.lang.pending.holdUntil && plainInside(s, s.genome.lang.feelHoldKeep);
+}
+
+/**
+ * Presence for a "yes" or a "no": like presenceNow, but sharply about the one action in focus.
+ *
+ * A pat straight after a word said while it was plainly feeling something is about the feeling, in full;
+ * the action it happens to be doing counts for little. A pat that comes after it has gone off guessing
+ * is about the action, as it always was, and the feeling counts for little.
+ */
 function answerPresence(s: SimState, kind: MeaningKind, index: number): number {
+  const g = s.genome.lang;
+  if (kind === 'feel' || kind === 'yelp') {
+    const full = innerOf(s, kind, index) * muteInner(s);
+    // Tapped, or a pat straight after the word: it is about how it feels.
+    return holding(s) || selectedNow(s) > 0 ? full : full * g.confirmSpill;
+  }
   const here = presenceNow(s, kind, index);
   if (kind !== 'verb') return here;
-  return index === actionInFocus(s) ? here : here * s.genome.lang.confirmSpill;
+  if (holding(s)) return here * g.confirmSpill;
+  return index === actionInFocus(s) ? here : here * g.confirmSpill;
 }
 
 /** Once a name has landed, the pointing or calling that went with it has done its job. */
@@ -261,6 +383,8 @@ function nameLanded(s: SimState, w: WordEntry): void {
   if (!w.known || !m) return;
   if (m.kind === 'noun') s.brain.pointed[m.index] = 0;
   if (m.kind === 'who') s.brain.called = 0;
+  // Tapped for a name, a feeling or a cry: that has been used up.
+  if (m.kind === 'who' || m.kind === 'feel' || m.kind === 'yelp') s.brain.selected = 0;
 }
 
 /** Is the pet still waiting to find out what a word means? */
@@ -270,11 +394,11 @@ export function pendingLive(s: SimState): boolean {
 
 /** Is it actively trying things to find out? */
 export function isGuessing(s: SimState): boolean {
-  return s.lang.pending.guessing && pendingLive(s);
+  return s.lang.pending.guessing && pendingLive(s) && !holding(s);
 }
 
 function clearPending(s: SimState): void {
-  s.lang.pending = { texts: [], since: -1, until: -1, guessing: false };
+  s.lang.pending = { texts: [], since: -1, until: -1, guessing: false, holdUntil: -1 };
 }
 
 /**
@@ -295,7 +419,9 @@ function afterChange(s: SimState, w: WordEntry, ev: SimEvent[]): HeardWord {
   // One meaning per word: the strongest link pushes the others down.
   const after = meaningOf(w);
   if (after) {
-    const squash = g.oneMeaningPerWord * after.strength;
+    // A word for a feeling or a cry lets go of the thing or action it happened to be heard with, more firmly than usual.
+    const inner = after.kind === 'feel' || after.kind === 'yelp';
+    const squash = (inner ? g.innerOneMeaning : g.oneMeaningPerWord) * after.strength;
     for (const kind of KINDS) {
       const links = linksOf(w, kind);
       for (let i = 0; i < links.length; i++) {
@@ -375,6 +501,7 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   if (pendingLive(s) && !s.lang.pending.guessing && !units.some((u) => s.lang.pending.texts.includes(u))) {
     s.brain.pointed.fill(0);
     s.brain.called = 0;
+    s.brain.selected = 0;
   }
   const naming = singledOut(s) > g.namingAbove;
 
@@ -411,11 +538,14 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   // it starts trying things to find out.
   if (unsure.length > 0) {
     const guessing = !naming && !heardKnownVerb;
+    // Plainly feeling something (or just cried out)? Then wait a moment for a pat before going off guessing.
+    const feelingOn = guessing && plainInside(s);
     s.lang.pending = {
       texts: unsure,
       since: s.tick,
       until: s.tick + Math.round((guessing ? g.guessSec : g.confirmWindowSec) * TICK_HZ),
       guessing,
+      holdUntil: feelingOn ? s.tick + Math.round(g.feelHoldSec * TICK_HZ) : -1,
     };
   } else if (heard.length > 0) {
     clearPending(s);

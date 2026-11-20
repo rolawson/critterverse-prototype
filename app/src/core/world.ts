@@ -4,7 +4,7 @@
 // The chemistry turns those into reward or punishment, and that is what the brain learns from.
 // So adding a new object later is a new entry here, not a brain change.
 
-import type { ClassName, DriveName, VerbName } from './types.ts';
+import type { ClassName, DriveName, VerbName, YelpName } from './types.ts';
 
 /** Negative numbers reduce a drive, positive numbers raise it. */
 export type DriveChanges = Partial<Record<DriveName, number>>;
@@ -114,3 +114,9 @@ export const NO_RELIEF_BELOW = 0.01;
 /** The ball stays on the play mat in the middle of the room, clear of the food and the bed. */
 export const MAT_LEFT = 32;
 export const MAT_RIGHT = 68;
+
+/** The sound each cry makes before it has a word for it. Shown in the speech bubble, in a different colour from words. */
+export const YELP_SOUNDS: Record<YelpName, string> = {
+  hurt: 'yelp!',
+  delighted: 'wheee!',
+};

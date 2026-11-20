@@ -289,7 +289,7 @@ describe('health', () => {
     delete old.pet.ill;
     delete old.genome.chem.health;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(3);
+    expect(loaded.version).toBe(5);
     expect(loaded.chem.health).toBe(1);
     expect(loaded.pet.ill).toBe(false);
     run(loaded, ticks(60));

@@ -1,7 +1,7 @@
 // Public surface of the simulation core.
 // The view (and later a Web Worker or a desktop wrapper) imports only from here.
 
-export { TICK_HZ, ROOM_WIDTH, DRIVES, CLASSES, VERBS, WHO } from './types.ts';
+export { TICK_HZ, ROOM_WIDTH, DRIVES, CLASSES, VERBS, WHO, YELPS, FEELINGS } from './types.ts';
 export type {
   ActionPhase,
   ClassName,
@@ -15,6 +15,7 @@ export type {
   Tract,
   VerbName,
   WordEntry,
+  YelpName,
   WorldObject,
 } from './types.ts';
 export { defaultGenome } from './genome.ts';

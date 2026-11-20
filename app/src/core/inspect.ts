@@ -3,10 +3,10 @@
 // This is the first "kit": a view on numbers the simulation already holds.
 
 import { DEC, decisionInputLabels, decisionInputs } from './brain.ts';
-import { isGuessing, meaningName, meaningOf } from './language.ts';
+import { feelStrength, isGuessing, meaningName, meaningOf } from './language.ts';
 import { HIDDEN_SCORE } from './sim.ts';
-import type { ActionPhase, ClassName, DriveName, MeaningKind, SimState, VerbName } from './types.ts';
-import { CLASSES, DRIVES, TICK_HZ, VERBS } from './types.ts';
+import type { ActionPhase, ClassName, DriveName, MeaningKind, SimState, VerbName, YelpName } from './types.ts';
+import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, YELPS } from './types.ts';
 
 export interface ThinkingWord {
   text: string;
@@ -15,7 +15,7 @@ export interface ThinkingWord {
   timesHeard: number;
   meaning: { kind: MeaningKind; name: string } | null;
   /** The second-best guess, when the pet is torn between two meanings. */
-  otherGuess: { name: string; strength: number } | null;
+  otherGuess: { kind: MeaningKind; name: string; strength: number } | null;
 }
 
 export interface Thinking {
@@ -39,15 +39,15 @@ export interface Thinking {
   guessing: string | null;
   /** The word a pat right now would confirm, if any. */
   unsureOf: string | null;
+  /** The player has tapped the pet: the next word is about its inside. */
+  selected: boolean;
+  /** The feeling it plainly has right now (the strongest one), and whether it has a word for it. */
+  feeling: { drive: DriveName; adjective: string; strength: number; /** Strong enough that a word said now, and a pat, would be taken as being about it. */ plain: boolean; wordKnown: boolean } | null;
+  /** The cry it made a moment ago, while a word said now would still be about it. */
+  yelp: { name: YelpName; strength: number; /** Fresh enough that a word said now would be taken as being about it. */ recent: boolean; wordKnown: boolean } | null;
 }
 
-const FEELING: Record<DriveName, string> = {
-  hunger: 'hungry',
-  tiredness: 'tired',
-  boredom: 'bored',
-  loneliness: 'lonely',
-  distress: 'upset',
-};
+const FEELING = FEELINGS;
 
 /** Turn an input cell's name into plain words. */
 export function describeInput(label: string): string {
@@ -95,14 +95,16 @@ export function inspect(s: SimState): Thinking {
 
   const words: ThinkingWord[] = s.lang.words.map((w) => {
     const m = meaningOf(w);
-    let other: { name: string; strength: number } | null = null;
-    const consider = (name: string, strength: number, isMain: boolean): void => {
+    let other: { kind: MeaningKind; name: string; strength: number } | null = null;
+    const consider = (kind: MeaningKind, name: string, strength: number, isMain: boolean): void => {
       if (isMain || strength < 0.1) return;
-      if (!other || strength > other.strength) other = { name, strength };
+      if (!other || strength > other.strength) other = { kind, name, strength };
     };
-    w.noun.forEach((a, c) => consider(CLASSES[c], a, m?.kind === 'noun' && m.index === c));
-    w.verb.forEach((a, v) => consider(VERBS[v], a, m?.kind === 'verb' && m.index === v));
-    w.who.forEach((a, p) => consider('itself', a, m?.kind === 'who' && m.index === p));
+    w.noun.forEach((a, c) => consider('noun', CLASSES[c], a, m?.kind === 'noun' && m.index === c));
+    w.verb.forEach((a, v) => consider('verb', VERBS[v], a, m?.kind === 'verb' && m.index === v));
+    w.who.forEach((a, p) => consider('who', 'itself', a, m?.kind === 'who' && m.index === p));
+    w.feel.forEach((a, d) => consider('feel', FEELINGS[DRIVES[d]], a, m?.kind === 'feel' && m.index === d));
+    w.yelp.forEach((a, y) => consider('yelp', YELPS[y], a, m?.kind === 'yelp' && m.index === y));
     return {
       text: w.text,
       known: w.known,
@@ -113,6 +115,24 @@ export function inspect(s: SimState): Thinking {
     };
   });
   words.sort((a, b) => b.strength - a.strength);
+
+  const knownMeaning = (kind: MeaningKind, index: number): boolean =>
+    s.lang.words.some((w) => {
+      const m = w.known ? meaningOf(w) : null;
+      return !!m && m.kind === kind && m.index === index;
+    });
+  let feeling: Thinking['feeling'] = null;
+  for (let d = 0; d < DRIVES.length; d++) {
+    const strength = feelStrength(s, d);
+    if (strength > 0 && (!feeling || strength > feeling.strength)) {
+      feeling = { drive: DRIVES[d], adjective: FEELINGS[DRIVES[d]], strength, plain: strength >= s.genome.lang.feelHoldAbove, wordKnown: knownMeaning('feel', d) };
+    }
+  }
+  let yelp: Thinking['yelp'] = null;
+  const cry = s.pet.lastYelp.kind;
+  if (cry >= 0 && s.lang.yelpTrace[cry] >= s.genome.lang.yelpFreshAbove) {
+    yelp = { name: YELPS[cry], strength: s.lang.yelpTrace[cry], recent: s.lang.yelpTrace[cry] >= s.genome.lang.yelpHoldAbove, wordKnown: knownMeaning('yelp', cry) };
+  }
 
   return {
     seconds: s.tick / TICK_HZ,
@@ -136,5 +156,8 @@ export function inspect(s: SimState): Thinking {
     words,
     guessing: isGuessing(s) ? s.lang.pending.texts[0] : null,
     unsureOf: s.lang.pending.texts.length > 0 && s.tick <= s.lang.pending.until ? s.lang.pending.texts[0] : null,
+    selected: s.brain.selected > 0.05,
+    feeling,
+    yelp,
   };
 }

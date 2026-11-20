@@ -1,6 +1,6 @@
 // The "what it's thinking" panel. It only reads the Thinking summary from the core.
 
-import type { Thinking } from '../core/index.ts';
+import type { MeaningKind, Thinking } from '../core/index.ts';
 
 function el<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -15,6 +15,25 @@ const FEELING: Record<string, string> = {
   loneliness: 'lonely',
   distress: 'upset',
 };
+
+/**
+ * What a word means, in plain terms: "the ball", "to push", "its name", "feeling hungry", "its cry when hurt".
+ * A known noun or verb reads with its "the" / "to"; a guess drops them ("maybe ball or push?").
+ */
+export function describeMeaning(kind: MeaningKind, name: string, known: boolean): string {
+  switch (kind) {
+    case 'noun':
+      return known ? `the ${name}` : name;
+    case 'verb':
+      return known ? `to ${name}` : name;
+    case 'who':
+      return 'its name';
+    case 'feel':
+      return `feeling ${name}`;
+    default:
+      return `its cry when ${name}`;
+  }
+}
 
 interface Row {
   root: HTMLElement;
@@ -159,13 +178,11 @@ export class Panel {
       text.textContent = w.text;
       const means = document.createElement('span');
       means.className = 'means';
-      const plain = (name: string): string => (name === 'itself' ? 'its name' : name);
       if (!w.meaning) means.textContent = ' · no idea yet';
-      else if (w.known && w.meaning.kind === 'who') means.textContent = ' = its name';
-      else if (w.known) means.textContent = ` = ${w.meaning.kind === 'noun' ? 'the ' : 'to '}${w.meaning.name}`;
+      else if (w.known) means.textContent = ` = ${describeMeaning(w.meaning.kind, w.meaning.name, true)}`;
       else {
-        const also = w.otherGuess ? ` or ${plain(w.otherGuess.name)}` : '';
-        means.textContent = ` · maybe ${plain(w.meaning.name)}${also}?`;
+        const also = w.otherGuess ? ` or ${describeMeaning(w.otherGuess.kind, w.otherGuess.name, false)}` : '';
+        means.textContent = ` · maybe ${describeMeaning(w.meaning.kind, w.meaning.name, false)}${also}?`;
       }
       line.append(text, means);
 

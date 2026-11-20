@@ -2,10 +2,10 @@
 // It plays the way a person would: it watches the pet, waits for the right moment,
 // takes a moment to type, and says one word. No peeking at or poking the brain.
 
-import { meaningName, meaningOf } from './language.ts';
+import { meaningName, meaningOf, pendingLive } from './language.ts';
 import { run, step } from './sim.ts';
-import type { ClassName, Command, MeaningKind, SimEvent, SimState, VerbName } from './types.ts';
-import { CLASSES, DRIVES, TICK_HZ, VERBS } from './types.ts';
+import type { ClassName, Command, DriveName, MeaningKind, SimEvent, SimState, VerbName, YelpName } from './types.ts';
+import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS } from './types.ts';
 
 export interface TeachOptions {
   /** Give up after this many tries. */
@@ -18,6 +18,12 @@ export interface TeachOptions {
   patienceSec?: number;
   /** Pat it after saying the word, to say "yes, that". */
   pat?: boolean;
+  /** While waiting for a feeling to build, fuss over the pet with a pat now and then (a person would). */
+  company?: boolean;
+  /** Tap the pet first ("this is about you") instead of relying on a quick pat. */
+  select?: boolean;
+  /** How long after saying the word the pat comes, in seconds. */
+  patDelaySec?: number;
 }
 
 export interface TeachResult {
@@ -233,6 +239,101 @@ export function teachName(s: SimState, name: string, opts: TeachOptions = {}): T
       return { learned: true, reps: rep, seconds: (s.tick - startTick) / TICK_HZ, events };
     }
     for (const e of run(s, ticks(gapSec))) events.push(e);
+  }
+  return { learned: false, reps: maxReps, seconds: (s.tick - startTick) / TICK_HZ, events };
+}
+
+/**
+ * The level a person reading the bars would call "plainly" feeling it: at the top of the ramp from where the pet
+ * starts to count it (a little lower down if they tap the pet first, since then the pet counts it sooner).
+ */
+export function plainLevel(s: SimState, drive: DriveName, tapped = false): number {
+  const g = s.genome.lang;
+  const above = g.feelAbove[drive] - (tapped ? g.selectedFeelDrop : 0);
+  const ramp = g.feelRamp * (tapped ? g.selectedRampShare : 1);
+  return Math.min(1, above + ramp);
+}
+
+/**
+ * Teach a feeling's name the way a person would: wait until the pet is plainly feeling it, say the word with
+ * nothing clicked, then pat ("yes, that"). Say it again at the next plain moment if it didn't take.
+ */
+export function teachFeeling(s: SimState, drive: DriveName, word: string, opts: TeachOptions = {}): TeachResult {
+  const { maxReps = 6, typingSec = 1, gapSec = 2, patienceSec = 400, pat = true, company = false, select = false, patDelaySec = 1 } = opts;
+  const d = DRIVES.indexOf(drive);
+  const events: SimEvent[] = [];
+  const startTick = s.tick;
+  let reps = 0;
+  const waitUntilPlain = (): boolean => {
+    const end = s.tick + ticks(patienceSec);
+    let lastPat = s.tick;
+    // A person teaches it on a clean moment: this feeling is plain and nothing else is pressing.
+    const clean = (): boolean =>
+      s.chem.drives[d] >= plainLevel(s, drive, select) &&
+      DRIVES.every((other, i) => i === d || s.chem.drives[i] <= s.genome.lang.feelAbove[other] + 0.5 * s.genome.lang.feelRamp);
+    while (s.tick < end) {
+      if (clean()) return true;
+      const fuss = company && s.tick - lastPat >= ticks(20);
+      if (fuss) lastPat = s.tick;
+      for (const e of step(s, fuss ? [{ type: 'pat' }] : [])) events.push(e);
+    }
+    return clean();
+  };
+  while (reps < maxReps) {
+    if (!waitUntilPlain()) break;
+    if (select) for (const e of step(s, [{ type: 'select' }])) events.push(e);
+    for (const e of typeAndSay(s, word, typingSec)) events.push(e);
+    reps++;
+    if (pat && !knows(s, word, 'feel', FEELINGS[drive])) {
+      // Reach for the mouse, then pat.
+      for (const e of run(s, ticks(patDelaySec))) events.push(e);
+      for (const e of step(s, [{ type: 'pat' }])) events.push(e);
+    }
+    if (knows(s, word, 'feel', FEELINGS[drive])) {
+      return { learned: true, reps, seconds: (s.tick - startTick) / TICK_HZ, events };
+    }
+    for (const e of run(s, ticks(gapSec))) events.push(e);
+  }
+  return { learned: false, reps, seconds: (s.tick - startTick) / TICK_HZ, events };
+}
+
+/** Make the pet cry out the way a player would: a scolding for "hurt", a proper fuss (three quick pats) for "delighted". */
+export function provokeYelp(s: SimState, cry: YelpName, events: SimEvent[] = []): SimEvent[] {
+  const commands: Command[] = [{ type: cry === 'hurt' ? 'scold' : 'pat' }];
+  for (const e of step(s, commands)) events.push(e);
+  if (cry === 'delighted') {
+    for (let i = 0; i < 2; i++) {
+      for (const e of run(s, 1)) events.push(e);
+      for (const e of step(s, [{ type: 'pat' }])) events.push(e);
+    }
+  }
+  for (const e of run(s, 2)) events.push(e);
+  return events;
+}
+
+/**
+ * Teach a word for one of its cries: make it cry out, say the word straight after, then pat. If it didn't
+ * cry (it won't more than once every few seconds), wait and try again.
+ */
+export function teachYelp(s: SimState, cry: YelpName, word: string, opts: TeachOptions = {}): TeachResult {
+  const { maxReps = 6, typingSec = 1 } = opts;
+  const events: SimEvent[] = [];
+  const startTick = s.tick;
+  for (let rep = 1; rep <= maxReps; rep++) {
+    // Wait until it is ready to cry again, and not still waiting to hear whether the last word was right.
+    runUntil(s, () => s.tick >= s.pet.yelpReadyAt && !pendingLive(s), ticks(40), events);
+    const mark = events.length;
+    provokeYelp(s, cry, events);
+    const cried = events.slice(mark).some((e) => e.type === 'yelped' && e.kind === cry);
+    if (!cried) continue;
+    for (const e of typeAndSay(s, word, typingSec)) events.push(e);
+    if (!knows(s, word, 'yelp', cry)) {
+      for (const e of run(s, ticks(0.5))) events.push(e);
+      for (const e of step(s, [{ type: 'pat' }])) events.push(e);
+    }
+    if (knows(s, word, 'yelp', cry)) {
+      return { learned: true, reps: rep, seconds: (s.tick - startTick) / TICK_HZ, events };
+    }
   }
   return { learned: false, reps: maxReps, seconds: (s.tick - startTick) / TICK_HZ, events };
 }

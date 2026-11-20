@@ -4,7 +4,7 @@ import { TICK_HZ } from '../core/index.ts';
 import type { SimEvent, SimState, Thinking } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
 import type { Frame, SimClient } from './client.ts';
-import { Panel } from './panel.ts';
+import { Panel, describeMeaning } from './panel.ts';
 import { createVoice } from './voice.ts';
 import { STAGE_H, STAGE_W, draw, hitTest, snapshotPositions } from './render.ts';
 import type { Previous } from './render.ts';
@@ -148,8 +148,12 @@ canvas.addEventListener('pointerdown', (e) => {
   const py = ((e.clientY - rect.top) / rect.height) * STAGE_H;
   const hit = hitTest(latest, px, py);
   if (!hit) return;
-  if (hit.kind === 'pet') client.send({ type: 'pat' });
-  else {
+  if (hit.kind === 'pet') {
+    // Tapping the pet means "this is about you": the next word is its name or how it feels. (Pat has its own button.)
+    client.send({ type: 'select' });
+    e.preventDefault();
+    if (!voice.on) input.focus();
+  } else {
     client.send({ type: 'point', cls: hit.cls });
     // Point, then type: put the cursor in the box so the name can follow straight away.
     e.preventDefault();
@@ -203,7 +207,11 @@ function logEvents(events: SimEvent[]): void {
         break;
       case 'learned':
         if (e.kind === 'who') addLog(`It learned its name: "${e.word}"`, 'learned');
-        else addLog(`It learned "${e.word}" = ${e.kind === 'noun' ? 'the ' : 'to '}${e.name}`, 'learned');
+        else addLog(`It learned "${e.word}" = ${describeMeaning(e.kind, e.name, true)}`, 'learned');
+        break;
+      case 'yelped':
+        // (With a word for the cry, the "It said: ouch!" line already says it.)
+        if (!e.word) addLog(e.kind === 'hurt' ? 'It yelped: that hurt.' : 'It squealed with delight.', e.kind === 'hurt' ? 'bad' : 'learned');
         break;
       case 'effect':
         addLog(`It ${e.note}.`);
@@ -249,38 +257,64 @@ function hintFor(t: Thinking): string {
     known.find((w) => w.meaning?.kind === kind && w.meaning.name === what)?.text ?? null;
   const level = (drive: string): number => t.drives.find((d) => d.name === drive)?.level ?? 0;
   if (t.guessing) {
-    return `It's trying things to work out "${t.guessing}". *Pat it (click it) the moment it does what you meant.* Scold means "no, not that".`;
+    return `It's trying things to work out "${t.guessing}". *Press Pat the moment it does what you meant.* Scold means "no, not that".`;
   }
   if (t.unsureOf) {
-    return `It's unsure about "${t.unsureOf}". *Pat it (click it)* to say "yes, that". Or click the thing and say it once more.`;
+    return `It's unsure about "${t.unsureOf}". *Press Pat* to say "yes, that". Or click the thing and say it once more.`;
   }
+  // Tapped: the next word is about its inside.
+  if (t.selected) {
+    return t.feeling
+      ? `You tapped it, and it is feeling ${t.feeling.adjective}. Say a word for that, then press *Pat*.`
+      : 'You tapped it: the next word is about the pet itself. Say its name, then press *Pat*.';
+  }
+  const anyFeelingWord = known.some((w) => w.meaning?.kind === 'feel');
+  // "Plainly" is the pet's own level for treating a word as being about the feeling.
+  const plainFeeling = t.feeling && t.feeling.plain && !t.feeling.wordKnown && !anyFeelingWord ? t.feeling : null;
+  const teachFeeling = plainFeeling
+    ? `*tap the pet*, say *${plainFeeling.adjective}*, then press *Pat*`
+    : '';
   // A need comes before the next lesson.
   // An ill pet only mends once its needs are well down, so the hints start sooner for it.
   if (level('hunger') >= (t.ill ? 0.5 : 0.6) && !(t.doing === 'eat' && t.lookingAt === 'food')) {
     const eat = wordFor('verb', 'eat');
     const food = wordFor('noun', 'food');
     const state = t.ill ? "It's ill because it has gone hungry too long." : "It's hungry. It will bite things to find out what is food.";
-    if (eat && food) return `${state} Tell it: *${eat} ${food}*.`;
+    if (eat && food) {
+      const more = plainFeeling?.drive === 'hunger' ? ` Or teach it to say so: ${teachFeeling}.` : '';
+      return `${state} Tell it: *${eat} ${food}*.${more}`;
+    }
     if (eat) return `${state} It knows "${eat}" but not what to eat. *Click the food*, say a name for it and pat. Then say *${eat}* and the name.`;
     return `${state} To teach it a word for eating: *the moment it bites something*, say *eat* (nothing clicked) and *pat it*.`;
   }
   if (level('tiredness') >= (t.ill ? 0.5 : 0.75) && !(t.doing === 'rest')) {
     const rest = wordFor('verb', 'rest');
     const bed = wordFor('noun', 'bed');
-    if (rest) return `It's worn out. Tell it: *${rest}${bed ? ` ${bed}` : ''}*.`;
+    if (rest) {
+      const more = plainFeeling?.drive === 'tiredness' ? ` Or teach it to say so: ${teachFeeling}.` : '';
+      return `It's worn out. Tell it: *${rest}${bed ? ` ${bed}` : ''}*.${more}`;
+    }
     return "It's worn out. Teach it a word for sleeping: say *sleep* with nothing clicked, and *pat it the moment it lies down*.";
+  }
+  // It just cried out and has no word for that cry: a word said now, and a pat, becomes its word for it.
+  if (t.yelp && !t.yelp.wordKnown && t.yelp.recent && known.length > 0 && !t.ill) {
+    const hurt = t.yelp.name === 'hurt';
+    return `It just ${hurt ? 'yelped' : 'squealed'}. *Say a word for that right now* (like *${hurt ? 'ouch' : 'yay'}*), then *pat it*.`;
   }
   if (t.ill) {
     return "It's ill, but it has what it needs now. Give it a minute and it will be well again.";
   }
   if (known.length === 0) {
-    return 'It knows no words. *Click the ball* so it looks at it, then say *ball*: type it and press Enter, or turn the *Mic* on and say it out loud. Then *pat it* (click it) to say "yes".';
+    return 'It knows no words. *Click the ball* so it looks at it, then say *ball*: type it and press Enter, or turn the *Mic* on and say it out loud. Then press *Pat* to say "yes".';
   }
   if (verbs.length === 0) {
     return `It knows "${known[0].text}". Now an action: *don't click anything*, just say a word like *push* or *sleep*. It will start trying things (right now it is ${DOING[t.doing] ?? t.doing}). *Pat it the moment it does what you meant.*`;
   }
   if (!name) {
     return 'Give it a name: press *Name it* so it looks at you, say the name, then *pat it*.';
+  }
+  if (plainFeeling) {
+    return `It's feeling ${plainFeeling.adjective}. To teach it a word for that: ${teachFeeling}.`;
   }
   if (nouns.length > 0) {
     return `Try *${name.text} ${verbs[0].text} ${nouns[0].text}*. Two words can be one: try teaching *lie down* or *wake up*. Scold it when it does something you don't want.`;
