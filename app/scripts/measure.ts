@@ -948,12 +948,12 @@ function comfort(): void {
   console.log('\n== Ninth pass: the doll and the lava lamp (full room, candle unlit, no jack, 30 pets, 10 minutes alone) ==');
   const LONELY = DRIVES.indexOf('loneliness');
   const BORED = DRIVES.indexOf('boredom');
-  interface R { lonely: number; bored: number; cuddles: number[]; looks: number[] }
+  interface R { lonely: number; bored: number; cuddles: number[]; looks: number[]; perched: number; climbs: number }
   const trial = (seed: number, without: string[]): R => {
     const s = createSim(seed, undefined, 'full');
     removeThing(jackOf(s));
     for (const o of s.objects) if (without.includes(o.kind)) removeThing(o);
-    const r: R = { lonely: 0, bored: 0, cuddles: new Array(10).fill(0), looks: new Array(10).fill(0) };
+    const r: R = { lonely: 0, bored: 0, cuddles: new Array(10).fill(0), looks: new Array(10).fill(0), perched: 0, climbs: 0 };
     let n = 0;
     for (let t = 0; t < ticks(600); t++) {
       for (const e of step(s)) {
@@ -961,7 +961,9 @@ function comfort(): void {
         const m = Math.floor(t / ticks(60));
         if (e.verb === 'rest' && e.target === 'doll') r.cuddles[m]++;
         if (e.verb === 'look' && e.target === 'lamp') r.looks[m]++;
+        if (e.verb === 'climb') r.climbs++;
       }
+      if (s.pet.perch >= 0) r.perched++;
       if (t >= ticks(300)) {
         r.lonely += s.chem.drives[LONELY];
         r.bored += s.chem.drives[BORED];
@@ -979,13 +981,14 @@ function comfort(): void {
   console.log(`loneliness, minutes 6-10 (mean level): with the doll ${fmt(mean(all.map((r) => r.lonely)), 2)}, without it ${fmt(mean(noDoll.map((r) => r.lonely)), 2)}`);
   console.log(`cuddles of the doll per minute: ${fmt(per(all, (r) => r.cuddles, 0, 2), 2)} in minutes 1-2, ${fmt(per(all, (r) => r.cuddles, 8, 10), 2)} in minutes 9-10; pets that ever cuddled it ${all.filter((r) => r.cuddles.some((c) => c > 0)).length}/${SEEDS.length}`);
   console.log(`boredom, minutes 6-10 (mean level): with the lamp ${fmt(mean(all.map((r) => r.bored)), 2)}, without it ${fmt(mean(noLamp.map((r) => r.bored)), 2)}`);
+  console.log(`the platform, nobody teaching: climbs up ${fmt(mean(all.map((r) => r.climbs)))} times in 10 minutes, and is up there ${fmt(100 * mean(all.map((r) => r.perched / ticks(600))), 0)}% of the time`);
   console.log(`looks at the lamp per minute: ${fmt(per(all, (r) => r.looks, 0, 2), 2)} in minutes 1-2, ${fmt(per(all, (r) => r.looks, 8, 10), 2)} in minutes 9-10; pets that ever watched it ${all.filter((r) => r.looks.some((c) => c > 0)).length}/${SEEDS.length}`);
 }
 
 // 11. Teaching time in the full room: does a bigger room, and more actions, make word teaching slower?
 function teachingInFullRoom(): void {
   console.log('\n== Ninth pass: teaching actions in the full room (say then pat, 30 pets) ==');
-  const verbs = VERBS.filter((v) => !['wait'].includes(v)) as VerbName[];
+  const verbs = VERBS.filter((v) => !['wait', 'climb', 'get down'].includes(v)) as VerbName[];
   const medians: number[] = [];
   for (const verb of verbs) {
     const secs: number[] = [];
@@ -1008,6 +1011,72 @@ function teachingInFullRoom(): void {
     console.log(`"${verb}": median ${fmt(median(secs))}s (longest ${fmt(Math.max(...secs))}s), failed ${failed}/${SEEDS.length}`);
   }
   console.log(`median of the medians: ${fmt(median(medians))}s over ${verbs.length} actions`);
+  // The platform, taught the way a person would: say "climb" when it is looking at the platform; then, once it knows
+  // "climb", tell it to climb and teach "get down" while it is up there.
+  const PLATFORM = CLASSES.indexOf('platform');
+  const climbSecs: number[] = [];
+  const downSecs: number[] = [];
+  let climbFailed = 0;
+  let downFailed = 0;
+  let obeyed = 0;
+  let asked = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed, undefined, 'full');
+    run(s, ticks(5));
+    const start = s.tick;
+    let r = { learned: false, seconds: 0 };
+    for (let tries = 0; tries < 4 && !r.learned; tries++) {
+      runUntil(s, () => s.pet.attention === PLATFORM && s.pet.perch < 0, ticks(60));
+      r = teachVerbByPat(s, 'climb', 'climb', { maxReps: 1 });
+    }
+    if (r.learned) climbSecs.push((s.tick - start) / TICK_HZ);
+    else {
+      climbFailed++;
+      continue;
+    }
+    // Down again, then: does "climb" now get it up there?
+    runUntil(s, () => s.pet.perch < 0, ticks(30));
+    run(s, ticks(3));
+    asked++;
+    typeAndSay(s, 'climb');
+    if (runUntil(s, () => s.pet.perch >= 0, ticks(12))) obeyed++;
+    else {
+      typeAndSay(s, 'climb');
+      runUntil(s, () => s.pet.perch >= 0, ticks(12));
+    }
+    if (s.pet.perch < 0) {
+      downFailed++;
+      continue;
+    }
+    const d = teachVerbByPat(s, 'get down', 'get down');
+    if (d.learned) downSecs.push(d.seconds);
+    else downFailed++;
+  }
+  console.log(`"climb", said while it looks at the platform: median ${fmt(median(climbSecs))}s including the wait for that moment (longest ${fmt(Math.max(...climbSecs))}s), failed ${climbFailed}/${SEEDS.length}`);
+  console.log(`then "climb" said once: it climbed up within 12 s ${obeyed}/${asked}`);
+  console.log(`"get down", taught while it is up there: median ${fmt(median(downSecs))}s (longest ${fmt(Math.max(...downSecs))}s), failed ${downFailed}/${SEEDS.length}`);
+  // The better way: name the platform first, then say "climb platform". The known word keeps its eyes on the platform
+  // while it guesses what "climb" means.
+  const named: number[] = [];
+  let namedFailed = 0;
+  let obeyedNamed = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed, undefined, 'full');
+    run(s, ticks(5));
+    teachNoun(s, 'platform', 'platform', { pat: true });
+    run(s, ticks(2));
+    const r = teachVerbByPat(s, 'climb', 'climb', { sayText: 'climb platform' });
+    if (!r.learned) {
+      namedFailed++;
+      continue;
+    }
+    named.push(r.seconds);
+    runUntil(s, () => s.pet.perch < 0, ticks(30));
+    run(s, ticks(3));
+    typeAndSay(s, 'climb platform');
+    if (runUntil(s, () => s.pet.perch >= 0, ticks(12))) obeyedNamed++;
+  }
+  console.log(`"climb platform", once the platform has a name: "climb" learned in median ${fmt(median(named))}s (longest ${fmt(Math.max(...named))}s), failed ${namedFailed}/${SEEDS.length}; then "climb platform" obeyed within 12 s ${obeyedNamed}/${SEEDS.length - namedFailed}`);
   // The five-minute session, in the full room.
   const allDoneAt: number[] = [];
   for (const seed of SEEDS) {

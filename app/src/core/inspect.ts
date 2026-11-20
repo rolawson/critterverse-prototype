@@ -59,7 +59,7 @@ export function describeInput(label: string): string {
       if (kind === 'feel') return FEELING[name as DriveName] ?? name;
       if (kind === 'see') return `sees ${name}`;
       if (kind === 'hear') return `heard a word for "${name}"`;
-      if (kind === 'is') return name === 'holding' ? 'holding something' : name;
+      if (kind === 'is') return name === 'holding' ? 'holding something' : name === 'on platform' ? 'up on the platform' : name;
       return part;
     })
     .join(' + ');

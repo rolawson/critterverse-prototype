@@ -8,6 +8,8 @@ import type { SimState } from '../core/index.ts';
 export const STAGE_W = 1000;
 export const STAGE_H = 430;
 const FLOOR_Y = 340;
+/** How high the platform's top is above the floor, in stage pixels. */
+const PLATFORM_H = 40;
 const LEFT = 70;
 const RIGHT = 930;
 const DISTRESS = DRIVES.indexOf('distress');
@@ -305,6 +307,29 @@ function drawLamp(ctx: CanvasRenderingContext2D, x: number, time: number): void 
   ellipse(ctx, x, FLOOR_Y - 18, 14, 6);
   ctx.fill();
   ctx.restore();
+}
+
+/** A low wooden platform with a soft top. */
+function drawPlatform(ctx: CanvasRenderingContext2D, x: number): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ellipse(ctx, x, FLOOR_Y + 12, 44, 7);
+  ctx.fill();
+  ctx.fillStyle = '#c9925a';
+  ctx.beginPath();
+  ctx.roundRect(x - 38, FLOOR_Y - PLATFORM_H + 6, 76, PLATFORM_H, 6);
+  ctx.fill();
+  ctx.strokeStyle = '#a7743f';
+  ctx.lineWidth = 2;
+  for (const dx of [-13, 13]) {
+    ctx.beginPath();
+    ctx.moveTo(x + dx, FLOOR_Y - PLATFORM_H + 12);
+    ctx.lineTo(x + dx, FLOOR_Y + 4);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#7fb6a4';
+  ctx.beginPath();
+  ctx.roundRect(x - 40, FLOOR_Y - PLATFORM_H, 80, 10, 5);
+  ctx.fill();
 }
 
 /** A jack-in-the-box: a striped box with a handle. Open, a clown head bobs on a spring above it. */
@@ -726,9 +751,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   ctx.stroke();
 
   const dragged = opt.dragging?.id ?? -1;
-  // Bed first: the pet lies on top of it.
+  // Bed and platform first: the pet lies on the bed and stands on the platform.
   s.objects.forEach((o, i) => {
     if (CLASSES[o.cls] === 'bed' && o.id !== dragged) drawBed(ctx, objPx[i]);
+    if (CLASSES[o.cls] === 'platform' && o.id !== dragged) drawPlatform(ctx, objPx[i]);
   });
   if (s.pet.attention >= 0) {
     const i = s.objects.findIndex((o) => o.cls === s.pet.attention);
@@ -744,18 +770,25 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     ctx.stroke();
   }
 
+  // Up on the platform, the pet (and whatever it holds) is drawn standing on its top.
+  const perched = s.pet.perch >= 0;
+  if (perched) {
+    ctx.save();
+    ctx.translate(0, -PLATFORM_H + 4);
+  }
   drawPet(ctx, s, poseFor(s, petPx, opt.time, opt.listening), opt.time);
+  if (perched) ctx.restore();
 
   // Small things are drawn in front of the pet, so they can always be seen and clicked.
   // The plate stays where it belongs; food held out to the pet, or dropped by it, can be elsewhere.
   // A thing the pet holds is lifted to its mouth.
   s.objects.forEach((o, i) => {
     if (CLASSES[o.cls] === 'food') drawPlate(ctx, roomToPx(o.homeX));
-    if (!o.present || o.id === dragged || CLASSES[o.cls] === 'bed') return;
+    if (!o.present || o.id === dragged || CLASSES[o.cls] === 'bed' || CLASSES[o.cls] === 'platform') return;
     const held = s.pet.holding === o.id;
     if (held) {
       ctx.save();
-      ctx.translate(0, -34);
+      ctx.translate(0, -34 - (perched ? PLATFORM_H - 4 : 0));
     }
     drawThing(ctx, s, o, objPx[i], opt.time);
     if (held) ctx.restore();
@@ -814,6 +847,7 @@ function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['obje
   const name = CLASSES[o.cls];
   if (name === 'food') drawFruit(ctx, x, FLOOR_Y - 20);
   else if (name === 'bed') drawBed(ctx, x);
+  else if (name === 'platform') drawPlatform(ctx, x);
   else if (name === 'ball') drawBall(ctx, x);
   else if (name === 'candle' || name === 'lit candle') drawCandle(ctx, x, name === 'lit candle', time);
   else if (name === 'jack' || name === 'open jack') drawJack(ctx, x, name === 'open jack', time);
@@ -840,7 +874,8 @@ export function hitTest(
       (name === 'jack' && dx < 34 && py > FLOOR_Y - 55) ||
       (name === 'open jack' && dx < 34 && py > FLOOR_Y - 135) ||
       (name === 'doll' && dx < 22 && py > FLOOR_Y - 60) ||
-      (name === 'lamp' && dx < 22 && py > FLOOR_Y - 110);
+      (name === 'lamp' && dx < 22 && py > FLOOR_Y - 110) ||
+      (name === 'platform' && dx < 40 && py > FLOOR_Y - PLATFORM_H - 4 && !(s.pet.perch === o.id && py < FLOOR_Y - PLATFORM_H + 10));
     if (onIt) return { kind: 'object', cls: o.cls, id: o.id, square: true };
   }
   // 2. Otherwise a click on the pet is a tap ("this is about you").

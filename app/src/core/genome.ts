@@ -266,6 +266,8 @@ export interface Genome {
     lampDrawsEye: number;
     /** Holding the doll eases loneliness this much a second, for as long as it holds it. */
     dollHoldPerSec: number;
+    /** Jumping up onto the platform is a little fun: it eases boredom this much. */
+    climbFun: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -380,6 +382,9 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'hear:grab', output: 'grab', weight: 0.8 },
         { tract: 'decision', input: 'hear:carry', output: 'carry', weight: 0.8 },
         { tract: 'decision', input: 'hear:drop', output: 'drop', weight: 0.8 },
+        { tract: 'decision', input: 'hear:climb', output: 'climb', weight: 0.8 },
+        { tract: 'decision', input: 'hear:get down', output: 'get down', weight: 0.8 },
+        { tract: 'attention', input: 'hear:platform', output: 'platform', weight: 0.9 },
         // It is born playful and knows to lie down when tired. When hungry it has the urge to put
         // things in its mouth, but it does NOT know which thing is food: that it finds out by
         // biting the wrong things, or sooner if you tell it.
@@ -478,6 +483,8 @@ export function defaultGenome(): Genome {
         grab: 1.0,
         carry: 1.6,
         drop: 0.8,
+        climb: 1.0,
+        'get down': 0.8,
       },
       comeMinSec: 0.8,
       handFedSec: 3,
@@ -494,6 +501,7 @@ export function defaultGenome(): Genome {
       lampLookPerSec: 0.1,
       lampDrawsEye: 0.15,
       dollHoldPerSec: 0.03,
+      climbFun: 0.06,
     },
 
     look: {

@@ -11,8 +11,11 @@ import { CLASSES } from './types.ts';
 /** Negative numbers reduce a drive, positive numbers raise it. */
 export type DriveChanges = Partial<Record<DriveName, number>>;
 
-/** 'pop': the jack-in-the-box springs open. 'grab': it picks the thing up. 'drop': it puts down what it holds. */
-export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop';
+/**
+ * 'pop': the jack-in-the-box springs open. 'grab': it picks the thing up. 'drop': it puts down what it holds.
+ * 'climb': it jumps up onto the platform. 'getDown': it hops down.
+ */
+export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop' | 'climb' | 'getDown';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -141,6 +144,16 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     drawsEye: (g) => g.world.lampDrawsEye,
   },
+  // A low wooden platform: it can jump up onto it (climb) and down again. Up there it can't walk anywhere.
+  platform: {
+    returnsAfterSec: 0,
+    affordances: {
+      climb: (g) => ({ drives: { boredom: -g.world.climbFun }, physical: 'climb', note: 'jumped up onto the platform' }),
+      push: { drives: { tiredness: 0.03 }, note: 'pushed the platform (it did not move)' },
+      hit: { drives: { distress: 0.1 }, note: 'hit the platform (ow)' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the platform (yuck)' }),
+    },
+  },
 };
 
 /** What a thing in a given state looks like to the pet. */
@@ -158,6 +171,7 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   jack: { states: ['shut', 'open'], classFor: (state) => (state === 'open' ? 'open jack' : 'jack') },
   doll: { states: [], classFor: () => 'doll' },
   lamp: { states: [], classFor: () => 'lamp' },
+  platform: { states: [], classFor: () => 'platform' },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -179,6 +193,7 @@ export const ROOMS: Record<RoomName, { kind: KindName; x: number }[]> = {
     { kind: 'jack', x: 65 },
     { kind: 'doll', x: 6 },
     { kind: 'lamp', x: 30 },
+    { kind: 'platform', x: 74 },
   ],
 };
 
@@ -211,6 +226,8 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
   grab: { needsContact: true, needsGrabbable: true, anywhere: { physical: 'grab', note: 'picked up the {thing}' } },
   carry: { needsContact: true, needsGrabbable: true, anywhere: { physical: 'grab', note: 'carried the {thing} about' } },
   drop: { needsContact: false, anywhere: { physical: 'drop', note: 'put it down' } },
+  climb: { needsContact: true },
+  'get down': { needsContact: false, anywhere: { physical: 'getDown', note: 'hopped down from the platform' } },
 };
 
 /** Things small enough to pick up and carry. (Not the bed or the lava lamp.) */

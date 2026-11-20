@@ -186,6 +186,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
       lastFeltAt: -1,
       handFed: false,
       holding: -1,
+      perch: -1,
     },
     objects,
   };
@@ -374,6 +375,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   if (s.version !== 7) bad();
   // Saves from before grab and carry (earlier version 7 builds included) were holding nothing.
   if (s.pet.holding === undefined) s.pet.holding = -1;
+  // ...and from before the platform, on the floor.
+  if (s.pet.perch === undefined) s.pet.perch = -1;
   if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full')) bad();
   /** The layout it was saved with, before it is brought up to date. */
   const savedLayout = s.layout;
@@ -498,6 +501,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
     int(s.pet.holding) &&
     (s.pet.holding === -1 || s.objects.some((o) => o.id === s.pet.holding && o.present)) &&
+    int(s.pet.perch) &&
+    (s.pet.perch === -1 || s.objects.some((o) => o.id === s.pet.perch && o.kind === 'platform')) &&
     sameLayout(s.layout, currentLayout());
   if (!ok) bad();
 
@@ -665,6 +670,8 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       o.x = clampRoom(c.x);
       o.homeX = o.x;
       o.vx = 0;
+      // A pet up on the platform goes with it.
+      if (s.pet.perch === o.id) s.pet.x = o.x;
       ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x });
       break;
     }
@@ -892,6 +899,8 @@ function tickObjects(s: SimState): void {
 
 /** Where the pet wants to stand to act on an object. */
 function standSpot(s: SimState, obj: WorldObject, verb: VerbName): number {
+  // Up on the platform, it acts from where it is.
+  if (s.pet.perch >= 0) return s.pet.x;
   // Lying on the bed, or curled up with the doll: right where it is.
   if (verb === 'rest' && (CLASSES[obj.cls] === 'bed' || CLASSES[obj.cls] === 'doll')) return obj.x;
   const dx = obj.x - s.pet.x;
@@ -905,6 +914,8 @@ function standSpot(s: SimState, obj: WorldObject, verb: VerbName): number {
 /** Take one step toward x. Returns true once there. Walking is tiring (slowly, and unpunished). */
 function walkToward(s: SimState, x: number): boolean {
   const pet = s.pet;
+  // Up on the platform it stays put.
+  if (pet.perch >= 0) return true;
   const stepSize = (s.genome.body.walkSpeed * (pet.ill ? s.genome.body.illWalkSpeed : 1) * (pet.holding >= 0 ? s.genome.body.carrySpeed : 1)) / TICK_HZ;
   const dx = x - pet.x;
   if (Math.abs(dx) <= stepSize) {
@@ -957,9 +968,19 @@ function tickHolding(s: SimState, ev: SimEvent[]): void {
 export function canDo(s: SimState, v: number): boolean {
   const verb = VERBS[v] as VerbName;
   const pet = s.pet;
+  const obj = objectOfClass(s, pet.attention);
+  if (verb === 'get down') return pet.perch >= 0;
+  // The thing in its mouth can be eaten, carried, dropped or looked at; it can't be pushed, hit, walked to or lain on.
+  if (obj && obj.id === pet.holding && ['come', 'leave', 'push', 'hit', 'rest', 'climb'].includes(verb)) return false;
+  if (verb === 'climb') return pet.perch < 0 && !!obj && obj.kind === 'platform';
+  if (pet.perch >= 0) {
+    // Up on the platform it can't walk anywhere: only what it can do where it is (to the platform itself, or to what
+    // it holds), or with no thing at all (wait, jump, look, drop).
+    if (verb === 'come' || verb === 'leave' || verb === 'grab' || verb === 'carry') return false;
+    if (VERB_DEFS[verb].needsContact) return !!obj && (obj.id === pet.perch || obj.id === pet.holding);
+  }
   if (verb === 'drop') return pet.holding >= 0;
   if (!VERB_DEFS[verb].needsGrabbable) return true;
-  const obj = objectOfClass(s, pet.attention);
   if (!obj || !GRABBABLE.includes(obj.kind)) return false;
   return verb === 'grab' ? pet.holding < 0 : pet.holding < 0 || pet.holding === obj.id;
 }
@@ -1009,6 +1030,18 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
     case 'drop':
       letGo(s, ev);
       break;
+    case 'climb':
+      if (obj.kind === 'platform' && s.pet.perch < 0) {
+        s.pet.perch = obj.id;
+        s.pet.x = obj.x;
+      }
+      break;
+    case 'getDown': {
+      const from = s.objects.find((o) => o.id === s.pet.perch);
+      s.pet.perch = -1;
+      if (from) s.pet.x = clampRoom(from.x + s.pet.facing * s.genome.body.reach * s.genome.body.standOff);
+      break;
+    }
     case 'pop':
       setState(obj, 'open');
       break;

@@ -24,6 +24,8 @@ export interface TeachOptions {
   select?: boolean;
   /** How long after saying the word the pat comes, in seconds. */
   patDelaySec?: number;
+  /** Say this instead of the bare word, e.g. "climb platform" to teach "climb" with a known word for the thing. */
+  sayText?: string;
 }
 
 export interface TeachResult {
@@ -124,12 +126,12 @@ export function teachVerb(s: SimState, verb: VerbName, word: string, opts: Teach
  * and pat it the moment it does the right one. Say the word again if it gives up.
  */
 export function teachVerbByPat(s: SimState, verb: VerbName, word: string, opts: TeachOptions = {}): TeachResult {
-  const { maxReps = 8, typingSec = 1 } = opts;
+  const { maxReps = 8, typingSec = 1, sayText = word } = opts;
   const v = VERBS.indexOf(verb);
   const events: SimEvent[] = [];
   const startTick = s.tick;
   for (let rep = 1; rep <= maxReps; rep++) {
-    for (const e of typeAndSay(s, word, typingSec)) events.push(e);
+    for (const e of typeAndSay(s, sayText, typingSec)) events.push(e);
     if (knows(s, word, 'verb', verb)) {
       return { learned: true, reps: rep, seconds: (s.tick - startTick) / TICK_HZ, events };
     }

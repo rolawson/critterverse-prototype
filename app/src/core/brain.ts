@@ -120,6 +120,7 @@ export function decisionInputs(s: SimState): number[] {
 /** Is this true of the pet right now? (Perceived like seeing a thing, at the same strength.) */
 export function petStateActive(s: SimState, state: string): boolean {
   if (state === 'holding') return s.pet.holding >= 0;
+  if (state === 'on platform') return s.pet.perch >= 0;
   return false;
 }
 

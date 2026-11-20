@@ -67,7 +67,7 @@ if (client.loadNotes?.gaveEatingUrge) {
   );
 } else if (addedThings.length > 0) {
   // A pet from an earlier build: its room has new things in it, and it has never seen them.
-  const names: Record<string, string> = { candle: 'a candle', jack: 'a jack-in-the-box', doll: 'a doll', lamp: 'a lava lamp' };
+  const names: Record<string, string> = { candle: 'a candle', jack: 'a jack-in-the-box', doll: 'a doll', lamp: 'a lava lamp', platform: 'a platform' };
   const list = addedThings.map((k) => names[k] ?? k);
   showNotice(
     `New in the room: ${list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0]}. ` +
@@ -398,6 +398,8 @@ const DOING: Record<string, string> = {
   grab: 'picking something up',
   carry: 'carrying something',
   drop: 'putting something down',
+  climb: 'climbing up',
+  'get down': 'getting down',
 };
 
 /** The hint as plain text. Parts wrapped in *stars* are shown bold. */

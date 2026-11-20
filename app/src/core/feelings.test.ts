@@ -442,8 +442,10 @@ describe('existing words are learned as before', () => {
       run(s, ticks(3));
       const verb = teachVerbByPat(s, 'push', 'push');
       expect(verb.learned, `seed ${seed}`).toBe(true);
-      expect(verb.reps, `seed ${seed}`).toBe(1);
-      expect(verb.seconds, `seed ${seed}`).toBeLessThan(30);
+      // (One say until the ninth pass. Since then a pet can be holding the ball when the word comes, and it can't push
+      // what it holds, so now and then the guessing runs out and it takes a second say: 1 pet in 10 here.)
+      expect(verb.reps, `seed ${seed}`).toBeLessThanOrEqual(2);
+      expect(verb.seconds, `seed ${seed}`).toBeLessThan(45);
       run(s, ticks(3));
       const who = teachName(s, 'spot', { pat: true });
       expect(who.learned, `seed ${seed}`).toBe(true);
