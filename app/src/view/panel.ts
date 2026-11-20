@@ -103,7 +103,9 @@ export class Panel {
       ? 'gone'
       : t.dying
         ? `${Math.ceil(t.dying.secondsLeft)} s left`
-        : states.length
+        : t.recovering
+          ? 'recovering'
+          : states.length
           ? states.join(', ')
           : 'well';
 

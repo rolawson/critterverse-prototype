@@ -816,6 +816,20 @@ Eye-catches alone can't replace tapping: the word lands on whatever else is in i
 - **Checked** (a test server on another port with `?seed=7` and a made-up save, never Rob's): the room, the five icon buttons and their tooltips, the jambox drawn at the far right with notes while it plays, "You pressed the jambox: music!" in the log, a thing's round button appearing only after a tap (the jambox), a pet loaded in stupor, depression and anger (red, steaming, sweating, scowling) with the life bar nearly empty and the states named in the corner; no console errors.
 - **Not checked:** the tune's sound (the pane plays no sound to me), death itself on screen (the pane was hidden, so the game barely ran), the sparkles and the "Start again" notice, the rest pose against sleep, dragging to show, phone width, and Rob's own saved pet.
 
+### After the review (11/20)
+
+Rob's on/off buttons, and five fixes from an independent review. Not touched (Rob decides): how harsh the world is, the word-learning drops ("lonely", "sleep", "eat"), the death clock running in sim time at 4x.
+
+- **The jambox is on/off.** A press while it plays turns it off (by you or by the pet's push or hit); it no longer starts again. Log: "You turned the jambox off." / "It turned the jambox off." The overuse log counts only the time it played. **Default I set:** the pet turning it off earns no fun (the `playing jambox` affordances have no drive change), so it isn't rewarded for it.
+- **Toggles show their state.** Toolbar: the candle has a wick always and its flame only while lit; the jambox has sound waves only while it plays (`aria-pressed` drives both in CSS). In the room, the jambox badge is a play triangle when off and a stop square while playing. Each toggle keeps one constant `aria-label` ("Candle flame", "Jambox music") with `aria-pressed`; the tooltip says what a press does ("Light the candle" / "Blow the candle out", "Play music for a minute" / "Turn the music off").
+- **"Dying" ends with the danger.** `Thinking.dying` is set only while a feeling is at or above the death line (0.95). While the clock is still above 0 but the feeling is under the line, a new `Thinking.recovering` is set, and the corner note says "recovering" (calm fill, no countdown, no hint text). **Default:** recovering shows only in the life note, nothing in the hint.
+- **The tune and pausing.** One `syncTune` keeps the tune in step with the game (5 times a second, and on Pause, Resume and visibility): it plays only while the box plays, the game isn't paused or hidden, and the audio is unlocked. Pause silences notes already scheduled. A save loaded with the box playing starts its tune on the player's first touch of the page. A new phrase starts when the last one ends, never on top of it.
+- **`shown` fades when the held thing is out of sight**, even while it is still in your hand, so a word said then doesn't name it.
+- **`youHold` can't stick.** The page also sends `hold -1` on `lostpointercapture` and whenever a press ends having sent a hold (including a cancelled press and one that ends without a drag).
+- **Throw's pointless-effort tiredness is `body.throwTire`** (0.02, as before). Old saves get it from the defaults when they load (`completeGenome` fills any missing number), so no upgrade step was needed.
+
+Tests: 296 (was 289). New `twelfth-review.test.ts` (7): your press turns it off, the pet's press turns it off with no fun, the overuse log stops counting, the candle still toggles, `dying` false under the line while the clock is above 0 (and `recovering`), `shown` fades when the held ball leaves sight, `throwTire` default and old-save fill. No existing test expected a restart.
+
 ## What feels off
 
 1. ~~**The health loop has gone quiet.**~~ _Twelfth pass: not any more. A newborn left alone dies about half the time in 10 minutes; a light touch saves nearly all. It may now be too harsh: see 12._ (Was: since the eating fix the pet fed itself inside a minute, so it almost never fell ill.)

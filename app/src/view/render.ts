@@ -561,7 +561,7 @@ function drawCandleLight(ctx: CanvasRenderingContext2D, s: SimState, x: number, 
   ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 
-type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'music' | 'pat';
+type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'play' | 'stop' | 'pat';
 
 function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: BadgeIcon, hot: boolean): void {
   ctx.save();
@@ -606,15 +606,19 @@ function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: Ba
       ctx.arc(x - 3, y, r, -0.9, 0.9);
       ctx.stroke();
     }
-  } else if (icon === 'music') {
-    // A note: "play music".
+  } else if (icon === 'play') {
+    // A play triangle: "turn the music on".
     ctx.fillStyle = '#6a58c8';
-    ctx.font = '700 22px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('♪', x, y + 1);
-    ctx.textAlign = 'start';
-    ctx.textBaseline = 'alphabetic';
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y - 9);
+    ctx.lineTo(x + 9, y);
+    ctx.lineTo(x - 6, y + 9);
+    ctx.closePath();
+    ctx.fill();
+  } else if (icon === 'stop') {
+    // A stop square: "turn the music off".
+    ctx.fillStyle = '#6a58c8';
+    ctx.fillRect(x - 7, y - 7, 14, 14);
   } else if (icon === 'pat') {
     // A hand with a heart: "pat it".
     ctx.fillStyle = '#e2523f';
@@ -657,7 +661,7 @@ export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number
   if (o.kind === 'jack' && o.state === 'open') return { x: x - 40, y: FLOOR_Y - 104 - lift, icon: 'shut' };
   if (o.kind === 'doll') return { x: x + 26, y: FLOOR_Y - 66 - lift, icon: 'squeak' };
   if (o.kind === 'soup' && o.state === 'empty') return { x, y: FLOOR_Y - 60 - lift, icon: 'refill' };
-  if (o.kind === 'jambox') return { x, y: FLOOR_Y - 100 - lift, icon: 'music' };
+  if (o.kind === 'jambox') return { x, y: FLOOR_Y - 100 - lift, icon: o.state === 'playing' ? 'stop' : 'play' };
   return null;
 }
 

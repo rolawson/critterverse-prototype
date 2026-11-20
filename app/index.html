@@ -24,8 +24,8 @@
         <canvas id="minimap" class="minimap" aria-label="The whole room. Press or drag here to scroll the room to that spot."></canvas>
 
         <div class="roomtools" aria-label="Things in the room">
-          <button id="candle" type="button" class="icon" title="Light the candle. A lit candle hurts to touch." aria-label="Light the candle">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="9" y="10" width="6" height="11" rx="1.5" fill="#f2e6c9" stroke="#b8a37a" /><path class="flame" d="M12 3c2.5 3 2.5 5 0 6.5C9.5 8 9.5 6 12 3z" fill="#ffa53b" /></svg>
+          <button id="candle" type="button" class="icon" title="Light the candle. A lit candle hurts to touch." aria-label="Candle flame" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="9" y="10" width="6" height="11" rx="1.5" fill="#f2e6c9" stroke="#b8a37a" /><path class="wick" d="M12 10V7.5" fill="none" stroke="#5b4a38" stroke-width="1.4" stroke-linecap="round" /><path class="flame" d="M12 3c2.5 3 2.5 5 0 6.5C9.5 8 9.5 6 12 3z" fill="#ffa53b" /></svg>
           </button>
           <button id="jack" type="button" class="icon" title="Shut the jack-in-the-box" aria-label="Shut the jack-in-the-box" disabled>
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2" fill="#e5574a" /><path d="M8 7h8l-4 4z" fill="#c7493a" /><rect x="10.5" y="2" width="3" height="5" fill="#c7493a" /></svg>
@@ -36,8 +36,8 @@
           <button id="soup" type="button" class="icon" title="Refill the soup bowl" aria-label="Refill the soup bowl" disabled>
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M3 12h18a9 7 0 0 1-18 0z" fill="#5f8fb8" /><ellipse cx="12" cy="12" rx="9" ry="2" fill="#e8a24a" /><path d="M9 4c1 2-1 3 0 5M14 3c1 2-1 3 0 5" fill="none" stroke="#b8a37a" stroke-width="1.5" stroke-linecap="round" /></svg>
           </button>
-          <button id="jambox" type="button" class="icon" title="Press the jambox: music for a minute" aria-label="Press the jambox: music for a minute">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="5" y="3" width="14" height="18" rx="3" fill="#4c5070" /><circle cx="12" cy="14" r="4" fill="#2a2d40" /><circle cx="12" cy="14" r="1.6" fill="#9fe0c8" /><circle cx="12" cy="7" r="1.8" fill="#2a2d40" /></svg>
+          <button id="jambox" type="button" class="icon" title="Play music for a minute" aria-label="Jambox music" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="5" y="3" width="14" height="18" rx="3" fill="#4c5070" /><circle cx="12" cy="14" r="4" fill="#2a2d40" /><circle cx="12" cy="14" r="1.6" fill="#9fe0c8" /><circle cx="12" cy="7" r="1.8" fill="#2a2d40" /><g class="waves" fill="none" stroke="#e2703a" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 9a4 4 0 0 0 0 6M0.8 7a7 7 0 0 0 0 10" /><path d="M21.5 9a4 4 0 0 1 0 6M23.2 7a7 7 0 0 1 0 10" /></g></svg>
           </button>
           <span id="taphint" class="toolnote" hidden>Tap a thing to see what you can do with it.</span>
           <label class="switch" title="Show what each thing does to your pet, in numbers. Click a thing to see its card.">

@@ -89,6 +89,12 @@ h1 {
   background: #fff3dc;
 }
 
+/* A toggle shows its state in its picture: the flame only while the candle is lit, the sound waves only while the jambox plays. */
+.roomtools button.icon[aria-pressed='false'] .flame,
+.roomtools button.icon[aria-pressed='false'] .waves {
+  display: none;
+}
+
 .notice.death {
   border-color: #cfc2e8;
   background: #f4f0fb;

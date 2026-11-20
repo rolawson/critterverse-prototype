@@ -78,7 +78,7 @@ if (client.loadNotes?.gaveEatingUrge) {
     hand: 'your hand (the pointer, while it is over the room; call its name and it comes to it)',
     platform: 'a floating platform (it can climb up, and fall off)',
     soup: 'a bowl of soup (press the button on the empty bowl to refill it)',
-    jambox: 'a jambox, at the far right (tap it, then its button, for a minute of music)',
+    jambox: 'a jambox, at the far right (tap it, then its button, to turn music on for a minute, and again to turn it off)',
   };
   const and = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
   const parts: string[] = [];
@@ -314,6 +314,10 @@ function label(button: HTMLElement, text: string): void {
   if (button.title !== text) button.title = text;
   if (button.getAttribute('aria-label') !== text) button.setAttribute('aria-label', text);
 }
+/** Set only a button's tooltip (for a toggle, whose aria-label never changes). */
+function tip(button: HTMLElement, text: string): void {
+  if (button.title !== text) button.title = text;
+}
 function updateRoomTools(s: SimState): void {
   const find = (kind: string): SimState['objects'][number] | undefined => s.objects.find((o) => o.kind === kind);
   const c = find('candle');
@@ -331,8 +335,10 @@ function updateRoomTools(s: SimState): void {
   doll.hidden = !d;
   soup.hidden = !b;
   jam.hidden = !m;
-  label(candle, c?.state === 'lit' ? 'Blow out the candle' : 'Light the candle. A lit candle hurts to touch.');
-  candle.setAttribute('aria-pressed', String(c?.state === 'lit'));
+  // A toggle keeps one constant accessible name with aria-pressed for its state; the tooltip says what a press will do.
+  const lit = c?.state === 'lit';
+  tip(candle, lit ? 'Blow the candle out' : 'Light the candle. A lit candle hurts to touch.');
+  candle.setAttribute('aria-pressed', String(lit));
   const shut = j?.state !== 'open';
   jack.disabled = shut;
   // A switched-off button says why, so a press that does nothing isn't a mystery.
@@ -343,7 +349,7 @@ function updateRoomTools(s: SimState): void {
   label(soup, b?.state === 'empty' ? 'Refill the soup bowl' : 'Refill the soup bowl (it is full)');
   const playing = m?.state === 'playing';
   jam.setAttribute('aria-pressed', String(playing));
-  label(jam, playing ? 'Press the jambox: start the song again' : 'Press the jambox: music for a minute');
+  tip(jam, playing ? 'Turn the music off' : 'Play music for a minute');
 }
 
 // --- Buttons in the room: a thing's button shows once you tap the thing (Rob, 11/20) ---------------------------------
@@ -574,6 +580,8 @@ function holdAt(id: number, px: number): void {
 }
 
 function endPress(e: PointerEvent, cancelled: boolean): void {
+  // Whatever happens, a thing held up by hand is let go when the press ends, so a lost pointer-up can't leave it frozen.
+  const wasHeld = heldSent !== null;
   if (e.pointerType !== 'mouse') {
     overRoom = false;
     lastPointer = null;
@@ -584,14 +592,21 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
     canvas.classList.remove('panning');
     return;
   }
-  if (!press) return;
+  if (!press) {
+    if (wasHeld) {
+      heldSent = null;
+      dragging = null;
+      client.send({ type: 'hold', id: -1 });
+    }
+    return;
+  }
   const done = press;
   press = null;
   dragging = null;
   heldSent = null;
   canvas.classList.remove('dragging');
   if (cancelled || !latest) {
-    if (done.dragging) client.send({ type: 'hold', id: -1 });
+    if (done.dragging || wasHeld) client.send({ type: 'hold', id: -1 });
     return;
   }
   const p = stagePoint(e);
@@ -607,6 +622,7 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
   }
   // A click on a thing: point at it, so the next word is its name, and show its button if it has one. (And its card,
   // if the numbers are on.)
+  if (wasHeld) client.send({ type: 'hold', id: -1 });
   client.send({ type: 'point', cls: done.cls });
   cardKind = latest.objects.find((o) => o.id === done.id)?.kind ?? cardKind;
   openBadgeFor(done.id);
@@ -614,12 +630,18 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
 }
 canvas.addEventListener('pointerup', (e) => endPress(e, false));
 canvas.addEventListener('pointercancel', (e) => endPress(e, true));
+// The page lost the pointer without a pointer-up (it left the window, the capture was taken away): the same as a
+// cancelled press. After a normal pointer-up there is no press left, so this does nothing.
+canvas.addEventListener('lostpointercapture', (e) => {
+  if (press || panning) endPress(e, true);
+});
 
 let paused = false;
 el('pause').addEventListener('click', () => {
   paused = !paused;
   client.setPaused(paused);
   el('pause').textContent = paused ? 'Resume' : 'Pause';
+  syncTune();
 });
 
 const SPEEDS = [1, 2, 4];
@@ -708,9 +730,11 @@ function logEvents(events: SimEvent[]): void {
       case 'music':
         if (e.on) {
           addLog(e.by === 'you' ? 'You pressed the jambox: music!' : 'It pressed the jambox: music!', e.by === 'you' ? 'you' : 'learned');
-          playTune();
+          if (!paused) playTune();
         } else {
-          addLog('The music stopped.');
+          if (e.by === 'you') addLog('You turned the jambox off.', 'you');
+          else if (e.by === 'it') addLog('It turned the jambox off.', 'learned');
+          else addLog('The music stopped.');
           stopTune();
         }
         break;
@@ -796,10 +820,15 @@ const TUNE: [number, number][] = [
   [523.25, 0.3], [659.25, 0.3], [783.99, 0.3], [659.25, 0.3], [698.46, 0.45], [587.33, 0.3], [523.25, 0.6],
   [392.0, 0.3], [440.0, 0.3], [523.25, 0.3], [587.33, 0.3], [659.25, 0.6], [523.25, 0.6],
 ];
+/** The notes of the phrase now scheduled, and when (audio time) it ends. A new phrase never starts before that. */
+let phraseNodes: OscillatorNode[] = [];
+let phraseEnd = 0;
 function playPhrase(): void {
   if (!audio || audio.state !== 'running') return;
   try {
-    let t = audio.currentTime + 0.05;
+    // Never on top of a phrase already scheduled: it starts when that one ends (or now, if it is over).
+    let t = Math.max(audio.currentTime + 0.05, phraseEnd);
+    phraseNodes = phraseNodes.filter((o) => o.context.currentTime < phraseEnd);
     for (const [freq, len] of TUNE) {
       const osc = audio.createOscillator();
       const gain = audio.createGain();
@@ -811,24 +840,53 @@ function playPhrase(): void {
       osc.connect(gain).connect(audio.destination);
       osc.start(t);
       osc.stop(t + len);
+      phraseNodes.push(osc);
       t += len;
     }
+    phraseEnd = t;
   } catch {
     // No sound here: the notes on the jambox still show it playing.
   }
+}
+function jamPlaying(): boolean {
+  return !latest?.pet.dead && latest?.objects.find((o) => o.kind === 'jambox')?.state === 'playing';
 }
 function playTune(): void {
   stopTune();
   playPhrase();
   const phraseMs = TUNE.reduce((a, [, len]) => a + len, 0) * 1000;
   tuneTimer = window.setInterval(() => {
-    if (latest?.objects.find((o) => o.kind === 'jambox')?.state !== 'playing' || document.hidden) return stopTune();
+    if (!jamPlaying() || document.hidden || paused) return stopTune();
     playPhrase();
   }, phraseMs);
 }
 function stopTune(): void {
   window.clearInterval(tuneTimer);
   tuneTimer = 0;
+  // Silence what is already scheduled too (paused, or turned off, mid-phrase).
+  for (const osc of phraseNodes) {
+    try {
+      osc.stop();
+    } catch {
+      // Already over.
+    }
+  }
+  phraseNodes = [];
+  phraseEnd = 0;
+}
+/**
+ * Keep the tune in step with the game: playing while the box plays, the game is running and in view; silent otherwise.
+ * It also starts the tune for a box that was already playing when a save loaded, once the player has touched the page
+ * (browsers allow sound only after that), and again after Resume.
+ */
+function syncTune(): void {
+  const want = jamPlaying() && !paused && !document.hidden;
+  if (!want) {
+    if (tuneTimer) stopTune();
+    return;
+  }
+  if (tuneTimer || !audio || audio.state !== 'running') return;
+  playTune();
 }
 
 /**
@@ -1085,6 +1143,7 @@ function onFrame(frame: Frame): void {
     lastPanelAt = now;
     panel.update(frame.thinking);
     updateRoomTools(frame.state);
+    syncTune();
     updateCard();
     const hint = hintFor(frame.thinking);
     if (hint !== lastHint) {
@@ -1101,7 +1160,7 @@ function onFrame(frame: Frame): void {
 document.addEventListener('visibilitychange', () => {
   client.send({ type: 'seen', on: !document.hidden });
   if (document.hidden && seedParam === null) save();
-  if (!document.hidden && latest?.objects.find((o) => o.kind === 'jambox')?.state === 'playing') playTune();
+  syncTune();
 });
 
 // While developing only: lets the browser console read the pet's state. Read-only by convention.
