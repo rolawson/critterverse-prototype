@@ -28,8 +28,9 @@ import {
   typeAndSay,
 } from '../src/core/testkit.ts';
 import { feelStrength, meaningName, meaningOf } from '../src/core/language.ts';
-import type { Command, SimState, VerbName } from '../src/core/types.ts';
-import { CLASSES, DRIVES, TICK_HZ, VERBS } from '../src/core/types.ts';
+import type { Command, KindName, SimState, VerbName } from '../src/core/types.ts';
+import { KIND_DEFS } from '../src/core/world.ts';
+import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS } from '../src/core/types.ts';
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
 /** The three things of the classic room, the one createSim(seed) makes. (The older sections all use it.) */
@@ -1415,6 +1416,285 @@ function eleventhPass(): void {
   console.log(`"climb" (say then pat, platform named first): learned ${learned.length}/30, median ${fmt(median(learned))} s; then "climb platform" obeyed within 15 s ${obeyed}/${learned.length}`);
 }
 
+// 15. Twelfth pass: feelings that hold, low states, death, rest and sleep, the jambox, throw, and naming without pointing.
+function twelfthPass(only?: string): void {
+  console.log('\n== Twelfth pass (full room, 30 pets) ==');
+  const D = DRIVES.length;
+  const REST = VERBS.indexOf('rest');
+  const SLEEP = VERBS.indexOf('sleep');
+  interface Alone {
+    died: boolean;
+    diedAtSec: number;
+    diedOf: string;
+    lowSec: number[];
+    restTicks: number;
+    sleepTicks: number;
+    rests: number;
+    cuddles: number;
+    sleeps: number;
+    restTiredness: number[];
+    jamPresses: number;
+    jamEarly: number;
+    jamLate: number;
+    jamHeardSec: number;
+    throws: number;
+    thrownKinds: Record<string, number>;
+    finalDrives: number[];
+    restSpots: Record<string, number>;
+    lastSec: number;
+  }
+  /** A newborn alone 10 minutes (or with a light touch of care). */
+  const alone = (seed: number, opts: { patEverySec?: number; refillAfterSec?: number; feedAbove?: number; musicWhenLow?: boolean; musicAtStart?: boolean; genome?: Genome; sec?: number; fedFirstSec?: number } = {}): Alone => {
+    const s = createSim(seed, opts.genome, 'full');
+    // First a few minutes of being fed by hand whenever it is a little hungry (0.5), so it finds out what food is.
+    if (opts.fedFirstSec) {
+      for (let t = 0; t < ticks(opts.fedFirstSec); t++) {
+        const feed = t % ticks(5) === 0 && s.chem.drives[DRIVES.indexOf('hunger')] >= 0.5 && s.objects.some((o) => o.kind === 'food' && o.present) && !(VERBS[s.pet.action] === 'eat' && s.pet.phase === 'act');
+        step(s, feed ? [{ type: 'feed' }] : t % ticks(30) === 0 ? [{ type: 'pat' }] : []);
+      }
+    }
+    const r: Alone = { died: false, diedAtSec: -1, diedOf: '', lowSec: DRIVES.map(() => 0), restTicks: 0, sleepTicks: 0, rests: 0, cuddles: 0, sleeps: 0, restTiredness: [], jamPresses: 0, jamEarly: 0, jamLate: 0, jamHeardSec: 0, throws: 0, thrownKinds: {}, finalDrives: [], restSpots: {}, lastSec: opts.sec ?? 600 };
+    const bowl = s.objects.find((o) => o.kind === 'soup')!;
+    const box = s.objects.find((o) => o.kind === 'jambox')!;
+    if (opts.musicAtStart) step(s, [{ type: 'toggle', id: box.id }]);
+    let emptySince = -1;
+    for (let t = 0; t < ticks(opts.sec ?? 600) && !s.pet.dead; t++) {
+      const commands: Command[] = [];
+      if (opts.patEverySec && t > 0 && t % ticks(opts.patEverySec) === 0) commands.push({ type: 'pat' });
+      // A person keeping an eye on it holds the apple out to it once it is plainly hungry (and not eating already).
+      if (opts.feedAbove !== undefined && t % ticks(5) === 0 && s.chem.drives[DRIVES.indexOf('hunger')] >= opts.feedAbove && !(VERBS[s.pet.action] === 'eat' && s.pet.phase === 'act') && s.objects.some((o) => o.kind === 'food' && o.present)) commands.push({ type: 'feed' });
+      if (opts.refillAfterSec !== undefined && bowl.state === 'empty') {
+        if (emptySince < 0) emptySince = t;
+        if (t - emptySince >= ticks(opts.refillAfterSec)) {
+          commands.push({ type: 'toggle', id: bowl.id });
+          emptySince = -1;
+        }
+      }
+      // A player who reads the hints: when it is upset, scared or sore (0.6 or more), they move the jambox about 20
+      // steps from it and press it (at most once a minute, and not while it plays).
+      if (opts.musicWhenLow && t % ticks(60) === ticks(30) && box.state !== 'playing') {
+        const lowish = ['distress', 'fear', 'pain'].some((d) => s.chem.drives[DRIVES.indexOf(d as (typeof DRIVES)[number])] >= 0.6);
+        if (lowish) {
+          const side = s.pet.x > 100 ? -1 : 1;
+          commands.push({ type: 'move', id: box.id, x: s.pet.x + side * 20 }, { type: 'toggle', id: box.id });
+        }
+      }
+      for (const e of step(s, commands)) {
+        if (e.type === 'died') {
+          r.died = true;
+          r.diedAtSec = s.tick / TICK_HZ;
+          r.diedOf = e.drive;
+        }
+        if (e.type === 'decided' && e.verb === 'rest') {
+          r.rests++;
+          if (e.target === 'doll') r.cuddles++;
+          r.restTiredness.push(s.chem.drives[DRIVES.indexOf('tiredness')]);
+          r.restSpots[e.target] = (r.restSpots[e.target] ?? 0) + 1;
+        }
+        if (e.type === 'sleep' && e.asleep) r.sleeps++;
+        if (e.type === 'music' && e.on && e.by === 'it') {
+          r.jamPresses++;
+          if (t < ticks(300)) r.jamEarly++;
+          else r.jamLate++;
+        }
+        if (e.type === 'thrown') {
+          r.throws++;
+          r.thrownKinds[e.kind] = (r.thrownKinds[e.kind] ?? 0) + 1;
+        }
+      }
+      for (let d = 0; d < D; d++) if (s.pet.low[d] > 0) r.lowSec[d] += 1 / TICK_HZ;
+      if (s.pet.phase === 'act' && s.pet.action === REST) r.restTicks++;
+      if (s.pet.phase === 'act' && s.pet.action === SLEEP) r.sleepTicks++;
+      if (box.state === 'playing' && Math.abs(box.x - s.pet.x) <= defaultGenome().brain.sightShare * 205) r.jamHeardSec += 1 / TICK_HZ;
+    }
+    r.finalDrives = [...s.chem.drives];
+    return r;
+  };
+  const report = (title: string, rs: Alone[]): void => {
+    const died = rs.filter((r) => r.died);
+    const of: Record<string, number> = {};
+    for (const r of died) of[r.diedOf] = (of[r.diedOf] ?? 0) + 1;
+    const minutes = rs.map((r) => (r.died ? r.diedAtSec : r.lastSec) / 60);
+    const perMin = (f: (r: Alone) => number): string => fmt(mean(rs.map((r, i) => f(r) / minutes[i])), 2);
+    console.log(
+      `${title}: died ${died.length}/30` +
+        (died.length ? ` (median at ${fmt(median(died.map((r) => r.diedAtSec)) / 60, 1)} min, earliest ${fmt(Math.min(...died.map((r) => r.diedAtSec)) / 60, 1)} min; of ${Object.entries(of).map(([k, v]) => `${FEELINGS[k as (typeof DRIVES)[number]]} ${v}`).join(', ')})` : ''),
+    );
+    console.log(
+      `  time in each low state, mean s per pet (pets ever in it): ` +
+        DRIVES.map((d, i) => `${defaultGenome().low.states[d].name} (${FEELINGS[d]}) ${fmt(mean(rs.map((r) => r.lowSec[i])), 0)} (${rs.filter((r) => r.lowSec[i] > 0).length})`).join(', '),
+    );
+    console.log(
+      `  lying down: ${perMin((r) => (r.restTicks + r.sleepTicks) / TICK_HZ)} s a minute (rests ${perMin((r) => r.restTicks / TICK_HZ)} s, sleep ${perMin((r) => r.sleepTicks / TICK_HZ)} s); ` +
+        `rests ${perMin((r) => r.rests)} a minute (of them cuddles with the doll ${perMin((r) => r.cuddles)}), sleeps ${perMin((r) => r.sleeps)} a minute; median tiredness at a rest ${fmt(median(rs.flatMap((r) => r.restTiredness)), 2)}, share of rests below 0.3 tiredness ${fmt((100 * rs.flatMap((r) => r.restTiredness).filter((x) => x < 0.3).length) / Math.max(1, rs.flatMap((r) => r.restTiredness).length), 0)}%`,
+    );
+    const spots: Record<string, number> = {};
+    for (const r of rs) for (const [k, v] of Object.entries(r.restSpots)) spots[k] = (spots[k] ?? 0) + v;
+    const all = Object.values(spots).reduce((a, b) => a + b, 0);
+    console.log(`  where it lies down for a rest: ${Object.entries(spots).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ${fmt((100 * v) / Math.max(1, all), 0)}%`).join(', ')}`);
+    console.log(`  mean feelings at the end (or at death): ${DRIVES.map((d, i) => `${FEELINGS[d]} ${fmt(mean(rs.map((r) => r.finalDrives[i])), 2)}`).join(', ')}`);
+    console.log(`  jambox: pressed it by itself ${perMin((r) => r.jamPresses)} times a minute; pets that ever pressed it ${rs.filter((r) => r.jamPresses > 0).length}/30; presses in minutes 0-5 ${rs.reduce((a, r) => a + r.jamEarly, 0)}, in 5-10 ${rs.reduce((a, r) => a + r.jamLate, 0)}; throws ${perMin((r) => r.throws)} a minute (${Object.entries(rs.reduce((acc, r) => { for (const [k, v] of Object.entries(r.thrownKinds)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {} as Record<string, number>)).map(([k, v]) => `${k} ${v}`).join(', ')})`);
+  };
+  if (!only || only === 'alone') {
+    report('a newborn alone 10 minutes', SEEDS.map((seed) => alone(seed)));
+    report('alone, but patted every 30 s', SEEDS.map((seed) => alone(seed, { patEverySec: 30 })));
+    report('patted every 30 s, soup refilled 10 s after it empties', SEEDS.map((seed) => alone(seed, { patEverySec: 30, refillAfterSec: 10 })));
+    report('a light touch: patted every 30 s, the apple held out to it when it is hungry (0.6), soup refilled', SEEDS.map((seed) => alone(seed, { patEverySec: 30, refillAfterSec: 10, feedAbove: 0.6 })));
+    report('a player who reads the hints: the light touch, and music near it when it is upset, scared or sore', SEEDS.map((seed) => alone(seed, { patEverySec: 30, refillAfterSec: 10, feedAbove: 0.6, musicWhenLow: true })));
+    report('alone, music put on once at the start', SEEDS.map((seed) => alone(seed, { musicAtStart: true })));
+    report('fed by hand whenever it was a little hungry for its first 5 minutes, then alone 10 minutes', SEEDS.map((seed) => alone(seed, { fedFirstSec: 300 })));
+    report('a newborn alone 20 minutes', SEEDS.map((seed) => alone(seed, { sec: 1200 })));
+  }
+  if (!only || only === 'teach') {
+    // Teaching: the ninth pass's 11 actions (say then pat), and throw (pointing at the ball first).
+    const verbs = VERBS.filter((v) => !['wait', 'sleep', 'wake up', 'climb', 'descend', 'throw'].includes(v)) as VerbName[];
+    const medians: number[] = [];
+    for (const verb of [...verbs, 'throw' as VerbName]) {
+      const secs: number[] = [];
+      let failed = 0;
+      for (const seed of SEEDS) {
+        const s = createSim(seed, undefined, 'full');
+        run(s, ticks(5));
+        if (verb === 'throw') {
+          teachNoun(s, 'ball', 'ball', { pat: true });
+        }
+        const r = teachVerbByPat(s, verb, `${verb}word`, verb === 'throw' ? { sayText: 'throwword ball' } : {});
+        if (r.learned) secs.push(r.seconds);
+        else failed++;
+      }
+      if (verb !== 'throw') medians.push(median(secs));
+      console.log(`teach "${verb}"${verb === 'throw' ? ' (ball named first; said as "throw ball")' : ''}: median ${fmt(median(secs))} s (longest ${fmt(Math.max(...secs))} s), failed ${failed}/30`);
+    }
+    console.log(`teaching, median of the 11 actions' medians: ${fmt(median(medians))} s`);
+    // P2: a thing's name in one go (point, say, pat), for every thing in the full room.
+    const kinds = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline', 'platform', 'soup', 'jambox'] as const;
+    let oneGo = 0;
+    let total = 0;
+    for (const seed of SEEDS) {
+      for (const k of kinds) {
+        const s = createSim(seed, undefined, 'full');
+        run(s, ticks(10));
+        const r = teachNoun(s, k, `${k}word`, { pat: true });
+        total++;
+        if (r.learned && r.reps === 1) oneGo++;
+      }
+    }
+    console.log(`a thing's name in one go (point, say, pat), all 11 things: ${oneGo}/${total}`);
+  }
+  if (!only || only === 'naming') namingTest();
+}
+
+/**
+ * The naming test (NEXT-PASS section 6): could the new eye-catches replace tapping a thing to point at it? Four ways to
+ * show a thing, then say a new word and pat, for all 11 things in the full room, 30 pets. Pointing is switched off
+ * (in this pet's genome only) for every way but the first.
+ */
+function namingTest(): void {
+  const kinds = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline', 'platform', 'soup', 'jambox'] as const;
+  type Way = 'tap' | 'show' | 'name' | 'name+boost' | 'eye' | 'eye+look';
+  // (Applied after the pet has learned its name: tapping the pet to name it runs on the pointing genes too.)
+  const switchOff = (g: Genome, way: Way): Genome => {
+    if (way !== 'tap') {
+      g.brain.pointPull = 0;
+      g.lang.pointingGain = 0;
+    }
+    if (way === 'eye' || way === 'eye+look' || way === 'name') {
+      g.brain.showPull = 0;
+      g.lang.showGain = 0;
+    }
+    if (way === 'name+boost') g.lang.nameNearShows = 1;
+    return g;
+  };
+  const front = (s: SimState): number => s.pet.x + s.pet.facing * 6;
+  /** Show one thing the way `way` says, then say its word and pat. True if the word is now known as that thing. */
+  const lesson = (s: SimState, way: Way, kind: string, word: string): boolean => {
+    const o = s.objects.find((x) => x.kind === kind)!;
+    // (A person waits for the apple to come back before showing it.)
+    runUntil(s, () => o.present, ticks(15));
+    if (way === 'tap') {
+      step(s, [{ type: 'point', cls: o.cls }]);
+      runUntil(s, () => s.pet.attention === o.cls, ticks(2));
+    } else if (way === 'show') {
+      // Pick it up and hold it up in front of it for a second, moving a little, then put it down there.
+      for (let i = 0; i < 10; i++) step(s, [{ type: 'hold', id: o.id, x: front(s) + (i % 2 ? 1.5 : -1.5) }]);
+      step(s, [{ type: 'move', id: o.id, x: front(s) }]);
+      runUntil(s, () => s.pet.attention === o.cls, ticks(1));
+    } else if (way === 'name' || way === 'name+boost') {
+      // Your hand on the thing, and its name on its own.
+      step(s, [{ type: 'hand', x: o.x }]);
+      typeAndSay(s, 'spot');
+      runUntil(s, () => s.pet.attention === o.cls, ticks(3));
+    } else if (way === 'eye') {
+      // Drop it in front of it (or the thing's own eye-catch: squeeze the doll, light the candle).
+      if (kind === 'doll') step(s, [{ type: 'toggle', id: o.id }]);
+      else if (kind === 'candle') step(s, [{ type: 'toggle', id: o.id }]);
+      else step(s, [{ type: 'move', id: o.id, x: front(s) }]);
+      runUntil(s, () => s.pet.attention === s.objects.find((x) => x.id === o.id)!.cls, ticks(2));
+    } else {
+      // Say the word while it is already looking at it: wait for that (up to 60 s).
+      runUntil(s, () => s.pet.attention === o.cls && s.pet.phase === 'act', ticks(60));
+    }
+    const cls = s.objects.find((x) => x.id === o.id)!.cls;
+    typeAndSay(s, word);
+    run(s, ticks(0.4));
+    step(s, [{ type: 'pat' }]);
+    if (way === 'name' || way === 'name+boost') step(s, [{ type: 'hand', x: null }]);
+    // (Put the candle out again, so the next thing is shown in the same room.)
+    if (kind === 'candle' && o.state === 'lit') step(s, [{ type: 'toggle', id: o.id }]);
+    return knows(s, word, 'noun', CLASSES[cls]);
+  };
+  for (const way of ['tap', 'show', 'name', 'name+boost', 'eye', 'eye+look'] as Way[]) {
+    let first = 0;
+    let lessons = 0;
+    let named = 0;
+    let wrong = 0;
+    const times: number[] = [];
+    let allNamed = 0;
+    let namesKnown = 0;
+    for (const seed of SEEDS) {
+      const s = createSim(seed, undefined, 'full');
+      run(s, ticks(5));
+      // Its name first, by tapping the pet (not pointing): the third way needs it, the rest get it too, to be fair.
+      teachNameByTap(s, 'spot');
+      if (knows(s, 'spot', 'who', 'itself')) namesKnown++;
+      switchOff(s.genome, way);
+      const start = s.tick;
+      const intended: Record<string, string> = {};
+      let done = 0;
+      for (const k of kinds) {
+        const word = `${k}word`;
+        let ok = false;
+        for (let rep = 1; rep <= 3 && !ok; rep++) {
+          ok = lesson(s, way, k, word);
+          lessons++;
+          if (ok && rep === 1) first++;
+          run(s, ticks(1));
+        }
+        intended[word] = k;
+        if (ok) done++;
+      }
+      named += done;
+      if (done === kinds.length) {
+        allNamed++;
+        times.push((s.tick - start) / TICK_HZ);
+      }
+      for (const w of s.lang.words) {
+        if (!w.known || !intended[w.text]) continue;
+        const m = meaningOf(w);
+        const kd = intended[w.text];
+        const kdef = KIND_DEFS[kd as KindName];
+        const looks = kdef.states.length ? kdef.states.map((st) => kdef.classFor(st)) : [kdef.classFor('')];
+        const right = !!m && m.kind === 'noun' && (looks as string[]).includes(CLASSES[m.index]);
+        if (!right) wrong++;
+      }
+    }
+    console.log(
+      `naming by "${way}": named in one go ${first}/${30 * kinds.length} (${fmt((100 * first) / (30 * kinds.length), 0)}%), named within 3 goes ${named}/${30 * kinds.length}, ` +
+        `words stuck to the wrong thing ${wrong}, all 11 named in ${allNamed}/30 pets, median ${fmt(median(times))} s to name them all (its own name known in ${namesKnown}/30)`,
+    );
+  }
+}
+
 /** Actions that need something to act on are taught with that thing pointed at first. */
 const TEACH_ON: Partial<Record<string, string>> = {};
 
@@ -1425,6 +1705,7 @@ else if (onlySection === 'teach') teachingInFullRoom();
 else if (onlySection === 'tenth') tenthPass();
 else if (onlySection === 'hand') hand();
 else if (onlySection === 'eleventh') eleventhPass();
+else if (onlySection === 'twelfth') twelfthPass((globalThis as { process?: { argv?: string[] } }).process?.argv?.[3]);
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();
@@ -1453,6 +1734,7 @@ teachingInFullRoom();
 tenthPass();
 hand();
 eleventhPass();
+twelfthPass();
 }
 void strengthOf;
 void typeAndSay;
