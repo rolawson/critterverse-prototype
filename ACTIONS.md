@@ -1,6 +1,6 @@
 # Critters: future actions (Rob's list, 11/19)
 
-Today the pet has 9 actions: wait, come, leave, push, hit, eat, rest, jump, look.
+Today the pet has 14 actions: wait, come, leave, push, hit, eat, rest, jump, look, and since the ninth pass (11/20) grab, carry, drop, climb and get down. It never guesses an action that makes no sense at that moment (drop with nothing held), which kept teaching time within about 12% of what it was.
 
 ## Rob's list, as written
 

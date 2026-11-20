@@ -984,6 +984,28 @@ function comfort(): void {
   console.log(`cuddles of the doll per minute: ${fmt(per(all, (r) => r.cuddles, 0, 2), 2)} in minutes 1-2, ${fmt(per(all, (r) => r.cuddles, 8, 10), 2)} in minutes 9-10; pets that ever cuddled it ${all.filter((r) => r.cuddles.some((c) => c > 0)).length}/${SEEDS.length}`);
   console.log(`boredom, minutes 6-10 (mean level): with the lamp ${fmt(mean(all.map((r) => r.bored)), 2)}, without it ${fmt(mean(noLamp.map((r) => r.bored)), 2)}`);
   console.log(`the platform, nobody teaching: climbs up ${fmt(mean(all.map((r) => r.climbs)))} times in 10 minutes, and is up there ${fmt(100 * mean(all.map((r) => r.perched / ticks(600))), 0)}% of the time`);
+  // The whole room, as the page has it, with nobody there: does a newborn still feed itself?
+  let ill = 0;
+  let mealsFull = 0;
+  const firstMeals: number[] = [];
+  for (const seed of SEEDS) {
+    const s = createSim(seed, undefined, 'full');
+    let first = NaN;
+    let wasIll = false;
+    for (let t = 0; t < ticks(600); t++) {
+      for (const e of step(s)) {
+        if (e.type === 'effect' && e.verb === 'eat' && e.target === 'food') {
+          mealsFull++;
+          if (Number.isNaN(first)) first = t / TICK_HZ;
+        }
+        if (e.type === 'health' && e.ill) wasIll = true;
+      }
+    }
+    if (wasIll) ill++;
+    firstMeals.push(first);
+  }
+  const fed = firstMeals.filter((x) => !Number.isNaN(x));
+  console.log(`full room, newborn left alone 10 minutes: first meal at median ${fmt(median(fed), 0)}s (${fed.length}/${SEEDS.length} ever), ${fmt(mealsFull / SEEDS.length)} meals each, fell ill ${ill}/${SEEDS.length}`);
   console.log(`looks at the lamp per minute: ${fmt(per(all, (r) => r.looks, 0, 2), 2)} in minutes 1-2, ${fmt(per(all, (r) => r.looks, 8, 10), 2)} in minutes 9-10; pets that ever watched it ${all.filter((r) => r.looks.some((c) => c > 0)).length}/${SEEDS.length}`);
 }
 
