@@ -431,6 +431,10 @@ export function asVersion6Save(s: SimState): string {
   const known = new Set<string>([...LAYOUT_V6.classes, ...LAYOUT_V6.verbs, ...LAYOUT_V6.drives, 'bias']);
   const names = (label: string): string[] => (label === 'bias' ? [] : label.split('+').map((p) => p.slice(p.indexOf(':') + 1)));
   copy.genome.brain.instincts = copy.genome.brain.instincts.filter((g) => [...names(g.input), g.output].every((n) => known.has(n)));
+  // An action the eighth pass didn't have (grab, carry, drop) becomes waiting, and nothing is held.
+  if (copy.pet.action < 0) copy.pet.action = 0;
+  if (copy.pet.previousAction < 0) copy.pet.previousAction = 0;
+  delete (copy.pet as Partial<SimState['pet']>).holding;
   const old = copy as unknown as Record<string, unknown>;
   old.version = 6;
   delete old.layout;

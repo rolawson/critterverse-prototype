@@ -54,6 +54,7 @@ import type { ClassName, Command, KindName, Layout, RoomName, SimEvent, SimState
 import { CLASSES, DRIVES, KINDS, ROOM_WIDTH, TICK_HZ, VERBS, WHO, YELPS, currentLayout } from './types.ts';
 import type { Affordance } from './world.ts';
 import {
+  GRABBABLE,
   KIND_DEFS,
   ROOMS,
   affordanceFor as affordanceFrom,
@@ -184,6 +185,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
       yelpReadyAt: 0,
       lastFeltAt: -1,
       handFed: false,
+      holding: -1,
     },
     objects,
   };
@@ -370,6 +372,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     }
   }
   if (s.version !== 7) bad();
+  // Saves from before grab and carry (earlier version 7 builds included) were holding nothing.
+  if (s.pet.holding === undefined) s.pet.holding = -1;
   if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full')) bad();
   /** The layout it was saved with, before it is brought up to date. */
   const savedLayout = s.layout;
@@ -492,6 +496,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
         o.cls === classIndexFor(o.kind, o.state),
     ) &&
     new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
+    int(s.pet.holding) &&
+    (s.pet.holding === -1 || s.objects.some((o) => o.id === s.pet.holding && o.present)) &&
     sameLayout(s.layout, currentLayout());
   if (!ok) bad();
 
@@ -651,6 +657,17 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     case 'feed':
       handFeed(s, ev);
       break;
+    case 'move': {
+      // The player picks a thing up and puts it down elsewhere. It belongs there now.
+      const o = s.objects.find((x) => x.id === c.id);
+      if (!o || !o.present || typeof c.x !== 'number' || !Number.isFinite(c.x)) break;
+      if (s.pet.holding === o.id) letGo(s, ev);
+      o.x = clampRoom(c.x);
+      o.homeX = o.x;
+      o.vx = 0;
+      ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x });
+      break;
+    }
     case 'toggle': {
       // The player lights the candle or blows it out, or shuts the jack-in-the-box once it has popped.
       // (Opening the jack is the pet's doing, never the player's: the fright has to follow something the pet did.)
@@ -888,7 +905,7 @@ function standSpot(s: SimState, obj: WorldObject, verb: VerbName): number {
 /** Take one step toward x. Returns true once there. Walking is tiring (slowly, and unpunished). */
 function walkToward(s: SimState, x: number): boolean {
   const pet = s.pet;
-  const stepSize = (s.genome.body.walkSpeed * (pet.ill ? s.genome.body.illWalkSpeed : 1)) / TICK_HZ;
+  const stepSize = (s.genome.body.walkSpeed * (pet.ill ? s.genome.body.illWalkSpeed : 1) * (pet.holding >= 0 ? s.genome.body.carrySpeed : 1)) / TICK_HZ;
   const dx = x - pet.x;
   if (Math.abs(dx) <= stepSize) {
     pet.x = x;
@@ -900,11 +917,59 @@ function walkToward(s: SimState, x: number): boolean {
   return false;
 }
 
+/** Put down whatever it is holding, where it is. A thing put down somewhere belongs there now (food keeps its plate). */
+function letGo(s: SimState, ev: SimEvent[]): void {
+  const o = s.objects.find((x) => x.id === s.pet.holding);
+  s.pet.holding = -1;
+  if (!o) return;
+  o.vx = 0;
+  if (o.kind !== 'food') o.homeX = o.x;
+  ev.push({ type: 'holding', tick: s.tick, kind: o.kind, held: false });
+}
+
+/**
+ * What it holds goes where it goes. Holding the doll is a comfort. Holding something that hurts (a candle that has
+ * just been lit) hurts the way touching it does, and it lets go.
+ */
+function tickHolding(s: SimState, ev: SimEvent[]): void {
+  const pet = s.pet;
+  if (pet.holding < 0) return;
+  const o = s.objects.find((x) => x.id === pet.holding);
+  if (!o || !o.present) {
+    pet.holding = -1;
+    return;
+  }
+  o.x = clampRoom(pet.x + pet.facing * 2);
+  o.vx = 0;
+  const grip = affordanceFor(s, 'grab', o);
+  if (grip && grip.physical !== 'grab') {
+    applyDriveChanges(s, grip.drives, 1, grip.note, ev);
+    letGo(s, ev);
+    return;
+  }
+  if (o.kind === 'doll') applyDriveChanges(s, { loneliness: -s.genome.world.dollHoldPerSec }, 1 / TICK_HZ, 'holding the doll', ev);
+}
+
+/**
+ * Can it do this right now? Drop needs something held; grab and carry need something it can pick up in front of it.
+ * It never chooses what it can't do, so these actions don't add to what it has to guess from when it can't.
+ */
+export function canDo(s: SimState, v: number): boolean {
+  const verb = VERBS[v] as VerbName;
+  const pet = s.pet;
+  if (verb === 'drop') return pet.holding >= 0;
+  if (!VERB_DEFS[verb].needsGrabbable) return true;
+  const obj = objectOfClass(s, pet.attention);
+  if (!obj || !GRABBABLE.includes(obj.kind)) return false;
+  return verb === 'grab' ? pet.holding < 0 : pet.holding < 0 || pet.holding === obj.id;
+}
+
 function finishAction(s: SimState): void {
   s.brain.redecideAt = s.tick;
 }
 
-function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, aff: Affordance, ev: SimEvent[]): void {
+function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given: Affordance, ev: SimEvent[]): void {
+  const aff = given.note.includes('{thing}') ? { ...given, note: given.note.replace('{thing}', obj ? CLASSES[obj.cls] : 'thing') } : given;
   const relief = applyDriveChanges(s, aff.drives, 1, aff.note, ev);
   if (aff.ifNoRelief && relief < (aff.worthwhileAbove ?? NO_RELIEF_BELOW)) applyDriveChanges(s, aff.ifNoRelief, 1, `${aff.note}, for nothing`, ev);
   const target = CLASSES[s.pet.attention] as ClassName;
@@ -917,6 +982,7 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, aff: 
   const away = obj.x >= s.pet.x ? 1 : -1;
   switch (aff.physical) {
     case 'consume':
+      if (s.pet.holding === obj.id) s.pet.holding = -1;
       obj.present = false;
       obj.vx = 0;
       obj.returnsAt = s.tick + secToTicks(CLASS_DEFS[CLASSES[obj.cls] as ClassName].returnsAfterSec);
@@ -927,9 +993,21 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, aff: 
     case 'kick':
       obj.vx = away * BALL_KICK_SPEED;
       break;
-    case 'nudge':
-      // It shifts a little but never strays far from where it belongs.
-      obj.x = Math.min(obj.homeX + NUDGE_LIMIT, Math.max(obj.homeX - NUDGE_LIMIT, obj.x + away * NUDGE_STEP));
+    case 'nudge': {
+      // It shifts a little but never strays far from where it belongs. (Food that was carried off its plate just shifts.)
+      const nudged = clampRoom(obj.x + away * NUDGE_STEP);
+      obj.x = Math.abs(obj.x - obj.homeX) > NUDGE_LIMIT ? nudged : Math.min(obj.homeX + NUDGE_LIMIT, Math.max(obj.homeX - NUDGE_LIMIT, nudged));
+      break;
+    }
+    case 'grab':
+      if (s.pet.holding < 0) {
+        s.pet.holding = obj.id;
+        obj.vx = 0;
+        ev.push({ type: 'holding', tick: s.tick, kind: obj.kind, held: true });
+      }
+      break;
+    case 'drop':
+      letGo(s, ev);
       break;
     case 'pop':
       setState(obj, 'open');
@@ -967,6 +1045,17 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
   } else if (verb === 'leave' && obj) {
     const dir = pet.x >= obj.x ? 1 : -1;
     walkToward(s, clampRoom(pet.x + dir * 100));
+  } else if (verb === 'carry') {
+    // It picks the thing up straight away (or finds out it can't: a lit candle burns), then walks off with it.
+    if (!pet.effectDone) {
+      pet.effectDone = true;
+      const aff = affordanceFor(s, verb, obj);
+      if (aff) applyEffect(s, verb, obj, aff, ev);
+      if (pet.holding < 0) return finishAction(s);
+      // Away from the wall it is facing, if it is close to one.
+      if ((pet.facing > 0 && pet.x > ROOM_WIDTH - 20) || (pet.facing < 0 && pet.x < 20)) pet.facing = -pet.facing;
+    }
+    walkToward(s, clampRoom(pet.x + pet.facing * 100));
   }
 
   const aff = affordanceFor(s, verb, obj);
@@ -1094,6 +1183,11 @@ function decide(s: SimState, ev: SimEvent[]): void {
       s.brain.actionFatigue[v] -
       (guessing ? s.brain.tried[v] : 0) +
       g.decisionNoise * noiseGain * nextNoise(s);
+    // (The noise is drawn either way, so what it can do doesn't change the random sequence.)
+    if (!canDo(s, v)) {
+      s.brain.actionScores[v] = HIDDEN_SCORE;
+      continue;
+    }
     s.brain.actionScores[v] = score;
     if (score > chosenScore) {
       chosenScore = score;
@@ -1166,6 +1260,7 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   tickFading(s);
   tickObjects(s);
   tickAction(s, ev);
+  tickHolding(s, ev);
   if (s.brain.redecideAt >= 0 && s.tick >= s.brain.redecideAt) {
     s.brain.redecideAt = -1;
     decide(s, ev);

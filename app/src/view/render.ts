@@ -697,8 +697,8 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
 }
 
 export interface DrawOptions {
-  /** The food while the player drags it to the pet, in stage pixels. Null when nobody is holding it. */
-  heldFood?: { x: number; y: number } | null;
+  /** A thing the player is dragging (its id), and where the pointer is, in stage pixels. Null when nothing is. */
+  dragging?: { id: number; x: number; y: number } | null;
   /** Seconds, for idle animation only. */
   time: number;
   alpha: number;
@@ -725,9 +725,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   ctx.fill();
   ctx.stroke();
 
+  const dragged = opt.dragging?.id ?? -1;
   // Bed first: the pet lies on top of it.
   s.objects.forEach((o, i) => {
-    if (CLASSES[o.cls] === 'bed') drawBed(ctx, objPx[i]);
+    if (CLASSES[o.cls] === 'bed' && o.id !== dragged) drawBed(ctx, objPx[i]);
   });
   if (s.pet.attention >= 0) {
     const i = s.objects.findIndex((o) => o.cls === s.pet.attention);
@@ -747,20 +748,27 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
 
   // Small things are drawn in front of the pet, so they can always be seen and clicked.
   // The plate stays where it belongs; food held out to the pet, or dropped by it, can be elsewhere.
+  // A thing the pet holds is lifted to its mouth.
   s.objects.forEach((o, i) => {
-    if (CLASSES[o.cls] === 'food') {
-      drawPlate(ctx, roomToPx(o.homeX));
-      if (o.present && !opt.heldFood) drawFruit(ctx, objPx[i], FLOOR_Y - 20);
+    if (CLASSES[o.cls] === 'food') drawPlate(ctx, roomToPx(o.homeX));
+    if (!o.present || o.id === dragged || CLASSES[o.cls] === 'bed') return;
+    const held = s.pet.holding === o.id;
+    if (held) {
+      ctx.save();
+      ctx.translate(0, -34);
     }
-    if (!o.present) return;
-    const name = CLASSES[o.cls];
-    if (name === 'ball') drawBall(ctx, objPx[i]);
-    else if (name === 'candle' || name === 'lit candle') drawCandle(ctx, objPx[i], name === 'lit candle', opt.time);
-    else if (name === 'jack' || name === 'open jack') drawJack(ctx, objPx[i], name === 'open jack', opt.time);
-    else if (name === 'doll') drawDoll(ctx, objPx[i], s.pet.attention === o.cls && VERBS[s.pet.action] === 'rest' && s.pet.phase === 'act');
-    else if (name === 'lamp') drawLamp(ctx, objPx[i], opt.time);
+    drawThing(ctx, s, o, objPx[i], opt.time);
+    if (held) ctx.restore();
   });
-  if (opt.heldFood) drawFruit(ctx, opt.heldFood.x, opt.heldFood.y);
+  // The thing in the player's hand follows the pointer.
+  const inHand = opt.dragging ? s.objects.find((o) => o.id === dragged && o.present) : undefined;
+  if (opt.dragging && inHand) {
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.translate(0, opt.dragging.y - (FLOOR_Y - 20));
+    drawThing(ctx, s, inHand, opt.dragging.x, opt.time);
+    ctx.restore();
+  }
 
   // A small health meter in the corner, so it can be seen without the panel.
   {
@@ -801,8 +809,24 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   }
 }
 
+/** One thing in the room, standing on the floor at x (stage pixels). */
+function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, time: number): void {
+  const name = CLASSES[o.cls];
+  if (name === 'food') drawFruit(ctx, x, FLOOR_Y - 20);
+  else if (name === 'bed') drawBed(ctx, x);
+  else if (name === 'ball') drawBall(ctx, x);
+  else if (name === 'candle' || name === 'lit candle') drawCandle(ctx, x, name === 'lit candle', time);
+  else if (name === 'jack' || name === 'open jack') drawJack(ctx, x, name === 'open jack', time);
+  else if (name === 'doll') drawDoll(ctx, x, s.pet.attention === o.cls && VERBS[s.pet.action] === 'rest' && s.pet.phase === 'act');
+  else if (name === 'lamp') drawLamp(ctx, x, time);
+}
+
 /** What did the player click on? */
-export function hitTest(s: SimState, px: number, py: number): { kind: 'pet' } | { kind: 'object'; cls: number } | null {
+export function hitTest(
+  s: SimState,
+  px: number,
+  py: number,
+): { kind: 'pet' } | { kind: 'object'; cls: number; id: number; /** Squarely on it (it can be picked up), not a near miss. */ square: boolean } | null {
   // 1. A click squarely on a thing means that thing, even if the pet is standing right by it.
   for (const o of s.objects) {
     const dx = Math.abs(px - roomToPx(o.x));
@@ -817,20 +841,20 @@ export function hitTest(s: SimState, px: number, py: number): { kind: 'pet' } | 
       (name === 'open jack' && dx < 34 && py > FLOOR_Y - 135) ||
       (name === 'doll' && dx < 22 && py > FLOOR_Y - 60) ||
       (name === 'lamp' && dx < 22 && py > FLOOR_Y - 110);
-    if (onIt) return { kind: 'object', cls: o.cls };
+    if (onIt) return { kind: 'object', cls: o.cls, id: o.id, square: true };
   }
   // 2. Otherwise a click on the pet is a tap ("this is about you").
   const petPx = roomToPx(s.pet.x);
   if (Math.abs(px - petPx) < 58 && py > FLOOR_Y - 130 && py < FLOOR_Y + 30) return { kind: 'pet' };
   // 3. Otherwise a near miss still counts as pointing at the nearest thing.
-  let best: { cls: number; dist: number } | null = null;
+  let best: { cls: number; id: number; dist: number } | null = null;
   for (const o of s.objects) {
     if (!o.present) continue;
     const reach = CLASSES[o.cls] === 'bed' ? 80 : 40;
     const dist = Math.abs(px - roomToPx(o.x));
-    if (dist < reach && py > FLOOR_Y - 120 && (!best || dist < best.dist)) best = { cls: o.cls, dist };
+    if (dist < reach && py > FLOOR_Y - 120 && (!best || dist < best.dist)) best = { cls: o.cls, id: o.id, dist };
   }
-  return best ? { kind: 'object', cls: best.cls } : null;
+  return best ? { kind: 'object', cls: best.cls, id: best.id, square: false } : null;
 }
 
 /** Is this point close enough to the pet to count as holding something up to it? */

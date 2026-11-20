@@ -243,6 +243,8 @@ export interface Genome {
     comeMinSec: number;
     /** Eating from the player's hand takes this long: long enough to say a word over it and pat. */
     handFedSec: number;
+    /** Carrying something, it walks at this share of its usual speed. */
+    carrySpeed: number;
     approachTimeoutSec: number;
   };
 
@@ -262,6 +264,8 @@ export interface Genome {
     lampLookPerSec: number;
     /** The lava lamp's slow blobs catch the eye this much. */
     lampDrawsEye: number;
+    /** Holding the doll eases loneliness this much a second, for as long as it holds it. */
+    dollHoldPerSec: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -373,6 +377,9 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'hear:rest', output: 'rest', weight: 0.8 },
         { tract: 'decision', input: 'hear:jump', output: 'jump', weight: 0.8 },
         { tract: 'decision', input: 'hear:look', output: 'look', weight: 0.8 },
+        { tract: 'decision', input: 'hear:grab', output: 'grab', weight: 0.8 },
+        { tract: 'decision', input: 'hear:carry', output: 'carry', weight: 0.8 },
+        { tract: 'decision', input: 'hear:drop', output: 'drop', weight: 0.8 },
         // It is born playful and knows to lie down when tired. When hungry it has the urge to put
         // things in its mouth, but it does NOT know which thing is food: that it finds out by
         // biting the wrong things, or sooner if you tell it.
@@ -468,9 +475,13 @@ export function defaultGenome(): Genome {
         rest: 3,
         jump: 1.0,
         look: 1.4,
+        grab: 1.0,
+        carry: 1.6,
+        drop: 0.8,
       },
       comeMinSec: 0.8,
       handFedSec: 3,
+      carrySpeed: 0.7,
       approachTimeoutSec: 6,
     },
 
@@ -482,6 +493,7 @@ export function defaultGenome(): Genome {
       dollCuddlePerSec: 0.08,
       lampLookPerSec: 0.1,
       lampDrawsEye: 0.15,
+      dollHoldPerSec: 0.03,
     },
 
     look: {

@@ -30,8 +30,12 @@ export type DriveName = (typeof DRIVES)[number];
 export const CLASSES = ['food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack', 'doll', 'lamp'] as const;
 export type ClassName = (typeof CLASSES)[number];
 
-/** The nine things the pet can do. One decision cell per verb. */
-export const VERBS = ['wait', 'come', 'leave', 'push', 'hit', 'eat', 'rest', 'jump', 'look'] as const;
+/**
+ * The things the pet can do. One decision cell per verb. Only ever added to at the end (saves are upgraded by name).
+ * grab, carry and drop came in the ninth pass. Some can only be done in some situations (drop needs something held),
+ * and the pet never picks one it can't do (see `canDo` in sim.ts), so more of them don't make guessing slower.
+ */
+export const VERBS = ['wait', 'come', 'leave', 'push', 'hit', 'eat', 'rest', 'jump', 'look', 'grab', 'carry', 'drop'] as const;
 export type VerbName = (typeof VERBS)[number];
 
 /** Who a word can be about. Only the pet itself for now; the owner comes later. */
@@ -53,7 +57,7 @@ export const FEELINGS: Record<DriveName, string> = {
  * Things about the pet itself that it can perceive, each an input cell of the decision layer (none yet: holding
  * something and being up on the platform come later). Only ever added to at the end.
  */
-export const STATES = [] as const;
+export const STATES = ['holding'] as const;
 export type StateName = (typeof STATES)[number];
 
 /** The names every array in a save is laid out by. A save carries its own, so an older one can be upgraded by name. */
@@ -158,6 +162,8 @@ export interface PetState {
   lastFeltAt: number;
   /** True while it eats food the player is holding up to its mouth. It chews for longer, so a word said over it lands. */
   handFed: boolean;
+  /** The id of the thing it is holding in its mouth and paws, or -1. */
+  holding: number;
 }
 
 export interface WordEntry {
@@ -262,6 +268,8 @@ export type Command =
   | { type: 'feed' }
   /** Light or blow out the candle; close the jack-in-the-box again once it has popped. */
   | { type: 'toggle'; id: number }
+  /** Pick a thing up and put it down somewhere else in the room. */
+  | { type: 'move'; id: number; x: number }
   /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */
   | { type: 'forget'; word: string };
 
@@ -285,6 +293,10 @@ export type SimEvent =
   | { type: 'effect'; tick: number; verb: VerbName; target: ClassName; note: string }
   /** It fell ill, or got better. */
   | { type: 'health'; tick: number; ill: boolean }
+  /** The player moved a thing. */
+  | { type: 'moved'; tick: number; kind: KindName; x: number }
+  /** It picked a thing up, or let go of it. */
+  | { type: 'holding'; tick: number; kind: KindName; held: boolean }
   /** The player lit or blew out the candle, or shut the jack-in-the-box. */
   | { type: 'toggled'; tick: number; kind: KindName; state: string }
   /** The player held the food up to it and it took it. */

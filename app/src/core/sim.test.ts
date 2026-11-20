@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultGenome } from './genome.ts';
 import { createSim, deserialize, run, serialize, step } from './sim.ts';
 import { teachName, ticks } from './testkit.ts';
+import { asVersion6Save } from './testkit.ts';
 import type { Command, SimState } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
 
@@ -96,7 +97,7 @@ describe('determinism', () => {
   it('refuses a save from before the pet could have a name', () => {
     const s = createSim(1);
     play(s, 0, 50);
-    const old = JSON.parse(serialize(s));
+    const old = JSON.parse(asVersion6Save(s));
     old.version = 1;
     expect(() => deserialize(JSON.stringify(old))).toThrow();
   });

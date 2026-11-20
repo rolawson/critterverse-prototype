@@ -11,8 +11,8 @@ import { CLASSES } from './types.ts';
 /** Negative numbers reduce a drive, positive numbers raise it. */
 export type DriveChanges = Partial<Record<DriveName, number>>;
 
-/** 'pop': the jack-in-the-box springs open. */
-export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop';
+/** 'pop': the jack-in-the-box springs open. 'grab': it picks the thing up. 'drop': it puts down what it holds. */
+export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -27,7 +27,7 @@ export interface Affordance {
   /** Relief smaller than this counts as "nothing was relieved". Defaults to NO_RELIEF_BELOW. */
   worthwhileAbove?: number;
   physical?: PhysicalEffect;
-  /** Plain words for the event log. */
+  /** Plain words for the event log. "{thing}" is filled in with what it was done to. */
   note: string;
 }
 
@@ -95,6 +95,9 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       push: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'touched the lit candle (ow, hot!)' }),
       hit: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'swatted the lit candle (ow, hot!)' }),
       eat: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'bit the lit candle (ow, hot!)' }),
+      // It can't be held lit: it burns and it lets go.
+      grab: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'grabbed the lit candle (ow, hot!)' }),
+      carry: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'grabbed the lit candle (ow, hot!)' }),
     },
     drawsEye: (g) => g.world.flameDrawsEye,
   },
@@ -121,6 +124,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     returnsAfterSec: 0,
     affordances: {
       rest: (g) => ({ drivesPerSec: { loneliness: -g.world.dollCuddlePerSec, tiredness: -0.03 }, note: 'cuddled the doll' }),
+      grab: { physical: 'grab', note: 'picked up the doll for a hug' },
       push: { physical: 'nudge', note: 'nudged the doll' },
       hit: { physical: 'nudge', note: 'bopped the doll' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the doll (yuck)' }),
@@ -188,6 +192,8 @@ export function affordanceFor(g: Genome, verb: VerbName, obj: WorldObject | null
 export interface VerbDef {
   /** The pet has to be next to the thing first, so it walks over before acting. */
   needsContact: boolean;
+  /** It can only do this to something it can pick up (and, for drop, only while it holds something). */
+  needsGrabbable?: boolean;
   /** What the action does when the object has nothing special to say about it. */
   anywhere?: Affordance;
 }
@@ -202,7 +208,13 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
   rest: { needsContact: true, anywhere: { drivesPerSec: { tiredness: -0.03, boredom: 0.02 }, note: 'lay on the floor' } },
   jump: { needsContact: false, anywhere: { drives: { boredom: -0.08 }, ifNoRelief: { tiredness: 0.03 }, note: 'jumped' } },
   look: { needsContact: false, anywhere: { drives: { boredom: -0.04 }, note: 'had a good look' } },
+  grab: { needsContact: true, needsGrabbable: true, anywhere: { physical: 'grab', note: 'picked up the {thing}' } },
+  carry: { needsContact: true, needsGrabbable: true, anywhere: { physical: 'grab', note: 'carried the {thing} about' } },
+  drop: { needsContact: false, anywhere: { physical: 'drop', note: 'put it down' } },
 };
+
+/** Things small enough to pick up and carry. (Not the bed or the lava lamp.) */
+export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll'];
 
 /** Speeds the ball gets, in room units per second. */
 export const BALL_ROLL_SPEED = 20;

@@ -769,7 +769,7 @@ function eighthPass(): void {
 // 9. The candle and the jack-in-the-box: can it learn to leave them alone, and does scolding help?
 function candleAndJack(): void {
   console.log('\n== Ninth pass: the candle and the jack-in-the-box (full room, 30 pets, nobody teaching words) ==');
-  const TOUCH = new Set<string>(['push', 'hit', 'eat']);
+  const TOUCH = new Set<string>(['push', 'hit', 'eat', 'grab', 'carry']);
   const MIN = 10;
   interface Opts {
     thing: 'candle' | 'jack';
@@ -831,7 +831,7 @@ function candleAndJack(): void {
           continue;
         }
         r.touches[m]++;
-        const hurtful = e.target === 'lit candle' || (e.target === 'jack' && e.verb !== 'eat');
+        const hurtful = e.target === 'lit candle' || (e.target === 'jack' && (e.verb === 'push' || e.verb === 'hit'));
         (hurtful ? r.hurtful : r.harmless)[m]++;
         if (thirdAt >= 0) r.afterThird.touches++;
         else r.beforeThird.touches++;
@@ -982,9 +982,58 @@ function comfort(): void {
   console.log(`looks at the lamp per minute: ${fmt(per(all, (r) => r.looks, 0, 2), 2)} in minutes 1-2, ${fmt(per(all, (r) => r.looks, 8, 10), 2)} in minutes 9-10; pets that ever watched it ${all.filter((r) => r.looks.some((c) => c > 0)).length}/${SEEDS.length}`);
 }
 
+// 11. Teaching time in the full room: does a bigger room, and more actions, make word teaching slower?
+function teachingInFullRoom(): void {
+  console.log('\n== Ninth pass: teaching actions in the full room (say then pat, 30 pets) ==');
+  const verbs = VERBS.filter((v) => !['wait'].includes(v)) as VerbName[];
+  const medians: number[] = [];
+  for (const verb of verbs) {
+    const secs: number[] = [];
+    let failed = 0;
+    for (const seed of SEEDS) {
+      const s = createSim(seed, undefined, 'full');
+      run(s, ticks(5));
+      // To teach an action that needs a thing, a person first points at one it can be done to.
+      const target = TEACH_ON[verb];
+      if (target) {
+        const o = s.objects.find((x) => x.kind === target)!;
+        step(s, [{ type: 'point', cls: o.cls }]);
+        run(s, ticks(1));
+      }
+      const r = teachVerbByPat(s, verb, `${verb}word`);
+      if (r.learned) secs.push(r.seconds);
+      else failed++;
+    }
+    medians.push(median(secs));
+    console.log(`"${verb}": median ${fmt(median(secs))}s (longest ${fmt(Math.max(...secs))}s), failed ${failed}/${SEEDS.length}`);
+  }
+  console.log(`median of the medians: ${fmt(median(medians))}s over ${verbs.length} actions`);
+  // The five-minute session, in the full room.
+  const allDoneAt: number[] = [];
+  for (const seed of SEEDS) {
+    const s: SimState = createSim(seed, undefined, 'full');
+    run(s, ticks(8));
+    teachNoun(s, 'ball', 'ball', { pat: true });
+    teachVerbByPat(s, 'push', 'push');
+    teachName(s, 'spot', { pat: true });
+    for (const cls of ['food', 'bed'] as const) teachNoun(s, cls, cls, { pat: true });
+    for (const verb of ['eat', 'rest', 'jump', 'look', 'hit', 'come', 'leave'] as const) teachVerbByPat(s, verb, verb === 'rest' ? 'lie down' : verb);
+    const right =
+      ['ball', 'food', 'bed'].every((c) => knows(s, c, 'noun', c)) &&
+      ['push', 'eat', 'jump', 'look', 'hit', 'come', 'leave'].every((v) => knows(s, v, 'verb', v)) &&
+      knows(s, 'lie down', 'verb', 'rest');
+    if (right) allDoneAt.push(s.tick / TICK_HZ);
+  }
+  console.log(`the same 12 words as the five-minute session, in the full room: all right in ${allDoneAt.length}/${SEEDS.length}, median ${fmt(median(allDoneAt))}s`);
+}
+
+/** Actions that need something to act on are taught with that thing pointed at first. */
+const TEACH_ON: Partial<Record<string, string>> = {};
+
 /** `npm run measure -- ninth` runs only the newest section (handy while tuning it). */
 const onlySection = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 if (onlySection === 'comfort') comfort();
+else if (onlySection === 'teach') teachingInFullRoom();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();
@@ -1009,6 +1058,7 @@ feelingsAndYelps();
 eighthPass();
 candleAndJack();
 comfort();
+teachingInFullRoom();
 }
 void strengthOf;
 void typeAndSay;

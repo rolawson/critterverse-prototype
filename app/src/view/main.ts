@@ -8,7 +8,7 @@ import { Panel, describeMeaning } from './panel.ts';
 import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
-import { STAGE_H, STAGE_W, draw, hitTest, nearPet, onFood, snapshotPositions } from './render.ts';
+import { STAGE_H, STAGE_W, draw, hitTest, nearPet, onFood, pxToRoom, snapshotPositions } from './render.ts';
 import type { Previous } from './render.ts';
 
 const SAVE_KEY = 'critters.save.v2';
@@ -237,9 +237,9 @@ function stagePoint(e: PointerEvent): { x: number; y: number } {
   return { x: ((e.clientX - rect.left) / rect.width) * STAGE_W, y: ((e.clientY - rect.top) / rect.height) * STAGE_H };
 }
 
-/** The food, from the moment it is pressed until the pointer lets go. It only counts as a drag once it has moved. */
-let foodPress: { startX: number; startY: number; cls: number; dragging: boolean } | null = null;
-let heldFood: { x: number; y: number } | null = null;
+/** A thing, from the moment it is pressed until the pointer lets go. It only counts as a drag once it has moved. */
+let press: { startX: number; startY: number; cls: number; id: number; food: boolean; dragging: boolean } | null = null;
+let dragging: { id: number; x: number; y: number } | null = null;
 const DRAG_PX = 14;
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -247,9 +247,12 @@ canvas.addEventListener('pointerdown', (e) => {
   const p = stagePoint(e);
   e.preventDefault();
   const hit = hitTest(latest, p.x, p.y);
-  if (hit?.kind === 'object' && onFood(latest, p.x, p.y)) {
-    // Maybe a click (point at it), maybe the start of a drag (feed it). Decided when the pointer moves or lets go.
-    foodPress = { startX: p.x, startY: p.y, cls: hit.cls, dragging: false };
+  const food = hit?.kind === 'object' && onFood(latest, p.x, p.y);
+  if (hit?.kind === 'object' && (hit.square || food)) {
+    // Maybe a click (point at it), maybe the start of a drag (move it, or feed the food to the pet). Decided when the
+    // pointer moves or lets go.
+    const id = food ? (latest.objects.find((o) => o.kind === 'food' && o.present)?.id ?? hit.id) : hit.id;
+    press = { startX: p.x, startY: p.y, cls: hit.cls, id, food, dragging: false };
     canvas.setPointerCapture(e.pointerId);
     return;
   }
@@ -265,34 +268,35 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (!foodPress) return;
+  if (!press) return;
   const p = stagePoint(e);
-  if (!foodPress.dragging && Math.hypot(p.x - foodPress.startX, p.y - foodPress.startY) > DRAG_PX) foodPress.dragging = true;
-  if (foodPress.dragging) {
-    heldFood = p;
+  if (!press.dragging && Math.hypot(p.x - press.startX, p.y - press.startY) > DRAG_PX) press.dragging = true;
+  if (press.dragging) {
+    dragging = { id: press.id, x: p.x, y: p.y };
     canvas.classList.add('dragging');
   }
 });
 
-function endFoodPress(e: PointerEvent, cancelled: boolean): void {
-  if (!foodPress) return;
-  const press = foodPress;
-  foodPress = null;
-  heldFood = null;
+function endPress(e: PointerEvent, cancelled: boolean): void {
+  if (!press) return;
+  const done = press;
+  press = null;
+  dragging = null;
   canvas.classList.remove('dragging');
   if (cancelled || !latest) return;
   const p = stagePoint(e);
-  if (press.dragging) {
-    // Let go over the pet: it takes the food from your hand. Anywhere else, the food goes back on its plate.
-    if (nearPet(latest, p.x, p.y)) client.send({ type: 'feed' });
+  if (done.dragging) {
+    // Food let go over the pet: it takes it from your hand. Anything else (food included) is put down where you let go.
+    if (done.food && nearPet(latest, p.x, p.y)) client.send({ type: 'feed' });
+    else client.send({ type: 'move', id: done.id, x: pxToRoom(p.x) });
     return;
   }
-  // A click on the food: point at it, so the next word is its name.
-  client.send({ type: 'point', cls: press.cls });
+  // A click on a thing: point at it, so the next word is its name.
+  client.send({ type: 'point', cls: done.cls });
   if (!voice.on) input.focus();
 }
-canvas.addEventListener('pointerup', (e) => endFoodPress(e, false));
-canvas.addEventListener('pointercancel', (e) => endFoodPress(e, true));
+canvas.addEventListener('pointerup', (e) => endPress(e, false));
+canvas.addEventListener('pointercancel', (e) => endPress(e, true));
 
 let paused = false;
 el('pause').addEventListener('click', () => {
@@ -359,6 +363,12 @@ function logEvents(events: SimEvent[]): void {
       case 'handfed':
         addLog('You held the food out and it took it from your hand.', 'you');
         break;
+      case 'moved':
+        addLog(`You moved the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind === 'lamp' ? 'lava lamp' : e.kind}.`, 'you');
+        break;
+      case 'holding':
+        if (!e.held) addLog(`It let go of the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind}.`);
+        break;
       case 'toggled':
         if (e.kind === 'candle') addLog(e.state === 'lit' ? 'You lit the candle.' : 'You blew the candle out.', 'you');
         else if (e.kind === 'jack') addLog('You shut the jack-in-the-box.', 'you');
@@ -385,6 +395,9 @@ const DOING: Record<string, string> = {
   rest: 'resting',
   jump: 'jumping',
   look: 'having a look',
+  grab: 'picking something up',
+  carry: 'carrying something',
+  drop: 'putting something down',
 };
 
 /** The hint as plain text. Parts wrapped in *stars* are shown bold. */
@@ -528,7 +541,7 @@ function onFrame(frame: Frame): void {
       hearing ||
       (frame.state.lang.listening.tick >= 0 && frame.state.tick - frame.state.lang.listening.tick < TICK_HZ),
     playerSaid: playerSaid ? { text: playerSaid.text, age: (now - playerSaid.at) / 1000 } : null,
-    heldFood,
+    dragging,
   });
 
   // The panel is text and bars: five updates a second is plenty.

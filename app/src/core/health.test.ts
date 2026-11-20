@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultGenome } from './genome.ts';
 import { createSim, deserialize, run, serialize, step } from './sim.ts';
 import { careFor, teachCareWords, ticks } from './testkit.ts';
+import { asVersion6Save } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
 
@@ -283,7 +284,7 @@ describe('health', () => {
   it('loads a pet saved before health existed, as a well pet', () => {
     const s = createSim(3);
     run(s, ticks(20));
-    const old = JSON.parse(serialize(s));
+    const old = JSON.parse(asVersion6Save(s));
     old.version = 2;
     delete old.chem.health;
     delete old.pet.ill;
