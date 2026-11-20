@@ -1228,7 +1228,7 @@ function hand(): void {
     };
     const all = sum((r) => r.onHand[0] + r.onHand[1] + r.onHand[2]) / Math.max(1, sum((r) => r.decisions[0] + r.decisions[1] + r.decisions[2]));
     console.log(
-      `${label}: on the hand ${fmt(100 * all, 0)}% of decisions (an even share would be ${fmt(100 / rs[0].things, 0)}%); ` +
+      `${label}: on the hand ${fmt(100 * all, 0)}% of decisions (an even share would be ${fmt(100 / createSim(1, undefined, 'full').objects.length, 0)}%); ` +
         `not lonely ${share(0)}, in between ${share(1)}, plainly lonely ${share(2)}; ` +
         `mean loneliness ${fmt(mean(rs.map((r) => r.lonely)), 2)}; touches of the hand ${fmt(sum((r) => r.touches) / rs.length / 10, 2)} a minute`,
     );

@@ -482,6 +482,38 @@ describe("the player's hand", () => {
     expect(stayed).toBe(SEEDS.length);
   });
 
+  it('coming to the hand comforts a lonely pet on arrival, from near or far', () => {
+    for (const away of [10, 25, 40, 60]) {
+      const s = createSim(2, undefined, 'full');
+      const x = s.pet.x + away;
+      step(s, [{ type: 'hand', x }]);
+      s.chem.drives[LONELY] = 0.8;
+      startDoing(s, 'hand', 'come');
+      const ev: SimEvent[] = [];
+      runUntil(s, () => ev.some((e) => e.type === 'effect' && e.target === 'hand'), ticks(10), ev);
+      const came = ev.find((e) => e.type === 'effect' && e.target === 'hand');
+      expect(came, `${away} away`).toMatchObject({ note: 'came to your hand' });
+      expect(Math.abs(s.pet.x - x), `${away} away: landed on arrival`).toBeLessThanOrEqual(s.genome.body.reach + 1);
+    }
+  });
+
+  it('a save made with the hand in the room loads with it away', () => {
+    const s = createSim(3, undefined, 'full');
+    step(s, [{ type: 'hand', x: 50 }]);
+    expect(handOf(deserialize(serialize(s))).present).toBe(false);
+  });
+
+  it('it puts down what it holds when it falls asleep', () => {
+    const s = createSim(1, undefined, 'full');
+    const ball = s.objects.find((o) => o.kind === 'ball')!;
+    s.pet.holding = ball.id;
+    s.chem.drives[TIRED] = 0.8;
+    startDoing(s, 'bed', 'sleep');
+    runUntil(s, () => s.pet.asleep, ticks(15));
+    expect(s.pet.asleep).toBe(true);
+    expect(s.pet.holding).toBe(-1);
+  });
+
   it('it has a card that says so', () => {
     const card = thingCard(defaultGenome(), 'hand');
     expect(card.title).toBe('Your hand');

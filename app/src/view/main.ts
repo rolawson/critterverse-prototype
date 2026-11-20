@@ -206,10 +206,14 @@ input.addEventListener('input', (e) => {
   if (hasText && !typing) client.send({ type: 'listen' });
   typing = hasText;
   lastKeyAt = performance.now();
+  // Typing to the pet keeps your hand where you left it in the room.
+  if (handX !== null && !overRoom) handLingers();
 });
 
 /** The pet hears this, however it got here: typed or spoken. */
 function sayToPet(text: string): void {
+  // (And it stays a while after: long enough for the pet to walk over when you call it.)
+  if (handX !== null && !overRoom) handLingers();
   client.send({ type: 'say', text });
   playerSaid = { text, at: performance.now() };
   addLog(`You: ${text}`, 'you');
@@ -362,7 +366,7 @@ function updateCard(): void {
 // --- The room: click a thing to point at it, tap the pet, drag the food to the pet ---------------
 
 /** Where a pointer is, in room pixels (the window's left edge added). */
-function stagePoint(e: PointerEvent): { x: number; y: number } {
+function stagePoint(e: { clientX: number; clientY: number }): { x: number; y: number } {
   const rect = canvas.getBoundingClientRect();
   return { x: camX + ((e.clientX - rect.left) / rect.width) * viewW, y: ((e.clientY - rect.top) / rect.height) * STAGE_H };
 }
@@ -378,15 +382,20 @@ const DRAG_PX = 14;
 /** Where the pointer is over the room, for lighting up a control under it. Null when it is elsewhere. */
 let hover: { x: number; y: number } | null = null;
 
-// The player's hand is in the room while the pointer is over it: a mouse while it hovers there, a finger while it
-// touches and for a few seconds after it lifts (a phone has no hovering). The pet can see it, walk to it and nuzzle it.
-const HAND_TOUCH_STAYS_MS = 4000;
+// The player's hand is in the room while the pointer is over it (a mouse hovering, a finger touching), and for a few
+// seconds after it leaves or lifts, longer while you type: to call the pet to your hand you have to type its name,
+// and the box is outside the room. The pet can see the hand, walk to it and nuzzle it.
+const HAND_STAYS_MS = 8000;
+let overRoom = false;
+/** Where the pointer last was over the room, in page pixels: the room may scroll under a pointer that keeps still. */
+let lastPointer: { clientX: number; clientY: number } | null = null;
 let handX: number | null = null;
 let handY: number | null = null;
 let handSentAt = 0;
 let handTimer: number | undefined;
 function handAt(p: { x: number; y: number }): void {
   window.clearTimeout(handTimer);
+  overRoom = true;
   handY = p.y;
   const x = pxToRoom(p.x);
   // Only tell the pet when it has moved a little, or a moment has passed: a hand at rest needs no news.
@@ -404,13 +413,15 @@ function handAway(): void {
 }
 function handLingers(): void {
   window.clearTimeout(handTimer);
-  handTimer = window.setTimeout(handAway, HAND_TOUCH_STAYS_MS);
+  handTimer = window.setTimeout(handAway, HAND_STAYS_MS);
 }
 // A saved pet may have been saved with the hand in the room; the pointer is not there now.
 client.send({ type: 'hand', x: null });
-canvas.addEventListener('pointerleave', (e) => {
+canvas.addEventListener('pointerleave', () => {
   hover = null;
-  if (e.pointerType === 'mouse') handAway();
+  overRoom = false;
+  lastPointer = null;
+  if (handX !== null) handLingers();
 });
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -418,11 +429,14 @@ canvas.addEventListener('pointerdown', (e) => {
   const p = stagePoint(e);
   e.preventDefault();
   hover = p;
+  lastPointer = { clientX: e.clientX, clientY: e.clientY };
   handAt(p);
   // The round control on the candle lights it or blows it out; the one on the open jack-in-the-box (or the clown)
   // shuts it. Anywhere else on a thing still points at it, for naming.
   const control = controlAt(latest, p.x, p.y);
-  if (control !== null) {
+  // (Not the candle in its mouth: its button is lifted to the pet's head, and a tap there is for the pet. The button
+  // under the room still lights it.)
+  if (control !== null && control !== latest.pet.holding) {
     client.send({ type: 'toggle', id: control });
     return;
   }
@@ -456,6 +470,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
+  lastPointer = { clientX: e.clientX, clientY: e.clientY };
   if (panning) {
     const rect = canvas.getBoundingClientRect();
     setCam(panning.startCam - ((e.clientX - panning.startClientX) / rect.width) * viewW, true);
@@ -474,7 +489,11 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 function endPress(e: PointerEvent, cancelled: boolean): void {
-  if (e.pointerType !== 'mouse') handLingers();
+  if (e.pointerType !== 'mouse') {
+    overRoom = false;
+    lastPointer = null;
+    handLingers();
+  }
   if (panning) {
     panning = null;
     canvas.classList.remove('panning');
@@ -755,6 +774,13 @@ function onFrame(frame: Frame): void {
   logEvents(frame.events);
 
   const now = performance.now();
+  // The room may have scrolled under a pointer that kept still: the hand, and a thing being dragged, stay under it.
+  if (lastPointer && (overRoom || dragging)) {
+    const p = stagePoint(lastPointer);
+    hover = p;
+    if (overRoom) handAt(p);
+    if (dragging) dragging = { ...dragging, x: p.x, y: p.y };
+  }
   // Dragging a thing to the edge of the window scrolls the room that way.
   if (dragging && hover) {
     const edge = viewW * 0.08;

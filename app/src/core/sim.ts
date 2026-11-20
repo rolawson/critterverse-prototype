@@ -669,6 +669,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   if (!sameLayout(savedLayout, currentLayout())) {
     for (const g of addMissingInstincts(s.genome, s.brain.attention, s.brain.decision, instinctsNewSince(savedLayout), true)) added.push(g);
   }
+  // The player's hand is wherever the pointer is now, not where it was when the pet was saved: it starts away.
+  for (const o of s.objects) if (o.kind === 'hand') o.present = false;
   const notes: LoadNotes = {
     gaveEatingUrge: added.some((g) => g.tract === 'decision' && g.input === 'feel:hunger' && g.output === 'eat' && g.weight > 0),
     addedInstincts: added.map((g) => `${g.input} -> ${g.output}`),
@@ -1238,6 +1240,8 @@ function fallAsleep(s: SimState, obj: WorldObject | null, ev: SimEvent[]): void 
   const lo = Math.min(g.sleepMinSec, g.sleepMaxSec);
   const hi = Math.max(g.sleepMinSec, g.sleepMaxSec);
   const sec = rate > 0 ? Math.min(hi, Math.max(lo, toSleepOff / rate)) : hi;
+  // Nothing in its mouth while it sleeps (the doll's comfort is for holding it awake).
+  if (s.pet.holding >= 0) letGo(s, ev);
   s.pet.asleep = true;
   s.pet.wakeAt = s.tick + secToTicks(sec);
   ev.push({ type: 'sleep', tick: s.tick, asleep: true, by: 'itself' });
@@ -1277,7 +1281,16 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
     if (!obj) return finishAction(s);
     const arrived = walkToward(s, standSpot(s, obj, verb));
     if (arrived && obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
-    if (arrived && pet.phaseTicks >= secToTicks(g.comeMinSec)) return finishAction(s);
+    if (arrived && pet.phaseTicks >= secToTicks(g.comeMinSec)) {
+      // Coming to a thing does something only for your hand, and it lands on arrival (from close by it used to be
+      // lost: it got there before the halfway point where other effects land).
+      const came = pet.effectDone ? null : affordanceFor(s, verb, obj);
+      if (came) {
+        pet.effectDone = true;
+        applyEffect(s, verb, obj, came, ev);
+      }
+      return finishAction(s);
+    }
   } else if (verb === 'leave' && obj) {
     const dir = pet.x >= obj.x ? 1 : -1;
     walkToward(s, clampRoom(s, pet.x + dir * 100));
@@ -1300,7 +1313,8 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
     // Slow, steady effects (resting) trickle in every tick for as long as the action lasts.
     if (aff.drivesPerSec) applyDriveChanges(s, aff.drivesPerSec, 1 / TICK_HZ, aff.note, ev, aff.floors);
     // One-off effects land halfway through.
-    if (!pet.effectDone && pet.phaseTicks >= Math.ceil(actTicks / 2)) {
+    // (Coming to a thing lands when it gets there, above, not halfway.)
+    if (!pet.effectDone && verb !== 'come' && pet.phaseTicks >= Math.ceil(actTicks / 2)) {
       pet.effectDone = true;
       applyEffect(s, verb, obj, aff, ev);
     }
