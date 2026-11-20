@@ -207,6 +207,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
       yelpReadyAt: 0,
       lastFeltAt: -1,
       handFed: false,
+      startled: false,
       holding: -1,
       asleep: false,
       wakeAt: -1,
@@ -465,6 +466,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   s.genome = completeGenome(s.genome);
   // A pet saved before health existed: it starts out well. (Its instincts stay as they were.)
   if (s.pet.prompted === undefined) s.pet.prompted = false;
+  if (s.pet.startled === undefined) s.pet.startled = false;
   if ((s.version as number) === 2) {
     (s as { version: number }).version = 3;
     if (s.chem.health === undefined) s.chem.health = s.genome.chem.health.start;
@@ -685,6 +687,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     int(s.pet.yelpReadyAt) &&
     int(s.pet.lastFeltAt) &&
     typeof s.pet.handFed === 'boolean' &&
+    typeof s.pet.startled === 'boolean' &&
     Array.isArray(s.objects) &&
     s.objects.every(
       (o) =>
@@ -924,7 +927,8 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       const was = o.x;
       o.x = onto ? onPlatformX(s, onto, c.x) : clampRoom(s, c.x);
       o.on = onto ? onto.id : -1;
-      o.homeX = o.x;
+      // (The apple's plate stays on the floor: an apple put up there comes back on its plate once eaten.)
+      if (!(onto && o.kind === 'food')) o.homeX = o.x;
       o.vx = 0;
       // Moving the platform takes the pet and everything on it along.
       if (o.kind === 'platform') {
@@ -933,10 +937,10 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
         for (const t of s.objects) {
           if (t.on !== o.id) continue;
           t.x = onPlatformX(s, o, t.x + dx);
-          t.homeX = t.x;
+          if (t.kind !== 'food') t.homeX = t.x;
         }
       }
-      ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x });
+      ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x, on: o.on >= 0 });
       break;
     }
     case 'toggle': {
@@ -986,6 +990,8 @@ function handFeed(s: SimState, ev: SimEvent[]): void {
   s.brain.selected = 0;
   // The food ends up right in front of it. If it is not finished, it stays there on the floor.
   const pet = s.pet;
+  // (Held out to it while it has the food in its mouth: it lets go, and eats from your hand.)
+  if (pet.holding === food.id) letGo(s, ev);
   food.vx = 0;
   food.x = clampRoom(s, pet.x + pet.facing * s.genome.body.reach * 0.5);
   if (Math.abs(food.x - pet.x) < 1) food.x = clampRoom(s, pet.x - pet.facing * s.genome.body.reach * 0.5);
@@ -1152,6 +1158,7 @@ function tickObjects(s: SimState): void {
     if (!o.present && o.returnsAt >= 0 && s.tick >= o.returnsAt) {
       o.present = true;
       o.x = o.homeX;
+      o.on = -1;
       o.vx = 0;
       o.returnsAt = -1;
     }
@@ -1526,10 +1533,13 @@ function startle(s: SimState, ev: SimEvent[], o: WorldObject): void {
   pet.attention = o.cls;
   pet.action = VERBS.indexOf('look');
   s.brain.redecideAt = -1;
-  // (beginAction wakes it if it was asleep, and starts the look afresh.)
+  // If it was guessing what a word means, the guessing is set aside while it looks: the clock stops, and the look is
+  // not one of its guesses (an unpatted one does not count as "not look", see decide()).
+  if (pendingLive(s) && s.lang.pending.guessing) s.lang.pending.until += secToTicks(s.genome.body.actSeconds.look);
+  // (beginAction wakes it if it was asleep, starts the look afresh and says what it decided.)
   beginAction(s, ev);
+  pet.startled = true;
   if (o.x !== pet.x) pet.facing = o.x > pet.x ? 1 : -1;
-  ev.push({ type: 'decided', tick: s.tick, verb: 'look', target: CLASSES[o.cls] as ClassName });
 }
 
 /**
@@ -1627,6 +1637,7 @@ function beginAction(s: SimState, ev: SimEvent[]): void {
   pet.effectDone = false;
   pet.actionStartedAt = s.tick;
   pet.handFed = false;
+  pet.startled = false;
   // Anything but sleeping on wakes it: the player stirred it and it chose to get up, or fed it by hand.
   if (pet.asleep && verb !== 'sleep') {
     pet.asleep = false;
@@ -1665,7 +1676,7 @@ function decide(s: SimState, ev: SimEvent[]): void {
     // The guess it just finished went unpatted: probably not that, then.
     // (A pat in its first moments was a late pat for the thing before, so it doesn't count.
     // A bite from the player's hand was the player's doing, not a guess.)
-    const wasAGuess = pet.attention >= 0 && pet.actionStartedAt > s.lang.pending.since && !pet.handFed;
+    const wasAGuess = pet.attention >= 0 && pet.actionStartedAt > s.lang.pending.since && !pet.handFed && !pet.startled;
     const patCountsFrom = pet.actionStartedAt + Math.round(s.genome.lang.patLagSec * TICK_HZ);
     if (wasAGuess && pet.lastPattedAt < patCountsFrom) missPending(s, pet.action);
     recallPending(s);

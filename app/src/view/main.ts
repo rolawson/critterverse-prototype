@@ -596,7 +596,7 @@ function logEvents(events: SimEvent[]): void {
         break;
       case 'moved': {
         const name = e.kind === 'jack' ? 'jack-in-the-box' : e.kind === 'lamp' ? 'lava lamp' : e.kind === 'food' ? 'apple' : e.kind === 'soup' ? 'soup bowl' : e.kind;
-        const up = latest?.objects.some((o) => o.kind === e.kind && o.on >= 0);
+        const up = e.on;
         addLog(up ? `You put the ${name} up on the platform.` : `You moved the ${name}.`, 'you');
         break;
       }

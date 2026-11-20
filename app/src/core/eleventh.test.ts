@@ -225,6 +225,50 @@ describe('things on the platform (eleventh pass, second round)', () => {
     expect(thing(s, 'soup').on).toBe(-1);
   });
 
+  it('food: held out to it up there while it has the apple in its mouth, the save still loads; an eaten apple comes back on its plate on the floor', () => {
+    const s = createSim(5, undefined, 'full');
+    const p = thing(s, 'platform');
+    const food = thing(s, 'food');
+    const plate = food.homeX;
+    // You put the apple up there: it goes up, its plate stays on the floor.
+    putUp(s, 'food', p.x + 4);
+    expect(food.on).toBe(p.id);
+    expect(food.homeX).toBe(plate);
+    doUntilEffect(s, 'platform', 'climb');
+    doUntilEffect(s, 'food', 'grab');
+    expect(s.pet.holding).toBe(food.id);
+    // You hold the apple in its mouth out to it: it lets go and eats from your hand, up there.
+    step(s, [{ type: 'feed' }]);
+    expect(s.pet.holding).toBe(-1);
+    expect(food.on).toBe(p.id);
+    // Cut short by a squeeze, the bite leaves a state that saves and loads.
+    step(s, [{ type: 'toggle', id: thing(s, 'doll').id }]);
+    expect(() => deserialize(serialize(s))).not.toThrow();
+    // Eaten, it comes back on its plate on the floor, within reach.
+    s.chem.drives[D('hunger')] = 0.9;
+    doUntilEffect(s, 'food', 'eat');
+    runUntil(s, () => food.present, ticks(120));
+    expect(food.present).toBe(true);
+    expect(food.x).toBe(plate);
+    expect(food.on).toBe(-1);
+  });
+
+  it('a squeeze while it is guessing a word is not a failed guess of "look", and it says it decided once', () => {
+    const s = createSim(6, undefined, 'full');
+    run(s, ticks(5));
+    typeAndSay(s, 'zib');
+    expect(s.lang.pending.guessing).toBe(true);
+    const w = s.lang.words.find((x) => x.text === 'zib')!;
+    w.verb[V('look')] = 0.2;
+    const untilBefore = s.lang.pending.until;
+    const ev = step(s, [{ type: 'toggle', id: thing(s, 'doll').id }]);
+    expect(ev.filter((e) => e.type === 'decided').length).toBe(1);
+    expect(s.pet.startled).toBe(true);
+    expect(s.lang.pending.until).toBeGreaterThan(untilBefore);
+    runUntil(s, () => !s.pet.startled, ticks(10));
+    expect(w.verb[V('look')]).toBeCloseTo(0.2, 5);
+  });
+
   it('it lingers up there, longer with things on it; the same commands give the same run, and it saves and loads', () => {
     const stay = (withThings: boolean): number => {
       let climbs = 0;

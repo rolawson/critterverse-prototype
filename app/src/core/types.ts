@@ -189,6 +189,8 @@ export interface PetState {
   lastFeltAt: number;
   /** True while it eats food the player is holding up to its mouth. It chews for longer, so a word said over it lands. */
   handFed: boolean;
+  /** True while it looks at a thing that made it jump (your squeeze of the doll). Not a guess at a word. */
+  startled: boolean;
   /** The id of the thing it is holding in its mouth and paws, or -1. */
   holding: number;
   /** True while it is asleep (tenth pass). Only "sleep" (carry on) and "wake up" are open to it until it wakes. */
@@ -341,7 +343,7 @@ export type SimEvent =
   /** It fell ill, or got better. */
   | { type: 'health'; tick: number; ill: boolean }
   /** The player moved a thing. */
-  | { type: 'moved'; tick: number; kind: KindName; x: number }
+  | { type: 'moved'; tick: number; kind: KindName; x: number; /** Put up on the platform. */ on: boolean }
   /** It picked a thing up, or let go of it. */
   | { type: 'holding'; tick: number; kind: KindName; held: boolean }
   /** The player lit or blew out the candle, or shut the jack-in-the-box. */

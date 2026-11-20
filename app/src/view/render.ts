@@ -1085,10 +1085,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   // A thing the pet holds is lifted to its mouth.
   s.objects.forEach((o, i) => {
     if (CLASSES[o.cls] === 'food') {
-      ctx.save();
-      ctx.translate(0, o.on >= 0 ? -PLATFORM_TOP : 0);
+      // (The plate is always on the floor.)
       drawPlate(ctx, roomToPx(o.homeX));
-      ctx.restore();
     }
     if (!o.present || o.id === dragged || CLASSES[o.cls] === 'bed' || CLASSES[o.cls] === 'trampoline' || o.kind === 'hand' || o.kind === 'platform') return;
     const lift = heldLift(s, o);
@@ -1217,6 +1215,8 @@ export function hitTest(
       ((name === 'soup' || name === 'empty bowl') && dx < 32 && y > FLOOR_Y - 40) ||
       // (Up in the air; not where the pet stands on it.)
       (name === 'platform' && dx < PLATFORM_HALF_PX + 10 && py > FLOOR_Y - PLATFORM_TOP && py < FLOOR_Y - PLATFORM_TOP + 34);
+    // (A thing up on the platform: only where it is drawn, not the whole column under it.)
+    if (onIt && lift >= PLATFORM_TOP && y > FLOOR_Y + 12) continue;
     if (onIt) return { kind: 'object', cls: o.cls, id: o.id, square: true };
   }
   // 2. Otherwise a click on the pet is a tap ("this is about you").
