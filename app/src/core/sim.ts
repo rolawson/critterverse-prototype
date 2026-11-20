@@ -1078,8 +1078,8 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
         break;
       }
       if (o.kind === 'jambox' && o.present) {
-        // Pressing the jambox: music, or the song starts again.
-        startMusic(s, o, 'you', ev);
+        // Pressing the jambox: music on, or off while it plays (Rob, 11/20).
+        pressJambox(s, o, 'you', ev);
         break;
       }
       if (o.kind === 'candle') setState(o, o.state === 'lit' ? 'out' : 'lit');
@@ -1366,8 +1366,17 @@ export function tooMuchMusic(s: SimState): boolean {
   return musicPlayedSec(s) > s.genome.world.jamTooMuchSec;
 }
 
-/** The jambox is pressed (by the player, or the pet pushes or hits it): it plays for a minute, or starts again. */
-function startMusic(s: SimState, o: WorldObject, by: 'you' | 'it', ev: SimEvent[]): void {
+/**
+ * The jambox is pressed (by the player, or the pet pushes or hits it): it plays for a minute, or, while it plays, turns
+ * off (Rob, 11/20: on/off, not "start again"). Turning it off catches no eye. The overuse log has only what it played.
+ */
+function pressJambox(s: SimState, o: WorldObject, by: 'you' | 'it', ev: SimEvent[]): void {
+  if (o.state === 'playing') {
+    setState(o, 'off');
+    s.jam.until = -1;
+    ev.push({ type: 'music', tick: s.tick, on: false, by });
+    return;
+  }
   setState(o, 'playing');
   s.jam.until = s.tick + secToTicks(s.genome.world.jamSec);
   catchEye(s, o, s.genome.world.musicCatch);
@@ -1457,11 +1466,13 @@ function tickFading(s: SimState): void {
   s.pet.squeakHabit = habit < 1e-3 ? 0 : habit;
   // A thing you hold up in its sight stays shown for as long as you hold it there.
   const held = s.youHold >= 0 ? s.objects.find((o) => o.id === s.youHold && o.present) : undefined;
-  if (held && inSight(s, held.x)) s.brain.shown[held.cls] = 1;
+  const heldInSight = !!held && inSight(s, held.x);
+  if (held && heldInSight) s.brain.shown[held.cls] = 1;
   // While it waits to hear whether it got a name right, it keeps hold of what you singled out.
   if (pendingLive(s) && !s.lang.pending.guessing) return;
   scale(s.brain.pointed, fadePerTick(g.pointHalfLifeSec));
-  if (!held) scale(s.brain.shown, fadePerTick(g.showHalfLifeSec));
+  // (Held out of sight, it fades like anything else: a word said then must not name it.)
+  if (!heldInSight) scale(s.brain.shown, fadePerTick(g.showHalfLifeSec));
   const called = s.brain.called * fadePerTick(g.pointHalfLifeSec);
   s.brain.called = called < 1e-4 ? 0 : called;
   const selected = s.brain.selected * fadePerTick(g.pointHalfLifeSec);
@@ -1765,7 +1776,7 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
       catchEye(s, obj, s.genome.world.popCatch);
       break;
     case 'play':
-      startMusic(s, obj, 'it', ev);
+      pressJambox(s, obj, 'it', ev);
       break;
     case 'throw': {
       // Picked up if it wasn't already, and thrown the way it is facing: it flies, lands on the floor, and rolls.

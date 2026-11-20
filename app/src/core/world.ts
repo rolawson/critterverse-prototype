@@ -15,7 +15,7 @@ export type DriveChanges = Partial<Record<DriveName, number>>;
  * 'pop': the jack-in-the-box springs open. 'grab': it picks the thing up. 'drop': it puts down what it holds. 'climb'
  * and 'descend': up onto the floating platform and down again. 'squeak': the doll squeaks. 'empty': the soup bowl is
  * empty now (eaten or spilled) until the player refills it. 'throw': it throws the thing (twelfth pass), which flies and
- * rolls. 'play': the jambox starts its music, or starts it again.
+ * rolls. 'play': the jambox starts its music, or turns it off if it was playing.
  */
 export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop' | 'climb' | 'descend' | 'squeak' | 'empty' | 'throw' | 'play';
 
@@ -321,8 +321,9 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   'playing jambox': {
     returnsAfterSec: 0,
     affordances: {
-      push: (g) => ({ drives: { boredom: -g.world.jamStartFun }, physical: 'play', note: 'pressed the jambox: the song started again' }),
-      hit: (g) => ({ drives: { boredom: -g.world.jamStartFun }, physical: 'play', note: 'bopped the jambox: the song started again' }),
+      // Turning it off earns no fun, so it isn't rewarded for it (default, 11/20).
+      push: { physical: 'play', note: 'pressed the jambox and turned it off' },
+      hit: { physical: 'play', note: 'bopped the jambox and turned it off' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the jambox (yuck)' }),
     },
   },
@@ -331,7 +332,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
 function jamboxExtras(g: Genome): string[] {
   const w = g.world;
   return [
-    `pressed (by you, or it pushes or hits it): it plays for ${w.jamSec} s; pressed again, it starts again; starting catches its eye (+${w.musicCatch}, fading)`,
+    `a press (by you, or it pushes or hits it) turns it on, and it plays for ${w.jamSec} s; a press while it plays turns it off (no fun for the pet from that); starting catches its eye (+${w.musicCatch}, fading)`,
     `while it plays, ${g.body.reach} to ${w.jamNearRange} steps away: tiredness −${w.jamTiredPerSec}, boredom −${w.jamBoredPerSec}, upset −${w.jamUpsetPerSec} a second; farther away less, and nothing out of sight`,
     `closer than ${g.body.reach} steps it is too loud: fear +${w.jamLoudFearPerSec} a second, and none of the good`,
     `played more than ${w.jamTooMuchSec} s of the last ten minutes, music bores and upsets it instead, until it has had a rest from it`,
@@ -473,7 +474,7 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
   climb: { needsContact: true },
   descend: { needsContact: false, anywhere: { physical: 'descend', note: 'climbed down' } },
   // Throwing (twelfth pass): anything it can pick up. It picks it up if it has to, and throws it the way it faces.
-  throw: { needsContact: true, needsGrabbable: true, anywhere: (g) => ({ drives: { boredom: -g.world.throwFun }, ifNoRelief: { tiredness: 0.02 }, physical: 'throw', note: 'threw the {thing}' }) },
+  throw: { needsContact: true, needsGrabbable: true, anywhere: (g) => ({ drives: { boredom: -g.world.throwFun }, ifNoRelief: { tiredness: g.body.throwTire }, physical: 'throw', note: 'threw the {thing}' }) },
 };
 
 /**

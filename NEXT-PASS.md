@@ -195,7 +195,10 @@ A new thing in the room: a music speaker. Press it and it plays for 60 seconds.
   - when really close, scared +0.01 a second (scared now holds, so this lasts)
 
   All of these go in the genome. The bed should stay the best way to ease tiredness.
-- **Pressing it while it plays starts the 60 seconds again.** **default.** Starting it catches the eye, like a squeak.
+- **It is an on/off button: pressing it while it plays turns it off.** **Rob, 11/20.** Until now a press while it played started the 60 seconds again. Now one press plays, the next stops it, and it does not start again by itself. Starting it catches the eye, like a squeak; turning it off does not. The candle is the same kind of button (it already lit and blew out).
+  - **The pet's push or hit on a playing jambox also turns it off.** **default.** Turning it off gives it no fun (no boredom relief), so it is not rewarded for it.
+  - Log lines: "You turned the jambox off." and "It turned the jambox off." The overuse log counts only the time it actually played.
+  - Each toggle shows its state: in the toolbar the candle shows its flame only while lit and the jambox shows sound waves only while it plays; in the room the jambox's badge is a play icon when off and a stop icon while playing. **Rob, 11/20.**
 - **The sound:** a short tune made in the browser, the way the squeak's chirp is. No sound files. **default.**
 - **Fitting it in:** it is a new class at the end of `CLASSES` (with a playing state, the way the candle has lit and out). It needs a spot in the full room, its own icon and button (section 7), an info card, and its words. Old saves get a jambox when they load.
 - Dancing to the music is on Rob's actions list. It is not in this pass.

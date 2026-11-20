@@ -35,6 +35,8 @@ export interface Thinking {
   lows: { drive: DriveName; feeling: string; state: string; depth: number }[];
   /** A feeling at its worst, and how many seconds it has left before it dies of it (in view). Null when none is. */
   dying: { drive: DriveName; feeling: string; secondsLeft: number } | null;
+  /** The death clock is still above zero, but the feeling is back under the death line: it is getting better. */
+  recovering: { drive: DriveName; feeling: string } | null;
   /** It has died, and of what. */
   dead: { drive: DriveName; feeling: string } | null;
   /** The jambox: seconds of music left (null when it isn't playing), how much it played in the last ten minutes, and whether that is too much. */
@@ -157,12 +159,19 @@ export function inspect(s: SimState): Thinking {
     if (s.pet.low[d] > 0) lows.push({ drive: DRIVES[d], feeling: FEELINGS[DRIVES[d]], state: lowName(s, d), depth: s.pet.low[d] });
   }
   lows.sort((a, b) => s.chem.drives[DRIVES.indexOf(b.drive)] - s.chem.drives[DRIVES.indexOf(a.drive)]);
+  // Dying only while a feeling is at or above the death line. Once it is back under the line the clock still runs back
+  // down (at several times the speed), but that is recovering, not danger: no warning, no countdown.
   let dying: Thinking['dying'] = null;
+  let recovering: (NonNullable<Thinking['recovering']> & { clock: number }) | null = null;
   for (let d = 0; d < DRIVES.length; d++) {
     const clock = s.pet.deathClock[d];
     if (clock <= 0) continue;
-    const left = Math.max(0, s.genome.low.deathAfterSec - clock);
-    if (!dying || left < dying.secondsLeft) dying = { drive: DRIVES[d], feeling: FEELINGS[DRIVES[d]], secondsLeft: left };
+    if (s.chem.drives[d] >= s.genome.low.deathAt) {
+      const left = Math.max(0, s.genome.low.deathAfterSec - clock);
+      if (!dying || left < dying.secondsLeft) dying = { drive: DRIVES[d], feeling: FEELINGS[DRIVES[d]], secondsLeft: left };
+    } else if (!recovering || clock > recovering.clock) {
+      recovering = { drive: DRIVES[d], feeling: FEELINGS[DRIVES[d]], clock };
+    }
   }
   const box = s.objects.find((o) => o.kind === 'jambox');
   const music: Thinking['music'] = box
@@ -178,6 +187,7 @@ export function inspect(s: SimState): Thinking {
     ill: s.pet.ill,
     lows,
     dying,
+    recovering: dying ? null : recovering ? { drive: recovering.drive, feeling: recovering.feeling } : null,
     dead: s.pet.dead && s.pet.diedOf >= 0 ? { drive: DRIVES[s.pet.diedOf], feeling: FEELINGS[DRIVES[s.pet.diedOf]] } : null,
     music,
     lookingAt: pet.attention >= 0 ? (CLASSES[pet.attention] as ClassName) : null,

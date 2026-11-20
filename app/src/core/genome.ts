@@ -331,6 +331,11 @@ export interface Genome {
      */
     exerciseHunger: number;
     exerciseTire: number;
+    /**
+     * Throwing something with nothing to be got from it (it isn't bored) tires it this much instead, the cost of pointless
+     * effort (the throw verb's `ifNoRelief`). It used to be a number written into world.ts.
+     */
+    throwTire: number;
   };
 
   /** What things in the room do to it. (The older things keep their numbers in world.ts; every new one lives here.) */
@@ -847,6 +852,7 @@ export function defaultGenome(): Genome {
       throwSpeed: 25,
       exerciseHunger: 0.005,
       exerciseTire: 0.005,
+      throwTire: 0.02,
     },
 
     world: {
