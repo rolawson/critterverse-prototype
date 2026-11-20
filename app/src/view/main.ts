@@ -9,7 +9,7 @@ import { Panel, describeMeaning } from './panel.ts';
 import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
-import { STAGE_H, STAGE_W, STAGE_W_NARROW, controlAt, draw, drawMinimap, hitTest, nearPet, onFood, onPet, pxToRoom, roomToPx, snapshotPositions, worldWidthPx } from './render.ts';
+import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, controlAt, draw, drawMinimap, hitTest, nearPet, onFood, onPet, platformAt, pxToRoom, roomToPx, snapshotPositions, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
 
 const SAVE_KEY = 'critters.save.v2';
@@ -509,7 +509,11 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
   const p = stagePoint(e);
   if (done.dragging) {
     // Food let go over the pet: it takes it from your hand. Anything else (food included) is put down where you let go.
+    // Let go over the floating platform's top, it is put up there (anything but the furniture).
+    const kind = latest.objects.find((o) => o.id === done.id)?.kind ?? '';
+    const onto = kind !== 'platform' && canGoUp(kind) ? platformAt(latest, p.x, p.y) : null;
     if (done.food && nearPet(latest, p.x, p.y)) client.send({ type: 'feed' });
+    else if (onto !== null) client.send({ type: 'move', id: done.id, x: pxToRoom(p.x), onto });
     else client.send({ type: 'move', id: done.id, x: pxToRoom(p.x) });
     return;
   }
@@ -590,9 +594,12 @@ function logEvents(events: SimEvent[]): void {
       case 'handfed':
         addLog('You held the food out and it took it from your hand.', 'you');
         break;
-      case 'moved':
-        addLog(`You moved the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind === 'lamp' ? 'lava lamp' : e.kind === 'food' ? 'apple' : e.kind}.`, 'you');
+      case 'moved': {
+        const name = e.kind === 'jack' ? 'jack-in-the-box' : e.kind === 'lamp' ? 'lava lamp' : e.kind === 'food' ? 'apple' : e.kind === 'soup' ? 'soup bowl' : e.kind;
+        const up = latest?.objects.some((o) => o.kind === e.kind && o.on >= 0);
+        addLog(up ? `You put the ${name} up on the platform.` : `You moved the ${name}.`, 'you');
         break;
+      }
       case 'holding':
         // (Not when it is you who took it: "You moved the..." says so.)
         if (!e.held && !events.some((x) => x.type === 'moved' || x.type === 'toggled')) addLog(`It let go of the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind}.`);

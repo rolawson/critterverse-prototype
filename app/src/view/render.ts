@@ -2,7 +2,7 @@
 // Nothing in here changes the simulation. Swap this file and the game looks different;
 // the pet behaves the same.
 
-import { CLASSES, DRIVES, ROOMS, TICK_HZ, VERBS, roomWidth, visibility } from '../core/index.ts';
+import { CLASSES, DRIVES, PLATFORM_HALF_WIDTH, ROOMS, TICK_HZ, VERBS, canGoOnPlatform, roomWidth, visibility } from '../core/index.ts';
 import type { SimState } from '../core/index.ts';
 
 /**
@@ -433,24 +433,25 @@ function drawJack(ctx: CanvasRenderingContext2D, x: number, open: boolean, time:
 /** The floating platform: a wooden slab hanging in the air on a puff of cloud, bobbing a little. Its shadow is on the floor. */
 function drawPlatform(ctx: CanvasRenderingContext2D, x: number, time: number): void {
   const top = FLOOR_Y - PLATFORM_TOP + Math.sin(time * 1.4) * 2;
+  const half = PLATFORM_HALF_PX + 10;
   ctx.fillStyle = 'rgba(0,0,0,0.07)';
-  ellipse(ctx, x, FLOOR_Y + 12, 46, 6);
+  ellipse(ctx, x, FLOOR_Y + 12, half * 0.85, 7);
   ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  for (const [dx, r] of [[-26, 13], [-6, 17], [16, 15], [32, 11]] as [number, number][]) {
-    ellipse(ctx, x + dx, top + 20, r, r * 0.6);
+  for (const [f, r] of [[-0.8, 14], [-0.45, 18], [-0.1, 16], [0.25, 19], [0.6, 15], [0.85, 12]] as [number, number][]) {
+    ellipse(ctx, x + f * half, top + 20, r, r * 0.6);
     ctx.fill();
   }
   ctx.fillStyle = '#c9a27a';
   ctx.strokeStyle = '#9c7650';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(x - 50, top, 100, 16, 8);
+  ctx.roundRect(x - half, top, 2 * half, 16, 8);
   ctx.fill();
   ctx.stroke();
   ctx.strokeStyle = 'rgba(156,118,80,0.5)';
   ctx.lineWidth = 1.5;
-  for (const dx of [-25, 0, 25]) {
+  for (let dx = -half + 30; dx < half - 10; dx += 30) {
     ctx.beginPath();
     ctx.moveTo(x + dx, top + 3);
     ctx.lineTo(x + dx, top + 13);
@@ -511,14 +512,15 @@ function drawSqueak(ctx: CanvasRenderingContext2D, x: number, age: number): void
 }
 
 /** A lit candle's warm light on what is near it (as far as its light reaches for the pet). */
-function drawCandleLight(ctx: CanvasRenderingContext2D, s: SimState, x: number): void {
+function drawCandleLight(ctx: CanvasRenderingContext2D, s: SimState, x: number, lift: number): void {
   const r = s.genome.world.candleLightRange * PX_PER_UNIT;
   if (r <= 0) return;
-  const g = ctx.createRadialGradient(x, FLOOR_Y - 70, 10, x, FLOOR_Y - 70, r);
+  const y = FLOOR_Y - 70 - lift;
+  const g = ctx.createRadialGradient(x, y, 10, x, y, r);
   g.addColorStop(0, 'rgba(255,196,110,0.28)');
   g.addColorStop(1, 'rgba(255,196,110,0)');
   ctx.fillStyle = g;
-  ctx.fillRect(x - r, FLOOR_Y - 70 - r, 2 * r, 2 * r);
+  ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 
 type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill';
@@ -593,16 +595,39 @@ function badgeSpot(s: SimState, o: SimState['objects'][number], x: number): { x:
   if (!o.present) return null;
   const lift = heldLift(s, o);
   if (o.kind === 'candle') return { x, y: FLOOR_Y - 112 - lift, icon: o.state === 'lit' ? 'blow' : 'light' };
-  if (o.kind === 'jack' && o.state === 'open') return { x: x - 40, y: FLOOR_Y - 104, icon: 'shut' };
+  if (o.kind === 'jack' && o.state === 'open') return { x: x - 40, y: FLOOR_Y - 104 - lift, icon: 'shut' };
   if (o.kind === 'doll') return { x: x + 26, y: FLOOR_Y - 66 - lift, icon: 'squeak' };
-  if (o.kind === 'soup' && o.state === 'empty') return { x, y: FLOOR_Y - 60, icon: 'refill' };
+  if (o.kind === 'soup' && o.state === 'empty') return { x, y: FLOOR_Y - 60 - lift, icon: 'refill' };
   return null;
 }
 
-/** How far above the floor a thing the pet holds is drawn: at its mouth, and up on the platform if it is. */
+/**
+ * How far above the floor a thing is drawn: one the pet holds at its mouth (up on the platform too, if the pet is), one
+ * sitting on the floating platform on its top.
+ */
 function heldLift(s: SimState, o: SimState['objects'][number]): number {
-  if (s.pet.holding !== o.id) return 0;
-  return HELD_LIFT + (s.pet.perch >= 0 ? PLATFORM_TOP : 0);
+  if (s.pet.holding === o.id) return HELD_LIFT + (s.pet.perch >= 0 ? PLATFORM_TOP : 0);
+  return o.on >= 0 ? PLATFORM_TOP : 0;
+}
+
+/** The platform's half-width in stage pixels. */
+const PLATFORM_HALF_PX = PLATFORM_HALF_WIDTH * PX_PER_UNIT;
+
+/**
+ * Is this point over a floating platform's top, where a thing dragged there would be put on it? Its id, or null.
+ * (Anywhere above its slab, up to a thing's height, counts.)
+ */
+export function platformAt(s: SimState, px: number, py: number): number | null {
+  for (const o of s.objects) {
+    if (o.kind !== 'platform' || !o.present) continue;
+    if (Math.abs(px - roomToPx(o.x)) <= PLATFORM_HALF_PX + 6 && py > FLOOR_Y - PLATFORM_TOP - 90 && py < FLOOR_Y - PLATFORM_TOP + 22) return o.id;
+  }
+  return null;
+}
+
+/** Can this thing be put on the platform? (Not the furniture.) */
+export function canGoUp(kind: string): boolean {
+  return canGoOnPlatform(kind as Parameters<typeof canGoOnPlatform>[0]);
 }
 
 interface PetPose {
@@ -1024,7 +1049,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   const pose = poseFor(s, petPx, opt.time, opt.listening);
   // A lit candle's warm light, under everything.
   s.objects.forEach((o, i) => {
-    if (o.present && o.kind === 'candle' && o.state === 'lit') drawCandleLight(ctx, s, objPx[i]);
+    if (o.present && o.kind === 'candle' && o.state === 'lit') drawCandleLight(ctx, s, objPx[i], heldLift(s, o));
   });
   // Bed, trampoline and platform first: the pet lies on the bed, bounces on both, and stands on the platform.
   s.objects.forEach((o, i) => {
@@ -1059,15 +1084,20 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   // The plate stays where it belongs; food held out to the pet, or dropped by it, can be elsewhere.
   // A thing the pet holds is lifted to its mouth.
   s.objects.forEach((o, i) => {
-    if (CLASSES[o.cls] === 'food') drawPlate(ctx, roomToPx(o.homeX));
-    if (!o.present || o.id === dragged || CLASSES[o.cls] === 'bed' || CLASSES[o.cls] === 'trampoline' || o.kind === 'hand' || o.kind === 'platform') return;
-    const held = s.pet.holding === o.id;
-    if (held) {
+    if (CLASSES[o.cls] === 'food') {
       ctx.save();
-      ctx.translate(0, -heldLift(s, o));
+      ctx.translate(0, o.on >= 0 ? -PLATFORM_TOP : 0);
+      drawPlate(ctx, roomToPx(o.homeX));
+      ctx.restore();
+    }
+    if (!o.present || o.id === dragged || CLASSES[o.cls] === 'bed' || CLASSES[o.cls] === 'trampoline' || o.kind === 'hand' || o.kind === 'platform') return;
+    const lift = heldLift(s, o);
+    if (lift) {
+      ctx.save();
+      ctx.translate(0, -lift);
     }
     drawThing(ctx, s, o, objPx[i], opt.time);
-    if (held) ctx.restore();
+    if (lift) ctx.restore();
   });
   // The candle's and the open jack-in-the-box's controls, on the things themselves.
   s.objects.forEach((o, i) => {
@@ -1154,7 +1184,8 @@ export function controlAt(s: SimState, px: number, py: number): number | null {
     const x = roomToPx(o.x);
     const b = badgeSpot(s, o, x);
     if (b && Math.hypot(px - b.x, py - b.y) < BADGE_R + 9) return o.id;
-    if (o.present && o.kind === 'jack' && o.state === 'open' && Math.abs(px - x) < 26 && py < FLOOR_Y - 48 && py > FLOOR_Y - 140) return o.id;
+    const up = o.on >= 0 ? PLATFORM_TOP : 0;
+    if (o.present && o.kind === 'jack' && o.state === 'open' && Math.abs(px - x) < 26 && py + up < FLOOR_Y - 48 && py + up > FLOOR_Y - 140) return o.id;
   }
   return null;
 }
@@ -1185,7 +1216,7 @@ export function hitTest(
       (name === 'trampoline' && dx < 54 && y > FLOOR_Y - TRAMPOLINE_TOP - 12) ||
       ((name === 'soup' || name === 'empty bowl') && dx < 32 && y > FLOOR_Y - 40) ||
       // (Up in the air; not where the pet stands on it.)
-      (name === 'platform' && dx < 52 && y > FLOOR_Y - PLATFORM_TOP - 6 && y < FLOOR_Y - PLATFORM_TOP + 34 && !(s.pet.perch === o.id && dx < 30 && y < FLOOR_Y - PLATFORM_TOP + 4));
+      (name === 'platform' && dx < PLATFORM_HALF_PX + 10 && py > FLOOR_Y - PLATFORM_TOP && py < FLOOR_Y - PLATFORM_TOP + 34);
     if (onIt) return { kind: 'object', cls: o.cls, id: o.id, square: true };
   }
   // 2. Otherwise a click on the pet is a tap ("this is about you").
@@ -1195,8 +1226,8 @@ export function hitTest(
   // 3. Otherwise a near miss still counts as pointing at the nearest thing.
   let best: { cls: number; id: number; dist: number } | null = null;
   for (const o of s.objects) {
-    // (The platform is up in the air: only a click on it counts.)
-    if (!o.present || o.kind === 'hand' || o.kind === 'platform') continue;
+    // (The platform, and what is on it, are up in the air: only a click on them counts.)
+    if (!o.present || o.kind === 'hand' || o.kind === 'platform' || o.on >= 0) continue;
     const reach = CLASSES[o.cls] === 'bed' ? 80 : 40;
     const dist = Math.abs(px - roomToPx(o.x));
     if (dist < reach && py > FLOOR_Y - 120 && (!best || dist < best.dist)) best = { cls: o.cls, id: o.id, dist };

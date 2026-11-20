@@ -1367,6 +1367,28 @@ function eleventhPass(): void {
     const show = (): string => s.objects.filter((o) => o.present && o.kind !== 'hand').map((o) => `${o.kind} ${fmt(visibility(s, o), 2)}`).join(', ');
     console.log(`visibility of each thing from the middle of the room: ${show()}`);
   }
+  // Things put up on the platform (the second round): does it climb more, and stay longer?
+  for (const things of [[], ['ball', 'doll'], ['ball', 'doll', 'soup']]) {
+    let climbs = 0;
+    let falls = 0;
+    let up = 0;
+    for (const seed of SEEDS) {
+      const s = createSim(seed, undefined, 'full');
+      const p = s.objects.find((o) => o.kind === 'platform')!;
+      step(s, things.map((k, i) => ({ type: 'move' as const, id: s.objects.find((o) => o.kind === k)!.id, x: p.x - 8 + i * 8, onto: p.id })));
+      for (let t = 0; t < ticks(600); t++) {
+        for (const e of step(s)) {
+          if (e.type === 'effect' && e.verb === 'climb') climbs++;
+          if (e.type === 'fell') falls++;
+        }
+        if (s.pet.perch >= 0) up++;
+      }
+    }
+    console.log(
+      `on the platform: ${things.length ? things.join(', ') : 'nothing'}: climbs ${fmt(climbs / 300, 2)} a minute, up there ${fmt((100 * up) / (30 * ticks(600)), 1)}% of the time, ` +
+        `a stay ${fmt(up / TICK_HZ / Math.max(1, climbs), 1)} s, falls ${fmt(falls / 300, 2)} a minute`,
+    );
+  }
   // Teaching the new actions: "climb" (say then pat) and "climb platform" once both are known.
   const learned: number[] = [];
   let obeyed = 0;
