@@ -223,6 +223,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     extras: (g) => [
       'up there: it sees the whole room, far things as well as near ones',
+      `up there: boredom −${g.world.platformFunPerSec} a second, for as long as it stays`,
+      'you can put things on it (drag them onto it); it can only reach them from up there',
       `up there it may fall: about ${Math.round(g.world.fallChancePerSec * 60 * 10) / 10} times a minute keeping still, ${g.world.fallBusyTimes} times as often bouncing, pushing or hitting; a fall: soreness +${g.world.fallHurt}, fear +${g.world.fallScare}, upset +${g.world.fallUpset}`,
     ],
   },
@@ -377,6 +379,15 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
   climb: { needsContact: true },
   descend: { needsContact: false, anywhere: { physical: 'descend', note: 'climbed down' } },
 };
+
+/**
+ * The floating platform is this wide on each side of its middle (room units). Since the eleventh pass's second round
+ * it is big enough to walk along, and to put things on: anything but the furniture (and the player's hand).
+ */
+export const PLATFORM_HALF_WIDTH = 14;
+export function canGoOnPlatform(kind: KindName): boolean {
+  return kind !== 'bed' && kind !== 'trampoline' && kind !== 'platform' && kind !== 'hand';
+}
 
 /** Things small enough to pick up and carry. (Not the bed or the lava lamp.) */
 export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll'];

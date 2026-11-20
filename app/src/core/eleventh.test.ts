@@ -8,7 +8,7 @@ import { defaultGenome } from './genome.ts';
 import { canDo, createSim, deserialize, deserializeWithNotes, run, serialize, step, visibility } from './sim.ts';
 import { asVersion6Save, asVersion8Save, runUntil, teachNoun, teachVerbByPat, ticks, typeAndSay } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
-import { CLASSES, DRIVES, VERBS } from './types.ts';
+import { CLASSES, DRIVES, TICK_HZ, VERBS } from './types.ts';
 
 const D = (n: string) => DRIVES.indexOf(n as (typeof DRIVES)[number]);
 const V = (n: string) => VERBS.indexOf(n as (typeof VERBS)[number]);
@@ -150,6 +150,118 @@ describe('the floating platform', () => {
       if (runUntil(s, () => s.pet.perch >= 0, ticks(15), ev)) obeyed++;
     }
     expect(obeyed).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe('things on the platform (eleventh pass, second round)', () => {
+  const putUp = (s: SimState, kind: string, x?: number): SimEvent[] => {
+    const p = thing(s, 'platform');
+    return step(s, [{ type: 'move', id: thing(s, kind).id, x: x ?? p.x, onto: p.id }]);
+  };
+
+  it('you can put a thing up there; out of reach from the floor, in reach from up there, and it walks along the top to it', () => {
+    const s = createSim(1, undefined, 'full');
+    const p = thing(s, 'platform');
+    putUp(s, 'ball', p.x + 10);
+    const ball = thing(s, 'ball');
+    expect(ball.on).toBe(p.id);
+    expect(ball.x).toBe(p.x + 10);
+    s.pet.attention = ball.cls;
+    expect(canDo(s, V('push'))).toBe(false);
+    expect(canDo(s, V('grab'))).toBe(false);
+    expect(canDo(s, V('look'))).toBe(true);
+    // Up there, from the far end: it walks along the top and pushes it.
+    doUntilEffect(s, 'platform', 'climb');
+    expect(s.pet.perch).toBe(p.id);
+    s.pet.x = p.x - 12;
+    const ev = doUntilEffect(s, 'ball', 'push');
+    expect(ev.some((e) => e.type === 'effect' && e.verb === 'push' && e.target === 'ball')).toBe(true);
+    expect(s.pet.perch).toBe(p.id);
+    expect(Math.abs(s.pet.x - p.x)).toBeLessThanOrEqual(14);
+  });
+
+  it('pushed along the top, the ball rolls off the end and falls to the floor; a nudge never pushes a thing off', () => {
+    const s = createSim(2, undefined, 'full');
+    const p = thing(s, 'platform');
+    putUp(s, 'ball', p.x + 6);
+    doUntilEffect(s, 'platform', 'climb');
+    s.pet.x = p.x;
+    s.pet.facing = 1;
+    doUntilEffect(s, 'ball', 'hit');
+    run(s, ticks(3));
+    const ball = thing(s, 'ball');
+    expect(ball.on).toBe(-1);
+    expect(ball.x).toBeGreaterThan(p.x + 14);
+    // The doll, nudged up there, stays up there.
+    putUp(s, 'doll', p.x + 13);
+    s.pet.x = p.x + 4;
+    for (let i = 0; i < 4; i++) doUntilEffect(s, 'doll', 'push');
+    expect(thing(s, 'doll').on).toBe(p.id);
+  });
+
+  it('what it puts down up there stays up there; picked up, it comes off; moving the platform takes everything along', () => {
+    const s = createSim(3, undefined, 'full');
+    const p = thing(s, 'platform');
+    putUp(s, 'doll', p.x + 5);
+    doUntilEffect(s, 'platform', 'climb');
+    doUntilEffect(s, 'doll', 'grab');
+    expect(s.pet.holding).toBe(thing(s, 'doll').id);
+    expect(thing(s, 'doll').on).toBe(-1);
+    doUntilEffect(s, 'doll', 'drop');
+    expect(thing(s, 'doll').on).toBe(p.id);
+    putUp(s, 'soup', p.x - 8);
+    const petAt = s.pet.x - p.x;
+    const dollAt = thing(s, 'doll').x - p.x;
+    step(s, [{ type: 'move', id: p.id, x: 60 }]);
+    expect(p.x).toBe(60);
+    expect(thing(s, 'soup').x).toBe(52);
+    expect(thing(s, 'doll').x - p.x).toBeCloseTo(dollAt, 9);
+    if (s.pet.perch === p.id) expect(s.pet.x - p.x).toBeCloseTo(petAt, 9);
+    // The furniture can't go up.
+    step(s, [{ type: 'move', id: thing(s, 'bed').id, x: 60, onto: p.id }]);
+    expect(thing(s, 'bed').on).toBe(-1);
+    // Taken down again by you.
+    step(s, [{ type: 'move', id: thing(s, 'soup').id, x: 90 }]);
+    expect(thing(s, 'soup').on).toBe(-1);
+  });
+
+  it('it lingers up there, longer with things on it; the same commands give the same run, and it saves and loads', () => {
+    const stay = (withThings: boolean): number => {
+      let climbs = 0;
+      let up = 0;
+      for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+        const s = createSim(seed, undefined, 'full');
+        if (withThings) for (const k of ['ball', 'doll', 'soup']) putUp(s, k, thing(s, 'platform').x - 8 + 8 * ['ball', 'doll', 'soup'].indexOf(k));
+        for (let t = 0; t < ticks(600); t++) {
+          for (const e of step(s)) if (e.type === 'effect' && e.verb === 'climb') climbs++;
+          if (s.pet.perch >= 0) up++;
+        }
+      }
+      return up / TICK_HZ / Math.max(1, climbs);
+    };
+    expect(stay(false)).toBeGreaterThan(5);
+    expect(stay(true)).toBeGreaterThan(stay(false));
+    const play = (): SimState => {
+      const s = createSim(5, undefined, 'full');
+      putUp(s, 'ball');
+      putUp(s, 'soup', thing(s, 'platform').x + 9);
+      run(s, ticks(300));
+      return s;
+    };
+    const a = play();
+    expect(serialize(a)).toBe(serialize(play()));
+    expect(serialize(deserialize(serialize(a)))).toBe(serialize(a));
+  });
+
+  it('a version 9 save (nothing could go up) loads with everything on the floor', () => {
+    const s = createSim(6, undefined, 'full');
+    run(s, ticks(20));
+    const v9 = JSON.parse(serialize(s));
+    v9.version = 9;
+    for (const o of v9.objects) delete o.on;
+    const loaded = deserialize(JSON.stringify(v9));
+    expect(loaded.version).toBe(10);
+    expect(loaded.objects.every((o) => o.on === -1)).toBe(true);
   });
 });
 
@@ -315,7 +427,7 @@ describe('saves and cards', () => {
     const v8 = asVersion8Save(s);
     expect(JSON.parse(v8).layout.classes).not.toContain('platform');
     const { state: loaded, notes } = deserializeWithNotes(v8);
-    expect(loaded.version).toBe(9);
+    expect(loaded.version).toBe(10);
     expect(notes.addedThings.sort()).toEqual(['platform', 'soup']);
     expect(notes.respread).toBe(true);
     expect(loaded.objects.some((o) => o.kind === 'soup' && o.state === 'full')).toBe(true);
@@ -339,7 +451,7 @@ describe('saves and cards', () => {
   it('an eighth-pass save (version 6) still loads', () => {
     const s = createSim(2);
     run(s, ticks(20));
-    expect(deserialize(asVersion6Save(s)).version).toBe(9);
+    expect(deserialize(asVersion6Save(s)).version).toBe(10);
   });
 
   it('the new things have cards', () => {

@@ -147,6 +147,8 @@ export interface WorldObject {
   present: boolean;
   /** Tick at which an absent object returns. -1 when not waiting. */
   returnsAt: number;
+  /** The id of the floating platform it sits on, or -1 on the floor (or held). Since version 10. */
+  on: number;
 }
 
 export type ActionPhase = 'approach' | 'act';
@@ -225,7 +227,7 @@ export interface WordEntry {
 }
 
 export interface SimState {
-  version: 9;
+  version: 10;
   /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
   layout: Layout;
   /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
@@ -310,7 +312,7 @@ export type Command =
   /** Light or blow out the candle; close the jack-in-the-box again once it has popped; squeak the doll; refill the soup. */
   | { type: 'toggle'; id: number }
   /** Pick a thing up and put it down somewhere else in the room. */
-  | { type: 'move'; id: number; x: number }
+  | { type: 'move'; id: number; x: number; onto?: number }
   /** The player's hand is in the room at x (the pointer is over the room), or has left it (null). */
   | { type: 'hand'; x: number | null }
   /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */

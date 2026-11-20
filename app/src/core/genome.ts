@@ -327,6 +327,8 @@ export interface Genome {
     climbCalm: number;
     climbScare: number;
     platformSight: number;
+    /** Being up there is fun in itself: boredom eased a second, for as long as it stays (so it lingers). */
+    platformFunPerSec: number;
     /**
      * Up there it may fall: this chance a second while it keeps still, times `fallBusyTimes` while it bounces, pushes
      * or hits. A fall makes it sore, scared and upset (punished, as any rise is: it learns from what it was doing).
@@ -502,8 +504,9 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'feel:tiredness', output: 'sleep', weight: 0.8 },
         { tract: 'decision', input: 'is:asleep', output: 'sleep', weight: 0.3 },
         { tract: 'decision', input: 'is:asleep', output: 'wake up', weight: 0.5 },
-        // Up on the platform, a mild pull to come down again.
-        { tract: 'decision', input: 'is:on platform', output: 'descend', weight: 0.2 },
+        // Up on the platform it likes it there, and is in no hurry to come down (Rob, 11/20: "make it linger"). (+0.2,
+        // a pull to come down, in the first round of the eleventh pass: it stayed about 2 s.)
+        { tract: 'decision', input: 'is:on platform', output: 'descend', weight: -0.6 },
         // A few starting hunches. Weak on purpose: experience should matter more.
         { tract: 'decision', input: 'feel:boredom+see:ball', output: 'push', weight: 0.3 },
         { tract: 'decision', input: 'feel:boredom', output: 'jump', weight: 0.2 },
@@ -641,6 +644,7 @@ export function defaultGenome(): Genome {
       climbCalm: 0.08,
       climbScare: 0.03,
       platformSight: 1,
+      platformFunPerSec: 0.03,
       fallChancePerSec: 0.01,
       fallBusyTimes: 6,
       fallHurt: 0.2,

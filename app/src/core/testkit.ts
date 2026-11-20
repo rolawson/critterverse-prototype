@@ -452,6 +452,7 @@ export function asVersion6Save(s: SimState): string {
   for (const o of copy.objects as unknown as Record<string, unknown>[]) {
     delete o.kind;
     delete o.state;
+    delete o.on;
   }
   return JSON.stringify(old);
 }
@@ -481,6 +482,7 @@ export function asVersion8Save(s: SimState): string {
   delete (copy.pet as Partial<SimState['pet']>).perch;
   delete (copy.pet as Partial<SimState['pet']>).squeaksHeard;
   delete (copy.pet as Partial<SimState['pet']>).squeakAt;
+  for (const o of copy.objects as unknown as Record<string, unknown>[]) delete o.on;
   const old = copy as unknown as Record<string, unknown>;
   old.version = 8;
   return JSON.stringify(old);

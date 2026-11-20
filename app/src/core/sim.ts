@@ -58,6 +58,8 @@ import type { Affordance } from './world.ts';
 import {
   GRABBABLE,
   KIND_DEFS,
+  PLATFORM_HALF_WIDTH,
+  canGoOnPlatform,
   ROOMS,
   affordanceFor as affordanceFrom,
   classIndexFor,
@@ -107,6 +109,16 @@ function clampRoom(s: SimState, x: number): number {
   return Math.min(roomWidth(s) - ROOM_MARGIN, Math.max(ROOM_MARGIN, x));
 }
 
+/** Where on a floating platform something can be: along its top, inside the room's walls. */
+function onPlatformX(s: SimState, platform: WorldObject, x: number): number {
+  return clampRoom(s, Math.min(platform.x + PLATFORM_HALF_WIDTH, Math.max(platform.x - PLATFORM_HALF_WIDTH, x)));
+}
+
+/** The platform the pet is up on, if it is. */
+function perchOf(s: SimState): WorldObject | undefined {
+  return s.pet.perch >= 0 ? s.objects.find((o) => o.id === s.pet.perch && o.present) : undefined;
+}
+
 function secToTicks(sec: number): number {
   return Math.max(1, Math.round(sec * TICK_HZ));
 }
@@ -115,7 +127,7 @@ function secToTicks(sec: number): number {
 function newObject(id: number, kind: KindName, x: number): WorldObject {
   const state = KIND_DEFS[kind].states[0] ?? '';
   // (The player's hand is away until the pointer comes over the room.)
-  return { id, kind, state, cls: classIndexFor(kind, state), x, vx: 0, homeX: x, present: !KIND_DEFS[kind].away, returnsAt: -1 };
+  return { id, kind, state, cls: classIndexFor(kind, state), x, vx: 0, homeX: x, present: !KIND_DEFS[kind].away, returnsAt: -1, on: -1 };
 }
 
 /**
@@ -132,7 +144,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
   const objects: WorldObject[] = ROOMS[room].things.map((r, i) => newObject(i, r.kind, r.x));
 
   return {
-    version: 9,
+    version: 10,
     layout: currentLayout(),
     room,
     tick: 0,
@@ -526,7 +538,12 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     s.pet.squeakAt = -1;
     if (s.room === 'full') respread = true;
   }
-  if (s.version !== 9) bad();
+  // Version 9 had a small platform nothing could be put on.
+  if ((s.version as number) === 9) {
+    (s as { version: number }).version = 10;
+    if (Array.isArray(s.objects)) for (const o of s.objects) if (o && typeof o === 'object') o.on = -1;
+  }
+  if (s.version !== 10) bad();
   renameOldNames(s);
   if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full')) bad();
   /** The layout it was saved with, before it is brought up to date. */
@@ -682,8 +699,11 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
         (KIND_DEFS[o.kind].states.length === 0 ? o.state === '' : KIND_DEFS[o.kind].states.includes(o.state)) &&
         int(o.id) &&
         int(o.cls) &&
-        o.cls === classIndexFor(o.kind, o.state),
+        o.cls === classIndexFor(o.kind, o.state) &&
+        int(o.on),
     ) &&
+    // A thing up on a platform is on one that is there, and is a thing that can go up.
+    s.objects.every((o) => o.on === -1 || (canGoOnPlatform(o.kind) && o.id !== s.pet.holding && s.objects.some((p) => p.id === o.on && p.kind === 'platform' && p.present))) &&
     new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
     int(s.pet.holding) &&
     (s.pet.holding === -1 || s.objects.some((o) => o.id === s.pet.holding && o.present && GRABBABLE.includes(o.kind))) &&
@@ -889,6 +909,8 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       // The player picks a thing up and puts it down elsewhere. It belongs there now. (Not the player's own hand.)
       const o = s.objects.find((x) => x.id === c.id);
       if (!o || !o.present || o.kind === 'hand' || typeof c.x !== 'number' || !Number.isFinite(c.x)) break;
+      // Put up on the floating platform? Only a thing that can go up, onto a platform that is there.
+      const onto = typeof c.onto === 'number' && canGoOnPlatform(o.kind) ? s.objects.find((p) => p.id === c.onto && p.kind === 'platform' && p.present) : undefined;
       if (s.pet.holding === o.id) letGo(s, ev);
       // Pulling the bed (or the doll) out from under a sleeping pet wakes it.
       if (s.pet.asleep && s.pet.attention === o.cls) wakeUp(s, ev, 'you');
@@ -899,10 +921,21 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
         s.pet.handFed = false;
         scheduleRedecide(s, s.genome.brain.reactionSec);
       }
-      o.x = clampRoom(s, c.x);
+      const was = o.x;
+      o.x = onto ? onPlatformX(s, onto, c.x) : clampRoom(s, c.x);
+      o.on = onto ? onto.id : -1;
       o.homeX = o.x;
       o.vx = 0;
-      if (s.pet.perch === o.id) s.pet.x = o.x;
+      // Moving the platform takes the pet and everything on it along.
+      if (o.kind === 'platform') {
+        const dx = o.x - was;
+        if (s.pet.perch === o.id) s.pet.x = onPlatformX(s, o, s.pet.x + dx);
+        for (const t of s.objects) {
+          if (t.on !== o.id) continue;
+          t.x = onPlatformX(s, o, t.x + dx);
+          t.homeX = t.x;
+        }
+      }
       ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x });
       break;
     }
@@ -956,6 +989,10 @@ function handFeed(s: SimState, ev: SimEvent[]): void {
   food.vx = 0;
   food.x = clampRoom(s, pet.x + pet.facing * s.genome.body.reach * 0.5);
   if (Math.abs(food.x - pet.x) < 1) food.x = clampRoom(s, pet.x - pet.facing * s.genome.body.reach * 0.5);
+  // (Up on the platform, what it doesn't finish is left up there.)
+  const perch = perchOf(s);
+  food.on = perch ? perch.id : -1;
+  if (perch) food.x = onPlatformX(s, perch, food.x);
   pet.previousAction = pet.action;
   pet.attention = FOOD;
   pet.action = EAT;
@@ -1118,7 +1155,18 @@ function tickObjects(s: SimState): void {
       o.vx = 0;
       o.returnsAt = -1;
     }
-    if (o.vx !== 0) {
+    if (o.vx !== 0 && o.on >= 0) {
+      // Rolling along the platform: off the end, it falls to the floor and rolls on from there.
+      o.x += o.vx / TICK_HZ;
+      const p = s.objects.find((x) => x.id === o.on);
+      if (!p || Math.abs(o.x - p.x) > PLATFORM_HALF_WIDTH) {
+        o.on = -1;
+        o.homeX = o.x;
+      }
+      o.x = clampRoom(s, o.x);
+      o.vx *= friction;
+      if (Math.abs(o.vx) < STOP_SPEED) o.vx = 0;
+    } else if (o.vx !== 0) {
       o.x += o.vx / TICK_HZ;
       // Rolling things bounce off the raised edge of the play mat (or the walls, if it has been taken off the mat).
       const [matLeft, matRight] = ROOMS[s.room].mat;
@@ -1142,8 +1190,15 @@ function tickObjects(s: SimState): void {
 
 /** Where the pet wants to stand to act on an object. */
 function standSpot(s: SimState, obj: WorldObject, verb: VerbName): number {
-  // Up on the platform, it acts from where it is.
-  if (s.pet.perch >= 0) return s.pet.x;
+  // Up on the platform: to a thing up there it walks along the top; anything else it does from where it is.
+  const perch = perchOf(s);
+  if (perch) {
+    if (obj.on !== perch.id) return s.pet.x;
+    const d = obj.x - s.pet.x;
+    if (verb !== 'come' && Math.abs(d) <= s.genome.body.reach) return s.pet.x;
+    const reachBy = s.genome.body.reach * (verb === 'come' ? s.genome.body.comeStandOff : s.genome.body.standOff);
+    return onPlatformX(s, perch, obj.x - (d >= 0 ? 1 : -1) * reachBy);
+  }
   // To climb up, it goes right underneath.
   if (verb === 'climb') return obj.x;
   // Lying or sleeping on the bed, or curled up with the doll: right where it is.
@@ -1161,8 +1216,9 @@ function standSpot(s: SimState, obj: WorldObject, verb: VerbName): number {
 /** Take one step toward x. Returns true once there. Walking is tiring (slowly, and unpunished). */
 function walkToward(s: SimState, x: number): boolean {
   const pet = s.pet;
-  // Up on the platform it stays put.
-  if (pet.perch >= 0) return true;
+  // Up on the platform it walks along the top, never off it.
+  const perch = perchOf(s);
+  if (perch) x = onPlatformX(s, perch, x);
   const stepSize = (s.genome.body.walkSpeed * (pet.ill ? s.genome.body.illWalkSpeed : 1) * (pet.holding >= 0 ? s.genome.body.carrySpeed : 1)) / TICK_HZ;
   const dx = x - pet.x;
   if (Math.abs(dx) <= stepSize) {
@@ -1184,6 +1240,10 @@ function letGo(s: SimState, ev: SimEvent[]): void {
   s.pet.holding = -1;
   if (!o) return;
   o.vx = 0;
+  // Up on the platform, it puts it down up there.
+  const perch = perchOf(s);
+  o.on = perch && canGoOnPlatform(o.kind) ? perch.id : -1;
+  if (perch && o.on >= 0) o.x = onPlatformX(s, perch, o.x);
   if (o.kind !== 'food') o.homeX = o.x;
   ev.push({ type: 'holding', tick: s.tick, kind: o.kind, held: false });
 }
@@ -1228,8 +1288,16 @@ export function canDo(s: SimState, v: number): boolean {
   if (pet.perch >= 0) {
     // Up there it can't walk anywhere, or go to sleep (it would fall): only what it can do where it is (to the
     // platform, or to what it holds), or with no thing at all (wait, jump, look, drop, lie down).
-    if (verb === 'come' || verb === 'leave' || verb === 'grab' || verb === 'carry' || verb === 'sleep') return false;
-    if (VERB_DEFS[verb].needsContact) return !!obj && (obj.id === pet.perch || obj.id === pet.holding);
+    // (Things put up there with it it can go to, pick up and carry about on top.)
+    const upHere = !!obj && obj.on === pet.perch;
+    if (verb === 'leave' || verb === 'sleep') return false;
+    if ((verb === 'come' || verb === 'grab' || verb === 'carry') && !upHere) return false;
+    // (Nor bounce on the bed or the trampoline down below.)
+    if (affordanceFor(s, verb, obj)?.onIt && !upHere) return false;
+    if (VERB_DEFS[verb].needsContact) return !!obj && (obj.id === pet.perch || obj.id === pet.holding || upHere);
+  } else if (obj && obj.on >= 0 && VERB_DEFS[verb].needsContact) {
+    // A thing up on the platform is out of reach from the floor: it has to climb up first.
+    return false;
   }
   if (verb === 'sleep') return s.chem.drives[TIREDNESS] >= s.genome.body.sleepAbove;
   if (verb === 'drop') return pet.holding >= 0;
@@ -1273,9 +1341,8 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
   }
   // Down from the platform needs no thing to do it to.
   if (aff.physical === 'descend') {
-    const from = s.objects.find((o) => o.id === s.pet.perch);
     s.pet.perch = -1;
-    if (from) s.pet.x = clampRoom(s, from.x + s.pet.facing * s.genome.body.reach * s.genome.body.standOff);
+    s.pet.x = clampRoom(s, s.pet.x + s.pet.facing * s.genome.body.reach * s.genome.body.standOff);
     return;
   }
   if (!obj || !aff.physical || aff.physical === 'none') return;
@@ -1309,11 +1376,15 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
       // It shifts a little but never strays far from where it belongs. (Food that was carried off its plate just shifts.)
       const nudged = clampRoom(s, obj.x + away * NUDGE_STEP);
       obj.x = Math.abs(obj.x - obj.homeX) > NUDGE_LIMIT ? nudged : Math.min(obj.homeX + NUDGE_LIMIT, Math.max(obj.homeX - NUDGE_LIMIT, nudged));
+      // (Up on the platform, a nudge never pushes it off.)
+      const up = obj.on >= 0 ? s.objects.find((o) => o.id === obj.on) : undefined;
+      if (up) obj.x = onPlatformX(s, up, obj.x);
       break;
     }
     case 'grab':
       if (s.pet.holding < 0) {
         s.pet.holding = obj.id;
+        obj.on = -1;
         obj.vx = 0;
         ev.push({ type: 'holding', tick: s.tick, kind: obj.kind, held: true });
       }
@@ -1469,13 +1540,14 @@ function tickPerch(s: SimState, ev: SimEvent[]): void {
   const pet = s.pet;
   if (pet.perch < 0) return;
   const w = s.genome.world;
+  // Being up there is fun in itself, for as long as it stays: so it lingers (Rob, 11/20).
+  applyDriveChanges(s, { boredom: -w.platformFunPerSec }, 1 / TICK_HZ, 'up on the platform', ev);
   const verb = VERBS[pet.action] as VerbName;
   const busy = pet.phase === 'act' && (verb === 'jump' || verb === 'push' || verb === 'hit');
   const chance = (w.fallChancePerSec * (busy ? w.fallBusyTimes : 1)) / TICK_HZ;
   if (nextRandom(s) >= chance) return;
-  const from = s.objects.find((o) => o.id === pet.perch);
   pet.perch = -1;
-  if (from) pet.x = clampRoom(s, from.x + pet.facing * s.genome.body.reach * s.genome.body.standOff);
+  pet.x = clampRoom(s, pet.x + pet.facing * s.genome.body.reach * s.genome.body.standOff);
   applyDriveChanges(s, { pain: w.fallHurt, fear: w.fallScare, distress: w.fallUpset }, 1, 'fell off the platform (ow!)', ev);
   ev.push({ type: 'fell', tick: s.tick });
   // Whatever it was doing up there is over.

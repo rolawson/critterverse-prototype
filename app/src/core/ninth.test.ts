@@ -189,7 +189,7 @@ describe('old saves in the new room', () => {
       expect(old.brain.decision.nOut).toBe(9);
       expect(old.chem.drives.length).toBe(5);
       const { state, notes } = deserializeWithNotes(json);
-      expect(state.version).toBe(9);
+      expect(state.version).toBe(10);
       expect(state.room).toBe('full');
       expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup']);
       // (Since the tenth pass the full room is wider, and its things have new places.)
