@@ -10,8 +10,10 @@ export type RoomName = 'classic' | 'full';
 /** The simulation advances in fixed steps: 10 per simulated second. */
 export const TICK_HZ = 10;
 
-/** The room is a line from 0 to 100. The view decides how to draw it. */
-export const ROOM_WIDTH = 100;
+/**
+ * The classic room is a line from 0 to 100; the full room (the page's) is twice as wide since the tenth pass. See
+ * ROOMS in world.ts. The view decides how to draw it.
+ */
 
 /**
  * Drives are chemicals. Each one is a level from 0 (absent) to 1 (overwhelming).
@@ -27,15 +29,17 @@ export type DriveName = (typeof DRIVES)[number];
  * as an unlit one, and a jack-in-the-box that has popped open is not the same as a shut one. So it can learn to
  * leave one alone and not the other. Only ever added to at the end (saves are upgraded by name).
  */
-export const CLASSES = ['food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack', 'doll', 'lamp', 'platform'] as const;
+export const CLASSES = ['food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack', 'doll', 'lamp', 'trampoline'] as const;
 export type ClassName = (typeof CLASSES)[number];
 
 /**
- * The things the pet can do. One decision cell per verb. Only ever added to at the end (saves are upgraded by name).
- * grab, carry and drop came in the ninth pass, and climb (onto the platform) and get down. Some can only be done in some situations (drop needs something held),
- * and the pet never picks one it can't do (see `canDo` in sim.ts), so more of them don't make guessing slower.
+ * The things the pet can do. One decision cell per verb. Added to at the end (saves are upgraded by name); a verb taken
+ * out is listed in RETIRED below. grab, carry and drop came in the ninth pass; sleep and wake up in the tenth (climb and
+ * get down, the ninth pass's platform actions, went out with the platform). Some can only be done in some situations
+ * (drop needs something held, wake up needs it asleep), and the pet never picks one it can't do (see `canDo` in
+ * sim.ts), so more of them don't make guessing slower.
  */
-export const VERBS = ['wait', 'come', 'leave', 'push', 'hit', 'eat', 'rest', 'jump', 'look', 'grab', 'carry', 'drop', 'climb', 'get down'] as const;
+export const VERBS = ['wait', 'come', 'leave', 'push', 'hit', 'eat', 'rest', 'jump', 'look', 'grab', 'carry', 'drop', 'sleep', 'wake up'] as const;
 export type VerbName = (typeof VERBS)[number];
 
 /** Who a word can be about. Only the pet itself for now; the owner comes later. */
@@ -54,10 +58,10 @@ export const FEELINGS: Record<DriveName, string> = {
 };
 
 /**
- * Things about the pet itself that it can perceive, each an input cell of the decision layer (none yet: holding
- * something and being up on the platform come later). Only ever added to at the end.
+ * Things about the pet itself that it can perceive, each an input cell of the decision layer: holding something, and
+ * (since the tenth pass) being asleep. Added to at the end; one taken out is listed in RETIRED.
  */
-export const STATES = ['holding', 'on platform'] as const;
+export const STATES = ['holding', 'asleep'] as const;
 export type StateName = (typeof STATES)[number];
 
 /** The names every array in a save is laid out by. A save carries its own, so an older one can be upgraded by name. */
@@ -72,8 +76,16 @@ export function currentLayout(): Layout {
   return { classes: [...CLASSES], verbs: [...VERBS], drives: [...DRIVES], states: [...STATES] };
 }
 
+/**
+ * Names taken out on purpose. A save that has them loads with them dropped: what it learned about them goes, and a
+ * word that meant one of them is forgotten (the page says which). Anything else a save names that this build doesn't
+ * know is still refused. The tenth pass replaced the platform (and its two actions) with a trampoline.
+ */
+export const RETIRED: Layout = { classes: ['platform'], verbs: ['climb', 'get down'], drives: [], states: ['on platform'] };
+export const RETIRED_KINDS: readonly string[] = ['platform'];
+
 /** The things that can be in the room. Most look like one kind; the candle and the jack-in-the-box have states. */
-export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'platform'] as const;
+export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -164,8 +176,10 @@ export interface PetState {
   handFed: boolean;
   /** The id of the thing it is holding in its mouth and paws, or -1. */
   holding: number;
-  /** The id of the platform it is up on, or -1 when it is on the floor. */
-  perch: number;
+  /** True while it is asleep (tenth pass). Only "sleep" (carry on) and "wake up" are open to it until it wakes. */
+  asleep: boolean;
+  /** The tick it will wake by itself, while asleep. -1 otherwise. */
+  wakeAt: number;
 }
 
 export interface WordEntry {
@@ -192,7 +206,7 @@ export interface WordEntry {
 }
 
 export interface SimState {
-  version: 7;
+  version: 8;
   /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
   layout: Layout;
   /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
@@ -311,6 +325,8 @@ export type SimEvent =
   | { type: 'toggled'; tick: number; kind: KindName; state: string }
   /** The player held the food up to it and it took it. */
   | { type: 'handfed'; tick: number }
+  /** It fell asleep, or woke up: by itself, or because the player woke it. */
+  | { type: 'sleep'; tick: number; asleep: boolean; by: 'itself' | 'you' }
   /** It met a need of its own without being told to. */
   | { type: 'selfcare'; tick: number; verb: VerbName; target: ClassName }
   | { type: 'reward'; tick: number; amount: number; source: string }

@@ -430,7 +430,8 @@ describe('its name', () => {
       const said = run(s, ticks(180)).filter((e) => e.type === 'said');
       if (said.some((e) => e.type === 'said' && e.text === 'spot push ball')) spoke++;
     }
-    expect(spoke).toBeGreaterThanOrEqual(8);
+    // (28 of 30 pets in three minutes before the tenth pass, 25 of 30 since: it sleeps now, and doesn't talk asleep.)
+    expect(spoke).toBeGreaterThanOrEqual(7);
   });
 
   it('keeps its name apart from the names of things and actions', () => {

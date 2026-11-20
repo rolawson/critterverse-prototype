@@ -40,7 +40,7 @@ export const THING_NAMES: Record<KindName, string> = {
   jack: 'Jack-in-the-box',
   doll: 'Doll',
   lamp: 'Lava lamp',
-  platform: 'Platform',
+  trampoline: 'Trampoline',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -52,7 +52,7 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
 };
 
 /** What each verb is called on a card (the way a player would say it). */
-const VERB_WORD: Partial<Record<VerbName, string>> = { rest: 'lie down', grab: 'pick up' };
+const VERB_WORD: Partial<Record<VerbName, string>> = { rest: 'lie down', grab: 'pick up', jump: 'jump on it' };
 
 function num(n: number): string {
   const r = Math.round(n * 1000) / 1000;
@@ -76,6 +76,7 @@ export function describeAffordance(a: Affordance, returnsAfterSec = 0, verb: Ver
   const perSec = changes(a.drivesPerSec, ' a second');
   if (once.length) parts.push(once.join(', '));
   if (perSec.length) parts.push(`${perSec.join(', ')} while it lasts`);
+  if (a.tires) parts.push(`tiredness ${num(a.tires)} (tiring, but not unpleasant)`);
   if (a.ifNoRelief) {
     const eased = (Object.entries(a.drives ?? {}) as [DriveName, number][]).find(([, v]) => v < 0)?.[0];
     const when = eased ? NOT_FEELING[eased] : 'if it eased nothing';
@@ -128,7 +129,7 @@ export function thingCard(g: Genome, kind: KindName): ThingCard {
     for (const verb of VERBS) {
       let a = resolve(g, def.affordances[verb]);
       // Picking up and carrying: the same for everything small enough, unless the thing says otherwise.
-      if (!a && VERB_DEFS[verb].needsGrabbable && GRABBABLE.includes(kind)) a = VERB_DEFS[verb].anywhere ?? null;
+      if (!a && VERB_DEFS[verb].needsGrabbable && GRABBABLE.includes(kind)) a = resolve(g, VERB_DEFS[verb].anywhere);
       if (!a) continue;
       const said = describeAffordance(a, def.returnsAfterSec, verb);
       lines.push(`${prefix}${VERB_WORD[verb] ?? verb}: ${said || 'nothing happens to it'}`);

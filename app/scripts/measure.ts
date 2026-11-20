@@ -950,12 +950,12 @@ function comfort(): void {
   console.log('\n== Ninth pass: the doll and the lava lamp (full room, candle unlit, no jack, 30 pets, 10 minutes alone) ==');
   const LONELY = DRIVES.indexOf('loneliness');
   const BORED = DRIVES.indexOf('boredom');
-  interface R { lonely: number; bored: number; cuddles: number[]; looks: number[]; perched: number; climbs: number }
+  interface R { lonely: number; bored: number; cuddles: number[]; hugs: number[]; looks: number[]; bounces: number }
   const trial = (seed: number, without: string[]): R => {
     const s = createSim(seed, undefined, 'full');
     removeThing(jackOf(s));
     for (const o of s.objects) if (without.includes(o.kind)) removeThing(o);
-    const r: R = { lonely: 0, bored: 0, cuddles: new Array(10).fill(0), looks: new Array(10).fill(0), perched: 0, climbs: 0 };
+    const r: R = { lonely: 0, bored: 0, cuddles: new Array(10).fill(0), hugs: new Array(10).fill(0), looks: new Array(10).fill(0), bounces: 0 };
     let n = 0;
     for (let t = 0; t < ticks(600); t++) {
       for (const e of step(s)) {
@@ -963,9 +963,9 @@ function comfort(): void {
         const m = Math.floor(t / ticks(60));
         if (e.verb === 'rest' && e.target === 'doll') r.cuddles[m]++;
         if (e.verb === 'look' && e.target === 'lamp') r.looks[m]++;
-        if (e.verb === 'climb') r.climbs++;
+        if ((e.verb === 'grab' || e.verb === 'carry') && e.target === 'doll') r.hugs[m]++;
+        if (e.verb === 'jump' && e.target === 'trampoline') r.bounces++;
       }
-      if (s.pet.perch >= 0) r.perched++;
       if (t >= ticks(300)) {
         r.lonely += s.chem.drives[LONELY];
         r.bored += s.chem.drives[BORED];
@@ -983,7 +983,8 @@ function comfort(): void {
   console.log(`loneliness, minutes 6-10 (mean level): with the doll ${fmt(mean(all.map((r) => r.lonely)), 2)}, without it ${fmt(mean(noDoll.map((r) => r.lonely)), 2)}`);
   console.log(`cuddles of the doll per minute: ${fmt(per(all, (r) => r.cuddles, 0, 2), 2)} in minutes 1-2, ${fmt(per(all, (r) => r.cuddles, 8, 10), 2)} in minutes 9-10; pets that ever cuddled it ${all.filter((r) => r.cuddles.some((c) => c > 0)).length}/${SEEDS.length}`);
   console.log(`boredom, minutes 6-10 (mean level): with the lamp ${fmt(mean(all.map((r) => r.bored)), 2)}, without it ${fmt(mean(noLamp.map((r) => r.bored)), 2)}`);
-  console.log(`the platform, nobody teaching: climbs up ${fmt(mean(all.map((r) => r.climbs)))} times in 10 minutes, and is up there ${fmt(100 * mean(all.map((r) => r.perched / ticks(600))), 0)}% of the time`);
+  console.log(`hugs of the doll (picked up or carried) per minute: ${fmt(per(all, (r) => r.hugs, 0, 2), 2)} in minutes 1-2, ${fmt(per(all, (r) => r.hugs, 8, 10), 2)} in minutes 9-10`);
+  console.log(`the trampoline, nobody teaching: ${fmt(mean(all.map((r) => r.bounces)))} bounces in 10 minutes`);
   // The whole room, as the page has it, with nobody there: does a newborn still feed itself?
   let ill = 0;
   let mealsFull = 0;
@@ -1012,7 +1013,8 @@ function comfort(): void {
 // 11. Teaching time in the full room: does a bigger room, and more actions, make word teaching slower?
 function teachingInFullRoom(): void {
   console.log('\n== Ninth pass: teaching actions in the full room (say then pat, 30 pets) ==');
-  const verbs = VERBS.filter((v) => !['wait', 'climb', 'get down'].includes(v)) as VerbName[];
+  // (Sleep and wake up are measured in the tenth-pass section: they can only be taught when it is tired, or asleep.)
+  const verbs = VERBS.filter((v) => !['wait', 'sleep', 'wake up'].includes(v)) as VerbName[];
   const medians: number[] = [];
   for (const verb of verbs) {
     const secs: number[] = [];
@@ -1035,72 +1037,21 @@ function teachingInFullRoom(): void {
     console.log(`"${verb}": median ${fmt(median(secs))}s (longest ${fmt(Math.max(...secs))}s), failed ${failed}/${SEEDS.length}`);
   }
   console.log(`median of the medians: ${fmt(median(medians))}s over ${verbs.length} actions`);
-  // The platform, taught the way a person would: say "climb" when it is looking at the platform; then, once it knows
-  // "climb", tell it to climb and teach "get down" while it is up there.
-  const PLATFORM = CLASSES.indexOf('platform');
-  const climbSecs: number[] = [];
-  const downSecs: number[] = [];
-  let climbFailed = 0;
-  let downFailed = 0;
-  let obeyed = 0;
-  let asked = 0;
+  // The trampoline, the way a person would teach it: name it, then "jump trampoline" (jump is already a word).
+  const bounced: number[] = [];
+  let notBounced = 0;
   for (const seed of SEEDS) {
     const s = createSim(seed, undefined, 'full');
     run(s, ticks(5));
+    teachNoun(s, 'trampoline', 'trampoline', { pat: true });
+    teachVerbByPat(s, 'jump', 'jump');
+    run(s, ticks(3));
     const start = s.tick;
-    let r = { learned: false, seconds: 0 };
-    for (let tries = 0; tries < 4 && !r.learned; tries++) {
-      runUntil(s, () => s.pet.attention === PLATFORM && s.pet.perch < 0, ticks(60));
-      r = teachVerbByPat(s, 'climb', 'climb', { maxReps: 1 });
-    }
-    if (r.learned) climbSecs.push((s.tick - start) / TICK_HZ);
-    else {
-      climbFailed++;
-      continue;
-    }
-    // Down again, then: does "climb" now get it up there?
-    runUntil(s, () => s.pet.perch < 0, ticks(30));
-    run(s, ticks(3));
-    asked++;
-    typeAndSay(s, 'climb');
-    if (runUntil(s, () => s.pet.perch >= 0, ticks(12))) obeyed++;
-    else {
-      typeAndSay(s, 'climb');
-      runUntil(s, () => s.pet.perch >= 0, ticks(12));
-    }
-    if (s.pet.perch < 0) {
-      downFailed++;
-      continue;
-    }
-    const d = teachVerbByPat(s, 'get down', 'get down');
-    if (d.learned) downSecs.push(d.seconds);
-    else downFailed++;
+    const ev = typeAndSay(s, 'jump trampoline');
+    if (runUntil(s, () => ev.some((e) => e.type === 'effect' && e.verb === 'jump' && e.target === 'trampoline'), ticks(20), ev)) bounced.push((s.tick - start) / TICK_HZ);
+    else notBounced++;
   }
-  console.log(`"climb", said while it looks at the platform: median ${fmt(median(climbSecs))}s including the wait for that moment (longest ${fmt(Math.max(...climbSecs))}s), failed ${climbFailed}/${SEEDS.length}`);
-  console.log(`then "climb" said once: it climbed up within 12 s ${obeyed}/${asked}`);
-  console.log(`"get down", taught while it is up there: median ${fmt(median(downSecs))}s (longest ${fmt(Math.max(...downSecs))}s), failed ${downFailed}/${SEEDS.length}`);
-  // The better way: name the platform first, then say "climb platform". The known word keeps its eyes on the platform
-  // while it guesses what "climb" means.
-  const named: number[] = [];
-  let namedFailed = 0;
-  let obeyedNamed = 0;
-  for (const seed of SEEDS) {
-    const s = createSim(seed, undefined, 'full');
-    run(s, ticks(5));
-    teachNoun(s, 'platform', 'platform', { pat: true });
-    run(s, ticks(2));
-    const r = teachVerbByPat(s, 'climb', 'climb', { sayText: 'climb platform' });
-    if (!r.learned) {
-      namedFailed++;
-      continue;
-    }
-    named.push(r.seconds);
-    runUntil(s, () => s.pet.perch < 0, ticks(30));
-    run(s, ticks(3));
-    typeAndSay(s, 'climb platform');
-    if (runUntil(s, () => s.pet.perch >= 0, ticks(12))) obeyedNamed++;
-  }
-  console.log(`"climb platform", once the platform has a name: "climb" learned in median ${fmt(median(named))}s (longest ${fmt(Math.max(...named))}s), failed ${namedFailed}/${SEEDS.length}; then "climb platform" obeyed within 12 s ${obeyedNamed}/${SEEDS.length - namedFailed}`);
+  console.log(`"jump trampoline" (both words known), said once: bounced on it within 20 s ${bounced.length}/${SEEDS.length}, median ${fmt(median(bounced))}s`);
   // The five-minute session, in the full room.
   const allDoneAt: number[] = [];
   for (const seed of SEEDS) {
@@ -1120,13 +1071,126 @@ function teachingInFullRoom(): void {
   console.log(`the same 12 words as the five-minute session, in the full room: all right in ${allDoneAt.length}/${SEEDS.length}, median ${fmt(median(allDoneAt))}s`);
 }
 
+// 12. Tenth pass: sleep apart from the short lie-down, jumping on the bed, the trampoline, the bigger room.
+function tenthPass(): void {
+  console.log('\n== Tenth pass: lying down, sleep, the bed and the trampoline (full room, newborn alone 10 minutes, 30 pets) ==');
+  const REST = VERBS.indexOf('rest');
+  let lying = 0;
+  let asleep = 0;
+  let rests = 0;
+  let sleeps = 0;
+  let wokeItself = 0;
+  let bedBounces = 0;
+  let trampolineBounces = 0;
+  let decisions = 0;
+  let ill = 0;
+  const lengths: number[] = [];
+  const looks: Record<string, number> = {};
+  for (const seed of SEEDS) {
+    const s = createSim(seed, undefined, 'full');
+    let fellAt = -1;
+    let wasIll = false;
+    for (let t = 0; t < ticks(600); t++) {
+      for (const e of step(s)) {
+        if (e.type === 'decided') {
+          decisions++;
+          looks[e.target] = (looks[e.target] ?? 0) + 1;
+          if (e.verb === 'rest') rests++;
+        }
+        if (e.type === 'sleep' && e.asleep) {
+          sleeps++;
+          fellAt = t;
+        }
+        if (e.type === 'sleep' && !e.asleep) {
+          if (e.by === 'itself') wokeItself++;
+          if (fellAt >= 0) lengths.push((t - fellAt) / TICK_HZ);
+          fellAt = -1;
+        }
+        if (e.type === 'effect' && e.verb === 'jump' && e.target === 'bed') bedBounces++;
+        if (e.type === 'effect' && e.verb === 'jump' && e.target === 'trampoline') trampolineBounces++;
+        if (e.type === 'health' && e.ill) wasIll = true;
+      }
+      if (s.pet.phase === 'act' && s.pet.action === REST) lying++;
+      if (s.pet.asleep) asleep++;
+    }
+    if (wasIll) ill++;
+  }
+  const minutes = SEEDS.length * 10;
+  console.log(`time lying down: ${fmt((lying + asleep) / TICK_HZ / minutes)} s a minute (short lie-downs ${fmt(lying / TICK_HZ / minutes)} s, asleep ${fmt(asleep / TICK_HZ / minutes)} s)`);
+  console.log(`short lie-downs: ${fmt(rests / minutes, 2)} a minute; sleeps: ${fmt(sleeps / minutes, 2)} a minute, median ${fmt(median(lengths))} s long (${fmt(Math.min(...lengths))} to ${fmt(Math.max(...lengths))}), ${wokeItself} of ${lengths.length} ended by itself`);
+  console.log(`bounces a minute: on the bed ${fmt(bedBounces / minutes, 2)}, on the trampoline ${fmt(trampolineBounces / minutes, 2)}; fell ill ${ill}/${SEEDS.length}`);
+  const order = Object.entries(looks).sort((a, b) => b[1] - a[1]);
+  console.log(`where its attention goes (share of decisions): ${order.map(([k, v]) => `${k} ${fmt((100 * v) / decisions, 0)}%`).join(', ')}`);
+
+  // "wake up": say it while it sleeps (talking stirs it), and pat when it gets up. Say it again if it sleeps on.
+  const wakeSecs: number[] = [];
+  const wakeSays: number[] = [];
+  let wakeFailed = 0;
+  let wakeObeyed = 0;
+  let wakeAsked = 0;
+  const TIRED = DRIVES.indexOf('tiredness');
+  const WAKE = VERBS.indexOf('wake up');
+  const putToBed = (s: SimState): void => {
+    s.chem.drives[TIRED] = 0.8;
+    s.pet.attention = CLASSES.indexOf('bed');
+    s.pet.action = VERBS.indexOf('sleep');
+    s.pet.phase = 'approach';
+    s.pet.phaseTicks = 0;
+    s.pet.effectDone = false;
+    s.brain.redecideAt = -1;
+    runUntil(s, () => s.pet.asleep, ticks(15));
+  };
+  for (const seed of SEEDS) {
+    const s = createSim(seed, undefined, 'full');
+    run(s, ticks(5));
+    putToBed(s);
+    const start = s.tick;
+    let says = 0;
+    while (says < 6 && s.pet.asleep) {
+      typeAndSay(s, 'wake up');
+      says++;
+      runUntil(s, () => !s.pet.asleep, ticks(3));
+    }
+    if (!s.pet.asleep && s.pet.action === WAKE) {
+      run(s, ticks(0.6));
+      step(s, [{ type: 'pat' }]);
+    }
+    if (knows(s, 'wake up', 'verb', 'wake up')) {
+      wakeSecs.push((s.tick - start) / TICK_HZ);
+      wakeSays.push(says);
+      // Asleep again later: does "wake up" now wake it?
+      run(s, ticks(20));
+      putToBed(s);
+      if (s.pet.asleep) {
+        wakeAsked++;
+        typeAndSay(s, 'wake up');
+        if (runUntil(s, () => !s.pet.asleep, ticks(5))) wakeObeyed++;
+      }
+    } else wakeFailed++;
+  }
+  console.log(`"wake up" (say it while it sleeps, pat when it gets up): learned ${SEEDS.length - wakeFailed}/${SEEDS.length}, median ${fmt(median(wakeSays), 0)} says, ${fmt(median(wakeSecs))} s; then "wake up" woke it within 5 s ${wakeObeyed}/${wakeAsked}`);
+  // "sleep": say it once it is tired, and pat it when it curls up to sleep.
+  const sleepSecs: number[] = [];
+  let sleepFailed = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed, undefined, 'full');
+    run(s, ticks(5));
+    s.chem.drives[TIRED] = 0.75;
+    const r = teachVerbByPat(s, 'sleep', 'sleep');
+    if (r.learned) sleepSecs.push(r.seconds);
+    else sleepFailed++;
+  }
+  console.log(`"sleep" (said while it is tired, pat when it curls up): learned ${SEEDS.length - sleepFailed}/${SEEDS.length}, median ${fmt(median(sleepSecs))} s`);
+}
+
 /** Actions that need something to act on are taught with that thing pointed at first. */
 const TEACH_ON: Partial<Record<string, string>> = {};
 
-/** `npm run measure -- ninth` runs only the newest section (handy while tuning it). */
+/** `npm run measure -- ninth` (or `-- comfort`, `-- teach`, `-- tenth`, `-- hand`) runs only that section. */
 const onlySection = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 if (onlySection === 'comfort') comfort();
 else if (onlySection === 'teach') teachingInFullRoom();
+else if (onlySection === 'tenth') tenthPass();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();
@@ -1152,6 +1216,7 @@ eighthPass();
 candleAndJack();
 comfort();
 teachingInFullRoom();
+tenthPass();
 }
 void strengthOf;
 void typeAndSay;

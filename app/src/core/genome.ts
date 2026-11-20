@@ -91,6 +91,11 @@ export interface Genome {
     attentionFatigueHalfLifeSec: number;
     /** Nearby things draw the eye. */
     proximityPull: number;
+    /**
+     * Over how many room units that pull fades to nothing. (It was the room's width, 100, until the tenth pass made
+     * the room twice as wide: a thing at the far end of the big room now has no pull at all.)
+     */
+    proximityRange: number;
     /** Moving things draw the eye. */
     movementPull: number;
     /** The player pointing at something draws the eye. */
@@ -236,7 +241,7 @@ export interface Genome {
     comeStandOff: number;
     /** Share of its walking speed it keeps while ill. */
     illWalkSpeed: number;
-    /** Tiredness gained per room unit walked. */
+    /** Tiredness gained per room unit walked. (0.0002 until the tenth pass made the room wider.) */
     walkTirePerUnit: number;
     actSeconds: Record<VerbName, number>;
     /** Coming over always takes at least this long, so the player can see it happen. */
@@ -249,7 +254,14 @@ export interface Genome {
     holdAhead: number;
     /** Starting to carry something this close to a wall it is facing, it turns round first (room units). */
     carryTurnFromWall: number;
+    /** It gives up walking over to something after this long. (12 since the tenth pass's wider room; 6 before.) */
     approachTimeoutSec: number;
+    /** It can only fall asleep once it is at least this tired. Below that, lying down is a short rest. */
+    sleepAbove: number;
+    /** A sleep lasts until it has slept off its tiredness down to this level, but at least and at most these long. */
+    sleepWakeBelow: number;
+    sleepMinSec: number;
+    sleepMaxSec: number;
   };
 
   /** What things in the room do to it. (The older things keep their numbers in world.ts; every new one lives here.) */
@@ -262,22 +274,39 @@ export interface Genome {
     toyBite: number;
     /** The jack-in-the-box popping out raises fear this much. */
     jackFright: number;
-    /** Lying down with the doll (cuddling it) eases loneliness this much a second. */
+    /**
+     * Lying down with the doll (cuddling it) eases loneliness this much a second. (0.08 until the tenth pass: lying
+     * with the doll was most of its lying down, and Rob found it lay down too much. The hug, below, is the comfort now.)
+     */
     dollCuddlePerSec: number;
     /** Watching the lava lamp eases boredom this much a second. */
     lampLookPerSec: number;
     /** The lava lamp's slow blobs catch the eye this much. */
     lampDrawsEye: number;
-    /** Holding the doll eases loneliness this much a second, for as long as it holds it. */
+    /** Holding the doll eases loneliness this much a second, for as long as it holds it. (0.03 until the tenth pass.) */
     dollHoldPerSec: number;
-    /** Jumping up onto the platform is a little fun: it eases boredom this much. */
-    climbFun: number;
     /** Lying with the doll is a rest too: tiredness eased per second. */
     dollRestPerSec: number;
-    /** Pushing the platform, which doesn't move: tiredness it costs. */
-    platformPushTire: number;
-    /** Hitting the platform hurts a little: distress. */
-    platformHitHurt: number;
+    /** A short lie-down on the bed eases tiredness this much a second. (0.13 until the tenth pass; sleep does the real work now.) */
+    bedRestPerSec: number;
+    /** Asleep on the bed, tiredness eased per second. */
+    sleepBedPerSec: number;
+    /** Asleep anywhere else (on the floor, or curled up with the doll), tiredness eased per second. */
+    sleepFloorPerSec: number;
+    /** Asleep with the doll, loneliness eased per second too. */
+    dollSleepPerSec: number;
+    /** Jumping on the bed: boredom it eases... */
+    bedJumpFun: number;
+    /** ...and tiredness it adds, without punishment, like walking. */
+    bedJumpTire: number;
+    /** Bouncing on the trampoline eases boredom and upset (distress)... */
+    trampolineFun: number;
+    trampolineCalm: number;
+    /** ...and makes it a little sore (pain) and a little scared (fear). Those rises are punished, as any rise is. */
+    trampolineSore: number;
+    trampolineScare: number;
+    /** Pushing something heavy that doesn't move (the trampoline): tiredness it costs. */
+    heavyPushTire: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -319,7 +348,8 @@ export function defaultGenome(): Genome {
     chem: {
       drives: {
         hunger: { start: 0.15, driftPerSec: 0.004, halfLifeSec: 0 },
-        tiredness: { start: 0.1, driftPerSec: 0.002, halfLifeSec: 0 },
+        // (0.002 until the tenth pass. With sleep, tiredness is something it sleeps off every few minutes.)
+        tiredness: { start: 0.1, driftPerSec: 0.001, halfLifeSec: 0 },
         boredom: { start: 0.4, driftPerSec: 0.006, halfLifeSec: 0 },
         loneliness: { start: 0.3, driftPerSec: 0.004, halfLifeSec: 0 },
         distress: { start: 0, driftPerSec: 0, halfLifeSec: 12 },
@@ -363,6 +393,7 @@ export function defaultGenome(): Genome {
       attentionFatigueStep: 0.14,
       attentionFatigueHalfLifeSec: 9,
       proximityPull: 0.25,
+      proximityRange: 100,
       movementPull: 0.3,
       pointPull: 2.0,
       pointHalfLifeSec: 3,
@@ -392,9 +423,9 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'hear:grab', output: 'grab', weight: 0.8 },
         { tract: 'decision', input: 'hear:carry', output: 'carry', weight: 0.8 },
         { tract: 'decision', input: 'hear:drop', output: 'drop', weight: 0.8 },
-        { tract: 'decision', input: 'hear:climb', output: 'climb', weight: 0.8 },
-        { tract: 'decision', input: 'hear:get down', output: 'get down', weight: 0.8 },
-        { tract: 'attention', input: 'hear:platform', output: 'platform', weight: 0.9 },
+        { tract: 'decision', input: 'hear:sleep', output: 'sleep', weight: 0.8 },
+        { tract: 'decision', input: 'hear:wake up', output: 'wake up', weight: 0.8 },
+        { tract: 'attention', input: 'hear:trampoline', output: 'trampoline', weight: 0.9 },
         // It is born playful and knows to lie down when tired. When hungry it has the urge to put
         // things in its mouth, but it does NOT know which thing is food: that it finds out by
         // biting the wrong things, or sooner if you tell it.
@@ -403,8 +434,13 @@ export function defaultGenome(): Genome {
         // Hungry: try eating whatever it is looking at. Not hungry: leave things out of its mouth.
         { tract: 'decision', input: 'feel:hunger', output: 'eat', weight: 0.35 },
         { tract: 'decision', input: 'bias', output: 'eat', weight: -0.5 },
+        // Tired: it lies down, and once it is tired enough (see `sleepAbove`) it goes to sleep. Asleep, it tends to
+        // sleep on when something stirs it, and to wake up when it isn't tired any more.
+        { tract: 'decision', input: 'feel:tiredness', output: 'rest', weight: 0.1 },
+        { tract: 'decision', input: 'feel:tiredness', output: 'sleep', weight: 0.8 },
+        { tract: 'decision', input: 'is:asleep', output: 'sleep', weight: 0.3 },
+        { tract: 'decision', input: 'is:asleep', output: 'wake up', weight: 0.5 },
         // A few starting hunches. Weak on purpose: experience should matter more.
-        { tract: 'decision', input: 'feel:tiredness', output: 'rest', weight: 0.5 },
         { tract: 'decision', input: 'feel:boredom+see:ball', output: 'push', weight: 0.3 },
         { tract: 'decision', input: 'feel:boredom', output: 'jump', weight: 0.2 },
         { tract: 'decision', input: 'bias', output: 'come', weight: 0.4 },
@@ -479,7 +515,7 @@ export function defaultGenome(): Genome {
       reach: 9,
       standOff: 0.8,
       comeStandOff: 0.4,
-      walkTirePerUnit: 0.0002,
+      walkTirePerUnit: 0.0001,
       actSeconds: {
         wait: 1.2,
         come: 4,
@@ -493,15 +529,20 @@ export function defaultGenome(): Genome {
         grab: 1.0,
         carry: 1.6,
         drop: 0.8,
-        climb: 1.0,
-        'get down': 0.8,
+        // (A sleep's length is set by how tired it is: see sleepMinSec and sleepMaxSec.)
+        sleep: 30,
+        'wake up': 1.2,
       },
       comeMinSec: 0.8,
       handFedSec: 3,
       carrySpeed: 0.7,
       holdAhead: 2,
       carryTurnFromWall: 20,
-      approachTimeoutSec: 6,
+      approachTimeoutSec: 12,
+      sleepAbove: 0.6,
+      sleepWakeBelow: 0.06,
+      sleepMinSec: 30,
+      sleepMaxSec: 60,
     },
 
     world: {
@@ -509,14 +550,22 @@ export function defaultGenome(): Genome {
       flameDrawsEye: 0.3,
       toyBite: 0.1,
       jackFright: 0.45,
-      dollCuddlePerSec: 0.08,
+      dollCuddlePerSec: 0.02,
       lampLookPerSec: 0.1,
       lampDrawsEye: 0.15,
-      dollHoldPerSec: 0.03,
-      climbFun: 0.06,
+      dollHoldPerSec: 0.06,
       dollRestPerSec: 0.03,
-      platformPushTire: 0.03,
-      platformHitHurt: 0.1,
+      bedRestPerSec: 0.05,
+      sleepBedPerSec: 0.02,
+      sleepFloorPerSec: 0.012,
+      dollSleepPerSec: 0.01,
+      bedJumpFun: 0.08,
+      bedJumpTire: 0.03,
+      trampolineFun: 0.15,
+      trampolineCalm: 0.15,
+      trampolineSore: 0.03,
+      trampolineScare: 0.03,
+      heavyPushTire: 0.03,
     },
 
     look: {

@@ -11,11 +11,8 @@ import { CLASSES } from './types.ts';
 /** Negative numbers reduce a drive, positive numbers raise it. */
 export type DriveChanges = Partial<Record<DriveName, number>>;
 
-/**
- * 'pop': the jack-in-the-box springs open. 'grab': it picks the thing up. 'drop': it puts down what it holds.
- * 'climb': it jumps up onto the platform. 'getDown': it hops down.
- */
-export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop' | 'climb' | 'getDown';
+/** 'pop': the jack-in-the-box springs open. 'grab': it picks the thing up. 'drop': it puts down what it holds. */
+export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -30,6 +27,13 @@ export interface Affordance {
   /** Relief smaller than this counts as "nothing was relieved". Defaults to NO_RELIEF_BELOW. */
   worthwhileAbove?: number;
   physical?: PhysicalEffect;
+  /**
+   * Tiredness it costs, the way walking does: tiring, but not unpleasant, so no punishment comes of it (jumping on the
+   * bed). A drive raised under `drives` is punished; this is not.
+   */
+  tires?: number;
+  /** It gets up onto the thing to do this (jumping on the bed or the trampoline): it walks to where the thing is. */
+  onIt?: boolean;
   /** Plain words for the event log. "{thing}" is filled in with what it was done to. */
   note: string;
 }
@@ -77,7 +81,11 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   bed: {
     returnsAfterSec: 0,
     affordances: {
-      rest: { drivesPerSec: { tiredness: -0.13, boredom: 0.02 }, note: 'rested on the bed' },
+      rest: (g) => ({ drivesPerSec: { tiredness: -g.world.bedRestPerSec, boredom: 0.02 }, note: 'rested on the bed' }),
+      // A proper sleep: slower than a lie-down, but it lasts (see `sleep` in the genome's body numbers).
+      sleep: (g) => ({ drivesPerSec: { tiredness: -g.world.sleepBedPerSec }, note: 'slept on the bed' }),
+      // Bouncing on the bed: fun, and tiring (unpunished, like walking), so a bored pet wears itself out for bedtime.
+      jump: (g) => ({ drives: { boredom: -g.world.bedJumpFun }, tires: g.world.bedJumpTire, onIt: true, note: 'bounced on the bed' }),
       eat: { drives: { distress: 0.12 }, note: 'chewed the bed (yuck)' },
       hit: { drives: { distress: 0.1 }, note: 'hit the bed (ow)' },
       push: { drives: { tiredness: 0.03 }, note: 'pushed the bed (it did not move)' },
@@ -132,6 +140,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     returnsAfterSec: 0,
     affordances: {
       rest: (g) => ({ drivesPerSec: { loneliness: -g.world.dollCuddlePerSec, tiredness: -g.world.dollRestPerSec }, note: 'cuddled the doll' }),
+      sleep: (g) => ({ drivesPerSec: { tiredness: -g.world.sleepFloorPerSec, loneliness: -g.world.dollSleepPerSec }, note: 'slept with the doll' }),
       grab: { physical: 'grab', note: 'picked up the doll for a hug' },
       push: { physical: 'nudge', note: 'nudged the doll' },
       hit: { physical: 'nudge', note: 'bopped the doll' },
@@ -150,14 +159,19 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     drawsEye: (g) => g.world.lampDrawsEye,
   },
-  // A low wooden platform: it can jump up onto it (climb) and down again. Up there it can't walk anywhere.
-  platform: {
+  // The trampoline (tenth pass, in place of the ninth pass's platform): bouncing on it is fun and shakes off a bad
+  // mood, and it is a bit rough on the body and a bit scary. The two raised drives release a little punishment.
+  trampoline: {
     returnsAfterSec: 0,
     affordances: {
-      climb: (g) => ({ drives: { boredom: -g.world.climbFun }, physical: 'climb', note: 'jumped up onto the platform' }),
-      push: (g) => ({ drives: { tiredness: g.world.platformPushTire }, note: 'pushed the platform (it did not move)' }),
-      hit: (g) => ({ drives: { distress: g.world.platformHitHurt }, note: 'hit the platform (ow)' }),
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the platform (yuck)' }),
+      jump: (g) => ({
+        drives: { boredom: -g.world.trampolineFun, distress: -g.world.trampolineCalm, pain: g.world.trampolineSore, fear: g.world.trampolineScare },
+        onIt: true,
+        note: 'bounced on the trampoline (whee!)',
+      }),
+      push: (g) => ({ drives: { tiredness: g.world.heavyPushTire }, note: 'pushed the trampoline (it did not move)' }),
+      hit: { physical: 'none', note: 'boinged the trampoline' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the trampoline (yuck)' }),
     },
   },
 };
@@ -177,30 +191,57 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   jack: { states: ['shut', 'open'], classFor: (state) => (state === 'open' ? 'open jack' : 'jack') },
   doll: { states: [], classFor: () => 'doll' },
   lamp: { states: [], classFor: () => 'lamp' },
-  platform: { states: [], classFor: () => 'platform' },
+  trampoline: { states: [], classFor: () => 'trampoline' },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
   return (CLASSES as readonly string[]).indexOf(KIND_DEFS[kind].classFor(state));
 }
 
-/** What is in each room, and where. The classic room is the first three things, at the places they always had. */
-export const ROOMS: Record<RoomName, { kind: KindName; x: number }[]> = {
-  classic: [
-    { kind: 'food', x: 14 },
-    { kind: 'ball', x: 50 },
-    { kind: 'bed', x: 86 },
-  ],
-  full: [
-    { kind: 'food', x: 14 },
-    { kind: 'ball', x: 50 },
-    { kind: 'bed', x: 86 },
-    { kind: 'candle', x: 22 },
-    { kind: 'jack', x: 65 },
-    { kind: 'doll', x: 6 },
-    { kind: 'lamp', x: 30 },
-    { kind: 'platform', x: 74 },
-  ],
+export interface RoomDef {
+  /** How wide it is, in room units. Walls at ROOM_MARGIN from each end. */
+  width: number;
+  /** Where a newborn starts. */
+  petX: number;
+  /** The play mat the ball stays on (its raised edges bounce a rolling thing back). */
+  mat: [number, number];
+  things: { kind: KindName; x: number }[];
+}
+
+/**
+ * What is in each room, and where. The classic room is the first three things, at the places they always had.
+ * The full room is the page's. In the tenth pass it became 1.7 times as wide (Rob: "cluttered"), with things spread
+ * out about twice as far apart:
+ * the sleeping corner (bed, doll) at the left, the lamp, the food, the play mat with the ball in the middle, then the
+ * candle, the jack-in-the-box and the trampoline. The candle stands well away from the doll (the ninth pass found a doll
+ * beside the candle drew burned pets back to the flame).
+ */
+export const ROOMS: Record<RoomName, RoomDef> = {
+  classic: {
+    width: 100,
+    petX: 36,
+    mat: [32, 60],
+    things: [
+      { kind: 'food', x: 14 },
+      { kind: 'ball', x: 50 },
+      { kind: 'bed', x: 86 },
+    ],
+  },
+  full: {
+    width: 170,
+    petX: 85,
+    mat: [78, 104],
+    things: [
+      { kind: 'food', x: 60 },
+      { kind: 'ball', x: 91 },
+      { kind: 'bed', x: 14 },
+      { kind: 'candle', x: 118 },
+      { kind: 'jack', x: 136 },
+      { kind: 'doll', x: 32 },
+      { kind: 'lamp', x: 46 },
+      { kind: 'trampoline', x: 156 },
+    ],
+  },
 };
 
 /** What the pet doing `verb` to `obj` gives off, with any genome numbers filled in. Null if nothing. */
@@ -216,7 +257,7 @@ export interface VerbDef {
   /** It can only do this to something it can pick up (and, for drop, only while it holds something). */
   needsGrabbable?: boolean;
   /** What the action does when the object has nothing special to say about it. */
-  anywhere?: Affordance;
+  anywhere?: AffordanceSource;
 }
 
 export const VERB_DEFS: Record<VerbName, VerbDef> = {
@@ -232,8 +273,10 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
   grab: { needsContact: true, needsGrabbable: true, anywhere: { physical: 'grab', note: 'picked up the {thing}' } },
   carry: { needsContact: true, needsGrabbable: true, anywhere: { physical: 'grab', note: 'carried the {thing} about' } },
   drop: { needsContact: false, anywhere: { physical: 'drop', note: 'put it down' } },
-  climb: { needsContact: true },
-  'get down': { needsContact: false, anywhere: { physical: 'getDown', note: 'hopped down from the platform' } },
+  // A proper sleep, only when tired enough, and long (see `sleepAbove` and the rest in the genome's body numbers).
+  // Best on the bed; anywhere else it curls up on the floor.
+  sleep: { needsContact: true, anywhere: (g) => ({ drivesPerSec: { tiredness: -g.world.sleepFloorPerSec }, note: 'slept on the floor' }) },
+  'wake up': { needsContact: false, anywhere: { note: 'woke up' } },
 };
 
 /** Things small enough to pick up and carry. (Not the bed or the lava lamp.) */
@@ -258,9 +301,11 @@ export const SELF_CARE_RELIEF = 0.2;
 export const HEARD_QUIET = 0.05;
 /** Relief smaller than this counts as "nothing was relieved". */
 export const NO_RELIEF_BELOW = 0.01;
-/** The ball stays on the play mat in the middle of the room, clear of the food and the bed. */
+/**
+ * The classic room's play mat, which was the full room's too until the tenth pass (each room has its own now: see
+ * ROOMS). Still used to bring an eighth-pass save into the room it was saved in. (68 until the ninth pass.)
+ */
 export const MAT_LEFT = 32;
-/** (68 until the ninth pass; brought in so the jack-in-the-box has a place of its own beside the mat.) */
 export const MAT_RIGHT = 60;
 
 /** The sound each cry makes before it has a word for it. Shown in the speech bubble, in a different colour from words. */

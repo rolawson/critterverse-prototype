@@ -44,6 +44,8 @@ export interface Thinking {
   unsureOf: string | null;
   /** The player has tapped the pet: the next word is about its inside. */
   selected: boolean;
+  /** Asleep, and how many seconds until it wakes by itself. Null when awake. */
+  asleepFor: number | null;
   /** The feeling it plainly has right now (the strongest one), and whether it has a word for it. */
   feeling: { drive: DriveName; adjective: string; strength: number; /** Strong enough that a word said now, and a pat, would be taken as being about it. */ plain: boolean; wordKnown: boolean } | null;
   /** The cry it made a moment ago, while a word said now would still be about it. */
@@ -62,7 +64,7 @@ export function describeInput(label: string): string {
       if (kind === 'feel') return FEELING[name as DriveName] ?? name;
       if (kind === 'see') return `sees ${name}`;
       if (kind === 'hear') return `heard a word for "${name}"`;
-      if (kind === 'is') return name === 'holding' ? 'holding something' : name === 'on platform' ? 'up on the platform' : name;
+      if (kind === 'is') return name === 'holding' ? 'holding something' : name === 'asleep' ? 'asleep' : name;
       return part;
     })
     .join(' + ');
@@ -162,6 +164,7 @@ export function inspect(s: SimState): Thinking {
     guessing: isGuessing(s) ? shownText(s, s.lang.pending.texts[0]) : null,
     unsureOf: s.lang.pending.texts.length > 0 && s.tick <= s.lang.pending.until ? shownText(s, s.lang.pending.texts[0]) : null,
     selected: s.brain.selected > 0.05,
+    asleepFor: s.pet.asleep ? Math.max(0, (s.pet.wakeAt - s.tick) / TICK_HZ) : null,
     feeling,
     yelp,
   };

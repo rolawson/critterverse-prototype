@@ -1,7 +1,7 @@
 // Public surface of the simulation core.
 // The view (and later a Web Worker or a desktop wrapper) imports only from here.
 
-export { TICK_HZ, ROOM_WIDTH, DRIVES, CLASSES, VERBS, WHO, YELPS, FEELINGS, KINDS, STATES } from './types.ts';
+export { TICK_HZ, DRIVES, CLASSES, VERBS, WHO, YELPS, FEELINGS, KINDS, STATES } from './types.ts';
 export type {
   ActionPhase,
   ClassName,
@@ -22,7 +22,7 @@ export type {
 } from './types.ts';
 export { defaultGenome } from './genome.ts';
 export type { Genome, InstinctGene, DriveGene } from './genome.ts';
-export { createSim, step, run, serialize, deserialize, deserializeWithNotes, objectOfClass } from './sim.ts';
+export { createSim, step, run, serialize, deserialize, deserializeWithNotes, objectOfClass, roomWidth } from './sim.ts';
 export type { LoadNotes } from './sim.ts';
 export { inspect, describeInput } from './inspect.ts';
 export type { Thinking, ThinkingWord } from './inspect.ts';

@@ -2,30 +2,46 @@
 // Nothing in here changes the simulation. Swap this file and the game looks different;
 // the pet behaves the same.
 
-import { CLASSES, DRIVES, MAT_LEFT, MAT_RIGHT, ROOM_WIDTH, TICK_HZ, VERBS } from '../core/index.ts';
+import { CLASSES, DRIVES, ROOMS, TICK_HZ, VERBS, roomWidth } from '../core/index.ts';
 import type { SimState } from '../core/index.ts';
 
+/**
+ * The room is drawn in stage pixels: 430 high, and as wide as the room needs (8.6 pixels a room unit, plus a margin
+ * at each end). The canvas shows a window onto it, STAGE_W wide (narrower on a phone), that scrolls sideways.
+ */
 export const STAGE_W = 1000;
+/** On a narrow screen the window shows less of the room, so things stay big enough to tap. */
+export const STAGE_W_NARROW = 640;
 export const STAGE_H = 430;
 const FLOOR_Y = 340;
-/** How high the platform's top is above the floor, in stage pixels. */
-const PLATFORM_H = 40;
+/** How high the bed's and the trampoline's tops are above the floor: the pet stands there to bounce. */
+const BED_TOP = 18;
+const TRAMPOLINE_TOP = 30;
 const LEFT = 70;
+/** Stage pixels per room unit. (The classic room, 100 units, fills 1000 pixels exactly, as it always has.) */
+const PX_PER_UNIT = 8.6;
 /** A thing the pet holds is drawn this much higher, at its mouth. */
 const HELD_LIFT = 34;
 const BADGE_R = 17;
-const RIGHT = 930;
 const DISTRESS = DRIVES.indexOf('distress');
 const HUNGER = DRIVES.indexOf('hunger');
 const TIREDNESS = DRIVES.indexOf('tiredness');
 
 export function roomToPx(x: number): number {
-  return LEFT + (x / ROOM_WIDTH) * (RIGHT - LEFT);
+  return LEFT + x * PX_PER_UNIT;
 }
 
 export function pxToRoom(px: number): number {
-  return ((px - LEFT) / (RIGHT - LEFT)) * ROOM_WIDTH;
+  return (px - LEFT) / PX_PER_UNIT;
 }
+
+/** The whole room's width in stage pixels. */
+export function worldWidthPx(s: SimState): number {
+  return LEFT * 2 + roomWidth(s) * PX_PER_UNIT;
+}
+
+/** The window onto the room being drawn this frame (stage pixels), so a speech bubble can stay inside it. */
+const view = { left: 0, width: STAGE_W };
 
 /** Positions at the previous tick, so movement can be drawn smoothly between ticks. */
 export interface Previous {
@@ -58,31 +74,37 @@ function ellipse(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number
   ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, Math.PI * 2);
 }
 
-function drawRoom(ctx: CanvasRenderingContext2D): void {
+function drawRoom(ctx: CanvasRenderingContext2D, width: number): void {
   const wall = ctx.createLinearGradient(0, 0, 0, FLOOR_Y);
   wall.addColorStop(0, '#fdf3e3');
   wall.addColorStop(1, '#f8e7d0');
   ctx.fillStyle = wall;
-  ctx.fillRect(0, 0, STAGE_W, FLOOR_Y);
+  ctx.fillRect(0, 0, width, FLOOR_Y);
   ctx.fillStyle = '#e9cfa9';
-  ctx.fillRect(0, FLOOR_Y - 8, STAGE_W, STAGE_H - FLOOR_Y + 8);
+  ctx.fillRect(0, FLOOR_Y - 8, width, STAGE_H - FLOOR_Y + 8);
   ctx.fillStyle = '#dcbd92';
-  ctx.fillRect(0, FLOOR_Y - 8, STAGE_W, 6);
-  // A window, so the wall isn't bare.
-  ctx.fillStyle = '#d7ecf5';
-  ctx.strokeStyle = '#fffaf2';
-  ctx.lineWidth = 8;
-  ctx.beginPath();
-  ctx.roundRect(430, 50, 140, 110, 14);
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(500, 50);
-  ctx.lineTo(500, 160);
-  ctx.moveTo(430, 105);
-  ctx.lineTo(570, 105);
-  ctx.lineWidth = 5;
-  ctx.stroke();
+  ctx.fillRect(0, FLOOR_Y - 8, width, 6);
+  // Windows, so the wall isn't bare: one for each screen's worth of room.
+  for (let wx = 430; wx + 140 < width; wx += 640) {
+    ctx.fillStyle = '#d7ecf5';
+    ctx.strokeStyle = '#fffaf2';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.roundRect(wx, 50, 140, 110, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(wx + 70, 50);
+    ctx.lineTo(wx + 70, 160);
+    ctx.moveTo(wx, 105);
+    ctx.lineTo(wx + 140, 105);
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  }
+  // The walls at each end.
+  ctx.fillStyle = '#ead9bf';
+  ctx.fillRect(0, 0, 10, FLOOR_Y - 8);
+  ctx.fillRect(width - 10, 0, 10, FLOOR_Y - 8);
 }
 
 function drawAttentionRing(ctx: CanvasRenderingContext2D, x: number, time: number, pointed: number): void {
@@ -312,30 +334,33 @@ function drawLamp(ctx: CanvasRenderingContext2D, x: number, time: number): void 
   ctx.restore();
 }
 
-/** A low wooden platform with a soft top. */
-function drawPlatform(ctx: CanvasRenderingContext2D, x: number): void {
+/** A small round trampoline seen from the side: a blue frame, a dark mat that dips when something lands on it, three legs. */
+function drawTrampoline(ctx: CanvasRenderingContext2D, x: number, dip: number): void {
+  const top = FLOOR_Y - TRAMPOLINE_TOP;
   ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ellipse(ctx, x, FLOOR_Y + 12, 44, 7);
+  ellipse(ctx, x, FLOOR_Y + 12, 56, 7);
   ctx.fill();
-  ctx.fillStyle = '#c9925a';
-  ctx.beginPath();
-  ctx.roundRect(x - 38, FLOOR_Y - PLATFORM_H + 6, 76, PLATFORM_H, 6);
-  ctx.fill();
-  ctx.strokeStyle = '#a7743f';
-  ctx.lineWidth = 2;
-  for (const dx of [-13, 13]) {
+  ctx.strokeStyle = '#5b6f8a';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  for (const dx of [-40, 0, 40]) {
     ctx.beginPath();
-    ctx.moveTo(x + dx, FLOOR_Y - PLATFORM_H + 12);
-    ctx.lineTo(x + dx, FLOOR_Y + 4);
+    ctx.moveTo(x + dx, top + 4);
+    ctx.lineTo(x + dx * 1.1, FLOOR_Y + 8);
     ctx.stroke();
   }
-  ctx.fillStyle = '#7fb6a4';
+  ctx.fillStyle = '#2f3a4a';
   ctx.beginPath();
-  ctx.roundRect(x - 40, FLOOR_Y - PLATFORM_H, 80, 10, 5);
+  ctx.moveTo(x - 46, top);
+  ctx.quadraticCurveTo(x, top + 10 + dip * 16, x + 46, top);
+  ctx.quadraticCurveTo(x, top - 6, x - 46, top);
   ctx.fill();
+  ctx.strokeStyle = '#4f8fd9';
+  ctx.lineWidth = 6;
+  ellipse(ctx, x, top, 52, 9);
+  ctx.stroke();
 }
 
-/** A jack-in-the-box: a striped box with a handle. Open, a clown head bobs on a spring above it. */
 function drawJack(ctx: CanvasRenderingContext2D, x: number, open: boolean, time: number): void {
   ctx.fillStyle = 'rgba(0,0,0,0.1)';
   ellipse(ctx, x, FLOOR_Y + 10, 30, 6);
@@ -475,6 +500,10 @@ interface PetPose {
   /** 0 to 1: how loudly its tummy is rumbling. */
   rumbling: number;
   ill: boolean;
+  /** Asleep: z's drift up from it. */
+  asleep: boolean;
+  /** Standing on top of something (the bed, the trampoline), this many pixels above the floor. */
+  stand: number;
 }
 
 function poseFor(s: SimState, petPx: number, time: number, listening: boolean): PetPose {
@@ -498,6 +527,8 @@ function poseFor(s: SimState, petPx: number, time: number, listening: boolean): 
     sleepy: Math.max(0, Math.min(1, (s.chem.drives[TIREDNESS] - 0.6) / 0.3)),
     rumbling: Math.max(0, Math.min(1, (s.chem.drives[HUNGER] - 0.55) / 0.3)),
     ill: pet.ill,
+    asleep: pet.asleep,
+    stand: 0,
   };
   // Ill: it sags, and its ears droop.
   if (pet.ill) {
@@ -519,9 +550,32 @@ function poseFor(s: SimState, petPx: number, time: number, listening: boolean): 
   const walking = pet.phase === 'approach' || (acting && (verb === 'come' || verb === 'leave'));
   if (walking) pose.lift = Math.abs(Math.sin(time * 11)) * 7;
   if (acting && verb === 'jump') {
-    pose.lift = Math.sin(progress * Math.PI) * 95;
+    // On the bed or the trampoline it stands on top and bounces higher; the trampoline most of all.
+    const on = CLASSES[pet.attention];
+    const thing = s.objects.find((o) => o.cls === pet.attention && o.present);
+    const onTop = (on === 'bed' || on === 'trampoline') && !!thing && Math.abs(thing.x - pet.x) < 1;
+    const height = onTop ? (on === 'trampoline' ? 170 : 120) : 95;
+    if (onTop) pose.stand = on === 'trampoline' ? TRAMPOLINE_TOP : BED_TOP;
+    pose.lift = Math.sin(progress * Math.PI) * height;
     pose.squashY += Math.sin(progress * Math.PI) * 0.12;
     pose.squashX -= Math.sin(progress * Math.PI) * 0.08;
+  }
+  // Asleep (or just dropping off): curled up flat, eyes shut.
+  if (pet.asleep || (acting && verb === 'sleep')) {
+    pose.squashX = 1.24;
+    pose.squashY = 0.68;
+    pose.eyesClosed = true;
+    pose.front = false;
+    pose.lookX = pet.facing;
+    pose.earPerk = 0;
+  }
+  // Waking up: a big stretch upward, eyes opening halfway through.
+  if (acting && verb === 'wake up') {
+    const stretch = Math.sin(progress * Math.PI);
+    pose.squashY = 0.75 + 0.45 * stretch;
+    pose.squashX = 1.15 - 0.2 * stretch;
+    pose.eyesClosed = progress < 0.45;
+    pose.earPerk = stretch;
   }
   if (acting && verb === 'rest') {
     pose.squashX = 1.2;
@@ -747,6 +801,18 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
     ctx.globalAlpha = 1;
   }
 
+  // Asleep: z's drifting up.
+  if (pose.asleep) {
+    ctx.fillStyle = 'rgba(110,90,200,0.75)';
+    for (let i = 0; i < 3; i++) {
+      const t = (time * 0.6 + i / 3) % 1;
+      ctx.globalAlpha = Math.sin(t * Math.PI);
+      ctx.font = `700 ${16 + 10 * t}px system-ui, sans-serif`;
+      ctx.fillText('z', cx + facing * (rx * 0.5) + 14 * t, cy - ry - 6 - 46 * t);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // Speech bubble.
   const sinceSaid = (s.tick - s.pet.said.tick) / TICK_HZ;
   if (s.pet.said.text && s.pet.said.tick >= 0 && sinceSaid >= 0 && sinceSaid < 2.6) {
@@ -755,7 +821,7 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
     const cry = s.pet.lastYelp.kind >= 0 && s.pet.lastYelp.tick === s.pet.said.tick ? s.pet.lastYelp.kind : -1;
     ctx.font = cry >= 0 ? 'italic 800 26px system-ui, sans-serif' : '700 24px system-ui, sans-serif';
     const w = ctx.measureText(text).width + 30;
-    const bx = Math.min(STAGE_W - w - 10, Math.max(10, cx - w / 2));
+    const bx = Math.min(view.left + view.width - w - 10, Math.max(view.left + 10, cx - w / 2));
     const by = Math.max(10, cy - ry - 92 - pose.lift * 0.2);
     ctx.globalAlpha = Math.min(1, (2.6 - sinceSaid) * 3);
     ctx.fillStyle = cry === 0 ? '#ffe9e6' : cry === 1 ? '#fff6d6' : '#fff';
@@ -794,11 +860,21 @@ export interface DrawOptions {
   playerSaid: { text: string; age: number } | null;
   /** Where the pointer is over the room (stage pixels), for highlighting a control under it. */
   hover?: { x: number; y: number } | null;
+  /** The window onto the room: its left edge and width, in stage pixels. (Default: the whole room from 0.) */
+  camX?: number;
+  viewW?: number;
 }
 
 export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOptions): void {
-  ctx.clearRect(0, 0, STAGE_W, STAGE_H);
-  drawRoom(ctx);
+  const viewW = opt.viewW ?? STAGE_W;
+  const camX = opt.camX ?? 0;
+  view.left = camX;
+  view.width = viewW;
+  ctx.clearRect(0, 0, viewW, STAGE_H);
+  // Everything in the room is drawn in room pixels, shifted by the window's left edge.
+  ctx.save();
+  ctx.translate(-camX, 0);
+  drawRoom(ctx, worldWidthPx(s));
 
   const objPx = s.objects.map((o, i) => roomToPx(lerp(opt.previous.objectX[i] ?? o.x, o.x, opt.alpha)));
   const petPx = roomToPx(lerp(opt.previous.petX, s.pet.x, opt.alpha));
@@ -808,15 +884,20 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   ctx.strokeStyle = '#e3c193';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.roundRect(roomToPx(MAT_LEFT) - 34, FLOOR_Y + 2, roomToPx(MAT_RIGHT) - roomToPx(MAT_LEFT) + 68, 34, 16);
+  const [matLeft, matRight] = ROOMS[s.room].mat;
+  ctx.roundRect(roomToPx(matLeft) - 34, FLOOR_Y + 2, roomToPx(matRight) - roomToPx(matLeft) + 68, 34, 16);
   ctx.fill();
   ctx.stroke();
 
   const dragged = opt.dragging?.id ?? -1;
-  // Bed and platform first: the pet lies on the bed and stands on the platform.
+  const pose = poseFor(s, petPx, opt.time, opt.listening);
+  // Bed and trampoline first: the pet lies on the bed and bounces on both.
   s.objects.forEach((o, i) => {
     if (CLASSES[o.cls] === 'bed' && o.id !== dragged) drawBed(ctx, objPx[i]);
-    if (CLASSES[o.cls] === 'platform' && o.id !== dragged) drawPlatform(ctx, objPx[i]);
+    if (CLASSES[o.cls] === 'trampoline' && o.id !== dragged) {
+      const landing = pose.stand === TRAMPOLINE_TOP && Math.abs(objPx[i] - pose.x) < 10 ? Math.max(0, 1 - pose.lift / 40) : 0;
+      drawTrampoline(ctx, objPx[i], landing);
+    }
   });
   if (s.pet.attention >= 0) {
     const i = s.objects.findIndex((o) => o.cls === s.pet.attention);
@@ -832,25 +913,22 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     ctx.stroke();
   }
 
-  // Up on the platform, the pet (and whatever it holds) is drawn standing on its top.
-  const perched = s.pet.perch >= 0;
-  if (perched) {
-    ctx.save();
-    ctx.translate(0, -PLATFORM_H + 4);
-  }
-  drawPet(ctx, s, poseFor(s, petPx, opt.time, opt.listening), opt.time);
-  if (perched) ctx.restore();
+  // Bouncing on the bed or the trampoline, the pet is drawn standing on its top.
+  ctx.save();
+  ctx.translate(0, -pose.stand);
+  drawPet(ctx, s, pose, opt.time);
+  ctx.restore();
 
   // Small things are drawn in front of the pet, so they can always be seen and clicked.
   // The plate stays where it belongs; food held out to the pet, or dropped by it, can be elsewhere.
   // A thing the pet holds is lifted to its mouth.
   s.objects.forEach((o, i) => {
     if (CLASSES[o.cls] === 'food') drawPlate(ctx, roomToPx(o.homeX));
-    if (!o.present || o.id === dragged || CLASSES[o.cls] === 'bed' || CLASSES[o.cls] === 'platform') return;
+    if (!o.present || o.id === dragged || CLASSES[o.cls] === 'bed' || CLASSES[o.cls] === 'trampoline') return;
     const held = s.pet.holding === o.id;
     if (held) {
       ctx.save();
-      ctx.translate(0, -34 - (perched ? PLATFORM_H - 4 : 0));
+      ctx.translate(0, -HELD_LIFT);
     }
     drawThing(ctx, s, o, objPx[i], opt.time);
     if (held) ctx.restore();
@@ -873,10 +951,12 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     ctx.restore();
   }
 
-  // A small health meter in the corner, so it can be seen without the panel.
+  ctx.restore();
+
+  // A small health meter in the corner of the window, so it can be seen without the panel.
   {
     const w = 120;
-    const x = STAGE_W - w - 22;
+    const x = viewW - w - 22;
     const y = 22;
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.beginPath();
@@ -917,7 +997,7 @@ function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['obje
   const name = CLASSES[o.cls];
   if (name === 'food') drawFruit(ctx, x, FLOOR_Y - 20);
   else if (name === 'bed') drawBed(ctx, x);
-  else if (name === 'platform') drawPlatform(ctx, x);
+  else if (name === 'trampoline') drawTrampoline(ctx, x, 0);
   else if (name === 'ball') drawBall(ctx, x);
   else if (name === 'candle' || name === 'lit candle') drawCandle(ctx, x, name === 'lit candle', time);
   else if (name === 'jack' || name === 'open jack') drawJack(ctx, x, name === 'open jack', time);
@@ -950,7 +1030,7 @@ export function hitTest(
     const dx = Math.abs(px - roomToPx(o.x));
     const name = CLASSES[o.cls];
     // A thing the pet holds is drawn lifted to its mouth; test the click where it is drawn.
-    const lift = s.pet.holding === o.id ? 34 + (s.pet.perch >= 0 ? PLATFORM_H - 4 : 0) : 0;
+    const lift = s.pet.holding === o.id ? HELD_LIFT : 0;
     if (!o.present) continue;
     const y = py + lift;
     const onIt =
@@ -962,7 +1042,7 @@ export function hitTest(
       (name === 'open jack' && dx < 34 && y > FLOOR_Y - 135) ||
       (name === 'doll' && dx < 22 && y > FLOOR_Y - 60) ||
       (name === 'lamp' && dx < 22 && y > FLOOR_Y - 110) ||
-      (name === 'platform' && dx < 40 && y > FLOOR_Y - PLATFORM_H - 4 && !(s.pet.perch === o.id && y < FLOOR_Y - PLATFORM_H + 10));
+      (name === 'trampoline' && dx < 54 && y > FLOOR_Y - TRAMPOLINE_TOP - 12);
     if (onIt) return { kind: 'object', cls: o.cls, id: o.id, square: true };
   }
   // 2. Otherwise a click on the pet is a tap ("this is about you").
@@ -990,4 +1070,44 @@ export function onFood(s: SimState, px: number, py: number): boolean {
   const food = s.objects.find((o) => CLASSES[o.cls] === 'food' && o.present);
   if (!food) return false;
   return Math.abs(px - roomToPx(food.x)) < 46 && py > FLOOR_Y - 60 && py < FLOOR_Y + 20;
+}
+
+/** Colours for things on the strip under the room. */
+const MINIMAP_COLOURS: Record<string, string> = {
+  food: '#d9463b',
+  ball: '#4f8fd9',
+  bed: '#8f7fe0',
+  candle: '#e9d8b4',
+  jack: '#e5574a',
+  doll: '#e58fb0',
+  lamp: '#c25fd9',
+  trampoline: '#2f3a4a',
+};
+
+/**
+ * The strip under the room: the whole room at a glance, with the window onto it outlined. Each thing is a short bar
+ * in its colour, the pet an orange dot. (`w` and `h` are the strip's size in CSS pixels.)
+ */
+export function drawMinimap(ctx: CanvasRenderingContext2D, s: SimState, camX: number, viewW: number, w: number, h: number): void {
+  const total = worldWidthPx(s);
+  const scale = w / total;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#efe6d8';
+  ctx.beginPath();
+  ctx.roundRect(0, 0, w, h, 6);
+  ctx.fill();
+  for (const o of s.objects) {
+    if (!o.present) continue;
+    const x = roomToPx(o.x) * scale;
+    ctx.fillStyle = MINIMAP_COLOURS[o.kind] ?? '#9a8f80';
+    ctx.fillRect(x - 3, h * 0.3, 6, h * 0.5);
+  }
+  ctx.fillStyle = '#e2703a';
+  ellipse(ctx, roomToPx(s.pet.x) * scale, h * 0.5, 5, 5);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(47,42,37,0.7)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(camX * scale + 1, 1, Math.min(w - 2, viewW * scale - 2), h - 2, 5);
+  ctx.stroke();
 }

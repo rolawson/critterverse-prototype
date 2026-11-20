@@ -2,7 +2,7 @@
 // and saves from before them loading into the new room.
 
 import { describe, expect, it } from 'vitest';
-import { DEC, decisionInputLabels, decisionInputs } from './brain.ts';
+import { DEC, decisionInputLabels } from './brain.ts';
 import { defaultGenome } from './genome.ts';
 import { canDo, createSim, deserialize, deserializeWithNotes, run, serialize, step } from './sim.ts';
 import { asVersion6Save, candleOf, jackOf, knows, removeThing, teachName, teachNoun, teachVerbByPat, ticks } from './testkit.ts';
@@ -189,9 +189,11 @@ describe('old saves in the new room', () => {
       expect(old.brain.decision.nOut).toBe(9);
       expect(old.chem.drives.length).toBe(5);
       const { state, notes } = deserializeWithNotes(json);
-      expect(state.version).toBe(7);
+      expect(state.version).toBe(8);
       expect(state.room).toBe('full');
-      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'platform']);
+      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline']);
+      // (Since the tenth pass the full room is wider, and its things have new places.)
+      expect(notes.respread).toBe(true);
       expect(notes.gaveEatingUrge).toBe(false);
       expect(notes.addedInstincts).toContain('hear:candle -> candle');
       expect(knows(state, 'ball', 'noun', 'ball')).toBe(true);
@@ -241,16 +243,13 @@ describe('old saves in the new room', () => {
       (o) => (o.layout = { classes: 'food' }),
       (o) => (o.chem.drives = [0, 0, 0]),
       // A save from a newer build (a state this build has never heard of) is refused, not half-loaded.
-      (o) => (o.layout = { ...o.layout, states: [...o.layout.states, 'asleep'] }),
+      (o) => (o.layout = { ...o.layout, states: [...o.layout.states, 'flying'] }),
       (o) => (o.layout = { ...o.layout, verbs: [...o.layout.verbs.slice(0, -1), 'fly'] }),
       (o) => (o.layout = { ...o.layout, classes: [...o.layout.classes.slice(0, -1), 'food'] }),
       // Holding something it can't hold.
       (o) => (o.pet.holding = o.objects.find((x: { kind: string }) => x.kind === 'bed').id),
-      (o) => {
-        const p = o.objects.find((x: { kind: string }) => x.kind === 'platform').id;
-        o.pet.perch = p;
-        o.pet.holding = p;
-      },
+      // Asleep while doing something other than sleeping (tenth pass).
+      (o) => (o.pet.asleep = true),
     ];
     for (const breakIt of breakers) {
       const o = fresh();
@@ -396,7 +395,8 @@ describe('grab, carry and drop', () => {
     expect(bed.homeX).toBe(40);
     expect(ev.some((e) => e.type === 'moved' && e.kind === 'bed')).toBe(true);
     step(s, [{ type: 'move', id: bed.id, x: 500 }]);
-    expect(bed.x).toBeLessThanOrEqual(95);
+    // (The full room is 170 wide since the tenth pass; walls 5 in from each end.)
+    expect(bed.x).toBeLessThanOrEqual(165);
     const ball = s.objects.find((o) => o.kind === 'ball')!;
     doIt(s, 'ball', 'grab');
     expect(s.pet.holding).toBe(ball.id);
@@ -429,63 +429,5 @@ describe('grab, carry and drop', () => {
   });
 });
 
-describe('the platform', () => {
-  it('climb puts it up on the platform, a state it perceives; get down puts it back on the floor', () => {
-    const s = createSim(1, undefined, 'full');
-    const p = s.objects.find((o) => o.kind === 'platform')!;
-    const ev = doIt(s, 'platform', 'climb');
-    expect(ev.some((e) => e.type === 'effect' && e.verb === 'climb')).toBe(true);
-    expect(s.pet.perch).toBe(p.id);
-    expect(s.pet.x).toBe(p.x);
-    const labels = decisionInputLabels();
-    const x = decisionInputs(s);
-    expect(x[labels.indexOf('is:on platform')]).toBeGreaterThan(0);
-    // Up there it can't walk off to things; it can get down.
-    s.pet.attention = CLASSES.indexOf('ball');
-    expect(canDo(s, VERBS.indexOf('come'))).toBe(false);
-    expect(canDo(s, VERBS.indexOf('push'))).toBe(false);
-    expect(canDo(s, VERBS.indexOf('get down'))).toBe(true);
-    expect(canDo(s, VERBS.indexOf('jump'))).toBe(true);
-    doIt(s, 'ball', 'get down');
-    expect(s.pet.perch).toBe(-1);
-    expect(s.pet.x).not.toBe(p.x);
-    expect(decisionInputs(s)[labels.indexOf('is:on platform')]).toBe(0);
-  });
-
-  it('it stays put while up there, and moving the platform moves it too', () => {
-    const s = createSim(2, undefined, 'full');
-    const p = s.objects.find((o) => o.kind === 'platform')!;
-    doIt(s, 'platform', 'climb');
-    const ev = run(s, ticks(60));
-    // Whatever it did, it was where the platform is until it got down.
-    let up = true;
-    for (const e of ev) if (e.type === 'effect' && e.verb === 'get down') up = false;
-    if (up) expect(s.pet.x).toBe(p.x);
-    doIt(s, 'platform', 'climb');
-    step(s, [{ type: 'move', id: p.id, x: 20 }]);
-    if (s.pet.perch === p.id) expect(s.pet.x).toBe(20);
-  });
-
-  it('climb is taught like any action, quickest with the platform named first: "climb platform"', () => {
-    for (const seed of [1, 2, 3, 4, 5]) {
-      const s = createSim(seed, undefined, 'full');
-      run(s, ticks(5));
-      expect(teachNoun(s, 'platform', 'platform', { pat: true }).learned).toBe(true);
-      expect(teachVerbByPat(s, 'climb', 'climb', { sayText: 'climb platform' }).learned, `seed ${seed}`).toBe(true);
-      expect(knows(s, 'climb', 'verb', 'climb')).toBe(true);
-    }
-  });
-
-  it('saved up on the platform, it carries on identically; a perch that is not a platform is refused', () => {
-    const a = createSim(9, undefined, 'full');
-    doIt(a, 'platform', 'climb');
-    const json = serialize(a);
-    const b = deserialize(json);
-    run(a, ticks(30));
-    run(b, ticks(30));
-    expect(serialize(a)).toBe(serialize(b));
-    const broken = JSON.parse(json);
-    broken.pet.perch = broken.objects.find((o: { kind: string }) => o.kind === 'ball').id;
-    expect(() => deserialize(JSON.stringify(broken))).toThrow();
-  });
-});
+// The platform (climb, get down) was replaced by the trampoline in the tenth pass. Its tests went with it; loading a
+// save that has it is tested in tenth.test.ts, with real saves made by the ninth-pass build.

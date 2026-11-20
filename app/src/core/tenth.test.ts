@@ -1,13 +1,15 @@
 // Tenth pass (11/20, after Rob's play notes): the name keeps its capitals, info cards, two words for one action.
 
 import { describe, expect, it } from 'vitest';
+import { decisionInputLabels, decisionInputs } from './brain.ts';
 import { thingCard } from './describe.ts';
+import { NINTH_PASS_HOLDING, NINTH_PASS_PERCHED } from './fixtures/ninth-pass-saves.ts';
 import { defaultGenome } from './genome.ts';
 import { tokenize, tokenizeCased, unitsOf } from './language.ts';
-import { createSim, deserialize, run, serialize, step } from './sim.ts';
-import { knows, runUntil, teachName, teachNameByTap, teachVerbByPat, ticks, typeAndSay } from './testkit.ts';
+import { canDo, createSim, deserialize, deserializeWithNotes, roomWidth, run, serialize, step } from './sim.ts';
+import { knows, runUntil, teachName, teachNameByTap, teachNoun, teachVerbByPat, ticks, typeAndSay } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
-import { KINDS, VERBS } from './types.ts';
+import { CLASSES, DRIVES, KINDS, VERBS } from './types.ts';
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const GRAB = VERBS.indexOf('grab');
@@ -101,26 +103,272 @@ describe('two words for one action', () => {
   // Rob's question (11/20): "play" for the doll and "pick up" for the apple. Each word is learned on its own, so both
   // can come to mean grab. (A word that means an action and a thing together is not built: "play" means grab, whatever
   // it is looking at.)
-  it('"play" and "pick up", both taught for grab, both work', () => {
+  it('"play" and "pick up", both taught for grab, both work: "play doll" and "pick up apple"', () => {
     let both = 0;
     let obeyed = 0;
     const tries = SEEDS.length * 2;
     for (const seed of SEEDS) {
       const s = createSim(seed, undefined, 'full');
       run(s, ticks(5));
+      teachNoun(s, 'doll', 'doll', { pat: true });
+      teachNoun(s, 'food', 'apple', { pat: true });
       const a = teachVerbByPat(s, 'grab', 'play');
       run(s, ticks(3));
       const b = teachVerbByPat(s, 'grab', 'pick up');
       if (a.learned && b.learned && knows(s, 'play', 'verb', 'grab') && knows(s, 'pick up', 'verb', 'grab')) both++;
-      for (const word of ['play', 'pick up']) {
-        // Put down anything it holds, then ask.
-        runUntil(s, () => s.pet.holding < 0, ticks(20));
+      for (const [said, thing] of [['play doll', 'doll'], ['pick up apple', 'food']] as const) {
+        // Wait until it has put down anything it holds, then ask.
+        runUntil(s, () => s.pet.holding < 0 && !s.pet.asleep, ticks(40));
         run(s, ticks(2));
-        const events: SimEvent[] = typeAndSay(s, word);
-        if (runUntil(s, () => s.pet.action === GRAB && s.pet.phase === 'act', ticks(12), events)) obeyed++;
+        const events: SimEvent[] = typeAndSay(s, said);
+        const target = CLASSES.indexOf(thing);
+        if (runUntil(s, () => s.pet.action === GRAB && s.pet.attention === target && s.pet.phase === 'act', ticks(15), events)) obeyed++;
       }
     }
     expect(both).toBe(SEEDS.length);
     expect(obeyed).toBeGreaterThanOrEqual(tries - 2);
+  });
+});
+
+// --- B: the bed, sleep, the trampoline, the bigger room ---------------------------------------------------------
+
+const TIRED = DRIVES.indexOf('tiredness');
+const BORED = DRIVES.indexOf('boredom');
+const DISTRESS = DRIVES.indexOf('distress');
+const PAIN = DRIVES.indexOf('pain');
+const FEAR = DRIVES.indexOf('fear');
+const SLEEP = VERBS.indexOf('sleep');
+const WAKE = VERBS.indexOf('wake up');
+
+/** Start the pet doing `verb` to the thing of class `cls`, from where it stands, the way a decision would. */
+function startDoing(s: SimState, cls: string, verb: string): void {
+  s.pet.previousAction = s.pet.action;
+  s.pet.attention = CLASSES.indexOf(cls as (typeof CLASSES)[number]);
+  s.pet.action = VERBS.indexOf(verb as (typeof VERBS)[number]);
+  s.brain.redecideAt = -1;
+  // (beginAction runs inside the next decision; doing it by hand: a phase and a fresh clock.)
+  s.pet.phase = 'approach';
+  s.pet.phaseTicks = 0;
+  s.pet.effectDone = false;
+  s.pet.actionStartedAt = s.tick;
+}
+
+/** A tired pet, lying on the bed and asleep. */
+function asleepOnBed(seed: number): SimState {
+  const s = createSim(seed, undefined, 'full');
+  run(s, ticks(3));
+  s.chem.drives[TIRED] = 0.8;
+  startDoing(s, 'bed', 'sleep');
+  runUntil(s, () => s.pet.asleep, ticks(15));
+  return s;
+}
+
+describe('jumping on the bed', () => {
+  it('it gets up on the bed to bounce; boredom goes down, tiredness up, and the tiredness is not a punishment', () => {
+    const s = createSim(1, undefined, 'full');
+    const bed = s.objects.find((o) => o.kind === 'bed')!;
+    s.chem.drives[BORED] = 0.5;
+    s.chem.drives[TIRED] = 0.2;
+    startDoing(s, 'bed', 'jump');
+    const events: SimEvent[] = [];
+    runUntil(s, () => events.some((e) => e.type === 'effect' && e.verb === 'jump'), ticks(15), events);
+    expect(s.pet.x).toBe(bed.x);
+    // (Boredom creeps up a little while it walks over.)
+    expect(s.chem.drives[BORED]).toBeLessThan(0.5 - defaultGenome().world.bedJumpFun + 0.03);
+    expect(s.chem.drives[TIRED]).toBeGreaterThan(0.2 + defaultGenome().world.bedJumpTire - 0.01);
+    expect(events.some((e) => e.type === 'punishment' && e.source.includes('bed'))).toBe(false);
+    expect(events.find((e) => e.type === 'effect')).toMatchObject({ note: 'bounced on the bed' });
+  });
+});
+
+describe('sleep', () => {
+  it('only once tired enough: below that it can lie down, but not sleep', () => {
+    const s = createSim(2, undefined, 'full');
+    s.pet.attention = CLASSES.indexOf('bed');
+    s.chem.drives[TIRED] = 0.3;
+    expect(canDo(s, SLEEP)).toBe(false);
+    expect(canDo(s, VERBS.indexOf('rest'))).toBe(true);
+    expect(canDo(s, WAKE)).toBe(false);
+    s.chem.drives[TIRED] = defaultGenome().body.sleepAbove;
+    expect(canDo(s, SLEEP)).toBe(true);
+  });
+
+  it('a long state of 30 to 60 seconds that it perceives; asleep it can only sleep on or wake up; it wakes by itself', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const s = asleepOnBed(seed);
+      expect(s.pet.asleep).toBe(true);
+      const fell = s.tick;
+      const length = (s.pet.wakeAt - fell) / 10;
+      expect(length).toBeGreaterThanOrEqual(30);
+      expect(length).toBeLessThanOrEqual(60);
+      const labels = decisionInputLabels();
+      expect(decisionInputs(s)[labels.indexOf('is:asleep')]).toBeGreaterThan(0);
+      for (let v = 0; v < VERBS.length; v++) expect(canDo(s, v), VERBS[v]).toBe(v === SLEEP || v === WAKE);
+      const events: SimEvent[] = [];
+      runUntil(s, () => !s.pet.asleep, ticks(65), events);
+      expect(s.pet.asleep).toBe(false);
+      expect((s.tick - fell) / 10).toBeGreaterThanOrEqual(30);
+      expect(events.find((e) => e.type === 'sleep')).toMatchObject({ asleep: false, by: 'itself' });
+      // Getting up is the "wake up" action (a stretch), and it has slept its tiredness off.
+      expect(s.pet.action).toBe(WAKE);
+      expect(s.chem.drives[TIRED]).toBeLessThan(0.2);
+    }
+  });
+
+  it('talking to it stirs it; a command it knows wakes it, and it then does the command', () => {
+    let wokeAndAte = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const s = createSim(seed, undefined, 'full');
+      run(s, ticks(5));
+      teachNoun(s, 'food', 'apple', { pat: true });
+      teachVerbByPat(s, 'eat', 'eat');
+      s.chem.drives[TIRED] = 0.8;
+      s.chem.drives[DRIVES.indexOf('hunger')] = 0.7;
+      startDoing(s, 'bed', 'sleep');
+      runUntil(s, () => s.pet.asleep, ticks(15));
+      expect(s.pet.asleep).toBe(true);
+      const events = typeAndSay(s, 'eat apple');
+      runUntil(s, () => events.some((e) => e.type === 'effect' && e.verb === 'eat' && e.target === 'food'), ticks(20), events);
+      if (events.some((e) => e.type === 'sleep' && !e.asleep && e.by === 'you') && events.some((e) => e.type === 'effect' && e.verb === 'eat')) wokeAndAte++;
+    }
+    expect(wokeAndAte).toBeGreaterThanOrEqual(5);
+  });
+
+  it('feeding it by hand, or pulling the bed out from under it, wakes it', () => {
+    const a = asleepOnBed(1);
+    const ev = step(a, [{ type: 'feed' }]);
+    expect(a.pet.asleep).toBe(false);
+    expect(ev.some((e) => e.type === 'sleep' && !e.asleep && e.by === 'you')).toBe(true);
+    const b = asleepOnBed(2);
+    const bed = b.objects.find((o) => o.kind === 'bed')!;
+    step(b, [{ type: 'move', id: bed.id, x: 60 }]);
+    expect(b.pet.asleep).toBe(false);
+  });
+
+  it('"wake up" means something now: say it while it sleeps, pat when it gets up', () => {
+    let learned = 0;
+    for (const seed of SEEDS) {
+      const s = asleepOnBed(seed);
+      // Say it until it gets up (talking stirs it), then pat, as the hint says.
+      for (let tries = 0; tries < 4 && s.pet.asleep; tries++) {
+        typeAndSay(s, 'wake up');
+        runUntil(s, () => !s.pet.asleep, ticks(3));
+      }
+      if (!s.pet.asleep && s.pet.action === WAKE) {
+        run(s, ticks(0.5));
+        step(s, [{ type: 'pat' }]);
+      }
+      if (knows(s, 'wake up', 'verb', 'wake up')) learned++;
+    }
+    expect(learned).toBeGreaterThanOrEqual(8);
+  });
+
+  it('saved asleep, it carries on identically; a pet left alone falls asleep by itself, and the run is the same each time', () => {
+    const a = asleepOnBed(4);
+    const b = deserialize(serialize(a));
+    run(a, ticks(90));
+    run(b, ticks(90));
+    expect(serialize(a)).toBe(serialize(b));
+    const one = createSim(7, undefined, 'full');
+    const two = createSim(7, undefined, 'full');
+    const ev = run(one, ticks(600));
+    run(two, ticks(600));
+    expect(serialize(one)).toBe(serialize(two));
+    expect(ev.some((e) => e.type === 'sleep' && e.asleep)).toBe(true);
+  });
+});
+
+describe('the trampoline', () => {
+  it('bouncing on it eases boredom and upset, and makes it a little sore and a little scared', () => {
+    const s = createSim(3, undefined, 'full');
+    const t = s.objects.find((o) => o.kind === 'trampoline')!;
+    s.chem.drives[BORED] = 0.6;
+    s.chem.drives[DISTRESS] = 0.4;
+    startDoing(s, 'trampoline', 'jump');
+    const events: SimEvent[] = [];
+    runUntil(s, () => events.some((e) => e.type === 'effect' && e.verb === 'jump'), ticks(20), events);
+    const g = defaultGenome().world;
+    expect(s.pet.x).toBe(t.x);
+    expect(s.chem.drives[BORED]).toBeLessThan(0.6 - g.trampolineFun + 0.03);
+    expect(s.chem.drives[DISTRESS]).toBeLessThan(0.4 - g.trampolineCalm + 0.03);
+    expect(s.chem.drives[PAIN]).toBeGreaterThan(0);
+    expect(s.chem.drives[FEAR]).toBeGreaterThan(0);
+    expect(events.some((e) => e.type === 'reward')).toBe(true);
+  });
+});
+
+describe('the bigger room', () => {
+  it('the full room is wider, with its things spread out; the classic room is as it was', () => {
+    const full = createSim(1, undefined, 'full');
+    expect(roomWidth(full)).toBe(170);
+    const xs = full.objects.map((o) => o.x).sort((a, b) => a - b);
+    for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(13);
+    const classic = createSim(1);
+    expect(roomWidth(classic)).toBe(100);
+    expect(classic.objects.map((o) => o.x)).toEqual([14, 50, 86]);
+  });
+});
+
+describe('real saves from the ninth-pass build', () => {
+  // Made with the ninth-pass build itself (commit 358ab4b), not converted: a pet named "spot" that knows "ball",
+  // "push", "platform", "climb" and "get down", saved up on the platform; and one saved holding a thing.
+  const perched = NINTH_PASS_PERCHED;
+  const holding = NINTH_PASS_HOLDING;
+
+  it('the perched pet loads: the platform words are forgotten, the rest keep their meanings and weights', () => {
+    const before = JSON.parse(perched);
+    expect(before.version).toBe(7);
+    expect(before.pet.perch).toBeGreaterThanOrEqual(0);
+    const { state, notes } = deserializeWithNotes(perched);
+    expect(state.version).toBe(8);
+    expect(notes.removedThings).toEqual(['platform']);
+    expect(notes.forgotWords.sort()).toEqual(['climb', 'get down', 'platform']);
+    expect(notes.addedThings).toEqual(['trampoline']);
+    expect(notes.respread).toBe(true);
+    expect(notes.addedInstincts).toContain('hear:wake up -> wake up');
+    expect(knows(state, 'spot', 'who', 'itself')).toBe(true);
+    expect(knows(state, 'ball', 'noun', 'ball')).toBe(true);
+    expect(knows(state, 'push', 'verb', 'push')).toBe(true);
+    expect(state.lang.words.map((w) => w.text).sort()).toEqual(['ball', 'push', 'spot']);
+    expect(state.objects.some((o) => (o.kind as string) === 'platform')).toBe(false);
+    expect(state.pet.asleep).toBe(false);
+    expect((state.pet as unknown as Record<string, unknown>).perch).toBeUndefined();
+    // Its learning about everything that stayed is where its name says, with the same weights.
+    const oldLabels = decisionInputLabels(before.layout);
+    const newLabels = decisionInputLabels();
+    for (const label of ['bias', 'see:ball', 'feel:boredom+see:ball', 'hear:push']) {
+      const i = oldLabels.indexOf(label);
+      const j = newLabels.indexOf(label);
+      for (const verb of ['push', 'jump', 'eat']) {
+        const vo = before.layout.verbs.indexOf(verb);
+        const vn = VERBS.indexOf(verb as (typeof VERBS)[number]);
+        expect(state.brain.decision.excSlow[j * VERBS.length + vn], `${label} -> ${verb}`).toBeCloseTo(before.brain.decision.excSlow[i * before.layout.verbs.length + vo], 12);
+      }
+    }
+    // Each thing is in its new place, inside the walls.
+    for (const o of state.objects) {
+      expect(o.x).toBeGreaterThanOrEqual(5);
+      expect(o.x).toBeLessThanOrEqual(165);
+    }
+    // And it carries on for ten minutes without trouble, sleep and all, and saves and loads as itself.
+    const ev = run(state, ticks(600));
+    expect(serialize(state)).not.toMatch(/null|NaN|Infinity/);
+    expect(ev.some((e) => e.type === 'decided')).toBe(true);
+    expect(serialize(deserialize(serialize(state)))).toBe(serialize(state));
+  });
+
+  it('the pet saved holding something loads still holding it, and carries on', () => {
+    const before = JSON.parse(holding);
+    expect(before.pet.holding).toBeGreaterThanOrEqual(0);
+    const state = deserialize(holding);
+    expect(state.pet.holding).toBe(before.pet.holding);
+    run(state, ticks(120));
+    expect(serialize(state)).not.toMatch(/null|NaN|Infinity/);
+  });
+
+  it('a save naming something this build never had is still refused', () => {
+    const o = JSON.parse(perched);
+    o.layout.verbs.push('fly');
+    expect(() => deserialize(JSON.stringify(o))).toThrow();
   });
 });

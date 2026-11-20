@@ -9,7 +9,7 @@ import { Panel, describeMeaning } from './panel.ts';
 import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
-import { STAGE_H, STAGE_W, controlAt, draw, hitTest, nearPet, onFood, pxToRoom, snapshotPositions } from './render.ts';
+import { STAGE_H, STAGE_W, STAGE_W_NARROW, controlAt, draw, drawMinimap, hitTest, nearPet, onFood, pxToRoom, roomToPx, snapshotPositions, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
 
 const SAVE_KEY = 'critters.save.v2';
@@ -66,14 +66,19 @@ if (client.loadNotes?.gaveEatingUrge) {
     'This pet was born before pets knew to eat by themselves, so it may never have fed itself. It has that urge now. ' +
       'If it still won\'t eat, drag the food to it, or press New pet for a fresh one.',
   );
-} else if (addedThings.length > 0) {
-  // A pet from an earlier build: its room has new things in it, and it has never seen them.
-  const names: Record<string, string> = { candle: 'a candle', jack: 'a jack-in-the-box', doll: 'a doll', lamp: 'a lava lamp', platform: 'a platform' };
-  const list = addedThings.map((k) => names[k] ?? k);
-  showNotice(
-    `New in the room: ${list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0]}. ` +
-      'Your pet has its words and habits as before; it has never seen these.',
-  );
+} else if (addedThings.length > 0 || client.loadNotes?.respread || (client.loadNotes?.removedThings.length ?? 0) > 0) {
+  // A pet from an earlier build: its room has changed, and it has never seen the new things.
+  const notes = client.loadNotes!;
+  const names: Record<string, string> = { candle: 'a candle', jack: 'a jack-in-the-box', doll: 'a doll', lamp: 'a lava lamp', trampoline: 'a trampoline' };
+  const and = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+  const parts: string[] = [];
+  if (notes.respread) parts.push('The room is bigger now: scroll it sideways (drag the floor, or the strip under it). Things have new places.');
+  if (notes.removedThings.includes('platform')) parts.push('The platform is gone; there is a trampoline instead.');
+  const fresh = addedThings.filter((k) => !(notes.removedThings.includes('platform') && k === 'trampoline'));
+  if (fresh.length > 0) parts.push(`New in the room: ${and(fresh.map((k) => names[k] ?? k))}.`);
+  if (notes.forgotWords.length > 0) parts.push(`It forgot ${and(notes.forgotWords.map((w) => `"${w}"`))}, which were about the platform.`);
+  parts.push('Otherwise it has its words and habits as before.');
+  showNotice(parts.join(' '));
 }
 
 // --- Canvas ------------------------------------------------------------------------------
@@ -81,15 +86,85 @@ if (client.loadNotes?.gaveEatingUrge) {
 const canvas = el<HTMLCanvasElement>('stage');
 const ctx = canvas.getContext('2d')!;
 
+const minimap = el<HTMLCanvasElement>('minimap');
+const mctx = minimap.getContext('2d')!;
+/** How much of the room the window shows (stage pixels): less on a phone, so things stay big enough to tap. */
+let viewW = STAGE_W;
+/** The window's left edge, in room pixels. The room scrolls sideways. */
+let camX = 0;
+let camPlaced = false;
+/** When the player last scrolled by hand; for a while after, the window stops following the pet. */
+let userScrolledAt = -Infinity;
+const FOLLOW_PAUSE_MS = 6000;
+
 function fitCanvas(): void {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const cssWidth = canvas.clientWidth || STAGE_W;
+  viewW = cssWidth < 600 ? STAGE_W_NARROW : STAGE_W;
+  const cssHeight = (cssWidth * STAGE_H) / viewW;
+  canvas.style.height = `${cssHeight}px`;
   canvas.width = Math.round(cssWidth * dpr);
-  canvas.height = Math.round(((cssWidth * STAGE_H) / STAGE_W) * dpr);
-  ctx.setTransform(canvas.width / STAGE_W, 0, 0, canvas.height / STAGE_H, 0, 0);
+  canvas.height = Math.round(cssHeight * dpr);
+  ctx.setTransform(canvas.width / viewW, 0, 0, canvas.height / STAGE_H, 0, 0);
+  const mw = minimap.clientWidth || cssWidth;
+  const mh = minimap.clientHeight || 24;
+  minimap.width = Math.round(mw * dpr);
+  minimap.height = Math.round(mh * dpr);
+  mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  setCam(camX, false);
 }
-fitCanvas();
-window.addEventListener('resize', fitCanvas);
+
+function maxCam(): number {
+  return latest ? Math.max(0, worldWidthPx(latest) - viewW) : 0;
+}
+
+function setCam(x: number, byUser: boolean): void {
+  camX = Math.min(maxCam(), Math.max(0, Number.isFinite(x) ? x : 0));
+  if (byUser) userScrolledAt = performance.now();
+}
+
+/** Keep the pet in view: once it walks out of the middle half of the window, the window eases after it. */
+function followPet(s: SimState): void {
+  const px = roomToPx(s.pet.x);
+  if (!camPlaced) {
+    camPlaced = true;
+    setCam(px - viewW / 2, false);
+    return;
+  }
+  if (performance.now() - userScrolledAt < FOLLOW_PAUSE_MS || press || panning) return;
+  let target = camX;
+  if (px < camX + viewW * 0.25) target = px - viewW * 0.25;
+  else if (px > camX + viewW * 0.75) target = px - viewW * 0.75;
+  setCam(camX + (target - camX) * 0.1, false);
+}
+
+// Sideways scrolling with a trackpad or a mouse wheel held with Shift. (Up and down still scroll the page.)
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.shiftKey ? e.deltaY : 0;
+    if (!sideways) return;
+    e.preventDefault();
+    setCam(camX + sideways * (viewW / canvas.clientWidth), true);
+  },
+  { passive: false },
+);
+
+// The strip under the room shows all of it; press or drag on it to move the window there.
+function minimapTo(e: PointerEvent): void {
+  if (!latest) return;
+  const rect = minimap.getBoundingClientRect();
+  const at = ((e.clientX - rect.left) / rect.width) * worldWidthPx(latest);
+  setCam(at - viewW / 2, true);
+}
+minimap.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  minimap.setPointerCapture(e.pointerId);
+  minimapTo(e);
+});
+minimap.addEventListener('pointermove', (e) => {
+  if (minimap.hasPointerCapture(e.pointerId)) minimapTo(e);
+});
 
 // --- Player input ------------------------------------------------------------------------
 
@@ -279,11 +354,14 @@ function updateCard(): void {
 
 // --- The room: click a thing to point at it, tap the pet, drag the food to the pet ---------------
 
-/** Where a pointer is, in stage pixels. */
+/** Where a pointer is, in room pixels (the window's left edge added). */
 function stagePoint(e: PointerEvent): { x: number; y: number } {
   const rect = canvas.getBoundingClientRect();
-  return { x: ((e.clientX - rect.left) / rect.width) * STAGE_W, y: ((e.clientY - rect.top) / rect.height) * STAGE_H };
+  return { x: camX + ((e.clientX - rect.left) / rect.width) * viewW, y: ((e.clientY - rect.top) / rect.height) * STAGE_H };
 }
+
+/** Dragging the empty floor scrolls the room. */
+let panning: { startClientX: number; startCam: number } | null = null;
 
 /** A thing, from the moment it is pressed until the pointer lets go. It only counts as a drag once it has moved. */
 let press: { startX: number; startY: number; cls: number; id: number; food: boolean; dragging: boolean } | null = null;
@@ -309,6 +387,13 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   const hit = hitTest(latest, p.x, p.y);
+  if (!hit) {
+    // The empty floor or wall: drag to scroll the room.
+    panning = { startClientX: e.clientX, startCam: camX };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.classList.add('panning');
+    return;
+  }
   const food = hit?.kind === 'object' && onFood(latest, p.x, p.y);
   if (hit?.kind === 'object' && (hit.square || food)) {
     // Maybe a click (point at it), maybe the start of a drag (move it, or feed the food to the pet). Decided when the
@@ -331,6 +416,11 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
+  if (panning) {
+    const rect = canvas.getBoundingClientRect();
+    setCam(panning.startCam - ((e.clientX - panning.startClientX) / rect.width) * viewW, true);
+    return;
+  }
   const p = stagePoint(e);
   hover = p;
   canvas.classList.toggle('oncontrol', !press && !!latest && controlAt(latest, p.x, p.y) !== null);
@@ -343,6 +433,11 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 function endPress(e: PointerEvent, cancelled: boolean): void {
+  if (panning) {
+    panning = null;
+    canvas.classList.remove('panning');
+    return;
+  }
   if (!press) return;
   const done = press;
   press = null;
@@ -426,11 +521,15 @@ function logEvents(events: SimEvent[]): void {
       case 'selfcare':
         if (e.verb === 'eat') addLog('It was hungry and fed itself, without being told.', 'learned');
         break;
+      case 'sleep':
+        if (e.asleep) addLog('It fell asleep.', 'pet');
+        else if (e.by === 'you') addLog('You woke it up.', 'you');
+        break;
       case 'handfed':
         addLog('You held the food out and it took it from your hand.', 'you');
         break;
       case 'moved':
-        addLog(`You moved the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind === 'lamp' ? 'lava lamp' : e.kind}.`, 'you');
+        addLog(`You moved the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind === 'lamp' ? 'lava lamp' : e.kind === 'food' ? 'apple' : e.kind}.`, 'you');
         break;
       case 'holding':
         // (Not when it is you who took it: "You moved the..." says so.)
@@ -465,8 +564,8 @@ const DOING: Record<string, string> = {
   grab: 'picking something up',
   carry: 'carrying something',
   drop: 'putting something down',
-  climb: 'climbing up',
-  'get down': 'getting down',
+  sleep: 'going to sleep',
+  'wake up': 'waking up',
 };
 
 /** The hint as plain text. Parts wrapped in *stars* are shown bold. */
@@ -484,6 +583,13 @@ function hintFor(t: Thinking): string {
   }
   if (t.unsureOf) {
     return `It's unsure about "${t.unsureOf}". *Press Pat* to say "yes, that". Or click the thing and say it once more.`;
+  }
+  // Asleep: a word or a pat stirs it, and it may get up. That is how "wake up" gets a meaning.
+  if (t.asleepFor !== null) {
+    const wake = wordFor('verb', 'wake up');
+    const left = Math.max(1, Math.round(t.asleepFor));
+    if (wake) return `It's asleep (it wakes by itself in about ${left} s). Say *${wake}* to wake it.`;
+    return `It's asleep (it wakes by itself in about ${left} s). To teach *wake up*: say *wake up*. Talking stirs it; if it gets up, press *Pat*. If it sleeps on, say it again.`;
   }
   // Tapped: the next word is about the pet itself. Until it has a name, that is its name, whatever it feels.
   if (t.selected) {
@@ -511,14 +617,14 @@ function hintFor(t: Thinking): string {
     if (eat) return `${state} Tell it: *${eat}*. Or *drag the food to it*.`;
     return `${state} *Drag the food to it* and it will eat from your hand. While it chews, say *eat* and press *Pat*.`;
   }
-  if (level('tiredness') >= (t.ill ? 0.5 : 0.75) && !(t.doing === 'rest')) {
-    const rest = wordFor('verb', 'rest');
+  if (level('tiredness') >= (t.ill ? 0.5 : 0.75) && !(t.doing === 'rest' || t.doing === 'sleep')) {
+    const sleep = wordFor('verb', 'sleep') ?? wordFor('verb', 'rest');
     const bed = wordFor('noun', 'bed');
-    if (rest) {
+    if (sleep) {
       const more = plainFeeling?.drive === 'tiredness' ? ` Or teach it to say so: ${teachFeeling}.` : '';
-      return `It's worn out. Tell it: *${rest}${bed ? ` ${bed}` : ''}*.${more}`;
+      return `It's worn out. Tell it: *${sleep}${bed ? ` ${bed}` : ''}*.${more}`;
     }
-    return "It's worn out. Teach it a word for sleeping: say *sleep* with nothing clicked, and *pat it the moment it lies down*.";
+    return "It's worn out. Teach it a word for sleeping: say *sleep* with nothing clicked, and *pat it the moment it curls up to sleep*.";
   }
   // It just cried out and has no word for that cry: a word said now, and a pat, becomes its word for it.
   if (t.yelp && !t.yelp.wordKnown && t.yelp.recent && known.length > 0 && !t.ill) {
@@ -580,6 +686,9 @@ function save(): void {
   }
 }
 
+fitCanvas();
+window.addEventListener('resize', fitCanvas);
+
 client.start(onFrame, (error) => {
   console.error('Critters: the simulation stopped, starting a new pet.', error);
   previous = null;
@@ -601,6 +710,13 @@ function onFrame(frame: Frame): void {
   logEvents(frame.events);
 
   const now = performance.now();
+  // Dragging a thing to the edge of the window scrolls the room that way.
+  if (dragging && hover) {
+    const edge = viewW * 0.08;
+    if (hover.x < camX + edge) setCam(camX - 12, true);
+    else if (hover.x > camX + viewW - edge) setCam(camX + 12, true);
+  }
+  followPet(frame.state);
   draw(ctx, frame.state, {
     time: now / 1000,
     alpha: frame.alpha,
@@ -612,7 +728,10 @@ function onFrame(frame: Frame): void {
     playerSaid: playerSaid ? { text: playerSaid.text, age: (now - playerSaid.at) / 1000 } : null,
     dragging,
     hover,
+    camX,
+    viewW,
   });
+  drawMinimap(mctx, frame.state, camX, viewW, minimap.clientWidth, minimap.clientHeight);
 
   // The panel is text and bars: five updates a second is plenty.
   if (now - lastPanelAt > 200) {

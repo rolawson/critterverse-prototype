@@ -53,7 +53,7 @@ import {
 } from './language.ts';
 import { nextNoise, nextRandom, seedRng } from './rng.ts';
 import type { ClassName, Command, KindName, Layout, RoomName, SimEvent, SimState, Tract, VerbName, WorldObject } from './types.ts';
-import { CLASSES, DRIVES, KINDS, ROOM_WIDTH, TICK_HZ, VERBS, WHO, YELPS, currentLayout } from './types.ts';
+import { CLASSES, DRIVES, KINDS, RETIRED, RETIRED_KINDS, TICK_HZ, VERBS, WHO, YELPS, currentLayout } from './types.ts';
 import type { Affordance } from './world.ts';
 import {
   GRABBABLE,
@@ -86,6 +86,8 @@ const LONELINESS = DRIVES.indexOf('loneliness');
 const DISTRESS = DRIVES.indexOf('distress');
 const TIREDNESS = DRIVES.indexOf('tiredness');
 const WAIT = VERBS.indexOf('wait');
+const SLEEP = VERBS.indexOf('sleep');
+const WAKE_UP = VERBS.indexOf('wake up');
 const EAT = VERBS.indexOf('eat');
 const FOOD = CLASSES.indexOf('food');
 const SELF = WHO.indexOf('self');
@@ -96,8 +98,13 @@ function zeros(n: number): number[] {
   return new Array<number>(n).fill(0);
 }
 
-function clampRoom(x: number): number {
-  return Math.min(ROOM_WIDTH - ROOM_MARGIN, Math.max(ROOM_MARGIN, x));
+/** How wide its room is, in room units. */
+export function roomWidth(s: SimState): number {
+  return ROOMS[s.room].width;
+}
+
+function clampRoom(s: SimState, x: number): number {
+  return Math.min(roomWidth(s) - ROOM_MARGIN, Math.max(ROOM_MARGIN, x));
 }
 
 function secToTicks(sec: number): number {
@@ -121,10 +128,10 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
   const decision = newTract(DEC.size, VERBS.length);
   applyInstincts(g, attention, decision);
 
-  const objects: WorldObject[] = ROOMS[room].map((r, i) => newObject(i, r.kind, r.x));
+  const objects: WorldObject[] = ROOMS[room].things.map((r, i) => newObject(i, r.kind, r.x));
 
   return {
-    version: 7,
+    version: 8,
     layout: currentLayout(),
     room,
     tick: 0,
@@ -167,7 +174,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
       pending: { texts: [], since: -1, until: -1, guessing: false, holdUntil: -1 },
     },
     pet: {
-      x: 36,
+      x: ROOMS[room].petX,
       facing: 1,
       attention: -1,
       action: 0,
@@ -188,7 +195,8 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
       lastFeltAt: -1,
       handFed: false,
       holding: -1,
-      perch: -1,
+      asleep: false,
+      wakeAt: -1,
     },
     objects,
   };
@@ -209,6 +217,12 @@ export interface LoadNotes {
   addedInstincts: string[];
   /** Things its room has now that it was saved without (a candle, a jack-in-the-box...). */
   addedThings: KindName[];
+  /** Things taken out of the room since it was saved (the platform, in the tenth pass). */
+  removedThings: string[];
+  /** Words it knew for something taken out (the platform, climb, get down), now forgotten. As the player spelled them. */
+  forgotWords: string[];
+  /** The room got bigger since it was saved, and each thing is in its new place. */
+  respread: boolean;
 }
 
 /** How the arrays of a save from before the ninth pass (version 6 and earlier) were laid out. */
@@ -218,6 +232,83 @@ export const LAYOUT_V6: Layout = {
   drives: ['hunger', 'tiredness', 'boredom', 'loneliness', 'distress'],
   states: [],
 };
+
+/** Is this name one that was taken out on purpose (see RETIRED in types.ts)? */
+function retiredName(kind: keyof Layout, name: string): boolean {
+  return RETIRED[kind].includes(name);
+}
+
+/**
+ * Take out of a save everything that is no longer in the game (the ninth pass's platform, climbing and getting down),
+ * before it is laid out for this build. Words whose main meaning was one of them are forgotten: "climb" would mean
+ * nothing now, and a known word for nothing would only confuse. Words that merely had a faint link keep their meaning.
+ * What it was doing, if that is gone, becomes waiting. Returns the words forgotten (as spelled) and the things removed.
+ */
+function retireOldThings(s: SimState, from: Layout): { forgot: string[]; removed: string[] } {
+  const forgot: string[] = [];
+  const removed: string[] = [];
+  if (Array.isArray(s.lang.words)) {
+    s.lang.words = s.lang.words.filter((w) => {
+      if (!w || typeof w !== 'object') return true;
+      let best = 0;
+      let bestName: { kind: keyof Layout; name: string } | null = null;
+      const look = (links: unknown, names: string[], kind: keyof Layout): void => {
+        if (!Array.isArray(links) || links.length !== names.length) return;
+        links.forEach((v, i) => {
+          if (typeof v === 'number' && v > best) {
+            best = v;
+            bestName = { kind, name: names[i] };
+          }
+        });
+      };
+      look(w.noun, from.classes, 'classes');
+      look(w.verb, from.verbs, 'verbs');
+      // (Its name, its feelings and its cries are never retired; they only take part in "which is strongest".)
+      for (const other of [w.who, w.feel, w.yelp]) {
+        if (Array.isArray(other)) for (const v of other) if (typeof v === 'number' && v > best) {
+          best = v;
+          bestName = null;
+        }
+      }
+      const gone = bestName !== null && retiredName((bestName as { kind: keyof Layout }).kind, (bestName as { name: string }).name);
+      if (gone) forgot.push(typeof w.text === 'string' ? (typeof w.spelling === 'string' ? w.spelling : w.text) : '?');
+      return !gone;
+    });
+    if (s.lang.pending && Array.isArray(s.lang.pending.texts)) {
+      s.lang.pending.texts = s.lang.pending.texts.filter((t) => s.lang.words.some((w) => w && w.text === t));
+    }
+  }
+  if (Array.isArray(s.objects)) {
+    s.objects = s.objects.filter((o) => {
+      const gone = !!o && typeof o === 'object' && RETIRED_KINDS.includes(o.kind);
+      if (gone) {
+        removed.push(o.kind);
+        // (Nothing retired could be held, but if it was, the pet lets go of it.)
+        if (o.id === s.pet.holding) s.pet.holding = -1;
+      }
+      return !gone;
+    });
+  }
+  const p = s.pet;
+  const wait = from.verbs.indexOf('wait');
+  const doing = (i: unknown): string | undefined => (Number.isInteger(i) ? from.verbs[i as number] : undefined);
+  if (doing(p.action) !== undefined && retiredName('verbs', doing(p.action)!)) {
+    p.action = wait;
+    p.phase = 'act';
+    p.effectDone = true;
+    s.brain.redecideAt = s.tick;
+  }
+  if (doing(p.previousAction) !== undefined && retiredName('verbs', doing(p.previousAction)!)) p.previousAction = wait;
+  if (Number.isInteger(p.attention) && p.attention >= 0 && retiredName('classes', from.classes[p.attention] ?? '')) {
+    p.attention = -1;
+    s.brain.redecideAt = s.tick;
+  }
+  // Inborn connections about something that is gone go with it.
+  const names = (label: string): string[] => (label === 'bias' ? [] : label.split('+').map((part) => part.slice(part.indexOf(':') + 1)));
+  const isRetired = (n: string): boolean => RETIRED.classes.includes(n) || RETIRED.verbs.includes(n) || RETIRED.states.includes(n);
+  s.genome.brain.instincts = s.genome.brain.instincts.filter((g) => ![...names(g.input), g.output].some(isRetired));
+  return { forgot, removed };
+}
 
 function sameLayout(a: Layout, b: Layout): boolean {
   const same = (x: string[], y: string[]): boolean => x.length === y.length && x.every((n, i) => n === y[i]);
@@ -379,22 +470,52 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
       }
     }
   }
-  if (s.version !== 7) bad();
   // Saves from before grab and carry (earlier version 7 builds included) were holding nothing.
-  if (s.pet.holding === undefined) s.pet.holding = -1;
-  // ...and from before the platform, on the floor.
-  if (s.pet.perch === undefined) s.pet.perch = -1;
+  if ((s.version as number) === 7 && s.pet.holding === undefined) s.pet.holding = -1;
+  // Version 7 (the ninth pass) had a platform to climb (and the pet could be up on it), a room half as wide, no sleep.
+  let respread = false;
+  if ((s.version as number) === 7) {
+    (s as { version: number }).version = 8;
+    delete (s.pet as Partial<SimState['pet']> & { perch?: unknown }).perch;
+    if (s.pet.asleep === undefined) s.pet.asleep = false;
+    if (s.pet.wakeAt === undefined) s.pet.wakeAt = -1;
+    respread = s.room === 'full';
+  }
+  if (s.version !== 8) bad();
   if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full')) bad();
   /** The layout it was saved with, before it is brought up to date. */
   const savedLayout = s.layout;
   // Only ever upgraded, never cut down: a save naming anything this build doesn't have (made by a newer build, or
   // broken) is refused, rather than loaded with what it learned about that thing thrown away. Names must be unique.
+  // The one exception is what was taken out on purpose (RETIRED): that is dropped, and the page says so.
   {
     const now = currentLayout();
-    const fits = (from: string[], to: string[]): boolean => new Set(from).size === from.length && from.every((n) => to.includes(n));
-    if (!fits(savedLayout.classes, now.classes) || !fits(savedLayout.verbs, now.verbs) || !fits(savedLayout.drives, now.drives) || !fits(savedLayout.states, now.states)) bad();
+    const fits = (from: string[], to: string[], kind: keyof Layout): boolean =>
+      new Set(from).size === from.length && from.every((n) => to.includes(n) || retiredName(kind, n));
+    if (
+      !fits(savedLayout.classes, now.classes, 'classes') ||
+      !fits(savedLayout.verbs, now.verbs, 'verbs') ||
+      !fits(savedLayout.drives, now.drives, 'drives') ||
+      !fits(savedLayout.states, now.states, 'states')
+    )
+      bad();
   }
+  const retired = retireOldThings(s, savedLayout);
   if (!sameLayout(s.layout, currentLayout())) upgradeLayout(s, s.layout);
+  // The full room is twice as wide since the tenth pass: each thing goes to its new place (a thing the pet holds stays
+  // in its paws), and the pet to the middle. Walking across it takes longer, so it gives up walking over later.
+  if (respread && Array.isArray(s.objects)) {
+    const room = ROOMS[s.room];
+    for (const o of s.objects) {
+      const home = room.things.find((r) => r && o && r.kind === o.kind);
+      if (!home) continue;
+      o.x = home.x;
+      o.homeX = home.x;
+      o.vx = 0;
+    }
+    s.pet.x = room.petX;
+    s.genome.body.approachTimeoutSec = Math.max(s.genome.body.approachTimeoutSec, defaultGenome().body.approachTimeoutSec);
+  }
 
   const numbers = (a: unknown, length: number): boolean =>
     Array.isArray(a) && a.length === length && a.every((n) => typeof n === 'number' && Number.isFinite(n));
@@ -516,10 +637,11 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     ) &&
     new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
     int(s.pet.holding) &&
-    (s.pet.holding === -1 ||
-      (s.pet.holding !== s.pet.perch && s.objects.some((o) => o.id === s.pet.holding && o.present && GRABBABLE.includes(o.kind)))) &&
-    int(s.pet.perch) &&
-    (s.pet.perch === -1 || s.objects.some((o) => o.id === s.pet.perch && o.kind === 'platform')) &&
+    (s.pet.holding === -1 || s.objects.some((o) => o.id === s.pet.holding && o.present && GRABBABLE.includes(o.kind))) &&
+    typeof s.pet.asleep === 'boolean' &&
+    int(s.pet.wakeAt) &&
+    // Asleep, it is doing "sleep" (or still walking over to its bed to do it).
+    (!s.pet.asleep || VERBS[s.pet.action] === 'sleep') &&
     sameLayout(s.layout, currentLayout());
   if (!ok) bad();
 
@@ -527,7 +649,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   // newborn would find it.
   const addedThings: KindName[] = [];
   let nextId = s.objects.reduce((m, o) => Math.max(m, o.id), -1) + 1;
-  for (const r of ROOMS[s.room]) {
+  for (const r of ROOMS[s.room].things) {
     if (s.objects.some((o) => o.kind === r.kind)) continue;
     s.objects.push(newObject(nextId++, r.kind, r.x));
     addedThings.push(r.kind);
@@ -549,6 +671,9 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     gaveEatingUrge: added.some((g) => g.tract === 'decision' && g.input === 'feel:hunger' && g.output === 'eat' && g.weight > 0),
     addedInstincts: added.map((g) => `${g.input} -> ${g.output}`),
     addedThings,
+    removedThings: retired.removed,
+    forgotWords: retired.forgot,
+    respread,
   };
   return { state: s, notes };
 }
@@ -595,10 +720,17 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       // It hears the words first, then enjoys the company (so "lonely" is heard while it is still lonely).
       const loudest = hear(s, c.text, ev);
       reduceDrive(s, LONELINESS, g.chem.voiceLonelinessRelief, 'your voice');
+      // Asleep, a command it knows (its name included) is a call to get up first: "Spot, eat!" wakes it, and the
+      // command is still ringing when it is up.
+      if (s.pet.asleep) {
+        let call = 0;
+        for (let v = 0; v < VERBS.length; v++) if (v !== SLEEP && v !== WAKE_UP) call = Math.max(call, s.brain.heardVerb[v]);
+        if (call > s.brain.heardVerb[WAKE_UP]) s.brain.heardVerb[WAKE_UP] = call;
+      }
       const heardEvent = ev.slice(before).find((e) => e.type === 'heard');
-      if (heardEvent && heardEvent.type === 'heard') say(s, echoFor(heardEvent.words), ev);
-      // If any of it meant something, stop and think again.
-      if (loudest >= g.lang.reactAbove) scheduleRedecide(s, g.brain.reactionSec);
+      if (heardEvent && heardEvent.type === 'heard' && !s.pet.asleep) say(s, echoFor(heardEvent.words), ev);
+      // If any of it meant something, stop and think again. Asleep, anything said stirs it.
+      if (loudest >= g.lang.reactAbove || s.pet.asleep) scheduleRedecide(s, g.brain.reactionSec);
       break;
     }
     case 'pat': {
@@ -614,6 +746,8 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       s.pet.lastPattedAt = s.tick;
       ev.push({ type: 'reward', tick: s.tick, amount: fromDrive + g.chem.patRewardFloor, source: 'a pat' });
       if (answering) say(s, echoFor(confirmed), ev);
+      // A pat stirs a sleeping pet: it may sleep on, or wake up.
+      if (s.pet.asleep) scheduleRedecide(s, g.brain.reactionSec);
       break;
     }
     case 'scold': {
@@ -684,17 +818,17 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       const o = s.objects.find((x) => x.id === c.id);
       if (!o || !o.present || typeof c.x !== 'number' || !Number.isFinite(c.x)) break;
       if (s.pet.holding === o.id) letGo(s, ev);
+      // Pulling the bed (or the doll) out from under a sleeping pet wakes it.
+      if (s.pet.asleep && s.pet.attention === o.cls) wakeUp(s, ev, 'you');
       // Whatever it was doing to the thing is cut short: it is no longer where the pet reached for it.
-      if (s.pet.attention === o.cls && !s.pet.effectDone && s.pet.perch !== o.id) {
+      else if (s.pet.attention === o.cls && !s.pet.effectDone) {
         s.pet.effectDone = true;
         s.pet.handFed = false;
         scheduleRedecide(s, s.genome.brain.reactionSec);
       }
-      o.x = clampRoom(c.x);
+      o.x = clampRoom(s, c.x);
       o.homeX = o.x;
       o.vx = 0;
-      // A pet up on the platform goes with it.
-      if (s.pet.perch === o.id) s.pet.x = o.x;
       ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x });
       break;
     }
@@ -740,8 +874,8 @@ function handFeed(s: SimState, ev: SimEvent[]): void {
   // The food ends up right in front of it. If it is not finished, it stays there on the floor.
   const pet = s.pet;
   food.vx = 0;
-  food.x = clampRoom(pet.x + pet.facing * s.genome.body.reach * 0.5);
-  if (Math.abs(food.x - pet.x) < 1) food.x = clampRoom(pet.x - pet.facing * s.genome.body.reach * 0.5);
+  food.x = clampRoom(s, pet.x + pet.facing * s.genome.body.reach * 0.5);
+  if (Math.abs(food.x - pet.x) < 1) food.x = clampRoom(s, pet.x - pet.facing * s.genome.body.reach * 0.5);
   pet.previousAction = pet.action;
   pet.attention = FOOD;
   pet.action = EAT;
@@ -800,7 +934,7 @@ function tickYelp(s: SimState, ev: SimEvent[]): void {
 function maybeSayFeeling(s: SimState, ev: SimEvent[]): void {
   const g = s.genome.lang;
   const pet = s.pet;
-  if (pendingLive(s)) return;
+  if (pendingLive(s) || pet.asleep) return;
   if (pet.lastSpokeAt >= 0 && s.tick - pet.lastSpokeAt < g.speakCooldownSec * TICK_HZ) return;
   if (pet.lastFeltAt >= 0 && s.tick - pet.lastFeltAt < g.feelSpeakCooldownSec * TICK_HZ) return;
   let drive = -1;
@@ -905,9 +1039,10 @@ function tickObjects(s: SimState): void {
     if (o.vx !== 0) {
       o.x += o.vx / TICK_HZ;
       // Rolling things bounce off the raised edge of the play mat (or the walls, if it has been taken off the mat).
-      const onMat = o.homeX >= MAT_LEFT && o.homeX <= MAT_RIGHT;
-      const left = onMat ? MAT_LEFT : ROOM_MARGIN;
-      const right = onMat ? MAT_RIGHT : ROOM_WIDTH - ROOM_MARGIN;
+      const [matLeft, matRight] = ROOMS[s.room].mat;
+      const onMat = o.homeX >= matLeft && o.homeX <= matRight;
+      const left = onMat ? matLeft : ROOM_MARGIN;
+      const right = onMat ? matRight : roomWidth(s) - ROOM_MARGIN;
       if (o.x < left) {
         o.x = left;
         o.vx = -o.vx * BOUNCE_KEEP;
@@ -925,23 +1060,21 @@ function tickObjects(s: SimState): void {
 
 /** Where the pet wants to stand to act on an object. */
 function standSpot(s: SimState, obj: WorldObject, verb: VerbName): number {
-  // Up on the platform, it acts from where it is.
-  if (s.pet.perch >= 0) return s.pet.x;
-  // Lying on the bed, or curled up with the doll: right where it is.
-  if (verb === 'rest' && (CLASSES[obj.cls] === 'bed' || CLASSES[obj.cls] === 'doll')) return obj.x;
+  // Lying or sleeping on the bed, or curled up with the doll: right where it is.
+  if ((verb === 'rest' || verb === 'sleep') && (CLASSES[obj.cls] === 'bed' || CLASSES[obj.cls] === 'doll')) return obj.x;
+  // Bouncing on the bed or the trampoline: on top of it.
+  if (affordanceFor(s, verb, obj)?.onIt) return obj.x;
   const dx = obj.x - s.pet.x;
   const side = dx >= 0 ? 1 : -1;
   // "Come" means right up close, even if it was already within reach.
-  if (verb === 'come') return clampRoom(obj.x - side * s.genome.body.reach * s.genome.body.comeStandOff);
+  if (verb === 'come') return clampRoom(s, obj.x - side * s.genome.body.reach * s.genome.body.comeStandOff);
   if (Math.abs(dx) <= s.genome.body.reach) return s.pet.x;
-  return clampRoom(obj.x - side * s.genome.body.reach * s.genome.body.standOff);
+  return clampRoom(s, obj.x - side * s.genome.body.reach * s.genome.body.standOff);
 }
 
 /** Take one step toward x. Returns true once there. Walking is tiring (slowly, and unpunished). */
 function walkToward(s: SimState, x: number): boolean {
   const pet = s.pet;
-  // Up on the platform it stays put.
-  if (pet.perch >= 0) return true;
   const stepSize = (s.genome.body.walkSpeed * (pet.ill ? s.genome.body.illWalkSpeed : 1) * (pet.holding >= 0 ? s.genome.body.carrySpeed : 1)) / TICK_HZ;
   const dx = x - pet.x;
   if (Math.abs(dx) <= stepSize) {
@@ -949,13 +1082,13 @@ function walkToward(s: SimState, x: number): boolean {
     return true;
   }
   pet.facing = dx > 0 ? 1 : -1;
-  pet.x = clampRoom(pet.x + pet.facing * stepSize);
+  pet.x = clampRoom(s, pet.x + pet.facing * stepSize);
   s.chem.drives[TIREDNESS] = Math.min(1, s.chem.drives[TIREDNESS] + stepSize * s.genome.body.walkTirePerUnit);
   return false;
 }
 
 /** Actions that need the thing it holds back on the floor first. */
-const PUT_DOWN_FIRST: readonly VerbName[] = ['come', 'leave', 'push', 'hit', 'rest'];
+const PUT_DOWN_FIRST: readonly VerbName[] = ['come', 'leave', 'push', 'hit', 'rest', 'sleep'];
 
 /** Put down whatever it is holding, where it is. A thing put down somewhere belongs there now (food keeps its plate). */
 function letGo(s: SimState, ev: SimEvent[]): void {
@@ -979,7 +1112,7 @@ function tickHolding(s: SimState, ev: SimEvent[]): void {
     pet.holding = -1;
     return;
   }
-  o.x = clampRoom(pet.x + pet.facing * s.genome.body.holdAhead);
+  o.x = clampRoom(s, pet.x + pet.facing * s.genome.body.holdAhead);
   o.vx = 0;
   // (Only a thing that can be held is ever held: lighting a held candle puts it down first. This is a safety net.)
   const grip = affordanceFor(s, 'grab', o);
@@ -998,18 +1131,31 @@ export function canDo(s: SimState, v: number): boolean {
   const verb = VERBS[v] as VerbName;
   const pet = s.pet;
   const obj = objectOfClass(s, pet.attention);
-  if (verb === 'get down') return pet.perch >= 0;
-  if (verb === 'climb') return pet.perch < 0 && !!obj && obj.kind === 'platform';
-  if (pet.perch >= 0) {
-    // Up on the platform it can't walk anywhere: only what it can do where it is (to the platform itself, or to what
-    // it holds), or with no thing at all (wait, jump, look, drop).
-    if (verb === 'come' || verb === 'leave' || verb === 'grab' || verb === 'carry') return false;
-    if (VERB_DEFS[verb].needsContact) return !!obj && (obj.id === pet.perch || obj.id === pet.holding);
-  }
+  // Asleep, all it can do is sleep on, or wake up. Awake, it can't wake up, and it only sleeps when tired enough.
+  if (pet.asleep) return verb === 'sleep' || verb === 'wake up';
+  if (verb === 'wake up') return false;
+  if (verb === 'sleep') return s.chem.drives[TIREDNESS] >= s.genome.body.sleepAbove;
   if (verb === 'drop') return pet.holding >= 0;
   if (!VERB_DEFS[verb].needsGrabbable) return true;
   if (!obj || !GRABBABLE.includes(obj.kind)) return false;
-  return verb === 'grab' ? pet.holding < 0 : pet.holding < 0 || pet.holding === obj.id;
+  // Holding something else, it puts that down first (see beginAction). Grabbing what it already holds is nothing.
+  return verb === 'grab' ? pet.holding !== obj.id : true;
+}
+
+/**
+ * It wakes up: by itself, once it has slept enough, or because the player woke it (stirred it and it chose to get up,
+ * or fed it, or pulled the bed from under it). Getting up is the "wake up" action, a stretch the player can name.
+ */
+function wakeUp(s: SimState, ev: SimEvent[], by: 'itself' | 'you'): void {
+  const pet = s.pet;
+  if (!pet.asleep) return;
+  pet.asleep = false;
+  pet.wakeAt = -1;
+  ev.push({ type: 'sleep', tick: s.tick, asleep: false, by });
+  pet.previousAction = pet.action;
+  pet.action = WAKE_UP;
+  s.brain.redecideAt = -1;
+  beginAction(s, ev);
 }
 
 function finishAction(s: SimState): void {
@@ -1019,6 +1165,8 @@ function finishAction(s: SimState): void {
 function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given: Affordance, ev: SimEvent[]): void {
   const aff = given.note.includes('{thing}') ? { ...given, note: given.note.replace('{thing}', obj ? CLASSES[obj.cls] : 'thing') } : given;
   const relief = applyDriveChanges(s, aff.drives, 1, aff.note, ev);
+  // Tiring, the way walking is: no punishment.
+  if (aff.tires) s.chem.drives[TIREDNESS] = Math.min(1, s.chem.drives[TIREDNESS] + aff.tires);
   if (aff.ifNoRelief && relief < (aff.worthwhileAbove ?? NO_RELIEF_BELOW)) applyDriveChanges(s, aff.ifNoRelief, 1, `${aff.note}, for nothing`, ev);
   const target = CLASSES[s.pet.attention] as ClassName;
   ev.push({ type: 'effect', tick: s.tick, verb, target, note: aff.note });
@@ -1043,7 +1191,7 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
       break;
     case 'nudge': {
       // It shifts a little but never strays far from where it belongs. (Food that was carried off its plate just shifts.)
-      const nudged = clampRoom(obj.x + away * NUDGE_STEP);
+      const nudged = clampRoom(s, obj.x + away * NUDGE_STEP);
       obj.x = Math.abs(obj.x - obj.homeX) > NUDGE_LIMIT ? nudged : Math.min(obj.homeX + NUDGE_LIMIT, Math.max(obj.homeX - NUDGE_LIMIT, nudged));
       break;
     }
@@ -1057,22 +1205,26 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
     case 'drop':
       letGo(s, ev);
       break;
-    case 'climb':
-      if (obj.kind === 'platform' && s.pet.perch < 0) {
-        s.pet.perch = obj.id;
-        s.pet.x = obj.x;
-      }
-      break;
-    case 'getDown': {
-      const from = s.objects.find((o) => o.id === s.pet.perch);
-      s.pet.perch = -1;
-      if (from) s.pet.x = clampRoom(from.x + s.pet.facing * s.genome.body.reach * s.genome.body.standOff);
-      break;
-    }
     case 'pop':
       setState(obj, 'open');
       break;
   }
+}
+
+/**
+ * It drops off. How long it sleeps depends on how tired it is: long enough to sleep its tiredness off, at the rate this
+ * spot allows (the bed is best), but never shorter or longer than the genome's limits.
+ */
+function fallAsleep(s: SimState, obj: WorldObject | null, ev: SimEvent[]): void {
+  const g = s.genome.body;
+  const rate = -(affordanceFor(s, 'sleep', obj)?.drivesPerSec?.tiredness ?? 0);
+  const toSleepOff = s.chem.drives[TIREDNESS] - g.sleepWakeBelow;
+  const lo = Math.min(g.sleepMinSec, g.sleepMaxSec);
+  const hi = Math.max(g.sleepMinSec, g.sleepMaxSec);
+  const sec = rate > 0 ? Math.min(hi, Math.max(lo, toSleepOff / rate)) : hi;
+  s.pet.asleep = true;
+  s.pet.wakeAt = s.tick + secToTicks(sec);
+  ev.push({ type: 'sleep', tick: s.tick, asleep: true, by: 'itself' });
 }
 
 function tickAction(s: SimState, ev: SimEvent[]): void {
@@ -1095,6 +1247,14 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
     return;
   }
 
+  if (verb === 'sleep') {
+    if (!pet.asleep) fallAsleep(s, obj, ev);
+    const sleeping = affordanceFor(s, verb, obj);
+    if (sleeping?.drivesPerSec) applyDriveChanges(s, sleeping.drivesPerSec, 1 / TICK_HZ, sleeping.note, ev);
+    if (s.tick >= pet.wakeAt) wakeUp(s, ev, 'itself');
+    return;
+  }
+
   const actTicks = secToTicks(pet.handFed ? g.handFedSec : g.actSeconds[verb]);
 
   if (verb === 'come') {
@@ -1104,7 +1264,7 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
     if (arrived && pet.phaseTicks >= secToTicks(g.comeMinSec)) return finishAction(s);
   } else if (verb === 'leave' && obj) {
     const dir = pet.x >= obj.x ? 1 : -1;
-    walkToward(s, clampRoom(pet.x + dir * 100));
+    walkToward(s, clampRoom(s, pet.x + dir * 100));
   } else if (verb === 'carry') {
     // It picks the thing up straight away (or finds out it can't: a lit candle burns), then walks off with it.
     if (!pet.effectDone) {
@@ -1114,9 +1274,9 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
       if (pet.holding < 0) return finishAction(s);
       // Away from the wall it is facing, if it is close to one.
       const turn = s.genome.body.carryTurnFromWall;
-      if ((pet.facing > 0 && pet.x > ROOM_WIDTH - turn) || (pet.facing < 0 && pet.x < turn)) pet.facing = -pet.facing;
+      if ((pet.facing > 0 && pet.x > roomWidth(s) - turn) || (pet.facing < 0 && pet.x < turn)) pet.facing = -pet.facing;
     }
-    walkToward(s, clampRoom(pet.x + pet.facing * 100));
+    walkToward(s, clampRoom(s, pet.x + pet.facing * 100));
   }
 
   const aff = affordanceFor(s, verb, obj);
@@ -1138,6 +1298,8 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
 function maybeSpeak(s: SimState, ev: SimEvent[]): void {
   const g = s.genome.lang;
   const pet = s.pet;
+  // (No talking in its sleep.)
+  if (pet.asleep) return;
   if (pet.lastSpokeAt >= 0 && s.tick - pet.lastSpokeAt < g.speakCooldownSec * TICK_HZ) return;
   // Still working out a new word: it asks again as it tries something else.
   if (isGuessing(s)) {
@@ -1170,15 +1332,26 @@ function beginAction(s: SimState, ev: SimEvent[]): void {
   pet.effectDone = false;
   pet.actionStartedAt = s.tick;
   pet.handFed = false;
+  // Anything but sleeping on wakes it: the player stirred it and it chose to get up, or fed it by hand.
+  if (pet.asleep && verb !== 'sleep') {
+    pet.asleep = false;
+    pet.wakeAt = -1;
+    ev.push({ type: 'sleep', tick: s.tick, asleep: false, by: 'you' });
+  }
   // To push, hit, lie on, go to or walk away from the thing in its mouth, it puts it down first.
   if (obj && obj.id === pet.holding && PUT_DOWN_FIRST.includes(verb)) letGo(s, ev);
+  // To pick up or carry something else, it puts down what it has. (Since the tenth pass: told "play doll" with the
+  // apple in its mouth, it used to be unable to obey.)
+  if (obj && pet.holding >= 0 && obj.id !== pet.holding && VERB_DEFS[verb].needsGrabbable) letGo(s, ev);
   // Did the player have a hand in this? A word for the action or the thing still ringing, or a click on the thing.
   pet.prompted =
     s.brain.heardVerb[pet.action] >= HEARD_QUIET ||
     (pet.attention >= 0 && (s.brain.heardNoun[pet.attention] >= HEARD_QUIET || s.brain.pointed[pet.attention] >= HEARD_QUIET));
   pet.phase = 'act';
-  if (obj) {
-    if (VERB_DEFS[verb].needsContact && Math.abs(standSpot(s, obj, verb) - pet.x) > 0.5) pet.phase = 'approach';
+  // (Sleeping on after being stirred: it stays where it is, curled up.)
+  if (obj && !pet.asleep) {
+    const goesOnto = affordanceFor(s, verb, obj)?.onIt === true;
+    if ((VERB_DEFS[verb].needsContact || goesOnto) && Math.abs(standSpot(s, obj, verb) - pet.x) > 0.5) pet.phase = 'approach';
     else if (verb !== 'leave' && obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
   }
   ev.push({ type: 'decided', tick: s.tick, verb, target: CLASSES[pet.attention] as ClassName });
@@ -1207,16 +1380,17 @@ function decide(s: SimState, ev: SimEvent[]): void {
   const noiseGain = guessing ? s.genome.lang.guessNoiseGain : 1;
 
   // 1. Attention: one cell per class. Learned pulls plus what catches the eye. Strongest wins.
+  //    (Asleep, its eyes are shut: stirred, it only decides whether to sleep on or get up.)
   const xa = attentionInputs(s);
   let seen = -1;
   let seenScore = -Infinity;
-  for (let c = 0; c < CLASSES.length; c++) {
+  for (let c = 0; c < CLASSES.length && !pet.asleep; c++) {
     const obj = objectOfClass(s, c);
     if (!obj) {
       s.brain.attentionScores[c] = HIDDEN_SCORE;
       continue;
     }
-    const nearness = 1 - Math.abs(obj.x - pet.x) / ROOM_WIDTH;
+    const nearness = Math.max(0, 1 - Math.abs(obj.x - pet.x) / g.proximityRange);
     const score =
       tractScore(s.brain.attention, xa, c) +
       g.proximityPull * nearness +
@@ -1232,9 +1406,12 @@ function decide(s: SimState, ev: SimEvent[]): void {
       seen = c;
     }
   }
+  if (pet.asleep) seen = pet.attention;
   if (seen < 0) return; // nothing in the room to look at
-  pet.attention = seen;
-  s.brain.attentionFatigue[seen] += g.attentionFatigueStep;
+  if (!pet.asleep) {
+    pet.attention = seen;
+    s.brain.attentionFatigue[seen] += g.attentionFatigueStep;
+  }
 
   // 2. Decision: one cell per action. Experience for this situation, minus boredom with
   //    repeating itself, plus a little randomness. Strongest wins.
@@ -1284,7 +1461,9 @@ function tickTraces(s: SimState): void {
   const verb = VERBS[pet.action] as VerbName;
   // How much the action stands out depends on how busy it looks.
   let verbSalience: number;
-  if (verb === 'wait') verbSalience = g.verbSalienceWaiting;
+  // Asleep, it isn't visibly doing anything: a word said over it barely sticks to "sleep". (Otherwise "wake up", said
+  // to a sleeping pet, was learned as sleep.) Dropping off, before it is asleep, counts as doing it.
+  if (verb === 'wait' || pet.asleep) verbSalience = g.verbSalienceWaiting;
   else if (pet.phase === 'approach') verbSalience = g.verbSalienceApproaching;
   else if (verb === 'come' || verb === 'leave') verbSalience = g.verbSalienceMoving;
   else verbSalience = g.verbSalienceActing;
