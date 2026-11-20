@@ -27,6 +27,7 @@ export const MAX_WORD_LENGTH = 14;
 const KINDS: readonly MeaningKind[] = ['noun', 'verb', 'who', 'feel', 'yelp'];
 const SELF = WHO.indexOf('self');
 const WAIT = VERBS.indexOf('wait');
+const COME = VERBS.indexOf('come');
 
 /**
  * Split what the player typed into at most five words, each with the way it was spelled. Punctuation and digits are
@@ -596,10 +597,15 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
     heard.push(report);
   }
 
-  // Hearing its name: it stops and looks at you, unless you went on to ask for something.
+  // Hearing its name: it stops and looks at you, unless you went on to ask for something. With your hand in the room
+  // (the pointer over it), it comes to your hand.
   if (nameCall > 0) {
     s.pet.calledAt = s.tick;
-    if (!otherCall && nameCall > s.brain.heardVerb[WAIT]) s.brain.heardVerb[WAIT] = nameCall;
+    const hand = s.objects.find((o) => o.kind === 'hand' && o.present);
+    if (!otherCall && hand) {
+      if (nameCall > s.brain.heardNoun[hand.cls]) s.brain.heardNoun[hand.cls] = nameCall;
+      if (nameCall > s.brain.heardVerb[COME]) s.brain.heardVerb[COME] = nameCall;
+    } else if (!otherCall && nameCall > s.brain.heardVerb[WAIT]) s.brain.heardVerb[WAIT] = nameCall;
   }
 
   // Words it isn't sure of stay on its mind for a while. If nothing told it what they are about,

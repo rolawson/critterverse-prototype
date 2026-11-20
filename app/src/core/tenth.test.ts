@@ -301,7 +301,8 @@ describe('the bigger room', () => {
   it('the full room is wider, with its things spread out; the classic room is as it was', () => {
     const full = createSim(1, undefined, 'full');
     expect(roomWidth(full)).toBe(170);
-    const xs = full.objects.map((o) => o.x).sort((a, b) => a - b);
+    // (Not the player's hand, which is wherever the pointer is.)
+    const xs = full.objects.filter((o) => o.kind !== 'hand').map((o) => o.x).sort((a, b) => a - b);
     for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(13);
     const classic = createSim(1);
     expect(roomWidth(classic)).toBe(100);
@@ -323,7 +324,7 @@ describe('real saves from the ninth-pass build', () => {
     expect(state.version).toBe(8);
     expect(notes.removedThings).toEqual(['platform']);
     expect(notes.forgotWords.sort()).toEqual(['climb', 'get down', 'platform']);
-    expect(notes.addedThings).toEqual(['trampoline']);
+    expect(notes.addedThings).toEqual(['trampoline', 'hand']);
     expect(notes.respread).toBe(true);
     expect(notes.addedInstincts).toContain('hear:wake up -> wake up');
     expect(knows(state, 'spot', 'who', 'itself')).toBe(true);
@@ -370,5 +371,121 @@ describe('real saves from the ninth-pass build', () => {
     const o = JSON.parse(perched);
     o.layout.verbs.push('fly');
     expect(() => deserialize(JSON.stringify(o))).toThrow();
+  });
+});
+
+describe("the player's hand", () => {
+  const LONELY = DRIVES.indexOf('loneliness');
+  const HAND = CLASSES.indexOf('hand');
+  const handOf = (s: SimState) => s.objects.find((o) => o.kind === 'hand')!;
+
+  it('is away until the pointer comes over the room, follows it there, and leaves with it; the same commands give the same run', () => {
+    const play = (): SimState => {
+      const s = createSim(4, undefined, 'full');
+      expect(handOf(s).present).toBe(false);
+      step(s, [{ type: 'hand', x: 120 }]);
+      expect(handOf(s)).toMatchObject({ present: true, x: 120 });
+      // Off the end of the room, it stays in the room.
+      step(s, [{ type: 'hand', x: 999 }]);
+      expect(handOf(s).x).toBeLessThanOrEqual(roomWidth(s));
+      step(s, [{ type: 'hand', x: 60 }]);
+      run(s, ticks(30));
+      step(s, [{ type: 'hand', x: null }]);
+      expect(handOf(s).present).toBe(false);
+      run(s, ticks(10));
+      return s;
+    };
+    expect(serialize(play())).toBe(serialize(play()));
+  });
+
+  it('it can be looked at, walked to, nuzzled and pawed, but not moved, picked up or carried', () => {
+    const s = createSim(1, undefined, 'full');
+    step(s, [{ type: 'hand', x: 100 }]);
+    s.pet.attention = HAND;
+    expect(canDo(s, VERBS.indexOf('come'))).toBe(true);
+    expect(canDo(s, VERBS.indexOf('push'))).toBe(true);
+    expect(canDo(s, GRAB)).toBe(false);
+    expect(canDo(s, VERBS.indexOf('carry'))).toBe(false);
+    step(s, [{ type: 'move', id: handOf(s).id, x: 20 }]);
+    expect(handOf(s).x).toBe(100);
+  });
+
+  it('seeing it eases loneliness a little, only while it is lonely; nuzzling it eases more', () => {
+    const g = defaultGenome().world;
+    // Not lonely: looking at the hand does nothing for it.
+    const calm = createSim(1, undefined, 'full');
+    step(calm, [{ type: 'hand', x: calm.pet.x }]);
+    calm.chem.drives[LONELY] = 0.2;
+    calm.pet.attention = HAND;
+    const events: SimEvent[] = [];
+    for (let t = 0; t < ticks(1); t++) {
+      calm.pet.attention = HAND;
+      events.push(...step(calm));
+    }
+    expect(events.some((e) => e.type === 'reward' && e.source.includes('hand'))).toBe(false);
+    // Lonely: it does, a little a second.
+    const lonely = createSim(1, undefined, 'full');
+    step(lonely, [{ type: 'hand', x: lonely.pet.x }]);
+    lonely.chem.drives[LONELY] = 0.8;
+    const before = lonely.chem.drives[LONELY];
+    for (let t = 0; t < ticks(1); t++) {
+      lonely.pet.attention = HAND;
+      lonely.pet.action = VERBS.indexOf('look');
+      step(lonely);
+    }
+    const seen = before - lonely.chem.drives[LONELY];
+    expect(seen).toBeGreaterThan(g.handSeePerSec * 0.5);
+    // Nuzzling it: a bigger step at once.
+    const touch = createSim(1, undefined, 'full');
+    step(touch, [{ type: 'hand', x: touch.pet.x + 4 }]);
+    touch.chem.drives[LONELY] = 0.8;
+    startDoing(touch, 'hand', 'push');
+    const tev: SimEvent[] = [];
+    runUntil(touch, () => tev.some((e) => e.type === 'effect' && e.target === 'hand'), ticks(10), tev);
+    expect(tev.find((e) => e.type === 'effect' && e.target === 'hand')).toMatchObject({ note: 'nuzzled your hand' });
+    expect(touch.chem.drives[LONELY]).toBeLessThan(0.8 - g.handTouchRelief + 0.03);
+    expect(g.handTouchRelief).toBeGreaterThan(g.handSeePerSec * 5);
+    // But never below the floor: a pet that is only a little lonely is not soothed past it.
+    const little = createSim(1, undefined, 'full');
+    step(little, [{ type: 'hand', x: little.pet.x + 4 }]);
+    little.chem.drives[LONELY] = g.handComfortAbove + 0.02;
+    startDoing(little, 'hand', 'push');
+    const lev: SimEvent[] = [];
+    runUntil(little, () => lev.some((e) => e.type === 'effect' && e.target === 'hand'), ticks(10), lev);
+    expect(little.chem.drives[LONELY]).toBeGreaterThanOrEqual(g.handComfortAbove - 1e-9);
+  });
+
+  it('calling its name with the hand in the room brings it to the hand; without the hand it just looks up', () => {
+    let came = 0;
+    let stayed = 0;
+    for (const seed of SEEDS) {
+      const s = createSim(seed, undefined, 'full');
+      run(s, ticks(5));
+      expect(teachNameByTap(s, 'Spot').learned).toBe(true);
+      run(s, ticks(3));
+      runUntil(s, () => !s.pet.asleep, ticks(60));
+      const x = s.pet.x > 85 ? s.pet.x - 60 : s.pet.x + 60;
+      step(s, [{ type: 'hand', x }]);
+      typeAndSay(s, 'spot');
+      if (runUntil(s, () => Math.abs(s.pet.x - x) <= s.genome.body.reach, ticks(12))) came++;
+      // The hand gone: its name only makes it stop and look up.
+      const t = createSim(seed, undefined, 'full');
+      run(t, ticks(5));
+      teachNameByTap(t, 'Spot');
+      run(t, ticks(3));
+      runUntil(t, () => !t.pet.asleep, ticks(60));
+      typeAndSay(t, 'spot');
+      // (What it heard: "wait", and nothing about the hand.)
+      if (t.brain.heardNoun[HAND] === 0 && t.brain.heardVerb[VERBS.indexOf('wait')] > 0 && t.brain.heardVerb[VERBS.indexOf('come')] === 0) stayed++;
+    }
+    expect(came).toBeGreaterThanOrEqual(9);
+    expect(stayed).toBe(SEEDS.length);
+  });
+
+  it('it has a card that says so', () => {
+    const card = thingCard(defaultGenome(), 'hand');
+    expect(card.title).toBe('Your hand');
+    expect(card.lines.join('\n')).toMatch(/nuzzle|push/);
+    expect(card.lines.join('\n')).toMatch(/only while loneliness is above 0.4/);
   });
 });

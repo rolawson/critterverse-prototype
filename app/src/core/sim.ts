@@ -114,7 +114,8 @@ function secToTicks(sec: number): number {
 /** A thing in the room as it is when the room is new. */
 function newObject(id: number, kind: KindName, x: number): WorldObject {
   const state = KIND_DEFS[kind].states[0] ?? '';
-  return { id, kind, state, cls: classIndexFor(kind, state), x, vx: 0, homeX: x, present: true, returnsAt: -1 };
+  // (The player's hand is away until the pointer comes over the room.)
+  return { id, kind, state, cls: classIndexFor(kind, state), x, vx: 0, homeX: x, present: !KIND_DEFS[kind].away, returnsAt: -1 };
 }
 
 /**
@@ -477,8 +478,9 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   if ((s.version as number) === 7) {
     (s as { version: number }).version = 8;
     delete (s.pet as Partial<SimState['pet']> & { perch?: unknown }).perch;
-    if (s.pet.asleep === undefined) s.pet.asleep = false;
-    if (s.pet.wakeAt === undefined) s.pet.wakeAt = -1;
+    // (No build before this one could sleep: whatever an older save says, it wakes up awake.)
+    s.pet.asleep = false;
+    s.pet.wakeAt = -1;
     respread = s.room === 'full';
   }
   if (s.version !== 8) bad();
@@ -813,10 +815,24 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     case 'feed':
       handFeed(s, ev);
       break;
+    case 'hand': {
+      // The player's hand comes into the room (the pointer is over it), moves about in it, or leaves.
+      const hand = s.objects.find((o) => o.kind === 'hand');
+      if (!hand) break;
+      if (c.x === null) {
+        hand.present = false;
+      } else if (typeof c.x === 'number' && Number.isFinite(c.x)) {
+        hand.present = true;
+        hand.x = clampRoom(s, c.x);
+        hand.homeX = hand.x;
+        hand.vx = 0;
+      }
+      break;
+    }
     case 'move': {
-      // The player picks a thing up and puts it down elsewhere. It belongs there now.
+      // The player picks a thing up and puts it down elsewhere. It belongs there now. (Not the player's own hand.)
       const o = s.objects.find((x) => x.id === c.id);
-      if (!o || !o.present || typeof c.x !== 'number' || !Number.isFinite(c.x)) break;
+      if (!o || !o.present || o.kind === 'hand' || typeof c.x !== 'number' || !Number.isFinite(c.x)) break;
       if (s.pet.holding === o.id) letGo(s, ev);
       // Pulling the bed (or the doll) out from under a sleeping pet wakes it.
       if (s.pet.asleep && s.pet.attention === o.cls) wakeUp(s, ev, 'you');
@@ -1164,7 +1180,7 @@ function finishAction(s: SimState): void {
 
 function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given: Affordance, ev: SimEvent[]): void {
   const aff = given.note.includes('{thing}') ? { ...given, note: given.note.replace('{thing}', obj ? CLASSES[obj.cls] : 'thing') } : given;
-  const relief = applyDriveChanges(s, aff.drives, 1, aff.note, ev);
+  const relief = applyDriveChanges(s, aff.drives, 1, aff.note, ev, aff.floors);
   // Tiring, the way walking is: no punishment.
   if (aff.tires) s.chem.drives[TIREDNESS] = Math.min(1, s.chem.drives[TIREDNESS] + aff.tires);
   if (aff.ifNoRelief && relief < (aff.worthwhileAbove ?? NO_RELIEF_BELOW)) applyDriveChanges(s, aff.ifNoRelief, 1, `${aff.note}, for nothing`, ev);
@@ -1282,7 +1298,7 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
   const aff = affordanceFor(s, verb, obj);
   if (aff) {
     // Slow, steady effects (resting) trickle in every tick for as long as the action lasts.
-    if (aff.drivesPerSec) applyDriveChanges(s, aff.drivesPerSec, 1 / TICK_HZ, aff.note, ev);
+    if (aff.drivesPerSec) applyDriveChanges(s, aff.drivesPerSec, 1 / TICK_HZ, aff.note, ev, aff.floors);
     // One-off effects land halfway through.
     if (!pet.effectDone && pet.phaseTicks >= Math.ceil(actTicks / 2)) {
       pet.effectDone = true;
@@ -1291,6 +1307,19 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
   }
 
   if (pet.phaseTicks >= actTicks) finishAction(s);
+}
+
+/**
+ * Seeing the player's hand is a little company: while it looks at the hand (whatever it is doing), loneliness eases a
+ * little, and only while it is lonely. The relief is a reward like any other, so a lonely pet learns to look for the
+ * hand; one that isn't lonely gets nothing from it, and attention fatigue moves its eyes on, as with any thing.
+ */
+function tickHand(s: SimState, ev: SimEvent[]): void {
+  const pet = s.pet;
+  if (pet.attention < 0 || CLASSES[pet.attention] !== 'hand' || pet.asleep) return;
+  if (!objectOfClass(s, pet.attention)) return;
+  const w = s.genome.world;
+  applyDriveChanges(s, { loneliness: -w.handSeePerSec }, 1 / TICK_HZ, 'seeing your hand', ev, { loneliness: w.handComfortAbove });
 }
 
 // --- Deciding -----------------------------------------------------------------------------
@@ -1504,6 +1533,7 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   tickObjects(s);
   tickAction(s, ev);
   tickHolding(s, ev);
+  tickHand(s, ev);
   if (s.brain.redecideAt >= 0 && s.tick >= s.brain.redecideAt) {
     s.brain.redecideAt = -1;
     decide(s, ev);

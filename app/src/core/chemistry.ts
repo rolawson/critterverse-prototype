@@ -60,6 +60,8 @@ export function applyDriveChanges(
   scale: number,
   source: string,
   ev?: SimEvent[],
+  /** A reduction brings the drive no lower than this (and does nothing at all below it). */
+  floors?: DriveChanges,
 ): number {
   if (!changes) return 0;
   let relief = 0;
@@ -69,7 +71,10 @@ export function applyDriveChanges(
     if (delta > 0) raiseDrive(s, d, delta * scale, source, ev);
     else {
       const before = s.chem.drives[d];
-      reduceDrive(s, d, -delta * scale, source, ev);
+      const floor = floors?.[DRIVES[d] as DriveName] ?? 0;
+      const room = before - floor;
+      if (!(room > 0)) continue;
+      reduceDrive(s, d, Math.min(room, -delta * scale), source, ev);
       relief += before - s.chem.drives[d];
     }
   }

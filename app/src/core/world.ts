@@ -17,6 +17,11 @@ export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'p
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
   drives?: DriveChanges;
+  /**
+   * A reduction above brings a drive down no lower than this. Relief only counts while the drive is above it: the
+   * hand comforts a lonely pet, the way food only pays when it is hungry, and does nothing for one that isn't.
+   */
+  floors?: DriveChanges;
   /** Drive changes per second for as long as the action lasts. */
   drivesPerSec?: DriveChanges;
   /**
@@ -174,6 +179,18 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the trampoline (yuck)' }),
     },
   },
+  // The player's hand. Seeing it is a little company (see `tickHand` in sim.ts); touching it, a bit more. Only while
+  // the pet is lonely: below `handComfortAbove` the hand eases nothing, so it earns no pull on a pet that isn't.
+  hand: {
+    returnsAfterSec: 0,
+    affordances: {
+      come: (g) => ({ drives: { loneliness: -g.world.handNearRelief }, floors: { loneliness: g.world.handComfortAbove }, note: 'came to your hand' }),
+      push: (g) => ({ drives: { loneliness: -g.world.handTouchRelief }, floors: { loneliness: g.world.handComfortAbove }, note: 'nuzzled your hand' }),
+      hit: (g) => ({ drives: { loneliness: -g.world.handTouchRelief }, floors: { loneliness: g.world.handComfortAbove }, note: 'pawed at your hand' }),
+      eat: { note: 'nibbled your fingers' },
+    },
+    extras: (g) => [`seeing it: loneliness −${g.world.handSeePerSec} a second while it looks at it; only while loneliness is above ${g.world.handComfortAbove}`],
+  },
 };
 
 /** What a thing in a given state looks like to the pet. */
@@ -181,6 +198,8 @@ export interface KindDef {
   /** The state it starts in, and the states it can be in. Empty for things with no state. */
   states: string[];
   classFor: (state: string) => ClassName;
+  /** Not in the room until something brings it in (the player's hand). */
+  away?: boolean;
 }
 
 export const KIND_DEFS: Record<KindName, KindDef> = {
@@ -192,6 +211,7 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   doll: { states: [], classFor: () => 'doll' },
   lamp: { states: [], classFor: () => 'lamp' },
   trampoline: { states: [], classFor: () => 'trampoline' },
+  hand: { states: [], classFor: () => 'hand', away: true },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -240,6 +260,8 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'doll', x: 32 },
       { kind: 'lamp', x: 46 },
       { kind: 'trampoline', x: 156 },
+      // The player's hand: away until the pointer is over the room.
+      { kind: 'hand', x: 85 },
     ],
   },
 };

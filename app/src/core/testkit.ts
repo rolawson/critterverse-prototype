@@ -438,6 +438,9 @@ export function asVersion6Save(s: SimState): string {
   if (copy.pet.action < 0) copy.pet.action = 0;
   if (copy.pet.previousAction < 0) copy.pet.previousAction = 0;
   delete (copy.pet as Partial<SimState['pet']>).holding;
+  // Nor sleep (the tenth pass): a pet saved asleep is saved awake, waiting.
+  delete (copy.pet as Partial<SimState['pet']>).asleep;
+  delete (copy.pet as Partial<SimState['pet']>).wakeAt;
   const old = copy as unknown as Record<string, unknown>;
   old.version = 6;
   delete old.layout;

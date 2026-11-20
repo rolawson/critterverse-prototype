@@ -62,7 +62,7 @@ export function describeInput(label: string): string {
     .map((part) => {
       const [kind, name] = part.split(':');
       if (kind === 'feel') return FEELING[name as DriveName] ?? name;
-      if (kind === 'see') return `sees ${name}`;
+      if (kind === 'see') return name === 'hand' ? 'sees your hand' : `sees ${name}`;
       if (kind === 'hear') return `heard a word for "${name}"`;
       if (kind === 'is') return name === 'holding' ? 'holding something' : name === 'asleep' ? 'asleep' : name;
       return part;

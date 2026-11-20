@@ -307,6 +307,17 @@ export interface Genome {
     trampolineScare: number;
     /** Pushing something heavy that doesn't move (the trampoline): tiredness it costs. */
     heavyPushTire: number;
+    /**
+     * The player's hand is a comfort only while the pet is lonelier than this: below it, seeing or touching the hand
+     * eases nothing, and so teaches it nothing (the way food only pays when it is hungry).
+     */
+    handComfortAbove: number;
+    /** Looking at the hand eases loneliness this much a second... */
+    handSeePerSec: number;
+    /** ...coming up to it this much once... */
+    handNearRelief: number;
+    /** ...and nuzzling or pawing it this much. */
+    handTouchRelief: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -426,6 +437,7 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'hear:sleep', output: 'sleep', weight: 0.8 },
         { tract: 'decision', input: 'hear:wake up', output: 'wake up', weight: 0.8 },
         { tract: 'attention', input: 'hear:trampoline', output: 'trampoline', weight: 0.9 },
+        { tract: 'attention', input: 'hear:hand', output: 'hand', weight: 0.9 },
         // It is born playful and knows to lie down when tired. When hungry it has the urge to put
         // things in its mouth, but it does NOT know which thing is food: that it finds out by
         // biting the wrong things, or sooner if you tell it.
@@ -566,6 +578,10 @@ export function defaultGenome(): Genome {
       trampolineSore: 0.03,
       trampolineScare: 0.03,
       heavyPushTire: 0.03,
+      handComfortAbove: 0.4,
+      handSeePerSec: 0.01,
+      handNearRelief: 0.05,
+      handTouchRelief: 0.12,
     },
 
     look: {

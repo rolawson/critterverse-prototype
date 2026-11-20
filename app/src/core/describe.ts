@@ -41,6 +41,7 @@ export const THING_NAMES: Record<KindName, string> = {
   doll: 'Doll',
   lamp: 'Lava lamp',
   trampoline: 'Trampoline',
+  hand: 'Your hand',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -77,6 +78,7 @@ export function describeAffordance(a: Affordance, returnsAfterSec = 0, verb: Ver
   if (once.length) parts.push(once.join(', '));
   if (perSec.length) parts.push(`${perSec.join(', ')} while it lasts`);
   if (a.tires) parts.push(`tiredness ${num(a.tires)} (tiring, but not unpleasant)`);
+  if (a.floors) for (const [d, v] of Object.entries(a.floors) as [DriveName, number][]) parts.push(`only while ${DRIVE_WORD[d]} is above ${v}`);
   if (a.ifNoRelief) {
     const eased = (Object.entries(a.drives ?? {}) as [DriveName, number][]).find(([, v]) => v < 0)?.[0];
     const when = eased ? NOT_FEELING[eased] : 'if it eased nothing';

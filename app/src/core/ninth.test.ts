@@ -191,7 +191,7 @@ describe('old saves in the new room', () => {
       const { state, notes } = deserializeWithNotes(json);
       expect(state.version).toBe(8);
       expect(state.room).toBe('full');
-      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline']);
+      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand']);
       // (Since the tenth pass the full room is wider, and its things have new places.)
       expect(notes.respread).toBe(true);
       expect(notes.gaveEatingUrge).toBe(false);

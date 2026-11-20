@@ -69,7 +69,14 @@ if (client.loadNotes?.gaveEatingUrge) {
 } else if (addedThings.length > 0 || client.loadNotes?.respread || (client.loadNotes?.removedThings.length ?? 0) > 0) {
   // A pet from an earlier build: its room has changed, and it has never seen the new things.
   const notes = client.loadNotes!;
-  const names: Record<string, string> = { candle: 'a candle', jack: 'a jack-in-the-box', doll: 'a doll', lamp: 'a lava lamp', trampoline: 'a trampoline' };
+  const names: Record<string, string> = {
+    candle: 'a candle',
+    jack: 'a jack-in-the-box',
+    doll: 'a doll',
+    lamp: 'a lava lamp',
+    trampoline: 'a trampoline',
+    hand: 'your hand (the pointer, while it is over the room; call its name and it comes to it)',
+  };
   const and = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
   const parts: string[] = [];
   if (notes.respread) parts.push('The room is bigger now: scroll it sideways (drag the floor, or the strip under it). Things have new places.');
@@ -370,8 +377,40 @@ const DRAG_PX = 14;
 
 /** Where the pointer is over the room, for lighting up a control under it. Null when it is elsewhere. */
 let hover: { x: number; y: number } | null = null;
-canvas.addEventListener('pointerleave', () => {
+
+// The player's hand is in the room while the pointer is over it: a mouse while it hovers there, a finger while it
+// touches and for a few seconds after it lifts (a phone has no hovering). The pet can see it, walk to it and nuzzle it.
+const HAND_TOUCH_STAYS_MS = 4000;
+let handX: number | null = null;
+let handY: number | null = null;
+let handSentAt = 0;
+let handTimer: number | undefined;
+function handAt(p: { x: number; y: number }): void {
+  window.clearTimeout(handTimer);
+  handY = p.y;
+  const x = pxToRoom(p.x);
+  // Only tell the pet when it has moved a little, or a moment has passed: a hand at rest needs no news.
+  if (handX !== null && Math.abs(x - handX) < 0.5 && performance.now() - handSentAt < 250) return;
+  handX = x;
+  handSentAt = performance.now();
+  client.send({ type: 'hand', x });
+}
+function handAway(): void {
+  window.clearTimeout(handTimer);
+  if (handX === null) return;
+  handX = null;
+  handY = null;
+  client.send({ type: 'hand', x: null });
+}
+function handLingers(): void {
+  window.clearTimeout(handTimer);
+  handTimer = window.setTimeout(handAway, HAND_TOUCH_STAYS_MS);
+}
+// A saved pet may have been saved with the hand in the room; the pointer is not there now.
+client.send({ type: 'hand', x: null });
+canvas.addEventListener('pointerleave', (e) => {
   hover = null;
+  if (e.pointerType === 'mouse') handAway();
 });
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -379,6 +418,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const p = stagePoint(e);
   e.preventDefault();
   hover = p;
+  handAt(p);
   // The round control on the candle lights it or blows it out; the one on the open jack-in-the-box (or the clown)
   // shuts it. Anywhere else on a thing still points at it, for naming.
   const control = controlAt(latest, p.x, p.y);
@@ -423,6 +463,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
   const p = stagePoint(e);
   hover = p;
+  handAt(p);
   canvas.classList.toggle('oncontrol', !press && !!latest && controlAt(latest, p.x, p.y) !== null);
   if (!press) return;
   if (!press.dragging && Math.hypot(p.x - press.startX, p.y - press.startY) > DRAG_PX) press.dragging = true;
@@ -433,6 +474,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 function endPress(e: PointerEvent, cancelled: boolean): void {
+  if (e.pointerType !== 'mouse') handLingers();
   if (panning) {
     panning = null;
     canvas.classList.remove('panning');
@@ -631,6 +673,9 @@ function hintFor(t: Thinking): string {
     const hurt = t.yelp.name === 'hurt';
     return `It just ${hurt ? 'yelped' : 'squealed'}. *Say a word for that right now* (like *${hurt ? 'ouch' : 'yay'}*), then *pat it*.`;
   }
+  if (level('loneliness') >= 0.6 && name && !t.ill && t.lookingAt !== 'hand') {
+    return `It's lonely. Hold your pointer over the room (on a phone, touch the floor) and say *${name.shown}*: it comes to your hand. A pat helps too.`;
+  }
   if (t.ill) {
     return "It's ill, but it has what it needs now. Give it a minute and it will be well again.";
   }
@@ -728,6 +773,7 @@ function onFrame(frame: Frame): void {
     playerSaid: playerSaid ? { text: playerSaid.text, age: (now - playerSaid.at) / 1000 } : null,
     dragging,
     hover,
+    handY,
     camX,
     viewW,
   });

@@ -29,7 +29,7 @@ export type DriveName = (typeof DRIVES)[number];
  * as an unlit one, and a jack-in-the-box that has popped open is not the same as a shut one. So it can learn to
  * leave one alone and not the other. Only ever added to at the end (saves are upgraded by name).
  */
-export const CLASSES = ['food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack', 'doll', 'lamp', 'trampoline'] as const;
+export const CLASSES = ['food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack', 'doll', 'lamp', 'trampoline', 'hand'] as const;
 export type ClassName = (typeof CLASSES)[number];
 
 /**
@@ -42,7 +42,7 @@ export type ClassName = (typeof CLASSES)[number];
 export const VERBS = ['wait', 'come', 'leave', 'push', 'hit', 'eat', 'rest', 'jump', 'look', 'grab', 'carry', 'drop', 'sleep', 'wake up'] as const;
 export type VerbName = (typeof VERBS)[number];
 
-/** Who a word can be about. Only the pet itself for now; the owner comes later. */
+/** Who a word can be about. Only the pet itself for now. (The owner's hand is a thing it sees, in CLASSES.) */
 export const WHO = ['self'] as const;
 export type WhoName = (typeof WHO)[number];
 
@@ -85,7 +85,11 @@ export const RETIRED: Layout = { classes: ['platform'], verbs: ['climb', 'get do
 export const RETIRED_KINDS: readonly string[] = ['platform'];
 
 /** The things that can be in the room. Most look like one kind; the candle and the jack-in-the-box have states. */
-export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline'] as const;
+/**
+ * The hand (tenth pass) is the player's: it is in the room while the pointer is over the room (on a phone, for a few
+ * seconds after a touch), and gone otherwise. The pet sees it like any thing.
+ */
+export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -292,6 +296,8 @@ export type Command =
   | { type: 'toggle'; id: number }
   /** Pick a thing up and put it down somewhere else in the room. */
   | { type: 'move'; id: number; x: number }
+  /** The player's hand is in the room at x (the pointer is over the room), or has left it (null). */
+  | { type: 'hand'; x: number | null }
   /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */
   | { type: 'forget'; word: string };
 

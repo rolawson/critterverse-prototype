@@ -1183,6 +1183,103 @@ function tenthPass(): void {
   console.log(`"sleep" (said while it is tired, pat when it curls up): learned ${SEEDS.length - sleepFailed}/${SEEDS.length}, median ${fmt(median(sleepSecs))} s`);
 }
 
+// 13. Tenth pass: the player's hand in the room. Rob's worry: it could take too much of the pet's attention.
+function hand(): void {
+  console.log('\n== Tenth pass: the hand (full room, newborn, nobody teaching, 30 pets, 10 minutes) ==');
+  const LONELY = DRIVES.indexOf('loneliness');
+  const lonelyAt = defaultGenome().lang.feelAbove.loneliness;
+  const floor = defaultGenome().world.handComfortAbove;
+  type Where = 'none' | 'middle' | 'by the pet';
+  interface R { decisions: number[]; onHand: number[]; lonely: number; touches: number; things: number }
+  // Buckets of loneliness at the moment it decides what to look at: not lonely (below the hand's comfort floor),
+  // in between, and plainly lonely (its own level for "feeling lonely").
+  const bucket = (l: number): number => (l < floor ? 0 : l < lonelyAt ? 1 : 2);
+  const trial = (seed: number, where: Where, patEverySec = 0): R => {
+    const s = createSim(seed, undefined, 'full');
+    const r: R = { decisions: [0, 0, 0], onHand: [0, 0, 0], lonely: 0, touches: 0, things: 0 };
+    let n = 0;
+    for (let t = 0; t < ticks(600); t++) {
+      const commands: Command[] = [];
+      if (where === 'middle' && t === 0) commands.push({ type: 'hand', x: 85 });
+      // A pointer resting just beside the pet, following it about (moved once a second).
+      if (where === 'by the pet' && t % ticks(1) === 0) commands.push({ type: 'hand', x: s.pet.x + 6 });
+      if (patEverySec > 0 && t > 0 && t % ticks(patEverySec) === 0) commands.push({ type: 'pat' });
+      const level = s.chem.drives[LONELY];
+      for (const e of step(s, commands)) {
+        if (e.type === 'decided') {
+          const b = bucket(level);
+          r.decisions[b]++;
+          if (e.target === 'hand') r.onHand[b]++;
+        }
+        if (e.type === 'effect' && e.target === 'hand' && (e.verb === 'push' || e.verb === 'hit' || e.verb === 'come')) r.touches++;
+      }
+      r.lonely += s.chem.drives[LONELY];
+      n++;
+    }
+    r.lonely /= n;
+    r.things = s.objects.filter((o) => o.present).length;
+    return r;
+  };
+  const report = (label: string, rs: R[]): void => {
+    const sum = (pick: (r: R) => number): number => rs.reduce((a, r) => a + pick(r), 0);
+    const share = (b: number): string => {
+      const d = sum((r) => r.decisions[b]);
+      return d === 0 ? 'n/a' : `${fmt((100 * sum((r) => r.onHand[b])) / d, 0)}% of ${d}`;
+    };
+    const all = sum((r) => r.onHand[0] + r.onHand[1] + r.onHand[2]) / Math.max(1, sum((r) => r.decisions[0] + r.decisions[1] + r.decisions[2]));
+    console.log(
+      `${label}: on the hand ${fmt(100 * all, 0)}% of decisions (an even share would be ${fmt(100 / rs[0].things, 0)}%); ` +
+        `not lonely ${share(0)}, in between ${share(1)}, plainly lonely ${share(2)}; ` +
+        `mean loneliness ${fmt(mean(rs.map((r) => r.lonely)), 2)}; touches of the hand ${fmt(sum((r) => r.touches) / rs.length / 10, 2)} a minute`,
+    );
+  };
+  const none = SEEDS.map((seed) => trial(seed, 'none'));
+  console.log(`no hand: mean loneliness ${fmt(mean(none.map((r) => r.lonely)), 2)}`);
+  report('hand resting in the middle of the room', SEEDS.map((seed) => trial(seed, 'middle')));
+  report('hand hovering right beside the pet', SEEDS.map((seed) => trial(seed, 'by the pet')));
+  report('hand beside the pet, and a pat every 30 s', SEEDS.map((seed) => trial(seed, 'by the pet', 30)));
+  // The same with no comfort at all from the hand (handSeePerSec etc. 0): how much is the hand's comfort, how much
+  // just a thing near the pet?
+  const flat = defaultGenome();
+  flat.world.handSeePerSec = 0;
+  flat.world.handNearRelief = 0;
+  flat.world.handTouchRelief = 0;
+  const flatTrial = (seed: number): number => {
+    const s = createSim(seed, flat, 'full');
+    let on = 0;
+    let all = 0;
+    for (let t = 0; t < ticks(600); t++) {
+      const commands: Command[] = t % ticks(1) === 0 ? [{ type: 'hand', x: s.pet.x + 6 }] : [];
+      for (const e of step(s, commands)) if (e.type === 'decided') {
+        all++;
+        if (e.target === 'hand') on++;
+      }
+    }
+    return on / all;
+  };
+  console.log(`hand beside the pet but no comfort from it at all: on the hand ${fmt(100 * mean(SEEDS.map(flatTrial)), 0)}% of decisions`);
+  // Calling its name with the hand in the room brings it to the hand.
+  const came: number[] = [];
+  let calls = 0;
+  for (const seed of SEEDS) {
+    const s = createSim(seed, undefined, 'full');
+    run(s, ticks(5));
+    if (!teachNameByTap(s, 'spot').learned) continue;
+    run(s, ticks(5));
+    runUntil(s, () => !s.pet.asleep, ticks(60));
+    // The hand comes in some way off, on whichever side has room.
+    const x = s.pet.x > 85 ? s.pet.x - 60 : s.pet.x + 60;
+    step(s, [{ type: 'hand', x }]);
+    run(s, ticks(1));
+    calls++;
+    const start = s.tick;
+    typeAndSay(s, 'spot');
+    const reach = s.genome.body.reach;
+    if (runUntil(s, () => Math.abs(s.pet.x - x) <= reach, ticks(12))) came.push((s.tick - start) / TICK_HZ);
+  }
+  console.log(`its name called with the hand 60 units away: came to the hand within 12 s ${came.length}/${calls}, median ${fmt(median(came))} s`);
+}
+
 /** Actions that need something to act on are taught with that thing pointed at first. */
 const TEACH_ON: Partial<Record<string, string>> = {};
 
@@ -1191,6 +1288,7 @@ const onlySection = (globalThis as { process?: { argv?: string[] } }).process?.a
 if (onlySection === 'comfort') comfort();
 else if (onlySection === 'teach') teachingInFullRoom();
 else if (onlySection === 'tenth') tenthPass();
+else if (onlySection === 'hand') hand();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();
@@ -1217,6 +1315,7 @@ candleAndJack();
 comfort();
 teachingInFullRoom();
 tenthPass();
+hand();
 }
 void strengthOf;
 void typeAndSay;

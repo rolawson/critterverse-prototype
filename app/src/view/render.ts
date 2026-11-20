@@ -860,6 +860,8 @@ export interface DrawOptions {
   playerSaid: { text: string; age: number } | null;
   /** Where the pointer is over the room (stage pixels), for highlighting a control under it. */
   hover?: { x: number; y: number } | null;
+  /** The player's hand: how high the pointer is (stage pixels), while the hand is in the room. */
+  handY?: number | null;
   /** The window onto the room: its left edge and width, in stage pixels. (Default: the whole room from 0.) */
   camX?: number;
   viewW?: number;
@@ -924,7 +926,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   // A thing the pet holds is lifted to its mouth.
   s.objects.forEach((o, i) => {
     if (CLASSES[o.cls] === 'food') drawPlate(ctx, roomToPx(o.homeX));
-    if (!o.present || o.id === dragged || CLASSES[o.cls] === 'bed' || CLASSES[o.cls] === 'trampoline') return;
+    if (!o.present || o.id === dragged || CLASSES[o.cls] === 'bed' || CLASSES[o.cls] === 'trampoline' || o.kind === 'hand') return;
     const held = s.pet.holding === o.id;
     if (held) {
       ctx.save();
@@ -940,6 +942,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     if (!b) return;
     const hot = !!opt.hover && controlAt(s, opt.hover.x, opt.hover.y) === o.id;
     drawBadge(ctx, b.x, b.y, b.icon, hot);
+  });
+  // The player's hand, where the pointer is: drawn over everything, with its shadow on the floor.
+  s.objects.forEach((o, i) => {
+    if (o.kind === 'hand' && o.present) drawHand(ctx, objPx[i], opt.handY ?? FLOOR_Y - 90, !!opt.dragging);
   });
   // The thing in the player's hand follows the pointer.
   const inHand = opt.dragging ? s.objects.find((o) => o.id === dragged && o.present) : undefined;
@@ -1019,6 +1025,48 @@ export function controlAt(s: SimState, px: number, py: number): number | null {
   return null;
 }
 
+/**
+ * The player's hand: an open palm, fingers up, at the pointer. A shadow on the floor below shows where it is in the
+ * room, which is where the pet walks to. Faint while it holds something (the thing it carries is drawn instead).
+ */
+function drawHand(ctx: CanvasRenderingContext2D, x: number, y: number, carrying: boolean): void {
+  const cy = Math.min(FLOOR_Y - 34, Math.max(40, y));
+  ctx.save();
+  ctx.fillStyle = 'rgba(47,42,37,0.12)';
+  ellipse(ctx, x, FLOOR_Y + 12, 26, 6);
+  ctx.fill();
+  ctx.globalAlpha = carrying ? 0.35 : 0.85;
+  ctx.fillStyle = '#f2c9a0';
+  ctx.strokeStyle = '#c98f62';
+  ctx.lineWidth = 2;
+  // Four fingers, then the thumb, then the palm over their roots.
+  const fingers: [number, number][] = [
+    [-12, 20],
+    [-4, 25],
+    [4, 24],
+    [12, 19],
+  ];
+  for (const [dx, len] of fingers) {
+    ctx.beginPath();
+    ctx.roundRect(x + dx - 3.6, cy - 8 - len, 7.2, len + 6, 3.6);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.translate(x - 17, cy + 4);
+  ctx.rotate(-0.7);
+  ctx.beginPath();
+  ctx.roundRect(-4, -16, 8, 20, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.roundRect(x - 17, cy - 10, 34, 30, 11);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** What did the player click on? */
 export function hitTest(
   s: SimState,
@@ -1031,7 +1079,7 @@ export function hitTest(
     const name = CLASSES[o.cls];
     // A thing the pet holds is drawn lifted to its mouth; test the click where it is drawn.
     const lift = s.pet.holding === o.id ? HELD_LIFT : 0;
-    if (!o.present) continue;
+    if (!o.present || o.kind === 'hand') continue;
     const y = py + lift;
     const onIt =
       (name === 'ball' && dx < 30 && y > FLOOR_Y - 50) ||
@@ -1051,7 +1099,7 @@ export function hitTest(
   // 3. Otherwise a near miss still counts as pointing at the nearest thing.
   let best: { cls: number; id: number; dist: number } | null = null;
   for (const o of s.objects) {
-    if (!o.present) continue;
+    if (!o.present || o.kind === 'hand') continue;
     const reach = CLASSES[o.cls] === 'bed' ? 80 : 40;
     const dist = Math.abs(px - roomToPx(o.x));
     if (dist < reach && py > FLOOR_Y - 120 && (!best || dist < best.dist)) best = { cls: o.cls, id: o.id, dist };
@@ -1082,6 +1130,7 @@ const MINIMAP_COLOURS: Record<string, string> = {
   doll: '#e58fb0',
   lamp: '#c25fd9',
   trampoline: '#2f3a4a',
+  hand: '#f2c9a0',
 };
 
 /**
