@@ -24,8 +24,18 @@
 
         <div class="roomtools" aria-label="Things in the room">
           <button id="candle" type="button" title="Light the candle, or blow it out. A lit candle hurts to touch.">Light the candle</button>
-          <button id="jack" type="button" title="Shut the jack-in-the-box again after it has popped" disabled>Shut the jack-in-the-box</button>
+          <button id="jack" type="button" title="Shut the jack-in-the-box again after it has popped" disabled aria-describedby="jacknote">Shut the jack-in-the-box</button>
+          <span id="jacknote" class="toolnote"></span>
+          <label class="switch" title="Show what each thing does to your pet, in numbers. Click a thing to see its card.">
+            <input id="numbers" type="checkbox" /> Show the numbers
+          </label>
         </div>
+
+        <section id="card" class="card" aria-live="polite" hidden>
+          <h3 id="cardtitle"></h3>
+          <ul id="cardlines"></ul>
+          <p class="muted cardhelp">Click a thing in the room to see its card. Numbers are changes on a scale of 0 to 1. A fall in a feeling is a reward; a rise is a punishment.</p>
+        </section>
 
         <p id="notice" class="notice" role="status" hidden>
           <span id="noticetext"></span>
@@ -71,6 +81,14 @@
           <div class="why"><span class="k">Because</span> <span id="why">it's just been born</span></div>
         </div>
 
+        <details class="chose" open>
+          <summary>How it chose <span class="muted">(scores from its last decision)</span></summary>
+          <h4>What to look at</h4>
+          <div id="attention" class="bars"></div>
+          <h4>What to do</h4>
+          <div id="actions" class="bars"></div>
+        </details>
+
         <div class="bars healthbar">
           <div class="bar-row">
             <span class="label">health</span><span class="track"><i id="health" class="fill good"></i></span
@@ -91,13 +109,6 @@
         <h3>Words <span id="wordcount" class="muted"></span></h3>
         <div id="words" class="words"></div>
 
-        <details>
-          <summary>How it chose <span class="muted">(scores from its last decision)</span></summary>
-          <h4>What to look at</h4>
-          <div id="attention" class="bars"></div>
-          <h4>What to do</h4>
-          <div id="actions" class="bars"></div>
-        </details>
       </aside>
     </main>
     <script type="module" src="/src/view/main.ts"></script>

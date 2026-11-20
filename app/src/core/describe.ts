@@ -1,0 +1,153 @@
+// Info cards: what each thing in the room does to the pet, in plain words, read straight from the world data and the
+// genome. Behind the page's "show the numbers" switch. A read-only view: it changes nothing.
+//
+//   Apple · eat: hunger −0.45; if it wasn't hungry: upset +0.04 (a tummy ache)
+
+import type { Genome } from './genome.ts';
+import type { ClassName, DriveName, KindName, VerbName } from './types.ts';
+import { CLASSES, VERBS } from './types.ts';
+import type { Affordance, AffordanceSource, DriveChanges } from './world.ts';
+import { CLASS_DEFS, GRABBABLE, KIND_DEFS, NO_RELIEF_BELOW, VERB_DEFS } from './world.ts';
+
+/** What each drive is called on a card. */
+const DRIVE_WORD: Record<DriveName, string> = {
+  hunger: 'hunger',
+  tiredness: 'tiredness',
+  boredom: 'boredom',
+  loneliness: 'loneliness',
+  distress: 'upset',
+  pain: 'soreness',
+  fear: 'fear',
+};
+
+/** "if it wasn't hungry": what having nothing to relieve means, by the drive the action eases. */
+const NOT_FEELING: Record<DriveName, string> = {
+  hunger: "if it wasn't hungry",
+  tiredness: "if it wasn't tired",
+  boredom: "if it wasn't bored",
+  loneliness: "if it wasn't lonely",
+  distress: "if it wasn't upset",
+  pain: "if it wasn't sore",
+  fear: "if it wasn't scared",
+};
+
+/** The name of each thing on its card. */
+export const THING_NAMES: Record<KindName, string> = {
+  food: 'Apple',
+  ball: 'Ball',
+  bed: 'Bed',
+  candle: 'Candle',
+  jack: 'Jack-in-the-box',
+  doll: 'Doll',
+  lamp: 'Lava lamp',
+  platform: 'Platform',
+};
+
+/** The name of each look of a thing, when it has more than one. */
+const STATE_NAMES: Partial<Record<ClassName, string>> = {
+  candle: 'unlit',
+  'lit candle': 'lit',
+  jack: 'shut',
+  'open jack': 'popped open',
+};
+
+/** What each verb is called on a card (the way a player would say it). */
+const VERB_WORD: Partial<Record<VerbName, string>> = { rest: 'lie down', grab: 'pick up' };
+
+function num(n: number): string {
+  const r = Math.round(n * 1000) / 1000;
+  return `${r < 0 ? '−' : '+'}${Math.abs(r)}`;
+}
+
+function changes(c: DriveChanges | undefined, suffix = ''): string[] {
+  if (!c) return [];
+  return (Object.entries(c) as [DriveName, number][]).filter(([, v]) => v).map(([d, v]) => `${DRIVE_WORD[d]} ${num(v)}${suffix}`);
+}
+
+function resolve(g: Genome, a: AffordanceSource | undefined): Affordance | null {
+  if (!a) return null;
+  return typeof a === 'function' ? a(g) : a;
+}
+
+/** One action on one thing, in plain words: "hunger −0.45; if it wasn't hungry: upset +0.04". Empty if it does nothing. */
+export function describeAffordance(a: Affordance, returnsAfterSec = 0, verb: VerbName | null = null): string {
+  const parts: string[] = [];
+  const once = changes(a.drives);
+  const perSec = changes(a.drivesPerSec, ' a second');
+  if (once.length) parts.push(once.join(', '));
+  if (perSec.length) parts.push(`${perSec.join(', ')} while it lasts`);
+  if (a.ifNoRelief) {
+    const eased = (Object.entries(a.drives ?? {}) as [DriveName, number][]).find(([, v]) => v < 0)?.[0];
+    const when = eased ? NOT_FEELING[eased] : 'if it eased nothing';
+    const below = a.worthwhileAbove ?? NO_RELIEF_BELOW;
+    const ache = a.ifNoRelief.distress && eased === 'hunger' ? ' (a tummy ache)' : '';
+    // (A meal has to ease a fair bit of hunger to count: "really hungry".)
+    const really = below > NO_RELIEF_BELOW ? when.replace("wasn't ", "wasn't really ") : when;
+    parts.push(`${really}: ${changes(a.ifNoRelief).join(', ')}${ache}`);
+  }
+  switch (a.physical) {
+    case 'consume':
+      parts.push(returnsAfterSec > 0 ? `it's gone; another comes in ${returnsAfterSec} s` : "it's gone");
+      break;
+    case 'roll':
+      parts.push('it rolls');
+      break;
+    case 'kick':
+      parts.push('it flies');
+      break;
+    case 'nudge':
+      parts.push('it shifts a little');
+      break;
+    case 'pop':
+      parts.push('it pops open');
+      break;
+    case 'grab':
+      parts.push(verb === 'carry' ? 'it picks it up and walks about with it' : 'it picks it up');
+      break;
+  }
+  return parts.join('; ');
+}
+
+export interface ThingCard {
+  title: string;
+  lines: string[];
+}
+
+/**
+ * The card for one thing: for each way it can look (a candle lit or not), what each action on it does.
+ * Actions that do the same as anywhere else are left out, so the card is about the thing.
+ */
+export function thingCard(g: Genome, kind: KindName): ThingCard {
+  const lines: string[] = [];
+  const kd = KIND_DEFS[kind];
+  const classes = kd.states.length ? kd.states.map((st) => kd.classFor(st)) : [kd.classFor('')];
+  const several = classes.length > 1;
+  for (const cls of classes) {
+    const def = CLASS_DEFS[cls];
+    const prefix = several ? `${STATE_NAMES[cls] ?? cls}, ` : '';
+    for (const verb of VERBS) {
+      let a = resolve(g, def.affordances[verb]);
+      // Picking up and carrying: the same for everything small enough, unless the thing says otherwise.
+      if (!a && VERB_DEFS[verb].needsGrabbable && GRABBABLE.includes(kind)) a = VERB_DEFS[verb].anywhere ?? null;
+      if (!a) continue;
+      const said = describeAffordance(a, def.returnsAfterSec, verb);
+      lines.push(`${prefix}${VERB_WORD[verb] ?? verb}: ${said || 'nothing happens to it'}`);
+    }
+    for (const extra of def.extras?.(g) ?? []) lines.push(`${prefix}${extra}`);
+    const eye = def.drawsEye?.(g) ?? 0;
+    if (eye > 0) lines.push(`${prefix}catches its eye (+${eye} to looking at it)`);
+  }
+  return { title: THING_NAMES[kind], lines };
+}
+
+/** The card for whatever a class index is (the thing the pet is looking at, say). */
+export function cardForClass(g: Genome, cls: number): ThingCard | null {
+  const name = CLASSES[cls] as ClassName | undefined;
+  if (!name) return null;
+  for (const kind of Object.keys(KIND_DEFS) as KindName[]) {
+    const kd = KIND_DEFS[kind];
+    const own = kd.states.length ? kd.states.map((st) => kd.classFor(st)) : [kd.classFor('')];
+    if (own.includes(name)) return thingCard(g, kind);
+  }
+  return null;
+}

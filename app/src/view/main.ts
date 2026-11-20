@@ -1,6 +1,7 @@
 // The thin browser layer: wires the page to the simulation and draws what it reports.
 
-import { TICK_HZ } from '../core/index.ts';
+import { KINDS, TICK_HZ, thingCard } from '../core/index.ts';
+import type { KindName } from '../core/index.ts';
 import type { SimEvent, SimState, Thinking } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
 import type { Frame } from './client.ts';
@@ -8,7 +9,7 @@ import { Panel, describeMeaning } from './panel.ts';
 import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
-import { STAGE_H, STAGE_W, draw, hitTest, nearPet, onFood, pxToRoom, snapshotPositions } from './render.ts';
+import { STAGE_H, STAGE_W, controlAt, draw, hitTest, nearPet, onFood, pxToRoom, snapshotPositions } from './render.ts';
 import type { Previous } from './render.ts';
 
 const SAVE_KEY = 'critters.save.v2';
@@ -225,9 +226,56 @@ function updateRoomTools(s: SimState): void {
   jackButton.hidden = !j;
   const candleText = c?.state === 'lit' ? 'Blow out the candle' : 'Light the candle';
   if (candleButton.textContent !== candleText) candleButton.textContent = candleText;
-  jackButton.disabled = j?.state !== 'open';
+  const shut = j?.state !== 'open';
+  jackButton.disabled = shut;
+  // A switched-off button says why, so a press that does nothing isn't a mystery.
+  const note = shut ? "It's shut. It pops when your pet pushes, hits or grabs it." : 'It popped! Shut it here, or tap the clown in the room.';
+  const jackNote = el('jacknote');
+  jackNote.hidden = !j;
+  if (jackNote.textContent !== note) jackNote.textContent = note;
 }
 el('scold').addEventListener('click', () => client.send({ type: 'scold' }));
+
+// --- Info cards: what each thing does, in numbers, behind a switch (off unless turned on) ------------------------
+
+const NUMBERS_KEY = 'critters.numbers';
+const numbersBox = el<HTMLInputElement>('numbers');
+try {
+  numbersBox.checked = localStorage.getItem(NUMBERS_KEY) === '1';
+} catch {
+  // Storage is unavailable: the switch starts off.
+}
+/** The thing whose card is showing: the last one clicked, or else whatever the pet is looking at. */
+let cardKind: KindName | null = null;
+let cardKey = '';
+numbersBox.addEventListener('change', () => {
+  try {
+    localStorage.setItem(NUMBERS_KEY, numbersBox.checked ? '1' : '0');
+  } catch {
+    // Storage is unavailable: the switch just won't be remembered.
+  }
+  updateCard();
+});
+function updateCard(): void {
+  const box = el('card');
+  box.hidden = !numbersBox.checked || !latest;
+  if (box.hidden || !latest) return;
+  const looking = latest.objects.find((o) => o.cls === latest!.pet.attention && o.present)?.kind ?? null;
+  const kind = cardKind ?? looking ?? 'food';
+  if (!(KINDS as readonly string[]).includes(kind)) return;
+  const card = thingCard(latest.genome, kind);
+  const key = `${card.title}|${card.lines.join('|')}`;
+  if (key === cardKey) return;
+  cardKey = key;
+  el('cardtitle').textContent = cardKind ? card.title : `${card.title} (what it is looking at)`;
+  const list = el('cardlines');
+  list.textContent = '';
+  for (const line of card.lines) {
+    const li = document.createElement('li');
+    li.textContent = line;
+    list.append(li);
+  }
+}
 
 // --- The room: click a thing to point at it, tap the pet, drag the food to the pet ---------------
 
@@ -242,10 +290,24 @@ let press: { startX: number; startY: number; cls: number; id: number; food: bool
 let dragging: { id: number; x: number; y: number } | null = null;
 const DRAG_PX = 14;
 
+/** Where the pointer is over the room, for lighting up a control under it. Null when it is elsewhere. */
+let hover: { x: number; y: number } | null = null;
+canvas.addEventListener('pointerleave', () => {
+  hover = null;
+});
+
 canvas.addEventListener('pointerdown', (e) => {
   if (!latest) return;
   const p = stagePoint(e);
   e.preventDefault();
+  hover = p;
+  // The round control on the candle lights it or blows it out; the one on the open jack-in-the-box (or the clown)
+  // shuts it. Anywhere else on a thing still points at it, for naming.
+  const control = controlAt(latest, p.x, p.y);
+  if (control !== null) {
+    client.send({ type: 'toggle', id: control });
+    return;
+  }
   const hit = hitTest(latest, p.x, p.y);
   const food = hit?.kind === 'object' && onFood(latest, p.x, p.y);
   if (hit?.kind === 'object' && (hit.square || food)) {
@@ -262,14 +324,17 @@ canvas.addEventListener('pointerdown', (e) => {
     client.send({ type: 'select' });
   } else {
     client.send({ type: 'point', cls: hit.cls });
+    cardKind = latest.objects.find((o) => o.id === hit.id)?.kind ?? cardKind;
   }
   // Point or tap, then type: put the cursor in the box so the word can follow straight away.
   if (!voice.on) input.focus();
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (!press) return;
   const p = stagePoint(e);
+  hover = p;
+  canvas.classList.toggle('oncontrol', !press && !!latest && controlAt(latest, p.x, p.y) !== null);
+  if (!press) return;
   if (!press.dragging && Math.hypot(p.x - press.startX, p.y - press.startY) > DRAG_PX) press.dragging = true;
   if (press.dragging) {
     dragging = { id: press.id, x: p.x, y: p.y };
@@ -291,8 +356,9 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
     else client.send({ type: 'move', id: done.id, x: pxToRoom(p.x) });
     return;
   }
-  // A click on a thing: point at it, so the next word is its name.
+  // A click on a thing: point at it, so the next word is its name. (And show its card, if the numbers are on.)
   client.send({ type: 'point', cls: done.cls });
+  cardKind = latest.objects.find((o) => o.id === done.id)?.kind ?? cardKind;
   if (!voice.on) input.focus();
 }
 canvas.addEventListener('pointerup', (e) => endPress(e, false));
@@ -343,8 +409,8 @@ function logEvents(events: SimEvent[]): void {
         addLog(`It said: ${e.text}`, 'pet');
         break;
       case 'learned':
-        if (e.kind === 'who') addLog(`It learned its name: "${e.word}"`, 'learned');
-        else addLog(`It learned "${e.word}" = ${describeMeaning(e.kind, e.name, true)}`, 'learned');
+        if (e.kind === 'who') addLog(`It learned its name: "${e.shown}"`, 'learned');
+        else addLog(`It learned "${e.shown}" = ${describeMeaning(e.kind, e.name, true)}`, 'learned');
         break;
       case 'yelped':
         // (With a word for the cry, the "It said: ouch!" line already says it.)
@@ -410,7 +476,7 @@ function hintFor(t: Thinking): string {
   const verbs = known.filter((w) => w.meaning?.kind === 'verb');
   const name = known.find((w) => w.meaning?.kind === 'who');
   const wordFor = (kind: 'noun' | 'verb', what: string): string | null =>
-    known.find((w) => w.meaning?.kind === kind && w.meaning.name === what)?.text ?? null;
+    known.find((w) => w.meaning?.kind === kind && w.meaning.name === what)?.shown ?? null;
   const level = (drive: string): number => t.drives.find((d) => d.name === drive)?.level ?? 0;
   if (t.guessing) {
     const feedTip = level('hunger') >= 0.6 && !wordFor('verb', 'eat') ? ' If you meant eating, *drag the food to it*.' : '';
@@ -469,16 +535,16 @@ function hintFor(t: Thinking): string {
     return 'Give it a name: *tap the pet*, say the name, then press *Pat*.';
   }
   if (nouns.length === 0) {
-    return `It knows its name, "${name.text}". Now a thing: *click the ball*, say *ball*, then press *Pat*.`;
+    return `It knows its name, "${name.shown}". Now a thing: *click the ball*, say *ball*, then press *Pat*.`;
   }
   if (verbs.length === 0) {
-    return `It knows "${known[0].text}". Now an action: *don't click anything*, just say a word like *push* or *sleep*. It will start trying things (right now it is ${DOING[t.doing] ?? t.doing}). *Pat it the moment it does what you meant.*`;
+    return `It knows "${known[0].shown}". Now an action: *don't click anything*, just say a word like *push* or *sleep*. It will start trying things (right now it is ${DOING[t.doing] ?? t.doing}). *Pat it the moment it does what you meant.*`;
   }
   if (plainFeeling) {
     return `It's feeling ${plainFeeling.adjective}. To teach it a word for that: ${teachFeeling}.`;
   }
   if (nouns.length > 0) {
-    return `Try *${name.text} ${verbs[0].text} ${nouns[0].text}*. Two words can be one: try teaching *lie down* or *wake up*. Scold it when it does something you don't want.`;
+    return `Try *${name.shown} ${verbs[0].shown} ${nouns[0].shown}*. Two words can be one: try teaching *lie down* or *wake up*. Scold it when it does something you don't want.`;
   }
   return 'Click a thing and say its name. Say a word with no click to teach an action, then pat when it gets it right.';
 }
@@ -545,6 +611,7 @@ function onFrame(frame: Frame): void {
       (frame.state.lang.listening.tick >= 0 && frame.state.tick - frame.state.lang.listening.tick < TICK_HZ),
     playerSaid: playerSaid ? { text: playerSaid.text, age: (now - playerSaid.at) / 1000 } : null,
     dragging,
+    hover,
   });
 
   // The panel is text and bars: five updates a second is plenty.
@@ -552,6 +619,7 @@ function onFrame(frame: Frame): void {
     lastPanelAt = now;
     panel.update(frame.thinking);
     updateRoomTools(frame.state);
+    updateCard();
     const hint = hintFor(frame.thinking);
     if (hint !== lastHint) {
       lastHint = hint;

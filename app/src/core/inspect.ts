@@ -3,13 +3,16 @@
 // This is the first "kit": a view on numbers the simulation already holds.
 
 import { DEC, decisionInputLabels, decisionInputs } from './brain.ts';
-import { feelStrength, isGuessing, meaningName, meaningOf } from './language.ts';
+import { feelStrength, isGuessing, meaningName, meaningOf, shownOf, shownText } from './language.ts';
 import { HIDDEN_SCORE } from './sim.ts';
 import type { ActionPhase, ClassName, DriveName, MeaningKind, SimState, VerbName, YelpName } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, YELPS } from './types.ts';
 
 export interface ThinkingWord {
+  /** The word as the pet stores it (lowercase): what "forget" takes. */
   text: string;
+  /** As the player spelled it ("Mochi"): what the page shows. */
+  shown: string;
   known: boolean;
   strength: number;
   timesHeard: number;
@@ -108,6 +111,7 @@ export function inspect(s: SimState): Thinking {
     w.yelp.forEach((a, y) => consider('yelp', YELPS[y], a, m?.kind === 'yelp' && m.index === y));
     return {
       text: w.text,
+      shown: shownOf(w),
       known: w.known,
       strength: m?.strength ?? 0,
       timesHeard: w.timesHeard,
@@ -155,8 +159,8 @@ export function inspect(s: SimState): Thinking {
     why,
     credit,
     words,
-    guessing: isGuessing(s) ? s.lang.pending.texts[0] : null,
-    unsureOf: s.lang.pending.texts.length > 0 && s.tick <= s.lang.pending.until ? s.lang.pending.texts[0] : null,
+    guessing: isGuessing(s) ? shownText(s, s.lang.pending.texts[0]) : null,
+    unsureOf: s.lang.pending.texts.length > 0 && s.tick <= s.lang.pending.until ? shownText(s, s.lang.pending.texts[0]) : null,
     selected: s.brain.selected > 0.05,
     feeling,
     yelp,

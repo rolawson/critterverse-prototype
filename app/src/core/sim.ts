@@ -46,6 +46,8 @@ import {
   missPending,
   pendingLive,
   recallPending,
+  shownOf,
+  shownText,
   startListening,
   wordFor,
 } from './language.ts';
@@ -462,7 +464,9 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
         unitNumbers(w.feel, D) &&
         unitNumbers(w.yelp, Y) &&
         whole(w.timesHeard) &&
-        typeof w.known === 'boolean',
+        typeof w.known === 'boolean' &&
+        // How the player spelled it (tenth pass). Older saves have none.
+        (w.spelling === undefined || (typeof w.spelling === 'string' && w.spelling.length <= 80)),
     ) &&
     whole(s.pet.x) &&
     whole(s.pet.facing) &&
@@ -778,14 +782,14 @@ function tickYelp(s: SimState, ev: SimEvent[]): void {
   s.lang.yelpTrace[kind] = 1;
   const word = wordFor(s, 'yelp', kind);
   if (word) {
-    say(s, `${word.text}!`, ev);
+    say(s, `${shownOf(word)}!`, ev);
     word.yelp[kind] += g.rehearsal * (1 - word.yelp[kind]);
   } else {
     // A sound, not a word: it opens its mouth but this is not speech.
     s.pet.said = { text: YELP_SOUNDS[YELPS[kind]], tick: s.tick };
     s.pet.lastSpokeAt = s.tick;
   }
-  ev.push({ type: 'yelped', tick: s.tick, kind: YELPS[kind], word: word ? word.text : null });
+  ev.push({ type: 'yelped', tick: s.tick, kind: YELPS[kind], word: word ? shownOf(word) : null });
 }
 
 /**
@@ -813,7 +817,7 @@ function maybeSayFeeling(s: SimState, ev: SimEvent[]): void {
   const feelWord = wordFor(s, 'feel', drive);
   if (!feelWord) return;
   const nameWord = wordFor(s, 'who', SELF);
-  say(s, nameWord ? `${nameWord.text} ${feelWord.text}` : feelWord.text, ev);
+  say(s, nameWord ? `${shownOf(nameWord)} ${shownOf(feelWord)}` : shownOf(feelWord), ev);
   pet.lastFeltAt = s.tick;
   // Practice, as with every word it uses.
   feelWord.feel[drive] += g.rehearsal * (1 - feelWord.feel[drive]);
@@ -1137,7 +1141,7 @@ function maybeSpeak(s: SimState, ev: SimEvent[]): void {
   if (pet.lastSpokeAt >= 0 && s.tick - pet.lastSpokeAt < g.speakCooldownSec * TICK_HZ) return;
   // Still working out a new word: it asks again as it tries something else.
   if (isGuessing(s)) {
-    say(s, `${s.lang.pending.texts[0]}?`, ev);
+    say(s, `${shownText(s, s.lang.pending.texts[0])}?`, ev);
     return;
   }
   const verbWord = wordFor(s, 'verb', pet.action);
@@ -1147,14 +1151,15 @@ function maybeSpeak(s: SimState, ev: SimEvent[]): void {
   // Once it has a name, it often talks about itself by name: "spot eat ball".
   const nameWord = wordFor(s, 'who', SELF);
   const parts: string[] = [];
-  if (nameWord && nextRandom(s) < g.selfTalk) parts.push(nameWord.text);
-  if (verbWord) parts.push(verbWord.text);
-  if (nounWord && nounWord !== verbWord) parts.push(nounWord.text);
+  const byName = !!nameWord && nextRandom(s) < g.selfTalk;
+  if (nameWord && byName) parts.push(shownOf(nameWord));
+  if (verbWord) parts.push(shownOf(verbWord));
+  if (nounWord && nounWord !== verbWord) parts.push(shownOf(nounWord));
   say(s, parts.join(' '), ev);
   // Practice: using a word for the thing in front of it makes the link a little firmer.
   if (verbWord) verbWord.verb[pet.action] += g.rehearsal * (1 - verbWord.verb[pet.action]);
   if (nounWord) nounWord.noun[pet.attention] += g.rehearsal * (1 - nounWord.noun[pet.attention]);
-  if (nameWord && parts[0] === nameWord.text) nameWord.who[SELF] += g.rehearsal * (1 - nameWord.who[SELF]);
+  if (nameWord && byName) nameWord.who[SELF] += g.rehearsal * (1 - nameWord.who[SELF]);
 }
 
 function beginAction(s: SimState, ev: SimEvent[]): void {

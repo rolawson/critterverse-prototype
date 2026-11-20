@@ -11,6 +11,9 @@ const FLOOR_Y = 340;
 /** How high the platform's top is above the floor, in stage pixels. */
 const PLATFORM_H = 40;
 const LEFT = 70;
+/** A thing the pet holds is drawn this much higher, at its mouth. */
+const HELD_LIFT = 34;
+const BADGE_R = 17;
 const RIGHT = 930;
 const DISTRESS = DRIVES.indexOf('distress');
 const HUNGER = DRIVES.indexOf('hunger');
@@ -396,6 +399,63 @@ function drawJack(ctx: CanvasRenderingContext2D, x: number, open: boolean, time:
   ctx.fill();
 }
 
+/**
+ * A small round control drawn on a thing: the candle's "light it / blow it out", the open jack-in-the-box's "shut it".
+ * Clicking it works the thing; clicking the thing itself still points at it, for naming.
+ */
+function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: 'light' | 'blow' | 'shut', hot: boolean): void {
+  ctx.save();
+  ctx.fillStyle = hot ? '#fff3dc' : 'rgba(255,250,242,0.92)';
+  ctx.strokeStyle = hot ? '#e2703a' : '#d9c7ab';
+  ctx.lineWidth = hot ? 3 : 2;
+  ellipse(ctx, x, y, BADGE_R, BADGE_R);
+  ctx.fill();
+  ctx.stroke();
+  if (icon === 'light') {
+    // A little flame: "light it".
+    ctx.fillStyle = '#ffa53b';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 10);
+    ctx.quadraticCurveTo(x + 8, y + 2, x, y + 8);
+    ctx.quadraticCurveTo(x - 8, y + 2, x, y - 10);
+    ctx.fill();
+    ctx.fillStyle = '#fff1bf';
+    ellipse(ctx, x, y + 3, 2.5, 4);
+    ctx.fill();
+  } else if (icon === 'blow') {
+    // Three puffs of air: "blow it out".
+    ctx.strokeStyle = '#7d8fa0';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    for (const dy of [-6, 0, 6]) {
+      ctx.beginPath();
+      ctx.moveTo(x - 9, y + dy);
+      ctx.quadraticCurveTo(x, y + dy - 4, x + 9, y + dy);
+      ctx.stroke();
+    }
+  } else {
+    // An arrow pushing down: "shut it".
+    ctx.fillStyle = '#c7493a';
+    ctx.beginPath();
+    ctx.moveTo(x - 8, y - 2);
+    ctx.lineTo(x + 8, y - 2);
+    ctx.lineTo(x, y + 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(x - 3, y - 10, 6, 9);
+  }
+  ctx.restore();
+}
+
+/** Where a thing's control badge sits, in stage pixels, or null if it has none right now. */
+function badgeSpot(s: SimState, o: SimState['objects'][number], x: number): { x: number; y: number; icon: 'light' | 'blow' | 'shut' } | null {
+  if (!o.present) return null;
+  const lift = s.pet.holding === o.id ? HELD_LIFT : 0;
+  if (o.kind === 'candle') return { x, y: FLOOR_Y - 112 - lift, icon: o.state === 'lit' ? 'blow' : 'light' };
+  if (o.kind === 'jack' && o.state === 'open') return { x: x - 40, y: FLOOR_Y - 104, icon: 'shut' };
+  return null;
+}
+
 interface PetPose {
   x: number;
   lift: number;
@@ -732,6 +792,8 @@ export interface DrawOptions {
   listening: boolean;
   /** What the player last said, shown briefly at the top. */
   playerSaid: { text: string; age: number } | null;
+  /** Where the pointer is over the room (stage pixels), for highlighting a control under it. */
+  hover?: { x: number; y: number } | null;
 }
 
 export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOptions): void {
@@ -793,6 +855,14 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     drawThing(ctx, s, o, objPx[i], opt.time);
     if (held) ctx.restore();
   });
+  // The candle's and the open jack-in-the-box's controls, on the things themselves.
+  s.objects.forEach((o, i) => {
+    if (o.id === dragged) return;
+    const b = badgeSpot(s, o, objPx[i]);
+    if (!b) return;
+    const hot = !!opt.hover && controlAt(s, opt.hover.x, opt.hover.y) === o.id;
+    drawBadge(ctx, b.x, b.y, b.icon, hot);
+  });
   // The thing in the player's hand follows the pointer.
   const inHand = opt.dragging ? s.objects.find((o) => o.id === dragged && o.present) : undefined;
   if (opt.dragging && inHand) {
@@ -853,6 +923,20 @@ function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['obje
   else if (name === 'jack' || name === 'open jack') drawJack(ctx, x, name === 'open jack', time);
   else if (name === 'doll') drawDoll(ctx, x, s.pet.attention === o.cls && VERBS[s.pet.action] === 'rest' && s.pet.phase === 'act');
   else if (name === 'lamp') drawLamp(ctx, x, time);
+}
+
+/**
+ * Is this point on a thing's control? Returns the thing's id. The candle's badge lights it or blows it out; the open
+ * jack-in-the-box's badge, or the clown on its spring, shuts it. (The thing's body is for pointing at it.)
+ */
+export function controlAt(s: SimState, px: number, py: number): number | null {
+  for (const o of s.objects) {
+    const x = roomToPx(o.x);
+    const b = badgeSpot(s, o, x);
+    if (b && Math.hypot(px - b.x, py - b.y) < BADGE_R + 9) return o.id;
+    if (o.present && o.kind === 'jack' && o.state === 'open' && Math.abs(px - x) < 26 && py < FLOOR_Y - 48 && py > FLOOR_Y - 140) return o.id;
+  }
+  return null;
 }
 
 /** What did the player click on? */

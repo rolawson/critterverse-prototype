@@ -169,7 +169,13 @@ export interface PetState {
 }
 
 export interface WordEntry {
+  /** The word in lowercase: what the pet matches what it hears against. */
   text: string;
+  /**
+   * How the player spelled it, when that had capitals ("Mochi"). Shown wherever the word is shown. Missing in saves
+   * from before the tenth pass, and for words never typed with capitals.
+   */
+  spelling?: string;
   /** Link strength to each object class, 0 to 1. Same order as CLASSES. */
   noun: number[];
   /** Link strength to each action, 0 to 1. Same order as VERBS. */
@@ -277,6 +283,8 @@ export type Command =
 
 export interface HeardWord {
   text: string;
+  /** As the player spelled it ("Mochi"). */
+  shown: string;
   strength: number;
   known: boolean;
   justLearned: boolean;
@@ -287,7 +295,7 @@ export interface HeardWord {
 /** Things that happened during a tick. The view uses them for the log and for effects. */
 export type SimEvent =
   | { type: 'heard'; tick: number; words: HeardWord[] }
-  | { type: 'learned'; tick: number; word: string; kind: MeaningKind; name: string }
+  | { type: 'learned'; tick: number; word: string; /** As the player spelled it. */ shown: string; kind: MeaningKind; name: string }
   | { type: 'said'; tick: number; text: string }
   /** It cried out. `word` is the word it used instead, if it has been taught one for that cry. */
   | { type: 'yelped'; tick: number; kind: YelpName; word: string | null }

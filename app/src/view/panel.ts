@@ -132,7 +132,8 @@ export class Panel {
     }
 
     this.scoreRows(el('attention'), this.attentionRows, t.attention.filter((a) => a.visible));
-    this.scoreRows(el('actions'), this.actionRows, t.actions);
+    // (An action it can't do right now, like dropping with nothing held, isn't shown.)
+    this.scoreRows(el('actions'), this.actionRows, t.actions.filter((a) => a.score > -90));
     this.words(t);
   }
 
@@ -156,7 +157,7 @@ export class Panel {
     el('wordcount').textContent = t.words.length ? `· ${known} known` : '';
     // Rebuild only when something visible changed.
     const key = t.words
-      .map((w) => `${w.text}|${w.known}|${w.meaning?.name}|${w.strength.toFixed(2)}|${w.otherGuess?.name}`)
+      .map((w) => `${w.shown}|${w.known}|${w.meaning?.name}|${w.strength.toFixed(2)}|${w.otherGuess?.name}`)
       .join(';');
     if (key === this.wordsKey) return;
     this.wordsKey = key;
@@ -177,7 +178,7 @@ export class Panel {
       const line = document.createElement('div');
       const text = document.createElement('span');
       text.className = 'text';
-      text.textContent = w.text;
+      text.textContent = w.shown;
       const means = document.createElement('span');
       means.className = 'means';
       if (!w.meaning) means.textContent = ' · no idea yet';
@@ -191,8 +192,8 @@ export class Panel {
       const forget = document.createElement('button');
       forget.type = 'button';
       forget.className = 'forget';
-      forget.title = `Make it forget "${w.text}"`;
-      forget.setAttribute('aria-label', `Forget ${w.text}`);
+      forget.title = `Make it forget "${w.shown}"`;
+      forget.setAttribute('aria-label', `Forget ${w.shown}`);
       forget.textContent = '×';
       forget.addEventListener('click', () => this.onForget(w.text));
 

@@ -19,20 +19,20 @@ const SESSION: SimEvent[] = [
   {
     type: 'heard',
     tick: 119,
-    words: [{ text: 'apple', strength: 0.3, known: false, justLearned: false, meaning: { kind: 'noun', name: 'food' } }],
+    words: [{ text: 'apple', shown: 'apple', strength: 0.3, known: false, justLearned: false, meaning: { kind: 'noun', name: 'food' } }],
   },
   { type: 'said', tick: 119, text: 'apple?' },
-  { type: 'learned', tick: 130, word: 'apple', kind: 'noun', name: 'food' },
+  { type: 'learned', tick: 130, word: 'apple', shown: 'apple', kind: 'noun', name: 'food' },
   { type: 'reward', tick: 130, amount: 0.65, source: 'a pat' },
   { type: 'said', tick: 130, text: 'apple!' },
-  { type: 'heard', tick: 146, words: [{ text: 'eat', strength: 0, known: false, justLearned: false, meaning: null }] },
+  { type: 'heard', tick: 146, words: [{ text: 'eat', shown: 'eat', strength: 0, known: false, justLearned: false, meaning: null }] },
   { type: 'said', tick: 146, text: 'eat?' },
   { type: 'decided', tick: 146, verb: 'jump', target: 'food' },
   { type: 'effect', tick: 160, verb: 'jump', target: 'food', note: 'jumped' },
   { type: 'said', tick: 176, text: 'eat?' },
   { type: 'decided', tick: 180, verb: 'eat', target: 'food' },
   { type: 'said', tick: 206, text: 'eat?' },
-  { type: 'learned', tick: 210, word: 'eat', kind: 'verb', name: 'eat' },
+  { type: 'learned', tick: 210, word: 'eat', shown: 'eat', kind: 'verb', name: 'eat' },
   { type: 'reward', tick: 210, amount: 0.5, source: 'a pat' },
   { type: 'said', tick: 210, text: 'eat!' },
   { type: 'reward', tick: 215, amount: 0.4, source: 'ate the food' },
@@ -41,8 +41,8 @@ const SESSION: SimEvent[] = [
     type: 'heard',
     tick: 600,
     words: [
-      { text: 'eat', strength: 0.9, known: true, justLearned: false, meaning: { kind: 'verb', name: 'eat' } },
-      { text: 'apple', strength: 0.9, known: true, justLearned: false, meaning: { kind: 'noun', name: 'food' } },
+      { text: 'eat', shown: 'eat', strength: 0.9, known: true, justLearned: false, meaning: { kind: 'verb', name: 'eat' } },
+      { text: 'apple', shown: 'apple', strength: 0.9, known: true, justLearned: false, meaning: { kind: 'noun', name: 'food' } },
     ],
   },
   { type: 'decided', tick: 601, verb: 'eat', target: 'food' },
@@ -172,7 +172,7 @@ describe('digest', () => {
   it('shows a cry that uses a taught word, and a word settled by hearing alone', () => {
     const out = text([
       { type: 'yelped', tick: 10, kind: 'delighted', word: 'yay' },
-      { type: 'heard', tick: 20, words: [{ text: 'bed', strength: 0.8, known: true, justLearned: true, meaning: { kind: 'noun', name: 'bed' } }] },
+      { type: 'heard', tick: 20, words: [{ text: 'bed', shown: 'bed', strength: 0.8, known: true, justLearned: true, meaning: { kind: 'noun', name: 'bed' } }] },
     ]);
     expect(out).toEqual([
       '[0:01.0] cried out with its own word "yay" (delighted)',

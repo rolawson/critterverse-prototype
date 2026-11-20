@@ -53,14 +53,15 @@ export function runUntil(s: SimState, condition: () => boolean, maxTicks: number
 
 /** Does the pet know this word, and does it mean the given thing? */
 export function knows(s: SimState, word: string, kind: MeaningKind, name: string): boolean {
-  const w = s.lang.words.find((entry) => entry.text === word);
+  // (Words are stored in lowercase, however they were typed.)
+  const w = s.lang.words.find((entry) => entry.text === word.toLowerCase());
   if (!w || !w.known) return false;
   const m = meaningOf(w);
   return !!m && m.kind === kind && meaningName(m) === name;
 }
 
 export function strengthOf(s: SimState, word: string): number {
-  const w = s.lang.words.find((entry) => entry.text === word);
+  const w = s.lang.words.find((entry) => entry.text === word.toLowerCase());
   return w ? (meaningOf(w)?.strength ?? 0) : 0;
 }
 

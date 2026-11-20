@@ -46,6 +46,8 @@ export interface ClassDef {
   affordances: Partial<Record<VerbName, AffordanceSource>>;
   /** How much it catches the eye just by being there, like something moving (a flickering flame). From the genome. */
   drawsEye?: (g: Genome) => number;
+  /** Anything else it does that isn't one action (holding the doll is a comfort), in plain words, for its info card. */
+  extras?: (g: Genome) => string[];
 }
 
 export const CLASS_DEFS: Record<ClassName, ClassDef> = {
@@ -135,6 +137,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: { physical: 'nudge', note: 'bopped the doll' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the doll (yuck)' }),
     },
+    extras: (g) => [`holding it: loneliness −${g.world.dollHoldPerSec} a second, for as long as it holds it`],
   },
   // The lava lamp: slow blobs rising and falling. Watching it (the look action) eases boredom while it lasts.
   lamp: {

@@ -176,6 +176,72 @@ button.mic:disabled {
   cursor: not-allowed;
 }
 
+/* A button that is switched off looks switched off (the jack-in-the-box's, while it is shut). */
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: var(--track);
+  border-style: dashed;
+}
+
+button:disabled:active {
+  transform: none;
+}
+
+.toolnote {
+  align-self: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.toolnote[hidden] {
+  display: none;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 14px;
+  margin-left: auto;
+  cursor: pointer;
+}
+
+.switch input {
+  width: 18px;
+  height: 18px;
+}
+
+.card {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.card[hidden] {
+  display: none;
+}
+
+.card h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.card ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.cardhelp {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
 @keyframes mic-on {
   50% {
     box-shadow: 0 0 0 5px rgba(199, 73, 58, 0.25);
@@ -248,6 +314,11 @@ canvas#stage {
 
 canvas#stage.dragging {
   cursor: grabbing;
+}
+
+canvas#stage.oncontrol {
+  cursor: pointer;
+  outline: none;
 }
 
 .hint {

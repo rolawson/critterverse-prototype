@@ -28,24 +28,56 @@ const KINDS: readonly MeaningKind[] = ['noun', 'verb', 'who', 'feel', 'yelp'];
 const SELF = WHO.indexOf('self');
 const WAIT = VERBS.indexOf('wait');
 
-/** Split what the player typed into at most five lowercase words. Punctuation and digits are dropped. */
-export function tokenize(text: string): string[] {
-  const out: string[] = [];
+/**
+ * Split what the player typed into at most five words, each with the way it was spelled. Punctuation and digits are
+ * dropped. `word` is lowercase, and is what the pet matches on; `shown` keeps the player's capitals ("Mochi"), and is
+ * how the pet and the page show it.
+ */
+export function tokenizeCased(text: string): { word: string; shown: string }[] {
+  const out: { word: string; shown: string }[] = [];
   if (typeof text !== 'string') return out;
   // Normalise first so "café" is one word however it was typed; keep accents and combining marks.
-  for (const raw of text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{M}]+/u)) {
+  // (Lowercasing never turns a letter into a non-letter, so splitting before or after it gives the same words.)
+  for (const raw of text.normalize('NFC').split(/[^\p{L}\p{M}]+/u)) {
     if (!raw) continue;
     // Cut by whole characters, never through the middle of one.
-    const word = Array.from(raw).slice(0, MAX_WORD_LENGTH).join('');
-    if (!out.includes(word)) out.push(word);
+    const word = Array.from(raw.toLowerCase()).slice(0, MAX_WORD_LENGTH).join('');
+    const shown = Array.from(raw).slice(0, MAX_WORD_LENGTH).join('');
+    if (!out.some((t) => t.word === word)) out.push({ word, shown });
     if (out.length >= MAX_WORDS_PER_UTTERANCE) break;
   }
   return out;
 }
 
+/** Split what the player typed into at most five lowercase words. Punctuation and digits are dropped. */
+export function tokenize(text: string): string[] {
+  return tokenizeCased(text).map((t) => t.word);
+}
+
+/** How a word is shown: the way the player spelled it ("Mochi"), or as stored when they never used capitals. */
+export function shownOf(w: Pick<WordEntry, 'text' | 'spelling'>): string {
+  return typeof w.spelling === 'string' && w.spelling.toLowerCase() === w.text ? w.spelling : w.text;
+}
+
+/**
+ * Remember how the player spelled a word. The first spelling sticks, except that capitals win over none: a pet named
+ * "mochi" by an earlier build (which lost capitals) shows "Mochi" once the player types it that way.
+ */
+function noteSpelling(w: WordEntry, shown: string): void {
+  if (shown === w.text || shown.toLowerCase() !== w.text) return;
+  const current = shownOf(w);
+  if (current === w.text) w.spelling = shown;
+}
+
 function findWord(s: SimState, text: string): WordEntry | null {
   for (const w of s.lang.words) if (w.text === text) return w;
   return null;
+}
+
+/** A word it has met, shown as the player spelled it; the text itself if it has no such word. */
+export function shownText(s: SimState, text: string): string {
+  const w = findWord(s, text);
+  return w ? shownOf(w) : text;
 }
 
 /**
@@ -61,7 +93,13 @@ function findWord(s: SimState, text: string): WordEntry | null {
  *   5. a new run of words it has never met.
  */
 export function unitsOf(s: SimState, text: string): string[] {
-  const tokens = tokenize(text);
+  return unitsOfCased(s, text).map((u) => u.unit);
+}
+
+/** Like unitsOf, with each unit as the player spelled it. */
+export function unitsOfCased(s: SimState, text: string): { unit: string; shown: string }[] {
+  const cased = tokenizeCased(text);
+  const tokens = cased.map((t) => t.word);
   const maxLen = Math.max(1, Math.round(s.genome.lang.maxPhraseWords));
   const knownSingle = (i: number): boolean => findWord(s, tokens[i])?.known === true;
   const phraseAt = (i: number, mustBeKnown: boolean): number => {
@@ -80,7 +118,7 @@ export function unitsOf(s: SimState, text: string): string[] {
   };
   const met = (i: number): boolean => findWord(s, tokens[i]) !== null || phraseAt(i, true) > 0 || phraseAt(i, false) > 0;
 
-  const units: string[] = [];
+  const units: { unit: string; shown: string }[] = [];
   let i = 0;
   while (i < tokens.length) {
     let n = phraseAt(i, true);
@@ -92,7 +130,8 @@ export function unitsOf(s: SimState, text: string): string[] {
       while (n < maxLen && i + n < tokens.length && !met(i + n)) n++;
     }
     const unit = tokens.slice(i, i + n).join(' ');
-    if (!units.includes(unit)) units.push(unit);
+    const shown = cased.slice(i, i + n).map((t) => t.shown).join(' ');
+    if (!units.some((u) => u.unit === unit)) units.push({ unit, shown });
     i += n;
   }
   return units;
@@ -462,11 +501,12 @@ function afterChange(s: SimState, w: WordEntry, ev: SimEvent[]): HeardWord {
   w.known = wasKnown ? strength >= g.knownThreshold - g.knownSlack : strength >= g.knownThreshold;
   const justLearned = !wasKnown && w.known;
   if (justLearned && after) {
-    ev.push({ type: 'learned', tick: s.tick, word: w.text, kind: after.kind, name: meaningName(after) });
+    ev.push({ type: 'learned', tick: s.tick, word: w.text, shown: shownOf(w), kind: after.kind, name: meaningName(after) });
     dropStalePhrases(s, w.text);
   }
   return {
     text: w.text,
+    shown: shownOf(w),
     strength,
     known: w.known,
     justLearned,
@@ -520,7 +560,8 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   let nameCall = 0;
   let heardKnownVerb = false;
   let otherCall = false;
-  const units = unitsOf(s, text);
+  const cased = unitsOfCased(s, text);
+  const units = cased.map((u) => u.unit);
 
   // A word was waiting for a "yes" about the thing the player singled out, and the player has
   // moved on to saying something else: let go of that thing, or this would be taken as its name too.
@@ -531,10 +572,11 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   }
   const naming = singledOut(s) > g.namingAbove;
 
-  for (const unit of units) {
+  for (const { unit, shown } of cased) {
     const w = findOrAddWord(s, unit, units);
     if (!w) continue;
     w.timesHeard++;
+    noteSpelling(w, shown);
 
     const before = meaningOf(w);
     // A word it knows well changes slowly, so using it as a command doesn't unteach it.
@@ -662,8 +704,8 @@ export function forgetWord(s: SimState, text: string): boolean {
 export function echoFor(heard: readonly HeardWord[]): string {
   const parts: string[] = [];
   for (const h of heard) {
-    if (h.justLearned) parts.push(`${h.text}!`);
-    else if (!h.known) parts.push(`${h.text}?`);
+    if (h.justLearned) parts.push(`${h.shown}!`);
+    else if (!h.known) parts.push(`${h.shown}?`);
   }
   return parts.join(' ');
 }
