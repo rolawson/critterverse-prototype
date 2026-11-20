@@ -76,6 +76,8 @@ if (client.loadNotes?.gaveEatingUrge) {
     lamp: 'a lava lamp',
     trampoline: 'a trampoline',
     hand: 'your hand (the pointer, while it is over the room; call its name and it comes to it)',
+    platform: 'a floating platform (it can climb up, and fall off)',
+    soup: 'a bowl of soup (press the button on the empty bowl to refill it)',
   };
   const and = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
   const parts: string[] = [];
@@ -390,13 +392,11 @@ let overRoom = false;
 /** Where the pointer last was over the room, in page pixels: the room may scroll under a pointer that keeps still. */
 let lastPointer: { clientX: number; clientY: number } | null = null;
 let handX: number | null = null;
-let handY: number | null = null;
 let handSentAt = 0;
 let handTimer: number | undefined;
 function handAt(p: { x: number; y: number }): void {
   window.clearTimeout(handTimer);
   overRoom = true;
-  handY = p.y;
   const x = pxToRoom(p.x);
   // Only tell the pet when it has moved a little, or a moment has passed: a hand at rest needs no news.
   if (handX !== null && Math.abs(x - handX) < 0.5 && performance.now() - handSentAt < 250) return;
@@ -408,7 +408,6 @@ function handAway(): void {
   window.clearTimeout(handTimer);
   if (handX === null) return;
   handX = null;
-  handY = null;
   client.send({ type: 'hand', x: null });
 }
 function handLingers(): void {
@@ -599,6 +598,17 @@ function logEvents(events: SimEvent[]): void {
       case 'toggled':
         if (e.kind === 'candle') addLog(e.state === 'lit' ? 'You lit the candle.' : 'You blew the candle out.', 'you');
         else if (e.kind === 'jack') addLog('You shut the jack-in-the-box.', 'you');
+        else if (e.kind === 'soup') addLog('You filled the soup bowl.', 'you');
+        break;
+      case 'squeak':
+        playSqueak();
+        addLog(
+          `${e.by === 'you' ? 'You squeezed the doll.' : 'The doll squeaked.'} ${e.fright >= 0.15 ? 'It jumped!' : e.fright >= 0.05 ? 'It flinched.' : 'It barely noticed.'}`,
+          e.by === 'you' ? 'you' : undefined,
+        );
+        break;
+      case 'fell':
+        addLog('It fell off the platform!', 'bad');
         break;
       case 'reward':
         if (e.source === 'a pat') addLog('You patted it.');
@@ -627,7 +637,36 @@ const DOING: Record<string, string> = {
   drop: 'putting something down',
   sleep: 'going to sleep',
   'wake up': 'waking up',
+  climb: 'climbing up',
+  descend: 'climbing down',
 };
+
+/**
+ * The doll's squeak: a short rising chirp, made on the spot (no sound files). Browsers only allow sound after the
+ * player has clicked something, which squeezing the doll is; a squeak before any click is silent.
+ */
+let audio: AudioContext | null = null;
+function playSqueak(): void {
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === 'suspended') void audio.resume();
+    const t = audio.currentTime;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(900, t);
+    osc.frequency.exponentialRampToValueAtTime(1700, t + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(1200, t + 0.16);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.12, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + 0.22);
+  } catch {
+    // No sound here (an old browser, or sound blocked): the log and the picture still say it squeaked.
+  }
+}
 
 /** The hint as plain text. Parts wrapped in *stars* are shown bold. */
 function hintFor(t: Thinking): string {
@@ -799,7 +838,6 @@ function onFrame(frame: Frame): void {
     playerSaid: playerSaid ? { text: playerSaid.text, age: (now - playerSaid.at) / 1000 } : null,
     dragging,
     hover,
-    handY,
     camX,
     viewW,
   });
