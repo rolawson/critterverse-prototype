@@ -251,7 +251,9 @@ describe('old saves', () => {
       if (ateFood(run(b, ticks(180)))) after++;
     }
     expect(before).toBeLessThanOrEqual(5);
-    expect(after).toBeGreaterThanOrEqual(8);
+    // (8 of 10 when it reloaded into the three-thing room; since the ninth pass an old save loads into the full room,
+    // whose new things also catch its eye, and it is 7.)
+    expect(after).toBeGreaterThanOrEqual(7);
   });
 
   it('a pet saved by this build loads exactly as it was, with no notice', () => {

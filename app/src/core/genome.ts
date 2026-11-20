@@ -252,10 +252,16 @@ export interface Genome {
     candleBurn: number;
     /** A flickering flame catches the eye this much, the way something moving does. */
     flameDrawsEye: number;
-    /** Biting an unlit candle or the jack-in-the-box: wax and paint, a little yuck (distress). */
-    candleWaxBite: number;
+    /** Biting an unlit candle, the jack-in-the-box, the doll or the lamp: a little yuck (distress), like the ball. */
+    toyBite: number;
     /** The jack-in-the-box popping out raises fear this much. */
     jackFright: number;
+    /** Lying down with the doll (cuddling it) eases loneliness this much a second. */
+    dollCuddlePerSec: number;
+    /** Watching the lava lamp eases boredom this much a second. */
+    lampLookPerSec: number;
+    /** The lava lamp's slow blobs catch the eye this much. */
+    lampDrawsEye: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -356,6 +362,8 @@ export function defaultGenome(): Genome {
         { tract: 'attention', input: 'hear:lit candle', output: 'lit candle', weight: 0.9 },
         { tract: 'attention', input: 'hear:jack', output: 'jack', weight: 0.9 },
         { tract: 'attention', input: 'hear:open jack', output: 'open jack', weight: 0.9 },
+        { tract: 'attention', input: 'hear:doll', output: 'doll', weight: 0.9 },
+        { tract: 'attention', input: 'hear:lamp', output: 'lamp', weight: 0.9 },
         { tract: 'decision', input: 'hear:wait', output: 'wait', weight: 0.8 },
         { tract: 'decision', input: 'hear:come', output: 'come', weight: 0.8 },
         { tract: 'decision', input: 'hear:leave', output: 'leave', weight: 0.8 },
@@ -469,8 +477,11 @@ export function defaultGenome(): Genome {
     world: {
       candleBurn: 0.5,
       flameDrawsEye: 0.3,
-      candleWaxBite: 0.1,
+      toyBite: 0.1,
       jackFright: 0.45,
+      dollCuddlePerSec: 0.08,
+      lampLookPerSec: 0.1,
+      lampDrawsEye: 0.15,
     },
 
     look: {

@@ -943,10 +943,51 @@ function candleAndJack(): void {
   console.log(`a version 6 save (the eighth pass) loads into the new room: ${loaded}/${SEEDS.length}, given the candle and the jack-in-the-box ${things}/${SEEDS.length}`);
 }
 
+// 10. Comfort: does the doll ease loneliness, and the lava lamp boredom, once it finds them?
+function comfort(): void {
+  console.log('\n== Ninth pass: the doll and the lava lamp (full room, candle unlit, no jack, 30 pets, 10 minutes alone) ==');
+  const LONELY = DRIVES.indexOf('loneliness');
+  const BORED = DRIVES.indexOf('boredom');
+  interface R { lonely: number; bored: number; cuddles: number[]; looks: number[] }
+  const trial = (seed: number, without: string[]): R => {
+    const s = createSim(seed, undefined, 'full');
+    removeThing(jackOf(s));
+    for (const o of s.objects) if (without.includes(o.kind)) removeThing(o);
+    const r: R = { lonely: 0, bored: 0, cuddles: new Array(10).fill(0), looks: new Array(10).fill(0) };
+    let n = 0;
+    for (let t = 0; t < ticks(600); t++) {
+      for (const e of step(s)) {
+        if (e.type !== 'effect') continue;
+        const m = Math.floor(t / ticks(60));
+        if (e.verb === 'rest' && e.target === 'doll') r.cuddles[m]++;
+        if (e.verb === 'look' && e.target === 'lamp') r.looks[m]++;
+      }
+      if (t >= ticks(300)) {
+        r.lonely += s.chem.drives[LONELY];
+        r.bored += s.chem.drives[BORED];
+        n++;
+      }
+    }
+    r.lonely /= n;
+    r.bored /= n;
+    return r;
+  };
+  const all = SEEDS.map((seed) => trial(seed, []));
+  const noDoll = SEEDS.map((seed) => trial(seed, ['doll']));
+  const noLamp = SEEDS.map((seed) => trial(seed, ['lamp']));
+  const per = (rs: R[], pick: (r: R) => number[], from: number, to: number): number => mean(rs.map((r) => pick(r).slice(from, to).reduce((a, b) => a + b, 0) / (to - from)));
+  console.log(`loneliness, minutes 6-10 (mean level): with the doll ${fmt(mean(all.map((r) => r.lonely)), 2)}, without it ${fmt(mean(noDoll.map((r) => r.lonely)), 2)}`);
+  console.log(`cuddles of the doll per minute: ${fmt(per(all, (r) => r.cuddles, 0, 2), 2)} in minutes 1-2, ${fmt(per(all, (r) => r.cuddles, 8, 10), 2)} in minutes 9-10; pets that ever cuddled it ${all.filter((r) => r.cuddles.some((c) => c > 0)).length}/${SEEDS.length}`);
+  console.log(`boredom, minutes 6-10 (mean level): with the lamp ${fmt(mean(all.map((r) => r.bored)), 2)}, without it ${fmt(mean(noLamp.map((r) => r.bored)), 2)}`);
+  console.log(`looks at the lamp per minute: ${fmt(per(all, (r) => r.looks, 0, 2), 2)} in minutes 1-2, ${fmt(per(all, (r) => r.looks, 8, 10), 2)} in minutes 9-10; pets that ever watched it ${all.filter((r) => r.looks.some((c) => c > 0)).length}/${SEEDS.length}`);
+}
+
 /** `npm run measure -- ninth` runs only the newest section (handy while tuning it). */
 const onlySection = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
-if (onlySection === 'ninth') {
+if (onlySection === 'comfort') comfort();
+else if (onlySection === 'ninth') {
   candleAndJack();
+  comfort();
 } else {
 leftAlone();
 shaping();
@@ -967,6 +1008,7 @@ health();
 feelingsAndYelps();
 eighthPass();
 candleAndJack();
+comfort();
 }
 void strengthOf;
 void typeAndSay;

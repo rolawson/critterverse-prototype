@@ -187,7 +187,7 @@ describe('old saves in the new room', () => {
       const { state, notes } = deserializeWithNotes(json);
       expect(state.version).toBe(7);
       expect(state.room).toBe('full');
-      expect(notes.addedThings).toEqual(['candle', 'jack']);
+      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp']);
       expect(notes.gaveEatingUrge).toBe(false);
       expect(notes.addedInstincts).toContain('hear:candle -> candle');
       expect(knows(state, 'ball', 'noun', 'ball')).toBe(true);

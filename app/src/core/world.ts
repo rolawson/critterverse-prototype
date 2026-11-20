@@ -84,7 +84,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       push: { physical: 'nudge', note: 'nudged the candle' },
       hit: { physical: 'nudge', note: 'knocked the candle' },
-      eat: (g) => ({ drives: { distress: g.world.candleWaxBite }, note: 'bit the candle (waxy, yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the candle (waxy, yuck)' }),
     },
   },
   // A lit candle hurts to touch. Nothing special happens in the brain: the flame raises pain, the rise in pain
@@ -104,7 +104,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       push: (g) => ({ drives: { fear: g.world.jackFright }, physical: 'pop', note: 'turned the handle and the jack-in-the-box popped out (eek!)' }),
       hit: (g) => ({ drives: { fear: g.world.jackFright }, physical: 'pop', note: 'whacked the jack-in-the-box and it popped out (eek!)' }),
-      eat: (g) => ({ drives: { distress: g.world.candleWaxBite }, note: 'bit the jack-in-the-box (yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the jack-in-the-box (yuck)' }),
     },
   },
   // Once it has popped it is just a toy on a spring until the player shuts it again.
@@ -113,8 +113,29 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       push: { physical: 'none', note: 'boinged the open jack-in-the-box' },
       hit: { physical: 'none', note: 'boinged the open jack-in-the-box' },
-      eat: (g) => ({ drives: { distress: g.world.candleWaxBite }, note: 'bit the jack-in-the-box (yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the jack-in-the-box (yuck)' }),
     },
+  },
+  // The doll: lying down with it is a cuddle, and a cuddle eases loneliness. A comfort it has to find for itself.
+  doll: {
+    returnsAfterSec: 0,
+    affordances: {
+      rest: (g) => ({ drivesPerSec: { loneliness: -g.world.dollCuddlePerSec, tiredness: -0.03 }, note: 'cuddled the doll' }),
+      push: { physical: 'nudge', note: 'nudged the doll' },
+      hit: { physical: 'nudge', note: 'bopped the doll' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the doll (yuck)' }),
+    },
+  },
+  // The lava lamp: slow blobs rising and falling. Watching it (the look action) eases boredom while it lasts.
+  lamp: {
+    returnsAfterSec: 0,
+    affordances: {
+      look: (g) => ({ drivesPerSec: { boredom: -g.world.lampLookPerSec }, note: 'watched the lava lamp' }),
+      push: { physical: 'nudge', note: 'bumped the lava lamp' },
+      hit: { physical: 'nudge', note: 'knocked the lava lamp' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'licked the lava lamp (yuck)' }),
+    },
+    drawsEye: (g) => g.world.lampDrawsEye,
   },
 };
 
@@ -131,6 +152,8 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   bed: { states: [], classFor: () => 'bed' },
   candle: { states: ['out', 'lit'], classFor: (state) => (state === 'lit' ? 'lit candle' : 'candle') },
   jack: { states: ['shut', 'open'], classFor: (state) => (state === 'open' ? 'open jack' : 'jack') },
+  doll: { states: [], classFor: () => 'doll' },
+  lamp: { states: [], classFor: () => 'lamp' },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -150,6 +173,8 @@ export const ROOMS: Record<RoomName, { kind: KindName; x: number }[]> = {
     { kind: 'bed', x: 86 },
     { kind: 'candle', x: 22 },
     { kind: 'jack', x: 65 },
+    { kind: 'doll', x: 6 },
+    { kind: 'lamp', x: 30 },
   ],
 };
 

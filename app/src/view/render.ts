@@ -220,6 +220,93 @@ function drawCandle(ctx: CanvasRenderingContext2D, x: number, lit: boolean, time
   ctx.fill();
 }
 
+/** A rag doll sitting on the floor: round head, button eyes, a triangle dress. Squashed when it is being cuddled. */
+function drawDoll(ctx: CanvasRenderingContext2D, x: number, cuddled: boolean): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ellipse(ctx, x, FLOOR_Y + 10, 22, 5);
+  ctx.fill();
+  const y = FLOOR_Y + (cuddled ? 4 : 0);
+  ctx.fillStyle = '#7fb6a4';
+  ctx.beginPath();
+  ctx.moveTo(x, y - 34);
+  ctx.lineTo(x + 18, y + 4);
+  ctx.lineTo(x - 18, y + 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#f2c9a5';
+  ellipse(ctx, x - 13, y - 14, 4, 9, 0.6);
+  ctx.fill();
+  ellipse(ctx, x + 13, y - 14, 4, 9, -0.6);
+  ctx.fill();
+  ellipse(ctx, x, y - 42, 13, 13);
+  ctx.fill();
+  ctx.fillStyle = '#b4573f';
+  ellipse(ctx, x, y - 52, 14, 6);
+  ctx.fill();
+  ctx.fillStyle = '#2f2a25';
+  ellipse(ctx, x - 4.5, y - 42, 1.8, 1.8);
+  ctx.fill();
+  ellipse(ctx, x + 4.5, y - 42, 1.8, 1.8);
+  ctx.fill();
+  ctx.strokeStyle = '#b4573f';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(x, y - 38, 3.5, 0.2, Math.PI - 0.2);
+  ctx.stroke();
+}
+
+/** A lava lamp: a tapered glass on a metal base, with slow blobs rising and falling inside. */
+function drawLamp(ctx: CanvasRenderingContext2D, x: number, time: number): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ellipse(ctx, x, FLOOR_Y + 10, 22, 5);
+  ctx.fill();
+  const glowAt = FLOOR_Y - 60;
+  const glow = ctx.createRadialGradient(x, glowAt, 4, x, glowAt, 60);
+  glow.addColorStop(0, 'rgba(240,110,160,0.25)');
+  glow.addColorStop(1, 'rgba(240,110,160,0)');
+  ctx.fillStyle = glow;
+  ellipse(ctx, x, glowAt, 60, 60);
+  ctx.fill();
+  // Base and cap.
+  ctx.fillStyle = '#9aa3ad';
+  ctx.beginPath();
+  ctx.moveTo(x - 20, FLOOR_Y + 4);
+  ctx.lineTo(x + 20, FLOOR_Y + 4);
+  ctx.lineTo(x + 12, FLOOR_Y - 18);
+  ctx.lineTo(x - 12, FLOOR_Y - 18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x - 6, FLOOR_Y - 104);
+  ctx.lineTo(x + 6, FLOOR_Y - 104);
+  ctx.lineTo(x + 8, FLOOR_Y - 96);
+  ctx.lineTo(x - 8, FLOOR_Y - 96);
+  ctx.closePath();
+  ctx.fill();
+  // The glass: wide at the bottom, narrow at the top.
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x - 12, FLOOR_Y - 18);
+  ctx.lineTo(x + 12, FLOOR_Y - 18);
+  ctx.lineTo(x + 8, FLOOR_Y - 96);
+  ctx.lineTo(x - 8, FLOOR_Y - 96);
+  ctx.closePath();
+  ctx.fillStyle = '#ffd8e6';
+  ctx.fill();
+  ctx.clip();
+  ctx.fillStyle = '#ef5f93';
+  for (let i = 0; i < 4; i++) {
+    const phase = time * (0.25 + i * 0.07) + i * 1.7;
+    const by = FLOOR_Y - 26 - (0.5 - 0.5 * Math.cos(phase)) * 62;
+    const r = 5 + 2.5 * Math.sin(phase * 1.3 + i);
+    ellipse(ctx, x + 3 * Math.sin(phase * 0.8 + i), by, r, r * (1.2 + 0.2 * Math.sin(phase * 2)));
+    ctx.fill();
+  }
+  ellipse(ctx, x, FLOOR_Y - 18, 14, 6);
+  ctx.fill();
+  ctx.restore();
+}
+
 /** A jack-in-the-box: a striped box with a handle. Open, a clown head bobs on a spring above it. */
 function drawJack(ctx: CanvasRenderingContext2D, x: number, open: boolean, time: number): void {
   ctx.fillStyle = 'rgba(0,0,0,0.1)';
@@ -670,6 +757,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     if (name === 'ball') drawBall(ctx, objPx[i]);
     else if (name === 'candle' || name === 'lit candle') drawCandle(ctx, objPx[i], name === 'lit candle', opt.time);
     else if (name === 'jack' || name === 'open jack') drawJack(ctx, objPx[i], name === 'open jack', opt.time);
+    else if (name === 'doll') drawDoll(ctx, objPx[i], s.pet.attention === o.cls && VERBS[s.pet.action] === 'rest' && s.pet.phase === 'act');
+    else if (name === 'lamp') drawLamp(ctx, objPx[i], opt.time);
   });
   if (opt.heldFood) drawFruit(ctx, opt.heldFood.x, opt.heldFood.y);
 
@@ -725,7 +814,9 @@ export function hitTest(s: SimState, px: number, py: number): { kind: 'pet' } | 
       (name === 'bed' && dx < 66 && py > FLOOR_Y - 45) ||
       ((name === 'candle' || name === 'lit candle') && dx < 22 && py > FLOOR_Y - 85) ||
       (name === 'jack' && dx < 34 && py > FLOOR_Y - 55) ||
-      (name === 'open jack' && dx < 34 && py > FLOOR_Y - 135);
+      (name === 'open jack' && dx < 34 && py > FLOOR_Y - 135) ||
+      (name === 'doll' && dx < 22 && py > FLOOR_Y - 60) ||
+      (name === 'lamp' && dx < 22 && py > FLOOR_Y - 110);
     if (onIt) return { kind: 'object', cls: o.cls };
   }
   // 2. Otherwise a click on the pet is a tap ("this is about you").

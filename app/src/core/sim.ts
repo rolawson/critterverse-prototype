@@ -875,7 +875,8 @@ function tickObjects(s: SimState): void {
 
 /** Where the pet wants to stand to act on an object. */
 function standSpot(s: SimState, obj: WorldObject, verb: VerbName): number {
-  if (verb === 'rest' && CLASSES[obj.cls] === 'bed') return obj.x;
+  // Lying on the bed, or curled up with the doll: right where it is.
+  if (verb === 'rest' && (CLASSES[obj.cls] === 'bed' || CLASSES[obj.cls] === 'doll')) return obj.x;
   const dx = obj.x - s.pet.x;
   const side = dx >= 0 ? 1 : -1;
   // "Come" means right up close, even if it was already within reach.

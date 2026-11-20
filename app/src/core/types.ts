@@ -27,7 +27,7 @@ export type DriveName = (typeof DRIVES)[number];
  * as an unlit one, and a jack-in-the-box that has popped open is not the same as a shut one. So it can learn to
  * leave one alone and not the other. Only ever added to at the end (saves are upgraded by name).
  */
-export const CLASSES = ['food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack'] as const;
+export const CLASSES = ['food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack', 'doll', 'lamp'] as const;
 export type ClassName = (typeof CLASSES)[number];
 
 /** The nine things the pet can do. One decision cell per verb. */
@@ -69,7 +69,7 @@ export function currentLayout(): Layout {
 }
 
 /** The things that can be in the room. Most look like one kind; the candle and the jack-in-the-box have states. */
-export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack'] as const;
+export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
