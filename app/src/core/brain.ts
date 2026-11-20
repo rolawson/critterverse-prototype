@@ -1,0 +1,174 @@
+// The brain: two small layers of connections and one learning rule.
+//
+// Attention layer: drives and heard nouns -> one cell per class of object. Strongest cell wins the gaze.
+// Decision layer:  the situation and heard verbs -> one cell per action. Strongest cell wins.
+//
+// The situation is described by simple input cells, some watching one thing and some watching two:
+//   "bias"                   always on (what it tends to do in general)
+//   "see:ball"               on when it is attending to a ball
+//   "feel:hunger"            as active as the drive is strong
+//   "feel:hunger+see:food"   active only when both are true
+//   "hear:push"              active when it has just heard a word it links to "push"
+// A new situation shares the simpler cells with old ones, so experience carries over.
+//
+// Learning, in four steps:
+//   1. Every connection that is feeding the winning cell gets marked "responsible". The mark fades.
+//   2. Reward strengthens the excitatory weight of marked connections.
+//   3. Punishment strengthens the inhibitory weight of marked connections.
+//   4. Those are fast weights. They drift back toward slow weights, and the slow weights
+//      creep a little toward them. One scolding works now and mostly wears off;
+//      repeated ones become the pet's lasting opinion.
+
+import type { Genome, InstinctGene } from './genome.ts';
+import type { SimState, Tract } from './types.ts';
+import { CLASSES, DRIVES, TICK_HZ, VERBS } from './types.ts';
+
+const C = CLASSES.length;
+const D = DRIVES.length;
+const V = VERBS.length;
+
+/** Where each kind of input cell starts in the attention layer's input list. */
+export const ATT = { bias: 0, feel: 1, hear: 1 + D, size: 1 + D + C };
+/** Where each kind of input cell starts in the decision layer's input list. */
+export const DEC = { bias: 0, see: 1, feel: 1 + C, pair: 1 + C + D, hear: 1 + C + D + D * C, size: 1 + C + D + D * C + V };
+
+export function newTract(nIn: number, nOut: number): Tract {
+  const zeros = (): number[] => new Array<number>(nIn * nOut).fill(0);
+  return { nIn, nOut, excFast: zeros(), excSlow: zeros(), inhFast: zeros(), inhSlow: zeros(), responsible: zeros() };
+}
+
+export function attentionInputLabels(): string[] {
+  const out: string[] = ['bias'];
+  for (const d of DRIVES) out.push(`feel:${d}`);
+  for (const c of CLASSES) out.push(`hear:${c}`);
+  return out;
+}
+
+export function decisionInputLabels(): string[] {
+  const out: string[] = ['bias'];
+  for (const c of CLASSES) out.push(`see:${c}`);
+  for (const d of DRIVES) out.push(`feel:${d}`);
+  for (const d of DRIVES) for (const c of CLASSES) out.push(`feel:${d}+see:${c}`);
+  for (const v of VERBS) out.push(`hear:${v}`);
+  return out;
+}
+
+/** Activity of each attention input cell right now. */
+export function attentionInputs(s: SimState): number[] {
+  const x = new Array<number>(ATT.size).fill(0);
+  x[ATT.bias] = s.genome.brain.biasActivity;
+  for (let d = 0; d < D; d++) x[ATT.feel + d] = s.chem.drives[d];
+  for (let c = 0; c < C; c++) x[ATT.hear + c] = s.brain.heardNoun[c] * s.genome.brain.wordPull;
+  return x;
+}
+
+/** Activity of each decision input cell right now. */
+export function decisionInputs(s: SimState): number[] {
+  const x = new Array<number>(DEC.size).fill(0);
+  const seen = s.pet.attention;
+  x[DEC.bias] = s.genome.brain.biasActivity;
+  if (seen >= 0) x[DEC.see + seen] = s.genome.brain.seeActivity;
+  for (let d = 0; d < D; d++) {
+    const level = s.chem.drives[d];
+    x[DEC.feel + d] = level;
+    if (seen >= 0) x[DEC.pair + d * C + seen] = level;
+  }
+  for (let v = 0; v < V; v++) x[DEC.hear + v] = s.brain.heardVerb[v] * s.genome.brain.wordPull;
+  return x;
+}
+
+/** How strongly the inputs call for output cell `o`: pushes minus hold-backs. */
+export function tractScore(t: Tract, x: readonly number[], o: number): number {
+  let sum = 0;
+  for (let i = 0; i < t.nIn; i++) {
+    const xi = x[i];
+    if (xi === 0) continue;
+    const k = i * t.nOut + o;
+    sum += xi * (t.excFast[k] - t.inhFast[k]);
+  }
+  return sum;
+}
+
+/** Step 1: mark every connection currently feeding the winner as responsible. */
+export function markResponsible(t: Tract, x: readonly number[], winner: number): void {
+  if (winner < 0) return;
+  for (let i = 0; i < t.nIn; i++) {
+    const activity = x[i] > 1 ? 1 : x[i];
+    if (activity <= 0) continue;
+    const k = i * t.nOut + winner;
+    if (activity > t.responsible[k]) t.responsible[k] = activity;
+  }
+}
+
+/** Steps 2 and 3: reward grows the push, punishment grows the hold-back, in proportion to the mark. */
+export function reinforce(t: Tract, reward: number, punishment: number, learnRate: number): void {
+  if (reward <= 0 && punishment <= 0) return;
+  const n = t.nIn * t.nOut;
+  for (let k = 0; k < n; k++) {
+    const mark = t.responsible[k];
+    if (mark < 1e-3) continue;
+    if (reward > 0) t.excFast[k] += learnRate * reward * mark * (1 - t.excFast[k]);
+    if (punishment > 0) t.inhFast[k] += learnRate * punishment * mark * (1 - t.inhFast[k]);
+  }
+}
+
+/**
+ * Step 4: fast weights drift back toward slow ones, and slow ones keep a share of the difference.
+ * `fade` is the per-tick fraction of the gap the fast weight gives up.
+ * `keep` is the share of any jump that ends up permanent.
+ */
+export function settle(t: Tract, fade: number, keep: number): void {
+  const creep = keep >= 1 ? fade : (fade * keep) / (1 - keep);
+  const n = t.nIn * t.nOut;
+  for (let k = 0; k < n; k++) {
+    const de = t.excFast[k] - t.excSlow[k];
+    if (de !== 0) {
+      t.excFast[k] -= de * fade;
+      t.excSlow[k] += de * creep;
+    }
+    const di = t.inhFast[k] - t.inhSlow[k];
+    if (di !== 0) {
+      t.inhFast[k] -= di * fade;
+      t.inhSlow[k] += di * creep;
+    }
+  }
+}
+
+export function fadeResponsible(t: Tract, factor: number): void {
+  const n = t.nIn * t.nOut;
+  for (let k = 0; k < n; k++) {
+    const m = t.responsible[k] * factor;
+    t.responsible[k] = m < 1e-4 ? 0 : m;
+  }
+}
+
+/** The fraction of the fast/slow gap closed each tick, for a given half-life in seconds. */
+export function fadeFraction(halfLifeSec: number): number {
+  if (halfLifeSec <= 0) return 1;
+  return 1 - Math.pow(0.5, 1 / (halfLifeSec * TICK_HZ));
+}
+
+/** Write the inborn weights into a freshly made brain. Unknown names are ignored, so a mutated genome can't crash it. */
+export function applyInstincts(genome: Genome, attention: Tract, decision: Tract): void {
+  const attIn = attentionInputLabels();
+  const decIn = decisionInputLabels();
+  const set = (t: Tract, i: number, o: number, gene: InstinctGene): void => {
+    if (i < 0 || o < 0) return;
+    const k = i * t.nOut + o;
+    const w = Math.min(1, Math.abs(gene.weight));
+    if (gene.weight >= 0) {
+      t.excFast[k] = w;
+      t.excSlow[k] = w;
+    } else {
+      t.inhFast[k] = w;
+      t.inhSlow[k] = w;
+    }
+  };
+  for (const gene of genome.brain.instincts) {
+    if (gene.tract === 'attention') {
+      set(attention, attIn.indexOf(gene.input), (CLASSES as readonly string[]).indexOf(gene.output), gene);
+    } else {
+      set(decision, decIn.indexOf(gene.input), (VERBS as readonly string[]).indexOf(gene.output), gene);
+    }
+  }
+}

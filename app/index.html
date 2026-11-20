@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Critters</title>
+    <link rel="stylesheet" href="/src/view/style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <section class="stage-col">
+        <header class="top">
+          <h1>Critters <span class="tag">prototype</span></h1>
+          <div class="tools">
+            <button id="pause" type="button" title="Pause or resume">Pause</button>
+            <button id="speed" type="button" title="Run the simulation faster">1×</button>
+            <button id="newpet" type="button" title="Start again with a newborn">New pet</button>
+          </div>
+        </header>
+
+        <div class="stage-wrap">
+          <canvas id="stage" aria-label="The room: your pet, some food, a ball and a bed. Click a thing to point at it. Click the pet to pat it."></canvas>
+        </div>
+
+        <p id="hint" class="hint" aria-live="polite"></p>
+
+        <form id="talk" class="talk" autocomplete="off">
+          <input
+            id="say"
+            type="text"
+            inputmode="text"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            maxlength="40"
+            placeholder="Type a word or two…"
+            aria-label="Say something to your pet"
+          />
+          <button type="submit" class="primary">Say</button>
+          <button id="mic" type="button" class="mic" aria-pressed="false" title="Turn the microphone on, then just say the words">Mic</button>
+          <button id="pat" type="button" class="pat" title="Reward: it will do more of what it just did">Pat</button>
+          <button id="scold" type="button" class="scold" title="Punish: it will do less of what it just did">Scold</button>
+          <button id="call" type="button" class="call" title="It looks at you. The next word you say becomes its name.">Name it</button>
+        </form>
+
+        <ol id="log" class="log" aria-label="What just happened"></ol>
+      </section>
+
+      <aside class="panel" aria-label="What it's thinking">
+        <h2>What it's thinking <span id="age" class="muted"></span></h2>
+
+        <div class="now">
+          <div><span class="k">Looking at</span> <strong id="looking">nothing</strong></div>
+          <div><span class="k">Doing</span> <strong id="doing">nothing</strong></div>
+          <div class="why"><span class="k">Because</span> <span id="why">it's just been born</span></div>
+        </div>
+
+        <div class="bars healthbar">
+          <div class="bar-row">
+            <span class="label">health</span><span class="track"><i id="health" class="fill good"></i></span
+            ><span id="healthnote" class="num"></span>
+          </div>
+        </div>
+
+        <h3>Feelings <span class="muted">(drives)</span></h3>
+        <div id="drives" class="bars"></div>
+        <div class="chem">
+          <div class="bar-row"><span class="label">reward</span><span class="track"><i id="reward" class="fill good"></i></span></div>
+          <div class="bar-row"><span class="label">punishment</span><span class="track"><i id="punish" class="fill bad"></i></span></div>
+        </div>
+
+        <h3>A pat or scold now lands on</h3>
+        <div id="credit" class="bars credit"></div>
+
+        <h3>Words <span id="wordcount" class="muted"></span></h3>
+        <div id="words" class="words"></div>
+
+        <details>
+          <summary>How it chose <span class="muted">(scores from its last decision)</span></summary>
+          <h4>What to look at</h4>
+          <div id="attention" class="bars"></div>
+          <h4>What to do</h4>
+          <div id="actions" class="bars"></div>
+        </details>
+      </aside>
+    </main>
+    <script type="module" src="/src/view/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,201 @@
+// Shared shapes for the simulation core.
+// Everything in SimState is plain data (numbers, strings, arrays, objects),
+// so the whole pet can be saved with JSON.stringify and loaded with JSON.parse.
+
+import type { Genome } from './genome.ts';
+
+/** The simulation advances in fixed steps: 10 per simulated second. */
+export const TICK_HZ = 10;
+
+/** The room is a line from 0 to 100. The view decides how to draw it. */
+export const ROOM_WIDTH = 100;
+
+/** Drives are chemicals. Each one is a level from 0 (absent) to 1 (overwhelming). */
+export const DRIVES = ['hunger', 'tiredness', 'boredom', 'loneliness', 'distress'] as const;
+export type DriveName = (typeof DRIVES)[number];
+
+/** The pet sees kinds of thing, not individual things. One attention cell per kind. */
+export const CLASSES = ['food', 'ball', 'bed'] as const;
+export type ClassName = (typeof CLASSES)[number];
+
+/** The nine things the pet can do. One decision cell per verb. */
+export const VERBS = ['wait', 'come', 'leave', 'push', 'hit', 'eat', 'rest', 'jump', 'look'] as const;
+export type VerbName = (typeof VERBS)[number];
+
+/** Who a word can be about. Only the pet itself for now; the owner comes later. */
+export const WHO = ['self'] as const;
+export type WhoName = (typeof WHO)[number];
+
+/** The three kinds of thing a word can mean: a thing, an action, or somebody. */
+export type MeaningKind = 'noun' | 'verb' | 'who';
+
+/**
+ * A bundle of connections from one layer of cells to another.
+ * Connection (input i, output o) lives at index i * nOut + o in every array.
+ *
+ * Each connection has four weights and one marker:
+ * - excFast / excSlow: how strongly this input pushes toward the output.
+ * - inhFast / inhSlow: how strongly it holds the output back.
+ * - responsible: the fading "this connection was recently responsible" marker.
+ * The fast weights are the ones used to decide. The slow ones are the lasting opinion.
+ */
+export interface Tract {
+  nIn: number;
+  nOut: number;
+  excFast: number[];
+  excSlow: number[];
+  inhFast: number[];
+  inhSlow: number[];
+  responsible: number[];
+}
+
+export interface WorldObject {
+  id: number;
+  /** Index into CLASSES. */
+  cls: number;
+  x: number;
+  /** Speed along the room, in room units per second. */
+  vx: number;
+  homeX: number;
+  /** False while eaten food is waiting to come back. */
+  present: boolean;
+  /** Tick at which an absent object returns. -1 when not waiting. */
+  returnsAt: number;
+}
+
+export type ActionPhase = 'approach' | 'act';
+
+export interface PetState {
+  x: number;
+  /** -1 faces left, 1 faces right. */
+  facing: number;
+  /** Index into CLASSES of what it is attending to. -1 before the first decision. */
+  attention: number;
+  /** Index into VERBS of what it is doing. */
+  action: number;
+  /** What it was doing just before. A pat that lands a moment late is still about this. */
+  previousAction: number;
+  phase: ActionPhase;
+  /** Ticks spent in the current phase. */
+  phaseTicks: number;
+  /** True once the action's effect on the world has been applied. */
+  effectDone: boolean;
+  /** True if the player had a hand in this choice: a word still ringing, or a thing just pointed at. */
+  prompted: boolean;
+  /** Tick the current action started. */
+  actionStartedAt: number;
+  /** The last thing it said, and when. Empty text means it has said nothing yet. */
+  said: { text: string; tick: number };
+  lastSpokeAt: number;
+  lastPattedAt: number;
+  lastScoldedAt: number;
+  /** Tick it was last called (by the Call button or by its name). -1 for never. */
+  calledAt: number;
+  /** True while its health is low. It is slow and miserable until it has been looked after. */
+  ill: boolean;
+}
+
+export interface WordEntry {
+  text: string;
+  /** Link strength to each object class, 0 to 1. Same order as CLASSES. */
+  noun: number[];
+  /** Link strength to each action, 0 to 1. Same order as VERBS. */
+  verb: number[];
+  /** Link strength to each somebody, 0 to 1. Same order as WHO. A strong link to "self" makes this its name. */
+  who: number[];
+  timesHeard: number;
+  /** True once the strongest link has crossed the genome's "known" threshold. */
+  known: boolean;
+}
+
+export interface SimState {
+  version: 3;
+  tick: number;
+  /** The random number generator's whole state: one 32-bit integer. */
+  rng: number;
+  genome: Genome;
+  chem: {
+    /** Drive levels, same order as DRIVES. */
+    drives: number[];
+    reward: number;
+    punishment: number;
+    /** 1 is thriving, 0 is as poorly as it gets. Falls while it stays very hungry or very tired. */
+    health: number;
+  };
+  brain: {
+    /** Drives and heard nouns -> which class to attend to. */
+    attention: Tract;
+    /** Situation and heard verbs -> which action to take. */
+    decision: Tract;
+    attentionFatigue: number[];
+    actionFatigue: number[];
+    /** How strongly a just-heard word is calling for each class / each action. Fades. */
+    heardNoun: number[];
+    heardVerb: number[];
+    /** The player pointing at a class. Fades. */
+    pointed: number[];
+    /** The player calling the pet ("hey, you"). Fades. A word heard now is about the pet itself. */
+    called: number;
+    /** Actions it has already tried while guessing what a new word means. Fades. */
+    tried: number[];
+    /** Scores from the last decision, kept so the thinking panel can show them. */
+    attentionScores: number[];
+    actionScores: number[];
+    /** Tick at which to stop and decide again. -1 for "when the current action ends". */
+    redecideAt: number;
+  };
+  lang: {
+    words: WordEntry[];
+    /** How present each class / action is in the pet's mind right now. Fades. */
+    nounTrace: number[];
+    verbTrace: number[];
+    /**
+     * What was present at the moment the player started typing.
+     * People type slowly, so the word is pinned on that moment as well as on the moment it arrives.
+     */
+    listening: { tick: number; noun: number[]; verb: number[]; who: number[] };
+    /**
+     * Words it has just heard and isn't sure about yet. Until `until`, a pat means "yes, that"
+     * and a scolding means "no, not that". While `guessing`, it tries things to find out.
+     */
+    pending: { texts: string[]; since: number; until: number; guessing: boolean };
+  };
+  pet: PetState;
+  objects: WorldObject[];
+}
+
+/** What the player can do. The view sends these; the core never reads the mouse or keyboard. */
+export type Command =
+  /** The player has started typing. The pet notes what it is looking at and doing right now. */
+  | { type: 'listen' }
+  | { type: 'say'; text: string }
+  | { type: 'pat' }
+  | { type: 'scold' }
+  | { type: 'point'; cls: number }
+  /** Get the pet's attention: "hey, you". The next word is taken as its name. */
+  | { type: 'call' }
+  /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */
+  | { type: 'forget'; word: string };
+
+export interface HeardWord {
+  text: string;
+  strength: number;
+  known: boolean;
+  justLearned: boolean;
+  /** What the pet currently thinks the word means, if it has any idea. */
+  meaning: { kind: MeaningKind; name: string } | null;
+}
+
+/** Things that happened during a tick. The view uses them for the log and for effects. */
+export type SimEvent =
+  | { type: 'heard'; tick: number; words: HeardWord[] }
+  | { type: 'learned'; tick: number; word: string; kind: MeaningKind; name: string }
+  | { type: 'said'; tick: number; text: string }
+  | { type: 'decided'; tick: number; verb: VerbName; target: ClassName }
+  | { type: 'effect'; tick: number; verb: VerbName; target: ClassName; note: string }
+  /** It fell ill, or got better. */
+  | { type: 'health'; tick: number; ill: boolean }
+  /** It met a need of its own without being told to. */
+  | { type: 'selfcare'; tick: number; verb: VerbName; target: ClassName }
+  | { type: 'reward'; tick: number; amount: number; source: string }
+  | { type: 'punishment'; tick: number; amount: number; source: string };

@@ -1,0 +1,425 @@
+:root {
+  --bg: #f7f1e8;
+  --card: #fffaf2;
+  --ink: #2f2a25;
+  --muted: #7d7368;
+  --line: #e6dccd;
+  --accent: #e2703a;
+  --good: #4a9d6b;
+  --bad: #c9503f;
+  --track: #efe6d8;
+  --radius: 14px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+.app {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+h1 {
+  font-size: 22px;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.tag {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 8px;
+  vertical-align: middle;
+  margin-left: 6px;
+}
+
+.tools {
+  display: flex;
+  gap: 6px;
+}
+
+button {
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+  min-height: 40px;
+}
+
+button:hover {
+  border-color: #cfc2ae;
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+button.pat {
+  border-color: #b9dcc6;
+  background: #eef8f1;
+  color: #2f6f49;
+  font-weight: 600;
+}
+
+.healthbar {
+  margin-top: 10px;
+}
+
+.healthbar .num {
+  min-width: 44px;
+}
+
+button.mic[aria-pressed='true'] {
+  background: #c7493a;
+  border-color: #c7493a;
+  color: #fff;
+  font-weight: 600;
+}
+
+button[hidden] {
+  display: none;
+}
+
+button.call {
+  border-color: #c9c2ea;
+  background: #f3f0fc;
+  color: #4b3f8f;
+  font-weight: 600;
+}
+
+button.scold {
+  border-color: #ecc3bb;
+  background: #fcefec;
+  color: #9a3a2c;
+  font-weight: 600;
+}
+
+.stage-wrap {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+canvas#stage {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1000 / 430;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.hint {
+  margin: 10px 2px;
+  font-size: 15px;
+  line-height: 1.4;
+  min-height: 2.8em;
+}
+
+.hint b {
+  color: var(--accent);
+}
+
+.talk {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.talk input {
+  flex: 1 1 180px;
+  min-width: 0;
+  font: inherit;
+  font-size: 17px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.talk input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.log {
+  list-style: none;
+  margin: 12px 2px 0;
+  padding: 0;
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 120px;
+}
+
+.log li.you {
+  color: var(--ink);
+}
+
+.log li.pet {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.log li.learned {
+  color: var(--good);
+  font-weight: 700;
+}
+
+.log li.bad {
+  color: var(--bad);
+}
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px;
+  font-size: 13px;
+}
+
+.panel h2 {
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+
+.panel h3 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin: 16px 0 6px;
+}
+
+.panel h4 {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 10px 0 4px;
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--muted);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.now {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.now .k {
+  display: inline-block;
+  width: 78px;
+  color: var(--muted);
+}
+
+.now .why {
+  font-size: 13px;
+}
+
+.bars {
+  display: grid;
+  gap: 4px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 84px 1fr 34px;
+  align-items: center;
+  gap: 6px;
+}
+
+.bar-row .label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar-row .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bar-row.chosen .label {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.track {
+  display: block;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: #d9a441;
+  transition: width 0.15s linear;
+}
+
+.fill.good {
+  background: var(--good);
+}
+
+.fill.bad {
+  background: var(--bad);
+}
+
+.fill.pick {
+  background: var(--accent);
+}
+
+.fill.dim {
+  background: #cfc2ae;
+}
+
+.chem {
+  margin-top: 8px;
+  display: grid;
+  gap: 4px;
+}
+
+.chem .bar-row {
+  grid-template-columns: 84px 1fr;
+}
+
+.credit .bar-row {
+  grid-template-columns: 96px 1fr 34px;
+}
+
+.empty {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.words {
+  display: grid;
+  gap: 6px;
+}
+
+.word {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.word.known {
+  border-color: #b9dcc6;
+  background: #f4fbf6;
+}
+
+.word .text {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.word .means {
+  color: var(--muted);
+}
+
+.word.known .means {
+  color: #2f6f49;
+}
+
+.word .track {
+  grid-column: 1 / -1;
+  position: relative;
+}
+
+.word .forget {
+  border: none;
+  background: none;
+  color: var(--muted);
+  min-height: 0;
+  padding: 0 4px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.word .forget:hover {
+  color: var(--bad);
+}
+
+details {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+@media (max-width: 880px) {
+  .app {
+    grid-template-columns: 1fr;
+    padding: 10px;
+  }
+  .log {
+    min-height: 0;
+  }
+  .talk input {
+    flex-basis: 100%;
+  }
+  .talk button {
+    flex: 1 1 0;
+  }
+}

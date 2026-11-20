@@ -1,0 +1,101 @@
+// The body: a handful of chemicals with levels from 0 to 1.
+//
+// The one rule that matters: nothing rewards the pet directly.
+// Things that happen raise or reduce drives. The change in the drive is what releases
+// reward or punishment:
+//   - a drive pushed UP by something that happened releases punishment;
+//   - a drive that actually goes DOWN releases reward;
+//   - reducing a drive that isn't there does nothing, so food only pays when hungry.
+
+import type { DriveName, SimEvent, SimState } from './types.ts';
+import { DRIVES, TICK_HZ } from './types.ts';
+import type { DriveChanges } from './world.ts';
+
+/** Per-tick multiplier for something that halves every `halfLifeSec` seconds. */
+export function fadePerTick(halfLifeSec: number): number {
+  if (halfLifeSec <= 0) return 1;
+  return Math.pow(0.5, 1 / (halfLifeSec * TICK_HZ));
+}
+
+function clamp01(v: number): number {
+  // `!(v > 0)` also catches NaN, so one bad number can never spread through the body.
+  return !(v > 0) ? 0 : v > 1 ? 1 : v;
+}
+
+/** Events smaller than this are too small to be worth telling the view about. */
+const EVENT_FLOOR = 0.02;
+
+/** Push a drive up. Returns the punishment released. */
+export function raiseDrive(s: SimState, drive: number, amount: number, source: string, ev?: SimEvent[]): number {
+  const level = s.chem.drives[drive];
+  const actual = Math.min(1 - level, Math.max(0, amount));
+  if (actual <= 0) return 0;
+  s.chem.drives[drive] = level + actual;
+  const released = actual * s.genome.chem.punishmentPerDriveRise;
+  s.chem.punishment = clamp01(s.chem.punishment + released);
+  if (ev && released >= EVENT_FLOOR) ev.push({ type: 'punishment', tick: s.tick, amount: released, source });
+  return released;
+}
+
+/** Bring a drive down. Returns the reward released, which is zero if the drive wasn't there. */
+export function reduceDrive(s: SimState, drive: number, amount: number, source: string, ev?: SimEvent[]): number {
+  const level = s.chem.drives[drive];
+  const actual = Math.min(level, Math.max(0, amount));
+  if (actual <= 0) return 0;
+  s.chem.drives[drive] = level - actual;
+  const released = actual * s.genome.chem.rewardPerDriveDrop;
+  s.chem.reward = clamp01(s.chem.reward + released);
+  if (ev && released >= EVENT_FLOOR) ev.push({ type: 'reward', tick: s.tick, amount: released, source });
+  return released;
+}
+
+/**
+ * Apply a set of drive raisers and reducers given off by an object or an action.
+ * Returns how far the drives actually fell in total, so the caller can tell whether anything
+ * was relieved. (Not the reward: that depends on the pet's genes, and "was it hungry?" shouldn't.)
+ */
+export function applyDriveChanges(
+  s: SimState,
+  changes: DriveChanges | undefined,
+  scale: number,
+  source: string,
+  ev?: SimEvent[],
+): number {
+  if (!changes) return 0;
+  let relief = 0;
+  for (let d = 0; d < DRIVES.length; d++) {
+    const delta = changes[DRIVES[d] as DriveName];
+    if (!delta) continue;
+    if (delta > 0) raiseDrive(s, d, delta * scale, source, ev);
+    else {
+      const before = s.chem.drives[d];
+      reduceDrive(s, d, -delta * scale, source, ev);
+      relief += before - s.chem.drives[d];
+    }
+  }
+  return relief;
+}
+
+/** Reward given straight to the bloodstream. Only the player's hand does this. */
+export function injectReward(s: SimState, amount: number): void {
+  s.chem.reward = clamp01(s.chem.reward + amount);
+}
+
+export function injectPunishment(s: SimState, amount: number): void {
+  s.chem.punishment = clamp01(s.chem.punishment + amount);
+}
+
+/** One tick of the body's own clockwork: drives build up or fade, reward and punishment wear off. */
+export function tickChemistry(s: SimState): void {
+  const g = s.genome.chem;
+  for (let d = 0; d < DRIVES.length; d++) {
+    const gene = g.drives[DRIVES[d] as DriveName];
+    let level = s.chem.drives[d] + gene.driftPerSec / TICK_HZ;
+    level *= fadePerTick(gene.halfLifeSec);
+    s.chem.drives[d] = clamp01(level);
+  }
+  s.chem.reward *= fadePerTick(g.rewardHalfLifeSec);
+  s.chem.punishment *= fadePerTick(g.punishmentHalfLifeSec);
+  if (s.chem.reward < 1e-6) s.chem.reward = 0;
+  if (s.chem.punishment < 1e-6) s.chem.punishment = 0;
+}

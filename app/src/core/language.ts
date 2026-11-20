@@ -1,0 +1,513 @@
+// Language: the pet starts with no words at all.
+//
+// A word is just a string with a link strength to each thing the brain can attend to (nouns),
+// each thing it can do (verbs) and each somebody (only itself, for now). All links start at zero.
+// A "word" can be a short phrase: "wake up" is one word to the pet.
+//
+// When the pet hears a word:
+//   - its link to whatever the pet is looking at and doing right now gets a bit stronger;
+//   - its links to everything that isn't present get a bit weaker;
+//   - if another word already means that thing, the new word sticks to it less;
+//   - the word's strongest meaning pushes its other meanings down.
+// Heard across different moments, a word ends up attached to the one thing that was
+// always there when it was said. Nothing here knows any English.
+//
+// The player can answer the pet's guesses, the way you would with a dog:
+//   - a pat just after an unsure word means "yes, that" and pins the word on what is present;
+//   - a scolding means "no, not that" and unpins it.
+
+import type { HeardWord, MeaningKind, SimEvent, SimState, WordEntry } from './types.ts';
+import { CLASSES, TICK_HZ, VERBS, WHO } from './types.ts';
+
+export const MAX_WORDS_PER_UTTERANCE = 5;
+export const MAX_WORD_LENGTH = 14;
+
+const KINDS: readonly MeaningKind[] = ['noun', 'verb', 'who'];
+const SELF = WHO.indexOf('self');
+const WAIT = VERBS.indexOf('wait');
+
+/** Split what the player typed into at most five lowercase words. Punctuation and digits are dropped. */
+export function tokenize(text: string): string[] {
+  const out: string[] = [];
+  if (typeof text !== 'string') return out;
+  // Normalise first so "café" is one word however it was typed; keep accents and combining marks.
+  for (const raw of text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{M}]+/u)) {
+    if (!raw) continue;
+    // Cut by whole characters, never through the middle of one.
+    const word = Array.from(raw).slice(0, MAX_WORD_LENGTH).join('');
+    if (!out.includes(word)) out.push(word);
+    if (out.length >= MAX_WORDS_PER_UTTERANCE) break;
+  }
+  return out;
+}
+
+function findWord(s: SimState, text: string): WordEntry | null {
+  for (const w of s.lang.words) if (w.text === text) return w;
+  return null;
+}
+
+/**
+ * Group what was typed into the units the pet treats as words.
+ *
+ * It keeps words it knows apart and takes a run of words it has never met as one new word,
+ * so "wake up" is learned as a single thing while "push ball" stays two once it knows either.
+ * In order of preference, at each position:
+ *   1. a phrase it knows;
+ *   2. a single word it knows;
+ *   3. a phrase it has met but isn't sure of (unless a word it knows is hiding inside);
+ *   4. a single word it has met;
+ *   5. a new run of words it has never met.
+ */
+export function unitsOf(s: SimState, text: string): string[] {
+  const tokens = tokenize(text);
+  const maxLen = Math.max(1, Math.round(s.genome.lang.maxPhraseWords));
+  const knownSingle = (i: number): boolean => findWord(s, tokens[i])?.known === true;
+  const phraseAt = (i: number, mustBeKnown: boolean): number => {
+    for (let n = Math.min(maxLen, tokens.length - i); n >= 2; n--) {
+      const w = findWord(s, tokens.slice(i, i + n).join(' '));
+      if (!w) continue;
+      if (mustBeKnown) {
+        if (w.known) return n;
+        continue;
+      }
+      let hidesKnown = false;
+      for (let j = i; j < i + n; j++) if (knownSingle(j)) hidesKnown = true;
+      if (!hidesKnown) return n;
+    }
+    return 0;
+  };
+  const met = (i: number): boolean => findWord(s, tokens[i]) !== null || phraseAt(i, true) > 0 || phraseAt(i, false) > 0;
+
+  const units: string[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    let n = phraseAt(i, true);
+    if (!n && knownSingle(i)) n = 1;
+    if (!n) n = phraseAt(i, false);
+    if (!n && findWord(s, tokens[i])) n = 1;
+    if (!n) {
+      n = 1;
+      while (n < maxLen && i + n < tokens.length && !met(i + n)) n++;
+    }
+    const unit = tokens.slice(i, i + n).join(' ');
+    if (!units.includes(unit)) units.push(unit);
+    i += n;
+  }
+  return units;
+}
+
+export interface Meaning {
+  kind: MeaningKind;
+  index: number;
+  strength: number;
+}
+
+type Links = Pick<WordEntry, 'noun' | 'verb' | 'who'>;
+
+function linksOf(w: Links, kind: MeaningKind): number[] {
+  return kind === 'noun' ? w.noun : kind === 'verb' ? w.verb : w.who;
+}
+
+/** The word's strongest link, or null if it has none yet. */
+export function meaningOf(w: WordEntry): Meaning | null {
+  let best: Meaning | null = null;
+  for (const kind of KINDS) {
+    const links = linksOf(w, kind);
+    for (let i = 0; i < links.length; i++) {
+      if (links[i] > (best?.strength ?? 0)) best = { kind, index: i, strength: links[i] };
+    }
+  }
+  return best;
+}
+
+export function meaningName(m: Meaning): string {
+  if (m.kind === 'noun') return CLASSES[m.index];
+  if (m.kind === 'verb') return VERBS[m.index];
+  return 'itself';
+}
+
+/** The word the pet would use for a class, an action or itself: a known word whose main meaning is that. */
+export function wordFor(s: SimState, kind: MeaningKind, index: number): WordEntry | null {
+  let best: WordEntry | null = null;
+  let bestStrength = 0;
+  for (const w of s.lang.words) {
+    if (!w.known) continue;
+    const m = meaningOf(w);
+    if (!m || m.kind !== kind || m.index !== index) continue;
+    if (m.strength > bestStrength) {
+      best = w;
+      bestStrength = m.strength;
+    }
+  }
+  return best;
+}
+
+function findOrAddWord(s: SimState, text: string, keep: readonly string[]): WordEntry | null {
+  const found = findWord(s, text);
+  if (found) return found;
+  const words = s.lang.words;
+  if (words.length >= s.genome.lang.maxWords) {
+    // Memory is full: forget the weakest word it never properly learned.
+    // Never one from the sentence it is hearing right now.
+    let weakest = -1;
+    let weakestStrength = Infinity;
+    for (let i = 0; i < words.length; i++) {
+      if (words[i].known || keep.includes(words[i].text)) continue;
+      const strength = meaningOf(words[i])?.strength ?? 0;
+      if (strength < weakestStrength) {
+        weakest = i;
+        weakestStrength = strength;
+      }
+    }
+    if (weakest < 0) return null;
+    words.splice(weakest, 1);
+  }
+  const fresh: WordEntry = {
+    text,
+    noun: new Array<number>(CLASSES.length).fill(0),
+    verb: new Array<number>(VERBS.length).fill(0),
+    who: new Array<number>(WHO.length).fill(0),
+    timesHeard: 0,
+    known: false,
+  };
+  words.push(fresh);
+  return fresh;
+}
+
+/** How loudly a link calls for its concept: silent below `quiet`, full volume from `full` up. */
+function callVolume(link: number, quiet: number, full: number): number {
+  if (link <= quiet) return 0;
+  if (link >= full || full <= quiet) return 1;
+  return (link - quiet) / (full - quiet);
+}
+
+/** Strongest claim any OTHER word has on a concept. */
+function claimedByOthers(s: SimState, self: WordEntry, kind: MeaningKind, index: number): number {
+  let max = 0;
+  for (const w of s.lang.words) {
+    if (w === self) continue;
+    const v = linksOf(w, kind)[index];
+    if (v > max) max = v;
+  }
+  return max;
+}
+
+/** How hard the player is singling something out right now: a thing they clicked, or the pet they called. */
+function singledOut(s: SimState): number {
+  let pointing = s.brain.called;
+  for (const p of s.brain.pointed) if (p > pointing) pointing = p;
+  return Math.min(1, pointing * s.genome.lang.pointingGain);
+}
+
+/**
+ * How present a class, an action or the pet itself is in its mind at the moment it hears a word, 0 to 1.
+ *
+ * The rule the player can rely on:
+ *   - Point at a thing, then say a word: the word is about that thing. Everything else is muted.
+ *   - Call the pet, then say a word: the word is about the pet. That is how it gets a name.
+ *   - Say a word without either: the word is mostly about what the pet is doing.
+ *     What it is looking at counts too, but less.
+ */
+export function presenceNow(s: SimState, kind: MeaningKind, index: number): number {
+  const g = s.genome.lang;
+  const mute = 1 - g.pointingMutesOthers * singledOut(s);
+  if (kind === 'verb') return s.lang.verbTrace[index] * mute;
+  if (kind === 'who') return index === SELF ? Math.min(1, s.brain.called * g.pointingGain) : 0;
+  const pointedHere = Math.min(1, s.brain.pointed[index] * g.pointingGain);
+  const lookedAt = s.lang.nounTrace[index] * g.nounSalienceUnpointed * mute;
+  return Math.max(pointedHere, lookedAt);
+}
+
+/**
+ * Presence used for learning a word.
+ * If the pet noted the moment the player started typing, that moment counts in full
+ * and the moment the word arrives counts for less. With no note, only the arrival counts.
+ */
+export function presence(s: SimState, kind: MeaningKind, index: number): number {
+  const now = presenceNow(s, kind, index);
+  const note = s.lang.listening;
+  if (note.tick < 0 || s.tick - note.tick > s.genome.lang.listenWindowSec * TICK_HZ) return now;
+  const then = linksOf(note, kind)[index];
+  const late = now * s.genome.lang.arrivalWeight;
+  return then > late ? then : late;
+}
+
+/** The player has started typing: note what is present right now. */
+export function startListening(s: SimState): void {
+  s.lang.listening = {
+    tick: s.tick,
+    noun: CLASSES.map((_, c) => presenceNow(s, 'noun', c)),
+    verb: VERBS.map((_, v) => presenceNow(s, 'verb', v)),
+    who: WHO.map((_, p) => presenceNow(s, 'who', p)),
+  };
+}
+
+/** The action a pat or a scolding is about: what it is doing, or what it only just stopped doing. */
+export function actionInFocus(s: SimState): number {
+  const late = s.tick - s.pet.actionStartedAt < s.genome.lang.patLagSec * TICK_HZ;
+  return late ? s.pet.previousAction : s.pet.action;
+}
+
+/** Presence for a "yes" or a "no": like presenceNow, but sharply about the one action in focus. */
+function answerPresence(s: SimState, kind: MeaningKind, index: number): number {
+  const here = presenceNow(s, kind, index);
+  if (kind !== 'verb') return here;
+  return index === actionInFocus(s) ? here : here * s.genome.lang.confirmSpill;
+}
+
+/** Once a name has landed, the pointing or calling that went with it has done its job. */
+function nameLanded(s: SimState, w: WordEntry): void {
+  const m = meaningOf(w);
+  if (!w.known || !m) return;
+  if (m.kind === 'noun') s.brain.pointed[m.index] = 0;
+  if (m.kind === 'who') s.brain.called = 0;
+}
+
+/** Is the pet still waiting to find out what a word means? */
+export function pendingLive(s: SimState): boolean {
+  return s.lang.pending.texts.length > 0 && s.tick <= s.lang.pending.until;
+}
+
+/** Is it actively trying things to find out? */
+export function isGuessing(s: SimState): boolean {
+  return s.lang.pending.guessing && pendingLive(s);
+}
+
+function clearPending(s: SimState): void {
+  s.lang.pending = { texts: [], since: -1, until: -1, guessing: false };
+}
+
+/**
+ * A single word has just become known. Any half-learned lump that contains it ("push ball",
+ * said before it knew "ball") will never be heard as a lump again, so forget it.
+ */
+function dropStalePhrases(s: SimState, learned: string): void {
+  if (learned.includes(' ')) return;
+  const stale = (text: string): boolean => text.includes(' ') && text.split(' ').includes(learned);
+  s.lang.words = s.lang.words.filter((w) => w.known || !stale(w.text));
+  s.lang.pending.texts = s.lang.pending.texts.filter((t) => findWord(s, t) !== null);
+}
+
+/** Tidy up after a word's links changed: one meaning per word, known or not, and tell the brain. */
+function afterChange(s: SimState, w: WordEntry, ev: SimEvent[]): HeardWord {
+  const g = s.genome.lang;
+
+  // One meaning per word: the strongest link pushes the others down.
+  const after = meaningOf(w);
+  if (after) {
+    const squash = g.oneMeaningPerWord * after.strength;
+    for (const kind of KINDS) {
+      const links = linksOf(w, kind);
+      for (let i = 0; i < links.length; i++) {
+        if (!(after.kind === kind && after.index === i)) links[i] *= 1 - squash;
+      }
+    }
+  }
+
+  const wasKnown = w.known;
+  const strength = after?.strength ?? 0;
+  // A little slack below the threshold so a word doesn't flicker in and out of being known.
+  w.known = wasKnown ? strength >= g.knownThreshold - g.knownSlack : strength >= g.knownThreshold;
+  const justLearned = !wasKnown && w.known;
+  if (justLearned && after) {
+    ev.push({ type: 'learned', tick: s.tick, word: w.text, kind: after.kind, name: meaningName(after) });
+    dropStalePhrases(s, w.text);
+  }
+  return {
+    text: w.text,
+    strength,
+    known: w.known,
+    justLearned,
+    meaning: after ? { kind: after.kind, name: meaningName(after) } : null,
+  };
+}
+
+/**
+ * Tell the brain what a word calls for. Faint links say nothing (so a stray association from one
+ * unlucky moment doesn't steer the pet); a word at the "known" threshold calls at full volume.
+ * Returns how loudly the word called the pet by name.
+ */
+function callBrain(s: SimState, w: WordEntry): number {
+  const g = s.genome.lang;
+  for (let c = 0; c < w.noun.length; c++) {
+    const call = callVolume(w.noun[c], g.quietBelow, g.knownThreshold);
+    if (call > s.brain.heardNoun[c]) s.brain.heardNoun[c] = call;
+  }
+  for (let v = 0; v < w.verb.length; v++) {
+    const call = callVolume(w.verb[v], g.quietBelow, g.knownThreshold);
+    if (call > s.brain.heardVerb[v]) s.brain.heardVerb[v] = call;
+  }
+  return callVolume(w.who[SELF], g.quietBelow, g.knownThreshold);
+}
+
+function updateLinks(s: SimState, w: WordEntry, kind: MeaningKind, before: Meaning | null, plastic: number): void {
+  const g = s.genome.lang;
+  const links = linksOf(w, kind);
+  for (let i = 0; i < links.length; i++) {
+    const a = links[i];
+    const here = presence(s, kind, i);
+    const isMainMeaning = before !== null && before.kind === kind && before.index === i;
+    const claimed = claimedByOthers(s, w, kind, i);
+    const up = g.learnUp * here * (1 - g.mutualExclusivity * claimed) * (1 - a) * (isMainMeaning ? 1 : plastic);
+    const down = g.learnDown * (1 - here) * a * plastic;
+    const next = a + up - down;
+    links[i] = !(next > 0) ? 0 : next > 1 ? 1 : next;
+  }
+}
+
+/**
+ * The pet hears something the player typed.
+ * Updates the word links, tells the brain what the words call for, and reports what happened.
+ * Returns the strongest link among the words heard (0 if none meant anything yet).
+ */
+export function hear(s: SimState, text: string, ev: SimEvent[]): number {
+  const g = s.genome.lang;
+  const heard: HeardWord[] = [];
+  const unsure: string[] = [];
+  let loudest = 0;
+  let nameCall = 0;
+  let heardKnownVerb = false;
+  let otherCall = false;
+  const units = unitsOf(s, text);
+
+  // A word was waiting for a "yes" about the thing the player singled out, and the player has
+  // moved on to saying something else: let go of that thing, or this would be taken as its name too.
+  if (pendingLive(s) && !s.lang.pending.guessing && !units.some((u) => s.lang.pending.texts.includes(u))) {
+    s.brain.pointed.fill(0);
+    s.brain.called = 0;
+  }
+  const naming = singledOut(s) > g.namingAbove;
+
+  for (const unit of units) {
+    const w = findOrAddWord(s, unit, units);
+    if (!w) continue;
+    w.timesHeard++;
+
+    const before = meaningOf(w);
+    // A word it knows well changes slowly, so using it as a command doesn't unteach it.
+    const plastic = 1 - g.stability * (before?.strength ?? 0);
+    for (const kind of KINDS) updateLinks(s, w, kind, before, plastic);
+
+    const report = afterChange(s, w, ev);
+    nameLanded(s, w);
+    const called = callBrain(s, w);
+    if (called > nameCall) nameCall = called;
+    if (w.known && report.meaning) {
+      if (report.meaning.kind === 'verb') heardKnownVerb = true;
+      if (report.meaning.kind !== 'who') otherCall = true;
+    }
+    if (!w.known) unsure.push(w.text);
+    if (report.strength > loudest) loudest = report.strength;
+    heard.push(report);
+  }
+
+  // Hearing its name: it stops and looks at you, unless you went on to ask for something.
+  if (nameCall > 0) {
+    s.pet.calledAt = s.tick;
+    if (!otherCall && nameCall > s.brain.heardVerb[WAIT]) s.brain.heardVerb[WAIT] = nameCall;
+  }
+
+  // Words it isn't sure of stay on its mind for a while. If nothing told it what they are about,
+  // it starts trying things to find out.
+  if (unsure.length > 0) {
+    const guessing = !naming && !heardKnownVerb;
+    s.lang.pending = {
+      texts: unsure,
+      since: s.tick,
+      until: s.tick + Math.round((guessing ? g.guessSec : g.confirmWindowSec) * TICK_HZ),
+      guessing,
+    };
+  } else if (heard.length > 0) {
+    clearPending(s);
+  }
+
+  // The note about when the player started typing has been used up.
+  s.lang.listening.tick = -1;
+  if (heard.length > 0) ev.push({ type: 'heard', tick: s.tick, words: heard });
+  return loudest;
+}
+
+/**
+ * While it is guessing, the words on its mind keep calling for whatever they are faintly linked to,
+ * so it tries its best guess first.
+ */
+export function recallPending(s: SimState): void {
+  for (const text of s.lang.pending.texts) {
+    const w = findWord(s, text);
+    if (w) callBrain(s, w);
+  }
+}
+
+/**
+ * "Yes, that." A pat while a word is still on its mind pins the word on what is present right now.
+ * Returns what it now makes of each word, for the echo.
+ */
+export function confirmPending(s: SimState, ev: SimEvent[]): HeardWord[] {
+  const g = s.genome.lang;
+  const out: HeardWord[] = [];
+  if (!pendingLive(s)) return out;
+  const still: string[] = [];
+  for (const text of s.lang.pending.texts) {
+    const w = findWord(s, text);
+    if (!w) continue;
+    for (const kind of KINDS) {
+      const links = linksOf(w, kind);
+      for (let i = 0; i < links.length; i++) {
+        const a = links[i];
+        const here = answerPresence(s, kind, i);
+        const claimed = claimedByOthers(s, w, kind, i);
+        const next = a + g.confirmUp * here * (1 - g.mutualExclusivity * claimed) * (1 - a) - g.confirmDown * (1 - here) * a;
+        links[i] = !(next > 0) ? 0 : next > 1 ? 1 : next;
+      }
+    }
+    const report = afterChange(s, w, ev);
+    nameLanded(s, w);
+    if (!w.known) still.push(text);
+    out.push(report);
+  }
+  if (still.length > 0) s.lang.pending.texts = still;
+  else clearPending(s);
+  return out;
+}
+
+/** "No, not that." A scolding while a word is on its mind unpins it from what is present right now. */
+export function denyPending(s: SimState): void {
+  const g = s.genome.lang;
+  if (!pendingLive(s)) return;
+  for (const text of s.lang.pending.texts) {
+    const w = findWord(s, text);
+    if (!w) continue;
+    for (const kind of KINDS) {
+      const links = linksOf(w, kind);
+      for (let i = 0; i < links.length; i++) links[i] *= 1 - g.denyDown * answerPresence(s, kind, i);
+    }
+  }
+}
+
+/** A guess came and went with no pat: a quiet "no". The words on its mind loosen their hold on that action. */
+export function missPending(s: SimState, action: number): void {
+  const keep = 1 - s.genome.lang.guessMiss;
+  for (const text of s.lang.pending.texts) {
+    const w = findWord(s, text);
+    if (w) w.verb[action] *= keep;
+  }
+}
+
+/** Wipe a word from memory. A debugging tool for the player, not something the pet does. */
+export function forgetWord(s: SimState, text: string): boolean {
+  const i = s.lang.words.findIndex((w) => w.text === text);
+  if (i < 0) return false;
+  s.lang.words.splice(i, 1);
+  s.lang.pending.texts = s.lang.pending.texts.filter((t) => t !== text);
+  return true;
+}
+
+/** What the pet says back straight after hearing: "ball?" while unsure, "ball!" the moment it clicks. */
+export function echoFor(heard: readonly HeardWord[]): string {
+  const parts: string[] = [];
+  for (const h of heard) {
+    if (h.justLearned) parts.push(`${h.text}!`);
+    else if (!h.known) parts.push(`${h.text}?`);
+  }
+  return parts.join(' ');
+}

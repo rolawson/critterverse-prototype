@@ -1,0 +1,191 @@
+// The "what it's thinking" panel. It only reads the Thinking summary from the core.
+
+import type { Thinking } from '../core/index.ts';
+
+function el<T extends HTMLElement>(id: string): T {
+  const found = document.getElementById(id);
+  if (!found) throw new Error(`Missing element #${id}`);
+  return found as T;
+}
+
+const FEELING: Record<string, string> = {
+  hunger: 'hungry',
+  tiredness: 'tired',
+  boredom: 'bored',
+  loneliness: 'lonely',
+  distress: 'upset',
+};
+
+interface Row {
+  root: HTMLElement;
+  label: HTMLElement;
+  fill: HTMLElement;
+  num: HTMLElement | null;
+}
+
+function makeRow(parent: HTMLElement, withNumber: boolean): Row {
+  const root = document.createElement('div');
+  root.className = 'bar-row';
+  const label = document.createElement('span');
+  label.className = 'label';
+  const track = document.createElement('span');
+  track.className = 'track';
+  const fill = document.createElement('i');
+  fill.className = 'fill';
+  track.append(fill);
+  root.append(label, track);
+  let num: HTMLElement | null = null;
+  if (withNumber) {
+    num = document.createElement('span');
+    num.className = 'num';
+    root.append(num);
+  }
+  parent.append(root);
+  return { root, label, fill, num };
+}
+
+/** Keep a list of bar rows the same length as the data, reusing elements. */
+function syncRows(parent: HTMLElement, rows: Row[], count: number, withNumber: boolean): void {
+  while (rows.length < count) rows.push(makeRow(parent, withNumber));
+  while (rows.length > count) rows.pop()!.root.remove();
+}
+
+export class Panel {
+  private driveRows: Row[] = [];
+  private attentionRows: Row[] = [];
+  private actionRows: Row[] = [];
+  private creditRows: Row[] = [];
+  private wordsKey = 'not drawn yet';
+  private readonly onForget: (word: string) => void;
+
+  constructor(onForget: (word: string) => void) {
+    this.onForget = onForget;
+  }
+
+  update(t: Thinking): void {
+    const mins = Math.floor(t.seconds / 60);
+    const secs = Math.floor(t.seconds % 60);
+    el('age').textContent = `· age ${mins}:${String(secs).padStart(2, '0')}`;
+
+    el('looking').textContent = t.lookingAt ? `the ${t.lookingAt}` : 'nothing yet';
+    el('doing').textContent = t.phase === 'approach' ? `${t.doing} (walking over)` : t.doing;
+    el('why').textContent = t.why.length
+      ? t.why.map((w) => `${w.label} ${w.amount >= 0 ? '+' : '−'}${Math.abs(w.amount).toFixed(2)}`).join(', ')
+      : 'no strong reason: it is just trying things';
+
+    const health = el('health');
+    health.style.width = `${Math.round(t.health * 100)}%`;
+    health.className = t.ill ? 'fill bad' : t.health < 0.6 ? 'fill' : 'fill good';
+    el('healthnote').textContent = t.ill ? 'ill' : t.health < 0.6 ? 'poorly' : 'well';
+
+    const drives = el('drives');
+    syncRows(drives, this.driveRows, t.drives.length, true);
+    t.drives.forEach((d, i) => {
+      const row = this.driveRows[i];
+      row.label.textContent = FEELING[d.name] ?? d.name;
+      row.fill.style.width = `${Math.round(d.level * 100)}%`;
+      row.num!.textContent = d.level.toFixed(2);
+    });
+    el('reward').style.width = `${Math.min(100, Math.round(t.reward * 160))}%`;
+    el('punish').style.width = `${Math.min(100, Math.round(t.punishment * 160))}%`;
+
+    const credit = el('credit');
+    if (t.credit.length === 0) {
+      syncRows(credit, this.creditRows, 0, true);
+      if (!credit.querySelector('.empty')) {
+        const none = document.createElement('div');
+        none.className = 'empty';
+        none.textContent = 'nothing recent';
+        credit.append(none);
+      }
+    } else {
+      credit.querySelector('.empty')?.remove();
+      syncRows(credit, this.creditRows, t.credit.length, true);
+      t.credit.forEach((c, i) => {
+        const row = this.creditRows[i];
+        row.label.textContent = c.label;
+        row.fill.className = i === 0 ? 'fill pick' : 'fill dim';
+        row.fill.style.width = `${Math.round(Math.min(1, c.share * 2) * 100)}%`;
+        row.num!.textContent = `${Math.round(Math.min(1, c.share * 2) * 100)}%`;
+      });
+    }
+
+    this.scoreRows(el('attention'), this.attentionRows, t.attention.filter((a) => a.visible));
+    this.scoreRows(el('actions'), this.actionRows, t.actions);
+    this.words(t);
+  }
+
+  private scoreRows(parent: HTMLElement, rows: Row[], items: { name: string; score: number; chosen: boolean }[]): void {
+    syncRows(parent, rows, items.length, true);
+    const scores = items.map((i) => i.score);
+    const lo = Math.min(...scores, 0) - 0.05;
+    const hi = Math.max(...scores, 0.5);
+    items.forEach((item, i) => {
+      const row = rows[i];
+      row.root.className = item.chosen ? 'bar-row chosen' : 'bar-row';
+      row.label.textContent = item.name;
+      row.fill.className = item.chosen ? 'fill pick' : 'fill dim';
+      row.fill.style.width = `${Math.round(((item.score - lo) / (hi - lo)) * 100)}%`;
+      row.num!.textContent = item.score.toFixed(2);
+    });
+  }
+
+  private words(t: Thinking): void {
+    const known = t.words.filter((w) => w.known).length;
+    el('wordcount').textContent = t.words.length ? `· ${known} known` : '';
+    // Rebuild only when something visible changed.
+    const key = t.words
+      .map((w) => `${w.text}|${w.known}|${w.meaning?.name}|${w.strength.toFixed(2)}|${w.otherGuess?.name}`)
+      .join(';');
+    if (key === this.wordsKey) return;
+    this.wordsKey = key;
+
+    const box = el('words');
+    box.textContent = '';
+    if (t.words.length === 0) {
+      const none = document.createElement('div');
+      none.className = 'empty';
+      none.textContent = 'None yet. It was born knowing no words.';
+      box.append(none);
+      return;
+    }
+    for (const w of t.words) {
+      const card = document.createElement('div');
+      card.className = w.known ? 'word known' : 'word';
+
+      const line = document.createElement('div');
+      const text = document.createElement('span');
+      text.className = 'text';
+      text.textContent = w.text;
+      const means = document.createElement('span');
+      means.className = 'means';
+      const plain = (name: string): string => (name === 'itself' ? 'its name' : name);
+      if (!w.meaning) means.textContent = ' · no idea yet';
+      else if (w.known && w.meaning.kind === 'who') means.textContent = ' = its name';
+      else if (w.known) means.textContent = ` = ${w.meaning.kind === 'noun' ? 'the ' : 'to '}${w.meaning.name}`;
+      else {
+        const also = w.otherGuess ? ` or ${plain(w.otherGuess.name)}` : '';
+        means.textContent = ` · maybe ${plain(w.meaning.name)}${also}?`;
+      }
+      line.append(text, means);
+
+      const forget = document.createElement('button');
+      forget.type = 'button';
+      forget.className = 'forget';
+      forget.title = `Make it forget "${w.text}"`;
+      forget.setAttribute('aria-label', `Forget ${w.text}`);
+      forget.textContent = '×';
+      forget.addEventListener('click', () => this.onForget(w.text));
+
+      const track = document.createElement('span');
+      track.className = 'track';
+      const fill = document.createElement('i');
+      fill.className = w.known ? 'fill good' : 'fill';
+      fill.style.width = `${Math.round(w.strength * 100)}%`;
+      track.append(fill);
+
+      card.append(line, forget, track);
+      box.append(card);
+    }
+  }
+}

@@ -1,0 +1,780 @@
+// The simulation loop. No drawing, no timers, no browser: just state in, state out.
+//
+//   const pet = createSim(seed);
+//   const events = step(pet, commands);   // advances one tick (a tenth of a simulated second)
+//
+// Same seed + same commands on the same ticks = the same run, every time.
+
+import {
+  ATT,
+  DEC,
+  applyInstincts,
+  attentionInputs,
+  decisionInputs,
+  fadeFraction,
+  fadeResponsible,
+  markResponsible,
+  newTract,
+  reinforce,
+  settle,
+  tractScore,
+} from './brain.ts';
+import {
+  applyDriveChanges,
+  fadePerTick,
+  injectPunishment,
+  injectReward,
+  raiseDrive,
+  reduceDrive,
+  tickChemistry,
+} from './chemistry.ts';
+import type { Genome } from './genome.ts';
+import { completeGenome, defaultGenome } from './genome.ts';
+import {
+  actionInFocus,
+  confirmPending,
+  denyPending,
+  echoFor,
+  forgetWord,
+  hear,
+  isGuessing,
+  missPending,
+  pendingLive,
+  recallPending,
+  startListening,
+  wordFor,
+} from './language.ts';
+import { nextNoise, nextRandom, seedRng } from './rng.ts';
+import type { ClassName, Command, SimEvent, SimState, Tract, VerbName, WorldObject } from './types.ts';
+import { CLASSES, DRIVES, ROOM_WIDTH, TICK_HZ, VERBS, WHO } from './types.ts';
+import type { Affordance } from './world.ts';
+import {
+  BALL_FRICTION_PER_SEC,
+  BALL_KICK_SPEED,
+  BALL_ROLL_SPEED,
+  BOUNCE_KEEP,
+  CLASS_DEFS,
+  HEARD_QUIET,
+  MAT_LEFT,
+  MAT_RIGHT,
+  NO_RELIEF_BELOW,
+  NUDGE_LIMIT,
+  NUDGE_STEP,
+  ROOM_MARGIN,
+  SELF_CARE_RELIEF,
+  STOP_SPEED,
+  VERB_DEFS,
+} from './world.ts';
+
+/** Score shown for a class the pet can't see right now. */
+export const HIDDEN_SCORE = -99;
+
+const LONELINESS = DRIVES.indexOf('loneliness');
+const DISTRESS = DRIVES.indexOf('distress');
+const TIREDNESS = DRIVES.indexOf('tiredness');
+const WAIT = VERBS.indexOf('wait');
+const SELF = WHO.indexOf('self');
+
+function zeros(n: number): number[] {
+  return new Array<number>(n).fill(0);
+}
+
+function clampRoom(x: number): number {
+  return Math.min(ROOM_WIDTH - ROOM_MARGIN, Math.max(ROOM_MARGIN, x));
+}
+
+function secToTicks(sec: number): number {
+  return Math.max(1, Math.round(sec * TICK_HZ));
+}
+
+export function createSim(seed: number, genome: Genome = defaultGenome()): SimState {
+  // Copy the genome so the pet owns its own, and so it is plain data like everything else.
+  const g = JSON.parse(JSON.stringify(genome)) as Genome;
+  const attention = newTract(ATT.size, CLASSES.length);
+  const decision = newTract(DEC.size, VERBS.length);
+  applyInstincts(g, attention, decision);
+
+  const objects: WorldObject[] = CLASSES.map((name, i) => ({
+    id: i,
+    cls: i,
+    x: CLASS_DEFS[name].startX,
+    vx: 0,
+    homeX: CLASS_DEFS[name].startX,
+    present: true,
+    returnsAt: -1,
+  }));
+
+  return {
+    version: 3,
+    tick: 0,
+    rng: seedRng(seed),
+    genome: g,
+    chem: {
+      drives: DRIVES.map((d) => g.chem.drives[d].start),
+      reward: 0,
+      punishment: 0,
+      health: g.chem.health.start,
+    },
+    brain: {
+      attention,
+      decision,
+      attentionFatigue: zeros(CLASSES.length),
+      actionFatigue: zeros(VERBS.length),
+      heardNoun: zeros(CLASSES.length),
+      heardVerb: zeros(VERBS.length),
+      pointed: zeros(CLASSES.length),
+      called: 0,
+      tried: zeros(VERBS.length),
+      attentionScores: zeros(CLASSES.length),
+      actionScores: zeros(VERBS.length),
+      redecideAt: 0,
+    },
+    lang: {
+      words: [],
+      nounTrace: zeros(CLASSES.length),
+      verbTrace: zeros(VERBS.length),
+      listening: { tick: -1, noun: zeros(CLASSES.length), verb: zeros(VERBS.length), who: zeros(WHO.length) },
+      pending: { texts: [], since: -1, until: -1, guessing: false },
+    },
+    pet: {
+      x: 36,
+      facing: 1,
+      attention: -1,
+      action: 0,
+      previousAction: 0,
+      phase: 'act',
+      phaseTicks: 0,
+      effectDone: true,
+      prompted: false,
+      actionStartedAt: 0,
+      said: { text: '', tick: -1 },
+      lastSpokeAt: -1,
+      lastPattedAt: -1,
+      lastScoldedAt: -1,
+      calledAt: -1,
+      ill: false,
+    },
+    objects,
+  };
+}
+
+export function serialize(s: SimState): string {
+  return JSON.stringify(s);
+}
+
+/**
+ * Load a save. A save from an older build gets any missing genome numbers filled in from the
+ * defaults. Anything whose shape doesn't match what this build expects is refused, so a broken
+ * save can never half-load and poison the maths.
+ */
+export function deserialize(json: string): SimState {
+  const bad = (): never => {
+    throw new Error('Not a Critters save this version can read');
+  };
+  const s = JSON.parse(json) as SimState;
+  if (!s || typeof s !== 'object' || !s.genome || !s.brain || !s.pet || !s.chem || !s.lang) bad();
+  s.genome = completeGenome(s.genome);
+  // A pet saved before health existed: it starts out well. (Its instincts stay as they were.)
+  if (s.pet.prompted === undefined) s.pet.prompted = false;
+  if ((s.version as number) === 2) {
+    s.version = 3;
+    if (s.chem.health === undefined) s.chem.health = s.genome.chem.health.start;
+    if (s.pet.ill === undefined) s.pet.ill = false;
+  }
+  if (s.version !== 3) bad();
+
+  const numbers = (a: unknown, length: number): boolean =>
+    Array.isArray(a) && a.length === length && a.every((n) => typeof n === 'number' && Number.isFinite(n));
+  const tract = (t: Tract | undefined, nIn: number, nOut: number): boolean =>
+    !!t &&
+    t.nIn === nIn &&
+    t.nOut === nOut &&
+    [t.excFast, t.excSlow, t.inhFast, t.inhSlow, t.responsible].every((a) => numbers(a, nIn * nOut));
+  const C = CLASSES.length;
+  const V = VERBS.length;
+  const W = WHO.length;
+  const whole = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n);
+  const int = (n: unknown): boolean => Number.isInteger(n);
+
+  const ok =
+    whole(s.tick) &&
+    whole(s.rng) &&
+    numbers(s.chem.drives, DRIVES.length) &&
+    whole(s.chem.reward) &&
+    whole(s.chem.punishment) &&
+    whole(s.chem.health) &&
+    s.chem.health >= 0 &&
+    s.chem.health <= 1 &&
+    typeof s.pet.prompted === 'boolean' &&
+    typeof s.pet.ill === 'boolean' &&
+    tract(s.brain.attention, ATT.size, C) &&
+    tract(s.brain.decision, DEC.size, V) &&
+    numbers(s.brain.attentionFatigue, C) &&
+    numbers(s.brain.actionFatigue, V) &&
+    numbers(s.brain.heardNoun, C) &&
+    numbers(s.brain.heardVerb, V) &&
+    numbers(s.brain.pointed, C) &&
+    whole(s.brain.called) &&
+    numbers(s.brain.tried, V) &&
+    numbers(s.brain.attentionScores, C) &&
+    numbers(s.brain.actionScores, V) &&
+    whole(s.brain.redecideAt) &&
+    numbers(s.lang.nounTrace, C) &&
+    numbers(s.lang.verbTrace, V) &&
+    !!s.lang.listening &&
+    whole(s.lang.listening.tick) &&
+    numbers(s.lang.listening.noun, C) &&
+    numbers(s.lang.listening.verb, V) &&
+    numbers(s.lang.listening.who, W) &&
+    !!s.lang.pending &&
+    Array.isArray(s.lang.pending.texts) &&
+    s.lang.pending.texts.every((t) => typeof t === 'string') &&
+    whole(s.lang.pending.since) &&
+    whole(s.lang.pending.until) &&
+    typeof s.lang.pending.guessing === 'boolean' &&
+    Array.isArray(s.lang.words) &&
+    s.lang.words.every(
+      (w) =>
+        !!w &&
+        typeof w.text === 'string' &&
+        numbers(w.noun, C) &&
+        numbers(w.verb, V) &&
+        numbers(w.who, W) &&
+        whole(w.timesHeard) &&
+        typeof w.known === 'boolean',
+    ) &&
+    whole(s.pet.x) &&
+    whole(s.pet.facing) &&
+    int(s.pet.attention) &&
+    s.pet.attention >= -1 &&
+    s.pet.attention < C &&
+    int(s.pet.action) &&
+    s.pet.action >= 0 &&
+    s.pet.action < V &&
+    (s.pet.phase === 'approach' || s.pet.phase === 'act') &&
+    int(s.pet.phaseTicks) &&
+    typeof s.pet.effectDone === 'boolean' &&
+    int(s.pet.actionStartedAt) &&
+    whole(s.pet.said.tick) &&
+    int(s.pet.lastSpokeAt) &&
+    int(s.pet.lastPattedAt) &&
+    int(s.pet.lastScoldedAt) &&
+    int(s.pet.previousAction) &&
+    s.pet.previousAction >= 0 &&
+    s.pet.previousAction < V &&
+    !!s.pet.said &&
+    typeof s.pet.said.text === 'string' &&
+    whole(s.pet.calledAt) &&
+    Array.isArray(s.objects) &&
+    s.objects.every(
+      (o) =>
+        !!o &&
+        whole(o.x) &&
+        whole(o.vx) &&
+        whole(o.homeX) &&
+        whole(o.returnsAt) &&
+        typeof o.present === 'boolean' &&
+        int(o.cls) &&
+        o.cls >= 0 &&
+        o.cls < C,
+    );
+  if (!ok) bad();
+  return s;
+}
+
+/** The object of a class that the pet can currently perceive, if any. */
+export function objectOfClass(s: SimState, cls: number): WorldObject | null {
+  for (const o of s.objects) if (o.cls === cls && o.present) return o;
+  return null;
+}
+
+function affordanceFor(verb: VerbName, obj: WorldObject | null): Affordance | null {
+  const own = obj ? CLASS_DEFS[CLASSES[obj.cls] as ClassName].affordances[verb] : undefined;
+  return own ?? VERB_DEFS[verb].anywhere ?? null;
+}
+
+function say(s: SimState, text: string, ev: SimEvent[]): void {
+  if (!text) return;
+  s.pet.said = { text, tick: s.tick };
+  s.pet.lastSpokeAt = s.tick;
+  ev.push({ type: 'said', tick: s.tick, text });
+}
+
+function scheduleRedecide(s: SimState, delaySec: number): void {
+  const at = s.tick + Math.round(delaySec * TICK_HZ);
+  if (s.brain.redecideAt < 0 || at < s.brain.redecideAt) s.brain.redecideAt = at;
+}
+
+// --- The player -------------------------------------------------------------------------
+
+function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
+  const g = s.genome;
+  switch (c.type) {
+    case 'listen':
+      startListening(s);
+      break;
+    case 'say': {
+      if (typeof c.text !== 'string') break;
+      const before = ev.length;
+      reduceDrive(s, LONELINESS, g.chem.voiceLonelinessRelief, 'your voice');
+      const loudest = hear(s, c.text, ev);
+      const heardEvent = ev.slice(before).find((e) => e.type === 'heard');
+      if (heardEvent && heardEvent.type === 'heard') say(s, echoFor(heardEvent.words), ev);
+      // If any of it meant something, stop and think again.
+      if (loudest >= g.lang.reactAbove) scheduleRedecide(s, g.brain.reactionSec);
+      break;
+    }
+    case 'pat': {
+      // Mostly a drive reducer (company eases loneliness), plus a small reward that is always there
+      // so teaching feels fair even when the pet isn't lonely.
+      const fromDrive = reduceDrive(s, LONELINESS, g.chem.patLonelinessRelief, 'a pat');
+      injectReward(s, g.chem.patRewardFloor);
+      s.pet.lastPattedAt = s.tick;
+      ev.push({ type: 'reward', tick: s.tick, amount: fromDrive + g.chem.patRewardFloor, source: 'a pat' });
+      // If a word is still on its mind, the pat also means "yes, that's what it means".
+      if (pendingLive(s)) say(s, echoFor(confirmPending(s, ev)), ev);
+      break;
+    }
+    case 'scold': {
+      const fromDrive = raiseDrive(s, DISTRESS, g.chem.scoldDistress, 'a scolding');
+      injectPunishment(s, g.chem.scoldPunishmentFloor);
+      s.pet.lastScoldedAt = s.tick;
+      ev.push({ type: 'punishment', tick: s.tick, amount: fromDrive + g.chem.scoldPunishmentFloor, source: 'a scolding' });
+      // If a word is still on its mind, the scolding also means "no, that's not what it means",
+      // and it won't try the same thing again for a while.
+      if (pendingLive(s)) {
+        denyPending(s);
+        s.brain.tried[actionInFocus(s)] += g.lang.triedStep;
+      }
+      // A scolding stops it in its tracks.
+      scheduleRedecide(s, g.brain.reactionSec);
+      break;
+    }
+    case 'point': {
+      // You can only point at something that is there.
+      if (Number.isInteger(c.cls) && c.cls >= 0 && c.cls < CLASSES.length && objectOfClass(s, c.cls)) {
+        // A click means this thing and nothing else. If a word was waiting for a "yes" about
+        // something else, the player has moved on.
+        if (pendingLive(s) && !s.lang.pending.guessing) s.lang.pending.until = -1;
+        s.brain.pointed.fill(0);
+        s.brain.pointed[c.cls] = 1;
+        s.brain.called = 0;
+        // If the player had already started typing, the point changes what the word is about:
+        // take the note again so it includes the pointing.
+        const note = s.lang.listening;
+        if (note.tick >= 0 && s.tick - note.tick <= g.lang.listenWindowSec * TICK_HZ) startListening(s);
+        scheduleRedecide(s, g.brain.reactionSec);
+      }
+      break;
+    }
+    case 'call': {
+      // "Hey, you." It stops and looks at the player, and the next word is about the pet itself.
+      if (pendingLive(s) && !s.lang.pending.guessing) s.lang.pending.until = -1;
+      s.brain.called = 1;
+      s.brain.pointed.fill(0);
+      s.pet.calledAt = s.tick;
+      if (s.brain.heardVerb[WAIT] < 1) s.brain.heardVerb[WAIT] = 1;
+      const note = s.lang.listening;
+      if (note.tick >= 0 && s.tick - note.tick <= g.lang.listenWindowSec * TICK_HZ) startListening(s);
+      scheduleRedecide(s, g.brain.reactionSec);
+      break;
+    }
+    case 'forget':
+      if (typeof c.word === 'string') forgetWord(s, c.word);
+      break;
+  }
+}
+
+// --- Health -------------------------------------------------------------------------------
+
+/**
+ * Health falls while a need that matters stays very high, and comes back only once those needs
+ * are properly met. Low health makes it ill: slow and miserable, but never worse than that.
+ */
+/** How hard its unmet needs are wearing on it right now: 0 is not at all, 1 is one need at its worst. */
+function strainNow(s: SimState): number {
+  const h = s.genome.chem.health;
+  if (!(h.strainAbove < 1)) return 0;
+  let strain = 0;
+  for (let d = 0; d < DRIVES.length; d++) {
+    const weight = h.needs[DRIVES[d]];
+    const level = s.chem.drives[d];
+    if (weight > 0 && level > h.strainAbove) strain += (weight * (level - h.strainAbove)) / (1 - h.strainAbove);
+  }
+  return strain;
+}
+
+function tickHealth(s: SimState, ev: SimEvent[]): void {
+  const h = s.genome.chem.health;
+  const strain = strainNow(s);
+  let settled = true;
+  for (let d = 0; d < DRIVES.length; d++) {
+    if (h.needs[DRIVES[d]] > 0 && s.chem.drives[d] > h.recoverBelow) settled = false;
+  }
+  let health = s.chem.health;
+  if (strain > 0) health -= (h.lossPerSec * strain) / TICK_HZ;
+  else if (settled) health += h.gainPerSec / TICK_HZ;
+  s.chem.health = !(health > 0) ? 0 : health > 1 ? 1 : health;
+
+  if (!s.pet.ill && s.chem.health < h.illBelow) {
+    s.pet.ill = true;
+    ev.push({ type: 'health', tick: s.tick, ill: true });
+  } else if (s.pet.ill && s.chem.health > Math.max(h.wellAbove, h.illBelow)) {
+    // (The larger of the two, so a genome with them the wrong way round can't flip every tick.)
+    s.pet.ill = false;
+    ev.push({ type: 'health', tick: s.tick, ill: false });
+  }
+}
+
+// --- Things that fade ---------------------------------------------------------------------
+
+function scale(values: number[], factor: number): void {
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i] * factor;
+    values[i] = v < 1e-4 ? 0 : v;
+  }
+}
+
+function tickFading(s: SimState): void {
+  const g = s.genome.brain;
+  scale(s.brain.actionFatigue, fadePerTick(g.actionFatigueHalfLifeSec));
+  scale(s.brain.attentionFatigue, fadePerTick(g.attentionFatigueHalfLifeSec));
+  // While it is working out a new word, it keeps the thing you named in mind.
+  if (!isGuessing(s)) scale(s.brain.heardNoun, fadePerTick(g.heardHalfLifeSec));
+  scale(s.brain.heardVerb, fadePerTick(g.heardHalfLifeSec));
+  scale(s.brain.tried, fadePerTick(s.genome.lang.triedHalfLifeSec));
+  // While it waits to hear whether it got a name right, it keeps hold of what you singled out.
+  if (pendingLive(s) && !s.lang.pending.guessing) return;
+  scale(s.brain.pointed, fadePerTick(g.pointHalfLifeSec));
+  const called = s.brain.called * fadePerTick(g.pointHalfLifeSec);
+  s.brain.called = called < 1e-4 ? 0 : called;
+}
+
+// --- The room -----------------------------------------------------------------------------
+
+function tickObjects(s: SimState): void {
+  const friction = Math.pow(BALL_FRICTION_PER_SEC, 1 / TICK_HZ);
+  for (const o of s.objects) {
+    if (!o.present && o.returnsAt >= 0 && s.tick >= o.returnsAt) {
+      o.present = true;
+      o.x = o.homeX;
+      o.vx = 0;
+      o.returnsAt = -1;
+    }
+    if (o.vx !== 0) {
+      o.x += o.vx / TICK_HZ;
+      // Rolling things bounce off the raised edge of the play mat.
+      if (o.x < MAT_LEFT) {
+        o.x = MAT_LEFT;
+        o.vx = -o.vx * BOUNCE_KEEP;
+      } else if (o.x > MAT_RIGHT) {
+        o.x = MAT_RIGHT;
+        o.vx = -o.vx * BOUNCE_KEEP;
+      }
+      o.vx *= friction;
+      if (Math.abs(o.vx) < STOP_SPEED) o.vx = 0;
+    }
+  }
+}
+
+// --- Doing things -------------------------------------------------------------------------
+
+/** Where the pet wants to stand to act on an object. */
+function standSpot(s: SimState, obj: WorldObject, verb: VerbName): number {
+  if (verb === 'rest' && CLASSES[obj.cls] === 'bed') return obj.x;
+  const dx = obj.x - s.pet.x;
+  const side = dx >= 0 ? 1 : -1;
+  // "Come" means right up close, even if it was already within reach.
+  if (verb === 'come') return clampRoom(obj.x - side * s.genome.body.reach * s.genome.body.comeStandOff);
+  if (Math.abs(dx) <= s.genome.body.reach) return s.pet.x;
+  return clampRoom(obj.x - side * s.genome.body.reach * s.genome.body.standOff);
+}
+
+/** Take one step toward x. Returns true once there. Walking is tiring (slowly, and unpunished). */
+function walkToward(s: SimState, x: number): boolean {
+  const pet = s.pet;
+  const stepSize = (s.genome.body.walkSpeed * (pet.ill ? s.genome.body.illWalkSpeed : 1)) / TICK_HZ;
+  const dx = x - pet.x;
+  if (Math.abs(dx) <= stepSize) {
+    pet.x = x;
+    return true;
+  }
+  pet.facing = dx > 0 ? 1 : -1;
+  pet.x = clampRoom(pet.x + pet.facing * stepSize);
+  s.chem.drives[TIREDNESS] = Math.min(1, s.chem.drives[TIREDNESS] + stepSize * s.genome.body.walkTirePerUnit);
+  return false;
+}
+
+function finishAction(s: SimState): void {
+  s.brain.redecideAt = s.tick;
+}
+
+function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, aff: Affordance, ev: SimEvent[]): void {
+  const relief = applyDriveChanges(s, aff.drives, 1, aff.note, ev);
+  if (aff.ifNoRelief && relief < (aff.worthwhileAbove ?? NO_RELIEF_BELOW)) applyDriveChanges(s, aff.ifNoRelief, 1, `${aff.note}, for nothing`, ev);
+  const target = CLASSES[s.pet.attention] as ClassName;
+  ev.push({ type: 'effect', tick: s.tick, verb, target, note: aff.note });
+  // It met a real need and nobody had just told it to: it is looking after itself.
+  if (relief >= SELF_CARE_RELIEF && !s.pet.prompted) {
+    ev.push({ type: 'selfcare', tick: s.tick, verb, target });
+  }
+  if (!obj || !aff.physical || aff.physical === 'none') return;
+  const away = obj.x >= s.pet.x ? 1 : -1;
+  switch (aff.physical) {
+    case 'consume':
+      obj.present = false;
+      obj.vx = 0;
+      obj.returnsAt = s.tick + secToTicks(CLASS_DEFS[CLASSES[obj.cls] as ClassName].returnsAfterSec);
+      break;
+    case 'roll':
+      obj.vx = away * BALL_ROLL_SPEED;
+      break;
+    case 'kick':
+      obj.vx = away * BALL_KICK_SPEED;
+      break;
+    case 'nudge':
+      // It shifts a little but never strays far from where it belongs.
+      obj.x = Math.min(obj.homeX + NUDGE_LIMIT, Math.max(obj.homeX - NUDGE_LIMIT, obj.x + away * NUDGE_STEP));
+      break;
+  }
+}
+
+function tickAction(s: SimState, ev: SimEvent[]): void {
+  const pet = s.pet;
+  if (pet.attention < 0) return;
+  const g = s.genome.body;
+  const verb = VERBS[pet.action] as VerbName;
+  const obj = objectOfClass(s, pet.attention);
+  pet.phaseTicks++;
+
+  if (pet.phase === 'approach') {
+    if (!obj) return finishAction(s);
+    if (walkToward(s, standSpot(s, obj, verb))) {
+      pet.phase = 'act';
+      pet.phaseTicks = 0;
+      if (obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
+    } else if (pet.phaseTicks > secToTicks(g.approachTimeoutSec)) {
+      finishAction(s);
+    }
+    return;
+  }
+
+  const actTicks = secToTicks(g.actSeconds[verb]);
+
+  if (verb === 'come') {
+    if (!obj) return finishAction(s);
+    const arrived = walkToward(s, standSpot(s, obj, verb));
+    if (arrived && obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
+    if (arrived && pet.phaseTicks >= secToTicks(g.comeMinSec)) return finishAction(s);
+  } else if (verb === 'leave' && obj) {
+    const dir = pet.x >= obj.x ? 1 : -1;
+    walkToward(s, clampRoom(pet.x + dir * 100));
+  }
+
+  const aff = affordanceFor(verb, obj);
+  if (aff) {
+    // Slow, steady effects (resting) trickle in every tick for as long as the action lasts.
+    if (aff.drivesPerSec) applyDriveChanges(s, aff.drivesPerSec, 1 / TICK_HZ, aff.note, ev);
+    // One-off effects land halfway through.
+    if (!pet.effectDone && pet.phaseTicks >= Math.ceil(actTicks / 2)) {
+      pet.effectDone = true;
+      applyEffect(s, verb, obj, aff, ev);
+    }
+  }
+
+  if (pet.phaseTicks >= actTicks) finishAction(s);
+}
+
+// --- Deciding -----------------------------------------------------------------------------
+
+function maybeSpeak(s: SimState, ev: SimEvent[]): void {
+  const g = s.genome.lang;
+  const pet = s.pet;
+  if (pet.lastSpokeAt >= 0 && s.tick - pet.lastSpokeAt < g.speakCooldownSec * TICK_HZ) return;
+  // Still working out a new word: it asks again as it tries something else.
+  if (isGuessing(s)) {
+    say(s, `${s.lang.pending.texts[0]}?`, ev);
+    return;
+  }
+  const verbWord = wordFor(s, 'verb', pet.action);
+  const nounWord = wordFor(s, 'noun', pet.attention);
+  if (!verbWord && !nounWord) return;
+  if (nextRandom(s) > g.talkativeness) return;
+  // Once it has a name, it often talks about itself by name: "spot eat ball".
+  const nameWord = wordFor(s, 'who', SELF);
+  const parts: string[] = [];
+  if (nameWord && nextRandom(s) < g.selfTalk) parts.push(nameWord.text);
+  if (verbWord) parts.push(verbWord.text);
+  if (nounWord && nounWord !== verbWord) parts.push(nounWord.text);
+  say(s, parts.join(' '), ev);
+  // Practice: using a word for the thing in front of it makes the link a little firmer.
+  if (verbWord) verbWord.verb[pet.action] += g.rehearsal * (1 - verbWord.verb[pet.action]);
+  if (nounWord) nounWord.noun[pet.attention] += g.rehearsal * (1 - nounWord.noun[pet.attention]);
+  if (nameWord && parts[0] === nameWord.text) nameWord.who[SELF] += g.rehearsal * (1 - nameWord.who[SELF]);
+}
+
+function beginAction(s: SimState, ev: SimEvent[]): void {
+  const pet = s.pet;
+  const verb = VERBS[pet.action] as VerbName;
+  const obj = objectOfClass(s, pet.attention);
+  pet.phaseTicks = 0;
+  pet.effectDone = false;
+  pet.actionStartedAt = s.tick;
+  // Did the player have a hand in this? A word for the action or the thing still ringing, or a click on the thing.
+  pet.prompted =
+    s.brain.heardVerb[pet.action] >= HEARD_QUIET ||
+    (pet.attention >= 0 && (s.brain.heardNoun[pet.attention] >= HEARD_QUIET || s.brain.pointed[pet.attention] >= HEARD_QUIET));
+  pet.phase = 'act';
+  if (obj) {
+    if (VERB_DEFS[verb].needsContact && Math.abs(standSpot(s, obj, verb) - pet.x) > 0.5) pet.phase = 'approach';
+    else if (verb !== 'leave' && obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
+  }
+  ev.push({ type: 'decided', tick: s.tick, verb, target: CLASSES[pet.attention] as ClassName });
+  maybeSpeak(s, ev);
+}
+
+/** The two questions the brain answers: what am I attending to, and what do I do to it? */
+function decide(s: SimState, ev: SimEvent[]): void {
+  const g = s.genome.brain;
+  const pet = s.pet;
+
+  // Still working out a new word? Then keep its best guesses in mind, be more adventurous,
+  // and don't just stand there.
+  const guessing = isGuessing(s);
+  if (guessing) {
+    // The guess it just finished went unpatted: probably not that, then.
+    // (A pat in its first moments was a late pat for the thing before, so it doesn't count.)
+    const wasAGuess = pet.attention >= 0 && pet.actionStartedAt > s.lang.pending.since;
+    const patCountsFrom = pet.actionStartedAt + Math.round(s.genome.lang.patLagSec * TICK_HZ);
+    if (wasAGuess && pet.lastPattedAt < patCountsFrom) missPending(s, pet.action);
+    recallPending(s);
+    const waitPenalty = s.genome.lang.guessWaitPenalty;
+    if (s.brain.tried[WAIT] < waitPenalty) s.brain.tried[WAIT] = waitPenalty;
+  }
+  const noiseGain = guessing ? s.genome.lang.guessNoiseGain : 1;
+
+  // 1. Attention: one cell per class. Learned pulls plus what catches the eye. Strongest wins.
+  const xa = attentionInputs(s);
+  let seen = -1;
+  let seenScore = -Infinity;
+  for (let c = 0; c < CLASSES.length; c++) {
+    const obj = objectOfClass(s, c);
+    if (!obj) {
+      s.brain.attentionScores[c] = HIDDEN_SCORE;
+      continue;
+    }
+    const nearness = 1 - Math.abs(obj.x - pet.x) / ROOM_WIDTH;
+    const score =
+      tractScore(s.brain.attention, xa, c) +
+      g.proximityPull * nearness +
+      (obj.vx !== 0 ? g.movementPull : 0) +
+      g.pointPull * s.brain.pointed[c] +
+      (c === pet.attention ? g.attentionStickiness : 0) -
+      s.brain.attentionFatigue[c] +
+      g.attentionNoise * nextNoise(s);
+    s.brain.attentionScores[c] = score;
+    if (score > seenScore) {
+      seenScore = score;
+      seen = c;
+    }
+  }
+  if (seen < 0) return; // nothing in the room to look at
+  pet.attention = seen;
+  s.brain.attentionFatigue[seen] += g.attentionFatigueStep;
+
+  // 2. Decision: one cell per action. Experience for this situation, minus boredom with
+  //    repeating itself, plus a little randomness. Strongest wins.
+  const xd = decisionInputs(s);
+  let chosen = 0;
+  let chosenScore = -Infinity;
+  for (let v = 0; v < VERBS.length; v++) {
+    const score =
+      tractScore(s.brain.decision, xd, v) -
+      s.brain.actionFatigue[v] -
+      (guessing ? s.brain.tried[v] : 0) +
+      g.decisionNoise * noiseGain * nextNoise(s);
+    s.brain.actionScores[v] = score;
+    if (score > chosenScore) {
+      chosenScore = score;
+      chosen = v;
+    }
+  }
+  pet.previousAction = pet.action;
+  pet.action = chosen;
+  s.brain.actionFatigue[chosen] += g.actionFatigueStep;
+  if (guessing) s.brain.tried[chosen] += s.genome.lang.triedStep;
+
+  beginAction(s, ev);
+}
+
+// --- Remembering and learning ---------------------------------------------------------------
+
+/** Keep track of what is in the pet's mind right now, so a word heard a moment later can still be pinned on it. */
+function tickTraces(s: SimState): void {
+  const g = s.genome.lang;
+  const fade = fadePerTick(g.traceHalfLifeSec);
+  scale(s.lang.nounTrace, fade);
+  scale(s.lang.verbTrace, fade);
+  const pet = s.pet;
+  if (pet.attention < 0) return;
+
+  const verb = VERBS[pet.action] as VerbName;
+  // How much the action stands out depends on how busy it looks.
+  let verbSalience: number;
+  if (verb === 'wait') verbSalience = g.verbSalienceWaiting;
+  else if (pet.phase === 'approach') verbSalience = g.verbSalienceApproaching;
+  else if (verb === 'come' || verb === 'leave') verbSalience = g.verbSalienceMoving;
+  else verbSalience = g.verbSalienceActing;
+  s.lang.nounTrace[pet.attention] = 1;
+  if (verbSalience > s.lang.verbTrace[pet.action]) s.lang.verbTrace[pet.action] = verbSalience;
+}
+
+function tickLearning(s: SimState): void {
+  const g = s.genome.brain;
+  const { attention, decision } = s.brain;
+  if (s.pet.attention >= 0) {
+    markResponsible(attention, attentionInputs(s), s.pet.attention);
+    markResponsible(decision, decisionInputs(s), s.pet.action);
+  }
+  reinforce(attention, s.chem.reward, s.chem.punishment, g.learnRate);
+  reinforce(decision, s.chem.reward, s.chem.punishment, g.learnRate);
+
+  const fade = fadeFraction(g.fastWeightFadeHalfLifeSec);
+  settle(attention, fade, g.slowWeightKeep);
+  settle(decision, fade, g.slowWeightKeep);
+
+  const markFade = fadePerTick(g.responsibleHalfLifeSec);
+  fadeResponsible(attention, markFade);
+  fadeResponsible(decision, markFade);
+}
+
+// --- One tick -----------------------------------------------------------------------------
+
+/** Advance the simulation by one tick. Returns what happened, for the view. */
+export function step(s: SimState, commands: readonly Command[] = []): SimEvent[] {
+  const ev: SimEvent[] = [];
+  for (const c of commands) applyCommand(s, c, ev);
+  tickChemistry(s);
+  tickHealth(s, ev);
+  tickFading(s);
+  tickObjects(s);
+  tickAction(s, ev);
+  if (s.brain.redecideAt >= 0 && s.tick >= s.brain.redecideAt) {
+    s.brain.redecideAt = -1;
+    decide(s, ev);
+  }
+  tickTraces(s);
+  tickLearning(s);
+  s.tick++;
+  return ev;
+}
+
+/** Run several ticks with no player input. Handy for tests and for fast-forwarding. */
+export function run(s: SimState, ticks: number): SimEvent[] {
+  const all: SimEvent[] = [];
+  for (let i = 0; i < ticks; i++) {
+    const ev = step(s);
+    for (const e of ev) all.push(e);
+  }
+  return all;
+}

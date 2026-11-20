@@ -1,0 +1,615 @@
+// Draws the room from simulation state. Shapes only: no sprites, no art pipeline.
+// Nothing in here changes the simulation. Swap this file and the game looks different;
+// the pet behaves the same.
+
+import { CLASSES, DRIVES, MAT_LEFT, MAT_RIGHT, ROOM_WIDTH, TICK_HZ, VERBS } from '../core/index.ts';
+import type { SimState } from '../core/index.ts';
+
+export const STAGE_W = 1000;
+export const STAGE_H = 430;
+const FLOOR_Y = 340;
+const LEFT = 70;
+const RIGHT = 930;
+const DISTRESS = DRIVES.indexOf('distress');
+const HUNGER = DRIVES.indexOf('hunger');
+const TIREDNESS = DRIVES.indexOf('tiredness');
+
+export function roomToPx(x: number): number {
+  return LEFT + (x / ROOM_WIDTH) * (RIGHT - LEFT);
+}
+
+export function pxToRoom(px: number): number {
+  return ((px - LEFT) / (RIGHT - LEFT)) * ROOM_WIDTH;
+}
+
+/** Positions at the previous tick, so movement can be drawn smoothly between ticks. */
+export interface Previous {
+  petX: number;
+  objectX: number[];
+}
+
+export function snapshotPositions(s: SimState): Previous {
+  return { petX: s.pet.x, objectX: s.objects.map((o) => o.x) };
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+/** Blend two #rrggbb colours. t = 0 gives a, t = 1 gives b. Anything else is returned as it came. */
+function mix(a: string, b: string, t: number): string {
+  const parse = (hex: string): number[] | null => {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex);
+    return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null;
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  if (!pa || !pb) return a;
+  return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * t)).join(',')})`;
+}
+
+function ellipse(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rot = 0): void {
+  ctx.beginPath();
+  ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, Math.PI * 2);
+}
+
+function drawRoom(ctx: CanvasRenderingContext2D): void {
+  const wall = ctx.createLinearGradient(0, 0, 0, FLOOR_Y);
+  wall.addColorStop(0, '#fdf3e3');
+  wall.addColorStop(1, '#f8e7d0');
+  ctx.fillStyle = wall;
+  ctx.fillRect(0, 0, STAGE_W, FLOOR_Y);
+  ctx.fillStyle = '#e9cfa9';
+  ctx.fillRect(0, FLOOR_Y - 8, STAGE_W, STAGE_H - FLOOR_Y + 8);
+  ctx.fillStyle = '#dcbd92';
+  ctx.fillRect(0, FLOOR_Y - 8, STAGE_W, 6);
+  // A window, so the wall isn't bare.
+  ctx.fillStyle = '#d7ecf5';
+  ctx.strokeStyle = '#fffaf2';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.roundRect(430, 50, 140, 110, 14);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(500, 50);
+  ctx.lineTo(500, 160);
+  ctx.moveTo(430, 105);
+  ctx.lineTo(570, 105);
+  ctx.lineWidth = 5;
+  ctx.stroke();
+}
+
+function drawAttentionRing(ctx: CanvasRenderingContext2D, x: number, time: number, pointed: number): void {
+  ctx.save();
+  ctx.setLineDash([7, 7]);
+  ctx.lineDashOffset = -time * 20;
+  ctx.strokeStyle = 'rgba(226,112,58,0.85)';
+  ctx.lineWidth = 3;
+  ellipse(ctx, x, FLOOR_Y + 14, 58, 13);
+  ctx.stroke();
+  ctx.restore();
+  if (pointed > 0.05) {
+    ctx.strokeStyle = `rgba(226,112,58,${Math.min(0.6, pointed)})`;
+    ctx.lineWidth = 3;
+    ellipse(ctx, x, FLOOR_Y + 14, 58 + (1 - pointed) * 40, 13 + (1 - pointed) * 9);
+    ctx.stroke();
+  }
+}
+
+function drawFood(ctx: CanvasRenderingContext2D, x: number, present: boolean): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  ellipse(ctx, x, FLOOR_Y + 12, 44, 8);
+  ctx.fill();
+  ctx.fillStyle = '#f3f6f8';
+  ctx.strokeStyle = '#c9d3da';
+  ctx.lineWidth = 2;
+  ellipse(ctx, x, FLOOR_Y + 4, 42, 10);
+  ctx.fill();
+  ctx.stroke();
+  if (!present) return;
+  const y = FLOOR_Y - 20;
+  ctx.fillStyle = '#e2523f';
+  ellipse(ctx, x - 7, y, 19, 21);
+  ctx.fill();
+  ellipse(ctx, x + 7, y, 19, 21);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ellipse(ctx, x - 11, y - 8, 5, 8, -0.4);
+  ctx.fill();
+  ctx.strokeStyle = '#7a4a2a';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x, y - 18);
+  ctx.quadraticCurveTo(x + 2, y - 28, x + 6, y - 30);
+  ctx.stroke();
+  ctx.fillStyle = '#6aaa4f';
+  ellipse(ctx, x + 14, y - 28, 9, 4.5, -0.5);
+  ctx.fill();
+}
+
+function drawBall(ctx: CanvasRenderingContext2D, x: number): void {
+  const r = 24;
+  const y = FLOOR_Y - r + 6;
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ellipse(ctx, x, FLOOR_Y + 10, 24, 6);
+  ctx.fill();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(x / r);
+  ctx.fillStyle = '#4f8fd9';
+  ellipse(ctx, 0, 0, r, r);
+  ctx.fill();
+  ctx.fillStyle = '#ffd54a';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, r, -0.5, 0.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, r, Math.PI - 0.5, Math.PI + 0.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  ellipse(ctx, x - 8, y - 9, 6, 4, -0.6);
+  ctx.fill();
+}
+
+function drawBed(ctx: CanvasRenderingContext2D, x: number): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  ellipse(ctx, x, FLOOR_Y + 14, 96, 10);
+  ctx.fill();
+  ctx.fillStyle = '#8f7ad6';
+  ctx.beginPath();
+  ctx.roundRect(x - 90, FLOOR_Y - 20, 180, 34, 16);
+  ctx.fill();
+  ctx.fillStyle = '#b3a3ea';
+  ctx.beginPath();
+  ctx.roundRect(x - 82, FLOOR_Y - 30, 164, 24, 12);
+  ctx.fill();
+  ctx.fillStyle = '#fdfbff';
+  ctx.beginPath();
+  ctx.roundRect(x + 30, FLOOR_Y - 42, 50, 22, 11);
+  ctx.fill();
+}
+
+interface PetPose {
+  x: number;
+  lift: number;
+  squashX: number;
+  squashY: number;
+  eyesClosed: boolean;
+  mouthOpen: number;
+  lookX: number;
+  earPerk: number;
+  /** Turned to face the player (it has been called). */
+  front: boolean;
+  eyeScale: number;
+  /** A floating question mark: it is trying to work a word out. */
+  wondering: boolean;
+  /** 0 to 1: how heavy its eyelids are. */
+  sleepy: number;
+  /** 0 to 1: how loudly its tummy is rumbling. */
+  rumbling: number;
+  ill: boolean;
+}
+
+function poseFor(s: SimState, petPx: number, time: number, listening: boolean): PetPose {
+  const pet = s.pet;
+  const verb = VERBS[pet.action];
+  const acting = pet.phase === 'act' && pet.attention >= 0;
+  const dur = Math.max(1, s.genome.body.actSeconds[verb] * TICK_HZ);
+  const progress = Math.min(1, pet.phaseTicks / dur);
+  const pose: PetPose = {
+    x: petPx,
+    lift: 0,
+    squashX: 1,
+    squashY: 1,
+    eyesClosed: false,
+    mouthOpen: 0,
+    lookX: pet.facing,
+    earPerk: listening ? 1 : 0,
+    front: false,
+    eyeScale: 1,
+    wondering: false,
+    sleepy: Math.max(0, Math.min(1, (s.chem.drives[TIREDNESS] - 0.6) / 0.3)),
+    rumbling: Math.max(0, Math.min(1, (s.chem.drives[HUNGER] - 0.55) / 0.3)),
+    ill: pet.ill,
+  };
+  // Ill: it sags, and its ears droop.
+  if (pet.ill) {
+    pose.squashX += 0.06;
+    pose.squashY -= 0.08;
+  }
+  const pending = s.lang.pending;
+  pose.wondering = pending.guessing && pending.texts.length > 0 && s.tick <= pending.until;
+  // Called by the button or by its name: it turns to face you for a moment.
+  const sinceCalled = pet.calledAt >= 0 ? (s.tick - pet.calledAt) / TICK_HZ : Infinity;
+  if (sinceCalled < 1.6 || s.brain.called > 0.35) {
+    pose.front = true;
+    pose.lookX = 0;
+    pose.earPerk = 1;
+  }
+  const breathing = Math.sin(time * 2.2) * 0.015;
+  pose.squashX += breathing;
+  pose.squashY -= breathing;
+  const walking = pet.phase === 'approach' || (acting && (verb === 'come' || verb === 'leave'));
+  if (walking) pose.lift = Math.abs(Math.sin(time * 11)) * 7;
+  if (acting && verb === 'jump') {
+    pose.lift = Math.sin(progress * Math.PI) * 95;
+    pose.squashY += Math.sin(progress * Math.PI) * 0.12;
+    pose.squashX -= Math.sin(progress * Math.PI) * 0.08;
+  }
+  if (acting && verb === 'rest') {
+    pose.squashX = 1.2;
+    pose.squashY = 0.72;
+    pose.eyesClosed = true;
+  }
+  if (acting && verb === 'look') {
+    // Stretching toward the thing with wide eyes.
+    pose.x += pet.facing * 10 * Math.sin(progress * Math.PI);
+    pose.squashY += 0.07 * Math.sin(progress * Math.PI);
+    pose.squashX -= 0.04 * Math.sin(progress * Math.PI);
+    pose.eyeScale = 1.35;
+    pose.earPerk = 1;
+  }
+  if (acting && verb === 'eat') pose.mouthOpen = 0.5 + 0.5 * Math.sin(time * 16);
+  if (acting && (verb === 'push' || verb === 'hit')) {
+    const lunge = Math.sin(progress * Math.PI) * (verb === 'hit' ? 20 : 12);
+    pose.x += pet.facing * lunge;
+    pose.squashX += 0.06 * Math.sin(progress * Math.PI);
+  }
+  if (pet.said.tick >= 0 && s.tick - pet.said.tick < 1.2 * TICK_HZ && pet.said.text) pose.mouthOpen = Math.max(pose.mouthOpen, 0.6);
+  return pose;
+}
+
+function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time: number): void {
+  const look = s.genome.look;
+  const R = 50 * look.size;
+  const cx = pose.x;
+  const baseY = FLOOR_Y + 8;
+  const rx = R * pose.squashX;
+  const ry = R * look.roundness * pose.squashY;
+  const cy = baseY - ry - pose.lift;
+  const facing = s.pet.facing;
+  const happy = Math.min(1, s.chem.reward * 3);
+  const upset = Math.min(1, s.chem.punishment * 3 + s.chem.drives[DISTRESS] * 0.8 + (pose.ill ? 0.5 : 0));
+  // Poorly pets lose their colour.
+  const bodyColour = pose.ill ? mix(look.body, '#b9c4a6', 0.55) : look.body;
+
+  // Shadow shrinks as it leaves the floor.
+  ctx.fillStyle = 'rgba(0,0,0,0.13)';
+  ellipse(ctx, cx, baseY + 4, rx * (1 - pose.lift / 260), 9 * (1 - pose.lift / 260));
+  ctx.fill();
+
+  // Tail: a small curl behind it.
+  ctx.strokeStyle = bodyColour;
+  ctx.lineWidth = 11;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  const tx = cx - facing * (rx - 4);
+  const ty = cy + ry * 0.45;
+  ctx.moveTo(tx, ty);
+  ctx.bezierCurveTo(tx - facing * 26, ty + 4, tx - facing * 30, ty - 26, tx - facing * 12, ty - 22);
+  ctx.stroke();
+
+  // Feet.
+  ctx.fillStyle = look.spots;
+  ellipse(ctx, cx - rx * 0.42, baseY - pose.lift * 0.9, 17, 9);
+  ctx.fill();
+  ellipse(ctx, cx + rx * 0.42, baseY - pose.lift * 0.9, 17, 9);
+  ctx.fill();
+
+  // Ears: clusters of petals. They perk up when it is listening.
+  const perk = pose.earPerk * 0.25 + happy * 0.1 - upset * 0.25;
+  for (const side of [-1, 1]) {
+    for (let p = 0; p < look.earPetals; p++) {
+      const spread = (p - (look.earPetals - 1) / 2) * 0.42;
+      const angle = side * (0.75 - perk) + spread;
+      const ex = cx + Math.sin(angle) * rx * 0.86;
+      const ey = cy - Math.cos(angle) * ry * 0.98;
+      ctx.fillStyle = p % 2 === 0 ? bodyColour : look.earUnderside;
+      ellipse(ctx, ex, ey, 11, 25, angle);
+      ctx.fill();
+    }
+  }
+
+  // Body.
+  ctx.fillStyle = bodyColour;
+  ellipse(ctx, cx, cy, rx, ry);
+  ctx.fill();
+
+  // Spots and belly, clipped to the body.
+  ctx.save();
+  ellipse(ctx, cx, cy, rx, ry);
+  ctx.clip();
+  ctx.fillStyle = look.spots;
+  ellipse(ctx, cx - facing * rx * 0.62, cy - ry * 0.45, 13, 11);
+  ctx.fill();
+  ellipse(ctx, cx - facing * rx * 0.8, cy + ry * 0.05, 9, 8);
+  ctx.fill();
+  ctx.fillStyle = look.belly;
+  ellipse(ctx, cx + facing * rx * 0.12, cy + ry * 0.48, rx * 0.66, ry * 0.6);
+  ctx.fill();
+  ctx.restore();
+
+  // Face. The eyes point at whatever it is attending to.
+  const eyeY = cy - ry * 0.08;
+  const eyeGap = rx * 0.36;
+  const faceX = pose.front ? cx : cx + facing * rx * 0.2;
+  const er = 9.5 * look.eyeSize * pose.eyeScale;
+  for (const side of [-1, 1]) {
+    const ex = faceX + side * eyeGap;
+    if (pose.eyesClosed) {
+      ctx.strokeStyle = '#3a2a22';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(ex, eyeY, er * 0.8, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#3a2a22';
+      ellipse(ctx, ex + pose.lookX * 2.5, eyeY, er, er * 1.25);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ellipse(ctx, ex + pose.lookX * 2.5 + 3, eyeY - 4, er * 0.35, er * 0.4);
+      ctx.fill();
+      // Heavy eyelids when it is tired or ill.
+      const lid = Math.max(pose.sleepy * 0.55, pose.ill ? 0.4 : 0);
+      if (lid > 0.05) {
+        ctx.save();
+        ellipse(ctx, ex + pose.lookX * 2.5, eyeY, er + 1, er * 1.25 + 1);
+        ctx.clip();
+        ctx.fillStyle = bodyColour;
+        ctx.fillRect(ex - er * 2, eyeY - er * 1.4, er * 4, er * 2.6 * lid);
+        ctx.restore();
+      }
+      if (upset > 0.25) {
+        // A worried brow.
+        ctx.strokeStyle = '#3a2a22';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(ex - side * 10, eyeY - er * 1.9);
+        ctx.lineTo(ex + side * 6, eyeY - er * 1.9 - 5 * upset);
+        ctx.stroke();
+      }
+    }
+    ctx.fillStyle = `rgba(240,120,130,${0.35 + happy * 0.4})`;
+    ellipse(ctx, ex + side * 9, eyeY + er * 1.9, 9, 5);
+    ctx.fill();
+  }
+  const my = eyeY + er * 1.7;
+  if (pose.mouthOpen > 0.05) {
+    ctx.fillStyle = '#8a3b3b';
+    ellipse(ctx, faceX, my + 3, 6, 2 + 6 * pose.mouthOpen);
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = '#3a2a22';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    if (upset > 0.25) ctx.arc(faceX, my + 8, 6, 1.15 * Math.PI, 1.85 * Math.PI);
+    else ctx.arc(faceX, my - 1, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  }
+
+  // Zzz while resting.
+  if (pose.eyesClosed) {
+    ctx.fillStyle = 'rgba(90,80,140,0.75)';
+    ctx.font = '600 20px system-ui, sans-serif';
+    for (let i = 0; i < 3; i++) {
+      const phase = (time * 0.6 + i * 0.33) % 1;
+      ctx.globalAlpha = 1 - phase;
+      ctx.fillText('z', cx + rx * 0.7 + phase * 24 + i * 6, cy - ry - phase * 40);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // A rumbling tummy: little wobbly lines by its belly.
+  if (pose.rumbling > 0.05 && !pose.eyesClosed) {
+    ctx.strokeStyle = `rgba(120,80,50,${0.35 + 0.45 * pose.rumbling})`;
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    const wobble = Math.sin(time * 14) * 2 * pose.rumbling;
+    for (let i = 0; i < 3; i++) {
+      const gx = cx - facing * (rx + 8 + i * 7);
+      const gy = cy + ry * 0.35 + (i - 1) * 9;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 4 + wobble);
+      ctx.quadraticCurveTo(gx - facing * 5, gy + wobble * -1, gx, gy + 4 - wobble);
+      ctx.stroke();
+    }
+  }
+
+  // Ill: a drop of sweat on its brow.
+  if (pose.ill) {
+    const sx = cx - facing * rx * 0.45;
+    const sy = cy - ry * 0.55 + ((time * 14) % 14);
+    ctx.fillStyle = 'rgba(120,180,220,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - 9);
+    ctx.quadraticCurveTo(sx + 6, sy + 1, sx, sy + 4);
+    ctx.quadraticCurveTo(sx - 6, sy + 1, sx, sy - 9);
+    ctx.fill();
+  }
+
+  // A question mark while it is trying to work a word out.
+  const bubbleUp = s.pet.said.text !== '' && s.pet.said.tick >= 0 && (s.tick - s.pet.said.tick) / TICK_HZ < 2.6;
+  if (pose.wondering && !bubbleUp && !pose.eyesClosed) {
+    ctx.font = '700 30px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(226,112,58,0.9)';
+    ctx.fillText('?', cx + rx * 0.55, cy - ry - 14 - Math.sin(time * 4) * 4 - pose.lift * 0.2);
+  }
+
+  // Hearts after a pat, a scribble after a scolding.
+  const sincePat = (s.tick - s.pet.lastPattedAt) / TICK_HZ;
+  if (s.pet.lastPattedAt >= 0 && sincePat >= 0 && sincePat < 1.4) {
+    ctx.font = '26px system-ui, sans-serif';
+    ctx.globalAlpha = 1 - sincePat / 1.4;
+    ctx.fillStyle = '#e2523f';
+    ctx.fillText('♥', cx - 34, cy - ry - 18 - sincePat * 30);
+    ctx.fillText('♥', cx + 18, cy - ry - 30 - sincePat * 38);
+    ctx.globalAlpha = 1;
+  }
+  const sinceScold = (s.tick - s.pet.lastScoldedAt) / TICK_HZ;
+  if (s.pet.lastScoldedAt >= 0 && sinceScold >= 0 && sinceScold < 1.2) {
+    ctx.globalAlpha = 1 - sinceScold / 1.2;
+    ctx.strokeStyle = '#6b6b78';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const sx = cx - 26 + i * 16;
+      ctx.moveTo(sx, cy - ry - 14);
+      ctx.lineTo(sx + 6, cy - ry - 30 - (i % 2) * 6);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // Speech bubble.
+  const sinceSaid = (s.tick - s.pet.said.tick) / TICK_HZ;
+  if (s.pet.said.text && s.pet.said.tick >= 0 && sinceSaid >= 0 && sinceSaid < 2.6) {
+    const text = s.pet.said.text;
+    ctx.font = '700 24px system-ui, sans-serif';
+    const w = ctx.measureText(text).width + 30;
+    const bx = Math.min(STAGE_W - w - 10, Math.max(10, cx - w / 2));
+    const by = Math.max(10, cy - ry - 92 - pose.lift * 0.2);
+    ctx.globalAlpha = Math.min(1, (2.6 - sinceSaid) * 3);
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = '#e2703a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, w, 44, 16);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, by + 43);
+    ctx.lineTo(cx, by + 58);
+    ctx.lineTo(cx + 10, by + 43);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(cx - 9, by + 38, 20, 6);
+    ctx.fillStyle = '#2f2a25';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + 15, by + 23);
+    ctx.textBaseline = 'alphabetic';
+    ctx.globalAlpha = 1;
+  }
+}
+
+export interface DrawOptions {
+  /** Seconds, for idle animation only. */
+  time: number;
+  alpha: number;
+  previous: Previous;
+  /** True while the player is typing: the pet perks up. */
+  listening: boolean;
+  /** What the player last said, shown briefly at the top. */
+  playerSaid: { text: string; age: number } | null;
+}
+
+export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOptions): void {
+  ctx.clearRect(0, 0, STAGE_W, STAGE_H);
+  drawRoom(ctx);
+
+  const objPx = s.objects.map((o, i) => roomToPx(lerp(opt.previous.objectX[i] ?? o.x, o.x, opt.alpha)));
+  const petPx = roomToPx(lerp(opt.previous.petX, s.pet.x, opt.alpha));
+
+  // The play mat the ball stays on.
+  ctx.fillStyle = '#f3d9b4';
+  ctx.strokeStyle = '#e3c193';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(roomToPx(MAT_LEFT) - 34, FLOOR_Y + 2, roomToPx(MAT_RIGHT) - roomToPx(MAT_LEFT) + 68, 34, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  // Bed first: the pet lies on top of it.
+  s.objects.forEach((o, i) => {
+    if (CLASSES[o.cls] === 'bed') drawBed(ctx, objPx[i]);
+  });
+  if (s.pet.attention >= 0) {
+    const i = s.objects.findIndex((o) => o.cls === s.pet.attention);
+    if (i >= 0) drawAttentionRing(ctx, objPx[i], opt.time, s.brain.pointed[s.pet.attention]);
+  }
+
+  // Called: a ring under the pet, the same way a clicked thing gets one.
+  if (s.brain.called > 0.05) {
+    ctx.strokeStyle = `rgba(110,90,200,${Math.min(0.7, s.brain.called)})`;
+    ctx.lineWidth = 3;
+    ellipse(ctx, petPx, FLOOR_Y + 14, 62 + (1 - s.brain.called) * 30, 13 + (1 - s.brain.called) * 7);
+    ctx.stroke();
+  }
+
+  drawPet(ctx, s, poseFor(s, petPx, opt.time, opt.listening), opt.time);
+
+  // Small things are drawn in front of the pet, so they can always be seen and clicked.
+  s.objects.forEach((o, i) => {
+    if (CLASSES[o.cls] === 'food') drawFood(ctx, objPx[i], o.present);
+    if (CLASSES[o.cls] === 'ball') drawBall(ctx, objPx[i]);
+  });
+
+  // A small health meter in the corner, so it can be seen without the panel.
+  {
+    const w = 120;
+    const x = STAGE_W - w - 22;
+    const y = 22;
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath();
+    ctx.roundRect(x - 34, y - 9, w + 46, 30, 15);
+    ctx.fill();
+    ctx.font = '18px system-ui, sans-serif';
+    ctx.fillStyle = s.pet.ill ? '#8a9a78' : '#e2523f';
+    ctx.fillText('♥', x - 26, y + 12);
+    ctx.fillStyle = '#eadfce';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, 12, 6);
+    ctx.fill();
+    ctx.fillStyle = s.pet.ill ? '#c7493a' : s.chem.health < 0.6 ? '#d99a3c' : '#4fa36b';
+    ctx.beginPath();
+    ctx.roundRect(x, y, Math.max(6, w * s.chem.health), 12, 6);
+    ctx.fill();
+  }
+
+  if (opt.playerSaid && opt.playerSaid.age < 2.5) {
+    const text = `You: ${opt.playerSaid.text}`;
+    ctx.font = '600 20px system-ui, sans-serif';
+    const w = ctx.measureText(text).width + 28;
+    ctx.globalAlpha = Math.min(1, (2.5 - opt.playerSaid.age) * 3);
+    ctx.fillStyle = '#2f2a25';
+    ctx.beginPath();
+    ctx.roundRect(16, 16, w, 38, 14);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 30, 36);
+    ctx.textBaseline = 'alphabetic';
+    ctx.globalAlpha = 1;
+  }
+}
+
+/** What did the player click on? */
+export function hitTest(s: SimState, px: number, py: number): { kind: 'pet' } | { kind: 'object'; cls: number } | null {
+  // 1. A click squarely on a thing means that thing, even if the pet is standing right by it.
+  for (const o of s.objects) {
+    const dx = Math.abs(px - roomToPx(o.x));
+    const name = CLASSES[o.cls];
+    const onIt =
+      (name === 'ball' && dx < 30 && py > FLOOR_Y - 50) ||
+      (name === 'food' && dx < 46 && py > FLOOR_Y - 55) ||
+      (name === 'bed' && dx < 92 && py > FLOOR_Y - 45);
+    if (onIt) return { kind: 'object', cls: o.cls };
+  }
+  // 2. Otherwise a click on the pet is a pat.
+  const petPx = roomToPx(s.pet.x);
+  if (Math.abs(px - petPx) < 58 && py > FLOOR_Y - 130 && py < FLOOR_Y + 30) return { kind: 'pet' };
+  // 3. Otherwise a near miss still counts as pointing at the nearest thing.
+  let best: { cls: number; dist: number } | null = null;
+  for (const o of s.objects) {
+    const reach = CLASSES[o.cls] === 'bed' ? 110 : 70;
+    const dist = Math.abs(px - roomToPx(o.x));
+    if (dist < reach && py > FLOOR_Y - 120 && (!best || dist < best.dist)) best = { cls: o.cls, dist };
+  }
+  return best ? { kind: 'object', cls: best.cls } : null;
+}

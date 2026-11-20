@@ -1,0 +1,390 @@
+// The genome: every number that could differ between two pets.
+// There is no breeding yet, but the simulation never uses a tunable number
+// that isn't read from here. Breeding later means mixing two of these objects,
+// not rewriting the simulation.
+//
+// Times are in seconds so the numbers stay readable. The core converts to ticks.
+
+import type { DriveName, VerbName } from './types.ts';
+
+export interface DriveGene {
+  /** Level at birth, 0 to 1. */
+  start: number;
+  /** How fast it builds up by itself, per second. Building up this way is not punished. */
+  driftPerSec: number;
+  /** How fast it fades by itself. 0 means it never fades on its own. */
+  halfLifeSec: number;
+}
+
+/**
+ * An inborn connection weight, so a newborn is not a complete blank.
+ * Inputs: "bias", "see:ball", "feel:hunger", "feel:hunger+see:food", "hear:push".
+ * A positive weight pushes toward the output, a negative one holds it back.
+ */
+export interface InstinctGene {
+  tract: 'attention' | 'decision';
+  input: string;
+  output: string;
+  weight: number;
+}
+
+export interface Genome {
+  version: 1;
+
+  chem: {
+    drives: Record<DriveName, DriveGene>;
+    rewardHalfLifeSec: number;
+    punishmentHalfLifeSec: number;
+    /** Reward released per unit a drive actually falls. */
+    rewardPerDriveDrop: number;
+    /** Punishment released per unit a drive is pushed up by something that happened. */
+    punishmentPerDriveRise: number;
+    /** A pat eases loneliness by this much (reward follows from the drop). */
+    patLonelinessRelief: number;
+    /** A pat always carries at least this much reward, even when the pet isn't lonely. */
+    patRewardFloor: number;
+    /** A scolding raises distress by this much (punishment follows from the rise). */
+    scoldDistress: number;
+    /** A scolding always carries at least this much punishment. */
+    scoldPunishmentFloor: number;
+    /** Being spoken to is a little company: each thing the player says eases loneliness by this much. */
+    voiceLonelinessRelief: number;
+    health: {
+      start: number;
+      /** How much each drive wears on its health when it stays too high. 0 means that drive never makes it ill. */
+      needs: Record<DriveName, number>;
+      /** A need starts to wear on its health above this level. */
+      strainAbove: number;
+      /** Health lost per second with one need at its worst. */
+      lossPerSec: number;
+      /** Health comes back only while every need that matters is below this. */
+      recoverBelow: number;
+      gainPerSec: number;
+      /** It falls ill below this, and is well again above the other. */
+      illBelow: number;
+      wellAbove: number;
+    };
+  };
+
+  brain: {
+    /** How far one unit of reward or punishment moves a fully responsible connection. */
+    learnRate: number;
+    /** How fast the "recently responsible" marker fades. */
+    responsibleHalfLifeSec: number;
+    /** How fast a fast weight drifts back toward the slow weight. */
+    fastWeightFadeHalfLifeSec: number;
+    /** Share of each fast-weight jump that ends up in the slow weight for good. */
+    slowWeightKeep: number;
+    /** Randomness added to each action's score. This is the pet's curiosity. */
+    decisionNoise: number;
+    attentionNoise: number;
+    /** Activity of the always-on input. Lower means learning generalises less across situations. */
+    biasActivity: number;
+    /** Activity of the "I see a ball" inputs. Lower means habits tied to an object, whatever the mood, stay weaker. */
+    seeActivity: number;
+    /** Doing the same thing again gets a little less appealing each time, for a while. */
+    actionFatigueStep: number;
+    actionFatigueHalfLifeSec: number;
+    /** Bonus for carrying on looking at the same thing. */
+    attentionStickiness: number;
+    attentionFatigueStep: number;
+    attentionFatigueHalfLifeSec: number;
+    /** Nearby things draw the eye. */
+    proximityPull: number;
+    /** Moving things draw the eye. */
+    movementPull: number;
+    /** The player pointing at something draws the eye. */
+    pointPull: number;
+    pointHalfLifeSec: number;
+    /** How loud a heard word is as an input to the brain. */
+    wordPull: number;
+    heardHalfLifeSec: number;
+    /** Pause between hearing or being pointed at something and reacting. */
+    reactionSec: number;
+    instincts: InstinctGene[];
+  };
+
+  lang: {
+    /** How much one hearing strengthens a word's link to what is present. */
+    learnUp: number;
+    /** How much one hearing weakens the word's links to what is absent. */
+    learnDown: number;
+    /** A firmly known word changes more slowly. 0 = no protection, 1 = frozen once fully known. */
+    stability: number;
+    /** A new word sticks less to a thing that already has a word. */
+    mutualExclusivity: number;
+    /** A word's strongest meaning suppresses its other meanings. */
+    oneMeaningPerWord: number;
+    /** Link strength at which the pet treats a word as known and starts using it. */
+    knownThreshold: number;
+    /** Links weaker than this don't move the pet at all when the word is heard. */
+    quietBelow: number;
+    /** A known word stays known until it drops this far below the threshold, so it doesn't flicker. */
+    knownSlack: number;
+    /** A heard word makes the pet stop and think again only if its link is at least this strong. */
+    reactAbove: number;
+    /** How long "what I was just looking at / doing" stays available to pin a word on. */
+    traceHalfLifeSec: number;
+    /** How much the action stands out, for word learning, in each situation. */
+    verbSalienceActing: number;
+    verbSalienceMoving: number;
+    verbSalienceApproaching: number;
+    verbSalienceWaiting: number;
+    /** How much the thing it is looking at stands out when the player has NOT pointed at anything. */
+    nounSalienceUnpointed: number;
+    /** Pointing at a thing makes it the subject of the next word for a couple of seconds. */
+    pointingGain: number;
+    /** While the player is pointing, everything except the pointed-at thing is muted by this much. */
+    pointingMutesOthers: number;
+    /** How long the "you started typing at this moment" note stays usable. */
+    listenWindowSec: number;
+    /** When there is such a note, how much the moment the word finally arrives still counts. */
+    arrivalWeight: number;
+    /** A pat just after an unsure word means "yes, that": the link to what is present jumps by this share of what is left. */
+    confirmUp: number;
+    /** ...and the word's links to everything that is not present drop by this share. */
+    confirmDown: number;
+    /** People pat a moment late: for this long after it starts something new, a pat is about the thing before. */
+    patLagSec: number;
+    /** How much a "yes, that" spills onto actions other than the one the pat was about. */
+    confirmSpill: number;
+    /** A scolding just after an unsure word means "no, not that": its links to what is present drop by this share. */
+    denyDown: number;
+    /** How long after an unsure word a pat or a scolding still counts as an answer about it. */
+    confirmWindowSec: number;
+    /** How long it keeps trying things to find out what a new word means. */
+    guessSec: number;
+    /** A guess that ends without a pat counts as a quiet "no": the word's link to that action drops by this share. */
+    guessMiss: number;
+    /** While guessing, just standing there is this much less appealing. */
+    guessWaitPenalty: number;
+    /** How firmly the player must be singling something out for a new word to count as its name, not a thing to guess. */
+    namingAbove: number;
+    /** While guessing, an action it has just tried is this much less appealing. */
+    triedStep: number;
+    triedHalfLifeSec: number;
+    /** While guessing it is this many times more random than usual. */
+    guessNoiseGain: number;
+    /** The longest run of words it will take as one word ("wake up"). */
+    maxPhraseWords: number;
+    /** Chance it puts its own name in front of what it says, once it has one. */
+    selfTalk: number;
+    /** Each time the pet uses a word itself, its link firms up by this share of what is left. */
+    rehearsal: number;
+    /** Chance of saying what it is doing when it starts an action it has words for. */
+    talkativeness: number;
+    speakCooldownSec: number;
+    maxWords: number;
+  };
+
+  body: {
+    /** Room units per second. */
+    walkSpeed: number;
+    /** How close it has to be to touch something. */
+    reach: number;
+    /** Where it stands to act on a thing, as a share of its reach. */
+    standOff: number;
+    /** Where it stands when told to come: closer than for acting. */
+    comeStandOff: number;
+    /** Share of its walking speed it keeps while ill. */
+    illWalkSpeed: number;
+    /** Tiredness gained per room unit walked. */
+    walkTirePerUnit: number;
+    actSeconds: Record<VerbName, number>;
+    /** Coming over always takes at least this long, so the player can see it happen. */
+    comeMinSec: number;
+    approachTimeoutSec: number;
+  };
+
+  /** Appearance. Only the view reads these. */
+  look: {
+    body: string;
+    belly: string;
+    spots: string;
+    earUnderside: string;
+    size: number;
+    roundness: number;
+    earPetals: number;
+    eyeSize: number;
+  };
+}
+
+/**
+ * Fill in anything a saved genome is missing from the defaults.
+ * A save made by an older build then still loads, instead of feeding `undefined` into the maths.
+ */
+export function completeGenome(saved: unknown): Genome {
+  const fill = (base: unknown, given: unknown): unknown => {
+    if (Array.isArray(base)) return Array.isArray(given) ? given : base;
+    if (base !== null && typeof base === 'object') {
+      const out: Record<string, unknown> = {};
+      const g = given !== null && typeof given === 'object' && !Array.isArray(given) ? (given as Record<string, unknown>) : {};
+      for (const [key, value] of Object.entries(base as Record<string, unknown>)) out[key] = fill(value, g[key]);
+      return out;
+    }
+    if (typeof base === 'number') return typeof given === 'number' && Number.isFinite(given) ? given : base;
+    return typeof given === typeof base ? given : base;
+  };
+  return fill(defaultGenome(), saved) as Genome;
+}
+
+export function defaultGenome(): Genome {
+  return {
+    version: 1,
+
+    chem: {
+      drives: {
+        hunger: { start: 0.15, driftPerSec: 0.004, halfLifeSec: 0 },
+        tiredness: { start: 0.1, driftPerSec: 0.002, halfLifeSec: 0 },
+        boredom: { start: 0.4, driftPerSec: 0.006, halfLifeSec: 0 },
+        loneliness: { start: 0.3, driftPerSec: 0.004, halfLifeSec: 0 },
+        distress: { start: 0, driftPerSec: 0, halfLifeSec: 12 },
+      },
+      rewardHalfLifeSec: 0.6,
+      punishmentHalfLifeSec: 0.6,
+      rewardPerDriveDrop: 1.0,
+      punishmentPerDriveRise: 1.5,
+      patLonelinessRelief: 0.25,
+      patRewardFloor: 0.4,
+      scoldDistress: 0.25,
+      scoldPunishmentFloor: 0.15,
+      voiceLonelinessRelief: 0.04,
+      health: {
+        start: 1,
+        needs: { hunger: 1, tiredness: 1, boredom: 0, loneliness: 0, distress: 0 },
+        strainAbove: 0.7,
+        lossPerSec: 0.006,
+        recoverBelow: 0.5,
+        gainPerSec: 0.015,
+        illBelow: 0.35,
+        wellAbove: 0.6,
+      },
+    },
+
+    brain: {
+      learnRate: 0.07,
+      responsibleHalfLifeSec: 3,
+      fastWeightFadeHalfLifeSec: 60,
+      slowWeightKeep: 0.25,
+      decisionNoise: 0.22,
+      attentionNoise: 0.2,
+      biasActivity: 0.25,
+      seeActivity: 0.5,
+      actionFatigueStep: 0.15,
+      actionFatigueHalfLifeSec: 6,
+      attentionStickiness: 0.25,
+      attentionFatigueStep: 0.14,
+      attentionFatigueHalfLifeSec: 9,
+      proximityPull: 0.25,
+      movementPull: 0.3,
+      pointPull: 2.0,
+      pointHalfLifeSec: 3,
+      wordPull: 2.0,
+      heardHalfLifeSec: 3,
+      reactionSec: 0.3,
+      instincts: [
+        // Listen: a word it knows calls for its object or its action.
+        { tract: 'attention', input: 'hear:food', output: 'food', weight: 0.9 },
+        { tract: 'attention', input: 'hear:ball', output: 'ball', weight: 0.9 },
+        { tract: 'attention', input: 'hear:bed', output: 'bed', weight: 0.9 },
+        { tract: 'decision', input: 'hear:wait', output: 'wait', weight: 0.8 },
+        { tract: 'decision', input: 'hear:come', output: 'come', weight: 0.8 },
+        { tract: 'decision', input: 'hear:leave', output: 'leave', weight: 0.8 },
+        { tract: 'decision', input: 'hear:push', output: 'push', weight: 0.8 },
+        { tract: 'decision', input: 'hear:hit', output: 'hit', weight: 0.8 },
+        { tract: 'decision', input: 'hear:eat', output: 'eat', weight: 0.8 },
+        { tract: 'decision', input: 'hear:rest', output: 'rest', weight: 0.8 },
+        { tract: 'decision', input: 'hear:jump', output: 'jump', weight: 0.8 },
+        { tract: 'decision', input: 'hear:look', output: 'look', weight: 0.8 },
+        // It is born playful and knows to lie down when tired. When hungry it has the urge to put
+        // things in its mouth, but it does NOT know which thing is food: that it finds out by
+        // biting the wrong things, or sooner if you tell it.
+        { tract: 'attention', input: 'feel:tiredness', output: 'bed', weight: 0.5 },
+        { tract: 'attention', input: 'feel:boredom', output: 'ball', weight: 0.4 },
+        // Hungry: try eating whatever it is looking at. Not hungry: leave things out of its mouth.
+        { tract: 'decision', input: 'feel:hunger', output: 'eat', weight: 0.35 },
+        { tract: 'decision', input: 'bias', output: 'eat', weight: -0.5 },
+        // A few starting hunches. Weak on purpose: experience should matter more.
+        { tract: 'decision', input: 'feel:tiredness', output: 'rest', weight: 0.5 },
+        { tract: 'decision', input: 'feel:boredom+see:ball', output: 'push', weight: 0.3 },
+        { tract: 'decision', input: 'feel:boredom', output: 'jump', weight: 0.2 },
+        { tract: 'decision', input: 'bias', output: 'come', weight: 0.4 },
+        { tract: 'decision', input: 'bias', output: 'rest', weight: -0.6 },
+      ],
+    },
+
+    lang: {
+      learnUp: 0.3,
+      learnDown: 0.12,
+      stability: 0.8,
+      mutualExclusivity: 0.9,
+      oneMeaningPerWord: 0.5,
+      knownThreshold: 0.5,
+      quietBelow: 0.12,
+      knownSlack: 0.1,
+      reactAbove: 0.4,
+      traceHalfLifeSec: 2,
+      verbSalienceActing: 1,
+      verbSalienceMoving: 0.85,
+      verbSalienceApproaching: 0.5,
+      verbSalienceWaiting: 0.2,
+      nounSalienceUnpointed: 0.45,
+      pointingGain: 1.6,
+      pointingMutesOthers: 0.9,
+      listenWindowSec: 5,
+      arrivalWeight: 0.5,
+      confirmUp: 0.55,
+      confirmDown: 0.4,
+      patLagSec: 0.4,
+      confirmSpill: 0.3,
+      denyDown: 0.6,
+      confirmWindowSec: 10,
+      guessSec: 20,
+      guessMiss: 0.3,
+      guessWaitPenalty: 1,
+      namingAbove: 0.25,
+      triedStep: 1.0,
+      triedHalfLifeSec: 15,
+      guessNoiseGain: 2,
+      maxPhraseWords: 3,
+      selfTalk: 0.6,
+      rehearsal: 0.04,
+      talkativeness: 0.75,
+      speakCooldownSec: 2.5,
+      maxWords: 24,
+    },
+
+    body: {
+      walkSpeed: 24,
+      illWalkSpeed: 0.6,
+      reach: 9,
+      standOff: 0.8,
+      comeStandOff: 0.4,
+      walkTirePerUnit: 0.0002,
+      actSeconds: {
+        wait: 1.2,
+        come: 4,
+        leave: 1.6,
+        push: 1.2,
+        hit: 1.0,
+        eat: 1.6,
+        rest: 3,
+        jump: 1.0,
+        look: 1.4,
+      },
+      comeMinSec: 0.8,
+      approachTimeoutSec: 6,
+    },
+
+    look: {
+      body: '#f4a57a',
+      belly: '#fff0dc',
+      spots: '#c97a4f',
+      earUnderside: '#c8b6ff',
+      size: 1,
+      roundness: 0.92,
+      earPetals: 3,
+      eyeSize: 1,
+    },
+  };
+}

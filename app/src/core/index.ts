@@ -1,0 +1,26 @@
+// Public surface of the simulation core.
+// The view (and later a Web Worker or a desktop wrapper) imports only from here.
+
+export { TICK_HZ, ROOM_WIDTH, DRIVES, CLASSES, VERBS, WHO } from './types.ts';
+export type {
+  ActionPhase,
+  ClassName,
+  Command,
+  DriveName,
+  HeardWord,
+  MeaningKind,
+  PetState,
+  SimEvent,
+  SimState,
+  Tract,
+  VerbName,
+  WordEntry,
+  WorldObject,
+} from './types.ts';
+export { defaultGenome } from './genome.ts';
+export type { Genome, InstinctGene, DriveGene } from './genome.ts';
+export { createSim, step, run, serialize, deserialize, objectOfClass } from './sim.ts';
+export { inspect, describeInput } from './inspect.ts';
+export type { Thinking, ThinkingWord } from './inspect.ts';
+export { tokenize, unitsOf, meaningOf, wordFor } from './language.ts';
+export { MAT_LEFT, MAT_RIGHT } from './world.ts';
