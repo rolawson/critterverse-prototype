@@ -1,25 +1,27 @@
 # Critters, Stage 1 prototype: build notes
 
-## Ten minutes of play (ninth pass, 11/20)
+## Ten minutes of play (tenth pass)
 
-Run `npm run dev` in `app/`, open http://localhost:5173, press **New pet** (an old pet works too: it gets the new things, and a notice says so).
+Run `npm run dev` in `app/`, open http://localhost:5173. Your pet loads: a notice says the room is bigger, the platform is now a trampoline, and it forgot any platform words. Close the notice.
 
-**1. The candle and the scold test (4 minutes)**
-- Press **Light the candle**. When the pet touches the flame it yelps and the log says "ow, hot!".
-- Now the scold test: press **Blow out the candle**. Every time it touches the unlit candle, press **Scold**.
-- Keep it up for a few minutes. Scolded every time, a pet goes from about 1.3 touches a minute to 0.5; left alone it goes from about 2 to 0.8, so scolding takes off about a third. (Pat each touch instead and it pokes the candle 18 times a minute.)
+**1. Your hand, and calling it (4 minutes)**
+- Move the mouse over the room: a hand appears where the pointer is. Put it a few steps from the pet. (On a phone, touch the floor.)
+- Click the text box, type its name, press Enter. It walks over to your hand. (The hand stays put for 8 seconds after the pointer leaves the room, and for as long as you keep typing.) It may nuzzle it: the log says "nuzzled your hand".
+- Keep the pointer off the room for 10 seconds, so the hand goes. Type its name again: now it only stops and looks up.
+- Tick **Show the numbers** (under the room), then click the apple: its card says what eating it does. Click a few more things.
 
-**2. The jack-in-the-box (3 minutes)**
-- Wait for it to push, hit or pick up the striped box: it pops, the pet gets a fright.
-- Press **Shut the jack-in-the-box**. Do that after every pop.
-- Within a few minutes it touches the box about a third as often as a pet that never got a fright.
+**2. Sleep and "wake up" (3 minutes)**
+- When it is tired, it falls asleep for 30 to 60 seconds (eyes shut, z's). The hint under the room says so. To hurry it, type **sleep**, Enter, and press **Pat** when it curls up.
+- While it is asleep, type **wake up**, Enter. Press **Pat** the moment it stretches and gets up. If it sleeps on, say it again. Once it knows the words, "wake up" wakes it.
 
-**3. Teach grab and climb (3 minutes)**
-- Type **grab**, press Enter. Press **Pat** the moment it picks something up.
-- Click the wooden platform, type **platform**, Enter, **Pat**. Then type **climb platform**, Enter, and **Pat** when it jumps up.
-- While it is up there, type **get down**, Enter, **Pat** when it hops down. Drag any thing to move it.
+**3. The trampoline, the candle and the jack (3 minutes)**
+- Drag the empty floor sideways (or the strip under the room) to scroll right to the trampoline. Click it, type **trampoline**, Enter, **Pat**. Then type **jump trampoline**, Enter.
+- Click the round button above the candle to light it; click it again to blow it out.
+- When the jack-in-the-box pops, click the clown (or its round button) to shut it.
 
-_Written 2026-11-19 as the prototype was built, and updated after each pass since. The ninth pass (overnight 11/19 to 11/20: the candle, the jack-in-the-box, the doll, the lava lamp, grab and carry, the platform) is the section of that name below. Numbers come from `npm run measure` (a scripted player, 30 pets) unless marked "by hand"._
+_Each thing is about 3 minutes. If anything feels off, a one-line note is plenty._
+
+_Written 2026-11-19 as the prototype was built, and updated after each pass since. The ninth pass (overnight 11/19 to 11/20: the candle, the jack-in-the-box, the doll, the lava lamp, grab and carry, the platform) and the tenth pass (11/20: sleep, the trampoline, the wider room, your hand, info cards) are the sections of those names below. Numbers come from `npm run measure` (a scripted player, 30 pets) unless marked "by hand"._
 
 ## Run it
 
@@ -29,8 +31,8 @@ npm run dev
 
 Run that inside `app/`, then open http://localhost:5173. First time only, run `npm install` before it.
 
-- `npm test` runs 215 tests (the core's, the naturalist's and the mic's).
-- `npm run measure` reprints every number in this note (needs Node 23.6 or newer). `npm run measure -- ninth`, `-- comfort` or `-- teach` runs just one of the ninth-pass sections.
+- `npm test` runs 239 tests (the core's, the naturalist's and the mic's).
+- `npm run measure` reprints every number in this note (needs Node 23.6 or newer). `npm run measure -- ninth`, `-- comfort`, `-- teach`, `-- tenth` or `-- hand` runs just one section.
 - `npm run build` makes a static copy in `dist/` that works from any folder.
 - Add `?seed=7` to the address to get the same newborn every time. Without it the pet is saved in the browser and comes back when you reload.
 
@@ -533,6 +535,79 @@ An independent read-only review took a real eighth-pass save, loaded it with thi
 - "put", "throw" and combining things (the rest of rung B4) are not built. The platform is the only place.
 - Traits ("round", "toy"), the second critter and the "why it thinks that" readout were not started, as asked.
 
+## Tenth pass: fixes, sleep, the trampoline, a wider room, your hand (11/20)
+
+From Rob's play notes on the ninth pass (`Agents/Drafts/Critters Play Notes 2026-11-20.md` in the vault). Three commits: fixes (A), body and world (B), the hand (C). `npm run measure -- tenth` and `-- hand` print the new numbers.
+
+### What was built
+
+- **Fixes.** Buttons that are switched off now look it, and the jack's says why ("It's shut. It pops when your pet pushes, hits or grabs it."). The candle has a round button on it to light it or blow it out, and an open jack shuts when you click the clown; clicking anywhere else on a thing still points at it. Names keep their capitals ("Mochi"): words are matched in lowercase and shown as first typed, and old saves without spellings load. "How it chose" is open and sits right under "Now".
+- **Info cards.** Tick **Show the numbers** (off by default) and a card shows what each action on the thing does, read from `world.ts` and the pet's own genome. Example: "eat: hunger −0.45; if it wasn't really hungry: upset +0.04 (a tummy ache); it's gone; another comes in 8 s".
+- **Two words for one action** work: a test teaches "play" and "pick up" both for grab, then "play doll" and "pick up apple" both get obeyed. (One fix was needed: grabbing a second thing now drops the first.)
+- **Jumping on the bed** gets it up on the bed: boredom −0.08, tiredness +0.03. The tiredness is not a punishment, so it doesn't put it off bouncing.
+- **Sleep is its own thing.** Rest is still the 3 s lie-down. Sleep comes only when tiredness is 0.6 or more, lasts 30 to 60 s (as long as it takes to sleep the tiredness off), and ends by itself or when it is woken. Asleep it can only sleep on or wake up. Talking stirs it; a command it knows wakes it and it then does it; feeding it or moving its bed wakes it. "wake up" is a real action now, and teachable.
+- **The trampoline** replaces the platform: jumping on it lowers boredom (−0.15) and upset (−0.15), and raises soreness and fear a little (+0.03 each).
+- **A wider room** (170 wide, was 100), things spread out, scrolling sideways: drag the empty floor, use a trackpad or Shift+wheel, or drag the strip under the room. The window follows the pet, and pauses for 6 s after you scroll. On a phone the window shows less of the room so things stay big enough to tap.
+- **Your hand.** The pointer over the room is a thing the pet can see, look at, walk to, nuzzle and paw. Seeing it eases loneliness a little (0.01 a second), coming to it more (0.05), nuzzling or pawing it more again (0.12), but only while loneliness is above 0.4: like food when it isn't hungry, the hand does nothing for a pet that isn't lonely, so it earns no extra pull. Calling its name with your hand in the room brings it to the hand; without it, it stops and looks up as before. It can't be moved, picked up or carried.
+
+### Choices I made for Rob
+
+- **When the hand is "in the room":** while the pointer is over the room (a mouse hovering, a finger touching), and for 8 s after it leaves, longer while you keep typing. Why: to call the pet you type its name in the box, which is outside the room; without the 8 s the hand would vanish every time. A saved pet always loads with the hand away.
+- **The platform:** retired, not turned into the trampoline. On loading an older pet, the platform, "climb", "get down" and "on platform" are dropped; any word whose main meaning was one of them is forgotten, and a notice names them. A pet saved up on the platform loads on the floor. Every other word and weight is kept (checked on two real saves made with the ninth-pass build). Why not map "climb" to jumping on the trampoline: it's a different action, and weights learned for one would mislead the other. Forgetting and saying so is honest and easy to re-teach ("jump trampoline" is learned in seconds).
+- **An older pet in the full room is respread**: its things move to the new spots, and the pet to the middle.
+- **Numbers changed** (all in the genome, old values noted in comments): tiredness drift 0.002 → 0.001 a second; walking tiredness halved; the urge to lie down when tired 0.5 → 0.1 (sleep took most of it, 0.8); lying on the bed now eases 0.05 a second, not a flat 0.13; cuddling the doll lying down 0.08 → 0.02 and holding it 0.03 → 0.06; how far off a thing still pulls its eye 100 (it was the old room's width); giving up walking to a thing 6 → 12 s.
+
+### What I measured (30 pets, full room)
+
+**Lying down** (a newborn left alone 10 minutes):
+
+| | Before (ninth pass) | After |
+|---|---|---|
+| Time lying down, per minute | 10.0 s | 10.3 s (1.5 s short lie-downs, 8.8 s asleep) |
+| Lie-downs started, per minute | 3.35 | 0.50 short ones, 0.23 sleeps |
+| A sleep lasts | (no sleep) | median 45 s (30 to 48); all 60 ended by themselves |
+| Fell ill | 7 of 30 | 11 of 30 |
+
+So it lies down about as long in total, but in one long sleep every five minutes or so instead of a three-second flop every twenty seconds. That is the "sleeps too much" note answered by shape, not by amount: tiredness still has to come off somehow. More pets fall ill left alone (11 of 30, from 7): the room is wider, so food is further off for a pet that wanders.
+
+**Where its attention goes** (share of decisions, same run): lamp 24% → 25%, bed 9% → 20% (bouncing on it is fun now: 1.65 bounces a minute), doll 14% → 16%, ball 15% → 12%, food 12% → 11%, candle 10% → 7%, the open jack 9% → 4%, the platform 7% → trampoline 4%, the shut jack 1% → 1%. Things are further apart, so far-off things pull less.
+
+**Teaching time** (full room, say then pat, median of each action's median): 11.1 s → 11.8 s over 11 actions. "rest" got slower (12.8 → 17.0 s, because it now wants to lie down less), "look" slower (6.1 → 10.3 s), "grab" faster (17.5 → 13.7 s). The 12-word session in the full room: 102.8 s → 102.8 s. The five-minute session in the classic room: 141 s → 134 s. "jump trampoline", once both words are known: bounced within 20 s 30 of 30, median 3.7 s.
+
+**Sleep words**: "wake up" (say it while it sleeps, pat when it gets up) learned by 30 of 30, median 3 says and 11.8 s; afterwards "wake up" woke it within 5 s 30 of 30. "sleep" learned 30 of 30, median 3.9 s.
+
+**The hand: does it take too much attention?** No. An even share among the 9 things would be 11% of its decisions.
+
+| Hand placed... | On the hand | Not lonely | In between | Plainly lonely | Mean loneliness |
+|---|---|---|---|---|---|
+| (no hand) | | | | | 0.30 |
+| still, mid-room | 11% | 9% | 14% | 11% | 0.30 |
+| following the pet, right beside it | 14% | 13% | 16% | 16% | 0.28 |
+| beside it, and a pat every 30 s | 15% | 15% | (rare) | (never) | 0.07 |
+| beside it, with no comfort from it at all | 12% | | | | |
+
+("Not lonely" is loneliness under 0.4, "plainly lonely" 0.6 and up.) Most of the hand's pull when it hovers by the pet is just being near: with all its comfort switched off it still gets 12%. When the pet isn't lonely the hand gets 9 to 15%, about the same as any other thing. It comes to, nuzzles or paws the hand about 1.6 to 2 times a minute. Calling its name with the hand 60 steps away: it came within 12 s in 30 of 30, median 3.9 s.
+
+### Tests
+
+239 tests (was 215); 28 new ones in `tenth.test.ts`, including two real saves made by the ninth-pass build (one up on the platform with "climb" and "get down" taught, one holding the doll). Changed: the ninth-pass platform tests are gone; one feelings test uses seed 1 instead of 5 (9 of 30 seeds are now slow to say how they feel when plainly lonely, it was 6); "spot push ball" is obeyed by 25 of 30 pets on the first try (it was 28), so that test asks for 7 of 10.
+
+### Checked in the browser, and what wasn't
+
+- **Checked** (on the test server, never on Rob's save at 5173): the candle's button lights and blows out the candle without pointing at it; the jack button is greyed with its note; the room scrolls by dragging and by the strip; the trampoline draws; a name typed "Mochi" shows as "Mochi" in the log and in its speech; the info card; the hand follows the mouse; after a (simulated) finger lifts it stays a few seconds and then goes; after the pointer leaves, typing keeps it in the room (still there at 12 s, gone by 21 s); a sleeping pet (from a made-up save) is drawn lying on the bed, eyes shut, with z's, and the hint explains "wake up"; phone width (375 px) lays out; no console errors.
+- **Not checked:** a real phone and a real finger (touch was simulated), the mic, the stretch when it wakes, a pet nuzzling the hand on screen, and Rob's own saved pet (two real ninth-pass saves stand in for it, in the tests).
+
+### Review
+
+An independent read-only review of the whole pass found nothing serious in the save upgrades, sleep or the hard rules (the core stays out of the browser, same seed gives the same run, punishment reaches attention as before). Both real ninth-pass saves load as described. It found seven smaller things, all fixed:
+- Calling the pet to the hand barely worked: the hand left the room the moment the pointer went to the text box, and on a phone 4 s after the finger lifted. Now it stays 8 s, and as long as you keep typing.
+- Coming to the hand from close by gave no comfort (it arrived before the halfway point where effects land). Now it lands on arrival, from any distance. Tested.
+- Dragging a thing to the window's edge scrolled a little and stopped unless you wiggled. Now a pointer that keeps still keeps scrolling, and the thing stays under it.
+- The hand drifted off a still pointer while the room scrolled. Now it stays under it.
+- A save made with the pointer over the room loaded with a ghost hand (the page hid it; headless loads didn't). Now any load starts with the hand away. Tested.
+- It could fall asleep with the ball in its mouth. Now it puts down what it holds. Tested.
+- A tap on the head of a pet holding the candle could light the candle. Now the candle's button is off while it's in its mouth (the button under the room still works).
+
 ## What feels off
 
 1. **The health loop has gone quiet** (in the old three-thing room; the ninth pass's busier room brings it back, see above). Since the eating fix the pet feeds itself inside a minute, so it almost never falls ill and your words are a help, not a need. "More and more specific commands" needs a harder world: food that is bad for it, food that has to be fetched.
@@ -540,20 +615,21 @@ An independent read-only review took a real eighth-pass save, loaded it with thi
 3. **A newborn bites the furniture.** About three wrong bites in its first two minutes. That is the point of the fix, but it may read as broken rather than hungry.
 4. **A trained pet nibbles** about two and a half times a minute. Better than five, still greedy.
 5. **Being ill costs little.** It is slow and looks miserable, and that is all. It still learns and obeys as well as ever.
-6. **"wake up" has nothing real to mean.** Sleep is a three-second lie-down, not a state it stays in.
+6. ~~**"wake up" has nothing real to mean.**~~ _Done in the tenth pass: sleep is a state of 30 to 60 s now._
 7. **Scold has little to do.** It means "no, not that" while the pet is guessing a word, and it stops a habit. But nothing in the room is bad for the pet, so there is rarely a habit worth stopping. It earns its place when there are things it shouldn't eat or touch.
 8. **It says its name a lot** (about 6 times in 10 when it talks).
 9. **Scolding is far stronger than patting** (16% to 2%, against 15% to 46%). _Did not hold in the ninth pass's candle test: there patting was much the stronger. See "Ninth pass"._
-10. **Loneliness climbs to the top if you never pat it, and nothing visible happens.**
+10. **Loneliness climbs to the top if you never pat it, and nothing visible happens.** _The tenth pass's hand helps a little (0.30 → 0.28 on average with the hand held by it); pats still do far more._
 11. **Not checked:** how it feels at full frame rate, sound (there is none), touch on a real phone, a second browser. The ill look was checked by setting the state, not by waiting five minutes.
 
 
 ## Next
 
-0. **Rob plays the ten-minute list at the top of this note** (ninth pass): the candle and the scold test, the jack-in-the-box, grab and climb. Then decide whether the candle result (it stops pushing the flame but keeps hanging about it) is worth a change to the learning rule.
+0. **Rob plays the ten-minute list at the top of this note** (tenth pass): calling it to your hand, sleep and "wake up", the trampoline. Is the hand worth keeping as it is? Is a sleep every five minutes about right?
 1. **Rob reloads with his saved pet.** If the red notice appears, his pet was the old kind. Then drag the apple to it, say "eat", press Pat; and tap it, say its name, press Pat. Does it now eat, and does it learn its name?
 2. **Rob tries the mic on "eat" with a real voice.** The box now shows what it heard.
 3. **More things, with traits ("framing"), and a harder world.** Apple, doll, a second toy, something that looks like food and isn't. Each thing carries traits (round, toy, food). A word heard across several things that share a trait attaches to the trait, so "round" and "toy" can be learned and "push toy" works on any toy. This is also what makes commands need to get more specific.
-4. **The owner.** A hand in the room that the pet can look at and name, so it can say "rob pat spot" and come when you call.
-5. **Sleep as a real state**, so "wake up" means something, and tiredness can become the second thing it has to be taught.
+4. **The owner, next step.** The hand is in (tenth pass). Still to come: the pet naming you, so it can say "rob pat spot".
+5. **Words that mean an action and a thing together** ("play" = grab the doll). Rob's call on 11/20: yes, after the hand. Not started.
+5a. **Keeping away from a thing** (punishment reaching attention): Rob said don't, for now. Untouched.
 6. Record the 30 to 60 second clip (the second milestone item), then the go or no-go on putting the browser build online. Needs Rob's go-ahead; nothing is deployed.
