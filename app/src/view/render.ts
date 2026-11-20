@@ -491,6 +491,44 @@ function drawSoup(ctx: CanvasRenderingContext2D, x: number, full: boolean, time:
   }
 }
 
+/** The jambox: a little speaker on legs. Playing, its cone pulses and notes float up. */
+function drawJambox(ctx: CanvasRenderingContext2D, x: number, playing: boolean, time: number): void {
+  const top = FLOOR_Y - 70;
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ellipse(ctx, x, FLOOR_Y + 10, 30, 6);
+  ctx.fill();
+  ctx.fillStyle = '#3b3f58';
+  ctx.fillRect(x - 22, FLOOR_Y - 6, 6, 12);
+  ctx.fillRect(x + 16, FLOOR_Y - 6, 6, 12);
+  ctx.fillStyle = playing ? '#5a5f86' : '#4c5070';
+  ctx.beginPath();
+  ctx.roundRect(x - 28, top, 56, 66, 10);
+  ctx.fill();
+  const pulse = playing ? 1 + 0.08 * Math.sin(time * 14) : 1;
+  ctx.fillStyle = '#2a2d40';
+  ellipse(ctx, x, top + 40, 16 * pulse, 16 * pulse);
+  ctx.fill();
+  ctx.fillStyle = playing ? '#9fe0c8' : '#7d8296';
+  ellipse(ctx, x, top + 40, 6 * pulse, 6 * pulse);
+  ctx.fill();
+  ctx.fillStyle = '#2a2d40';
+  ellipse(ctx, x, top + 13, 7, 7);
+  ctx.fill();
+  // A light on top: green while it plays.
+  ctx.fillStyle = playing ? '#5ee08a' : '#8c8c9a';
+  ellipse(ctx, x + 18, top + 8, 3, 3);
+  ctx.fill();
+  if (!playing) return;
+  ctx.fillStyle = '#6a58c8';
+  ctx.font = '700 20px system-ui, sans-serif';
+  for (let i = 0; i < 3; i++) {
+    const t = (time * 0.5 + i / 3) % 1;
+    ctx.globalAlpha = Math.sin(t * Math.PI);
+    ctx.fillText(i % 2 ? '♫' : '♪', x - 20 + i * 18 + Math.sin(time * 3 + i) * 6, top - 6 - 60 * t);
+  }
+  ctx.globalAlpha = 1;
+}
+
 /** A squeak: "squeak!" and sound lines by the doll's head, fading over a second. */
 function drawSqueak(ctx: CanvasRenderingContext2D, x: number, age: number): void {
   if (age < 0 || age > 1.2) return;
@@ -523,7 +561,7 @@ function drawCandleLight(ctx: CanvasRenderingContext2D, s: SimState, x: number, 
   ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 
-type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill';
+type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'music' | 'pat';
 
 function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: BadgeIcon, hot: boolean): void {
   ctx.save();
@@ -568,6 +606,24 @@ function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: Ba
       ctx.arc(x - 3, y, r, -0.9, 0.9);
       ctx.stroke();
     }
+  } else if (icon === 'music') {
+    // A note: "play music".
+    ctx.fillStyle = '#6a58c8';
+    ctx.font = '700 22px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('♪', x, y + 1);
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
+  } else if (icon === 'pat') {
+    // A hand with a heart: "pat it".
+    ctx.fillStyle = '#e2523f';
+    ctx.font = '700 18px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('♥', x, y + 1);
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
   } else if (icon === 'refill') {
     // A drop of soup: "fill it up".
     ctx.fillStyle = '#e8a24a';
@@ -590,15 +646,25 @@ function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: Ba
   ctx.restore();
 }
 
-/** Where a thing's control badge sits, in stage pixels, or null if it has none right now. */
-function badgeSpot(s: SimState, o: SimState['objects'][number], x: number): { x: number; y: number; icon: BadgeIcon } | null {
+/**
+ * Where a thing's control badge sits, in stage pixels, or null if it has none right now. (Since the twelfth pass a badge
+ * shows only after you tap its thing: see `openBadge` in DrawOptions. This says where it would be.)
+ */
+export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number): { x: number; y: number; icon: BadgeIcon } | null {
   if (!o.present) return null;
   const lift = heldLift(s, o);
   if (o.kind === 'candle') return { x, y: FLOOR_Y - 112 - lift, icon: o.state === 'lit' ? 'blow' : 'light' };
   if (o.kind === 'jack' && o.state === 'open') return { x: x - 40, y: FLOOR_Y - 104 - lift, icon: 'shut' };
   if (o.kind === 'doll') return { x: x + 26, y: FLOOR_Y - 66 - lift, icon: 'squeak' };
   if (o.kind === 'soup' && o.state === 'empty') return { x, y: FLOOR_Y - 60 - lift, icon: 'refill' };
+  if (o.kind === 'jambox') return { x, y: FLOOR_Y - 100 - lift, icon: 'music' };
   return null;
+}
+
+/** Where the Pat badge over the pet sits (stage pixels), shown after you tap the pet. */
+function patBadgeSpot(s: SimState, petPx: number): { x: number; y: number } {
+  const up = s.pet.perch >= 0 ? PLATFORM_TOP : 0;
+  return { x: petPx, y: FLOOR_Y - 150 - up };
 }
 
 /**
@@ -651,6 +717,16 @@ interface PetPose {
   ill: boolean;
   /** Asleep: z's drift up from it. */
   asleep: boolean;
+  /** Lying down for a short rest: eyes half open, no z's (twelfth pass, so a rest doesn't look like sleep). */
+  resting: boolean;
+  /** The low states it is in, for their looks (twelfth pass). */
+  sickly: boolean;
+  droopy: boolean;
+  weary: boolean;
+  sad: boolean;
+  mad: boolean;
+  hurt: boolean;
+  shaking: boolean;
   /** Standing on top of something (the bed, the trampoline), this many pixels above the floor. */
   stand: number;
 }
@@ -677,13 +753,29 @@ function poseFor(s: SimState, petPx: number, time: number, listening: boolean): 
     rumbling: Math.max(0, Math.min(1, (s.chem.drives[HUNGER] - 0.55) / 0.3)),
     ill: pet.ill,
     asleep: pet.asleep,
+    resting: false,
+    sickly: lowOn(s, 'hunger'),
+    droopy: lowOn(s, 'tiredness'),
+    weary: lowOn(s, 'boredom'),
+    sad: lowOn(s, 'loneliness'),
+    mad: lowOn(s, 'distress'),
+    hurt: lowOn(s, 'pain'),
+    shaking: lowOn(s, 'fear'),
     stand: 0,
   };
-  // Ill: it sags, and its ears droop.
+  // Low: it sags, and its ears droop. Weary or sad, more so.
   if (pet.ill) {
     pose.squashX += 0.06;
     pose.squashY -= 0.08;
   }
+  if (pose.weary || pose.sad) {
+    pose.squashX += 0.04;
+    pose.squashY -= 0.05;
+    pose.earPerk = Math.min(pose.earPerk, 0) - 0.6;
+  }
+  // Scared and low: it trembles.
+  if (pose.shaking) pose.x += Math.sin(time * 47) * 2.2;
+  // Sore and low: it limps when it walks (a lopsided bob).
   const pending = s.lang.pending;
   pose.wondering = pending.guessing && pending.texts.length > 0 && s.tick <= pending.until;
   // Called by the button or by its name: it turns to face you for a moment.
@@ -697,7 +789,7 @@ function poseFor(s: SimState, petPx: number, time: number, listening: boolean): 
   pose.squashX += breathing;
   pose.squashY -= breathing;
   const walking = pet.phase === 'approach' || (acting && (verb === 'come' || verb === 'leave'));
-  if (walking) pose.lift = Math.abs(Math.sin(time * 11)) * 7;
+  if (walking) pose.lift = Math.abs(Math.sin(time * 11)) * (pose.hurt ? 3 + 6 * Math.max(0, Math.sin(time * 5.5)) : 7);
   // Up on the floating platform it stands on top. Climbing up, it hops up there in an arc.
   if (pet.perch >= 0) pose.stand = PLATFORM_TOP;
   else if (acting && verb === 'climb') {
@@ -733,10 +825,11 @@ function poseFor(s: SimState, petPx: number, time: number, listening: boolean): 
     pose.eyesClosed = progress < 0.45;
     pose.earPerk = stretch;
   }
+  // A short rest: lying down, eyes half open, no z's. (Sleep is curled up flatter, eyes shut, with z's.)
   if (acting && verb === 'rest') {
-    pose.squashX = 1.2;
-    pose.squashY = 0.72;
-    pose.eyesClosed = true;
+    pose.squashX = 1.16;
+    pose.squashY = 0.78;
+    pose.resting = true;
   }
   if (acting && verb === 'look') {
     // Stretching toward the thing with wide eyes.
@@ -756,6 +849,12 @@ function poseFor(s: SimState, petPx: number, time: number, listening: boolean): 
   return pose;
 }
 
+/** Is it in the low state of this drive? */
+function lowOn(s: SimState, drive: string): boolean {
+  const d = DRIVES.indexOf(drive as (typeof DRIVES)[number]);
+  return d >= 0 && (s.pet.low?.[d] ?? 0) > 0;
+}
+
 function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time: number): void {
   const look = s.genome.look;
   const R = 50 * look.size;
@@ -767,8 +866,16 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
   const facing = s.pet.facing;
   const happy = Math.min(1, s.chem.reward * 3);
   const upset = Math.min(1, s.chem.punishment * 3 + s.chem.drives[DISTRESS] * 0.8 + (pose.ill ? 0.5 : 0));
-  // Poorly pets lose their colour.
-  const bodyColour = pose.ill ? mix(look.body, '#b9c4a6', 0.55) : look.body;
+  // Low pets lose their colour: sickly green when hungry and low, red hot when angry, greyer when weary or sad.
+  const bodyColour = pose.mad
+    ? mix(look.body, '#e0412f', 0.45 + 0.1 * Math.sin(time * 6))
+    : pose.sickly
+      ? mix(look.body, '#a9c48a', 0.6)
+      : pose.weary || pose.sad
+        ? mix(look.body, '#b8b0a8', 0.45)
+        : pose.ill
+          ? mix(look.body, '#b9c4a6', 0.4)
+          : look.body;
 
   // Shadow shrinks as it leaves the floor.
   ctx.fillStyle = 'rgba(0,0,0,0.13)';
@@ -846,8 +953,8 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
       ctx.fillStyle = '#fff';
       ellipse(ctx, ex + pose.lookX * 2.5 + 3, eyeY - 4, er * 0.35, er * 0.4);
       ctx.fill();
-      // Heavy eyelids when it is tired or ill.
-      const lid = Math.max(pose.sleepy * 0.55, pose.ill ? 0.4 : 0);
+      // Heavy eyelids when it is tired or low; half shut while it rests; very droopy in languor.
+      const lid = Math.max(pose.sleepy * 0.55, pose.ill ? 0.3 : 0, pose.weary ? 0.4 : 0, pose.droopy ? 0.62 : 0, pose.resting ? 0.5 : 0);
       if (lid > 0.05) {
         ctx.save();
         ellipse(ctx, ex + pose.lookX * 2.5, eyeY, er + 1, er * 1.25 + 1);
@@ -856,7 +963,15 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
         ctx.fillRect(ex - er * 2, eyeY - er * 1.4, er * 4, er * 2.6 * lid);
         ctx.restore();
       }
-      if (upset > 0.25) {
+      if (pose.mad) {
+        // Angry brows, slanting down to the middle.
+        ctx.strokeStyle = '#3a2a22';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(ex + side * 11, eyeY - er * 2.1);
+        ctx.lineTo(ex - side * 6, eyeY - er * 1.4);
+        ctx.stroke();
+      } else if (upset > 0.25 || pose.sad) {
         // A worried brow.
         ctx.strokeStyle = '#3a2a22';
         ctx.lineWidth = 2.5;
@@ -879,21 +994,67 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
     ctx.strokeStyle = '#3a2a22';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    if (upset > 0.25) ctx.arc(faceX, my + 8, 6, 1.15 * Math.PI, 1.85 * Math.PI);
-    else ctx.arc(faceX, my - 1, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+    if (upset > 0.25 || pose.sad || pose.mad) ctx.arc(faceX, my + 8, 6, 1.15 * Math.PI, 1.85 * Math.PI);
+    else if (pose.weary || pose.droopy) {
+      // A flat, tired mouth.
+      ctx.moveTo(faceX - 6, my + 3);
+      ctx.lineTo(faceX + 6, my + 3);
+    } else ctx.arc(faceX, my - 1, 6, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.stroke();
   }
 
-  // Zzz while resting.
-  if (pose.eyesClosed) {
-    ctx.fillStyle = 'rgba(90,80,140,0.75)';
-    ctx.font = '600 20px system-ui, sans-serif';
-    for (let i = 0; i < 3; i++) {
-      const phase = (time * 0.6 + i * 0.33) % 1;
-      ctx.globalAlpha = 1 - phase;
-      ctx.fillText('z', cx + rx * 0.7 + phase * 24 + i * 6, cy - ry - phase * 40);
+  // Lonely and low: tears.
+  if (pose.sad && !pose.eyesClosed) {
+    ctx.fillStyle = 'rgba(110,170,225,0.85)';
+    for (const side of [-1, 1]) {
+      const tx = faceX + side * eyeGap + side * 4;
+      const ty = eyeY + er * 1.2 + ((time * 22 + (side > 0 ? 9 : 0)) % 26);
+      ellipse(ctx, tx, ty, 2.6, 4);
+      ctx.fill();
+    }
+  }
+  // Angry and low: steam puffs from its head.
+  if (pose.mad) {
+    ctx.fillStyle = 'rgba(200,200,205,0.7)';
+    for (let i = 0; i < 2; i++) {
+      const t = (time * 0.9 + i / 2) % 1;
+      ctx.globalAlpha = 0.8 * (1 - t);
+      for (const side of [-1, 1]) {
+        ellipse(ctx, cx + side * (rx * 0.55 + t * 14), cy - ry - 4 - t * 30, 6 + t * 6, 5 + t * 5);
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
+  }
+  // Sore and low: a plaster on its side.
+  if (pose.hurt) {
+    ctx.save();
+    ctx.translate(cx - facing * rx * 0.5, cy + ry * 0.05);
+    ctx.rotate(-0.5 * facing);
+    ctx.fillStyle = '#f2d7a9';
+    ctx.strokeStyle = '#d4b07c';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-15, -5, 30, 10, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#e8c594';
+    ctx.fillRect(-4, -5, 8, 10);
+    ctx.restore();
+  }
+  // Scared and low: little shake lines beside it.
+  if (pose.shaking) {
+    ctx.strokeStyle = 'rgba(90,80,120,0.55)';
+    ctx.lineWidth = 2;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 2; i++) {
+        const sx = cx + side * (rx + 8 + i * 6);
+        ctx.beginPath();
+        ctx.moveTo(sx, cy - 12 + i * 8);
+        ctx.lineTo(sx + side * 4, cy - 4 + i * 8);
+        ctx.stroke();
+      }
+    }
   }
 
   // A rumbling tummy: little wobbly lines by its belly.
@@ -912,8 +1073,8 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
     }
   }
 
-  // Ill: a drop of sweat on its brow.
-  if (pose.ill) {
+  // Hungry and low (stupor), or low with no other look: a drop of sweat on its brow.
+  if (pose.sickly || (pose.ill && !pose.droopy && !pose.weary && !pose.sad && !pose.mad && !pose.hurt && !pose.shaking)) {
     const sx = cx - facing * rx * 0.45;
     const sy = cy - ry * 0.55 + ((time * 14) % 14);
     ctx.fillStyle = 'rgba(120,180,220,0.9)';
@@ -1019,6 +1180,12 @@ export interface DrawOptions {
   /** The window onto the room: its left edge and width, in stage pixels. (Default: the whole room from 0.) */
   camX?: number;
   viewW?: number;
+  /** The thing whose button is showing (you tapped it), or null. Twelfth pass: buttons show only after a tap. */
+  openBadge?: number | null;
+  /** You tapped the pet: a Pat button shows above it. */
+  patBadge?: boolean;
+  /** Things the pet threw a moment ago, by id, and how many seconds ago: they fly in an arc before they roll. */
+  thrown?: Map<number, number>;
 }
 
 export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOptions): void {
@@ -1075,10 +1242,16 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   }
 
   // Bouncing on the bed or the trampoline, the pet is drawn standing on its top.
-  ctx.save();
-  ctx.translate(0, -pose.stand);
-  drawPet(ctx, s, pose, opt.time);
-  ctx.restore();
+  // Dead, it fades into sparkles over a few seconds, and is gone.
+  const deadFor = s.pet.dead && s.pet.diedAt >= 0 ? Math.max(0, (s.tick - s.pet.diedAt) / TICK_HZ) : -1;
+  if (deadFor < 0 || deadFor < 4) {
+    ctx.save();
+    ctx.translate(0, -pose.stand);
+    if (deadFor >= 0) ctx.globalAlpha = Math.max(0, 1 - deadFor / 3);
+    drawPet(ctx, s, pose, opt.time);
+    ctx.restore();
+  }
+  if (deadFor >= 0) drawSparkles(ctx, petPx, FLOOR_Y - 50 - pose.stand, deadFor, opt.time);
 
   // Small things are drawn in front of the pet, so they can always be seen and clicked.
   // The plate stays where it belongs; food held out to the pet, or dropped by it, can be elsewhere.
@@ -1089,7 +1262,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
       drawPlate(ctx, roomToPx(o.homeX));
     }
     if (!o.present || o.id === dragged || CLASSES[o.cls] === 'bed' || CLASSES[o.cls] === 'trampoline' || o.kind === 'hand' || o.kind === 'platform') return;
-    const lift = heldLift(s, o);
+    // A thrown thing flies in a low arc for a moment before it rolls.
+    const flying = opt.thrown?.get(o.id);
+    const hop = flying !== undefined && flying < 0.5 ? Math.sin((flying / 0.5) * Math.PI) * 70 : 0;
+    const lift = heldLift(s, o) + hop;
     if (lift) {
       ctx.save();
       ctx.translate(0, -lift);
@@ -1097,14 +1273,20 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     drawThing(ctx, s, o, objPx[i], opt.time);
     if (lift) ctx.restore();
   });
-  // The candle's and the open jack-in-the-box's controls, on the things themselves.
+  // The button of the thing you tapped, on the thing itself (twelfth pass: only after a tap).
   s.objects.forEach((o, i) => {
-    if (o.id === dragged) return;
+    if (o.id === dragged || o.id !== opt.openBadge) return;
     const b = badgeSpot(s, o, objPx[i]);
     if (!b) return;
-    const hot = !!opt.hover && controlAt(s, opt.hover.x, opt.hover.y) === o.id;
+    const hot = !!opt.hover && controlAt(s, opt.hover.x, opt.hover.y, opt.openBadge) === o.id;
     drawBadge(ctx, b.x, b.y, b.icon, hot);
   });
+  // You tapped the pet: a Pat button over it.
+  if (opt.patBadge && !s.pet.dead) {
+    const b = patBadgeSpot(s, petPx);
+    const hot = !!opt.hover && Math.hypot(opt.hover.x - b.x, opt.hover.y - b.y) < BADGE_R + 9;
+    drawBadge(ctx, b.x, b.y, 'pat', hot);
+  }
   // The thing in the player's hand follows the pointer.
   const inHand = opt.dragging ? s.objects.find((o) => o.id === dragged && o.present) : undefined;
   if (opt.dragging && inHand) {
@@ -1118,25 +1300,39 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
 
   ctx.restore();
 
-  // A small health meter in the corner of the window, so it can be seen without the panel.
+  // A small meter in the corner of the window, so it can be seen without the panel: its life (full until a feeling
+  // sits at its worst), and the low state it is in, by name.
   {
     const w = 120;
     const x = viewW - w - 22;
     const y = 22;
+    const lowNames: string[] = [];
+    for (let d = 0; d < DRIVES.length; d++) {
+      if ((s.pet.low?.[d] ?? 0) <= 0) continue;
+      const name = s.genome.low.states[DRIVES[d]].name;
+      if (!lowNames.includes(name)) lowNames.push(name);
+    }
+    const label = s.pet.dead ? 'gone' : lowNames.join(', ');
+    ctx.font = '600 14px system-ui, sans-serif';
+    const lw = label ? ctx.measureText(label).width + 12 : 0;
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.beginPath();
-    ctx.roundRect(x - 34, y - 9, w + 46, 30, 15);
+    ctx.roundRect(x - 34 - lw, y - 9, w + 46 + lw, 30, 15);
     ctx.fill();
+    if (label) {
+      ctx.fillStyle = s.pet.dead ? '#6b6b78' : '#a8432f';
+      ctx.fillText(label, x - 28 - lw, y + 11);
+    }
     ctx.font = '18px system-ui, sans-serif';
-    ctx.fillStyle = s.pet.ill ? '#8a9a78' : '#e2523f';
+    ctx.fillStyle = s.pet.dead ? '#9a9aa8' : s.pet.ill ? '#8a9a78' : '#e2523f';
     ctx.fillText('♥', x - 26, y + 12);
     ctx.fillStyle = '#eadfce';
     ctx.beginPath();
     ctx.roundRect(x, y, w, 12, 6);
     ctx.fill();
-    ctx.fillStyle = s.pet.ill ? '#c7493a' : s.chem.health < 0.6 ? '#d99a3c' : '#4fa36b';
+    ctx.fillStyle = s.chem.health < 0.999 ? '#c7493a' : s.pet.ill ? '#d99a3c' : '#4fa36b';
     ctx.beginPath();
-    ctx.roundRect(x, y, Math.max(6, w * s.chem.health), 12, 6);
+    ctx.roundRect(x, y, Math.max(6, w * (s.pet.dead ? 0 : s.chem.health)), 12, 6);
     ctx.fill();
   }
 
@@ -1170,22 +1366,62 @@ function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['obje
   else if (name === 'lamp') drawLamp(ctx, x, time);
   else if (name === 'platform') drawPlatform(ctx, x, time);
   else if (name === 'soup' || name === 'empty bowl') drawSoup(ctx, x, name === 'soup', time);
+  else if (name === 'jambox' || name === 'playing jambox') drawJambox(ctx, x, name === 'playing jambox', time);
   if (o.kind === 'doll' && s.pet.squeakAt >= 0) drawSqueak(ctx, x, (s.tick - s.pet.squeakAt) / TICK_HZ);
 }
 
 /**
- * Is this point on a thing's control? Returns the thing's id. The candle's badge lights it or blows it out; the open
- * jack-in-the-box's badge, or the clown on its spring, shuts it. (The thing's body is for pointing at it.)
+ * Is this point on the button that is showing (the thing you tapped: `open`)? Returns the thing's id. Since the twelfth
+ * pass a thing's button shows only after you tap the thing (Rob, 11/20); the thing's body is for pointing at it.
  */
-export function controlAt(s: SimState, px: number, py: number): number | null {
-  for (const o of s.objects) {
-    const x = roomToPx(o.x);
-    const b = badgeSpot(s, o, x);
-    if (b && Math.hypot(px - b.x, py - b.y) < BADGE_R + 9) return o.id;
-    const up = o.on >= 0 ? PLATFORM_TOP : 0;
-    if (o.present && o.kind === 'jack' && o.state === 'open' && Math.abs(px - x) < 26 && py + up < FLOOR_Y - 48 && py + up > FLOOR_Y - 140) return o.id;
-  }
+export function controlAt(s: SimState, px: number, py: number, open: number | null | undefined): number | null {
+  if (open === null || open === undefined) return null;
+  const o = s.objects.find((t) => t.id === open);
+  if (!o) return null;
+  const b = badgeSpot(s, o, roomToPx(o.x));
+  if (b && Math.hypot(px - b.x, py - b.y) < BADGE_R + 9) return o.id;
   return null;
+}
+
+/** Is this point on the Pat button over the pet (shown after you tap it)? */
+export function patBadgeAt(s: SimState, px: number, py: number): boolean {
+  const b = patBadgeSpot(s, roomToPx(s.pet.x));
+  return Math.hypot(px - b.x, py - b.y) < BADGE_R + 9;
+}
+
+/** Does this thing have a button right now (so a tap on it opens one)? */
+export function hasControl(s: SimState, id: number): boolean {
+  const o = s.objects.find((t) => t.id === id);
+  return !!o && badgeSpot(s, o, roomToPx(o.x)) !== null;
+}
+
+/** Sparkles where it died, drifting up and fading over a few seconds. */
+function drawSparkles(ctx: CanvasRenderingContext2D, x: number, y: number, age: number, time: number): void {
+  if (age > 6) return;
+  ctx.save();
+  for (let i = 0; i < 18; i++) {
+    const a = (i * 2.39996) % (Math.PI * 2);
+    const r = 10 + ((i * 37) % 50) + age * 14;
+    const rise = age * (22 + (i % 5) * 9);
+    const fade = Math.max(0, 1 - age / 6) * (0.55 + 0.45 * Math.sin(time * 9 + i));
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = i % 3 === 0 ? '#ffd54a' : i % 3 === 1 ? '#c8b6ff' : '#fff6d6';
+    const sx = x + Math.cos(a) * r;
+    const sy = y + Math.sin(a) * r * 0.6 - rise;
+    const k = 3 + (i % 3);
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - k * 1.6);
+    ctx.lineTo(sx + k * 0.5, sy - k * 0.5);
+    ctx.lineTo(sx + k * 1.6, sy);
+    ctx.lineTo(sx + k * 0.5, sy + k * 0.5);
+    ctx.lineTo(sx, sy + k * 1.6);
+    ctx.lineTo(sx - k * 0.5, sy + k * 0.5);
+    ctx.lineTo(sx - k * 1.6, sy);
+    ctx.lineTo(sx - k * 0.5, sy - k * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /** What did the player click on? */
@@ -1213,13 +1449,15 @@ export function hitTest(
       (name === 'lamp' && dx < 22 && y > FLOOR_Y - 110) ||
       (name === 'trampoline' && dx < 54 && y > FLOOR_Y - TRAMPOLINE_TOP - 12) ||
       ((name === 'soup' || name === 'empty bowl') && dx < 32 && y > FLOOR_Y - 40) ||
+      ((name === 'jambox' || name === 'playing jambox') && dx < 32 && y > FLOOR_Y - 75) ||
       // (Up in the air; not where the pet stands on it.)
       (name === 'platform' && dx < PLATFORM_HALF_PX + 10 && py > FLOOR_Y - PLATFORM_TOP && py < FLOOR_Y - PLATFORM_TOP + 34);
     // (A thing up on the platform: only where it is drawn, not the whole column under it.)
     if (onIt && lift >= PLATFORM_TOP && y > FLOOR_Y + 12) continue;
     if (onIt) return { kind: 'object', cls: o.cls, id: o.id, square: true };
   }
-  // 2. Otherwise a click on the pet is a tap ("this is about you").
+  // 2. Otherwise a click on the pet is a tap ("this is about you"). (Not once it has died.)
+  if (s.pet.dead) return null;
   const petPx = roomToPx(s.pet.x);
   const up = s.pet.perch >= 0 ? PLATFORM_TOP : 0;
   if (Math.abs(px - petPx) < 58 && py + up > FLOOR_Y - 130 && py + up < FLOOR_Y + 30) return { kind: 'pet' };
@@ -1268,6 +1506,7 @@ const MINIMAP_COLOURS: Record<string, string> = {
   trampoline: '#2f3a4a',
   platform: '#c9a27a',
   soup: '#e8a24a',
+  jambox: '#4c5070',
 };
 
 /**

@@ -9,7 +9,7 @@ import { Panel, describeMeaning } from './panel.ts';
 import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
-import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, controlAt, draw, drawMinimap, hitTest, nearPet, onFood, onPet, platformAt, pxToRoom, roomToPx, snapshotPositions, worldWidthPx } from './render.ts';
+import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, platformAt, pxToRoom, roomToPx, snapshotPositions, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
 
 const SAVE_KEY = 'critters.save.v2';
@@ -78,6 +78,7 @@ if (client.loadNotes?.gaveEatingUrge) {
     hand: 'your hand (the pointer, while it is over the room; call its name and it comes to it)',
     platform: 'a floating platform (it can climb up, and fall off)',
     soup: 'a bowl of soup (press the button on the empty bowl to refill it)',
+    jambox: 'a jambox, at the far right (tap it, then its button, for a minute of music)',
   };
   const and = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
   const parts: string[] = [];
@@ -86,8 +87,11 @@ if (client.loadNotes?.gaveEatingUrge) {
   const fresh = addedThings.filter((k) => !(notes.removedThings.includes('platform') && k === 'trampoline'));
   if (fresh.length > 0) parts.push(`New in the room: ${and(fresh.map((k) => names[k] ?? k))}.`);
   if (notes.forgotWords.length > 0) parts.push(`It forgot ${and(notes.forgotWords.map((w) => `"${w}"`))}, which were about the platform.`);
+  if (notes.eased) parts.push('One of its feelings was at its worst when it was saved. A feeling left at its worst too long can now kill it, so it has been eased a little: look after it soon.');
   parts.push('Otherwise it has its words and habits as before.');
   showNotice(parts.join(' '));
+} else if (client.loadNotes?.eased) {
+  showNotice('One of its feelings was at its worst when it was saved. A feeling left at its worst too long can now kill it, so it has been eased a little: look after it soon.');
 }
 
 // --- Canvas ------------------------------------------------------------------------------
@@ -297,30 +301,82 @@ el('pat').addEventListener('click', () => client.send({ type: 'pat' }));
 function thingOf(kind: string): SimState['objects'][number] | undefined {
   return latest?.objects.find((o) => o.kind === kind && o.present);
 }
-el('candle').addEventListener('click', () => {
-  const c = thingOf('candle');
-  if (c) client.send({ type: 'toggle', id: c.id });
-});
-el('jack').addEventListener('click', () => {
-  const j = thingOf('jack');
-  if (j) client.send({ type: 'toggle', id: j.id });
-});
+// One icon per thing you can do something to (twelfth pass: icons, with the words in the tooltip). The same as the
+// thing's own button in the room.
+for (const kind of ['candle', 'jack', 'doll', 'soup', 'jambox'] as const) {
+  el(kind).addEventListener('click', () => {
+    const o = thingOf(kind);
+    if (o && !latest?.pet.dead) client.send({ type: 'toggle', id: o.id });
+  });
+}
+/** Set a button's tooltip and screen-reader label together. */
+function label(button: HTMLElement, text: string): void {
+  if (button.title !== text) button.title = text;
+  if (button.getAttribute('aria-label') !== text) button.setAttribute('aria-label', text);
+}
 function updateRoomTools(s: SimState): void {
-  const c = s.objects.find((o) => o.kind === 'candle');
-  const j = s.objects.find((o) => o.kind === 'jack');
-  const candleButton = el<HTMLButtonElement>('candle');
-  const jackButton = el<HTMLButtonElement>('jack');
-  candleButton.hidden = !c;
-  jackButton.hidden = !j;
-  const candleText = c?.state === 'lit' ? 'Blow out the candle' : 'Light the candle';
-  if (candleButton.textContent !== candleText) candleButton.textContent = candleText;
+  const find = (kind: string): SimState['objects'][number] | undefined => s.objects.find((o) => o.kind === kind);
+  const c = find('candle');
+  const j = find('jack');
+  const d = find('doll');
+  const b = find('soup');
+  const m = find('jambox');
+  const candle = el<HTMLButtonElement>('candle');
+  const jack = el<HTMLButtonElement>('jack');
+  const doll = el<HTMLButtonElement>('doll');
+  const soup = el<HTMLButtonElement>('soup');
+  const jam = el<HTMLButtonElement>('jambox');
+  candle.hidden = !c;
+  jack.hidden = !j;
+  doll.hidden = !d;
+  soup.hidden = !b;
+  jam.hidden = !m;
+  label(candle, c?.state === 'lit' ? 'Blow out the candle' : 'Light the candle. A lit candle hurts to touch.');
+  candle.setAttribute('aria-pressed', String(c?.state === 'lit'));
   const shut = j?.state !== 'open';
-  jackButton.disabled = shut;
+  jack.disabled = shut;
   // A switched-off button says why, so a press that does nothing isn't a mystery.
-  const note = shut ? "It's shut. It pops when your pet pushes, hits or grabs it." : 'It popped! Shut it here, or tap the clown in the room.';
-  const jackNote = el('jacknote');
-  jackNote.hidden = !j;
-  if (jackNote.textContent !== note) jackNote.textContent = note;
+  label(jack, shut ? "Shut the jack-in-the-box. It's shut now: it pops when your pet pushes, hits or picks it up." : 'Shut the jack-in-the-box: it popped!');
+  doll.disabled = !d?.present || s.pet.holding === d?.id;
+  label(doll, s.pet.holding === d?.id ? "Squeeze the doll (not while it's holding it)" : 'Squeeze the doll: it squeaks');
+  soup.disabled = b?.state !== 'empty';
+  label(soup, b?.state === 'empty' ? 'Refill the soup bowl' : 'Refill the soup bowl (it is full)');
+  const playing = m?.state === 'playing';
+  jam.setAttribute('aria-pressed', String(playing));
+  label(jam, playing ? 'Press the jambox: start the song again' : 'Press the jambox: music for a minute');
+}
+
+// --- Buttons in the room: a thing's button shows once you tap the thing (Rob, 11/20) ---------------------------------
+
+/** The thing whose button is showing, and when it goes away by itself. */
+let openBadge: { id: number; until: number } | null = null;
+/** The Pat button over the pet, after you tap it. */
+let patBadgeUntil = 0;
+const BADGE_MS = 6000;
+const TAP_HINT_KEY = 'critters.taphint';
+let tapHintDone = false;
+try {
+  tapHintDone = localStorage.getItem(TAP_HINT_KEY) === '1';
+} catch {
+  // Storage is unavailable: the hint shows until the first tap.
+}
+el('taphint').hidden = tapHintDone;
+function openBadgeFor(id: number): void {
+  openBadge = latest && hasControl(latest, id) && latest.pet.holding !== id ? { id, until: performance.now() + BADGE_MS } : null;
+  patBadgeUntil = 0;
+  if (openBadge && !tapHintDone) {
+    tapHintDone = true;
+    el('taphint').hidden = true;
+    try {
+      localStorage.setItem(TAP_HINT_KEY, '1');
+    } catch {
+      // Not remembered: fine.
+    }
+  }
+}
+function closeBadges(): void {
+  openBadge = null;
+  patBadgeUntil = 0;
 }
 el('scold').addEventListener('click', () => client.send({ type: 'scold' }));
 
@@ -430,20 +486,26 @@ canvas.addEventListener('pointerdown', (e) => {
   hover = p;
   lastPointer = { clientX: e.clientX, clientY: e.clientY };
   handAt(p);
-  // The round control on the candle lights it or blows it out; the one on the open jack-in-the-box (or the clown)
-  // shuts it. Anywhere else on a thing still points at it, for naming.
-  const control = controlAt(latest, p.x, p.y);
-  // (Not the candle in its mouth: its button is lifted to the pet's head, and a tap there is for the pet. The button
-  // under the room still lights it.)
-  // (Nor the doll's, where it overlaps the pet: a tap on the pet beside its doll is for the pet, not a squeeze.)
-  const onTheDoll = control !== null && latest.objects.find((o) => o.id === control)?.kind === 'doll' && onPet(latest, p.x, p.y);
-  if (control !== null && control !== latest.pet.holding && !onTheDoll) {
+  // The button that is showing (on the thing you tapped) does its thing: light or blow out the candle, shut the jack,
+  // squeeze the doll, refill the soup, press the jambox. The tap that opened it was about the button, not about naming
+  // the thing, so its pointing is taken back. (Rob, 11/20: a thing's button shows only once you tap it.)
+  if (openBadge && performance.now() > openBadge.until) openBadge = null;
+  const control = controlAt(latest, p.x, p.y, openBadge?.id);
+  if (control !== null && control !== latest.pet.holding && !latest.pet.dead) {
     client.send({ type: 'toggle', id: control });
+    client.send({ type: 'unpoint' });
+    openBadge = { id: control, until: performance.now() + BADGE_MS };
+    return;
+  }
+  if (performance.now() < patBadgeUntil && patBadgeAt(latest, p.x, p.y) && !latest.pet.dead) {
+    client.send({ type: 'pat' });
+    patBadgeUntil = performance.now() + BADGE_MS;
     return;
   }
   const hit = hitTest(latest, p.x, p.y);
   if (!hit) {
-    // The empty floor or wall: drag to scroll the room.
+    // The empty floor or wall: drag to scroll the room. (And any button showing goes away.)
+    closeBadges();
     panning = { startClientX: e.clientX, startCam: camX };
     canvas.setPointerCapture(e.pointerId);
     canvas.classList.add('panning');
@@ -460,11 +522,15 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (!hit) return;
   if (hit.kind === 'pet') {
-    // Tapping the pet means "this is about you": its name until it has one, then its name or how it feels.
+    // Tapping the pet means "this is about you": its name until it has one, then its name or how it feels. A Pat
+    // button shows over it, for "tap the pet, say the word, press Pat".
     client.send({ type: 'select' });
+    openBadge = null;
+    patBadgeUntil = performance.now() + BADGE_MS;
   } else {
     client.send({ type: 'point', cls: hit.cls });
     cardKind = latest.objects.find((o) => o.id === hit.id)?.kind ?? cardKind;
+    openBadgeFor(hit.id);
   }
   // Point or tap, then type: put the cursor in the box so the word can follow straight away.
   if (!voice.on) input.focus();
@@ -480,14 +546,32 @@ canvas.addEventListener('pointermove', (e) => {
   const p = stagePoint(e);
   hover = p;
   handAt(p);
-  canvas.classList.toggle('oncontrol', !press && !!latest && controlAt(latest, p.x, p.y) !== null);
+  canvas.classList.toggle(
+    'oncontrol',
+    !press && !!latest && (controlAt(latest, p.x, p.y, openBadge?.id) !== null || (performance.now() < patBadgeUntil && patBadgeAt(latest, p.x, p.y))),
+  );
   if (!press) return;
-  if (!press.dragging && Math.hypot(p.x - press.startX, p.y - press.startY) > DRAG_PX) press.dragging = true;
+  if (!press.dragging && Math.hypot(p.x - press.startX, p.y - press.startY) > DRAG_PX) {
+    press.dragging = true;
+    closeBadges();
+  }
   if (press.dragging) {
     dragging = { id: press.id, x: p.x, y: p.y };
     canvas.classList.add('dragging');
+    holdAt(press.id, p.x);
   }
 });
+
+// While you drag a thing it is in your hand in the room: it moves with the hand, so the pet sees it move, and holding it
+// up in its sight shows it to the pet (twelfth pass). Only news is sent: a hand at rest needs none.
+let heldSent: { id: number; x: number; at: number } | null = null;
+function holdAt(id: number, px: number): void {
+  const x = pxToRoom(px);
+  const now = performance.now();
+  if (heldSent && heldSent.id === id && Math.abs(heldSent.x - x) < 0.5 && now - heldSent.at < 250) return;
+  heldSent = { id, x, at: now };
+  client.send({ type: 'hold', id, x });
+}
 
 function endPress(e: PointerEvent, cancelled: boolean): void {
   if (e.pointerType !== 'mouse') {
@@ -504,8 +588,12 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
   const done = press;
   press = null;
   dragging = null;
+  heldSent = null;
   canvas.classList.remove('dragging');
-  if (cancelled || !latest) return;
+  if (cancelled || !latest) {
+    if (done.dragging) client.send({ type: 'hold', id: -1 });
+    return;
+  }
   const p = stagePoint(e);
   if (done.dragging) {
     // Food let go over the pet: it takes it from your hand. Anything else (food included) is put down where you let go.
@@ -517,9 +605,11 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
     else client.send({ type: 'move', id: done.id, x: pxToRoom(p.x) });
     return;
   }
-  // A click on a thing: point at it, so the next word is its name. (And show its card, if the numbers are on.)
+  // A click on a thing: point at it, so the next word is its name, and show its button if it has one. (And its card,
+  // if the numbers are on.)
   client.send({ type: 'point', cls: done.cls });
   cardKind = latest.objects.find((o) => o.id === done.id)?.kind ?? cardKind;
+  openBadgeFor(done.id);
   if (!voice.on) input.focus();
 }
 canvas.addEventListener('pointerup', (e) => endPress(e, false));
@@ -540,17 +630,34 @@ el('speed').addEventListener('click', () => {
   el('speed').textContent = `${SPEEDS[speedIndex]}×`;
 });
 
-el('newpet').addEventListener('click', () => {
-  if (!confirm('Start again with a newborn? This pet and its words will be gone.')) return;
+function newPet(): void {
   client.reset((Date.now() % 1_000_000) | 0);
+  client.send({ type: 'seen', on: !document.hidden });
   previous = null;
+  closeBadges();
+  stopTune();
+  el('death').hidden = true;
   el('log').textContent = '';
   try {
     localStorage.removeItem(SAVE_KEY);
   } catch {
     // Storage is unavailable: nothing to clear.
   }
+}
+el('newpet').addEventListener('click', () => {
+  if (!latest?.pet.dead && !confirm('Start again with a newborn? This pet and its words will be gone.')) return;
+  newPet();
 });
+// After it has died: a new pet when you are ready (it knows no words).
+el('startagain').addEventListener('click', newPet);
+const FEELING_WORDS: Record<string, string> = { hunger: 'hungry', tiredness: 'tired', boredom: 'bored', loneliness: 'lonely', distress: 'upset', pain: 'sore', fear: 'scared' };
+function showDeath(s: SimState): void {
+  const drive = s.pet.diedOf >= 0 ? s.layout.drives[s.pet.diedOf] : '';
+  const named = s.lang.words.find((w) => w.known && w.who[0] > 0.5);
+  const who = named ? (named.spelling ?? named.text) : 'Your pet';
+  el('deathtext').textContent = `${who} has died. It was too ${FEELING_WORDS[drive] ?? 'unwell'} for too long. Start a new pet when you're ready: it will know no words.`;
+  el('death').hidden = false;
+}
 
 // --- Log ---------------------------------------------------------------------------------
 
@@ -581,8 +688,34 @@ function logEvents(events: SimEvent[]): void {
         addLog(`It ${e.note}.`);
         break;
       case 'health':
-        if (e.ill) addLog('It has fallen ill: it went too long without what it needs.', 'bad');
-        else addLog('It is well again.', 'learned');
+        if (!e.ill) addLog('It is well again.', 'learned');
+        break;
+      case 'low':
+        if (e.on) addLog(`It has sunk into ${e.state}: it has been ${FEELING_WORDS[e.drive] ?? e.drive} too long.`, 'bad');
+        else addLog(`It is over its ${e.state}.`, 'learned');
+        break;
+      case 'dying':
+        addLog(`It can't take much more: it is as ${FEELING_WORDS[e.drive] ?? e.drive} as it can be.`, 'bad');
+        break;
+      case 'died':
+        addLog('It has died.', 'bad');
+        stopTune();
+        if (latest) showDeath(latest);
+        break;
+      case 'sob':
+        addLog('It sobbed.', 'pet');
+        break;
+      case 'music':
+        if (e.on) {
+          addLog(e.by === 'you' ? 'You pressed the jambox: music!' : 'It pressed the jambox: music!', e.by === 'you' ? 'you' : 'learned');
+          playTune();
+        } else {
+          addLog('The music stopped.');
+          stopTune();
+        }
+        break;
+      case 'thrown':
+        if (latest) thrownAt.set(latest.objects.find((o) => o.kind === e.kind)?.id ?? -1, performance.now());
         break;
       case 'selfcare':
         if (e.verb === 'eat') addLog('It was hungry and fed itself, without being told.', 'learned');
@@ -648,7 +781,55 @@ const DOING: Record<string, string> = {
   'wake up': 'waking up',
   climb: 'climbing up',
   descend: 'climbing down',
+  throw: 'throwing something',
 };
+
+/** Things it threw, and when (for the arc they fly in). */
+const thrownAt = new Map<number, number>();
+
+/**
+ * The jambox's tune: a short, soft melody made on the spot (no sound files), played over and over while it plays.
+ * Like the squeak, silent until the first touch of the page.
+ */
+let tuneTimer = 0;
+const TUNE: [number, number][] = [
+  [523.25, 0.3], [659.25, 0.3], [783.99, 0.3], [659.25, 0.3], [698.46, 0.45], [587.33, 0.3], [523.25, 0.6],
+  [392.0, 0.3], [440.0, 0.3], [523.25, 0.3], [587.33, 0.3], [659.25, 0.6], [523.25, 0.6],
+];
+function playPhrase(): void {
+  if (!audio || audio.state !== 'running') return;
+  try {
+    let t = audio.currentTime + 0.05;
+    for (const [freq, len] of TUNE) {
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.035, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + len * 0.9);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t);
+      osc.stop(t + len);
+      t += len;
+    }
+  } catch {
+    // No sound here: the notes on the jambox still show it playing.
+  }
+}
+function playTune(): void {
+  stopTune();
+  playPhrase();
+  const phraseMs = TUNE.reduce((a, [, len]) => a + len, 0) * 1000;
+  tuneTimer = window.setInterval(() => {
+    if (latest?.objects.find((o) => o.kind === 'jambox')?.state !== 'playing' || document.hidden) return stopTune();
+    playPhrase();
+  }, phraseMs);
+}
+function stopTune(): void {
+  window.clearInterval(tuneTimer);
+  tuneTimer = 0;
+}
 
 /**
  * The doll's squeak: a short rising chirp, made on the spot (no sound files). Browsers (Safari on a phone most of all)
@@ -695,6 +876,11 @@ function hintFor(t: Thinking): string {
   const wordFor = (kind: 'noun' | 'verb', what: string): string | null =>
     known.find((w) => w.meaning?.kind === kind && w.meaning.name === what)?.shown ?? null;
   const level = (drive: string): number => t.drives.find((d) => d.name === drive)?.level ?? 0;
+  // Gone, or close to it: nothing else matters.
+  if (t.dead) return `It has died: it was too ${t.dead.feeling} for too long. Press *Start a new pet* when you're ready.`;
+  if (t.dying) {
+    return `It is as ${t.dying.feeling} as it can be, and can't take much more (about ${Math.max(1, Math.ceil(t.dying.secondsLeft))} s while you watch). ${REMEDY[t.dying.drive] ?? ''}`;
+  }
   if (t.guessing) {
     const feedTip = level('hunger') >= 0.6 && !wordFor('verb', 'eat') ? ' If you meant eating, *drag the food to it*.' : '';
     return `It's trying things to work out "${t.guessing}". *Press Pat the moment it does what you meant.* Scold means "no, not that".${feedTip}`;
@@ -727,7 +913,7 @@ function hintFor(t: Thinking): string {
   if (level('hunger') >= (t.ill ? 0.5 : 0.6) && !(t.doing === 'eat' && t.lookingAt === 'food')) {
     const eat = wordFor('verb', 'eat');
     const food = wordFor('noun', 'food');
-    const state = t.ill ? "It's ill because it has gone hungry too long." : "It's hungry. It will bite things to find out what is food.";
+    const state = t.lows.some((l) => l.drive === 'hunger') ? "It's in a stupor because it has gone hungry too long." : "It's hungry. It will bite things to find out what is food.";
     if (eat && food) {
       const more = plainFeeling?.drive === 'hunger' ? ` Or teach it to say so: ${teachFeeling}.` : '';
       return `${state} Tell it: *${eat} ${food}*.${more}`;
@@ -744,6 +930,9 @@ function hintFor(t: Thinking): string {
     }
     return "It's worn out. Teach it a word for sleeping: say *sleep* with nothing clicked, and *pat it the moment it curls up to sleep*.";
   }
+  // In a low state (other than from hunger or tiredness, which have their own hints above): what helps.
+  const low = t.lows.find((l) => l.drive !== 'hunger' && l.drive !== 'tiredness' && level(l.drive) > 0.6);
+  if (low) return `It's in ${low.state}: it has been ${low.feeling} too long. ${REMEDY[low.drive] ?? ''}`;
   // It just cried out and has no word for that cry: a word said now, and a pat, becomes its word for it.
   if (t.yelp && !t.yelp.wordKnown && t.yelp.recent && known.length > 0 && !t.ill) {
     const hurt = t.yelp.name === 'hurt';
@@ -753,7 +942,8 @@ function hintFor(t: Thinking): string {
     return `It's lonely. Hold your pointer over the room (on a phone, touch the floor) and say *${name.shown}*: it comes to your hand. A pat helps too.`;
   }
   if (t.ill) {
-    return "It's ill, but it has what it needs now. Give it a minute and it will be well again.";
+    const names = [...new Set(t.lows.map((l) => l.state))].join(' and ');
+    return `It's still in ${names}, but it has what it needs now. Give it a little while (soup helps it get over it faster).`;
   }
   if (known.length === 0) {
     return 'It knows no words yet. Give it a name: *tap the pet*, say a name (type it and press Enter, or use the mic), then press *Pat*.';
@@ -775,6 +965,17 @@ function hintFor(t: Thinking): string {
   }
   return 'Click a thing and say its name. Say a word with no click to teach an action, then pat when it gets it right.';
 }
+
+/** What helps each feeling, for the hints. */
+const REMEDY: Record<string, string> = {
+  hunger: '*Drag the apple to it*, or give it soup.',
+  tiredness: 'Let it sleep: the bed is best. A *Pat* helps a little.',
+  boredom: 'Give it something to do: the ball, the lava lamp, or *press the jambox*.',
+  loneliness: '*Pat it*, hold your pointer by it, or *squeeze the doll*.',
+  distress: 'Soup calms it, and so do a squeak of the doll, the trampoline and music.',
+  pain: 'Soup is the best thing for it. Resting on the bed helps slowly.',
+  fear: '*Pat it*, or hold your pointer by it. Cuddling the doll, sleep and soup help too.',
+};
 
 /** Show a hint, turning *starred* parts bold without ever treating player text as HTML. */
 function showHint(text: string): void {
@@ -809,6 +1010,9 @@ function save(): void {
 
 fitCanvas();
 window.addEventListener('resize', fitCanvas);
+// The death clock counts only while the game is in view (Rob, 11/20). (And while the tab is hidden the browser stops
+// the page's frames altogether, so the simulation doesn't run then: see "Twelfth pass" in NOTES.md.)
+client.send({ type: 'seen', on: !document.hidden });
 
 client.start(onFrame, (error) => {
   console.error('Critters: the simulation stopped, starting a new pet.', error);
@@ -822,8 +1026,20 @@ client.start(onFrame, (error) => {
   addLog('Something went wrong with the saved pet, so this is a new one.', 'bad');
 });
 
+function thrownSeconds(now: number): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const [id, at] of thrownAt) {
+    const age = (now - at) / 1000;
+    if (age > 1) thrownAt.delete(id);
+    else out.set(id, age);
+  }
+  return out;
+}
+
 function onFrame(frame: Frame): void {
   latest = frame.state;
+  // It has died (now, or before the page was closed): the notice, with a new pet when you are ready.
+  if (frame.state.pet.dead && el('death').hidden) showDeath(frame.state);
   if (frame.ticked || !current) {
     previous = current ?? snapshotPositions(frame.state);
     current = snapshotPositions(frame.state);
@@ -858,6 +1074,9 @@ function onFrame(frame: Frame): void {
     hover,
     camX,
     viewW,
+    openBadge: openBadge && now < openBadge.until ? openBadge.id : null,
+    patBadge: now < patBadgeUntil,
+    thrown: thrownSeconds(now),
   });
   drawMinimap(mctx, frame.state, camX, viewW, minimap.clientWidth, minimap.clientHeight);
 
@@ -880,7 +1099,9 @@ function onFrame(frame: Frame): void {
 }
 
 document.addEventListener('visibilitychange', () => {
+  client.send({ type: 'seen', on: !document.hidden });
   if (document.hidden && seedParam === null) save();
+  if (!document.hidden && latest?.objects.find((o) => o.kind === 'jambox')?.state === 'playing') playTune();
 });
 
 // While developing only: lets the browser console read the pet's state. Read-only by convention.

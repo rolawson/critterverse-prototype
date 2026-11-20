@@ -94,10 +94,18 @@ export class Panel {
       ? t.why.map((w) => `${w.label} ${w.amount >= 0 ? '+' : '−'}${Math.abs(w.amount).toFixed(2)}`).join(', ')
       : 'no strong reason: it is just trying things';
 
+    // Life: full until a feeling sits at its worst (twelfth pass). The note says which low states it is in.
     const health = el('health');
-    health.style.width = `${Math.round(t.health * 100)}%`;
-    health.className = t.ill ? 'fill bad' : t.health < 0.6 ? 'fill' : 'fill good';
-    el('healthnote').textContent = t.ill ? 'ill' : t.health < 0.6 ? 'poorly' : 'well';
+    health.style.width = `${Math.round((t.dead ? 0 : t.health) * 100)}%`;
+    health.className = t.dead || t.dying ? 'fill bad' : t.ill ? 'fill' : 'fill good';
+    const states = [...new Set(t.lows.map((l) => l.state))];
+    el('healthnote').textContent = t.dead
+      ? 'gone'
+      : t.dying
+        ? `${Math.ceil(t.dying.secondsLeft)} s left`
+        : states.length
+          ? states.join(', ')
+          : 'well';
 
     const drives = el('drives');
     syncRows(drives, this.driveRows, t.drives.length, true);

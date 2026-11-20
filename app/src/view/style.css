@@ -71,6 +71,31 @@ h1 {
   min-height: 44px;
 }
 
+.roomtools button.icon {
+  min-width: 48px;
+  padding: 8px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.roomtools button.icon:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.roomtools button.icon[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: #fff3dc;
+}
+
+.notice.death {
+  border-color: #cfc2e8;
+  background: #f4f0fb;
+  color: #3e3360;
+  align-items: center;
+}
+
 .tools {
   display: flex;
   gap: 6px;
