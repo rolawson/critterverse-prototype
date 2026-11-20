@@ -275,18 +275,19 @@ export interface Genome {
     /** The jack-in-the-box popping out raises fear this much. */
     jackFright: number;
     /**
-     * Lying down with the doll (cuddling it) eases loneliness this much a second. (0.08 until the tenth pass: lying
-     * with the doll was most of its lying down, and Rob found it lay down too much. The hug, below, is the comfort now.)
+     * Lying down with the doll (cuddling it) eases upset and boredom this much a second, and makes it sleepy (tiredness
+     * up once, unpunished, like walking). Rob, 11/20 (eleventh pass). Until then a cuddle eased loneliness (0.08, then
+     * 0.02 from the tenth pass) and tiredness (0.03 a second): the squeak and the hug are the doll's company now.
      */
-    dollCuddlePerSec: number;
+    dollCuddleCalmPerSec: number;
+    dollCuddleFunPerSec: number;
+    dollCuddleSleepy: number;
     /** Watching the lava lamp eases boredom this much a second. */
     lampLookPerSec: number;
     /** The lava lamp's slow blobs catch the eye this much. */
     lampDrawsEye: number;
     /** Holding the doll eases loneliness this much a second, for as long as it holds it. (0.03 until the tenth pass.) */
     dollHoldPerSec: number;
-    /** Lying with the doll is a rest too: tiredness eased per second. */
-    dollRestPerSec: number;
     /** A short lie-down on the bed eases tiredness this much a second. (0.13 until the tenth pass; sleep does the real work now.) */
     bedRestPerSec: number;
     /** Asleep on the bed, tiredness eased per second. */
@@ -318,6 +319,47 @@ export interface Genome {
     handNearRelief: number;
     /** ...and nuzzling or pawing it this much. */
     handTouchRelief: number;
+    /**
+     * The floating platform (eleventh pass). Climbing up eases boredom and upset, and is a little scary. Up there it
+     * sees the whole room: distance stops dimming things (1 = everything counts as near; 0 = no better than the floor).
+     */
+    climbFun: number;
+    climbCalm: number;
+    climbScare: number;
+    platformSight: number;
+    /**
+     * Up there it may fall: this chance a second while it keeps still, times `fallBusyTimes` while it bounces, pushes
+     * or hits. A fall makes it sore, scared and upset (punished, as any rise is: it learns from what it was doing).
+     */
+    fallChancePerSec: number;
+    fallBusyTimes: number;
+    fallHurt: number;
+    fallScare: number;
+    fallUpset: number;
+    /**
+     * The soup (eleventh pass): it fills less than the apple, but it is a comfort: warm and calming (upset down) and
+     * sleepy (tiredness up, unpunished, like walking). The bowl stays empty until the player refills it.
+     */
+    soupFill: number;
+    soupCalm: number;
+    soupSleepy: number;
+    /** Knocking the bowl over spills it: a little upset. */
+    soupSpill: number;
+    /**
+     * The doll squeaks when the player squeezes it or the pet pushes or hits it. A squeak frightens it this much the
+     * first time, times `squeakGetsUsed` for each squeak it has heard since (it gets used to it)...
+     */
+    squeakFright: number;
+    squeakGetsUsed: number;
+    /** ...eases loneliness and wakes it up a little (tiredness down) (and from the first squeak on, holding the doll is a comfort)... */
+    squeakComfort: number;
+    squeakWakes: number;
+    /** ...and catches the eye this much, fading by half every so many seconds. */
+    squeakDrawsEye: number;
+    squeakHalfLifeSec: number;
+    /** A lit candle lights up what is near it: things within this distance catch the eye up to this much more. */
+    candleLightPull: number;
+    candleLightRange: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -438,6 +480,11 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'hear:wake up', output: 'wake up', weight: 0.8 },
         { tract: 'attention', input: 'hear:trampoline', output: 'trampoline', weight: 0.9 },
         { tract: 'attention', input: 'hear:hand', output: 'hand', weight: 0.9 },
+        { tract: 'attention', input: 'hear:platform', output: 'platform', weight: 0.9 },
+        { tract: 'attention', input: 'hear:soup', output: 'soup', weight: 0.9 },
+        { tract: 'attention', input: 'hear:empty bowl', output: 'empty bowl', weight: 0.9 },
+        { tract: 'decision', input: 'hear:climb', output: 'climb', weight: 0.8 },
+        { tract: 'decision', input: 'hear:descend', output: 'descend', weight: 0.8 },
         // It is born playful and knows to lie down when tired. When hungry it has the urge to put
         // things in its mouth, but it does NOT know which thing is food: that it finds out by
         // biting the wrong things, or sooner if you tell it.
@@ -452,6 +499,8 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'feel:tiredness', output: 'sleep', weight: 0.8 },
         { tract: 'decision', input: 'is:asleep', output: 'sleep', weight: 0.3 },
         { tract: 'decision', input: 'is:asleep', output: 'wake up', weight: 0.5 },
+        // Up on the platform, a mild pull to come down again.
+        { tract: 'decision', input: 'is:on platform', output: 'descend', weight: 0.2 },
         // A few starting hunches. Weak on purpose: experience should matter more.
         { tract: 'decision', input: 'feel:boredom+see:ball', output: 'push', weight: 0.3 },
         { tract: 'decision', input: 'feel:boredom', output: 'jump', weight: 0.2 },
@@ -544,6 +593,8 @@ export function defaultGenome(): Genome {
         // (A sleep's length is set by how tired it is: see sleepMinSec and sleepMaxSec.)
         sleep: 30,
         'wake up': 1.2,
+        climb: 1.0,
+        descend: 0.8,
       },
       comeMinSec: 0.8,
       handFedSec: 3,
@@ -562,11 +613,12 @@ export function defaultGenome(): Genome {
       flameDrawsEye: 0.3,
       toyBite: 0.1,
       jackFright: 0.45,
-      dollCuddlePerSec: 0.02,
+      dollCuddleCalmPerSec: 0.03,
+      dollCuddleFunPerSec: 0.03,
+      dollCuddleSleepy: 0.04,
       lampLookPerSec: 0.1,
       lampDrawsEye: 0.15,
       dollHoldPerSec: 0.06,
-      dollRestPerSec: 0.03,
       bedRestPerSec: 0.05,
       sleepBedPerSec: 0.02,
       sleepFloorPerSec: 0.012,
@@ -582,6 +634,27 @@ export function defaultGenome(): Genome {
       handSeePerSec: 0.01,
       handNearRelief: 0.05,
       handTouchRelief: 0.12,
+      climbFun: 0.1,
+      climbCalm: 0.08,
+      climbScare: 0.03,
+      platformSight: 1,
+      fallChancePerSec: 0.01,
+      fallBusyTimes: 6,
+      fallHurt: 0.2,
+      fallScare: 0.25,
+      fallUpset: 0.15,
+      soupFill: 0.3,
+      soupCalm: 0.12,
+      soupSleepy: 0.06,
+      soupSpill: 0.06,
+      squeakFright: 0.3,
+      squeakGetsUsed: 0.8,
+      squeakComfort: 0.06,
+      squeakWakes: 0.04,
+      squeakDrawsEye: 0.6,
+      squeakHalfLifeSec: 4,
+      candleLightPull: 0.25,
+      candleLightRange: 30,
     },
 
     look: {

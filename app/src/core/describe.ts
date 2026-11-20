@@ -42,6 +42,8 @@ export const THING_NAMES: Record<KindName, string> = {
   lamp: 'Lava lamp',
   trampoline: 'Trampoline',
   hand: 'Your hand',
+  platform: 'Floating platform',
+  soup: 'Bowl of soup',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -50,6 +52,8 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'lit candle': 'lit',
   jack: 'shut',
   'open jack': 'popped open',
+  soup: 'full',
+  'empty bowl': 'empty',
 };
 
 /** What each verb is called on a card (the way a player would say it). */
@@ -106,6 +110,15 @@ export function describeAffordance(a: Affordance, returnsAfterSec = 0, verb: Ver
       break;
     case 'grab':
       parts.push(verb === 'carry' ? 'it picks it up and walks about with it' : 'it picks it up');
+      break;
+    case 'climb':
+      parts.push('it climbs up');
+      break;
+    case 'squeak':
+      parts.push('it squeaks (see below)');
+      break;
+    case 'empty':
+      parts.push('the bowl is empty until you refill it');
       break;
   }
   return parts.join('; ');

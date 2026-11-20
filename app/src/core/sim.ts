@@ -53,7 +53,7 @@ import {
 } from './language.ts';
 import { nextNoise, nextRandom, seedRng } from './rng.ts';
 import type { ClassName, Command, KindName, Layout, RoomName, SimEvent, SimState, Tract, VerbName, WorldObject } from './types.ts';
-import { CLASSES, DRIVES, KINDS, RETIRED, RETIRED_KINDS, TICK_HZ, VERBS, WHO, YELPS, currentLayout } from './types.ts';
+import { CLASSES, DRIVES, KINDS, RENAMED, RETIRED, RETIRED_KINDS, TICK_HZ, VERBS, WHO, YELPS, currentLayout } from './types.ts';
 import type { Affordance } from './world.ts';
 import {
   GRABBABLE,
@@ -132,7 +132,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
   const objects: WorldObject[] = ROOMS[room].things.map((r, i) => newObject(i, r.kind, r.x));
 
   return {
-    version: 8,
+    version: 9,
     layout: currentLayout(),
     room,
     tick: 0,
@@ -198,6 +198,9 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
       holding: -1,
       asleep: false,
       wakeAt: -1,
+      perch: -1,
+      squeaksHeard: 0,
+      squeakAt: -1,
     },
     objects,
   };
@@ -233,6 +236,38 @@ export const LAYOUT_V6: Layout = {
   drives: ['hunger', 'tiredness', 'boredom', 'loneliness', 'distress'],
   states: [],
 };
+
+/**
+ * Read a save's names as this build's (see RENAMED in types.ts): in its layout, and in its genome's list of instincts.
+ * The arrays are laid out by the layout, so renaming it is all it takes for what it learned to carry over.
+ */
+function renameOldNames(s: SimState): void {
+  const layout = s.layout as Partial<Layout> | undefined;
+  if (!layout || typeof layout !== 'object') return;
+  for (const kind of ['classes', 'verbs', 'drives', 'states'] as (keyof Layout)[]) {
+    const names = layout[kind];
+    if (!Array.isArray(names)) continue;
+    // (Only when the new name isn't there already: two cells with one name would be refused below.)
+    layout[kind] = names.map((n) => (typeof n === 'string' && RENAMED[kind][n] && !names.includes(RENAMED[kind][n]) ? RENAMED[kind][n] : n));
+  }
+  const all: Record<string, string> = Object.assign({}, ...Object.values(RENAMED));
+  const instincts = s.genome?.brain?.instincts;
+  if (!Array.isArray(instincts)) return;
+  const fix = (label: string): string =>
+    label
+      .split('+')
+      .map((part) => {
+        const at = part.indexOf(':');
+        const name = part.slice(at + 1);
+        return all[name] ? `${part.slice(0, at + 1)}${all[name]}` : part;
+      })
+      .join('+');
+  for (const g of instincts) {
+    if (!g || typeof g !== 'object') continue;
+    if (typeof g.input === 'string') g.input = fix(g.input);
+    if (typeof g.output === 'string' && all[g.output]) g.output = all[g.output];
+  }
+}
 
 /** Is this name one that was taken out on purpose (see RETIRED in types.ts)? */
 function retiredName(kind: keyof Layout, name: string): boolean {
@@ -483,7 +518,16 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     s.pet.wakeAt = -1;
     respread = s.room === 'full';
   }
-  if (s.version !== 8) bad();
+  // Version 8 (the tenth pass) had no floating platform, soup or squeaking doll, and a narrower room (170).
+  if ((s.version as number) === 8) {
+    (s as { version: number }).version = 9;
+    s.pet.perch = -1;
+    s.pet.squeaksHeard = 0;
+    s.pet.squeakAt = -1;
+    if (s.room === 'full') respread = true;
+  }
+  if (s.version !== 9) bad();
+  renameOldNames(s);
   if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full')) bad();
   /** The layout it was saved with, before it is brought up to date. */
   const savedLayout = s.layout;
@@ -644,6 +688,13 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     int(s.pet.wakeAt) &&
     // Asleep, it is doing "sleep" (or still walking over to its bed to do it).
     (!s.pet.asleep || VERBS[s.pet.action] === 'sleep') &&
+    int(s.pet.perch) &&
+    (s.pet.perch === -1 || s.objects.some((o) => o.id === s.pet.perch && o.kind === 'platform' && o.present)) &&
+    // (Never asleep up there: it would fall.)
+    (s.pet.perch === -1 || !s.pet.asleep) &&
+    int(s.pet.squeaksHeard) &&
+    s.pet.squeaksHeard >= 0 &&
+    int(s.pet.squeakAt) &&
     sameLayout(s.layout, currentLayout());
   if (!ok) bad();
 
@@ -689,7 +740,14 @@ export function objectOfClass(s: SimState, cls: number): WorldObject | null {
 }
 
 function affordanceFor(s: SimState, verb: VerbName, obj: WorldObject | null): Affordance | null {
-  return affordanceFrom(s.genome, verb, obj);
+  const a = affordanceFrom(s.genome, verb, obj);
+  // The doll is no company until it has squeaked for the first time (eleventh pass: Rob's "doesn't decrease loneliness
+  // until tapped"): sleeping with it eases no loneliness until then. (Holding it: see tickHolding.)
+  if (a && obj?.kind === 'doll' && s.pet.squeaksHeard === 0 && a.drivesPerSec?.loneliness) {
+    const { loneliness: _, ...rest } = a.drivesPerSec;
+    return { ...a, drivesPerSec: rest };
+  }
+  return a;
 }
 
 /** Put a thing in a new state (light the candle, pop the jack-in-the-box). What it looks like to the pet follows. */
@@ -838,8 +896,9 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       if (s.pet.holding === o.id) letGo(s, ev);
       // Pulling the bed (or the doll) out from under a sleeping pet wakes it.
       if (s.pet.asleep && s.pet.attention === o.cls) wakeUp(s, ev, 'you');
-      // Whatever it was doing to the thing is cut short: it is no longer where the pet reached for it.
-      else if (s.pet.attention === o.cls && !s.pet.effectDone) {
+      // Whatever it was doing to the thing is cut short: it is no longer where the pet reached for it. (Up on the
+      // platform, it rides along.)
+      else if (s.pet.attention === o.cls && !s.pet.effectDone && s.pet.perch !== o.id) {
         s.pet.effectDone = true;
         s.pet.handFed = false;
         scheduleRedecide(s, s.genome.brain.reactionSec);
@@ -847,6 +906,7 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       o.x = clampRoom(s, c.x);
       o.homeX = o.x;
       o.vx = 0;
+      if (s.pet.perch === o.id) s.pet.x = o.x;
       ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x });
       break;
     }
@@ -858,8 +918,14 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       // Lighting a candle the pet holds: the player takes it and puts it down first. A burn the pet didn't cause would
       // punish whatever it happened to be doing.
       if (o.kind === 'candle' && s.pet.holding === o.id) letGo(s, ev);
+      if (o.kind === 'doll' && o.present) {
+        // Squeezing the doll: it squeaks.
+        squeak(s, ev, 'you');
+        break;
+      }
       if (o.kind === 'candle') setState(o, o.state === 'lit' ? 'out' : 'lit');
       else if (o.kind === 'jack' && o.state === 'open') setState(o, 'shut');
+      else if (o.kind === 'soup' && o.state === 'empty') setState(o, 'full');
       else break;
       ev.push({ type: 'toggled', tick: s.tick, kind: o.kind, state: o.state });
       break;
@@ -1030,9 +1096,11 @@ function tickFading(s: SimState): void {
   const g = s.genome.brain;
   scale(s.brain.actionFatigue, fadePerTick(g.actionFatigueHalfLifeSec));
   scale(s.brain.attentionFatigue, fadePerTick(g.attentionFatigueHalfLifeSec));
-  // While it is working out a new word, it keeps the thing you named in mind.
-  if (!isGuessing(s)) scale(s.brain.heardNoun, fadePerTick(g.heardHalfLifeSec));
-  scale(s.brain.heardVerb, fadePerTick(g.heardHalfLifeSec));
+  // While it is working out a new word, it keeps the thing you named in mind. And while it gets up after you woke it,
+  // it keeps what you said in mind: "eat apple" said to a sleeping pet is still "eat apple" once it has stretched.
+  const gettingUp = VERBS[s.pet.action] === 'wake up' && s.pet.phase === 'act';
+  if (!isGuessing(s) && !gettingUp) scale(s.brain.heardNoun, fadePerTick(g.heardHalfLifeSec));
+  if (!gettingUp) scale(s.brain.heardVerb, fadePerTick(g.heardHalfLifeSec));
   scale(s.brain.tried, fadePerTick(s.genome.lang.triedHalfLifeSec));
   // While it waits to hear whether it got a name right, it keeps hold of what you singled out.
   if (pendingLive(s) && !s.lang.pending.guessing) return;
@@ -1078,6 +1146,10 @@ function tickObjects(s: SimState): void {
 
 /** Where the pet wants to stand to act on an object. */
 function standSpot(s: SimState, obj: WorldObject, verb: VerbName): number {
+  // Up on the platform, it acts from where it is.
+  if (s.pet.perch >= 0) return s.pet.x;
+  // To climb up, it goes right underneath.
+  if (verb === 'climb') return obj.x;
   // Lying or sleeping on the bed, or curled up with the doll: right where it is.
   if ((verb === 'rest' || verb === 'sleep') && (CLASSES[obj.cls] === 'bed' || CLASSES[obj.cls] === 'doll')) return obj.x;
   // Bouncing on the bed or the trampoline: on top of it.
@@ -1093,6 +1165,8 @@ function standSpot(s: SimState, obj: WorldObject, verb: VerbName): number {
 /** Take one step toward x. Returns true once there. Walking is tiring (slowly, and unpunished). */
 function walkToward(s: SimState, x: number): boolean {
   const pet = s.pet;
+  // Up on the platform it stays put.
+  if (pet.perch >= 0) return true;
   const stepSize = (s.genome.body.walkSpeed * (pet.ill ? s.genome.body.illWalkSpeed : 1) * (pet.holding >= 0 ? s.genome.body.carrySpeed : 1)) / TICK_HZ;
   const dx = x - pet.x;
   if (Math.abs(dx) <= stepSize) {
@@ -1138,7 +1212,7 @@ function tickHolding(s: SimState, ev: SimEvent[]): void {
     letGo(s, ev);
     return;
   }
-  if (o.kind === 'doll') applyDriveChanges(s, { loneliness: -s.genome.world.dollHoldPerSec }, 1 / TICK_HZ, 'holding the doll', ev);
+  if (o.kind === 'doll' && pet.squeaksHeard > 0) applyDriveChanges(s, { loneliness: -s.genome.world.dollHoldPerSec }, 1 / TICK_HZ, 'holding the doll', ev);
 }
 
 /**
@@ -1152,6 +1226,15 @@ export function canDo(s: SimState, v: number): boolean {
   // Asleep, all it can do is sleep on, or wake up. Awake, it can't wake up, and it only sleeps when tired enough.
   if (pet.asleep) return verb === 'sleep' || verb === 'wake up';
   if (verb === 'wake up') return false;
+  // Up onto the floating platform from the floor; down again from up there.
+  if (verb === 'descend') return pet.perch >= 0;
+  if (verb === 'climb') return pet.perch < 0 && !!obj && obj.kind === 'platform';
+  if (pet.perch >= 0) {
+    // Up there it can't walk anywhere, or go to sleep (it would fall): only what it can do where it is (to the
+    // platform, or to what it holds), or with no thing at all (wait, jump, look, drop, lie down).
+    if (verb === 'come' || verb === 'leave' || verb === 'grab' || verb === 'carry' || verb === 'sleep') return false;
+    if (VERB_DEFS[verb].needsContact) return !!obj && (obj.id === pet.perch || obj.id === pet.holding);
+  }
   if (verb === 'sleep') return s.chem.drives[TIREDNESS] >= s.genome.body.sleepAbove;
   if (verb === 'drop') return pet.holding >= 0;
   if (!VERB_DEFS[verb].needsGrabbable) return true;
@@ -1192,9 +1275,28 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
   if (relief >= SELF_CARE_RELIEF && !s.pet.prompted) {
     ev.push({ type: 'selfcare', tick: s.tick, verb, target });
   }
+  // Down from the platform needs no thing to do it to.
+  if (aff.physical === 'descend') {
+    const from = s.objects.find((o) => o.id === s.pet.perch);
+    s.pet.perch = -1;
+    if (from) s.pet.x = clampRoom(s, from.x + s.pet.facing * s.genome.body.reach * s.genome.body.standOff);
+    return;
+  }
   if (!obj || !aff.physical || aff.physical === 'none') return;
   const away = obj.x >= s.pet.x ? 1 : -1;
   switch (aff.physical) {
+    case 'climb':
+      if (obj.kind === 'platform' && s.pet.perch < 0) {
+        s.pet.perch = obj.id;
+        s.pet.x = obj.x;
+      }
+      break;
+    case 'squeak':
+      squeak(s, ev, 'it');
+      break;
+    case 'empty':
+      setState(obj, 'empty');
+      break;
     case 'consume':
       if (s.pet.holding === obj.id) s.pet.holding = -1;
       obj.present = false;
@@ -1324,6 +1426,65 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
 }
 
 /**
+ * The doll squeaks: the player squeezed it, or the pet pushed or hit it. The noise frightens it, less each time it
+ * hears it (it gets used to it); it eases loneliness a little; it catches the eye for a few seconds; and from the
+ * first squeak on, the doll is a comfort to cuddle and hold. Asleep, the noise wakes it.
+ */
+function squeak(s: SimState, ev: SimEvent[], by: 'you' | 'it'): void {
+  const w = s.genome.world;
+  const pet = s.pet;
+  const fright = w.squeakFright * Math.pow(w.squeakGetsUsed, pet.squeaksHeard);
+  pet.squeaksHeard++;
+  pet.squeakAt = s.tick;
+  if (pet.asleep) wakeUp(s, ev, 'you');
+  applyDriveChanges(s, { fear: fright, loneliness: -w.squeakComfort, tiredness: -w.squeakWakes }, 1, 'the doll squeaked', ev);
+  ev.push({ type: 'squeak', tick: s.tick, by, fright });
+  scheduleRedecide(s, s.genome.brain.reactionSec);
+}
+
+/**
+ * Up on the floating platform it may fall: a small chance each tick, more while it bounces about, pushes or hits.
+ * A fall makes it sore, scared and upset, and those rises punish whatever it was doing up there.
+ */
+function tickPerch(s: SimState, ev: SimEvent[]): void {
+  const pet = s.pet;
+  if (pet.perch < 0) return;
+  const w = s.genome.world;
+  const verb = VERBS[pet.action] as VerbName;
+  const busy = pet.phase === 'act' && (verb === 'jump' || verb === 'push' || verb === 'hit');
+  const chance = (w.fallChancePerSec * (busy ? w.fallBusyTimes : 1)) / TICK_HZ;
+  if (nextRandom(s) >= chance) return;
+  const from = s.objects.find((o) => o.id === pet.perch);
+  pet.perch = -1;
+  if (from) pet.x = clampRoom(s, from.x + pet.facing * s.genome.body.reach * 0.5);
+  applyDriveChanges(s, { pain: w.fallHurt, fear: w.fallScare, distress: w.fallUpset }, 1, 'fell off the platform (ow!)', ev);
+  ev.push({ type: 'fell', tick: s.tick });
+  // Whatever it was doing up there is over.
+  finishAction(s);
+}
+
+/**
+ * How much a thing catches its eye right now, before anything it has learned: nearness (up on the platform it sees
+ * the whole room), moving, its own eye-catch (a flame, the lava lamp), the candle's light on things near it, and a
+ * fresh squeak. The page shows it on the strip under the room.
+ */
+export function visibility(s: SimState, obj: WorldObject): number {
+  const b = s.genome.brain;
+  const w = s.genome.world;
+  let near = Math.max(0, 1 - Math.abs(obj.x - s.pet.x) / b.proximityRange);
+  if (s.pet.perch >= 0) near = Math.max(near, w.platformSight);
+  let v = b.proximityPull * near + (obj.vx !== 0 ? b.movementPull : 0) + (CLASS_DEFS[CLASSES[obj.cls] as ClassName].drawsEye?.(s.genome) ?? 0);
+  for (const c of s.objects) {
+    if (c === obj || !c.present || c.kind !== 'candle' || c.state !== 'lit' || w.candleLightRange <= 0) continue;
+    v += w.candleLightPull * Math.max(0, 1 - Math.abs(c.x - obj.x) / w.candleLightRange);
+  }
+  if (obj.kind === 'doll' && s.pet.squeakAt >= 0) {
+    v += w.squeakDrawsEye * Math.pow(0.5, (s.tick - s.pet.squeakAt) / TICK_HZ / Math.max(0.1, w.squeakHalfLifeSec));
+  }
+  return v;
+}
+
+/**
  * Seeing the player's hand is a little company: while it looks at the hand (whatever it is doing), loneliness eases a
  * little, and only while it is lonely. The relief is a reward like any other, so a lonely pet learns to look for the
  * hand; one that isn't lonely gets nothing from it, and attention fatigue moves its eyes on, as with any thing.
@@ -1433,12 +1594,9 @@ function decide(s: SimState, ev: SimEvent[]): void {
       s.brain.attentionScores[c] = HIDDEN_SCORE;
       continue;
     }
-    const nearness = Math.max(0, 1 - Math.abs(obj.x - pet.x) / g.proximityRange);
     const score =
       tractScore(s.brain.attention, xa, c) +
-      g.proximityPull * nearness +
-      (obj.vx !== 0 ? g.movementPull : 0) +
-      (CLASS_DEFS[CLASSES[c] as ClassName].drawsEye?.(s.genome) ?? 0) +
+      visibility(s, obj) +
       g.pointPull * s.brain.pointed[c] +
       (c === pet.attention ? g.attentionStickiness : 0) -
       s.brain.attentionFatigue[c] +
@@ -1547,6 +1705,7 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   tickObjects(s);
   tickAction(s, ev);
   tickHolding(s, ev);
+  tickPerch(s, ev);
   tickHand(s, ev);
   if (s.brain.redecideAt >= 0 && s.tick >= s.brain.redecideAt) {
     s.brain.redecideAt = -1;

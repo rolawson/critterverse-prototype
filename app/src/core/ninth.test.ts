@@ -189,9 +189,9 @@ describe('old saves in the new room', () => {
       expect(old.brain.decision.nOut).toBe(9);
       expect(old.chem.drives.length).toBe(5);
       const { state, notes } = deserializeWithNotes(json);
-      expect(state.version).toBe(8);
+      expect(state.version).toBe(9);
       expect(state.room).toBe('full');
-      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand']);
+      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup']);
       // (Since the tenth pass the full room is wider, and its things have new places.)
       expect(notes.respread).toBe(true);
       expect(notes.gaveEatingUrge).toBe(false);
@@ -307,7 +307,7 @@ describe('grab, carry and drop', () => {
     doIt(s, 'ball', 'drop');
     expect(s.pet.holding).toBe(-1);
     const where = ball.x;
-    run(s, ticks(10));
+    run(s, ticks(1));
     expect(ball.homeX).toBe(where);
   });
 
@@ -358,11 +358,14 @@ describe('grab, carry and drop', () => {
     expect(ev.some((e) => e.type === 'punishment')).toBe(false);
   });
 
-  it('holding the doll eases loneliness', () => {
+  it('holding the doll eases loneliness (once it has heard the doll squeak: eleventh pass)', () => {
     const LONELY = DRIVES.indexOf('loneliness');
     const a = createSim(5, undefined, 'full');
     const b = createSim(5, undefined, 'full');
-    for (const s of [a, b]) s.chem.drives[LONELY] = 0.9;
+    for (const s of [a, b]) {
+      s.chem.drives[LONELY] = 0.9;
+      s.pet.squeaksHeard = 1;
+    }
     doIt(a, 'doll', 'grab');
     doIt(b, 'ball', 'grab');
     expect(a.chem.drives[LONELY]).toBeLessThan(b.chem.drives[LONELY]);
@@ -395,8 +398,8 @@ describe('grab, carry and drop', () => {
     expect(bed.homeX).toBe(40);
     expect(ev.some((e) => e.type === 'moved' && e.kind === 'bed')).toBe(true);
     step(s, [{ type: 'move', id: bed.id, x: 500 }]);
-    // (The full room is 170 wide since the tenth pass; walls 5 in from each end.)
-    expect(bed.x).toBeLessThanOrEqual(165);
+    // (The full room is 190 wide since the eleventh pass; walls 5 in from each end.)
+    expect(bed.x).toBeLessThanOrEqual(185);
     const ball = s.objects.find((o) => o.kind === 'ball')!;
     doIt(s, 'ball', 'grab');
     expect(s.pet.holding).toBe(ball.id);

@@ -121,6 +121,7 @@ export function decisionInputs(s: SimState): number[] {
 export function petStateActive(s: SimState, state: string): boolean {
   if (state === 'holding') return s.pet.holding >= 0;
   if (state === 'asleep') return s.pet.asleep;
+  if (state === 'on platform') return s.pet.perch >= 0;
   return false;
 }
 

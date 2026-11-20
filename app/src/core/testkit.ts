@@ -441,6 +441,10 @@ export function asVersion6Save(s: SimState): string {
   // Nor sleep (the tenth pass): a pet saved asleep is saved awake, waiting.
   delete (copy.pet as Partial<SimState['pet']>).asleep;
   delete (copy.pet as Partial<SimState['pet']>).wakeAt;
+  // Nor the platform's perch, or the doll's squeak (the eleventh pass).
+  delete (copy.pet as Partial<SimState['pet']>).perch;
+  delete (copy.pet as Partial<SimState['pet']>).squeaksHeard;
+  delete (copy.pet as Partial<SimState['pet']>).squeakAt;
   const old = copy as unknown as Record<string, unknown>;
   old.version = 6;
   delete old.layout;
@@ -449,5 +453,35 @@ export function asVersion6Save(s: SimState): string {
     delete o.kind;
     delete o.state;
   }
+  return JSON.stringify(old);
+}
+
+/** The tenth-pass build's layout (version 8): no floating platform, soup, climb or descend. */
+export const LAYOUT_V8 = {
+  classes: ['food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack', 'doll', 'lamp', 'trampoline', 'hand'],
+  verbs: ['wait', 'come', 'leave', 'push', 'hit', 'eat', 'rest', 'jump', 'look', 'grab', 'carry', 'drop', 'sleep', 'wake up'],
+  drives: [...DRIVES],
+  states: ['holding', 'asleep'],
+};
+
+/**
+ * A save as the tenth-pass build (version 8) wrote it: its layout, no platform or soup in the room, no perch, no
+ * squeaks. Made from a pet on the floor, not holding anything new.
+ */
+export function asVersion8Save(s: SimState): string {
+  const copy = JSON.parse(serialize(s)) as SimState;
+  copy.objects = copy.objects.filter((o) => (LAYOUT_V8.classes as string[]).includes(CLASSES[o.cls]));
+  if (copy.pet.attention >= 0 && !(LAYOUT_V8.classes as string[]).includes(CLASSES[copy.pet.attention])) copy.pet.attention = -1;
+  upgradeLayout(copy, currentLayout(), LAYOUT_V8);
+  const known = new Set<string>([...LAYOUT_V8.classes, ...LAYOUT_V8.verbs, ...LAYOUT_V8.drives, ...LAYOUT_V8.states, 'bias']);
+  const names = (label: string): string[] => (label === 'bias' ? [] : label.split('+').map((p) => p.slice(p.indexOf(':') + 1)));
+  copy.genome.brain.instincts = copy.genome.brain.instincts.filter((g) => [...names(g.input), g.output].every((n) => known.has(n)));
+  if (copy.pet.action < 0) copy.pet.action = 0;
+  if (copy.pet.previousAction < 0) copy.pet.previousAction = 0;
+  delete (copy.pet as Partial<SimState['pet']>).perch;
+  delete (copy.pet as Partial<SimState['pet']>).squeaksHeard;
+  delete (copy.pet as Partial<SimState['pet']>).squeakAt;
+  const old = copy as unknown as Record<string, unknown>;
+  old.version = 8;
   return JSON.stringify(old);
 }

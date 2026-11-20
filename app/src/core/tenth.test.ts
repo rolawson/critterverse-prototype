@@ -300,9 +300,10 @@ describe('the trampoline', () => {
 describe('the bigger room', () => {
   it('the full room is wider, with its things spread out; the classic room is as it was', () => {
     const full = createSim(1, undefined, 'full');
-    expect(roomWidth(full)).toBe(170);
-    // (Not the player's hand, which is wherever the pointer is.)
-    const xs = full.objects.filter((o) => o.kind !== 'hand').map((o) => o.x).sort((a, b) => a - b);
+    // (190 since the eleventh pass.)
+    expect(roomWidth(full)).toBe(190);
+    // (Not the player's hand, which is wherever the pointer is, nor the floating platform, which is up in the air.)
+    const xs = full.objects.filter((o) => o.kind !== 'hand' && o.kind !== 'platform').map((o) => o.x).sort((a, b) => a - b);
     for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(13);
     const classic = createSim(1);
     expect(roomWidth(classic)).toBe(100);
@@ -316,40 +317,48 @@ describe('real saves from the ninth-pass build', () => {
   const perched = NINTH_PASS_PERCHED;
   const holding = NINTH_PASS_HOLDING;
 
-  it('the perched pet loads: the platform words are forgotten, the rest keep their meanings and weights', () => {
+  it('the perched pet loads (eleventh pass): it keeps every word, "get down" now means descend, and it is on the floor', () => {
     const before = JSON.parse(perched);
     expect(before.version).toBe(7);
     expect(before.pet.perch).toBeGreaterThanOrEqual(0);
     const { state, notes } = deserializeWithNotes(perched);
-    expect(state.version).toBe(8);
-    expect(notes.removedThings).toEqual(['platform']);
-    expect(notes.forgotWords.sort()).toEqual(['climb', 'get down', 'platform']);
-    expect(notes.addedThings).toEqual(['trampoline', 'hand']);
+    expect(state.version).toBe(9);
+    expect(notes.removedThings).toEqual([]);
+    expect(notes.forgotWords).toEqual([]);
+    expect(notes.addedThings.sort()).toEqual(['hand', 'soup', 'trampoline']);
     expect(notes.respread).toBe(true);
     expect(notes.addedInstincts).toContain('hear:wake up -> wake up');
     expect(knows(state, 'spot', 'who', 'itself')).toBe(true);
     expect(knows(state, 'ball', 'noun', 'ball')).toBe(true);
     expect(knows(state, 'push', 'verb', 'push')).toBe(true);
-    expect(state.lang.words.map((w) => w.text).sort()).toEqual(['ball', 'push', 'spot']);
-    expect(state.objects.some((o) => (o.kind as string) === 'platform')).toBe(false);
+    expect(knows(state, 'platform', 'noun', 'platform')).toBe(true);
+    expect(knows(state, 'climb', 'verb', 'climb')).toBe(true);
+    expect(knows(state, 'get down', 'verb', 'descend')).toBe(true);
+    expect(state.lang.words.map((w) => w.text).sort()).toEqual(['ball', 'climb', 'get down', 'platform', 'push', 'spot']);
+    expect(state.objects.filter((o) => o.kind === 'platform')).toHaveLength(1);
     expect(state.pet.asleep).toBe(false);
-    expect((state.pet as unknown as Record<string, unknown>).perch).toBeUndefined();
-    // Its learning about everything that stayed is where its name says, with the same weights.
+    expect(state.pet.perch).toBe(-1);
+    // Its old instinct for "get down" is its instinct for descend now.
+    expect(state.genome.brain.instincts.some((g) => g.input === 'hear:descend' && g.output === 'descend')).toBe(true);
+    expect(state.genome.brain.instincts.some((g) => g.input.includes('get down') || g.output === ('get down' as string))).toBe(false);
+    // Its learning is where its name says, with the same weights: "get down" carried over to descend.
     const oldLabels = decisionInputLabels(before.layout);
     const newLabels = decisionInputLabels();
-    for (const label of ['bias', 'see:ball', 'feel:boredom+see:ball', 'hear:push']) {
+    const renamed = (n: string): string => (n === 'get down' ? 'descend' : n);
+    for (const label of ['bias', 'see:ball', 'feel:boredom+see:ball', 'hear:push', 'see:platform', 'hear:climb']) {
       const i = oldLabels.indexOf(label);
       const j = newLabels.indexOf(label);
-      for (const verb of ['push', 'jump', 'eat']) {
+      expect(i, label).toBeGreaterThanOrEqual(0);
+      for (const verb of ['push', 'jump', 'eat', 'climb', 'get down']) {
         const vo = before.layout.verbs.indexOf(verb);
-        const vn = VERBS.indexOf(verb as (typeof VERBS)[number]);
+        const vn = VERBS.indexOf(renamed(verb) as (typeof VERBS)[number]);
         expect(state.brain.decision.excSlow[j * VERBS.length + vn], `${label} -> ${verb}`).toBeCloseTo(before.brain.decision.excSlow[i * before.layout.verbs.length + vo], 12);
       }
     }
     // Each thing is in its new place, inside the walls.
     for (const o of state.objects) {
       expect(o.x).toBeGreaterThanOrEqual(5);
-      expect(o.x).toBeLessThanOrEqual(165);
+      expect(o.x).toBeLessThanOrEqual(185);
     }
     // And it carries on for ten minutes without trouble, sleep and all, and saves and loads as itself.
     const ev = run(state, ticks(600));

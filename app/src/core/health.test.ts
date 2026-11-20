@@ -236,7 +236,8 @@ describe('health', () => {
       for (let i = 0; i < ticks(1); i++) for (const e of step(s)) events.push(e);
       const start = s.pet.actionStartedAt;
       while (s.pet.actionStartedAt === start) for (const e of step(s)) events.push(e);
-      expect(events.some((e) => e.type === 'selfcare'), `seed ${seed}`).toBe(false);
+      // (Only the meal: an action already under way before the click, like pushing the ball, can still land.)
+      expect(events.some((e) => e.type === 'selfcare' && e.verb === 'eat'), `seed ${seed}`).toBe(false);
     }
   });
 
@@ -291,7 +292,7 @@ describe('health', () => {
     delete old.genome.chem.health;
     delete old.pet.handFed;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(8);
+    expect(loaded.version).toBe(9);
     expect(loaded.chem.health).toBe(1);
     expect(loaded.pet.ill).toBe(false);
     run(loaded, ticks(60));

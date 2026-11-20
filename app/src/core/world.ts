@@ -11,8 +11,12 @@ import { CLASSES } from './types.ts';
 /** Negative numbers reduce a drive, positive numbers raise it. */
 export type DriveChanges = Partial<Record<DriveName, number>>;
 
-/** 'pop': the jack-in-the-box springs open. 'grab': it picks the thing up. 'drop': it puts down what it holds. */
-export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop';
+/**
+ * 'pop': the jack-in-the-box springs open. 'grab': it picks the thing up. 'drop': it puts down what it holds. 'climb'
+ * and 'descend': up onto the floating platform and down again. 'squeak': the doll squeaks. 'empty': the soup bowl is
+ * empty now (eaten or spilled) until the player refills it.
+ */
+export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop' | 'climb' | 'descend' | 'squeak' | 'empty';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -118,6 +122,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       carry: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'grabbed the lit candle (ow, hot!)' }),
     },
     drawsEye: (g) => g.world.flameDrawsEye,
+    // (Its light: see `visibility` in sim.ts.)
+    extras: (g) => [`its light: things within ${g.world.candleLightRange} steps of it catch the eye up to +${g.world.candleLightPull} more, the nearer the more`],
   },
   // Turning the handle (push) or whacking it (hit) makes it pop: a fright that follows what it did.
   jack: {
@@ -144,14 +150,24 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   doll: {
     returnsAfterSec: 0,
     affordances: {
-      rest: (g) => ({ drivesPerSec: { loneliness: -g.world.dollCuddlePerSec, tiredness: -g.world.dollRestPerSec }, note: 'cuddled the doll' }),
+      // A cuddle calms it and passes the time, and makes it sleepy (Rob, eleventh pass).
+      rest: (g) => ({
+        drivesPerSec: { distress: -g.world.dollCuddleCalmPerSec, boredom: -g.world.dollCuddleFunPerSec },
+        tires: g.world.dollCuddleSleepy,
+        note: 'cuddled the doll',
+      }),
       sleep: (g) => ({ drivesPerSec: { tiredness: -g.world.sleepFloorPerSec, loneliness: -g.world.dollSleepPerSec }, note: 'slept with the doll' }),
       grab: { physical: 'grab', note: 'picked up the doll for a hug' },
-      push: { physical: 'nudge', note: 'nudged the doll' },
-      hit: { physical: 'nudge', note: 'bopped the doll' },
+      // Pushing or hitting it makes it squeak (see `squeak` in sim.ts for what a squeak does).
+      push: { physical: 'squeak', note: 'squeezed the doll and it squeaked' },
+      hit: { physical: 'squeak', note: 'bopped the doll and it squeaked' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the doll (yuck)' }),
     },
-    extras: (g) => [`holding it: loneliness −${g.world.dollHoldPerSec} a second, for as long as it holds it`],
+    extras: (g) => [
+      `holding it: loneliness −${g.world.dollHoldPerSec} a second, for as long as it holds it`,
+      'holding it (or sleeping with it) is company only once it has heard the doll squeak',
+      `a squeak (you press its button, or it pushes or hits it): scared +${g.world.squeakFright} the first time, ${Math.round(100 * g.world.squeakGetsUsed)}% of that each time after; loneliness −${g.world.squeakComfort}; tiredness −${g.world.squeakWakes}; catches its eye (+${g.world.squeakDrawsEye}, fading)`,
+    ],
   },
   // The lava lamp: slow blobs rising and falling. Watching it (the look action) eases boredom while it lasts.
   lamp: {
@@ -191,6 +207,50 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     extras: (g) => [`seeing it: loneliness −${g.world.handSeePerSec} a second while it looks at it; only while loneliness is above ${g.world.handComfortAbove}`],
   },
+  // The floating platform (eleventh pass; the ninth pass had a low one). Climbing up is fun and calming, and a little
+  // scary. Up there it sees the whole room (see `visibility` in sim.ts), and it may fall off (see `tickPerch`).
+  platform: {
+    returnsAfterSec: 0,
+    affordances: {
+      climb: (g) => ({
+        drives: { boredom: -g.world.climbFun, distress: -g.world.climbCalm, fear: g.world.climbScare },
+        physical: 'climb',
+        note: 'climbed up onto the floating platform',
+      }),
+      push: (g) => ({ drives: { tiredness: g.world.heavyPushTire }, note: 'pushed the platform (it did not budge)' }),
+      hit: { physical: 'none', note: 'thumped the platform' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the platform (yuck)' }),
+    },
+    extras: (g) => [
+      'up there: it sees the whole room, far things as well as near ones',
+      `up there it may fall: about ${Math.round(g.world.fallChancePerSec * 60 * 10) / 10} times a minute keeping still, ${g.world.fallBusyTimes} times as often bouncing, pushing or hitting; a fall: soreness +${g.world.fallHurt}, fear +${g.world.fallScare}, upset +${g.world.fallUpset}`,
+    ],
+  },
+  // A bowl of soup (eleventh pass): less filling than the apple, but a comfort. It empties when eaten (or knocked
+  // over) and stays empty until the player refills it.
+  soup: {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: (g) => ({
+        drives: { hunger: -g.world.soupFill, distress: -g.world.soupCalm },
+        tires: g.world.soupSleepy,
+        ifNoRelief: { distress: 0.04 },
+        worthwhileAbove: 0.2,
+        physical: 'empty',
+        note: 'ate the soup (warm and cosy)',
+      }),
+      push: { physical: 'nudge', note: 'nudged the bowl' },
+      hit: (g) => ({ drives: { distress: g.world.soupSpill }, physical: 'empty', note: 'knocked the bowl over (soup everywhere)' }),
+    },
+  },
+  'empty bowl': {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: { note: 'licked the empty bowl' },
+      push: { physical: 'nudge', note: 'nudged the empty bowl' },
+      hit: { physical: 'nudge', note: 'knocked the empty bowl' },
+    },
+  },
 };
 
 /** What a thing in a given state looks like to the pet. */
@@ -212,6 +272,8 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   lamp: { states: [], classFor: () => 'lamp' },
   trampoline: { states: [], classFor: () => 'trampoline' },
   hand: { states: [], classFor: () => 'hand', away: true },
+  platform: { states: [], classFor: () => 'platform' },
+  soup: { states: ['full', 'empty'], classFor: (state) => (state === 'empty' ? 'empty bowl' : 'soup') },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -247,21 +309,24 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'bed', x: 86 },
     ],
   },
+  // (Eleventh pass: 190 wide, with the soup beside the apple and the floating platform between the mat and the candle.)
   full: {
-    width: 170,
-    petX: 85,
-    mat: [78, 104],
+    width: 190,
+    petX: 97,
+    mat: [84, 110],
     things: [
-      { kind: 'food', x: 60 },
-      { kind: 'ball', x: 91 },
+      { kind: 'food', x: 58 },
+      { kind: 'ball', x: 97 },
       { kind: 'bed', x: 14 },
-      { kind: 'candle', x: 118 },
-      { kind: 'jack', x: 136 },
+      { kind: 'candle', x: 142 },
+      { kind: 'jack', x: 160 },
       { kind: 'doll', x: 32 },
-      { kind: 'lamp', x: 46 },
-      { kind: 'trampoline', x: 156 },
+      { kind: 'lamp', x: 45 },
+      { kind: 'trampoline', x: 178 },
       // The player's hand: away until the pointer is over the room.
-      { kind: 'hand', x: 85 },
+      { kind: 'hand', x: 97 },
+      { kind: 'platform', x: 125 },
+      { kind: 'soup', x: 71 },
     ],
   },
 };
@@ -299,6 +364,9 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
   // Best on the bed; anywhere else it curls up on the floor.
   sleep: { needsContact: true, anywhere: (g) => ({ drivesPerSec: { tiredness: -g.world.sleepFloorPerSec }, note: 'slept on the floor' }) },
   'wake up': { needsContact: false, anywhere: { note: 'woke up' } },
+  // Up onto the floating platform (it walks underneath first), and down again from wherever it is up.
+  climb: { needsContact: true },
+  descend: { needsContact: false, anywhere: { physical: 'descend', note: 'climbed down' } },
 };
 
 /** Things small enough to pick up and carry. (Not the bed or the lava lamp.) */
