@@ -2,7 +2,7 @@
 
 Source: Rob's SideNotes Critters folder (notes from 11/19 and 11/20, first `/crittersync` check), and Rob's answers in chat on 11/20. Where Rob answered a question, it says **Rob**. Where his note was clear and nobody asked, it says **note**. Where HQ filled a gap, it says **default**: check those with Rob if they matter.
 
-**Built (twelfth pass, 11/20).** Sections 1 to 10 are built, with the "could tapping stop pointing?" test in section 6 run and reported (pointing stays). What was built, the defaults that changed and the numbers are in `app/NOTES.md`, "Twelfth pass". Not built: dancing to the music (on Rob's actions list, not this pass).
+**Built (twelfth pass, 11/20).** Sections 1 to 10 are built, with the "could tapping stop pointing?" test in section 6 run and reported (pointing stays). What was built, the defaults that changed and the numbers are in `app/NOTES.md`, "Twelfth pass". Not built: dancing to the music (on Rob's actions list, not this pass). The last section, "Later, not this pass", is a plan saved for a later pass; none of it is built.
 
 _The plan as it was written before the build:_ when the pass is done, move what was built into `DESIGN.md` and `app/NOTES.md` as usual, and update `status/status.json` (P8 changes, see below).
 
@@ -220,3 +220,16 @@ HQ keeps a claude.ai graph of how each thing affects each feeling. It is built f
 - Old saves have to load. A saved pet with some upset, sore or scared will now keep it.
 - Each new verb (throw) must not slow down teaching (requirement P4).
 - Requirements and goals in `status.json` that change: P8 (death). Goal 8 (innate behaviours) gains the low-state looks.
+
+## Later, not this pass: when a critter learns the wrong word (Rob, 11/20)
+
+Rob asked what should happen when a critter learns the wrong word. His answer: let it play out, make it easy to spot, and let the player fix it with pat and scold. The game never corrects it on its own.
+
+- **Today:** a scold fixes a word only while the critter is still unsure of it (`denyPending` in the `scold` case in `sim.ts`). Once it knows the word, a scold punishes the action but leaves the word alone. A firmly known word changes slowly (`stability` 0.8), so the only fixes are slow re-teaching or the × forget button, which `app/NOTES.md` calls a debugger's tool.
+- **Let it play out.** It acts on the wrong meaning and uses the wrong word in its own speech. No automatic correction.
+- **Make it easy to spot.** The thinking panel shows what each word means. Add "why it thinks that" from the event log (Rob's "Mistakes with receipts" idea in `DESIGN.md`).
+- **Fix it with pat and scold.** A scold right after it acts on a word it knows also weakens that word's link to what it just did. The effect is smaller than for an unsure word, because old habits stick. Saying the word and patting the right thing then moves the meaning over. **Target:** a firmly wrong word is fixed in 2 or 3 corrections. Measure it.
+- **Show doubt.** When a word is torn between two meanings, it pauses and tilts its head. Head tilt for confusion is on Rob's actions list.
+- **Hide the forget ×** in a debug option once fixing works.
+- **Stakes:** a wrong word ("eat" meaning "jump") can cost a hungry critter time, but never its life by itself. Its urge to bite when hungry, and feeding by hand, still feed it.
+- **With more critters:** a wrong word can spread. Once several critters share it, it's their word: the start of a dialect ("Teaching between critters" in `DESIGN.md`). Don't correct it. The player can teach their own word alongside, since two words for one thing already work.
