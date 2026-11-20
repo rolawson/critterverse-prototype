@@ -1432,10 +1432,33 @@ function squeak(s: SimState, ev: SimEvent[], by: 'you' | 'it'): void {
   const fright = w.squeakFright * Math.pow(w.squeakGetsUsed, pet.squeaksHeard);
   pet.squeaksHeard++;
   pet.squeakAt = s.tick;
-  if (pet.asleep) wakeUp(s, ev, 'you');
+  // Squeezed by the player, the noise is about the doll, not about whatever the pet was doing (Rob, 11/20): it startles
+  // and turns to look at the doll, and what it was doing stops counting as the cause. So the fright (and the comfort)
+  // land on looking at the doll. Its own push or hit is different: that fright follows what it did, like the jack's.
+  const doll = by === 'you' ? s.objects.find((o) => o.kind === 'doll' && o.present) : undefined;
+  if (doll) startle(s, ev, doll);
+  else if (pet.asleep) wakeUp(s, ev, 'you');
   applyDriveChanges(s, { fear: fright, loneliness: -w.squeakComfort, tiredness: -w.squeakWakes }, 1, 'the doll squeaked', ev);
   ev.push({ type: 'squeak', tick: s.tick, by, fright });
-  scheduleRedecide(s, s.genome.brain.reactionSec);
+  if (!doll) scheduleRedecide(s, s.genome.brain.reactionSec);
+}
+
+/**
+ * A sudden noise from a thing: the pet stops what it was doing and turns to look at it. The marks that say "this is
+ * what I was doing" are wiped, so the next reward or punishment is about looking at that thing. (Waking it, too.)
+ */
+function startle(s: SimState, ev: SimEvent[], o: WorldObject): void {
+  const pet = s.pet;
+  fadeResponsible(s.brain.attention, 0);
+  fadeResponsible(s.brain.decision, 0);
+  pet.previousAction = pet.action;
+  pet.attention = o.cls;
+  pet.action = VERBS.indexOf('look');
+  s.brain.redecideAt = -1;
+  // (beginAction wakes it if it was asleep, and starts the look afresh.)
+  beginAction(s, ev);
+  if (o.x !== pet.x) pet.facing = o.x > pet.x ? 1 : -1;
+  ev.push({ type: 'decided', tick: s.tick, verb: 'look', target: CLASSES[o.cls] as ClassName });
 }
 
 /**

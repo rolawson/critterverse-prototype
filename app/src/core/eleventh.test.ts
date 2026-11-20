@@ -2,7 +2,7 @@
 // and how much each thing catches the pet's eye.
 
 import { describe, expect, it } from 'vitest';
-import { decisionInputLabels, decisionInputs } from './brain.ts';
+import { attentionInputLabels, decisionInputLabels, decisionInputs } from './brain.ts';
 import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { canDo, createSim, deserialize, deserializeWithNotes, run, serialize, step, visibility } from './sim.ts';
@@ -230,6 +230,39 @@ describe('the doll', () => {
     const p = createSim(3, undefined, 'full');
     const ev = doUntilEffect(p, 'doll', 'push');
     expect(ev.some((e) => e.type === 'squeak' && e.by === 'it')).toBe(true);
+  });
+
+  it('your squeeze is about the doll: it turns to look at it, and eating the apple it was busy with gets none of the fright', () => {
+    const labelsD = decisionInputLabels();
+    const labelsA = attentionInputLabels();
+    const FOOD = CLASSES.indexOf('food');
+    const DOLL = CLASSES.indexOf('doll');
+    for (const seed of [1, 2, 3]) {
+      const s = createSim(seed, undefined, 'full');
+      s.chem.drives[D('hunger')] = 0.8;
+      startDoing(s, 'food', 'eat');
+      runUntil(s, () => s.pet.phase === 'act', ticks(15));
+      const eatCell = labelsD.indexOf('see:food') * VERBS.length + V('eat');
+      const foodLook = labelsA.indexOf('bias') * CLASSES.length + FOOD;
+      const dollLook = labelsA.indexOf('bias') * CLASSES.length + DOLL;
+      const before = { eat: s.brain.decision.inhFast[eatCell], food: s.brain.attention.inhFast[foodLook], doll: s.brain.attention.inhFast[dollLook] };
+      const ev = step(s, [{ type: 'toggle', id: thing(s, 'doll').id }]);
+      expect(ev.some((e) => e.type === 'decided' && e.verb === 'look' && e.target === 'doll')).toBe(true);
+      expect(s.pet.attention).toBe(DOLL);
+      run(s, ticks(3));
+      expect(s.brain.decision.inhFast[eatCell], 'eating the apple').toBeLessThanOrEqual(before.eat + 1e-9);
+      expect(s.brain.attention.inhFast[foodLook], 'looking at the apple').toBeLessThanOrEqual(before.food + 1e-9);
+      expect(s.brain.attention.inhFast[dollLook], 'looking at the doll').toBeGreaterThan(before.doll + 0.005);
+    }
+    // Asleep, a squeeze wakes it, looking at the doll.
+    const a = createSim(4, undefined, 'full');
+    a.chem.drives[D('tiredness')] = 0.9;
+    startDoing(a, 'bed', 'sleep');
+    runUntil(a, () => a.pet.asleep, ticks(20));
+    const ev = step(a, [{ type: 'toggle', id: thing(a, 'doll').id }]);
+    expect(a.pet.asleep).toBe(false);
+    expect(ev.some((e) => e.type === 'sleep' && !e.asleep)).toBe(true);
+    expect(a.pet.attention).toBe(DOLL);
   });
 
   it('a cuddle calms it, passes the time and makes it sleepy; holding it is company only once it has squeaked', () => {

@@ -30,7 +30,7 @@ npm run dev
 
 Run that inside `app/`, then open http://localhost:5173. First time only, run `npm install` before it.
 
-- `npm test` runs 254 tests (the core's, the naturalist's and the mic's).
+- `npm test` runs 255 tests (the core's, the naturalist's and the mic's).
 - `npm run measure` reprints every number in this note (needs Node 23.6 or newer). `npm run measure -- ninth`, `-- comfort`, `-- teach`, `-- tenth`, `-- hand` or `-- eleventh` runs just one section.
 - `npm run build` makes a static copy in `dist/` that works from any folder.
 - Add `?seed=7` to the address to get the same newborn every time. Without it the pet is saved in the browser and comes back when you reload.
@@ -651,7 +651,7 @@ Rob's asks, the same afternoon. `npm run measure -- eleventh` prints the new num
 
 ### Tests
 
-254 tests (was 239). 15 new ones in `eleventh.test.ts`. Changed: the save version (9), the room width, the real ninth-pass saves now keep their platform words, holding the doll needs a squeak first, and one health test now checks only the meal (a ball push already under way could land after the click and count as looking after itself).
+255 tests (was 239). 16 new ones in `eleventh.test.ts`. Changed: the save version (9), the room width, the real ninth-pass saves now keep their platform words, holding the doll needs a squeak first, and one health test now checks only the meal (a ball push already under way could land after the click and count as looking after itself).
 
 ### Checked in the browser, and what wasn't
 
@@ -662,8 +662,9 @@ Rob's asks, the same afternoon. `npm run measure -- eleventh` prints the new num
 
 An independent read-only review found nothing serious: the rename, the platform rules, the doll's gate, the soup on load, and the hard rules (core out of the browser, same seed same run, punishment reaches attention as before) all hold. Fixed from it: the squeak's sound may never have played on an iPhone (now switched on at the first press); dragging the platform drew it far above the pointer; food dropped on a pet up on the platform didn't feed it; a tap on the pet beside its doll squeezed the doll; a tenth-pass pet saved asleep woke up in the middle of the floor; the doll's no-company rule was missing from its feelings words; two numbers weren't in the genome.
 
+**Rob's call (11/20): your squeeze is about the doll only.** Before, the fright landed on whatever the pet was doing (squeeze it mid-meal and eating the apple got a little scary). Now a squeeze startles it: it stops, turns to look at the doll, and what it was doing stops counting as the cause, so the fright and the comfort both land on looking at the doll. Asleep, it wakes looking at the doll. The pet's own push or hit is unchanged: that fright follows what it did, like the jack-in-the-box. Tested: a squeeze mid-meal leaves eating the apple untouched, and looking at the doll takes the fright. Measured (30 pets): squeezed every 30 s, a pet looks at the doll more and more, 16% of its choices in minutes 1-2, 20%, 22%, 26%, 28% in minutes 9-10 (not squeezed: 9-10% throughout). The early frights don't put it off; the comfort wins as it gets used to the noise.
+
 Left for Rob:
-- **Your squeeze scares the pet about whatever it is doing at that moment.** The fright is a punishment like any other, and it lands on what it was doing (squeeze it while it eats, and eating the apple gets a little scary). The jack-in-the-box and the candle only ever hurt because of something the pet did. This is the open question for the next pass.
 - **It doesn't stay on the platform.** It hops up, looks round and hops down within a few seconds, because nothing makes staying pay. If it should linger, being up there could ease boredom a little each second.
 - A doll the pet is holding can't be squeezed (its button is on the pet's mouth, and there is no button under the room for it).
 
@@ -684,7 +685,7 @@ Left for Rob:
 
 ## Next
 
-0. **Rob plays the ten-minute list at the top of this note** (eleventh pass): the squeaking doll, the floating platform, soup and candle light. Then two calls: should your squeeze scare it about what it is doing, and should it linger on the platform? (See "Eleventh pass", Review.)
+0. **Rob plays the ten-minute list at the top of this note** (eleventh pass): the squeaking doll, the floating platform, soup and candle light. Then one call: should it linger on the platform? (See "Eleventh pass", Review.)
 1. **Rob reloads with his saved pet.** If the red notice appears, his pet was the old kind. Then drag the apple to it, say "eat", press Pat; and tap it, say its name, press Pat. Does it now eat, and does it learn its name?
 2. **Rob tries the mic on "eat" with a real voice.** The box now shows what it heard.
 3. **More things, with traits ("framing"), and a harder world.** Apple, doll, a second toy, something that looks like food and isn't. Each thing carries traits (round, toy, food). A word heard across several things that share a trait attaches to the trait, so "round" and "toy" can be learned and "push toy" works on any toy. This is also what makes commands need to get more specific.
