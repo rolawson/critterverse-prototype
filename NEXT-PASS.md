@@ -306,7 +306,9 @@ Rob asked what should happen when a critter learns the wrong word. His answer: l
 - **Stakes:** a wrong word ("eat" meaning "jump") can cost a hungry critter time, but never its life by itself. Its urge to bite when hungry, and feeding by hand, still feed it.
 - **With more critters:** a wrong word can spread. Once several critters share it, it's their word: the start of a dialect ("Teaching between critters" in `DESIGN.md`). Don't correct it. The player can teach their own word alongside, since two words for one thing already work.
 
-## Later, not this pass: the critter hears a near-word as a word it knows (Rob, 11/20)
+## Built (11/21): the critter hears a near-word as a word it knows (Rob, 11/20)
+
+**Done:** both parts are on main: the mic's spelling (`707334a`, 11/20) and the critter asking "bed?" (`f6b139b`, 11/21). The wrong-word fix it was to be built with (the section above) and the praise and scold words (below) are not built yet. The plan as written:
 
 Rob: the mic is unusable because spelling is so unforgiving. He says "beddy" and it writes "betty", "beddie" or "baddie"; he says "sleepa" and it writes "sleeper" or "sleepah". He asked for the mic to choose near-words already in the vocabulary, and for the critter itself to approximate to the nearest word when appropriate.
 
