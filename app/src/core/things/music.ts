@@ -38,7 +38,7 @@ export function pressJambox(s: SimState, o: WorldObject, by: 'you' | 'it', ev: S
   ev.push({ type: 'music', tick: s.tick, on: true, by });
   // Music coming on within earshot wakes it (thirteenth pass, Rob; earshot is its sight, the music's own range).
   eachLiving(s, ev, (me) => {
-    if (me.pet.asleep && inSight(s, me, o.x)) wakeUp(s, me, ev, 'you');
+    if (me.pet.asleep && inSight(s, me, o.x)) wakeUp(s, me, ev, by === 'it' ? 'other' : 'you');
   });
 }
 

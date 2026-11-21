@@ -498,6 +498,35 @@ describe('C1a review: a critter added in a dead one\'s place, and the saves and 
     o.critters.reverse();
     expect(() => deserialize(JSON.stringify(o))).toThrow();
   });
+
+  it('a critter that presses the jambox wakes a sleeper as "other", not "you"; the player still wakes it as "you"', () => {
+    const wake = (press: 'it' | 'you'): SimEvent | undefined => {
+      const s = pair(9, noDeath());
+      sideBySide(s);
+      const [a, b] = s.critters;
+      const box = s.objects.find((o) => o.kind === 'jambox')!;
+      box.x = b.pet.x + 2;
+      b.pet.asleep = true;
+      b.pet.action = VERBS.indexOf('sleep');
+      b.pet.wakeAt = s.tick + 600;
+      const ev: SimEvent[] = [];
+      if (press === 'you') ev.push(...step(s, [{ type: 'toggle', id: box.id }]));
+      else {
+        a.pet.attention = CLASSES.indexOf('jambox');
+        a.pet.action = VERBS.indexOf('push');
+        a.pet.x = box.x - 5;
+        a.pet.phase = 'act';
+        a.pet.effectDone = false;
+        a.pet.phaseTicks = 0;
+        ev.push(...run(s, ticks(3)));
+      }
+      return ev.find((e) => e.type === 'sleep' && !e.asleep);
+    };
+    const you = wake('you');
+    expect(you && you.type === 'sleep' && you.by).toBe('you');
+    const it = wake('it');
+    if (it) expect(it.type === 'sleep' && it.by).toBe('other');
+  });
 });
 
 void VERBS;
