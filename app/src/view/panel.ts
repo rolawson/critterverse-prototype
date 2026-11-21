@@ -34,6 +34,11 @@ export function describeMeaning(kind: MeaningKind, name: string, known: boolean)
       return 'its name';
     case 'feel':
       return `feeling ${name}`;
+    // (H1: how things are, and its own body: "hot" = hot things, or feeling hot.)
+    case 'trait':
+      return known ? `${name} things` : name;
+    case 'body':
+      return name;
     default:
       // (Pass 15: its word for a cry works a little like the button.)
       return known ? `its cry when ${name} (said, it works a little like ${name === 'hurt' ? 'Scold' : 'Pat'})` : `its cry when ${name}`;
@@ -185,10 +190,38 @@ export class Panel {
       });
     }
 
+    this.temperature(t);
+
     this.scoreRows(el('attention'), this.attentionRows, t.attention.filter((a) => a.visible));
     // (An action it can't do right now, like dropping with nothing held, isn't shown.)
     this.scoreRows(el('actions'), this.actionRows, t.actions.filter((a) => a.score > -90));
     this.words(t);
+  }
+
+  /**
+   * Its body heat (H1, TE1): the marker on the bar where its temperature is, the blue cold end and the orange hot end as
+   * wide as the room outside the comfortable band, and a line saying what it does now.
+   */
+  private temperature(t: Thinking): void {
+    const h = t.temperature;
+    const pct = (v: number): string => `${(Math.max(0, Math.min(1, v)) * 100).toFixed(1)}%`;
+    el('tempmark').style.left = pct(h.value);
+    el('tempcold').style.width = pct(h.bandLow);
+    el('temphot').style.width = pct(1 - h.bandHigh);
+    el('tempnum').textContent = h.value.toFixed(2);
+    const where = h.trait ?? 'comfortable';
+    el('temptrack').setAttribute('aria-label', `Body heat ${h.value.toFixed(2)}, from 0 cold to 1 hot: ${where}`);
+    const air = `the air here ${Math.min(1, h.air).toFixed(2)}${h.air > 1 ? '+' : ''}`;
+    if (!h.trait) {
+      el('tempnote').textContent = `${where} · ${air}`;
+      return;
+    }
+    const faster = h.climbs.filter((c) => c.times > 1.005).map((c) => `${FEELING[c.drive] ?? c.drive} ×${c.times.toFixed(2)}`);
+    const slower = h.climbs.filter((c) => c.times < 0.995).map((c) => `${FEELING[c.drive] ?? c.drive} ×${c.times.toFixed(2)}`);
+    const parts = [`${where} · ${air}`];
+    if (faster.length) parts.push(`climbing faster: ${faster.join(', ')}`);
+    if (slower.length) parts.push(`slower: ${slower.join(', ')}`);
+    el('tempnote').textContent = parts.join(' · ');
   }
 
   private scoreRows(parent: HTMLElement, rows: Row[], items: { name: string; score: number; chosen: boolean }[]): void {
@@ -212,7 +245,7 @@ export class Panel {
     // Rebuild only when something visible changed.
     const debug = this.debugOn();
     const key = `${debug};${t.words
-      .map((w) => `${w.shown}|${w.known}|${w.meaning?.name}|${w.strength.toFixed(2)}|${w.otherGuess?.name}|${w.inDoubt}|${w.from}|${w.both}`)
+      .map((w) => `${w.shown}|${w.known}|${w.meaning?.name}|${w.strength.toFixed(2)}|${w.otherGuess?.name}|${w.inDoubt}|${w.from}|${w.both}|${w.alsoSense?.name}`)
       .join(';')}|${t.words.map((w) => (w.from === null ? '' : this.nameOf(w.from))).join(',')}`;
     if (key === this.wordsKey) return;
     this.wordsKey = key;
@@ -241,7 +274,11 @@ export class Panel {
         // Corrected (pass 15): it isn't sure, and asks when it hears it.
         const also = w.otherGuess ? ` or ${describeMeaning(w.otherGuess.kind, w.otherGuess.name, false)}` : '';
         means.textContent = ` · not sure now: ${describeMeaning(w.meaning.kind, w.meaning.name, false)}${also}?`;
-      } else if (w.known) means.textContent = ` = ${describeMeaning(w.meaning.kind, w.meaning.name, true)}`;
+      } else if (w.known) {
+        // (H1, TR4: one word, two senses: "hot" = hot things, and feeling hot.)
+        const also = w.alsoSense ? `, and ${describeMeaning(w.alsoSense.kind, w.alsoSense.name, true)}` : '';
+        means.textContent = ` = ${describeMeaning(w.meaning.kind, w.meaning.name, true)}${also}`;
+      }
       else {
         const also = w.otherGuess ? ` or ${describeMeaning(w.otherGuess.kind, w.otherGuess.name, false)}` : '';
         means.textContent = ` · maybe ${describeMeaning(w.meaning.kind, w.meaning.name, false)}${also}?`;

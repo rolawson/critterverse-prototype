@@ -2,7 +2,7 @@
 // light, the doll and its squeak, the jack-in-the-box, the soup, the jambox and the lava lamp. `drawThing` picks the right one.
 
 import type { SimState } from '../../core/index.ts';
-import { CLASSES, TICK_HZ, VERBS, heightOf } from '../../core/index.ts';
+import { CLASSES, COLD, HOT, TICK_HZ, VERBS, heightOf, traitOf, wallSpotIndex } from '../../core/index.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawPlant, drawUrn } from './garden.ts';
 import { FLOOR_Y, PLATFORM_TOP, PX_PER_UNIT, ellipse, levelPx, standPx } from './stage.ts';
@@ -304,17 +304,8 @@ function drawSoup(ctx: CanvasRenderingContext2D, x: number, full: boolean, time:
   ellipse(ctx, x, rim, 28, 6);
   ctx.fill();
   ctx.stroke();
-  if (!full) return;
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  for (const dx of [-9, 3, 14]) {
-    const sway = Math.sin(time * 2 + dx) * 3;
-    ctx.beginPath();
-    ctx.moveTo(x + dx, rim - 8);
-    ctx.quadraticCurveTo(x + dx + 5 + sway, rim - 18, x + dx + sway, rim - 28);
-    ctx.stroke();
-  }
+  // (H1: its steam, or its frost, goes by how warm it is: `drawTraitMark`.)
+  void time;
 }
 
 /** The jambox: a little speaker on legs. Playing, its cone pulses and notes float up. */
@@ -374,6 +365,243 @@ function drawSqueak(ctx: CanvasRenderingContext2D, x: number, age: number): void
   ctx.restore();
 }
 
+/**
+ * The torch (H1): a wooden handle with an iron cup on top. On a wall spot the bracket's ring holds it; on the floor or a
+ * shelf it stands in a small three-legged foot. Lit, a tall flame and a warm glow; out, a dark, sooty cup.
+ */
+function drawTorch(ctx: CanvasRenderingContext2D, x: number, lit: boolean, onWall: boolean, time: number): void {
+  // (On the wall it hangs in the ring, lower than it would stand, so its flame stays inside the room.)
+  const base = onWall ? FLOOR_Y + TORCH_HANG : FLOOR_Y;
+  if (!onWall) {
+    ctx.fillStyle = 'rgba(0,0,0,0.1)';
+    ellipse(ctx, x, FLOOR_Y + 10, 20, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#4a3d33';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, base - 14);
+    ctx.lineTo(x - 13, base + 6);
+    ctx.moveTo(x, base - 14);
+    ctx.lineTo(x + 13, base + 6);
+    ctx.moveTo(x, base - 14);
+    ctx.lineTo(x, base + 6);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+  }
+  const top = base - 46;
+  if (lit) {
+    const glow = ctx.createRadialGradient(x, top - 14, 4, x, top - 14, 80);
+    glow.addColorStop(0, 'rgba(255,170,70,0.5)');
+    glow.addColorStop(1, 'rgba(255,170,70,0)');
+    ctx.fillStyle = glow;
+    ellipse(ctx, x, top - 14, 80, 80);
+    ctx.fill();
+  }
+  // The handle, narrower at the foot.
+  ctx.fillStyle = '#9a6b42';
+  ctx.strokeStyle = '#6e4a2c';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - 6, top + 8);
+  ctx.lineTo(x + 6, top + 8);
+  ctx.lineTo(x + 3.5, base);
+  ctx.lineTo(x - 3.5, base);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // The iron cup.
+  ctx.fillStyle = '#3d3a3a';
+  ctx.beginPath();
+  ctx.moveTo(x - 13, top - 4);
+  ctx.lineTo(x + 13, top - 4);
+  ctx.lineTo(x + 7, top + 10);
+  ctx.lineTo(x - 7, top + 10);
+  ctx.closePath();
+  ctx.fill();
+  if (!lit) {
+    // Out: soot in the cup, a thin wisp gone cold.
+    ctx.fillStyle = '#1f1d1d';
+    ellipse(ctx, x, top - 4, 12, 3);
+    ctx.fill();
+    return;
+  }
+  const flicker = 1 + 0.14 * Math.sin(time * 11) + 0.08 * Math.sin(time * 23);
+  const sway = 2.5 * Math.sin(time * 6);
+  ctx.fillStyle = '#ff8a1f';
+  ctx.beginPath();
+  ctx.moveTo(x + sway, top - 4 - 36 * flicker);
+  ctx.quadraticCurveTo(x + 20, top - 16, x + 11, top - 3);
+  ctx.lineTo(x - 11, top - 3);
+  ctx.quadraticCurveTo(x - 20, top - 16, x + sway, top - 4 - 36 * flicker);
+  ctx.fill();
+  ctx.fillStyle = '#ffd25e';
+  ctx.beginPath();
+  ctx.moveTo(x + sway * 0.6, top - 4 - 22 * flicker);
+  ctx.quadraticCurveTo(x + 10, top - 10, x + 5, top - 3);
+  ctx.lineTo(x - 5, top - 3);
+  ctx.quadraticCurveTo(x - 10, top - 10, x + sway * 0.6, top - 4 - 22 * flicker);
+  ctx.fill();
+}
+
+/** How high the top of each thing is above where it stands (pixels): its steam or frost sits there. */
+const TOP_OF: Record<string, number> = { soup: 30, cauldron: 70 };
+
+/** On a wall spot the torch hangs this many pixels lower than it would stand (its foot below the bracket's ring). */
+export const TORCH_HANG = 24;
+
+/** The lit torch's warm light on what is near it (as far as its light reaches: H1), like the candle's, stronger. */
+export function drawTorchLight(ctx: CanvasRenderingContext2D, s: SimState, x: number, lift: number): void {
+  const r = s.critters[0].genome.heat.torchLightRange * PX_PER_UNIT;
+  if (r <= 0) return;
+  const y = FLOOR_Y - 70 - lift;
+  const g = ctx.createRadialGradient(x, y, 10, x, y, r);
+  g.addColorStop(0, 'rgba(255,170,90,0.3)');
+  g.addColorStop(1, 'rgba(255,170,90,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+}
+
+/**
+ * The cauldron (H1): a round iron pot on three short legs, over a few logs. Lit (the torch close by), flames lick up
+ * round it and it bubbles; out, the logs are dark.
+ */
+function drawCauldron(ctx: CanvasRenderingContext2D, x: number, lit: boolean, time: number): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  ellipse(ctx, x, FLOOR_Y + 10, 44, 7);
+  ctx.fill();
+  // The logs.
+  ctx.fillStyle = lit ? '#7a4a2a' : '#5a4636';
+  ctx.save();
+  ctx.translate(x, FLOOR_Y + 2);
+  for (const r of [-0.25, 0.25]) {
+    ctx.save();
+    ctx.rotate(r);
+    ctx.beginPath();
+    ctx.roundRect(-30, -5, 60, 10, 5);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+  if (lit) {
+    const glow = ctx.createRadialGradient(x, FLOOR_Y - 10, 4, x, FLOOR_Y - 10, 70);
+    glow.addColorStop(0, 'rgba(255,160,60,0.4)');
+    glow.addColorStop(1, 'rgba(255,160,60,0)');
+    ctx.fillStyle = glow;
+    ellipse(ctx, x, FLOOR_Y - 10, 70, 60);
+    ctx.fill();
+    for (let i = 0; i < 4; i++) {
+      const fx = x - 24 + i * 16;
+      const h = 22 + 8 * Math.sin(time * 9 + i * 1.7);
+      ctx.fillStyle = i % 2 ? '#ffd25e' : '#ff8a1f';
+      ctx.beginPath();
+      ctx.moveTo(fx - 8, FLOOR_Y - 2);
+      ctx.quadraticCurveTo(fx - 6, FLOOR_Y - h * 0.6, fx + Math.sin(time * 5 + i) * 3, FLOOR_Y - h);
+      ctx.quadraticCurveTo(fx + 6, FLOOR_Y - h * 0.6, fx + 8, FLOOR_Y - 2);
+      ctx.fill();
+    }
+  }
+  // Three short legs, then the pot.
+  ctx.strokeStyle = '#2b2828';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(x - 24, FLOOR_Y - 14);
+  ctx.lineTo(x - 30, FLOOR_Y + 2);
+  ctx.moveTo(x + 24, FLOOR_Y - 14);
+  ctx.lineTo(x + 30, FLOOR_Y + 2);
+  ctx.stroke();
+  ctx.fillStyle = '#353131';
+  ellipse(ctx, x, FLOOR_Y - 34, 38, 28);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ellipse(ctx, x - 16, FLOOR_Y - 44, 8, 12, -0.4);
+  ctx.fill();
+  // The rim and what is in it.
+  ctx.fillStyle = '#2b2828';
+  ellipse(ctx, x, FLOOR_Y - 58, 34, 8);
+  ctx.fill();
+  ctx.fillStyle = lit ? '#e8a24a' : '#b9a37e';
+  ellipse(ctx, x, FLOOR_Y - 58, 28, 5);
+  ctx.fill();
+  if (!lit) return;
+  ctx.fillStyle = 'rgba(255,240,200,0.8)';
+  for (let i = 0; i < 3; i++) {
+    const t = (time * 1.3 + i / 3) % 1;
+    ellipse(ctx, x - 14 + i * 14, FLOOR_Y - 58, 3 * Math.sin(t * Math.PI) + 0.5, 2 * Math.sin(t * Math.PI) + 0.3);
+    ctx.fill();
+  }
+}
+
+/** Three wavy lines rising: steam (H1, X1: a hot thing shows by this shape, never by a colour). */
+function drawSteam(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const dx of [-11, 0, 11]) {
+    const rise = ((time * 0.6 + dx / 33 + 1) % 1) * 8;
+    for (let j = 0; j <= 10; j++) {
+      const py = y - rise - j * 2.8;
+      const px = x + dx + Math.sin(j * 0.8 + time * 3 + dx) * 3.5;
+      if (j === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+  }
+  // A thin dark edge under the white, so the steam shows on the light wall too.
+  ctx.strokeStyle = 'rgba(60,70,90,0.4)';
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A six-armed frost crystal (H1, X1: a cold thing shows by this shape). */
+function drawFrostCrystal(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    const ex = x + Math.cos(a) * r;
+    const ey = y + Math.sin(a) * r;
+    ctx.moveTo(x, y);
+    ctx.lineTo(ex, ey);
+    // Two little barbs on each arm.
+    const bx = x + Math.cos(a) * r * 0.6;
+    const by = y + Math.sin(a) * r * 0.6;
+    for (const side of [-1, 1]) {
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(a + side * 0.8) * r * 0.35, by + Math.sin(a + side * 0.8) * r * 0.35);
+    }
+  }
+  ctx.stroke();
+}
+
+function drawFrost(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  // A dark edge under the white, so it shows on the pale bowl and the wall.
+  for (const [w, c] of [[4, 'rgba(40,70,120,0.55)'], [2, '#ffffff']] as const) {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    drawFrostCrystal(ctx, x - 14, y - 4, 7);
+    drawFrostCrystal(ctx, x + 2, y - 14, 9);
+    drawFrostCrystal(ctx, x + 16, y - 2, 6);
+  }
+  ctx.restore();
+}
+
+/**
+ * Its trait as a mark over it (H1, X1; TR1): steam over a hot bowl or the lit cauldron, frost on a cold one. (A flame is
+ * mark enough for the torch and the candle.) Drawn where the thing is drawn, so it goes up with it.
+ */
+export function drawTraitMark(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, time: number): void {
+  if (o.kind !== 'soup' && o.kind !== 'cauldron') return;
+  const t = traitOf(s, o);
+  const y = FLOOR_Y - (TOP_OF[o.kind] ?? 40);
+  if (t === HOT) drawSteam(ctx, x, y - 4, time);
+  else if (t === COLD) drawFrost(ctx, x, y + 6);
+}
+
 /** A lit candle's warm light on what is near it (as far as its light reaches for the pet). */
 export function drawCandleLight(ctx: CanvasRenderingContext2D, s: SimState, x: number, lift: number): void {
   const r = s.critters[0].genome.world.candleLightRange * PX_PER_UNIT;
@@ -413,6 +641,10 @@ export function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimStat
   else if (name === 'jambox' || name === 'playing jambox') drawJambox(ctx, x, name === 'playing jambox', time);
   else if (o.kind === 'plant') drawPlant(ctx, x, o.state, s.tick < s.plant.wateredUntil, time);
   else if (o.kind === 'urn') drawUrn(ctx, x, s.urn.drinks / Math.max(1, s.critters[0].genome.world.urnDrinks), time);
+  // (H1.)
+  else if (o.kind === 'torch') drawTorch(ctx, x, o.state === 'lit', wallSpotIndex(o.on) >= 0, time);
+  else if (o.kind === 'cauldron') drawCauldron(ctx, x, o.state === 'lit', time);
+  drawTraitMark(ctx, s, o, x, time);
   const squeakAt = Math.max(...s.critters.map((c) => c.pet.squeakAt));
   if (o.kind === 'doll' && squeakAt >= 0) drawSqueak(ctx, x, (s.tick - squeakAt) / TICK_HZ);
 }

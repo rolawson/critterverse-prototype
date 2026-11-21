@@ -37,3 +37,8 @@ export { groundAt, heightOf, ladderReaches, ladderTopX, surfaceOf } from './room
 export type { Surface } from './room.ts';
 export { thingCard, bodyCard, wordsCard, cardForClass, THING_NAMES } from './describe.ts';
 export type { ThingCard } from './describe.ts';
+// (H1: hot and cold.)
+export { TRAITS } from './types.ts';
+export type { TraitName } from './types.ts';
+export { WALL_SPOT, wallSpotIndex, canGoOnWall } from './world.ts';
+export { HOT, COLD, airFor, bodyTrait, bodyStrength, traitOf } from './heat.ts';

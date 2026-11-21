@@ -71,7 +71,7 @@ export function moveThing(s: SimState, id: number, x: number, ontoId: number | u
   o.vx = 0;
   if (o.kind === 'platform') surfaceMoved(s, o.id, o.x - was, true);
   const shelf = o.on === HIGH_SHELF ? 'high' : o.on === LOW_SHELF ? 'low' : undefined;
-  ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x, on: o.on >= 0, ...(shelf ? { shelf } : {}) });
+  ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x, on: o.on >= 0, ...(shelf ? { shelf } : {}), ...(wallSpotIndex(o.on) >= 0 ? { wall: true } : {}) });
   // Shown: put down where it can see it, it still counts as shown for a few seconds (fading, like pointing).
   eachLiving(s, ev, (me) => {
     if (inSight(s, me, o.x)) showThing(me, o.cls);

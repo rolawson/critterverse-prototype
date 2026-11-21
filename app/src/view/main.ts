@@ -10,6 +10,7 @@ import { drawPuppet } from './puppet.ts';
 import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
+import { badgeRules } from './render.ts';
 import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, stateOf, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
 
@@ -93,10 +94,12 @@ if (saveRefused) {
     trampoline: 'a trampoline',
     hand: 'your hand (the pointer, while it is over the room; call its name and it comes to it)',
     platform: 'a floating platform (it can climb up, and fall off)',
-    soup: 'a bowl of soup (press the button on the empty bowl to refill it)',
+    soup: 'a bowl of soup (the cauldron beside it fills it when it is empty)',
     jambox: 'a jambox, at the far right (tap it, then its button, to turn music on for a minute, and again to turn it off)',
     plant: 'a plant in a pot (it grows while the game is open, faster under a window and when watered, and flowers in the end)',
     urn: 'a glass urn of water (it drinks from it; put it by the plant to water it; tap it, then its button, to refill it)',
+    torch: 'a torch on the wall (tap it, then its button, to light it; a lit torch lights the candle and the cauldron near it, and it burns to touch)',
+    cauldron: 'a cauldron on the floor (lit while the lit torch is close, and it fills the soup bowl beside it: hot soup when lit, cold when not)',
   };
   const and = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
   const parts: string[] = [];
@@ -386,11 +389,18 @@ function thingOf(kind: string): SimState['objects'][number] | undefined {
 }
 // One icon per thing you can do something to (twelfth pass: icons, with the words in the tooltip). The same as the
 // thing's own button in the room.
-for (const kind of ['candle', 'jack', 'doll', 'soup', 'jambox', 'urn', 'lamp'] as const) {
+for (const kind of ['candle', 'jack', 'doll', 'soup', 'jambox', 'urn', 'lamp', 'torch'] as const) {
   el(kind).addEventListener('click', () => {
     const o = thingOf(kind);
+    // (H1: you light the candle with the torch, and the cauldron fills the bowl. The candle's light and the bowl's refill
+    // are debugging tools now.)
+    if (!debugOn() && ((kind === 'candle' && o?.state !== 'lit') || kind === 'soup')) return;
     if (o && latest && living(latest).length > 0) client.send({ type: 'toggle', id: o.id });
   });
+}
+/** Is the debug switch on (H1: the candle's light and the soup's refill are behind it)? */
+function debugOn(): boolean {
+  return (document.getElementById('debug') as HTMLInputElement | null)?.checked ?? false;
 }
 /** Set a button's tooltip and screen-reader label together. */
 function label(button: HTMLElement, text: string): void {
@@ -417,10 +427,18 @@ function updateRoomTools(s: SimState): void {
   const jam = el<HTMLButtonElement>('jambox');
   const urn = el<HTMLButtonElement>('urn');
   const lamp = el<HTMLButtonElement>('lamp');
+  const torch = el<HTMLButtonElement>('torch');
+  const t = find('torch');
+  const debug = debugOn();
+  badgeRules.debug = debug;
+  torch.hidden = !t;
+  const flaming = t?.state === 'lit';
+  torch.setAttribute('aria-pressed', String(flaming));
+  tip(torch, flaming ? 'Put the torch out' : 'Light the torch. A lit torch lights the candle and the cauldron near it, and burns to touch.');
   candle.hidden = !c;
   jack.hidden = !j;
   doll.hidden = !d;
-  soup.hidden = !b;
+  soup.hidden = !b || !debug;
   jam.hidden = !m;
   urn.hidden = !u;
   lamp.hidden = !l;
@@ -429,8 +447,9 @@ function updateRoomTools(s: SimState): void {
   tip(lamp, glowing ? 'Switch the lava lamp off (its light makes rest and sleep near it poorer)' : 'Switch the lava lamp on');
   // A toggle keeps one constant accessible name with aria-pressed for its state; the tooltip says what a press will do.
   const lit = c?.state === 'lit';
-  tip(candle, lit ? 'Blow the candle out' : 'Light the candle. A lit candle hurts to touch.');
+  tip(candle, lit ? 'Blow the candle out' : debug ? 'Light the candle (debug). A lit candle hurts to touch.' : 'Blow the candle out. (It is out: bring the lit torch close to it to light it.)');
   candle.setAttribute('aria-pressed', String(lit));
+  candle.disabled = !lit && !debug;
   const shut = j?.state !== 'open';
   jack.disabled = shut;
   // A switched-off button says why, so a press that does nothing isn't a mystery.
@@ -439,7 +458,7 @@ function updateRoomTools(s: SimState): void {
   doll.disabled = !d?.present || dollHeld;
   label(doll, dollHeld ? "Squeeze the doll (not while it's holding it)" : 'Squeeze the doll: it squeaks');
   soup.disabled = b?.state !== 'empty';
-  label(soup, b?.state === 'empty' ? 'Refill the soup bowl' : 'Refill the soup bowl (it is full)');
+  label(soup, b?.state === 'empty' ? 'Refill the soup bowl (debug)' : 'Refill the soup bowl (debug; it is full)');
   const playing = m?.state === 'playing';
   jam.setAttribute('aria-pressed', String(playing));
   tip(jam, playing ? 'Turn the music off' : 'Play music for a minute');
@@ -840,7 +859,7 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
     // Let go over the floating platform's top, it is put up there (anything but the furniture). Over a shelf, on the
     // shelf (R1).
     const kind = latest.objects.find((o) => o.id === done.id)?.kind ?? '';
-    const onto = kind !== 'platform' && canGoUp(kind) ? surfaceAt(latest, p.x, p.y) : null;
+    const onto = kind !== 'platform' && canGoUp(kind) ? surfaceAt(latest, p.x, p.y, kind) : null;
     // (Held out to a critter, it is that critter that takes it: C1a.)
     const fed = done.food ? nearPet(latest, p.x, p.y) : null;
     if (fed !== null) client.send({ type: 'feed', who: fed });
@@ -1043,7 +1062,7 @@ function logEvents(events: SimEvent[]): void {
         const name = thingWord(e.kind);
         const up = e.on;
         // (R1: or on a shelf.)
-        addLog(up ? `You put the ${name} up on the platform.` : e.shelf ? `You put the ${name} on the ${e.shelf} shelf.` : `You moved the ${name}.`, 'you');
+        addLog(up ? `You put the ${name} up on the platform.` : e.shelf ? `You put the ${name} on the ${e.shelf} shelf.` : e.wall ? `You put the ${name} in the ring on the wall.` : `You moved the ${name}.`, 'you');
         break;
       }
       case 'holding':
@@ -1055,8 +1074,17 @@ function logEvents(events: SimEvent[]): void {
         else if (e.kind === 'jack') addLog('You shut the jack-in-the-box.', 'you');
         else if (e.kind === 'soup') addLog('You filled the soup bowl.', 'you');
         else if (e.kind === 'urn') addLog('You filled the water urn.', 'you');
+        else if (e.kind === 'torch') addLog(e.state === 'lit' ? 'You lit the torch.' : 'You put the torch out.', 'you');
         // (When it switches the lamp itself, its own line says so.)
         else if (e.kind === 'lamp' && e.by !== 'it') addLog(e.state === 'on' ? 'You switched the lava lamp on.' : 'You switched the lava lamp off.', 'you');
+        break;
+      case 'fire':
+        // (H1: the lit torch lights the candle as it comes close, and keeps the cauldron lit while it stays.)
+        if (e.kind === 'candle') addLog('The torch lit the candle.');
+        else if (e.kind === 'cauldron') addLog(e.lit ? 'The cauldron is lit: the torch is close.' : 'The cauldron went out: the lit torch is too far from it.');
+        break;
+      case 'filled':
+        addLog(e.hot ? 'The cauldron filled the soup bowl: hot soup.' : 'The cauldron filled the soup bowl: cold soup (it is not lit).');
         break;
       case 'grew':
         // (Cut back to a sprout, it ate the flower: the meal's own line says so.)
