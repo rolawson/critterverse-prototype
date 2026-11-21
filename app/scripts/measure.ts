@@ -31,6 +31,7 @@ import { feelStrength, meaningName, meaningOf } from '../src/core/language.ts';
 import type { Command, KindName, SimState, VerbName } from '../src/core/types.ts';
 import { KIND_DEFS } from '../src/core/world.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS } from '../src/core/types.ts';
+import { childProcess, fs, path } from './naturalist/node.ts';
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
 /** The three things of the classic room, the one createSim(seed) makes. (The older sections all use it.) */
@@ -1698,7 +1699,108 @@ function namingTest(): void {
 /** Actions that need something to act on are taught with that thing pointed at first. */
 const TEACH_ON: Partial<Record<string, string>> = {};
 
-/** `npm run measure -- ninth` (or `-- comfort`, `-- teach`, `-- tenth`, `-- hand`) runs only that section. */
+/**
+ * The balance score, measured (Rob, 11/20, for the dashboard). `src/core/balance.ts` weighs each feeling from the
+ * numbers in the code; this is how it goes in play. 30 newborns in the full room for 20 minutes, left alone, and 30
+ * with the twelfth pass's light touch (a pat every 30 s, the apple held out when it is hungry, the soup refilled 10 s
+ * after it empties). For each feeling: the share of the time it was alive that the feeling was low (above
+ * `low.above`), the share at its worst (`low.deathAt` or more, where the death clock runs), and how many it killed.
+ *
+ * `npm run measure -- balance` prints it and writes `status/balance-measured.json`, which is committed: measuring takes
+ * too long for the commit hook, so `status/build.mjs` only reads it. Not part of the full run, which writes no files.
+ */
+function measuredBalance(): void {
+  const SEC = 1200;
+  const HUNGER = DRIVES.indexOf('hunger');
+  const g = defaultGenome();
+  interface Run { lowTicks: number[]; worstTicks: number[]; everLow: boolean[]; ticks: number; diedOf: string; diedAtSec: number }
+  const one = (seed: number, touch: boolean): Run => {
+    const s = createSim(seed, undefined, 'full');
+    const bowl = s.objects.find((o) => o.kind === 'soup')!;
+    const r: Run = { lowTicks: DRIVES.map(() => 0), worstTicks: DRIVES.map(() => 0), everLow: DRIVES.map(() => false), ticks: 0, diedOf: '', diedAtSec: -1 };
+    let emptySince = -1;
+    for (let t = 0; t < ticks(SEC) && !s.pet.dead; t++) {
+      const commands: Command[] = [];
+      // The light touch, as in the twelfth pass's measures (twelfthPass, `alone`).
+      if (touch) {
+        if (t > 0 && t % ticks(30) === 0) commands.push({ type: 'pat' });
+        if (t % ticks(5) === 0 && s.chem.drives[HUNGER] >= 0.6 && !(VERBS[s.pet.action] === 'eat' && s.pet.phase === 'act') && s.objects.some((o) => o.kind === 'food' && o.present)) commands.push({ type: 'feed' });
+        if (bowl.state === 'empty') {
+          if (emptySince < 0) emptySince = t;
+          if (t - emptySince >= ticks(10)) {
+            commands.push({ type: 'toggle', id: bowl.id });
+            emptySince = -1;
+          }
+        }
+      }
+      for (const e of step(s, commands)) {
+        if (e.type === 'died') {
+          r.diedOf = e.drive;
+          r.diedAtSec = s.tick / TICK_HZ;
+        }
+      }
+      r.ticks++;
+      for (let d = 0; d < DRIVES.length; d++) {
+        const level = s.chem.drives[d];
+        if (level > s.genome.low.above) {
+          r.lowTicks[d]++;
+          r.everLow[d] = true;
+        }
+        if (level >= s.genome.low.deathAt) r.worstTicks[d]++;
+      }
+    }
+    return r;
+  };
+  const cases = { alone: SEEDS.map((seed) => one(seed, false)), touch: SEEDS.map((seed) => one(seed, true)) };
+  const pct = (n: number, of: number): number => Math.round((1000 * n) / Math.max(1, of)) / 10;
+  const lived = (rs: Run[]): number => rs.reduce((a, r) => a + r.ticks, 0);
+  const sum = (rs: Run[], f: (r: Run) => number): number => rs.reduce((a, r) => a + f(r), 0);
+  const deaths = (rs: Run[]) => {
+    const died = rs.filter((r) => r.diedOf);
+    return { died: died.length, died_median_min: died.length ? Math.round((10 * median(died.map((r) => r.diedAtSec))) / 60) / 10 : null };
+  };
+  const feelings = DRIVES.map((d, i) => {
+    const row: Record<string, string | number> = { feeling: d, label: FEELINGS[d][0].toUpperCase() + FEELINGS[d].slice(1), low_state: g.low.states[d].name };
+    for (const [k, rs] of Object.entries(cases)) {
+      row[`${k}_low_pct`] = pct(sum(rs, (r) => r.lowTicks[i]), lived(rs));
+      row[`${k}_worst_pct`] = pct(sum(rs, (r) => r.worstTicks[i]), lived(rs));
+      row[`${k}_ever_low`] = rs.filter((r) => r.everLow[i]).length;
+      row[`${k}_died`] = rs.filter((r) => r.diedOf === d).length;
+    }
+    return row;
+  });
+
+  console.log(`\n== The balance score, measured (full room, 30 newborns, ${SEC / 60} minutes) ==`);
+  for (const [k, title] of [['alone', 'left alone'], ['touch', 'a light touch']] as const) {
+    const x = deaths(cases[k]);
+    console.log(`${title}: died ${x.died}/30${x.died ? `, median at ${x.died_median_min} min` : ''}`);
+    console.log(`  share of its life each feeling was low (above ${g.low.above}) / at its worst (${g.low.deathAt}+) / deaths: ` + feelings.map((f) => `${FEELINGS[f.feeling as (typeof DRIVES)[number]]} ${f[`${k}_low_pct`]}% / ${f[`${k}_worst_pct`]}% / ${f[`${k}_died`]}`).join(', '));
+  }
+
+  const git = (args: string[]): string => childProcess.spawnSync('git', args, { encoding: 'utf8' }).stdout.trim();
+  const root = git(['rev-parse', '--show-toplevel']);
+  const out = {
+    measured: new Date().toLocaleDateString('en-CA'), // today's date where it was run, as 2026-11-20
+    commit: git(['rev-parse', '--short', 'HEAD']),
+    // The game's code had changes not yet committed when it was measured (then the numbers are of those, not of `commit`).
+    uncommitted_code: git(['status', '--porcelain', '--', 'app/src']) !== '',
+    pets: SEEDS.length,
+    minutes: SEC / 60,
+    low_above: g.low.above,
+    worst_at: g.low.deathAt,
+    how: `npm run measure -- balance (app/scripts/measure.ts). Shares are of the time the pets were alive, all 30 together; a pet that dies stops counting.`,
+    cases: {
+      alone: { title: 'Left alone', ...deaths(cases.alone) },
+      touch: { title: 'A light touch: a pat every 30 s, the apple held out when it is hungry (0.6), the soup refilled 10 s after it empties', ...deaths(cases.touch) },
+    },
+    feelings,
+  };
+  const file = path.join(root, 'status', 'balance-measured.json');
+  fs.writeFileSync(file, JSON.stringify(out, null, 1) + '\n');
+  console.log(`wrote ${file} (at ${out.commit}${out.uncommitted_code ? ', with uncommitted changes in app/src' : ''})`);
+}
+
+/** `npm run measure -- ninth` (or `-- comfort`, `-- teach`, `-- tenth`, `-- hand`, `-- balance`) runs only that section. */
 const onlySection = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 if (onlySection === 'comfort') comfort();
 else if (onlySection === 'teach') teachingInFullRoom();
@@ -1706,6 +1808,7 @@ else if (onlySection === 'tenth') tenthPass();
 else if (onlySection === 'hand') hand();
 else if (onlySection === 'eleventh') eleventhPass();
 else if (onlySection === 'twelfth') twelfthPass((globalThis as { process?: { argv?: string[] } }).process?.argv?.[3]);
+else if (onlySection === 'balance') measuredBalance();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();
