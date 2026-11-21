@@ -1072,7 +1072,7 @@ function hintFor(t: Thinking): string {
     const bed = wordFor('noun', 'bed');
     // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet. Say what is keeping it off the bed.)
     if (t.bedKeptAwakeBy) {
-      const [reason, fix] = KEPT_AWAKE[t.bedKeptAwakeBy];
+      const [reason, fix] = keptAwake(t.bedKeptAwakeBy);
       const tell = sleep ? `tell it *${sleep}${bed ? ` ${bed}` : ''}*` : 'teach it a word for sleeping';
       return `It's worn out, and it won't go to sleep on the bed by itself while ${reason}. ${capFirst(fix ? `${fix}, or ${tell}` : tell)}.`;
     }
@@ -1137,18 +1137,24 @@ const REMEDY: Record<string, string> = {
  */
 function remedy(t: Thinking, drive: string, sleepWord: string | null): string {
   if (drive !== 'tiredness' || !t.bedKeptAwakeBy) return REMEDY[drive] ?? '';
-  const [reason, fix] = KEPT_AWAKE[t.bedKeptAwakeBy];
+  const [reason, fix] = keptAwake(t.bedKeptAwakeBy);
   const tell = sleepWord ? `say *${sleepWord}*` : 'teach it a word for sleep';
   return `It won't go to sleep on the bed by itself while ${reason}: ${fix ? `${fix}, or ${tell}` : tell}. By itself it only sleeps somewhere dark and quiet.`;
 }
 
-/** What keeps it from going to sleep on the bed by itself, in words, and what the player can do about it. */
-const KEPT_AWAKE: Record<NonNullable<Thinking['bedKeptAwakeBy']>, [string, string | null]> = {
+/**
+ * What keeps it from going to sleep on the bed by itself, in words, and what the player can do about it. (A thing's
+ * light or sound does it, from its `senses`: a new thing that gives off either gets the plain words below until it has
+ * its own here.)
+ */
+const KEPT_AWAKE_BY: Partial<Record<NonNullable<Thinking['bedKeptAwakeBy']>, [string, string | null]>> = {
   lamp: ["the lava lamp's light is on the bed", '*switch the lava lamp off*'],
   candle: ["the candle's light reaches the bed", '*blow the candle out*'],
   jambox: ['the music is playing near the bed', '*turn the jambox off*'],
   window: ['the bed is by a window', null],
 };
+const keptAwake = (by: NonNullable<Thinking['bedKeptAwakeBy']>): [string, string | null] =>
+  KEPT_AWAKE_BY[by] ?? [`the ${by} is too near the bed`, `*move the ${by} away*`];
 
 /** "*switch it off*" → "*Switch it off*". */
 const capFirst = (text: string): string => text.replace(/^(\*?)(.)/, (_, star: string, c: string) => star + c.toUpperCase());

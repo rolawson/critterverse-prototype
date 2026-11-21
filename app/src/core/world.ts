@@ -108,10 +108,87 @@ export interface ClassDef {
   /** If the object gets used up, how long until a new one appears. */
   returnsAfterSec: number;
   affordances: Partial<Record<VerbName, AffordanceSource>>;
-  /** How much it catches the eye just by being there, like something moving (a flickering flame). From the genome. */
-  drawsEye?: (g: Genome) => number;
+  /** What it gives off to the critter's senses in this state: motion, light, sound, smell, colour. See `Senses`. */
+  senses?: Senses;
   /** Anything else it does that isn't one action (holding the doll is a comfort), in plain words, for its info card. */
   extras?: (g: Genome) => string[];
+}
+
+/**
+ * What a thing gives off to the critter's senses, in one state (Rob, 11/21: one set of properties for every thing, so
+ * it is plain why a thing catches its eye or keeps it awake, and a new thing only has to say which it has). The numbers
+ * live in the genome; `senses` says which are this thing's. Each property works the same for every thing that has it:
+ *
+ * - `moves`: it moves by itself (the lava lamp's blobs). It catches the eye the way anything moving does
+ *   (`brain.movementPull`), the same as a rolling ball. The text says what moves.
+ * - `light`: it gives off light. The light itself catches the eye (`glow`). Within `range` steps, other things catch the
+ *   eye up to `lights` more, the nearer the more; rest and sleep ease tiredness at only `restShare` of the rate; and it
+ *   won't go to sleep there by itself. (Where two lights overlap, the stronger counts.)
+ * - `sound`: it makes a sound. The sound catches the eye (`pull`), and within `keepsAwake` steps it won't go to sleep by
+ *   itself. (It hears about as far as it sees; what the sound does to its feelings is the thing's own, like the music's.)
+ * - `smell`: it smells (the full soup bowl): it catches the eye this much.
+ * - `colour`: its looks alone catch the eye this much (the flower).
+ *
+ * What just happened to a thing (dropped, thrown, popped, switched on) catches the eye too, fading: those are moments,
+ * not properties (see `catchEye` in sim.ts and `eyeEffects` in balance.ts).
+ */
+export interface Senses {
+  moves?: string;
+  light?: (g: Genome) => Light;
+  sound?: (g: Genome) => Sound;
+  smell?: (g: Genome) => number;
+  colour?: (g: Genome) => number;
+}
+
+/** A thing's light: see `Senses`. */
+export interface Light {
+  glow: number;
+  range: number;
+  lights: number;
+  restShare: number;
+}
+
+/** A thing's sound: see `Senses`. */
+export interface Sound {
+  pull: number;
+  keepsAwake: number;
+}
+
+/** The senses of a thing in the state it is in now (its class). */
+export function sensesOf(cls: number): Senses {
+  return CLASS_DEFS[CLASSES[cls] as ClassName]?.senses ?? {};
+}
+
+/**
+ * How much a thing catches the eye by what it gives off, in this state: its own light, sound, smell and colour. (Moving
+ * is counted with anything moving, in `visibility`; the light it casts on other things, in `lightPull`.)
+ */
+export function givesOffPull(g: Genome, senses: Senses): number {
+  return (senses.light?.(g).glow ?? 0) + (senses.sound?.(g).pull ?? 0) + (senses.smell?.(g) ?? 0) + (senses.colour?.(g) ?? 0);
+}
+
+/** Its senses in plain words, for its info card. */
+export function sensesLines(g: Genome, senses: Senses): string[] {
+  const lines: string[] = [];
+  const quiet = g.body.sleepNeedsQuiet > 0;
+  if (senses.moves) lines.push(`moves by itself (${senses.moves}): catches its eye like anything moving (+${g.brain.movementPull})`);
+  const light = senses.light?.(g);
+  if (light) {
+    lines.push(
+      `gives off light: catches its eye (+${light.glow}); things within ${light.range} steps catch its eye up to +${light.lights} more, the nearer the more; ` +
+        `resting or sleeping there, tiredness eases at ${Math.round(light.restShare * 100)}% of the rate` +
+        (quiet ? `, and it won't go to sleep there by itself (told "sleep", it will)` : ''),
+    );
+  }
+  const sound = senses.sound?.(g);
+  if (sound) {
+    lines.push(`makes a sound: catches its eye (+${sound.pull})` + (quiet ? `; it won't go to sleep by itself within ${sound.keepsAwake} steps (told "sleep", it will)` : ''));
+  }
+  const smell = senses.smell?.(g);
+  if (smell) lines.push(`smells: catches its eye (+${smell})`);
+  const colour = senses.colour?.(g);
+  if (colour) lines.push(`its colour catches its eye (+${colour})`);
+  return lines;
 }
 
 // (Exercise used to be a rule here, `isExercise`: every jump, throw and climb, and the ball pushed or hit. Since 11/21
@@ -210,12 +287,12 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       carry: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'grabbed the lit candle (ow, hot!)' }),
       throw: (g) => ({ drives: { pain: g.world.candleBurn }, note: 'grabbed the lit candle (ow, hot!)' }),
     },
-    drawsEye: (g) => g.world.flameDrawsEye,
-    // (Its light: see `visibility` in sim.ts.)
+    // The flame's light (its flicker is in its glow: say if it should count as moving too).
+    senses: {
+      light: (g) => ({ glow: g.world.flameDrawsEye, range: g.world.candleLightRange, lights: g.world.candleLightPull, restShare: g.world.candleSleepShare }),
+    },
     extras: (g) => [
-      `its light: things within ${g.world.candleLightRange} steps of it catch the eye up to +${g.world.candleLightPull} more, the nearer the more`,
       `its glow: within ${g.world.candleLightRange} steps it gets drowsy (tiredness +${g.world.candleDrowsyPerSec} a second, not unpleasant) and calmer (upset −${g.world.candleGlowCalmPerSec} a second, quietly); right by the flame (within ${g.body.reach} steps) it perks up (tiredness −${g.world.candlePerkPerSec} a second)`,
-      ...(g.body.sleepNeedsQuiet > 0 ? [`it won't go to sleep by itself within ${g.world.candleLightRange} steps of the lit candle (told "sleep", it will)`] : []),
     ],
   },
   // Turning the handle (push) or whacking it (hit) makes it pop: a fright that follows what it did. Since the twelfth
@@ -296,12 +373,10 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: { physical: 'switch', note: 'knocked the lava lamp and it went off' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'licked the lava lamp (yuck)' }),
     },
-    drawsEye: (g) => g.world.lampDrawsEye,
-    extras: (g) => [
-      `its light: things within ${g.world.lampLightRange} steps catch its eye up to +${g.world.lampLightPull} more, the nearer the more`,
-      `resting or sleeping within its light, tiredness eases at ${Math.round(g.world.lampSleepShare * 100)}% of the rate (it isn't drowsy-making, unlike the candle's glow)`,
-      ...(g.body.sleepNeedsQuiet > 0 ? [`while it is on, it won't go to sleep by itself within ${g.world.lampLightRange} steps of it (told "sleep", it will)`] : []),
-    ],
+    // (Its light isn't drowsy-making, unlike the candle's glow.)
+    senses: {
+      light: (g) => ({ glow: g.world.lampDrawsEye, range: g.world.lampLightRange, lights: g.world.lampLightPull, restShare: g.world.lampSleepShare }),
+    },
   },
   // The trampoline (tenth pass, in place of the ninth pass's platform): bouncing on it is fun and shakes off a bad
   // mood, and it is a bit rough on the body and a bit scary. The two raised drives release a little punishment.
@@ -377,7 +452,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: (g) => ({ drives: { distress: g.world.soupSpill }, physical: 'empty', note: 'knocked the bowl over (soup everywhere)' }),
     },
     // Its smell stands in for a sense of smell for now: a full bowl catches the eye a little (and a lot just after you fill it).
-    drawsEye: (g) => g.world.soupSmellDrawsEye,
+    senses: { smell: (g) => g.world.soupSmellDrawsEye },
   },
   'empty bowl': {
     returnsAfterSec: 0,
@@ -406,6 +481,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: { physical: 'play', note: 'bopped the jambox and turned it off' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the jambox (yuck)' }),
     },
+    // The music: what it does to its feelings, by how far away it is, is `tickMusic` in sim.ts.
+    senses: { sound: (g) => ({ pull: g.world.musicDrawsEye, keepsAwake: g.world.jamNearRange }) },
   },
   // The plant (thirteenth pass, Rob): mostly something to look at. It grows (see `tickPlant` in sim.ts), and the bigger it
   // is, the more looking at it calms it and keeps it company. A pot is heavy: it can't pick it up; pushing nudges it.
@@ -436,7 +513,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // Eating the flower: medicine while it is low, bitter while it is well (see `flowerBite` in sim.ts).
       eat: { physical: 'flower', note: 'ate the flower' },
     },
-    drawsEye: (g) => g.world.flowerDrawsEye,
+    senses: { colour: (g) => g.world.flowerDrawsEye },
     extras: (g) => [
       `eat the flower while it is in a low state: each feeling it is low in −${g.world.flowerBite} at once, then −${g.world.flowerCurePerSec} a second for ${g.world.flowerCureSec} s, no lower than ${g.world.flowerCureFloor} (quietly)`,
       `eat it while it is well: bitter, upset +${g.world.flowerBitter}`,
@@ -502,7 +579,6 @@ function jamboxExtras(g: Genome): string[] {
     `while it plays, ${g.body.reach} to ${w.jamNearRange} steps away: tiredness −${w.jamTiredPerSec}, boredom −${w.jamBoredPerSec}, upset −${w.jamUpsetPerSec} a second; farther away less, and nothing out of sight`,
     `closer than ${g.body.reach} steps it is too loud: fear +${w.jamLoudFearPerSec} a second, and none of the good`,
     `played more than ${w.jamTooMuchSec} s of the last ten minutes, music bores and upsets it instead, until it has had a rest from it`,
-    ...(g.body.sleepNeedsQuiet > 0 ? [`while it plays, it won't go to sleep by itself within ${w.jamNearRange} steps of it (told "sleep", it will)`] : []),
   ];
 }
 

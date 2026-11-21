@@ -518,7 +518,7 @@ describe('saves and cards', () => {
     expect(thingCard(g, 'platform').lines.join('\n')).toMatch(/climb: .*climbs up/);
     expect(thingCard(g, 'soup').lines.join('\n')).toMatch(/full, eat: hunger −0.3/);
     expect(thingCard(g, 'doll').lines.join('\n')).toMatch(/squeak/);
-    expect(thingCard(g, 'candle').lines.join('\n')).toMatch(/its light/);
+    expect(thingCard(g, 'candle').lines.join('\n')).toMatch(/gives off light/);
   });
 });
 

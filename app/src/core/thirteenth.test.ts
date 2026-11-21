@@ -349,8 +349,9 @@ describe('a plant that grows (section 8)', () => {
     expect(look('plant', 'sprout').loneliness).toBeCloseTo(-company * 0.2, 6);
     expect(look('plant in flower', 'flower').distress).toBeCloseTo(-0.015, 6);
     expect(look('plant in flower', 'flower').loneliness).toBeCloseTo(-company, 6);
-    expect(CLASS_DEFS['plant in flower'].drawsEye?.(g)).toBe(0.08);
-    expect(CLASS_DEFS.plant.drawsEye).toBeUndefined();
+    // (Its colour catches the eye; a plant not in flower gives off nothing: its `senses`, 11/21.)
+    expect(CLASS_DEFS['plant in flower'].senses?.colour?.(g)).toBe(0.08);
+    expect(CLASS_DEFS.plant.senses).toBeUndefined();
   });
 
   it('eaten while low, the flower eases each low feeling at once (a reward), then cures it for a minute, and the plant is cut back', () => {
@@ -706,9 +707,9 @@ describe('the lava lamp turns on and off (section 12)', () => {
     const lamp = thing(s, 'lamp');
     expect(lamp.state).toBe('off');
     expect(CLASSES[lamp.cls]).toBe('lamp');
-    expect(CLASS_DEFS.lamp.drawsEye).toBeUndefined();
+    expect(CLASS_DEFS.lamp.senses).toBeUndefined();
     expect(CLASS_DEFS.lamp.affordances.look).toBeUndefined();
-    expect(CLASS_DEFS['glowing lamp'].drawsEye?.(g)).toBe(g.world.lampDrawsEye);
+    expect(CLASS_DEFS['glowing lamp'].senses?.light?.(g).glow).toBe(g.world.lampDrawsEye);
   });
 
   it('its button switches it on (catching the eye as the blobs start) and off', () => {

@@ -634,6 +634,11 @@ export interface Genome {
      */
     jamSec: number;
     jamNearRange: number;
+    /**
+     * While it plays, the music catches the eye this much (its sound: see `Senses` in world.ts). 0 since the music came
+     * in: only its start catches the eye (`musicCatch`, fading). Rob, 11/21: here so it can be tuned.
+     */
+    musicDrawsEye: number;
     jamTiredPerSec: number;
     jamBoredPerSec: number;
     jamUpsetPerSec: number;
@@ -1241,6 +1246,7 @@ export function defaultGenome(): Genome {
       musicCatch: 0.6,
       jamSec: 60,
       jamNearRange: 30,
+      musicDrawsEye: 0,
       jamTiredPerSec: 0.004,
       jamBoredPerSec: 0.008,
       jamUpsetPerSec: 0.006,

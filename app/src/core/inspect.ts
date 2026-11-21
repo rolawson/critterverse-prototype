@@ -6,7 +6,7 @@ import { DEC, decisionInputLabels, decisionInputs } from './brain.ts';
 import { feelStrength, inDoubt, isGuessing, meaningName, meaningOf, shownOf, shownText } from './language.ts';
 import { HIDDEN_SCORE, musicPlayedSec, tooMuchMusic, whyNoSleep } from './sim.ts';
 import { lowName } from './low.ts';
-import type { ActionPhase, ClassName, DriveName, MeaningKind, SimState, VerbName, YelpName } from './types.ts';
+import type { ActionPhase, ClassName, DriveName, KindName, MeaningKind, SimState, VerbName, YelpName } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, YELPS } from './types.ts';
 
 export interface ThinkingWord {
@@ -45,7 +45,8 @@ export interface Thinking {
    * What keeps it from going to sleep on the bed by itself (Rob, 11/20: only somewhere dark and quiet): the lava lamp's
    * or the candle's light, the music, a window. Null when the bed is fine (or there is none).
    */
-  bedKeptAwakeBy: 'lamp' | 'candle' | 'jambox' | 'window' | null;
+  /** A thing whose light or sound reaches the bed (its kind), or a window. */
+  bedKeptAwakeBy: KindName | 'window' | null;
   /** The jambox: seconds of music left (null when it isn't playing), how much it played in the last ten minutes, and whether that is too much. */
   music: { secondsLeft: number | null; playedSec: number; tooMuch: boolean } | null;
   lookingAt: ClassName | null;

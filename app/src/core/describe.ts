@@ -7,7 +7,7 @@ import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, VerbName } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
 import type { Affordance, AffordanceSource, DriveChanges } from './world.ts';
-import { CLASS_DEFS, GRABBABLE, KIND_DEFS, NO_RELIEF_BELOW, VERB_DEFS } from './world.ts';
+import { CLASS_DEFS, GRABBABLE, KIND_DEFS, NO_RELIEF_BELOW, VERB_DEFS, sensesLines } from './world.ts';
 import { effortOf, effortWord, exertion, isExercise, walkEffort } from './body.ts';
 
 /** What each drive is called on a card. */
@@ -194,8 +194,8 @@ export function thingCard(g: Genome, kind: KindName): ThingCard {
       lines.push(`${prefix}${VERB_WORD[verb] ?? verb}: ${said || 'nothing happens to it'}`);
     }
     for (const extra of def.extras?.(g) ?? []) lines.push(`${prefix}${extra}`);
-    const eye = def.drawsEye?.(g) ?? 0;
-    if (eye > 0) lines.push(`${prefix}catches its eye (+${eye} to looking at it)`);
+    // What it gives off to its senses (light, sound, smell, colour, moving by itself): one rule for every thing.
+    for (const line of def.senses ? sensesLines(g, def.senses) : []) lines.push(`${prefix}${line}`);
   }
   return { title: THING_NAMES[kind], lines };
 }

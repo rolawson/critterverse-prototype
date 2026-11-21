@@ -95,6 +95,8 @@ import {
   TOUCH_VERBS,
   VERB_DEFS,
   YELP_SOUNDS,
+  givesOffPull,
+  sensesOf,
 } from './world.ts';
 
 /** Score shown for a class the pet can't see right now. */
@@ -1549,17 +1551,21 @@ export function quietForSleep(s: SimState, x: number): boolean {
   return whyNoSleep(s, x) === null;
 }
 
-/** What keeps it from going to sleep here by itself, if anything: a light, the music, a window. */
-export function whyNoSleep(s: SimState, x: number): 'lamp' | 'candle' | 'jambox' | 'window' | null {
+/**
+ * What keeps it from going to sleep here by itself, if anything: a thing's light or sound reaching here (its `senses`),
+ * or a window.
+ */
+export function whyNoSleep(s: SimState, x: number): KindName | 'window' | null {
   const b = s.genome.body;
-  const w = s.genome.world;
   if (!(b.sleepNeedsQuiet > 0)) return null;
   for (const o of s.objects) {
     if (!o.present || s.pet.holding === o.id) continue;
     const d = Math.abs(o.x - x);
-    if (o.kind === 'lamp' && o.state === 'on' && d <= w.lampLightRange) return 'lamp';
-    if (o.kind === 'candle' && o.state === 'lit' && d <= w.candleLightRange) return 'candle';
-    if (o.kind === 'jambox' && o.state === 'playing' && d <= w.jamNearRange) return 'jambox';
+    const senses = sensesOf(o.cls);
+    const light = senses.light?.(s.genome);
+    if (light && d <= light.range) return o.kind;
+    const sound = senses.sound?.(s.genome);
+    if (sound && d <= sound.keepsAwake) return o.kind;
   }
   return ROOMS[s.room].windows.some(([lo, hi]) => x >= lo - b.sleepWindowNear && x <= hi + b.sleepWindowNear) ? 'window' : null;
 }
@@ -1570,29 +1576,30 @@ function frightWakes(s: SimState, rise: number): void {
 }
 
 /**
- * Light spoils rest and sleep (thirteenth pass, Rob): within a lit candle's light, or the lava lamp's while it is on,
- * tiredness eases at only a share of the rate. (Where two lights overlap, the stronger one counts.) 1 when nothing
- * spoils it.
+ * Light spoils rest and sleep (thirteenth pass, Rob): within any thing's light (a lit candle, the lava lamp while it is
+ * on: its `senses`), tiredness eases at only that light's share of the rate. (Where two lights overlap, the stronger one
+ * counts.) 1 when nothing spoils it.
  */
 export function restShare(s: SimState): number {
-  const w = s.genome.world;
   let share = 1;
   for (const c of s.objects) {
     if (!c.present || s.pet.holding === c.id) continue;
-    if (c.kind === 'candle' && c.state === 'lit' && Math.abs(c.x - s.pet.x) <= w.candleLightRange) share = Math.min(share, w.candleSleepShare);
-    if (c.kind === 'lamp' && c.state === 'on' && Math.abs(c.x - s.pet.x) <= w.lampLightRange) share = Math.min(share, w.lampSleepShare);
+    const light = sensesOf(c.cls).light?.(s.genome);
+    if (light && Math.abs(c.x - s.pet.x) <= light.range) share = Math.min(share, light.restShare);
   }
   return share;
 }
 
-/** How much the light falling on a thing catches the eye: a lit candle's, the lava lamp's while on (the stronger counts). */
+/**
+ * How much the light falling on a thing catches the eye: any other thing's light that reaches it (a lit candle's, the
+ * lava lamp's while on: their `senses`), the nearer the more. Where two lights overlap, the stronger counts.
+ */
 function lightPull(s: SimState, obj: WorldObject): number {
-  const w = s.genome.world;
   let pull = 0;
   for (const c of s.objects) {
     if (c === obj || !c.present) continue;
-    if (c.kind === 'candle' && c.state === 'lit' && w.candleLightRange > 0) pull = Math.max(pull, w.candleLightPull * Math.max(0, 1 - Math.abs(c.x - obj.x) / w.candleLightRange));
-    if (c.kind === 'lamp' && c.state === 'on' && w.lampLightRange > 0) pull = Math.max(pull, w.lampLightPull * Math.max(0, 1 - Math.abs(c.x - obj.x) / w.lampLightRange));
+    const light = sensesOf(c.cls).light?.(s.genome);
+    if (light && light.range > 0) pull = Math.max(pull, light.lights * Math.max(0, 1 - Math.abs(c.x - obj.x) / light.range));
   }
   return pull;
 }
@@ -2875,16 +2882,17 @@ function tickPerch(s: SimState, ev: SimEvent[]): void {
 
 /**
  * How much a thing catches its eye right now, before anything it has learned: nearness (up on the platform it sees
- * the whole room), moving, its own eye-catch (a flame, the lava lamp), the candle's light on things near it, and a
- * fresh squeak. The page shows it on the strip under the room.
+ * the whole room); moving, whether it is being moved or moves by itself; what it gives off (its own light, sound, smell
+ * and colour: its `senses`); the light of other things falling on it; and what just happened to it (a fresh squeak, a
+ * drop, a pop), fading. The page shows it on the strip under the room.
  */
 export function visibility(s: SimState, obj: WorldObject): number {
   const b = s.genome.brain;
   const w = s.genome.world;
   let near = Math.max(0, 1 - Math.abs(obj.x - s.pet.x) / b.proximityRange);
   if (s.pet.perch >= 0) near = Math.max(near, w.platformSight);
-  let v = b.proximityPull * near + (obj.vx !== 0 ? b.movementPull : 0) + (CLASS_DEFS[CLASSES[obj.cls] as ClassName].drawsEye?.(s.genome) ?? 0);
-  // (Thirteenth pass: the lava lamp's light too, while it is on; where two lights overlap, the stronger counts.)
+  const senses = sensesOf(obj.cls);
+  let v = b.proximityPull * near + (obj.vx !== 0 || senses.moves ? b.movementPull : 0) + givesOffPull(s.genome, senses);
   v += lightPull(s, obj);
   if (obj.kind === 'doll' && s.pet.squeakAt >= 0) {
     v += w.squeakDrawsEye * Math.pow(0.5, (s.tick - s.pet.squeakAt) / TICK_HZ / Math.max(0.1, w.squeakHalfLifeSec));

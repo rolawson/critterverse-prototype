@@ -548,8 +548,12 @@ function fixFor(natural: number, up: FeelingEffect[], down: FeelingEffect[], rai
 // --- What catches its eye (Rob, 11/20: the dashboard should show visibility too) --------------------------------
 //
 // Where it looks is chosen from what it feels and hears, plus how much each thing catches its eye right now
-// (`visibility` in sim.ts): nearness, moving, a thing's own pull (a flame), a light near it, and something that just
-// happened to it (dropped, popped, filled). These are those numbers, read from the same places.
+// (`visibility` in sim.ts): nearness, moving, what a thing gives off (its `senses` in world.ts: light, sound, smell,
+// colour, moving by itself), the light of other things on it, and something that just happened to it (dropped, popped,
+// filled). These are those numbers, read from the same places. Each says which sense it is about.
+
+/** Which sense a way of catching the eye is about (Rob, 11/21). 'near' is nearness and how far it sees; 'you', what you do. */
+export type EyeSense = 'near' | 'motion' | 'light' | 'sound' | 'smell' | 'colour' | 'you';
 
 export interface EyeEffect {
   who: Who;
@@ -560,6 +564,8 @@ export interface EyeEffect {
   pull: number;
   /** 'always': while it's there (in that state). 'event': when it happens, fading. 'light': on things near it. */
   kind: 'always' | 'event' | 'light' | 'sight';
+  /** Which sense it is about. */
+  sense: EyeSense;
   when: string;
 }
 
@@ -570,28 +576,27 @@ interface EyeExtra {
   how: string;
   pull: (g: Genome) => number;
   type: EyeEffect['kind'];
+  sense: EyeSense;
   when?: (g: Genome) => string;
 }
 
 /** The eye-catches sim.ts applies itself. Like EXTRAS: add one here when a pass adds one there. */
 const EYE_EXTRAS: EyeExtra[] = [
-  { who: 'thing', source: 'Any thing', how: 'put down in front of it (by you, or it drops it)', pull: (g) => g.world.dropCatch, type: 'event', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
-  { who: 'thing', source: 'Any thing', how: 'thrown', pull: (g) => g.world.throwCatch, type: 'event', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
-  { who: 'thing', source: 'Any thing', how: 'moving (rolling, flying, nudged)', pull: (g) => g.brain.movementPull, type: 'event', when: () => 'while it moves' },
-  { who: 'thing', kind: 'jack', how: 'pops open', pull: (g) => g.world.popCatch, type: 'event', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
-  { who: 'thing', kind: 'soup', how: 'you fill it', pull: (g) => g.world.fillCatch, type: 'event', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
-  { who: 'thing', kind: 'jambox', how: 'its music starts', pull: (g) => g.world.musicCatch, type: 'event', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
-  { who: 'thing', kind: 'doll', how: 'a squeak', pull: (g) => g.world.squeakDrawsEye, type: 'event', when: (g) => `fades by half every ${g.world.squeakHalfLifeSec} s` },
-  { who: 'thing', source: 'Any thing', how: 'a glimmer: next to a thing it goes with (doll and bed, water and plant, plant under a window)', pull: (g) => g.world.glimmerCatch, type: 'event', when: (g) => `the sparkle lasts ${g.world.glimmerSec} s; fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
-  { who: 'thing', kind: 'candle', how: 'its light, on things near it', pull: (g) => g.world.candleLightPull, type: 'light', when: (g) => `while lit; within ${g.world.candleLightRange} steps, the nearer the more` },
-  { who: 'thing', kind: 'lamp', how: 'its light, on things near it', pull: (g) => g.world.lampLightPull, type: 'light', when: (g) => `while it is on; within ${g.world.lampLightRange} steps, the nearer the more (where it and the candle's overlap, the stronger)` },
-  { who: 'thing', kind: 'lamp', how: 'switched on: the blobs start', pull: (g) => g.world.lampOnCatch, type: 'event', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
-  { who: 'thing', kind: 'platform', how: 'up there, everything counts as near', pull: (g) => g.brain.proximityPull * g.world.platformSight, type: 'sight', when: () => 'while it is up there; it sees the whole room' },
-  { who: 'body', source: 'Its own eyes', how: 'nearness', pull: (g) => g.brain.proximityPull, type: 'sight', when: (g) => `right beside it; nothing at ${g.brain.proximityRange} steps` },
-  { who: 'body', source: 'Its own eyes', how: 'sight', pull: () => 0, type: 'sight', when: (g) => `it sees ${Math.round(g.brain.sightShare * 100)}% of the room's width each way; up on the platform, all of it` },
-  { who: 'you', source: 'You', how: 'you tap a thing (pointing)', pull: (g) => g.brain.pointPull, type: 'event', when: (g) => `only within its sight from the thirteenth pass; fades by half every ${g.brain.pointHalfLifeSec} s` },
-  { who: 'you', source: 'You', how: 'you hold a thing up', pull: (g) => g.brain.showPull, type: 'event', when: (g) => `fades by half every ${g.brain.showHalfLifeSec} s` },
-  { who: 'you', source: 'You', how: 'you say a word it knows for a thing', pull: (g) => g.brain.wordPull, type: 'event', when: (g) => `fades by half every ${g.brain.heardHalfLifeSec} s` },
+  { who: 'thing', source: 'Any thing', how: 'put down in front of it (by you, or it drops it)', pull: (g) => g.world.dropCatch, type: 'event', sense: 'motion', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', source: 'Any thing', how: 'thrown', pull: (g) => g.world.throwCatch, type: 'event', sense: 'motion', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', source: 'Any thing', how: 'moving (rolling, flying, nudged, carried by you)', pull: (g) => g.brain.movementPull, type: 'event', sense: 'motion', when: () => 'while it moves' },
+  { who: 'thing', kind: 'jack', how: 'pops open', pull: (g) => g.world.popCatch, type: 'event', sense: 'sound', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', kind: 'soup', how: 'you fill it', pull: (g) => g.world.fillCatch, type: 'event', sense: 'smell', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', kind: 'jambox', how: 'its music starts', pull: (g) => g.world.musicCatch, type: 'event', sense: 'sound', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', kind: 'doll', how: 'a squeak', pull: (g) => g.world.squeakDrawsEye, type: 'event', sense: 'sound', when: (g) => `fades by half every ${g.world.squeakHalfLifeSec} s` },
+  { who: 'thing', source: 'Any thing', how: 'a glimmer: next to a thing it goes with (doll and bed, water and plant, plant under a window)', pull: (g) => g.world.glimmerCatch, type: 'event', sense: 'light', when: (g) => `the sparkle lasts ${g.world.glimmerSec} s; fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', kind: 'lamp', how: 'switched on: the blobs start', pull: (g) => g.world.lampOnCatch, type: 'event', sense: 'light', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', kind: 'platform', how: 'up there, everything counts as near', pull: (g) => g.brain.proximityPull * g.world.platformSight, type: 'sight', sense: 'near', when: () => 'while it is up there; it sees the whole room' },
+  { who: 'body', source: 'Its own eyes', how: 'nearness', pull: (g) => g.brain.proximityPull, type: 'sight', sense: 'near', when: (g) => `right beside it; nothing at ${g.brain.proximityRange} steps` },
+  { who: 'body', source: 'Its own eyes', how: 'sight', pull: () => 0, type: 'sight', sense: 'near', when: (g) => `it sees ${Math.round(g.brain.sightShare * 100)}% of the room's width each way; up on the platform, all of it` },
+  { who: 'you', source: 'You', how: 'you tap a thing (pointing)', pull: (g) => g.brain.pointPull, type: 'event', sense: 'you', when: (g) => `only within its sight from the thirteenth pass; fades by half every ${g.brain.pointHalfLifeSec} s` },
+  { who: 'you', source: 'You', how: 'you hold a thing up', pull: (g) => g.brain.showPull, type: 'event', sense: 'you', when: (g) => `fades by half every ${g.brain.showHalfLifeSec} s` },
+  { who: 'you', source: 'You', how: 'you say a word it knows for a thing', pull: (g) => g.brain.wordPull, type: 'event', sense: 'you', when: (g) => `fades by half every ${g.brain.heardHalfLifeSec} s` },
 ];
 
 /** Everything that makes a thing catch its eye, with how much. */
@@ -603,19 +608,32 @@ export function eyeEffects(g: Genome = defaultGenome()): EyeEffect[] {
     const states = KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : [''];
     for (const state of states) {
       const def = CLASS_DEFS[KIND_DEFS[kind].classFor(state)];
-      const pull = def.drawsEye?.(g) ?? 0;
-      if (pull) out.push({ who, source, how: 'just by being there', pull, kind: 'always', when: state ? `while ${state}` : '' });
+      const now = state ? `while ${state}` : '';
+      // What it gives off (its `senses`): every thing's the same way.
+      const sn = def.senses ?? {};
+      if (sn.moves) out.push({ who, source, how: `moving by itself (${sn.moves})`, pull: round(g.brain.movementPull), kind: 'always', sense: 'motion', when: now });
+      const light = sn.light?.(g);
+      if (light) {
+        out.push({ who, source, how: 'its light', pull: round(light.glow), kind: 'always', sense: 'light', when: now });
+        out.push({ who, source, how: 'its light, on things near it', pull: round(light.lights), kind: 'light', sense: 'light', when: `${now ? `${now}; ` : ''}within ${light.range} steps, the nearer the more (where two lights overlap, the stronger)` });
+      }
+      const sound = sn.sound?.(g);
+      if (sound) out.push({ who, source, how: 'its sound', pull: round(sound.pull), kind: 'always', sense: 'sound', when: now });
+      const smell = sn.smell?.(g);
+      if (smell) out.push({ who, source, how: 'its smell', pull: round(smell), kind: 'always', sense: 'smell', when: now });
+      const colour = sn.colour?.(g);
+      if (colour) out.push({ who, source, how: 'its colour', pull: round(colour), kind: 'always', sense: 'colour', when: now });
       for (const verb of VERBS) {
         const found = def.affordances[verb];
         if (!found) continue;
         const a: Affordance = typeof found === 'function' ? found(g) : found;
-        if (a.catches) out.push({ who, source, how: a.note.replace('{thing}', KIND_NAMES[kind].toLowerCase()), pull: a.catches, kind: 'event', when: `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` });
+        if (a.catches) out.push({ who, source, how: a.note.replace('{thing}', KIND_NAMES[kind].toLowerCase()), pull: a.catches, kind: 'event', sense: 'motion', when: `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` });
       }
     }
   }
   for (const x of EYE_EXTRAS) {
     const source = x.source ?? KIND_NAMES[x.kind as KindName];
-    out.push({ who: x.who, source, how: x.how, pull: round(x.pull(g)), kind: x.type, when: x.when ? x.when(g) : '' });
+    out.push({ who: x.who, source, how: x.how, pull: round(x.pull(g)), kind: x.type, sense: x.sense, when: x.when ? x.when(g) : '' });
   }
   return out;
 }
