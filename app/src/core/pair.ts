@@ -3,7 +3,7 @@
 
 import { applyDriveChanges, driftDrive, fadePerTick } from './chemistry.ts';
 import { CRITTER, closeTo, coolTo, otherOf, tickAffinity, warmTo } from './others.ts';
-import { defaultGenome } from './genome.ts';
+import { hashSeed, lookApart } from './look.ts';
 import { confirmPending, echoFor, forgetWord, meaningOf, pendingLive } from './language.ts';
 import type { Critter, SimEvent, SimState } from './types.ts';
 import { TICK_HZ } from './types.ts';
@@ -14,9 +14,9 @@ import { inSight } from './sight.ts';
 import { wakeUp } from './sleep.ts';
 
 /**
- * Another critter comes into the room (C1a, UI9): a newborn with no words, with the first one's genes, a little smaller
- * and with a different number of ear petals, so the two are told apart by shape (and a bluer coat besides). It arrives a
- * little way off from the first, facing it. Never more than two: a dead one's place can be taken, an empty room can't.
+ * Another critter comes into the room (C1a, UI9): a newborn with no words, with the first one's genes and its own look
+ * (a different ear shape and tail, a different pattern and a coat a clear step lighter or darker, C1b), so the two are told
+ * apart by shape. It arrives a little way off from the first, facing it. Never more than two: a dead one's place can be taken, an empty room can't.
  */
 export function addCritter(s: SimState, ev: SimEvent[] = []): Critter | null {
   const alive = living(s);
@@ -35,15 +35,9 @@ export function addCritter(s: SimState, ev: SimEvent[] = []): Critter | null {
     const m = meaningOf(w);
     if (m && m.kind === 'noun' && m.index === CRITTER) forgetWord(first, w.text);
   }
-  // Its look is the default genome's, or the blue small one, whichever the one that stayed is not: a replacement never
-  // shrinks again, and the two coats never become one. (C1b replaces this look.)
-  const base = defaultGenome().look;
-  const stayedBlue = first.genome.look.body === BLUE_COAT;
-  const look = me.genome.look;
-  look.earPetals = first.genome.look.earPetals === 5 ? 3 : 5;
-  look.size = stayedBlue ? base.size : base.size * 0.85;
-  look.body = stayedBlue ? base.body : BLUE_COAT;
-  look.spots = stayedBlue ? base.spots : '#5f87b8';
+  // Its look is the lab's genes, rolled from a hash of the run (read, never advanced) so it differs from the survivor's
+  // in ear shape and tail, in pattern, and in lightness (LK3, C1b). A replacement is rolled the same way.
+  me.genome.look = lookApart(first.genome.look, hashSeed(s.rng, s.tick, id));
   me.pet.facing = first.pet.x >= x ? 1 : -1;
   me.brain.redecideAt = s.tick;
   if (dead) s.critters[s.critters.indexOf(dead)] = me;
@@ -52,9 +46,6 @@ export function addCritter(s: SimState, ev: SimEvent[] = []): Critter | null {
   ev.push({ type: 'arrived', tick: s.tick, who: me.id });
   return me;
 }
-
-/** The blue coat of the second, smaller critter. */
-const BLUE_COAT = '#8fb8e8';
 
 /** How far from the first critter a new one arrives: close enough to notice it, a little over its close range. */
 const NEWCOMER_APART = 25;

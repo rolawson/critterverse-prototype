@@ -11,20 +11,22 @@
 // colour alone, and no state pairs red with green. Ink outlines and a printed mark (a thermometer, a snowflake, a
 // bandage, z's) carry the meaning, so each state reads in grayscale and for a red-green colour-blind eye.
 
-// The game set: the options a critter can be born with. None of them reads as a plant or a fin (Rob, 11/21).
-export const EAR_SHAPES = ['lobe', 'round', 'pointed', 'floppy'] as const;
-export const TAIL_SHAPES = ['curl', 'puff', 'whip', 'none'] as const;
-export const TOP_SHAPES = ['tuft', 'cowlick', 'bun', 'bare'] as const;
-export const PATTERNS = ['spots', 'patches', 'stripes', 'none'] as const;
-export const BLUSH_SHAPES = ['oval', 'heart', 'dots', 'lines'] as const;
-export const PAD_SHAPES = ['star', 'heart', 'round', 'diamond'] as const;
+// The game set (the genes and their options) lives in core/look.ts, since the game's genome keeps them; this module
+// draws them. Re-exported here so the lab imports everything about a look from one place.
+import {
+  BLUSH_SHAPES,
+  DEFAULT_LOOK,
+  EAR_SHAPES,
+  PAD_SHAPES,
+  PATTERNS,
+  TAIL_SHAPES,
+  TOP_SHAPES,
+  completeLook,
+} from '../core/look.ts';
+import type { BlushShape, EarShape, LookGenes, PadShape, Pattern, TailShape, TopShape } from '../core/look.ts';
 
-export type EarShape = (typeof EAR_SHAPES)[number];
-export type TailShape = (typeof TAIL_SHAPES)[number];
-export type TopShape = (typeof TOP_SHAPES)[number];
-export type Pattern = (typeof PATTERNS)[number];
-export type BlushShape = (typeof BLUSH_SHAPES)[number];
-export type PadShape = (typeof PAD_SHAPES)[number];
+export { BLUSH_SHAPES, DEFAULT_LOOK, EAR_SHAPES, PAD_SHAPES, PATTERNS, TAIL_SHAPES, TOP_SHAPES, completeLook };
+export type { BlushShape, EarShape, LookGenes, PadShape, Pattern, TailShape, TopShape };
 
 // LATER parts (Rob, 11/21): drawn by this module, never rolled, and not in `LookGenes`, so the game's genome does not
 // take them in C1b. Fins and wings are for swimming and flying critters; leaves and sprouts for critters with elements.
@@ -42,77 +44,12 @@ export const LATER_NOTES: Record<string, string> = {
   sprout: 'later: elements',
 };
 
-/** Every look gene of the game set. The first eight are today's (`genome.look`); the last six are LK2's new slots. */
-export interface LookGenes {
-  body: string;
-  belly: string;
-  /** The pattern colour (and the feet). */
-  spots: string;
-  earUnderside: string;
-  size: number;
-  roundness: number;
-  /** How many ears on each side. */
-  earPetals: number;
-  eyeSize: number;
-  earShape: EarShape;
-  tailShape: TailShape;
-  topShape: TopShape;
-  pattern: Pattern;
-  blushShape: BlushShape;
-  padShape: PadShape;
-}
-
 /** What `drawPuppet` accepts: a game look, or one with a later part (the lab's "Show later parts"). */
 export type PartsLook = Omit<LookGenes, 'earShape' | 'tailShape' | 'topShape'> & {
   earShape: EarShape | LaterEarShape;
   tailShape: TailShape | LaterTailShape;
   topShape: TopShape | LaterTopShape;
 };
-
-/** Today's pet: the eight genes it has now, with the new slots set to the plainest option. */
-export const DEFAULT_LOOK: LookGenes = {
-  body: '#f4a57a',
-  belly: '#fff0dc',
-  spots: '#c97a4f',
-  earUnderside: '#c8b6ff',
-  size: 1,
-  roundness: 0.92,
-  earPetals: 3,
-  eyeSize: 1,
-  earShape: 'lobe',
-  tailShape: 'curl',
-  topShape: 'bare',
-  pattern: 'spots',
-  blushShape: 'oval',
-  padShape: 'round',
-};
-
-const OPTIONS: Partial<Record<keyof LookGenes, readonly string[]>> = {
-  earShape: EAR_SHAPES,
-  tailShape: TAIL_SHAPES,
-  topShape: TOP_SHAPES,
-  pattern: PATTERNS,
-  blushShape: BLUSH_SHAPES,
-  padShape: PAD_SHAPES,
-};
-
-/**
- * Fill in any gene a saved or older look is missing (the game's look has only the first eight). A value that is not
- * a game option (an old "petal", or a later part) falls back to the default, so a later part never reaches the game.
- */
-export function completeLook(given: Partial<Record<keyof LookGenes, unknown>> | null | undefined): LookGenes {
-  const out: LookGenes = { ...DEFAULT_LOOK };
-  if (!given) return out;
-  for (const key of Object.keys(DEFAULT_LOOK) as (keyof LookGenes)[]) {
-    const v = given[key];
-    if (typeof v !== typeof DEFAULT_LOOK[key]) continue;
-    if (typeof v === 'number' && !Number.isFinite(v)) continue;
-    const options = OPTIONS[key];
-    if (options && !options.includes(v as string)) continue;
-    (out as unknown as Record<string, unknown>)[key] = v;
-  }
-  return out;
-}
 
 /** How it feels (MC10). */
 export const STATES = [

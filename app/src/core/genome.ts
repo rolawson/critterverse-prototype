@@ -6,6 +6,8 @@
 // Times are in seconds so the numbers stay readable. The core converts to ticks.
 
 import type { DriveName, VerbName } from './types.ts';
+import type { LookGenes } from './look.ts';
+import { DEFAULT_LOOK, completeGameLook } from './look.ts';
 
 export interface DriveGene {
   /** Level at birth, 0 to 1. */
@@ -791,17 +793,8 @@ export interface Genome {
     voiceCatch: number;
   };
 
-  /** Appearance. Only the view reads these. */
-  look: {
-    body: string;
-    belly: string;
-    spots: string;
-    earUnderside: string;
-    size: number;
-    roundness: number;
-    earPetals: number;
-    eyeSize: number;
-  };
+  /** Appearance (C1b: the colours, size, roundness, ear count and eye size, and the lab's six shape genes). Only the view reads these. */
+  look: LookGenes;
 }
 
 /**
@@ -820,7 +813,12 @@ export function completeGenome(saved: unknown): Genome {
     if (typeof base === 'number') return typeof given === 'number' && Number.isFinite(given) ? given : base;
     return typeof given === typeof base ? given : base;
   };
-  return fill(defaultGenome(), saved) as Genome;
+  const out = fill(defaultGenome(), saved) as Genome;
+  // (The look has its own check: every gene a game option or in range, and the six shape genes of a save from before
+  // them filled in from the old eight, with no change to the save's version.)
+  const given = saved !== null && typeof saved === 'object' ? (saved as { look?: unknown }).look : undefined;
+  out.look = completeGameLook(given);
+  return out;
 }
 
 /** A low state's effects: anything not given is "no change". */
@@ -1370,15 +1368,6 @@ export function defaultGenome(): Genome {
       voiceCatch: 0.5,
     },
 
-    look: {
-      body: '#f4a57a',
-      belly: '#fff0dc',
-      spots: '#c97a4f',
-      earUnderside: '#c8b6ff',
-      size: 1,
-      roundness: 0.92,
-      earPetals: 3,
-      eyeSize: 1,
-    },
+    look: { ...DEFAULT_LOOK },
   };
 }
