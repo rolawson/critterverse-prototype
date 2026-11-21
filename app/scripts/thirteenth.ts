@@ -452,7 +452,33 @@ function harsh(): void {
   }
 }
 
-const parts: Record<string, () => void> = { harsh, alone, candle, tiring, plant: plantPart, glimmer: glimmerPart, lamp: lampPart, letdown: letdownPart, jack: jackPart, corners: cornersPart, urn: urnPart };
+/**
+ * Rob's rule (11/20): by itself it doesn't go to sleep within a light (the lit candle's, the lava lamp's while on), near
+ * the jambox while it plays, or near a window. Before (anywhere, once tired) and today; where it fell asleep.
+ */
+function quietSleepPart(): void {
+  console.log('\n== Sleeping only somewhere dark and quiet (full room, 30 newborns, 20 minutes) ==');
+  const anywhere = (): Genome => {
+    const g = defaultGenome();
+    g.body.sleepNeedsQuiet = 0;
+    return g;
+  };
+  for (const [name, g] of [['before (anywhere)', anywhere], ['today (dark and quiet)', () => defaultGenome()]] as const) {
+    for (const [who, care] of [['left alone', {}], ['a light touch', { ...LIGHT_TOUCH, urnAfterSec: 10 }]] as const) {
+      const where: Record<string, number> = {};
+      const rs = SEEDS.map((seed) =>
+        life(seed, 1200, care, g(), false, (s, ev) => {
+          for (const e of ev) if (e.type === 'sleep' && e.asleep) where[CLASSES[s.pet.attention]] = (where[CLASSES[s.pet.attention]] ?? 0) + 1;
+        }),
+      );
+      deaths(`${who}, ${name}`, rs);
+      const all = Object.values(where).reduce((a, b) => a + b, 0) || 1;
+      console.log(`  fell asleep by: ${Object.entries(where).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ${Math.round((100 * v) / all)}%`).join(', ')}`);
+    }
+  }
+}
+
+const parts: Record<string, () => void> = { harsh, alone, quietsleep: quietSleepPart, candle, tiring, plant: plantPart, glimmer: glimmerPart, lamp: lampPart, letdown: letdownPart, jack: jackPart, corners: cornersPart, urn: urnPart };
 const only = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 for (const [name, f] of Object.entries(parts)) if (!only || only === name) f();
 // (Unused helpers kept for the parts still to come.)

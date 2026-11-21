@@ -172,6 +172,11 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: (g) => ({ drives: { distress: g.world.bedHit }, yuck: true, note: 'hit the bed (ow)' }),
       push: { drives: { tiredness: 0.03 }, note: 'pushed the bed (it did not move)' },
     },
+    // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet. See `quietForSleep` in sim.ts.)
+    extras: (g) =>
+      g.body.sleepNeedsQuiet > 0
+        ? [`by itself it goes to sleep only somewhere dark and quiet: not within the lit candle's or the lit lamp's light, near the jambox while it plays, or within ${g.body.sleepWindowNear} steps of a window; told "sleep", it sleeps anywhere`]
+        : [],
   },
   // An unlit candle is harmless: it can be nudged about, and biting it is waxy like biting anything that isn't food.
   candle: {
@@ -200,6 +205,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     extras: (g) => [
       `its light: things within ${g.world.candleLightRange} steps of it catch the eye up to +${g.world.candleLightPull} more, the nearer the more`,
       `its glow: within ${g.world.candleLightRange} steps it gets drowsy (tiredness +${g.world.candleDrowsyPerSec} a second, not unpleasant) and calmer (upset −${g.world.candleGlowCalmPerSec} a second, quietly); right by the flame (within ${g.body.reach} steps) it perks up (tiredness −${g.world.candlePerkPerSec} a second)`,
+      ...(g.body.sleepNeedsQuiet > 0 ? [`it won't go to sleep by itself within ${g.world.candleLightRange} steps of the lit candle (told "sleep", it will)`] : []),
     ],
   },
   // Turning the handle (push) or whacking it (hit) makes it pop: a fright that follows what it did. Since the twelfth
@@ -286,6 +292,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     extras: (g) => [
       `its light: things within ${g.world.lampLightRange} steps catch its eye up to +${g.world.lampLightPull} more, the nearer the more`,
       `resting or sleeping within its light, tiredness eases at ${Math.round(g.world.lampSleepShare * 100)}% of the rate (it isn't drowsy-making, unlike the candle's glow)`,
+      ...(g.body.sleepNeedsQuiet > 0 ? [`while it is on, it won't go to sleep by itself within ${g.world.lampLightRange} steps of it (told "sleep", it will)`] : []),
     ],
   },
   // The trampoline (tenth pass, in place of the ninth pass's platform): bouncing on it is fun and shakes off a bad
@@ -475,6 +482,7 @@ function jamboxExtras(g: Genome): string[] {
     `while it plays, ${g.body.reach} to ${w.jamNearRange} steps away: tiredness −${w.jamTiredPerSec}, boredom −${w.jamBoredPerSec}, upset −${w.jamUpsetPerSec} a second; farther away less, and nothing out of sight`,
     `closer than ${g.body.reach} steps it is too loud: fear +${w.jamLoudFearPerSec} a second, and none of the good`,
     `played more than ${w.jamTooMuchSec} s of the last ten minutes, music bores and upsets it instead, until it has had a rest from it`,
+    ...(g.body.sleepNeedsQuiet > 0 ? [`while it plays, it won't go to sleep by itself within ${w.jamNearRange} steps of it (told "sleep", it will)`] : []),
   ];
 }
 

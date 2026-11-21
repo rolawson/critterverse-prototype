@@ -341,6 +341,13 @@ export interface Genome {
     approachTimeoutSec: number;
     /** It can only fall asleep once it is at least this tired. Below that, lying down is a short rest. */
     sleepAbove: number;
+    /**
+     * Where it goes to sleep by itself (Rob, 11/20): not within a lit candle's light, the lava lamp's while it is on, near
+     * the jambox while it plays (within `jamNearRange`), or within `sleepWindowNear` steps of a window. Told "sleep", it
+     * sleeps anywhere. 1 is on; 0 is the old rule (anywhere, once tired enough).
+     */
+    sleepNeedsQuiet: number;
+    sleepWindowNear: number;
     /** A sleep lasts until it has slept off its tiredness down to this level, but at least and at most these long. */
     sleepWakeBelow: number;
     sleepMinSec: number;
@@ -1009,6 +1016,8 @@ export function defaultGenome(): Genome {
       carryTurnFromWall: 20,
       approachTimeoutSec: 12,
       sleepAbove: 0.6,
+      sleepNeedsQuiet: 1,
+      sleepWindowNear: 5,
       sleepWakeBelow: 0.06,
       sleepMinSec: 20,
       sleepMaxSec: 60,

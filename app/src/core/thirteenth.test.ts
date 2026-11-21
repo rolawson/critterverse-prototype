@@ -7,7 +7,7 @@ import { ATT, DEC, attentionInputLabels, attentionInputs, decisionInputLabels, d
 import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { describeInput } from './inspect.ts';
-import { boredomPace, canDo, createSim, letDownBy, visibility, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
+import { boredomPace, canDo, createSim, quietForSleep, letDownBy, visibility, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
 import { feelingBalance } from './balance.ts';
 import { runUntil, ticks } from './testkit.ts';
 import type { Layout, SimEvent, SimState } from './types.ts';
@@ -1049,5 +1049,66 @@ describe('a yuck teaches "not that", not "don\'t eat" (section 7, Rob\'s yes 11/
     delete saved.chem.yuck;
     const back = deserialize(JSON.stringify(saved));
     expect(back.chem.yuck).toBe(0);
+  });
+});
+
+describe('by itself it only goes to sleep somewhere dark and quiet (Rob, 11/20)', () => {
+  const tiredByTheBed = (g = defaultGenome()) => {
+    const s = createSim(3, g, 'full');
+    s.chem.drives[D('tiredness')] = 0.8;
+    s.pet.attention = C('bed');
+    return s;
+  };
+
+  it('not on the bed while the lava lamp is on, unless it is told "sleep"', () => {
+    const s = tiredByTheBed();
+    expect(canDo(s, V('sleep'))).toBe(true);
+    step(s, [{ type: 'toggle', id: thing(s, 'lamp').id }]);
+    expect(thing(s, 'lamp').state).toBe('on');
+    expect(canDo(s, V('sleep'))).toBe(false);
+    s.brain.heardVerb[V('sleep')] = 1;
+    expect(canDo(s, V('sleep'))).toBe(true);
+  });
+
+  it('not within the lit candle\'s light, by the music, or near a window', () => {
+    const s = createSim(3, undefined, 'full');
+    const w = s.genome.world;
+    const candle = thing(s, 'candle');
+    const jambox = thing(s, 'jambox');
+    // (The urn and the plant, between two windows, with nothing on: a fine spot. So are 20 steps from the candle and 6
+    // from the jambox, while they are off.)
+    const byCandle = candle.x - 20;
+    const byJambox = jambox.x - 6;
+    for (const x of [90, byCandle, byJambox]) expect(quietForSleep(s, x), `${x}`).toBe(true);
+    step(s, [{ type: 'toggle', id: candle.id }]);
+    expect(20).toBeLessThan(w.candleLightRange);
+    expect(quietForSleep(s, byCandle)).toBe(false);
+    step(s, [{ type: 'toggle', id: jambox.id }]);
+    expect(jambox.state).toBe('playing');
+    expect(quietForSleep(s, byJambox)).toBe(false);
+    expect(quietForSleep(s, 90)).toBe(true);
+    // The windows, and a few steps either side.
+    const [lo, hi] = ROOMS.full.windows[0];
+    expect(quietForSleep(s, (lo + hi) / 2)).toBe(false);
+    expect(quietForSleep(s, hi + s.genome.body.sleepWindowNear)).toBe(false);
+    expect(quietForSleep(s, hi + s.genome.body.sleepWindowNear + 1)).toBe(true);
+  });
+
+  it('anywhere with sleepNeedsQuiet 0, as before; says so on the cards; old saves get the rule', () => {
+    const g = defaultGenome();
+    g.body.sleepNeedsQuiet = 0;
+    const s = tiredByTheBed(g);
+    step(s, [{ type: 'toggle', id: thing(s, 'lamp').id }]);
+    expect(canDo(s, V('sleep'))).toBe(true);
+    expect(quietForSleep(s, ROOMS.full.windows[0][0])).toBe(true);
+    for (const kind of ['bed', 'lamp', 'candle', 'jambox'] as const) {
+      expect(thingCard(defaultGenome(), kind).lines.some((l) => /by itself/.test(l) && /go(es)? to sleep/.test(l)), kind).toBe(true);
+    }
+    const saved = JSON.parse(serialize(createSim(3, undefined, 'full')));
+    delete saved.genome.body.sleepNeedsQuiet;
+    delete saved.genome.body.sleepWindowNear;
+    const back = deserialize(JSON.stringify(saved));
+    expect(back.genome.body.sleepNeedsQuiet).toBe(1);
+    expect(back.genome.body.sleepWindowNear).toBe(5);
   });
 });

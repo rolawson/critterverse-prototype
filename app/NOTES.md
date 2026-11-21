@@ -944,6 +944,31 @@ From the section 7 session's note (`research/teaching-three-words.md`, branch `c
 
 - **Tests:** 364 (3 new in `thirteenth.test.ts`: the lesson holds back biting the ball but not eating as such, with no more upset than the bite, and fades like punishment; it is on the 14 yucks and not food, the tummy ache, the flower or the water; the card says so, and a save without it loads). `balance.test.ts` lists `world.yuckLesson` as changing no feeling. The section 7 note's seed-1 health test already passes here (section 3's change skips a pet that's eating at the click). The test "taught the usual way, all twelve right" moved off seed 2, which takes "hit" for "hungry" with the lesson on: 29 of 30 pets get all twelve, 30 of 30 without it.
 
+### It only goes to sleep by itself somewhere dark and quiet (Rob, 11/20)
+
+Rob: "pet can always just sleep when tired." Now, by itself, it won't go to sleep within a lit candle's light (30 steps), the lava lamp's while it is on (35), near the jambox while it plays (30, its music's near range), or within 5 steps of a window. That's checked where it would lie down. Told "sleep", it sleeps anywhere. Asleep already, nothing changes: the lamp switched on doesn't wake it (the jambox and frights still do, as in section 4). Resting isn't touched.
+
+- **Where:** `quietForSleep` in `sim.ts`, used by `canDo` for sleep. In the genome, `body.sleepNeedsQuiet` (1; 0 is the old rule) and `body.sleepWindowNear` (5); old saves get both. The bed, the lit candle, the lamp and the jambox say so on their info cards.
+- **Defaults I set:** "nearby" is each thing's own range (the candle's and the lamp's light, the jambox's near range), so nothing new to tune there. "Near a window" is the window plus 5 steps either side. Only its own choice is stopped, not yours.
+- **What it does to the room:** the bed (14) and the doll (32) are both inside the lamp's light (45, 35 steps). So while the lamp is on, its two best places to sleep are out, and it sleeps on the floor somewhere else, more slowly. In the small classic room the window covers the middle (37 to 63), where it was born and where the ball is.
+- **Measured** (`node scripts/thirteenth.ts quietsleep`, full room, 30 newborns, 20 minutes; before is sleeping anywhere):
+
+| | Before | Today |
+|---|---|---|
+| Alone: died | 29/30 (median 10.8 min; hungry 16, lonely 13) | 29/30 (median 9.7 min; hungry 14, lonely 14, scared 1) |
+| Alone: sleeps a minute; lying down | 0.93; 20.1 s | 0.66; 15.7 s |
+| Alone: in the tired low state (pets ever; mean s over all 30) | 4; 4 s | 18; 66 s |
+| Alone: fell asleep by the bed | 35% (ball 27%, food 15%) | 51% (food 9%, ball 8%, plant 8%) |
+| Light touch: died | 0/30 | 0/30 |
+| Light touch: sleeps a minute; lying down | 0.48; 9.7 s | 0.34; 7.6 s |
+| Light touch: in the tired low state (pets ever; mean s over all 30) | 5; 4 s | 18; 82 s |
+
+Tiredness is a real need now: a light touch (pats, the apple, the soup and the urn refilled) no longer covers it, and 18 of 30 cared-for pets fall into languor in 20 minutes, for a little over 2 minutes each on average (82 s a pet over all 30). Saying "sleep", or switching the lamp off, is the player's part. Nobody dies of it.
+
+Classic room (section 7's script and the health tests): "sleep" taught by pat still 30 of 30, median 8.0 s (was 5.9). "eat" told to a hungry pet: 45 of 90 (was 53); more of them are asleep on the bed when told. "lonely": 23 of 30 (was 17; fewer die first). A pet told to eat and "sleep" (a rest, in that test) when it needs to: 15 of 30 slip into languor, for 8 to 171 s (1 of 30 before); none into a stupor. Teaching (P4) is unchanged: 9.5 s, none of 330 failed. Alone 10 minutes, 15 of 30 die (was 13), the first at 4.4 minutes (was 5.8).
+
+- **Tests:** 367 (3 new in `thirteenth.test.ts`: not on the bed while the lamp is on unless told; not in the candle's light, by the music or near a window, and fine elsewhere; anywhere with the rule off, the cards, old saves). Two classic-room health tests changed, each with its 30-pet number beside it. "Does know to lie down when it is tired": every pet sleeps by itself, and at most 1 in 10 is past 0.7 after six minutes (1 of 30). "Told to eat and sleep, never ill" became "never goes hungry, and is never tired for long" (under 3 minutes).
+
 ## What feels off
 
 1. ~~**The health loop has gone quiet.**~~ _Twelfth pass: not any more. A newborn left alone dies about half the time in 10 minutes; a light touch saves nearly all. It may now be too harsh: see 12._ (Was: since the eating fix the pet fed itself inside a minute, so it almost never fell ill.)
@@ -966,6 +991,7 @@ From the section 7 session's note (`research/teaching-three-words.md`, branch `c
 18. **Glimmers teach no habit.** Paying a little fun when it puts two things together changes nothing it does; it carries the doll to the bed and waters the plant early on, then stops, paid or not.
 19. **A tap at a thing it can't see does nothing now**, and a word said then lands on whatever it is looking at. A player who taps the far end of the room from the near end will teach the wrong word. The log says "It can't see the ... from here"; is that enough?
 20. **It switches the lamp on and leaves it on**, and the light spoils its sleep.
+21. **Tired is a need you have to see to now** (Rob's dark-and-quiet sleep, 11/20). With a light touch, 18 of 30 pets fall into languor in 20 minutes, about 2 minutes each. While the lamp is on, its bed and the doll are out. Nothing tells the player that the lamp is what keeps it from sleeping, apart from the cards.
 
 
 ## Next

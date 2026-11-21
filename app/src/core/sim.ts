@@ -1284,6 +1284,24 @@ function spreadPain(s: SimState, cls: number, verb: VerbName, rise: number): voi
   }
 }
 
+/**
+ * Would it go to sleep here by itself (Rob, 11/20)? Not within a lit candle's light or the lava lamp's while it is on, not
+ * near the jambox while it plays, and not near a window. (Told "sleep", it sleeps anywhere: see `canDo`.)
+ */
+export function quietForSleep(s: SimState, x: number): boolean {
+  const b = s.genome.body;
+  const w = s.genome.world;
+  if (!(b.sleepNeedsQuiet > 0)) return true;
+  for (const o of s.objects) {
+    if (!o.present || s.pet.holding === o.id) continue;
+    const d = Math.abs(o.x - x);
+    if (o.kind === 'candle' && o.state === 'lit' && d <= w.candleLightRange) return false;
+    if (o.kind === 'lamp' && o.state === 'on' && d <= w.lampLightRange) return false;
+    if (o.kind === 'jambox' && o.state === 'playing' && d <= w.jamNearRange) return false;
+  }
+  return !ROOMS[s.room].windows.some(([lo, hi]) => x >= lo - b.sleepWindowNear && x <= hi + b.sleepWindowNear);
+}
+
 /** A fright wakes it up (thirteenth pass, Rob): tiredness falls by as much as fear rose, quietly (no reward). */
 function frightWakes(s: SimState, rise: number): void {
   if (rise > 0) driftDrive(s, TIREDNESS, -rise * s.genome.world.frightWakes);
@@ -2139,7 +2157,8 @@ export function canDo(s: SimState, v: number): boolean {
     // A thing up on the platform is out of reach from the floor: it has to climb up first.
     return false;
   }
-  if (verb === 'sleep') return s.chem.drives[TIREDNESS] >= s.genome.body.sleepAbove;
+  // (By itself it only goes to sleep somewhere dark and quiet; told "sleep", anywhere. Rob, 11/20.)
+  if (verb === 'sleep') return s.chem.drives[TIREDNESS] >= s.genome.body.sleepAbove && (s.brain.heardVerb[SLEEP] >= HEARD_QUIET || quietForSleep(s, obj ? standSpot(s, obj, 'sleep') : pet.x));
   if (verb === 'drop') return pet.holding >= 0;
   if (!VERB_DEFS[verb].needsGrabbable) return true;
   if (!obj || !GRABBABLE.includes(obj.kind)) return false;
