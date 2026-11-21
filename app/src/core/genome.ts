@@ -316,16 +316,22 @@ export interface Genome {
     /** Where it stands when told to come: closer than for acting. */
     comeStandOff: number;
     /**
-     * Tiredness gained per room unit walked. (0.0002 until the tenth pass made the room wider; 0.0001 until the
-     * thirteenth, when Rob asked that getting about tire it more.) Unpunished.
+     * Effort (Rob, 11/21: one home for what an action costs): how hard each action is on the body, a go. 1 is a jump, a
+     * short burst of hard effort. A thing that makes an action harder or easier gives a multiplier on the row
+     * (`effortTimes` in world.ts); it never charges a cost of its own. See body.ts.
      */
-    walkTirePerUnit: number;
+    effort: Record<VerbName, number>;
+    /** Effort a room unit walked, and a room unit carried on top of walking. */
+    walkEffortPerUnit: number;
+    carryEffortPerUnit: number;
     /**
-     * Getting about tires it (thirteenth pass, Rob): picking something up (grab or carry) costs `grabTire` a go, and
-     * carrying it costs `carryTirePerUnit` a room unit on top of walking. Unpunished, like walking.
+     * The converter (body.ts, `exertion`): tiredness and hunger a unit of effort costs, unpunished, like walking's tiring.
+     * Plain multiplication for now; a real exertion model would replace it.
      */
-    grabTire: number;
-    carryTirePerUnit: number;
+    tirePerEffort: number;
+    hungerPerEffort: number;
+    /** Effort a go at least this much is exercise: a label worked out from the effort, for cards and the dashboard. */
+    exerciseAt: number;
     actSeconds: Record<VerbName, number>;
     /** Coming over always takes at least this long, so the player can see it happen. */
     comeMinSec: number;
@@ -354,18 +360,6 @@ export interface Genome {
     sleepMaxSec: number;
     /** A thrown thing leaves its paws this fast (room units a second), then rolls to a stop. */
     throwSpeed: number;
-    /**
-     * Exercise (Rob, 11/20): every jump (on the bed, the trampoline or the spot), every throw, every climb onto the
-     * platform, and pushing or hitting the ball cost this much hunger and tiredness a go. Unpunished, like walking's
-     * tiring, so it doesn't learn to stop playing; it adds up over lots of play. On top of any cost the action had already.
-     */
-    exerciseHunger: number;
-    exerciseTire: number;
-    /**
-     * Throwing something with nothing to be got from it (it isn't bored) tires it this much instead, the cost of pointless
-     * effort (the throw verb's `ifNoRelief`). It used to be a number written into world.ts.
-     */
-    throwTire: number;
     /** Asleep, one pat doesn't wake it; this many within this many seconds do (thirteenth pass, Rob). */
     patsToWake: number;
     patWakeWindowSec: number;
@@ -475,18 +469,23 @@ export interface Genome {
     sleepFloorPerSec: number;
     /** Asleep with the doll, loneliness eased per second too. */
     dollSleepPerSec: number;
-    /** Jumping on the bed: boredom it eases... */
+    /** Jumping on the bed: boredom it eases. (Its effort is the body's: `body.effort.jump`.) */
     bedJumpFun: number;
-    /** ...and tiredness it adds, without punishment, like walking. */
-    bedJumpTire: number;
     /** Bouncing on the trampoline eases boredom and upset (distress)... */
     trampolineFun: number;
     trampolineCalm: number;
     /** ...and makes it a little sore (pain) and a little scared (fear). Those rises are punished, as any rise is. */
     trampolineSore: number;
     trampolineScare: number;
-    /** Pushing something heavy that doesn't move (the trampoline): tiredness it costs. */
-    heavyPushTire: number;
+    /**
+     * Things that make an action harder (Rob, 11/21: a multiplier on the body's row, never a cost of their own). Jumping on
+     * the trampoline goes higher: `trampolineJumpEffort` times a jump. Rolling or kicking the ball about is a game of ball,
+     * running after it: `ballPlayEffort` times a push or a hit. Pushing something heavy that doesn't move (the bed, the
+     * trampoline, the platform) is straining: `heavyPushEffort` times a push.
+     */
+    trampolineJumpEffort: number;
+    ballPlayEffort: number;
+    heavyPushEffort: number;
     /**
      * The player's hand is a comfort only while the pet is lonelier than this: below it, seeing or touching the hand
      * eases nothing, and so teaches it nothing (the way food only pays when it is hungry).
@@ -561,10 +560,9 @@ export interface Genome {
     soupMends: number;
     /** The soup's smell catches the eye this much while it is full. */
     soupSmellDrawsEye: number;
-    /** Throwing: boredom it eases for the apple, the ball and anything else; the ball also tires it. */
+    /** Throwing: boredom it eases for the apple, the ball and anything else. (Its effort is the body's.) */
     appleThrowFun: number;
     ballThrowFun: number;
-    ballThrowTire: number;
     throwFun: number;
     /** How strongly each of these catches the eye, at first: dropping a thing, throwing it, the jack popping, a bounce on the bed, filling the soup, starting the jambox. */
     dropCatch: number;
@@ -745,9 +743,8 @@ export const RETUNED_V12: readonly string[] = [
   'world.sleepDollPerSec',
   'world.sleepBedPerSec',
   'world.sleepFloorPerSec',
-  // Getting about tires it more (section 15).
-  'body.walkTirePerUnit',
-  'body.exerciseTire',
+  // (Getting about tiring it more, section 15, was 'body.walkTirePerUnit' and 'body.exerciseTire' here. Since 11/21 those
+  // are the body's effort rows, which an older save doesn't have, so it gets today's.)
 ];
 
 /** Set each of these genome paths to its value in `from`. */
@@ -986,9 +983,34 @@ export function defaultGenome(): Genome {
       reach: 9,
       standOff: 0.8,
       comeStandOff: 0.4,
-      walkTirePerUnit: 0.0002,
-      grabTire: 0.01,
-      carryTirePerUnit: 0.0001,
+      // (Rob, 11/21: one row each, folding in the thirteenth pass's tiring numbers. With the converter at 0.03 tiredness
+      // and 0.005 hunger a unit, a jump, a climb, and pushing or hitting the ball cost what exercise did, 0.03 and 0.005;
+      // a throw 0.05, as it did with its own +0.02 on top; a pick-up 0.01; walking 0.0002 a unit and carrying 0.0001 on
+      // top. Pushing or hitting anything else is light, 0.006; eating, looking and lying down cost nothing.)
+      effort: {
+        wait: 0,
+        come: 0,
+        leave: 0,
+        push: 0.2,
+        hit: 0.2,
+        eat: 0,
+        rest: 0,
+        jump: 1,
+        look: 0,
+        grab: 1 / 3,
+        carry: 1 / 3,
+        drop: 0,
+        sleep: 0,
+        'wake up': 0,
+        climb: 1,
+        descend: 0,
+        throw: 5 / 3,
+      },
+      walkEffortPerUnit: 0.0002 / 0.03,
+      carryEffortPerUnit: 0.0001 / 0.03,
+      tirePerEffort: 0.03,
+      hungerPerEffort: 0.003,
+      exerciseAt: 1,
       actSeconds: {
         wait: 1.2,
         come: 4,
@@ -1022,10 +1044,6 @@ export function defaultGenome(): Genome {
       sleepMinSec: 20,
       sleepMaxSec: 60,
       throwSpeed: 25,
-      exerciseHunger: 0.005,
-      // (0.005 until the thirteenth pass: Rob, "especially jumping and climbing".)
-      exerciseTire: 0.03,
-      throwTire: 0.02,
       patsToWake: 3,
       patWakeWindowSec: 5,
     },
@@ -1076,12 +1094,13 @@ export function defaultGenome(): Genome {
       sleepFloorPerSec: 0.03,
       dollSleepPerSec: 0.01,
       bedJumpFun: 0.08,
-      bedJumpTire: 0.03,
       trampolineFun: 0.15,
       trampolineCalm: 0.15,
       trampolineSore: 0.03,
       trampolineScare: 0.03,
-      heavyPushTire: 0.03,
+      trampolineJumpEffort: 1.5,
+      ballPlayEffort: 5,
+      heavyPushEffort: 5,
       handComfortAbove: 0.4,
       handSeePerSec: 0.01,
       handNearRelief: 0.05,
@@ -1121,7 +1140,6 @@ export function defaultGenome(): Genome {
       soupSmellDrawsEye: 0.1,
       appleThrowFun: 0.1,
       ballThrowFun: 0.3,
-      ballThrowTire: 0.04,
       throwFun: 0.05,
       dropCatch: 0.4,
       throwCatch: 0.4,

@@ -72,7 +72,11 @@ describe('health', () => {
   });
 
   it('says so once when it falls ill', () => {
-    const s = createSim(2);
+    // (11/21: with no effort costing tiredness, so the illness is hunger's and lasts. With effort, seed 2 now tires into a
+    // languor first, gets over it, then starves: three reports, each true, which is the other tests' business.)
+    const g = defaultGenome();
+    g.body.tirePerEffort = 0;
+    const s = createSim(2, g);
     const events = starveUntilIll(s, 600);
     for (const e of run(s, ticks(60))) events.push(e);
     const reports = events.filter((e) => e.type === 'health');

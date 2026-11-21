@@ -37,6 +37,7 @@
 import { defaultGenome, type Genome } from './genome.ts';
 import { DRIVES, FEELINGS, KINDS, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
 import { CLASS_DEFS, GRABBABLE, KIND_DEFS, VERB_DEFS, plantFlowerMin, type Affordance, type DriveChanges } from './world.ts';
+import { effortOf, exertion } from './body.ts';
 
 /** How long something that lasts counts for, when nothing else says (seconds). */
 export const LASTS_SEC = 10;
@@ -255,15 +256,11 @@ const EXTRAS: Extra[] = [
     who: 'thing', kind: 'urn', how: 'put down by the plant: a glimmer (it waters it)', per: 'go', changes: (g) => ({ boredom: -g.world.glimmerPay }),
     when: () => 'only when it put it there, with water in it, and the plant wasn’t already watered; less each time',
   },
-  { who: 'body', how: 'walking', per: 'second', changes: (g) => ({ tiredness: g.body.walkTirePerUnit * g.body.walkSpeed }), quiet: ['tiredness'] },
+  // (Getting about is effort, through the body's one converter: Rob, 11/21. Each action's own effort is in part 3 below.)
+  { who: 'body', how: 'walking', per: 'second', changes: (g) => exertion(g, g.body.walkEffortPerUnit * g.body.walkSpeed), quiet: ['tiredness', 'hunger'] },
   {
-    who: 'body', how: 'carrying something about', per: 'second', changes: (g) => ({ tiredness: g.body.carryTirePerUnit * g.body.walkSpeed * g.body.carrySpeed }),
-    quiet: ['tiredness'], when: () => 'on top of walking',
-  },
-  { who: 'body', how: 'picking something up', per: 'go', changes: (g) => ({ tiredness: g.body.grabTire }), quiet: ['tiredness'] },
-  {
-    who: 'body', how: 'exercise: every jump, throw and climb, and pushing or hitting the ball', per: 'go',
-    changes: (g) => ({ hunger: g.body.exerciseHunger, tiredness: g.body.exerciseTire }), quiet: ['hunger', 'tiredness'],
+    who: 'body', how: 'carrying something about', per: 'second', changes: (g) => exertion(g, g.body.carryEffortPerUnit * g.body.walkSpeed * g.body.carrySpeed),
+    quiet: ['tiredness', 'hunger'], when: () => 'on top of walking',
   },
   { who: 'you', how: 'seeing your hand', per: 'second', changes: (g) => ({ loneliness: -g.world.handSeePerSec, fear: -g.world.handSeePerSec }), floors: (g) => ({ loneliness: g.world.handComfortAbove }) },
   {
@@ -280,11 +277,11 @@ const label = (d: DriveName): string => cap(FEELINGS[d]);
 
 /** Everything that changes a feeling, one row per feeling per way, with `counted` set. */
 export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
-  type Row = Omit<FeelingEffect, 'counted' | 'often' | 'oftenWhy'> & { sleep?: boolean; needsYou?: boolean; modifier?: boolean; every?: { min: number; why: string } };
+  type Row = Omit<FeelingEffect, 'counted' | 'often' | 'oftenWhy'> & { sleep?: boolean; needsYou?: boolean; modifier?: boolean; every?: { min: number; why: string }; group?: string };
   const out: Row[] = [];
   // `floors`: a relief that only counts while the feeling is above this (the hand, a rest), noted on that feeling only.
   // `how often`: a sleep comes round once a sleep cycle; a thing that empties for good waits for you (see the top).
-  const add = (who: Who, source: string, how: string, changes: DriveChanges | undefined, per: 'go' | 'second', lastsSec: number, quiet: readonly DriveName[] = [], when = '', floors?: DriveChanges, often: { verb?: VerbName; empties?: boolean; modifier?: boolean; every?: { min: number; why: string }; atMost?: DriveChanges } = {}): void => {
+  const add = (who: Who, source: string, how: string, changes: DriveChanges | undefined, per: 'go' | 'second', lastsSec: number, quiet: readonly DriveName[] = [], when = '', floors?: DriveChanges, often: { verb?: VerbName; empties?: boolean; modifier?: boolean; every?: { min: number; why: string }; atMost?: DriveChanges; group?: string } = {}): void => {
     if (!changes) return;
     for (const d of DRIVES) {
       const amount = changes[d];
@@ -296,7 +293,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
       const capped = typeof cap === 'number' && Math.abs(full) > cap;
       const dose = capped ? Math.sign(full) * cap : full;
       const note = (typeof floor === 'number' ? `only while above ${floor}` : when) + (capped ? `${typeof floor === 'number' || when ? ', so ' : ''}at most ${round(cap)} in all (it stops there before its ${length} s are up)` : '');
-      out.push({ feeling: d, who, source, how, amount: round(amount), per, dose: round(dose), lastsSec: length, quiet: quiet.includes(d), when: note, sleep: often.verb === 'sleep', needsYou: !!often.empties, modifier: !!often.modifier, every: often.every });
+      out.push({ feeling: d, who, source, how, amount: round(amount), per, dose: round(dose), lastsSec: length, quiet: quiet.includes(d), when: note, sleep: often.verb === 'sleep', needsYou: !!often.empties, modifier: !!often.modifier, every: often.every, group: often.group });
     }
   };
 
@@ -338,8 +335,11 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
         add(who, source, how, a.drives, 'go', 0, [], '', a.floors, often);
         add(who, source, how, a.drivesPerSec, 'second', length, [], '', a.floors, often);
         add(who, source, `${how}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease', undefined, often);
-        if (a.tires) add(who, source, how, { tiredness: a.tires }, 'go', 0, ['tiredness'], '', undefined, often);
+        if (a.sleepy) add(who, source, how, { tiredness: a.sleepy }, 'go', 0, ['tiredness'], '', undefined, often);
         add(who, source, how, a.drifts, 'second', length, DRIVES, '', undefined, often);
+        // (A thing that makes the action harder: only the part that is the thing's, on top of the body's own row.)
+        const times = a.effortTimes ?? 1;
+        if (times !== 1) add(who, source, `${how}: harder on it (×${times} the effort)`, exertion(g, effortOf(g, verb) * (times - 1)), 'go', 0, ['tiredness', 'hunger'], '', undefined, often);
       }
     }
   }
@@ -354,8 +354,14 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
     add('body', 'Its own body', a.note, a.drives, 'go', 0, [], '', a.floors, often);
     add('body', 'Its own body', a.note, a.drivesPerSec, 'second', length, [], '', a.floors, often);
     add('body', 'Its own body', `${a.note}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease', undefined, often);
-    if (a.tires) add('body', 'Its own body', a.note, { tiredness: a.tires }, 'go', 0, ['tiredness'], '', undefined, often);
+    if (a.sleepy) add('body', 'Its own body', a.note, { tiredness: a.sleepy }, 'go', 0, ['tiredness'], '', undefined, often);
     add('body', 'Its own body', a.note, a.drifts, 'second', length, DRIVES, '', undefined, often);
+  }
+  // What each action takes out of it, by its effort row (Rob, 11/21). One source between them, the way exercise was: it
+  // does one thing at a time, so the strongest counts.
+  for (const verb of VERBS) {
+    const effort = effortOf(g, verb);
+    if (effort > 0) add('body', 'Its own body', `effort of a ${verb} (${Math.round(effort * 100) / 100})`, exertion(g, effort), 'go', 0, ['tiredness', 'hunger'], '', undefined, { verb, group: 'effort' });
   }
 
   // 4. What sim.ts does itself.
@@ -384,7 +390,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
 
   // Count each source once a side: its strongest. A thing is one source; each situation of its own body is one; and
   // since it sleeps in one place at a time, all the sleeps are one source too.
-  const key = (e: Row): string => `${e.feeling}|${e.sleep ? 'sleep' : e.who === 'body' ? e.how : e.source}|${e.dose > 0 ? '+' : '-'}`;
+  const key = (e: Row): string => `${e.feeling}|${e.sleep ? 'sleep' : e.group ? e.group : e.who === 'body' ? e.how : e.source}|${e.dose > 0 ? '+' : '-'}`;
   const best = new Map<string, number>();
   out.forEach((e, i) => {
     if (e.who === 'you' || e.who === 'itself' || e.needsYou || e.modifier) return;
@@ -393,7 +399,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
     if (j === undefined || Math.abs(e.dose) > Math.abs(out[j].dose)) best.set(k, i);
   });
   const counted = new Set(best.values());
-  return out.map(({ sleep, needsYou, modifier, every, ...e }, i) => {
+  return out.map(({ sleep, needsYou, modifier, every, group: _, ...e }, i) => {
     const o = oftenOf({ ...e, sleep, needsYou, modifier, every });
     const sleepsElsewhere = sleep && !counted.has(i) && e.who !== 'you' && !modifier;
     return { ...e, counted: e.who === 'itself' || counted.has(i), often: o.often, oftenWhy: sleepsElsewhere ? `${o.oftenWhy}; it sleeps one place at a time` : o.oftenWhy };
@@ -406,7 +412,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
  */
 export function sleepCycleMin(g: Genome = defaultGenome()): number {
   const t = g.chem.drives.tiredness;
-  const perMin = t.driftPerSec * 60 + g.body.walkTirePerUnit * g.body.walkSpeed * 30 + g.body.exerciseTire;
+  const perMin = t.driftPerSec * 60 + (exertion(g, g.body.walkEffortPerUnit * g.body.walkSpeed * 30 + effortOf(g, 'jump')).tiredness ?? 0);
   if (perMin <= 0) return Infinity;
   return (g.body.sleepAbove - g.body.sleepWakeBelow) / perMin + (g.body.sleepMinSec + g.body.sleepMaxSec) / 2 / 60;
 }

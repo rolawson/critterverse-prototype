@@ -20,6 +20,8 @@ const NOT_FEELINGS = [
   'world.yuckLesson',
   // (Where it goes to sleep by itself, not how much a sleep eases: Rob, 11/20.)
   'body.sleepNeedsQuiet', 'body.sleepWindowNear',
+  // (Whether a go counts as exercise: a label for cards, worked out from the effort. Rob, 11/21.)
+  'body.exerciseAt',
   'chem.rewardHalfLifeSec', 'chem.punishmentHalfLifeSec', 'chem.rewardPerDriveDrop', 'chem.punishmentPerDriveRise', 'chem.patRewardFloor', 'chem.scoldPunishmentFloor',
 ];
 const notFeeling = (path: string): boolean => NOT_FEELINGS.some((p) => path === p || path.startsWith(p + '.')) || /^chem\.drives\.[a-z]+\.start$/.test(path);
@@ -107,7 +109,8 @@ describe('balance: how each feeling is raised and eased', () => {
     const fx = feelingEffects(g);
     const cycle = sleepCycleMin(g);
     // (Thirteenth pass: tired the way a busy critter gets, by itself plus walking half the time and a jump a minute.)
-    const busy = g.chem.drives.tiredness.driftPerSec * 60 + g.body.walkTirePerUnit * g.body.walkSpeed * 30 + g.body.exerciseTire;
+    // (Since 11/21 through the body's effort rows and converter: walking half the time, and a jump.)
+    const busy = g.chem.drives.tiredness.driftPerSec * 60 + (g.body.walkEffortPerUnit * g.body.walkSpeed * 30 + g.body.effort.jump) * g.body.tirePerEffort;
     expect(cycle).toBeCloseTo((g.body.sleepAbove - g.body.sleepWakeBelow) / busy + (g.body.sleepMinSec + g.body.sleepMaxSec) / 120, 6);
     const doll = fx.find((e) => e.feeling === 'loneliness' && e.how === 'slept with the doll');
     expect(doll?.often).toBeCloseTo(1 / cycle, 6);

@@ -958,10 +958,13 @@ describe('the jack-in-the-box is scary and fun, and a little company (section 14
 describe('getting about tires it (section 15)', () => {
   it('walking twice as tiring; carrying a little more on top; picking up +0.01; each jump and climb +0.03', () => {
     const g = defaultGenome();
-    expect(g.body.walkTirePerUnit).toBe(0.0002);
-    expect(g.body.exerciseTire).toBe(0.03);
-    expect(g.body.grabTire).toBe(0.01);
-    expect(g.body.carryTirePerUnit).toBe(0.0001);
+    // (Since 11/21 the body's effort rows, through its converter: the same amounts.)
+    const tire = (effort: number): number => effort * g.body.tirePerEffort;
+    expect(tire(g.body.walkEffortPerUnit)).toBeCloseTo(0.0002, 10);
+    expect(tire(g.body.effort.jump)).toBeCloseTo(0.03, 10);
+    expect(tire(g.body.effort.climb)).toBeCloseTo(0.03, 10);
+    expect(tire(g.body.effort.grab)).toBeCloseTo(0.01, 10);
+    expect(tire(g.body.carryEffortPerUnit)).toBeCloseTo(0.0001, 10);
     // Walking 20 steps, empty-pawed and then carrying.
     const walk = (holding: boolean): number => {
       const s = createSim(2, stillGenome(), 'full');
@@ -975,25 +978,31 @@ describe('getting about tires it (section 15)', () => {
       const walked = Math.abs(s.pet.x - from);
       return (s.chem.drives[D('tiredness')] - 0.2 - g.chem.drives.tiredness.driftPerSec * 2) / walked;
     };
-    expect(walk(false)).toBeCloseTo(g.body.walkTirePerUnit, 5);
-    expect(walk(true)).toBeCloseTo(g.body.walkTirePerUnit + g.body.carryTirePerUnit, 5);
+    expect(walk(false)).toBeCloseTo(tire(g.body.walkEffortPerUnit), 5);
+    expect(walk(true)).toBeCloseTo(tire(g.body.walkEffortPerUnit + g.body.carryEffortPerUnit), 5);
     // Picking the ball up.
     const s = createSim(2, undefined, 'full');
     s.pet.x = thing(s, 'ball').x + 3;
     s.chem.drives[D('tiredness')] = 0.2;
     doUntilEffect(s, 'ball', 'grab');
-    expect(s.chem.drives[D('tiredness')]).toBeGreaterThan(0.2 + g.body.grabTire - 0.001);
+    expect(s.chem.drives[D('tiredness')]).toBeGreaterThan(0.2 + tire(g.body.effort.grab) - 0.001);
   });
 
-  it('a pet saved before gets today’s walking and exercise numbers', () => {
+  it('a pet saved before gets today’s walking and exercise numbers (the body\'s effort rows since 11/21)', () => {
     const old = JSON.parse(serialize(createSim(4, undefined, 'full')));
     old.version = 11;
+    delete old.genome.body.effort;
+    delete old.genome.body.walkEffortPerUnit;
+    delete old.genome.body.tirePerEffort;
     old.genome.body.walkTirePerUnit = 0.0001;
     old.genome.body.exerciseTire = 0.005;
     delete old.pet.patsAsleep;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.genome.body.walkTirePerUnit).toBe(0.0002);
-    expect(loaded.genome.body.exerciseTire).toBe(0.03);
+    const g = defaultGenome();
+    expect(loaded.genome.body.effort).toEqual(g.body.effort);
+    expect(loaded.genome.body.walkEffortPerUnit).toBe(g.body.walkEffortPerUnit);
+    expect(loaded.genome.body.tirePerEffort).toBe(g.body.tirePerEffort);
+    expect('walkTirePerUnit' in loaded.genome.body).toBe(false);
   });
 });
 

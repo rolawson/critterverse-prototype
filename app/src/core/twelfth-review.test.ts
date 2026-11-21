@@ -151,18 +151,17 @@ describe('held out of sight, a thing is not shown (review item 3)', () => {
 });
 
 describe('the throw\'s pointless-effort tiredness is in the genome (review item 5)', () => {
-  it('has a default, an old save without it gets the default, and the verb uses it', () => {
+  // (Since 11/21 it is part of the body's throw row: exercise's 0.03 and its old 0.02 together, one charge.)
+  it('is the throw row now: an old save with the old number loads without it, and the verb charges nothing of its own', () => {
     const g = defaultGenome();
-    expect(g.body.throwTire).toBe(0.02);
+    expect(g.body.effort.throw * g.body.tirePerEffort).toBeCloseTo(0.05, 10);
     const old = JSON.parse(serialize(createSim(1, undefined, 'full')));
-    delete old.genome.body.throwTire;
+    old.genome.body.throwTire = 0.02;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.genome.body.throwTire).toBe(0.02);
-    expect(completeGenome({}).body.throwTire).toBe(0.02);
-    const h = defaultGenome();
-    h.body.throwTire = 0.37;
+    expect('throwTire' in loaded.genome.body).toBe(false);
+    expect(completeGenome({}).body.effort.throw).toBe(g.body.effort.throw);
     const any = VERB_DEFS.throw.anywhere;
-    const aff = typeof any === 'function' ? any(h) : any;
-    expect(aff?.ifNoRelief?.tiredness).toBe(0.37);
+    const aff = typeof any === 'function' ? any(g) : any;
+    expect(aff?.ifNoRelief).toBeUndefined();
   });
 });

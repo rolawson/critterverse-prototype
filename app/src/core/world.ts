@@ -41,10 +41,16 @@ export interface Affordance {
   worthwhileAbove?: number;
   physical?: PhysicalEffect;
   /**
-   * Tiredness it costs, the way walking does: tiring, but not unpleasant, so no punishment comes of it (jumping on the
-   * bed). A drive raised under `drives` is punished; this is not.
+   * This thing makes the action harder (or easier) on the body: its effort is the body's row (`body.effort` in the genome)
+   * times this. A thing never charges a cost of its own (Rob, 11/21: each effect has one home); this is how it says what
+   * is special about it ("jumping on the trampoline ×1.5"). See body.ts.
    */
-  tires?: number;
+  effortTimes?: number;
+  /**
+   * It makes it sleepy (the soup, a cuddle with the doll): tiredness, not unpleasant, so no punishment comes of it. Not a
+   * cost: it is what the thing does, not what the action takes out of it (that is the body's effort, above).
+   */
+  sleepy?: number;
   /** It gets up onto the thing to do this (jumping on the bed or the trampoline): it walks to where the thing is. */
   onIt?: boolean;
   /**
@@ -102,14 +108,8 @@ export interface ClassDef {
   extras?: (g: Genome) => string[];
 }
 
-/**
- * Is this exercise (Rob, 11/20)? Every jump, throw and climb, and pushing or hitting the ball. Exercise costs a little
- * hunger and tiredness a go, unpunished (`exerciseHunger` and `exerciseTire` in the genome's body numbers).
- */
-export function isExercise(verb: VerbName, kind: string | null): boolean {
-  if (verb === 'jump' || verb === 'throw' || verb === 'climb') return true;
-  return (verb === 'push' || verb === 'hit') && kind === 'ball';
-}
+// (Exercise used to be a rule here, `isExercise`: every jump, throw and climb, and the ball pushed or hit. Since 11/21
+// what an action costs is the body's, by its effort row; "exercise" is a label worked out from the effort: see body.ts.)
 
 /**
  * The ways it can touch a thing (thirteenth pass). A touch that hurts teaches all of them at once, on what it knows
@@ -139,11 +139,12 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     returnsAfterSec: 0,
     affordances: {
       // (Thirteenth pass: playing with it eases upset a little.)
-      push: (g) => ({ drives: { boredom: -0.25, distress: -g.world.ballCalm }, ifNoRelief: { tiredness: 0.03 }, physical: 'roll', note: 'rolled the ball' }),
-      hit: (g) => ({ drives: { boredom: -0.2, distress: -g.world.ballCalm }, ifNoRelief: { tiredness: 0.04 }, physical: 'kick', note: 'whacked the ball' }),
+      // (Rolling or kicking it about is a game of ball: harder than a nudge, `ballPlayEffort`.)
+      push: (g) => ({ drives: { boredom: -0.25, distress: -g.world.ballCalm }, ifNoRelief: { tiredness: 0.03 }, effortTimes: g.world.ballPlayEffort, physical: 'roll', note: 'rolled the ball' }),
+      hit: (g) => ({ drives: { boredom: -0.2, distress: -g.world.ballCalm }, ifNoRelief: { tiredness: 0.04 }, effortTimes: g.world.ballPlayEffort, physical: 'kick', note: 'whacked the ball' }),
       eat: (g) => ({ drives: { distress: g.world.ballBite }, yuck: true, note: 'bit the ball (yuck)' }),
-      // Throwing it is the most fun of all, and tiring (twelfth pass).
-      throw: (g) => ({ drives: { boredom: -g.world.ballThrowFun, distress: -g.world.ballCalm }, tires: g.world.ballThrowTire, physical: 'throw', note: 'threw the ball' }),
+      // Throwing it is the most fun of all (twelfth pass). (Its tiring is the throw's, the body's: 11/21.)
+      throw: (g) => ({ drives: { boredom: -g.world.ballThrowFun, distress: -g.world.ballCalm }, physical: 'throw', note: 'threw the ball' }),
     },
     extras: (g) => [`holding or carrying it: boredom −${g.world.ballHoldFunPerSec} a second`],
   },
@@ -165,12 +166,13 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
         drifts: { boredom: g.world.bedBoredPerSec, hunger: g.world.bedHungryPerSec },
         note: 'slept on the bed',
       }),
-      // Bouncing on the bed: fun, and tiring (unpunished, like walking), so a bored pet wears itself out for bedtime.
-      // It catches the eye, briefly.
-      jump: (g) => ({ drives: { boredom: -g.world.bedJumpFun }, tires: g.world.bedJumpTire, onIt: true, catches: g.world.bounceCatch, note: 'bounced on the bed' }),
+      // Bouncing on the bed: fun, and it catches the eye, briefly. Tiring as any jump is (the body's, 11/21: it used to be
+      // charged twice, the bed's own 0.03 and the jump's).
+      jump: (g) => ({ drives: { boredom: -g.world.bedJumpFun }, onIt: true, catches: g.world.bounceCatch, note: 'bounced on the bed' }),
       eat: (g) => ({ drives: { distress: g.world.bedChew }, yuck: true, note: 'chewed the bed (yuck)' }),
       hit: (g) => ({ drives: { distress: g.world.bedHit }, yuck: true, note: 'hit the bed (ow)' }),
-      push: { drives: { tiredness: 0.03 }, note: 'pushed the bed (it did not move)' },
+      // (Heavy: straining at it, `heavyPushEffort` times a push. It used to cost 0.03 tiredness of its own, punished.)
+      push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the bed (it did not move)' }),
     },
     // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet. See `quietForSleep` in sim.ts.)
     extras: (g) =>
@@ -244,7 +246,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // A cuddle calms it, eases its fears and passes the time. It no longer makes it sleepy (Rob, 11/20).
       rest: (g) => ({
         drivesPerSec: { distress: -g.world.dollCuddleCalmPerSec, boredom: -g.world.dollCuddleFunPerSec, fear: -g.world.dollCuddleFearPerSec },
-        tires: g.world.dollCuddleSleepy,
+        sleepy: g.world.dollCuddleSleepy,
         note: 'cuddled the doll',
       }),
       // Asleep with the doll it sleeps better than on the floor, not as well as on the bed (Rob, 11/20).
@@ -300,12 +302,14 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   trampoline: {
     returnsAfterSec: 0,
     affordances: {
+      // (It goes higher: `trampolineJumpEffort` times a jump.)
       jump: (g) => ({
         drives: { boredom: -g.world.trampolineFun, distress: -g.world.trampolineCalm, pain: g.world.trampolineSore, fear: g.world.trampolineScare },
+        effortTimes: g.world.trampolineJumpEffort,
         onIt: true,
         note: 'bounced on the trampoline (whee!)',
       }),
-      push: (g) => ({ drives: { tiredness: g.world.heavyPushTire }, note: 'pushed the trampoline (it did not move)' }),
+      push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the trampoline (it did not move)' }),
       hit: { physical: 'none', note: 'boinged the trampoline' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the trampoline (yuck)' }),
     },
@@ -337,7 +341,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
         physical: 'climb',
         note: 'climbed up onto the floating platform',
       }),
-      push: (g) => ({ drives: { tiredness: g.world.heavyPushTire }, note: 'pushed the platform (it did not budge)' }),
+      push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the platform (it did not budge)' }),
       hit: { physical: 'none', note: 'thumped the platform' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the platform (yuck)' }),
     },
@@ -356,7 +360,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // Twelfth pass: medicine too. The best thing for soreness, it calms fear, and it speeds recovery from a low state.
       eat: (g) => ({
         drives: { hunger: -g.world.soupFill, distress: -g.world.soupCalm, pain: -g.world.soupHeal, fear: -g.world.soupSoothe },
-        tires: g.world.soupSleepy,
+        sleepy: g.world.soupSleepy,
         mends: g.world.soupMends,
         ifNoRelief: { distress: g.world.soupAche },
         worthwhileAbove: g.world.soupWorthAbove,
@@ -634,7 +638,9 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
   climb: { needsContact: true },
   descend: { needsContact: false, anywhere: { physical: 'descend', note: 'climbed down' } },
   // Throwing (twelfth pass): anything it can pick up. It picks it up if it has to, and throws it the way it faces.
-  throw: { needsContact: true, needsGrabbable: true, anywhere: (g) => ({ drives: { boredom: -g.world.throwFun }, ifNoRelief: { tiredness: g.body.throwTire }, physical: 'throw', note: 'threw the {thing}' }) },
+  // (Its tiring is the body's throw row since 11/21: the throw's old +0.02 when there was nothing to be got from it is
+  // part of the row now.)
+  throw: { needsContact: true, needsGrabbable: true, anywhere: (g) => ({ drives: { boredom: -g.world.throwFun }, physical: 'throw', note: 'threw the {thing}' }) },
 };
 
 /**

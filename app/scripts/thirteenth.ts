@@ -202,19 +202,24 @@ function candle(): void {
   console.log(`  minutes 3-10 (never lit ${fmt(unlit[1], 2)}, a third of it ${fmt(unlit[1] / 3, 2)}): one at a time ${fmt(before[1], 2)}, spreading ${fmt(after[1], 2)}`);
 }
 
-/** Section 15's numbers as they were before this pass: walking 0.0001 a step, exercise 0.005, nothing for grabbing or carrying. */
+/**
+ * Section 15's numbers as they were before this pass: walking 0.0001 a step, exercise 0.005, nothing for grabbing or
+ * carrying. (Since 11/21 through the body's effort rows: the converter at 0.005 tiredness a unit, so a jump is 0.005, and
+ * walking 0.02 effort a unit, 0.0001. Not exactly as it was: walking now costs hunger too, and the bed's own 0.03 is gone.)
+ */
 export function untired(g: Genome = defaultGenome()): Genome {
-  g.body.walkTirePerUnit = 0.0001;
-  g.body.exerciseTire = 0.005;
-  g.body.grabTire = 0;
-  g.body.carryTirePerUnit = 0;
+  g.body.tirePerEffort = 0.005;
+  g.body.walkEffortPerUnit = 0.0001 / g.body.tirePerEffort;
+  g.body.effort.grab = 0;
+  g.body.effort.carry = 0;
+  g.body.carryEffortPerUnit = 0;
   return g;
 }
 
 /** Section 15: how often it sleeps, and what that does, with getting about tiring it (today) and not (before). */
 function tiring(): void {
   console.log('\n== Section 15: getting about tires it (full room, 30 newborns, 20 minutes) ==');
-  for (const [name, g] of [['before (walk 0.0001, exercise 0.005)', () => untired()], ['today (walk 0.0002, exercise 0.03, grab 0.01, carry 0.0001)', () => defaultGenome()]] as const) {
+  for (const [name, g] of [['before (walk 0.0001, exercise 0.005)', () => untired()], ['today (the body\'s effort rows: walk 0.0002, a jump 0.03, grab 0.01, carry 0.0001)', () => defaultGenome()]] as const) {
     deaths(`left alone, ${name}`, SEEDS.map((seed) => life(seed, 1200, {}, g())));
     deaths(`a light touch, ${name}`, SEEDS.map((seed) => life(seed, 1200, { ...LIGHT_TOUCH, urnAfterSec: 10 }, g())));
   }
@@ -485,6 +490,8 @@ function quietSleepPart(): void {
 function jumpsPart(): void {
   console.log('\n== Jumping, and scolding it (full room, 30 newborns, 20 minutes, death off) ==');
   // (`sayNo`: instead of pressing Scold, the word "no" is said, the way a player might into the microphone.)
+  // (Tiredness gained, all of it and on the ticks it bounced: the share of its tiredness that comes from bouncing.)
+  const tired = { all: 0, bounce: 0 };
   const trial = (seed: number, lagSec: number, fromSec: number, sayNo = false): number[] => {
     const g = defaultGenome();
     g.low.deathAfterSec = 0;
@@ -493,10 +500,14 @@ function jumpsPart(): void {
     let scoldAt = -1;
     for (let t = 0; t < ticks(1200); t++) {
       const answer: Command[] = sayNo ? [{ type: 'listen' }, { type: 'say', text: 'no' }] : [{ type: 'scold' }];
+      const was = s.chem.drives[D('tiredness')];
       const ev = step(s, scoldAt === t ? answer : []);
+      const gained = Math.max(0, s.chem.drives[D('tiredness')] - was);
+      if (lagSec < 0) tired.all += gained;
       for (const e of ev) {
         if (e.type !== 'effect' || e.verb !== 'jump') continue;
         jumps[Math.floor(t / ticks(300))]++;
+        if (lagSec < 0) tired.bounce += gained;
         if (lagSec >= 0 && t >= ticks(fromSec)) scoldAt = t + Math.max(1, Math.round(lagSec * TICK_HZ));
       }
     }
@@ -506,6 +517,7 @@ function jumpsPart(): void {
     const sum = [0, 0, 0, 0];
     for (const seed of SEEDS) trial(seed, lag, from, sayNo).forEach((v, i) => (sum[i] += v));
     console.log(`${name}: jumps a minute, by 5 minutes: ${sum.map((v) => fmt(v / (5 * SEEDS.length), 2)).join(', ')}`);
+    if (lag < 0) console.log(`  share of its tiredness gained on the ticks it bounced: ${fmt((100 * tired.bounce) / tired.all, 0)}% (${fmt(tired.all / SEEDS.length, 2)} tiredness gained a pet in 20 minutes)`);
   }
 }
 

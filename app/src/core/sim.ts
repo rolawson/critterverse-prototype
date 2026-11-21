@@ -37,6 +37,7 @@ import {
 } from './chemistry.ts';
 import type { Genome } from './genome.ts';
 import { RETUNED_V11, RETUNED_V12, completeGenome, defaultGenome, retune } from './genome.ts';
+import { effortOf, exertion, walkEffort } from './body.ts';
 import { inLow, lowMods, lowName } from './low.ts';
 import {
   actionInFocus,
@@ -61,7 +62,6 @@ import { CLASSES, DRIVES, KINDS, RENAMED, RETIRED, RETIRED_KINDS, TICK_HZ, VERBS
 import type { Affordance } from './world.ts';
 import {
   GRABBABLE,
-  isExercise,
   KIND_DEFS,
   PLANT_STAGES,
   plantStageSec,
@@ -2072,9 +2072,8 @@ function walkToward(s: SimState, x: number): boolean {
   }
   pet.facing = dx > 0 ? 1 : -1;
   pet.x = clampRoom(s, pet.x + pet.facing * stepSize);
-  // (Carrying something tires it a little more, thirteenth pass.)
-  const perUnit = s.genome.body.walkTirePerUnit + (pet.holding >= 0 ? s.genome.body.carryTirePerUnit : 0);
-  s.chem.drives[TIREDNESS] = Math.min(1, s.chem.drives[TIREDNESS] + stepSize * perUnit);
+  // (Walking is effort a unit, and carrying something more on top: the body's rows, through its converter.)
+  exert(s, stepSize * walkEffort(s.genome, pet.holding >= 0));
   return false;
 }
 
@@ -2188,6 +2187,15 @@ function wakeUp(s: SimState, ev: SimEvent[], by: 'itself' | 'you'): void {
   beginAction(s, ev);
 }
 
+/** Effort turned into what it costs (body.ts, `exertion`), applied the way a drift is: unpunished. */
+function exert(s: SimState, effort: number): void {
+  const cost = exertion(s.genome, effort);
+  for (let d = 0; d < DRIVES.length; d++) {
+    const v = cost[DRIVES[d]];
+    if (v) driftDrive(s, d, v);
+  }
+}
+
 /** Drives that build up a second while an action lasts, unpunished (see `drifts` in world.ts). */
 function applyDrifts(s: SimState, drifts: NonNullable<Affordance['drifts']>): void {
   for (let d = 0; d < DRIVES.length; d++) {
@@ -2216,13 +2224,11 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
   if (obj && TOUCH_VERBS.includes(verb)) spreadPain(s, obj.cls, verb, s.chem.drives[PAIN] - painBefore);
   // The jack's pop is a fright: it wakes it up (thirteenth pass).
   if (aff.physical === 'pop') frightWakes(s, s.chem.drives[FEAR] - fearBefore);
-  // Tiring, the way walking is: no punishment.
-  if (aff.tires) s.chem.drives[TIREDNESS] = Math.min(1, s.chem.drives[TIREDNESS] + aff.tires);
-  // Exercise makes it a little hungry and tired, the same way (Rob, 11/20).
-  if (isExercise(verb, obj?.kind ?? null)) {
-    driftDrive(s, HUNGER, s.genome.body.exerciseHunger);
-    driftDrive(s, TIREDNESS, s.genome.body.exerciseTire);
-  }
+  // What the action takes out of it: the body's effort row, times what the thing says about it, through the body's one
+  // converter (Rob, 11/21). Unpunished, the way walking tires it.
+  exert(s, effortOf(s.genome, verb, aff.effortTimes));
+  // Sleepy-making (the soup, a cuddle with the doll): what the thing does, not a cost. Unpunished.
+  if (aff.sleepy) driftDrive(s, TIREDNESS, aff.sleepy);
   // Medicine: nearer the end of each low state it is in.
   if (aff.mends) mend(s, aff.mends, ev);
   if (aff.catches && obj) catchEye(s, obj, aff.catches);
@@ -2278,8 +2284,7 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
     case 'grab':
       if (s.pet.holding < 0) {
         caughtRolling(s, obj, ev);
-        // Picking it up tires it a little (thirteenth pass), unpunished.
-        driftDrive(s, TIREDNESS, s.genome.body.grabTire);
+        // (Picking it up is effort: the body's grab and carry rows, charged with the action above.)
         s.pet.holding = obj.id;
         obj.on = -1;
         obj.vx = 0;

@@ -7,7 +7,8 @@ import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, VerbName } from './types.ts';
 import { CLASSES, VERBS } from './types.ts';
 import type { Affordance, AffordanceSource, DriveChanges } from './world.ts';
-import { CLASS_DEFS, GRABBABLE, KIND_DEFS, NO_RELIEF_BELOW, VERB_DEFS, isExercise } from './world.ts';
+import { CLASS_DEFS, GRABBABLE, KIND_DEFS, NO_RELIEF_BELOW, VERB_DEFS } from './world.ts';
+import { effortOf, effortWord, exertion, isExercise, walkEffort } from './body.ts';
 
 /** What each drive is called on a card. */
 const DRIVE_WORD: Record<DriveName, string> = {
@@ -92,7 +93,7 @@ export function describeAffordance(a: Affordance, returnsAfterSec = 0, verb: Ver
   const perSec = changes(a.drivesPerSec, ' a second');
   if (once.length) parts.push(once.join(', '));
   if (perSec.length) parts.push(`${perSec.join(', ')} while it lasts`);
-  if (a.tires) parts.push(`tiredness ${num(a.tires)} (tiring, but not unpleasant)`);
+  if (a.sleepy) parts.push(`tiredness ${num(a.sleepy)} (it makes it sleepy; not unpleasant)`);
   const drifts = changes(a.drifts, ' a second');
   if (drifts.length) parts.push(`${drifts.join(', ')} while it lasts (not unpleasant)`);
   if (a.mends) parts.push(`it gets over a low state faster (${Math.round(a.mends * 100)}% nearer the end of each)`);
@@ -182,7 +183,9 @@ export function thingCard(g: Genome, kind: KindName): ThingCard {
       let said = describeAffordance(a, def.returnsAfterSec, verb);
       // (Thirteenth pass, section 7: a yuck teaches a lesson of its own, about this thing only.)
       if (a.yuck && g.world.yuckLesson > 0) said = `${said ? `${said}; ` : ''}it learns to leave this thing alone (a lesson ${g.world.yuckLesson}× the upset's, about this thing only)`;
-      if (isExercise(verb, kind)) said = `${said ? `${said}; ` : ''}exercise: hunger ${num(g.body.exerciseHunger)}, tiredness ${num(g.body.exerciseTire)} (not unpleasant)`;
+      // What it takes out of it, where this thing changes that or it is exercise (the body's, 11/21: see its own card).
+      const effort = effortOf(g, verb, a.effortTimes);
+      if (effort > 0 && (isExercise(g, effort) || (a.effortTimes ?? 1) !== 1)) said = `${said ? `${said}; ` : ''}${effortLine(g, effort, a.effortTimes)}`;
       lines.push(`${prefix}${VERB_WORD[verb] ?? verb}: ${said || 'nothing happens to it'}`);
     }
     for (const extra of def.extras?.(g) ?? []) lines.push(`${prefix}${extra}`);
@@ -190,6 +193,32 @@ export function thingCard(g: Genome, kind: KindName): ThingCard {
     if (eye > 0) lines.push(`${prefix}catches its eye (+${eye} to looking at it)`);
   }
   return { title: THING_NAMES[kind], lines };
+}
+
+/** "exercise, ×5 a push here: tiredness +0.03, hunger +0.005 (not unpleasant)". */
+function effortLine(g: Genome, effort: number, times = 1): string {
+  const cost = exertion(g, effort);
+  const by = times !== 1 ? `, ×${Math.round(times * 100) / 100} here` : '';
+  return `${effortWord(g, effort)}${by}: ${changes(cost).join(', ')} (not unpleasant)`;
+}
+
+/**
+ * The critter's own card (Rob, 11/21): what each action takes out of it, by its effort, and the one converter that
+ * turns effort into tiredness and hunger. Things that make an action harder say so on their own cards.
+ */
+export function bodyCard(g: Genome): ThingCard {
+  const lines: string[] = [];
+  const b = g.body;
+  lines.push(`effort turns into tiredness ${num(b.tirePerEffort)} and hunger ${num(b.hungerPerEffort)} a unit, unpunished (1 is a jump); ${b.exerciseAt} or more a go is exercise`);
+  for (const verb of VERBS) {
+    const e = effortOf(g, verb);
+    if (e > 0) lines.push(`${VERB_WORD[verb] ?? verb}: effort ${Math.round(e * 100) / 100} a go, ${effortLine(g, e)}`);
+  }
+  const step = (carrying: boolean) => changes(exertion(g, walkEffort(g, carrying) * b.walkSpeed * (carrying ? b.carrySpeed : 1)), ' a second').join(', ');
+  lines.push(`walking: ${step(false)}; carrying something: ${step(true)}`);
+  const none = VERBS.filter((v) => !(effortOf(g, v) > 0)).map((v) => VERB_WORD[v] ?? v);
+  if (none.length) lines.push(`no effort: ${none.join(', ')}`);
+  return { title: 'Its body', lines };
 }
 
 /** The card for whatever a class index is (the thing the pet is looking at, say). */
