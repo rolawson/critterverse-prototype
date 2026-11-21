@@ -451,9 +451,9 @@ export function fillCritter(s: SimState, me: Critter): void {
 }
 
 /**
- * A version 14 save (C1a, before R1) up to version 15: the room gets its structure where a new room has it (the stoop,
- * the ladder and the shelves are all in the full room's new stretch, so nothing saved stands on or under them), and each
- * critter its level: where it was, on the floor or up on the platform. Nothing moves.
+ * A version 15 save (R1, before H1) up to version 16: the room gets its wall spots where a new room has them, as
+ * levels of their own (the torch, which comes in on the first one, is added with the room's other new things on load), and
+ * the soup in its bowl is tepid. Each critter's temperature is the middle (`fillCritter`).
  */
 export function upgradeToHeat(s: SimState): void {
   (s as { version: number }).version = 16;
@@ -466,9 +466,9 @@ export function upgradeToHeat(s: SimState): void {
 }
 
 /**
- * A version 15 save (R1, before H1) up to version 16, above: the room gets its wall spots where a new room has them, as
- * levels of their own (the torch, which comes in on the first one, is added with the room's other new things on load), and
- * the soup in its bowl is tepid. Each critter's temperature is the middle (`fillCritter`).
+ * A version 14 save (C1a, before R1) up to version 15: the room gets its structure where a new room has it (the stoop,
+ * the ladder and the shelves are all in the full room's new stretch, so nothing saved stands on or under them), and each
+ * critter its level: where it was, on the floor or up on the platform. Nothing moves.
  */
 export function upgradeToLevels(s: SimState): void {
   (s as { version: number }).version = 15;
