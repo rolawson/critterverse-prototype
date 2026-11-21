@@ -126,6 +126,11 @@ export const SIM_NOTES: ({ note: string } & SourceWay)[] = [
   { note: 'let down by the empty urn', source: 'Water urn', how: 'looking at the empty urn, hungry or tired: let down' },
   { note: 'let down by the plant, not in flower', source: 'Plant', how: 'looking at the plant out of flower, low: let down' },
   { note: 'slept on the bed with the doll', source: 'Bed', how: 'slept on the bed with the doll beside it', elseHow: 'slept on the bed' },
+  // The plant's look is one note at every stage, where balance.ts has a row a stage; its uses go on the middle stage's
+  // row (the size a use is measured, so it shows what the looks really eased). The flower has its own note.
+  { note: 'looked at the plant', source: 'Plant', how: 'looked at the plant (leafy)' },
+  { note: 'ate the flower (it feels better)', source: 'Plant', how: 'ate the flower while low: a bite' },
+  { note: 'ate the flower (bitter)', source: 'Plant', how: 'ate the flower while well: bitter' },
 ];
 
 /**
@@ -145,6 +150,8 @@ export function noteIndex(g: Genome = defaultGenome()): Map<string, SourceWay> {
     // It eased nothing: the game adds "for nothing", balance.ts "when it eases nothing".
     if (a.ifNoRelief) put(`${simNote}, for nothing`, { source, how: `${how}, when it eases nothing` });
   };
+  // SIM_NOTES first: a line there can also stand in for a thing's own note (the plant's look, one note at every stage).
+  for (const x of SIM_NOTES) put(x.note, { source: x.source, how: x.how, elseHow: x.elseHow });
   for (const kind of KINDS) {
     const source = kind === 'hand' ? 'You' : KIND_NAMES[kind];
     const states = KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : [''];
@@ -168,7 +175,6 @@ export function noteIndex(g: Genome = defaultGenome()): Map<string, SourceWay> {
     const a: Affordance = typeof v.anywhere === 'function' ? v.anywhere(g) : v.anywhere;
     putAffordance(a, 'Its own body', a.note.replace('{thing}', 'thing'), a.note);
   }
-  for (const x of SIM_NOTES) put(x.note, { source: x.source, how: x.how, elseHow: x.elseHow });
   return index;
 }
 
