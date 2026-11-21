@@ -271,6 +271,11 @@ export interface PetState {
   expects: Record<string, number[]>;
   /** The frown of its last disappointment: what let it down ('' for an action on nothing), the feeling, until when. */
   letDown: { kind: KindName | ''; drive: number; until: number };
+  /**
+   * Torn between two meanings of a word it heard (pass 15): until this tick it holds still and tilts its head, then acts.
+   * -1 for not.
+   */
+  tiltUntil: number;
 }
 
 export interface WordEntry {
@@ -285,6 +290,20 @@ export interface WordEntry {
   alsoSpelled?: string[];
   /** Near-words the player scolded: spellings kept apart from this word for good. */
   keptApart?: string[];
+  /**
+   * In doubt (pass 15): scolded right after it acted on this word, so until this tick it isn't sure of it. Heard, it waits
+   * for a yes or a no, as for a word it is still learning, and acts on it at half strength. A pat that confirms it settles
+   * it. Missing for a word never corrected.
+   */
+  doubtUntil?: number;
+  /**
+   * A word for one of its cries (pass 15) brings back a little of that feeling when heard: this is how much, 0 to 1, of
+   * the full share. It wears off each time it's heard without a real pat or scolding, and recovers when it is backed.
+   * Missing means full (1).
+   */
+  pull?: number;
+  /** The tick it was last heard as a cry word, while it waits to see whether a pat or scolding backs it. -1 or missing: none. */
+  cryHeardAt?: number;
   /** Link strength to each object class, 0 to 1. Same order as CLASSES. */
   noun: number[];
   /** Link strength to each action, 0 to 1. Same order as VERBS. */
@@ -301,7 +320,7 @@ export interface WordEntry {
 }
 
 export interface SimState {
-  version: 12;
+  version: 13;
   /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
   layout: Layout;
   /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
@@ -385,6 +404,18 @@ export interface SimState {
       /** A near-word it is asking about: the spelling heard, and the known word it took it for. A pat or scolding settles it. */
       near?: { heard: string; word: string };
     };
+    /** The words it knew in the last thing the player said, and when (pass 15). */
+    lastKnown: { texts: string[]; tick: number };
+    /**
+     * The words it knew that the action it began at `tick` carried out (`action` on `cls`): told "jump", it jumped. A
+     * scolding right after is also about those words (pass 15: fixing a wrong word). Empty texts for none.
+     */
+    actedOn: { texts: string[]; tick: number; action: number; cls: number };
+    /**
+     * "no" and a thing ("no candle", pass 15): the scold word's punishment arrives at this tick, a moment after the sentence
+     * so the look comes first, and spreads over every touching action on that thing (`cls`). -1 for none.
+     */
+    aim: { at: number; cls: number; amount: number };
   };
   pet: PetState;
   objects: WorldObject[];
@@ -491,6 +522,12 @@ export type SimEvent =
   | { type: 'glimmer'; tick: number; pair: GlimmerPair; by: 'it' | 'you'; paid: number }
   /** An action that paid before paid nothing (Rob, 11/21): how much it expected, and the dip it felt. */
   | { type: 'disappointed'; tick: number; verb: VerbName; target: ClassName | null; expected: number; dip: number }
+  /** A scolding right after it acted on a word it knew: it isn't sure of the word any more (pass 15). */
+  | { type: 'doubt'; tick: number; word: string; shown: string; kind: MeaningKind; name: string; known: boolean }
+  /** It heard a word it is torn about: it holds still and tilts its head (pass 15). */
+  | { type: 'tilt'; tick: number; word: string; shown: string }
+  /** It heard one of its cry words ("good", "no"): a little of the feeling comes back (pass 15). `pull` 0 to 1. */
+  | { type: 'cryword'; tick: number; word: string; shown: string; kind: YelpName; pull: number; answered: boolean }
   /** It picked a thing up, or let go of it. */
   | { type: 'holding'; tick: number; kind: KindName; held: boolean }
   /** The player lit or blew out the candle, or shut the jack-in-the-box. */

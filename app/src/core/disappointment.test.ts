@@ -198,7 +198,7 @@ describe('old saves load (the plan\'s guard test)', () => {
     const s = createSim(6, undefined, 'full');
     run(s, ticks(10));
     const old = JSON.parse(serialize(s));
-    expect(old.version).toBe(12);
+    expect(old.version).toBe(13);
     delete old.pet.used;
     delete old.pet.letDown;
     old.pet.jackHabit = 2;

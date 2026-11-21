@@ -44,6 +44,7 @@ import {
   actionInFocus,
   confirmPending,
   denyPending,
+  doubtWord,
   echoFor,
   feelStrength,
   forgetWord,
@@ -52,6 +53,7 @@ import {
   missPending,
   pendingLive,
   recallPending,
+  meaningOf,
   shownOf,
   shownText,
   startListening,
@@ -163,7 +165,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
   const objects: WorldObject[] = ROOMS[room].things.map((r, i) => newObject(i, r.kind, r.x));
 
   return {
-    version: 12,
+    version: 13,
     layout: currentLayout(),
     room,
     tick: 0,
@@ -206,6 +208,9 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
         yelp: zeros(YELPS.length),
       },
       pending: { texts: [], since: -1, until: -1, guessing: false, holdUntil: -1 },
+      lastKnown: { texts: [], tick: -1 },
+      actedOn: { texts: [], tick: -1, action: 0, cls: -1 },
+      aim: { at: -1, cls: -1, amount: 0 },
     },
     pet: {
       x: ROOMS[room].petX,
@@ -247,6 +252,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
       cureDrives: zeros(DRIVES.length),
       expects: {},
       letDown: { kind: '', drive: -1, until: -1 },
+      tiltUntil: -1,
     },
     objects,
     seen: true,
@@ -657,7 +663,17 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     if (s.room === 'full') respread = true;
     retune(s.genome, defaultGenome(), RETUNED_V12);
   }
-  if (s.version !== 12) bad();
+  // Version 12 (the thirteenth pass and the effort build): no fixing a known word, no praise or scold words. (Pass 15.)
+  if ((s.version as number) === 12) (s as { version: number }).version = 13;
+  if (s.version !== 13) bad();
+  // (Pass 15: nothing it acted on yet, no word in doubt, no "no candle" on its way, not tilting its head. Filled for a
+  // version 12 save, and for a version 13 one from before the praise and scold words.)
+  if (s.lang && typeof s.lang === 'object') {
+    if (!s.lang.lastKnown) s.lang.lastKnown = { texts: [], tick: -1 };
+    if (!s.lang.actedOn) s.lang.actedOn = { texts: [], tick: -1, action: 0, cls: -1 };
+    if (!s.lang.aim) s.lang.aim = { at: -1, cls: -1, amount: 0 };
+  }
+  if (s.pet && typeof s.pet === 'object' && s.pet.tiltUntil === undefined) s.pet.tiltUntil = -1;
   // (No yuck's lesson under way: thirteenth pass, section 7.)
   if (s.chem && typeof s.chem === 'object' && typeof s.chem.yuck !== 'number') s.chem.yuck = 0;
   // (Getting used to things is one rule since 11/21: a save from before carries its counts for the squeak, the jack's pop
@@ -844,8 +860,37 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
         (w.spelling === undefined || (typeof w.spelling === 'string' && w.spelling.length <= 80)) &&
         // Near-words (11/21): optional lists of spellings. Older saves have none.
         spellings(w.alsoSpelled) &&
-        spellings(w.keptApart),
+        spellings(w.keptApart) &&
+        // Pass 15: optional doubt, and a cry word's pull and the hearing it waits to see backed.
+        (w.doubtUntil === undefined || int(w.doubtUntil)) &&
+        (w.pull === undefined || (whole(w.pull) && w.pull >= 0 && w.pull <= 1)) &&
+        (w.cryHeardAt === undefined || int(w.cryHeardAt)),
     ) &&
+    !!s.lang.lastKnown &&
+    Array.isArray(s.lang.lastKnown.texts) &&
+    s.lang.lastKnown.texts.length <= 20 &&
+    s.lang.lastKnown.texts.every((x) => typeof x === 'string') &&
+    int(s.lang.lastKnown.tick) &&
+    !!s.lang.actedOn &&
+    Array.isArray(s.lang.actedOn.texts) &&
+    s.lang.actedOn.texts.length <= 20 &&
+    s.lang.actedOn.texts.every((x) => typeof x === 'string') &&
+    int(s.lang.actedOn.tick) &&
+    int(s.lang.actedOn.action) &&
+    s.lang.actedOn.action >= 0 &&
+    s.lang.actedOn.action < V &&
+    int(s.lang.actedOn.cls) &&
+    s.lang.actedOn.cls >= -1 &&
+    s.lang.actedOn.cls < C &&
+    !!s.lang.aim &&
+    int(s.lang.aim.at) &&
+    int(s.lang.aim.cls) &&
+    s.lang.aim.cls >= -1 &&
+    s.lang.aim.cls < C &&
+    whole(s.lang.aim.amount) &&
+    s.lang.aim.amount >= 0 &&
+    s.lang.aim.amount <= 1 &&
+    int(s.pet.tiltUntil) &&
     (s.lang.pending.near === undefined ||
       (!!s.lang.pending.near && typeof s.lang.pending.near.heard === 'string' && typeof s.lang.pending.near.word === 'string')) &&
     whole(s.pet.x) &&
@@ -1062,6 +1107,8 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       if (heardEvent && heardEvent.type === 'heard' && !s.pet.asleep) say(s, echoFor(heardEvent.words), ev);
       // If any of it meant something, stop and think again. Asleep, anything said stirs it.
       if (loudest >= g.lang.reactAbove || s.pet.asleep) scheduleRedecide(s, g.brain.reactionSec);
+      // Torn about a word (pass 15): it holds still with its head tilted, and acts when that's over.
+      if (s.pet.tiltUntil > s.tick) scheduleRedecide(s, (s.pet.tiltUntil - s.tick) / TICK_HZ);
       break;
     }
     case 'pat': {
@@ -1102,6 +1149,8 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
         denyPending(s);
         s.brain.tried[actionInFocus(s)] += g.lang.triedStep;
       }
+      // Right after it carried out a word it knows, the scolding is about the word too (pass 15).
+      correctWord(s, ev);
       // A scolding stops it in its tracks.
       scheduleRedecide(s, g.brain.reactionSec);
       break;
@@ -1285,6 +1334,40 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       if (typeof c.word === 'string') forgetWord(s, c.word);
       break;
   }
+}
+
+/**
+ * Fixing a wrong word (pass 15, Rob: let it play out, and let the player fix it with pat and scold). A scolding within
+ * `wrongWordSec` of starting an action that carried out a word it knows ("eat", and it jumped) weakens that word's link to
+ * what it did and puts the word in doubt (`doubtWord` in language.ts). A word it is still unsure of gets the usual "no,
+ * not that" instead (`denyPending`), so it isn't punished twice. One scolding, one correction.
+ */
+function correctWord(s: SimState, ev: SimEvent[]): void {
+  const a = s.lang.actedOn;
+  if (a.texts.length === 0 || a.tick < 0 || s.tick - a.tick > secToTicks(s.genome.lang.wrongWordSec)) return;
+  const unsure = pendingLive(s) ? s.lang.pending.texts : [];
+  for (const text of a.texts) if (!unsure.includes(text)) doubtWord(s, text, a.action, a.cls, ev);
+  a.texts = [];
+}
+
+/**
+ * Note the words it knew that the action it is starting carries out: told "jump", it jumps. Only a word still ringing
+ * (the call it made hasn't faded) whose meaning is this action or this thing. The note stays until another word-led
+ * action replaces it; `wrongWordSec` decides how long a scolding can still be about it.
+ */
+function noteActedOn(s: SimState): void {
+  const pet = s.pet;
+  const heard = s.lang.lastKnown;
+  if (heard.texts.length === 0 || heard.tick < 0 || s.tick - heard.tick > secToTicks(s.genome.lang.confirmWindowSec)) return;
+  const texts: string[] = [];
+  for (const text of heard.texts) {
+    const w = s.lang.words.find((x) => x.text === text);
+    const m = w ? meaningOf(w) : null;
+    if (!m) continue;
+    if (m.kind === 'verb' && m.index === pet.action && s.brain.heardVerb[pet.action] >= HEARD_QUIET) texts.push(text);
+    else if (m.kind === 'noun' && m.index === pet.attention && pet.attention >= 0 && s.brain.heardNoun[pet.attention] >= HEARD_QUIET) texts.push(text);
+  }
+  if (texts.length > 0) s.lang.actedOn = { texts, tick: s.tick, action: pet.action, cls: pet.attention };
 }
 
 /** A pat while it sleeps: one doesn't wake it, a few in quick succession do (thirteenth pass, Rob). */
@@ -2754,6 +2837,7 @@ function beginAction(s: SimState, ev: SimEvent[]): void {
     else if (verb !== 'leave' && obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
   }
   ev.push({ type: 'decided', tick: s.tick, verb, target: CLASSES[pet.attention] as ClassName });
+  noteActedOn(s);
   maybeSpeak(s, ev);
 }
 
@@ -2925,13 +3009,15 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   tickPlant(s, ev);
   tickCure(s);
   tickGlimmer(s);
-  tickAction(s, ev);
+  // (Tilting its head over a word it is torn about, it holds still: pass 15.)
+  const tilting = s.tick < s.pet.tiltUntil && !s.pet.asleep;
+  if (!tilting) tickAction(s, ev);
   tickHolding(s, ev);
   tickPerch(s, ev);
   tickHand(s, ev);
   tickCandle(s);
   tickMusic(s, ev);
-  if (s.brain.redecideAt >= 0 && s.tick >= s.brain.redecideAt) {
+  if (s.brain.redecideAt >= 0 && s.tick >= s.brain.redecideAt && !tilting) {
     s.brain.redecideAt = -1;
     decide(s, ev);
   }

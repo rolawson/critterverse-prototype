@@ -78,9 +78,12 @@ export class Panel {
   private creditRows: Row[] = [];
   private wordsKey = 'not drawn yet';
   private readonly onForget: (word: string) => void;
+  /** The forget × beside each word is a debugging tool (pass 15: fixing a wrong word is pat and scold now). */
+  private readonly debugOn: () => boolean;
 
-  constructor(onForget: (word: string) => void) {
+  constructor(onForget: (word: string) => void, debugOn: () => boolean = () => false) {
     this.onForget = onForget;
+    this.debugOn = debugOn;
   }
 
   update(t: Thinking): void {
@@ -166,9 +169,10 @@ export class Panel {
     const known = t.words.filter((w) => w.known).length;
     el('wordcount').textContent = t.words.length ? `· ${known} known` : '';
     // Rebuild only when something visible changed.
-    const key = t.words
-      .map((w) => `${w.shown}|${w.known}|${w.meaning?.name}|${w.strength.toFixed(2)}|${w.otherGuess?.name}`)
-      .join(';');
+    const debug = this.debugOn();
+    const key = `${debug};${t.words
+      .map((w) => `${w.shown}|${w.known}|${w.meaning?.name}|${w.strength.toFixed(2)}|${w.otherGuess?.name}|${w.inDoubt}`)
+      .join(';')}`;
     if (key === this.wordsKey) return;
     this.wordsKey = key;
 
@@ -192,7 +196,11 @@ export class Panel {
       const means = document.createElement('span');
       means.className = 'means';
       if (!w.meaning) means.textContent = ' · no idea yet';
-      else if (w.known) means.textContent = ` = ${describeMeaning(w.meaning.kind, w.meaning.name, true)}`;
+      else if (w.inDoubt) {
+        // Corrected (pass 15): it isn't sure, and asks when it hears it.
+        const also = w.otherGuess ? ` or ${describeMeaning(w.otherGuess.kind, w.otherGuess.name, false)}` : '';
+        means.textContent = ` · not sure now: ${describeMeaning(w.meaning.kind, w.meaning.name, false)}${also}?`;
+      } else if (w.known) means.textContent = ` = ${describeMeaning(w.meaning.kind, w.meaning.name, true)}`;
       else {
         const also = w.otherGuess ? ` or ${describeMeaning(w.otherGuess.kind, w.otherGuess.name, false)}` : '';
         means.textContent = ` · maybe ${describeMeaning(w.meaning.kind, w.meaning.name, false)}${also}?`;
@@ -202,9 +210,10 @@ export class Panel {
       const forget = document.createElement('button');
       forget.type = 'button';
       forget.className = 'forget';
-      forget.title = `Make it forget "${w.shown}"`;
+      forget.title = `Make it forget "${w.shown}" (a debugging tool: to fix a wrong word, scold it when it gets it wrong and pat it when it gets it right)`;
       forget.setAttribute('aria-label', `Forget ${w.shown}`);
       forget.textContent = '×';
+      forget.hidden = !debug;
       forget.addEventListener('click', () => this.onForget(w.text));
 
       const track = document.createElement('span');

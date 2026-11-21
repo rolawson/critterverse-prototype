@@ -1,6 +1,6 @@
 // The thin browser layer: wires the page to the simulation and draws what it reports.
 
-import { KINDS, TICK_HZ, bodyCard, thingCard } from '../core/index.ts';
+import { KINDS, TICK_HZ, bodyCard, thingCard, wordsCard } from '../core/index.ts';
 import type { KindName } from '../core/index.ts';
 import type { SimEvent, SimState, Thinking } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
@@ -438,7 +438,9 @@ function updateCard(): void {
   const card = thingCard(latest.genome, kind);
   // (And the critter's own card, folded up under it: what its actions take out of it. Rob, 11/21.)
   const body = bodyCard(latest.genome);
-  const key = `${card.title}|${card.lines.join('|')}|${body.lines.join('|')}`;
+  // (And how it learns words, pass 15.)
+  const words = wordsCard(latest.genome);
+  const key = `${card.title}|${card.lines.join('|')}|${body.lines.join('|')}|${words.lines.join('|')}`;
   if (key === cardKey) return;
   cardKey = key;
   el('cardtitle').textContent = cardKind ? card.title : `${card.title} (what it is looking at)`;
@@ -454,6 +456,8 @@ function updateCard(): void {
   fill('cardlines', card.lines);
   el('bodytitle').textContent = body.title;
   fill('bodylines', body.lines);
+  el('wordstitle').textContent = words.title;
+  fill('wordslines', words.lines);
 }
 
 // --- The room: click a thing to point at it, tap the pet, drag the food to the pet ---------------
@@ -730,6 +734,22 @@ function logEvents(events: SimEvent[]): void {
       case 'learned':
         if (e.kind === 'who') addLog(`It learned its name: "${e.shown}"`, 'learned');
         else addLog(`It learned "${e.shown}" = ${describeMeaning(e.kind, e.name, true)}`, 'learned');
+        break;
+      case 'doubt':
+        // Scolded right after it acted on a word it knew (pass 15): the word is in doubt now.
+        addLog(
+          e.known
+            ? `It isn't so sure "${e.shown}" means ${describeMeaning(e.kind, e.name, true)} now.`
+            : `It no longer thinks "${e.shown}" means ${describeMeaning(e.kind, e.name, true)}.`,
+          'bad',
+        );
+        break;
+      case 'tilt':
+        addLog(`It tilted its head: it isn't sure what "${e.shown}" means.`, 'pet');
+        break;
+      case 'cryword':
+        // Its word for a cry ("good", "no"), heard: a little of the feeling, fading if you never back it with Pat or Scold.
+        if (e.pull < 0.5) addLog(`"${e.shown}" means less to it now: back it up with ${e.kind === 'hurt' ? 'Scold' : 'Pat'} now and then.`);
         break;
       case 'yelped':
         // (With a word for the cry, the "It said: ouch!" line already says it.)
@@ -1140,7 +1160,22 @@ function showHint(text: string): void {
 
 // --- Frames ------------------------------------------------------------------------------
 
-const panel = new Panel((word) => client.send({ type: 'forget', word }));
+// The forget × is a debugging tool behind its own switch (pass 15: a wrong word is fixed with pat and scold now).
+const DEBUG_KEY = 'critters.debug';
+const debugBox = el<HTMLInputElement>('debug');
+try {
+  debugBox.checked = localStorage.getItem(DEBUG_KEY) === '1';
+} catch {
+  // Storage is unavailable: the switch starts off.
+}
+debugBox.addEventListener('change', () => {
+  try {
+    localStorage.setItem(DEBUG_KEY, debugBox.checked ? '1' : '0');
+  } catch {
+    // Not remembered: fine.
+  }
+});
+const panel = new Panel((word) => client.send({ type: 'forget', word }), () => debugBox.checked);
 let previous: Previous | null = null;
 let current: Previous | null = null;
 let lastPanelAt = 0;

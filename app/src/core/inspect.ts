@@ -3,7 +3,7 @@
 // This is the first "kit": a view on numbers the simulation already holds.
 
 import { DEC, decisionInputLabels, decisionInputs } from './brain.ts';
-import { feelStrength, isGuessing, meaningName, meaningOf, shownOf, shownText } from './language.ts';
+import { feelStrength, inDoubt, isGuessing, meaningName, meaningOf, shownOf, shownText } from './language.ts';
 import { HIDDEN_SCORE, musicPlayedSec, tooMuchMusic, whyNoSleep } from './sim.ts';
 import { lowName } from './low.ts';
 import type { ActionPhase, ClassName, DriveName, MeaningKind, SimState, VerbName, YelpName } from './types.ts';
@@ -20,6 +20,8 @@ export interface ThinkingWord {
   meaning: { kind: MeaningKind; name: string } | null;
   /** The second-best guess, when the pet is torn between two meanings. */
   otherGuess: { kind: MeaningKind; name: string; strength: number } | null;
+  /** Scolded right after it acted on it, and not settled since (pass 15): it isn't sure of this word. */
+  inDoubt: boolean;
 }
 
 export interface Thinking {
@@ -138,6 +140,7 @@ export function inspect(s: SimState): Thinking {
       timesHeard: w.timesHeard,
       meaning: m ? { kind: m.kind, name: meaningName(m) } : null,
       otherGuess: other,
+      inDoubt: inDoubt(s, w),
     };
   });
   words.sort((a, b) => b.strength - a.strength);

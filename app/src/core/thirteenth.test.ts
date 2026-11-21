@@ -251,7 +251,7 @@ describe('rest and sleep rest it more (section 5)', () => {
     delete old.pet.patsAsleep;
     old.genome.world.sleepBedPerSec = 0.03;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(12);
+    expect(loaded.version).toBe(13);
     expect(loaded.pet.patsAsleep).toEqual([]);
     expect(loaded.genome.world.sleepBedPerSec).toBe(defaultGenome().world.sleepBedPerSec);
   });
@@ -617,7 +617,7 @@ describe('fitting them in (sections 8, 9 and 11)', () => {
     const s = createSim(5, undefined, 'full');
     run(s, ticks(20));
     const { state: loaded, notes } = deserializeWithNotes(asVersion11Save(s));
-    expect(loaded.version).toBe(12);
+    expect(loaded.version).toBe(13);
     expect(notes.addedThings).toEqual(expect.arrayContaining(['plant', 'urn']));
     expect(thing(loaded, 'plant').state).toBe('sprout');
     expect(thing(loaded, 'urn').state).toBe('full');

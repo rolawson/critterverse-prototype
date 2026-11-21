@@ -641,3 +641,17 @@ summary {
     flex: 1 1 0;
   }
 }
+
+/* The debug switch beside the words heading (pass 15): small, so it doesn't compete with the words. */
+.switch.small {
+  min-height: 28px;
+  font-size: 12px;
+  font-weight: 400;
+  margin-left: 8px;
+  float: right;
+}
+
+.switch.small input {
+  width: 14px;
+  height: 14px;
+}

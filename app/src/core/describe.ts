@@ -239,6 +239,23 @@ export function bodyCard(g: Genome): ThingCard {
   return { title: 'Its body and mind', lines };
 }
 
+/**
+ * How it learns words (pass 15): fixing a word it got wrong, and its words for its two cries. Folded under the thing's
+ * card, like the body's. Every number here is the genome's.
+ */
+export function wordsCard(g: Genome): ThingCard {
+  const l = g.lang;
+  const lines: string[] = [];
+  const pct = (x: number): string => `${Math.round(x * 100)}%`;
+  lines.push(`a word it is still learning: a pat straight after means yes (its link to what is going on jumps ${pct(l.confirmUp)} of the way), a scolding means no (it drops ${pct(l.denyDown)})`);
+  if (l.wrongWordDown > 0) {
+    lines.push(`a word it knows but got wrong: a scolding within ${l.wrongWordSec} s of doing what the word meant to it weakens that meaning by ${pct(l.wrongWordDown)} (less than for a new word: old habits stick)`);
+    lines.push(`then it is in doubt about the word for ${l.doubtSec} s: hearing it, it asks ("eat?"), acts on it at ${pct(l.doubtStrength)} strength, and a pat when it does the right thing moves the meaning over`);
+  }
+  if (l.tiltSec > 0) lines.push(`torn between two meanings (the second at least ${pct(l.tornAt)} of the first) or in doubt, it holds still and tilts its head for ${l.tiltSec} s`);
+  return { title: 'How it learns words', lines };
+}
+
 /** The card for whatever a class index is (the thing the pet is looking at, say). */
 export function cardForClass(g: Genome, cls: number): ThingCard | null {
   const name = CLASSES[cls] as ClassName | undefined;

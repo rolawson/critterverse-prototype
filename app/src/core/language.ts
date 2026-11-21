@@ -19,6 +19,10 @@
 // The player can answer the pet's guesses, the way you would with a dog:
 //   - a pat just after an unsure word means "yes, that" and pins the word on what is present;
 //   - a scolding means "no, not that" and unpins it.
+//
+// A word it knows can be wrong ("eat" learned for jumping). A scolding right after it acts on it weakens the word's link to
+// what it did, less than for an unsure word, and puts the word in doubt: heard again, it tilts its head, asks ("eat?") and
+// waits for a yes or a no, so a pat for the right thing moves the meaning over (pass 15).
 
 import type { HeardWord, MeaningKind, SimEvent, SimState, WordEntry, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, WHO, YELPS } from './types.ts';
@@ -28,6 +32,12 @@ export const MAX_WORDS_PER_UTTERANCE = 5;
 export const MAX_WORD_LENGTH = 14;
 
 const KINDS: readonly MeaningKind[] = ['noun', 'verb', 'who', 'feel', 'yelp'];
+/**
+ * A word in doubt (pass 15) was about a thing or an action, and the doubt is about which: it moves only among those. (A
+ * scolded pet is plainly upset and has just cried out, and without this the word it is being corrected on drifted to
+ * "upset" or to its cry.)
+ */
+const OUTSIDE: readonly MeaningKind[] = ['noun', 'verb'];
 const SELF = WHO.indexOf('self');
 const WAIT = VERBS.indexOf('wait');
 const COME = VERBS.indexOf('come');
@@ -236,6 +246,26 @@ export function meaningName(m: Meaning): string {
   if (m.kind === 'feel') return FEELINGS[DRIVES[m.index]];
   if (m.kind === 'yelp') return YELPS[m.index];
   return 'itself';
+}
+
+/** Is the word in doubt: scolded right after it acted on it, and not settled since (pass 15)? */
+export function inDoubt(s: SimState, w: WordEntry): boolean {
+  return typeof w.doubtUntil === 'number' && s.tick < w.doubtUntil;
+}
+
+/** Is the word torn between two meanings: its second strongest link at least `tornAt` of its strongest, and not faint? */
+export function torn(s: SimState, w: WordEntry): boolean {
+  let first = 0;
+  let second = 0;
+  for (const kind of KINDS) {
+    for (const v of linksOf(w, kind)) {
+      if (v > first) {
+        second = first;
+        first = v;
+      } else if (v > second) second = v;
+    }
+  }
+  return second > s.genome.lang.quietBelow && second >= s.genome.lang.tornAt * first;
 }
 
 /** The word the pet would use for a class, an action, itself, a feeling or a cry: a known word whose main meaning is that. */
@@ -638,6 +668,8 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   const naming = singledOut(s) > g.namingAbove;
 
   let near: { heard: string; word: string } | null = null;
+  const knownNow: string[] = [];
+  let tilt: WordEntry | null = null;
   for (const { unit, shown } of cased) {
     // One sound off a word it knows (and not itself a word it knows): it takes it for that word, unsure, and asks.
     const guess: WordEntry | null = near ? null : nearWordOf(s, unit);
@@ -657,23 +689,29 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
     if (!w) continue;
     w.timesHeard++;
     noteSpelling(w, shown);
+    // A word it was corrected on (pass 15): it isn't sure of it, so it asks and waits for a yes or a no.
+    const doubted = inDoubt(s, w);
 
     const before = meaningOf(w);
     // A word it knows well changes slowly, so using it as a command doesn't unteach it.
     const plastic = 1 - g.stability * (before?.strength ?? 0);
-    for (const kind of KINDS) updateLinks(s, w, kind, before, plastic);
+    for (const kind of doubted ? OUTSIDE : KINDS) updateLinks(s, w, kind, before, plastic);
 
     const report = afterChange(s, w, ev);
     nameLanded(s, w);
-    const called = callBrain(s, w);
+    const called = callBrain(s, w, doubted ? g.doubtStrength : 1);
     if (called > nameCall) nameCall = called;
     if (w.known && report.meaning) {
-      if (report.meaning.kind === 'verb') heardKnownVerb = true;
+      if (report.meaning.kind === 'verb' && !doubted) heardKnownVerb = true;
       if (report.meaning.kind !== 'who') otherCall = true;
     }
-    if (!w.known) unsure.push(w.text);
-    if (report.strength > loudest) loudest = report.strength;
-    heard.push(report);
+    if (!w.known || doubted) unsure.push(w.text);
+    if (w.known) knownNow.push(w.text);
+    // Torn between two meanings, or in doubt: it holds still a moment and tilts its head.
+    if (!tilt && (doubted || (w.known && torn(s, w)))) tilt = w;
+    const strength = doubted ? report.strength * g.doubtStrength : report.strength;
+    if (strength > loudest) loudest = strength;
+    heard.push(doubted ? { ...report, known: false } : report);
   }
 
   // Hearing its name: it stops and looks at you, unless you went on to ask for something. With your hand in the room
@@ -703,8 +741,13 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   // it starts trying things to find out.
   if (unsure.length > 0) {
     const guessing = !naming && !heardKnownVerb;
-    // Plainly feeling something (or just cried out)? Then wait a moment for a pat before going off guessing.
-    const feelingOn = guessing && !handFedNow(s) && plainInside(s);
+    // Plainly feeling something (or just cried out)? Then wait a moment for a pat before going off guessing. (Not for a
+    // word in doubt: that one is about a thing or an action.)
+    const onlyDoubted = unsure.every((t) => {
+      const w = findWord(s, t);
+      return !!w && inDoubt(s, w);
+    });
+    const feelingOn = guessing && !handFedNow(s) && plainInside(s) && !onlyDoubted;
     s.lang.pending = {
       texts: unsure,
       since: s.tick,
@@ -723,6 +766,13 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
       p.until = s.tick + Math.round(g.confirmWindowSec * TICK_HZ);
     }
     p.near = near;
+  }
+
+  // The words it knew in this, so a scolding right after it acts on one can be about the word (pass 15).
+  if (knownNow.length > 0) s.lang.lastKnown = { texts: knownNow, tick: s.tick };
+  if (tilt && !s.pet.asleep) {
+    s.pet.tiltUntil = s.tick + Math.max(1, Math.round(g.tiltSec * TICK_HZ));
+    ev.push({ type: 'tilt', tick: s.tick, word: tilt.text, shown: shownOf(tilt) });
   }
 
   // The note about when the player started typing has been used up.
@@ -753,7 +803,7 @@ export function thingNearHand(s: SimState, x: number): WorldObject | null {
 export function recallPending(s: SimState): void {
   for (const text of s.lang.pending.texts) {
     const w = findWord(s, text);
-    if (w) callBrain(s, w);
+    if (w) callBrain(s, w, inDoubt(s, w) ? s.genome.lang.doubtStrength : 1);
   }
 }
 
@@ -792,7 +842,7 @@ export function confirmPending(s: SimState, ev: SimEvent[]): HeardWord[] {
   for (const text of s.lang.pending.texts) {
     const w = findWord(s, text);
     if (!w) continue;
-    for (const kind of KINDS) {
+    for (const kind of inDoubt(s, w) ? OUTSIDE : KINDS) {
       const links = linksOf(w, kind);
       for (let i = 0; i < links.length; i++) {
         const a = links[i];
@@ -802,8 +852,17 @@ export function confirmPending(s: SimState, ev: SimEvent[]): HeardWord[] {
         links[i] = !(next > 0) ? 0 : next > 1 ? 1 : next;
       }
     }
+    const wasDoubted = inDoubt(s, w);
     const report = afterChange(s, w, ev);
     nameLanded(s, w);
+    // "Yes, that" settles a word it was in doubt about (pass 15): known again, in its new meaning if that moved over.
+    if (wasDoubted && w.known) {
+      delete w.doubtUntil;
+      if (!report.justLearned && report.meaning) {
+        report.justLearned = true;
+        ev.push({ type: 'learned', tick: s.tick, word: w.text, shown: shownOf(w), kind: report.meaning.kind, name: report.meaning.name });
+      }
+    }
     if (!w.known) still.push(text);
     out.push(report);
   }
@@ -834,6 +893,27 @@ export function missPending(s: SimState, action: number): void {
     const w = findWord(s, text);
     if (w) w.verb[action] *= keep;
   }
+}
+
+/**
+ * "No, not that", about a word it knows (pass 15): scolded right after it carried out `text` by doing `action` to `cls`.
+ * The word's link to what it did weakens by `wrongWordDown` (less than for a word it is still learning: old habits stick),
+ * and the word is in doubt for a while. Returns false if the word wasn't one it knew, or it didn't mean what it did.
+ */
+export function doubtWord(s: SimState, text: string, action: number, cls: number, ev: SimEvent[]): boolean {
+  const g = s.genome.lang;
+  const w = findWord(s, text);
+  const m = w ? meaningOf(w) : null;
+  if (!w || !m || !w.known) return false;
+  const did = (m.kind === 'verb' && m.index === action) || (m.kind === 'noun' && m.index === cls);
+  if (!did) return false;
+  linksOf(w, m.kind)[m.index] *= 1 - g.wrongWordDown;
+  const after = meaningOf(w);
+  const strength = after?.strength ?? 0;
+  w.known = strength >= g.knownThreshold - g.knownSlack;
+  w.doubtUntil = s.tick + Math.max(1, Math.round(g.doubtSec * TICK_HZ));
+  ev.push({ type: 'doubt', tick: s.tick, word: w.text, shown: shownOf(w), kind: m.kind, name: meaningName(m), known: w.known });
+  return true;
 }
 
 /** Wipe a word from memory. A debugging tool for the player, not something the pet does. */
