@@ -1229,6 +1229,14 @@ Checked on the dev server (port 5184): one critter and two, at desktop width and
 - The `handicapped` cast and `languor` chevrons are small at the size in the room.
 - Eating always draws a fruit in its hands, even for soup or water; carrying has its hands where a held thing is drawn, not exactly on it.
 
+### After the review (11/21)
+
+A read-only review of C1b's save and look code found no bugs (523 tests; 91,800 second-critter rolls, all differing in ears, tail and pattern; odd and old looks all load). Four small things to pick up later:
+- **For C2:** a word's `from` names the critter by id. Once critters teach each other, a word from a critter that has died and been replaced would be credited to the newcomer (`panel.ts` `update()`, the `nameOf` callback in `main.ts`). Nothing sets `from` yet.
+- A critter that dies alone, beside the other's dead record, is logged as "Critter 2 has died" instead of "It has died" (`nameOf(..., ever=true)` in `main.ts`).
+- A very long name, or the bigger cards on a phone, can push a card past the stage's left edge (`layoutCards` in `render/critter.ts`).
+- A rolled inner-ear colour can be any hue (`rollLook` in `look.ts`), so a red one can sit beside a blue body. It is a small patch and never a state mark, but it's the one place a rolled look could put red near green.
+
 ## What feels off
 
 1. ~~**The health loop has gone quiet.**~~ _Twelfth pass: not any more. A newborn left alone dies about half the time in 10 minutes; a light touch saves nearly all. It may now be too harsh: see 12._ (Was: since the eating fix the pet fed itself inside a minute, so it almost never fell ill.)
