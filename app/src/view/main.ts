@@ -1,8 +1,8 @@
 // The thin browser layer: wires the page to the simulation and draws what it reports.
 
-import { KINDS, TICK_HZ, bodyCard, thingCard, wordsCard } from '../core/index.ts';
+import { KINDS, MAX_CRITTERS, TICK_HZ, bodyCard, living, meaningOf, selectedCritter, thingCard, wordsCard } from '../core/index.ts';
 import type { KindName } from '../core/index.ts';
-import type { SimEvent, SimState, Thinking } from '../core/index.ts';
+import type { Critter, SimEvent, SimState, Thinking } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
 import type { Frame } from './client.ts';
 import { Panel, describeMeaning } from './panel.ts';
@@ -97,6 +97,27 @@ if (client.loadNotes?.gaveEatingUrge) {
   showNotice('One of its feelings was at its worst when it was saved. A feeling left at its worst too long can now kill it, so it has been eased a little: look after it soon.');
 }
 
+// --- Who is who (C1a: up to two critters) -------------------------------------------------
+
+/** Its own name, as the player spelled it, once it knows one. */
+function ownName(c: Critter): string | null {
+  const w = c.lang.words.find((x) => x.known && meaningOf(x)?.kind === 'who');
+  return w ? (w.spelling ?? w.text) : null;
+}
+
+/**
+ * What the page calls a critter: its name, once it has one. Until then "It" while it is alone in the room, and
+ * "Critter 1" or "Critter 2" with two (the first, the bigger one with three ear petals; the second smaller, with five).
+ */
+function nameOf(s: SimState, c: Critter): string {
+  return ownName(c) ?? (s.critters.length > 1 ? `Critter ${c.id + 1}` : 'It');
+}
+
+/** Every critter's name, by id, for the drawing. */
+function namesOf(s: SimState): Record<number, string> {
+  return Object.fromEntries(s.critters.map((c) => [c.id, nameOf(s, c)]));
+}
+
 // --- Canvas ------------------------------------------------------------------------------
 
 const canvas = el<HTMLCanvasElement>('stage');
@@ -139,9 +160,9 @@ function setCam(x: number, byUser: boolean): void {
   if (byUser) userScrolledAt = performance.now();
 }
 
-/** Keep the pet in view: once it walks out of the middle half of the window, the window eases after it. */
+/** Keep the selected critter in view: once it walks out of the middle half of the window, the window eases after it. */
 function followPet(s: SimState): void {
-  const px = roomToPx(s.critters[0].pet.x);
+  const px = roomToPx(selectedCritter(s).pet.x);
   if (!camPlaced) {
     camPlaced = true;
     setCam(px - viewW / 2, false);
@@ -260,7 +281,17 @@ function showHeard(text: string): void {
 
 /** Every word the pet has met, with how well it knows each. */
 function metWords(): { text: string; known: boolean; timesHeard: number }[] {
-  return (latest?.critters[0].lang.words ?? []).map((w) => ({ text: w.text, known: w.known, timesHeard: w.timesHeard }));
+  // (Both critters' words, with two: the microphone's spellings should match either one's.)
+  const seen = new Set<string>();
+  const out: { text: string; known: boolean; timesHeard: number }[] = [];
+  for (const c of latest?.critters ?? []) {
+    for (const w of c.lang.words) {
+      if (seen.has(w.text)) continue;
+      seen.add(w.text);
+      out.push({ text: w.text, known: w.known, timesHeard: w.timesHeard });
+    }
+  }
+  return out;
 }
 
 const voice = createVoice({
@@ -304,7 +335,8 @@ if (!voice.supported) {
 }
 micButton.addEventListener('click', () => voice.toggle());
 
-el('pat').addEventListener('click', () => client.send({ type: 'pat' }));
+// The bar's Pat and Scold go to the selected critter, and say which (C1a, UI4: "Pat Mo").
+el('pat').addEventListener('click', () => client.send(latest ? { type: 'pat', who: latest.selected } : { type: 'pat' }));
 
 // --- Things in the room: light the candle, shut the jack-in-the-box --------------------------------
 
@@ -316,7 +348,7 @@ function thingOf(kind: string): SimState['objects'][number] | undefined {
 for (const kind of ['candle', 'jack', 'doll', 'soup', 'jambox', 'urn', 'lamp'] as const) {
   el(kind).addEventListener('click', () => {
     const o = thingOf(kind);
-    if (o && !latest?.critters[0].pet.dead) client.send({ type: 'toggle', id: o.id });
+    if (o && latest && living(latest).length > 0) client.send({ type: 'toggle', id: o.id });
   });
 }
 /** Set a button's tooltip and screen-reader label together. */
@@ -362,8 +394,9 @@ function updateRoomTools(s: SimState): void {
   jack.disabled = shut;
   // A switched-off button says why, so a press that does nothing isn't a mystery.
   label(jack, shut ? "Shut the jack-in-the-box. It's shut now: it pops when your pet pushes, hits or picks it up." : 'Shut the jack-in-the-box: it popped!');
-  doll.disabled = !d?.present || s.critters[0].pet.holding === d?.id;
-  label(doll, s.critters[0].pet.holding === d?.id ? "Squeeze the doll (not while it's holding it)" : 'Squeeze the doll: it squeaks');
+  const dollHeld = s.critters.some((c) => c.pet.holding === d?.id);
+  doll.disabled = !d?.present || dollHeld;
+  label(doll, dollHeld ? "Squeeze the doll (not while it's holding it)" : 'Squeeze the doll: it squeaks');
   soup.disabled = b?.state !== 'empty';
   label(soup, b?.state === 'empty' ? 'Refill the soup bowl' : 'Refill the soup bowl (it is full)');
   const playing = m?.state === 'playing';
@@ -372,14 +405,57 @@ function updateRoomTools(s: SimState): void {
   const full = !u || s.urn.drinks >= s.critters[0].genome.world.urnDrinks;
   urn.disabled = full;
   label(urn, full ? 'Refill the water urn (it is full)' : s.urn.drinks === 0 ? 'Refill the water urn (it is empty)' : 'Top up the water urn');
+  updateWhoTools(s);
 }
+
+/**
+ * The parts of the page that say which critter (C1a): the bar's "Pat Mo" and "Scold Mo" (UI4), the Add a critter button
+ * (UI9: switched off, and looking it, at two), the panel's heading and the affinity line each way (UI7).
+ */
+function updateWhoTools(s: SimState): void {
+  const two = s.critters.length > 1;
+  const sel = selectedCritter(s);
+  const name = nameOf(s, sel);
+  const pat = el<HTMLButtonElement>('pat');
+  const scold = el<HTMLButtonElement>('scold');
+  const patText = two ? `Pat ${name}` : 'Pat';
+  const scoldText = two ? `Scold ${name}` : 'Scold';
+  if (pat.textContent !== patText) pat.textContent = patText;
+  if (scold.textContent !== scoldText) scold.textContent = scoldText;
+  const add = el<HTMLButtonElement>('addcritter');
+  const alive = living(s).length;
+  add.disabled = alive >= MAX_CRITTERS || alive === 0;
+  label(add, alive >= MAX_CRITTERS ? 'Two critters: the most a room holds for now' : alive === 0 ? 'Start a new pet first' : 'Bring a second critter into the room: a newborn that knows no words');
+  const heading = two ? `What ${name} is thinking` : "What it's thinking";
+  const h = el('thinkingname');
+  if (h.textContent !== heading) h.textContent = heading;
+  const box = el('affinity');
+  box.hidden = !two;
+  if (two) {
+    const lines = s.critters
+      .filter((c) => !c.pet.dead)
+      .map((c) => {
+        const other = s.critters.find((x) => x !== c);
+        return other ? `${nameOf(s, c)} → ${nameOf(s, other)}: ${affinityWords(c.social.affinity)} (${c.social.affinity.toFixed(2)})` : '';
+      })
+      .filter((x) => x);
+    const text = lines.join('\n');
+    if (box.textContent !== text) box.textContent = text;
+  }
+}
+
+/** How much it likes the other critter, in words. */
+function affinityWords(a: number): string {
+  return a < 0.2 ? 'a stranger to it' : a < 0.4 ? 'getting to know it' : a < 0.6 ? 'likes it' : a < 0.8 ? 'likes it a lot' : 'its best friend';
+}
+el('addcritter').addEventListener('click', () => client.send({ type: 'add' }));
 
 // --- Buttons in the room: a thing's button shows once you tap the thing (Rob, 11/20) ---------------------------------
 
 /** The thing whose button is showing, and when it goes away by itself. */
 let openBadge: { id: number; until: number } | null = null;
-/** The Pat button over the pet, after you tap it. */
-let patBadgeUntil = 0;
+/** The Pat and Scold buttons over a critter, after you tap it (C1a, UI3): which one, and until when. */
+let patBadge: { who: number; until: number } | null = null;
 const BADGE_MS = 6000;
 const TAP_HINT_KEY = 'critters.taphint';
 let tapHintDone = false;
@@ -390,8 +466,8 @@ try {
 }
 el('taphint').hidden = tapHintDone;
 function openBadgeFor(id: number): void {
-  openBadge = latest && hasControl(latest, id) && latest.critters[0].pet.holding !== id ? { id, until: performance.now() + BADGE_MS } : null;
-  patBadgeUntil = 0;
+  openBadge = latest && hasControl(latest, id) && !latest.critters.some((c) => c.pet.holding === id) ? { id, until: performance.now() + BADGE_MS } : null;
+  patBadge = null;
   if (openBadge && !tapHintDone) {
     tapHintDone = true;
     el('taphint').hidden = true;
@@ -404,9 +480,21 @@ function openBadgeFor(id: number): void {
 }
 function closeBadges(): void {
   openBadge = null;
-  patBadgeUntil = 0;
+  patBadge = null;
 }
-el('scold').addEventListener('click', () => client.send({ type: 'scold' }));
+el('scold').addEventListener('click', () => client.send(latest ? { type: 'scold', who: latest.selected } : { type: 'scold' }));
+
+/**
+ * The critter whose Pat and Scold show over it right now: the one you tapped, for 6 s; otherwise the selected one while a
+ * word is on its mind (waiting for a "yes", or trying things to work it out), so a pat can land on it the moment it does the thing (C1a: measured in
+ * `npm run measure -- c1`). Null for none.
+ */
+function badgeNow(s: SimState, now: number): number | null {
+  if (patBadge && now < patBadge.until && s.critters.some((c) => c.id === patBadge!.who && !c.pet.dead)) return patBadge.who;
+  const sel = selectedCritter(s);
+  const p = sel.lang.pending;
+  return !sel.pet.dead && (p.texts.length > 0 || !!p.near) && s.tick <= p.until ? sel.id : null;
+}
 
 // --- Info cards: what each thing does, in numbers, behind a switch (off unless turned on) ------------------------
 
@@ -432,14 +520,15 @@ function updateCard(): void {
   const box = el('card');
   box.hidden = !numbersBox.checked || !latest;
   if (box.hidden || !latest) return;
-  const looking = latest.objects.find((o) => o.cls === latest!.critters[0].pet.attention && o.present)?.kind ?? null;
+  const sel = selectedCritter(latest);
+  const looking = latest.objects.find((o) => o.cls === sel.pet.attention && o.present)?.kind ?? null;
   const kind = cardKind ?? looking ?? 'food';
   if (!(KINDS as readonly string[]).includes(kind)) return;
-  const card = thingCard(latest.critters[0].genome, kind);
+  const card = thingCard(sel.genome, kind);
   // (And the critter's own card, folded up under it: what its actions take out of it. Rob, 11/21.)
-  const body = bodyCard(latest.critters[0].genome);
+  const body = bodyCard(sel.genome);
   // (And how it learns words, pass 15.)
-  const words = wordsCard(latest.critters[0].genome);
+  const words = wordsCard(sel.genome);
   const key = `${card.title}|${card.lines.join('|')}|${body.lines.join('|')}|${words.lines.join('|')}`;
   if (key === cardKey) return;
   cardKey = key;
@@ -530,15 +619,18 @@ canvas.addEventListener('pointerdown', (e) => {
   // the thing, so its pointing is taken back. (Rob, 11/20: a thing's button shows only once you tap it.)
   if (openBadge && performance.now() > openBadge.until) openBadge = null;
   const control = controlAt(latest, p.x, p.y, openBadge?.id);
-  if (control !== null && control !== latest.critters[0].pet.holding && !latest.critters[0].pet.dead) {
+  if (control !== null && !latest.critters.some((c) => c.pet.holding === control) && living(latest).length > 0) {
     client.send({ type: 'toggle', id: control });
     client.send({ type: 'unpoint' });
     openBadge = { id: control, until: performance.now() + BADGE_MS };
     return;
   }
-  if (performance.now() < patBadgeUntil && patBadgeAt(latest, p.x, p.y) && !latest.critters[0].pet.dead) {
-    client.send({ type: 'pat' });
-    patBadgeUntil = performance.now() + BADGE_MS;
+  // The Pat or Scold over a critter goes to that critter (C1a, UI3).
+  const badged = badgeNow(latest, performance.now());
+  const button = badged !== null ? patBadgeAt(latest, badged, p.x, p.y) : null;
+  if (badged !== null && button) {
+    client.send({ type: button, who: badged });
+    if (patBadge && patBadge.who === badged) patBadge.until = performance.now() + BADGE_MS;
     return;
   }
   const hit = hitTest(latest, p.x, p.y);
@@ -561,11 +653,11 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (!hit) return;
   if (hit.kind === 'pet') {
-    // Tapping the pet means "this is about you": its name until it has one, then its name or how it feels. A Pat
-    // button shows over it, for "tap the pet, say the word, press Pat".
-    client.send({ type: 'select' });
+    // Tapping a critter selects it (C1a, UI1) and means "this is about you": its name until it has one, then its name or
+    // how it feels. Pat and Scold show over it, for "tap the pet, say the word, press Pat".
+    client.send({ type: 'select', who: hit.who });
     openBadge = null;
-    patBadgeUntil = performance.now() + BADGE_MS;
+    patBadge = { who: hit.who, until: performance.now() + BADGE_MS };
   } else {
     client.send({ type: 'point', cls: hit.cls });
     cardKind = latest.objects.find((o) => o.id === hit.id)?.kind ?? cardKind;
@@ -587,7 +679,7 @@ canvas.addEventListener('pointermove', (e) => {
   handAt(p);
   canvas.classList.toggle(
     'oncontrol',
-    !press && !!latest && (controlAt(latest, p.x, p.y, openBadge?.id) !== null || (performance.now() < patBadgeUntil && patBadgeAt(latest, p.x, p.y))),
+    !press && !!latest && (controlAt(latest, p.x, p.y, openBadge?.id) !== null || onBadge(latest, p.x, p.y)),
   );
   if (!press) return;
   if (!press.dragging && Math.hypot(p.x - press.startX, p.y - press.startY) > DRAG_PX) {
@@ -600,6 +692,12 @@ canvas.addEventListener('pointermove', (e) => {
     holdAt(press.id, p.x);
   }
 });
+
+/** Is this point on the Pat or Scold showing over a critter? */
+function onBadge(s: SimState, x: number, y: number): boolean {
+  const who = badgeNow(s, performance.now());
+  return who !== null && patBadgeAt(s, who, x, y) !== null;
+}
 
 // While you drag a thing it is in your hand in the room: it moves with the hand, so the pet sees it move, and holding it
 // up in its sight shows it to the pet (twelfth pass). Only news is sent: a hand at rest needs none.
@@ -648,7 +746,9 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
     // Let go over the floating platform's top, it is put up there (anything but the furniture).
     const kind = latest.objects.find((o) => o.id === done.id)?.kind ?? '';
     const onto = kind !== 'platform' && canGoUp(kind) ? platformAt(latest, p.x, p.y) : null;
-    if (done.food && nearPet(latest, p.x, p.y)) client.send({ type: 'feed' });
+    // (Held out to a critter, it is that critter that takes it: C1a.)
+    const fed = done.food ? nearPet(latest, p.x, p.y) : null;
+    if (fed !== null) client.send({ type: 'feed', who: fed });
     else if (onto !== null) client.send({ type: 'move', id: done.id, x: pxToRoom(p.x), onto });
     else client.send({ type: 'move', id: done.id, x: pxToRoom(p.x) });
     return;
@@ -700,17 +800,19 @@ function newPet(): void {
   }
 }
 el('newpet').addEventListener('click', () => {
-  if (!latest?.critters[0].pet.dead && !confirm('Start again with a newborn? This pet and its words will be gone.')) return;
+  if (latest && living(latest).length > 0 && !confirm(`Start again with a newborn? ${latest.critters.length > 1 ? 'Both critters' : 'This pet'} and ${latest.critters.length > 1 ? 'their' : 'its'} words will be gone.`)) return;
   newPet();
 });
 // After it has died: a new pet when you are ready (it knows no words).
 el('startagain').addEventListener('click', newPet);
 const FEELING_WORDS: Record<string, string> = { hunger: 'hungry', tiredness: 'tired', boredom: 'bored', loneliness: 'lonely', distress: 'upset', pain: 'sore', fear: 'scared' };
+/** Every critter has died (C1a: with two, the notice waits for the last). It says how the last one went. */
 function showDeath(s: SimState): void {
-  const drive = s.critters[0].pet.diedOf >= 0 ? s.layout.drives[s.critters[0].pet.diedOf] : '';
-  const named = s.critters[0].lang.words.find((w) => w.known && w.who[0] > 0.5);
-  const who = named ? (named.spelling ?? named.text) : 'Your pet';
-  el('deathtext').textContent = `${who} has died. It was too ${FEELING_WORDS[drive] ?? 'unwell'} for too long. Start a new pet when you're ready: it will know no words.`;
+  const last = s.critters.reduce((a, b) => (b.pet.diedAt > a.pet.diedAt ? b : a));
+  const drive = last.pet.diedOf >= 0 ? s.layout.drives[last.pet.diedOf] : '';
+  const who = ownName(last) ?? (s.critters.length > 1 ? `Critter ${last.id + 1}` : 'Your pet');
+  const both = s.critters.length > 1 ? ' Both your critters are gone now.' : '';
+  el('deathtext').textContent = `${who} has died. It was too ${FEELING_WORDS[drive] ?? 'unwell'} for too long.${both} Start a new pet when you're ready: it will know no words.`;
   el('death').hidden = false;
 }
 
@@ -728,27 +830,58 @@ function addLog(text: string, cls = ''): void {
 /** The last pull seen of each of its cry words, so the log says once when one has worn thin. */
 const cryPull = new Map<string, number>();
 
+/**
+ * A log line about a critter, starting with its name (C1a, UI5): "It ..." becomes "Mo ...", and "the other critter" the
+ * other's name. Alone and unnamed, it stays "It".
+ */
+function about(e: SimEvent, text: string): string {
+  const s = latest;
+  const me = s && typeof e.who === 'number' ? s.critters.find((c) => c.id === e.who) : undefined;
+  if (!s || !me) return text;
+  const other = s.critters.find((c) => c !== me);
+  let out = text.replace(/^It\b/, nameOf(s, me));
+  if (other) out = out.replace(/the other critter/g, nameOf(s, other));
+  return out;
+}
+
+/** The critter an event happened to, if it says. */
+function critterOf(e: SimEvent): Critter | undefined {
+  return latest && typeof e.who === 'number' ? latest.critters.find((c) => c.id === e.who) : undefined;
+}
+
 function logEvents(events: SimEvent[]): void {
+  // (A squeak every critter hears is one squeak: logged, and played, once.)
+  let squeaked = false;
   for (const e of events) {
     switch (e.type) {
-      case 'said':
-        addLog(`It said: ${e.text}`, 'pet');
+      case 'said': {
+        // "Mo: no candle" (UI5). Alone and unnamed, as before.
+        const me = critterOf(e);
+        addLog(me && latest && (latest.critters.length > 1 || ownName(me)) ? `${nameOf(latest, me)}: ${e.text}` : `It said: ${e.text}`, 'pet');
+        break;
+      }
+      case 'arrived':
+        addLog('A second critter has come into the room, a newborn. Tap it, say a name, then press Pat.', 'learned');
         break;
       case 'learned':
-        if (e.kind === 'who') addLog(`It learned its name: "${e.shown}"`, 'learned');
-        else addLog(`It learned "${e.shown}" = ${describeMeaning(e.kind, e.name, true)}`, 'learned');
+        if (e.kind === 'who') addLog(about(e, `It learned its name: "${e.shown}"`), 'learned');
+        else if (e.kind === 'noun' && e.name === 'critter') addLog(about(e, `It learned "${e.shown}" is the other critter's name`), 'learned');
+        else addLog(about(e, `It learned "${e.shown}" = ${describeMeaning(e.kind, e.name, true)}`), 'learned');
         break;
       case 'doubt':
         // Scolded right after it acted on a word it knew (pass 15): the word is in doubt now.
         addLog(
-          e.known
-            ? `It isn't so sure "${e.shown}" means ${describeMeaning(e.kind, e.name, true)} now.`
-            : `It no longer thinks "${e.shown}" means ${describeMeaning(e.kind, e.name, true)}.`,
+          about(
+            e,
+            e.known
+              ? `It isn't so sure "${e.shown}" means ${describeMeaning(e.kind, e.name, true)} now.`
+              : `It no longer thinks "${e.shown}" means ${describeMeaning(e.kind, e.name, true)}.`,
+          ),
           'bad',
         );
         break;
       case 'tilt':
-        addLog(`It tilted its head: it isn't sure what "${e.shown}" means.`, 'pet');
+        addLog(about(e, `It tilted its head: it isn't sure what "${e.shown}" means.`), 'pet');
         break;
       case 'cryword': {
         // Its word for a cry ("good", "no"), heard: a little of the feeling, fading if you never back it with Pat or Scold.
@@ -760,36 +893,39 @@ function logEvents(events: SimEvent[]): void {
       }
       case 'yelped':
         // (With a word for the cry, the "It said: ouch!" line already says it.)
-        if (!e.word) addLog(e.kind === 'hurt' ? 'It yelped: that hurt.' : 'It squealed with delight.', e.kind === 'hurt' ? 'bad' : 'learned');
+        if (!e.word) addLog(about(e, e.kind === 'hurt' ? 'It yelped: that hurt.' : 'It squealed with delight.'), e.kind === 'hurt' ? 'bad' : 'learned');
         break;
       case 'effect':
-        addLog(`It ${e.note}.`);
+        addLog(about(e, `It ${e.note}.`));
         break;
       case 'health':
-        if (!e.ill) addLog('It is well again.', 'learned');
+        if (!e.ill) addLog(about(e, 'It is well again.'), 'learned');
         break;
       case 'low':
-        if (e.on) addLog(`It has sunk into ${e.state}: it has been ${FEELING_WORDS[e.drive] ?? e.drive} too long.`, 'bad');
-        else addLog(`It is over its ${e.state}.`, 'learned');
+        if (e.on) addLog(about(e, `It has sunk into ${e.state}: it has been ${FEELING_WORDS[e.drive] ?? e.drive} too long.`), 'bad');
+        else addLog(about(e, `It is over its ${e.state}.`), 'learned');
         break;
       case 'dying':
-        addLog(`It can't take much more: it is as ${FEELING_WORDS[e.drive] ?? e.drive} as it can be.`, 'bad');
+        addLog(about(e, `It can't take much more: it is as ${FEELING_WORDS[e.drive] ?? e.drive} as it can be.`), 'bad');
         break;
       case 'died':
-        addLog('It has died.', 'bad');
-        stopTune();
-        if (latest) showDeath(latest);
+        addLog(about(e, 'It has died.'), 'bad');
+        // (With two, the notice waits until the last has gone: C1a.)
+        if (latest && living(latest).length === 0) {
+          stopTune();
+          showDeath(latest);
+        }
         break;
       case 'sob':
-        addLog('It sobbed.', 'pet');
+        addLog(about(e, 'It sobbed.'), 'pet');
         break;
       case 'music':
         if (e.on) {
-          addLog(e.by === 'you' ? 'You pressed the jambox: music!' : 'It pressed the jambox: music!', e.by === 'you' ? 'you' : 'learned');
+          addLog(e.by === 'you' ? 'You pressed the jambox: music!' : about(e, 'It pressed the jambox: music!'), e.by === 'you' ? 'you' : 'learned');
           if (!paused) playTune();
         } else {
           if (e.by === 'you') addLog('You turned the jambox off.', 'you');
-          else if (e.by === 'it') addLog('It turned the jambox off.', 'learned');
+          else if (e.by === 'it') addLog(about(e, 'It turned the jambox off.'), 'learned');
           else addLog('The music stopped.');
           stopTune();
         }
@@ -798,14 +934,15 @@ function logEvents(events: SimEvent[]): void {
         if (latest) thrownAt.set(latest.objects.find((o) => o.kind === e.kind)?.id ?? -1, performance.now());
         break;
       case 'selfcare':
-        if (e.verb === 'eat') addLog('It was hungry and fed itself, without being told.', 'learned');
+        if (e.verb === 'eat') addLog(about(e, 'It was hungry and fed itself, without being told.'), 'learned');
         break;
       case 'sleep':
-        if (e.asleep) addLog('It fell asleep.', 'pet');
-        else if (e.by === 'you') addLog('You woke it up.', 'you');
+        if (e.asleep) addLog(about(e, 'It fell asleep.'), 'pet');
+        else if (e.by === 'you') addLog(latest && latest.critters.length > 1 ? `You woke ${nameOf(latest, critterOf(e) ?? latest.critters[0])} up.` : 'You woke it up.', 'you');
+        else if (e.by === 'other') addLog(about(e, 'It was woken by the other critter.'), 'bad');
         break;
       case 'handfed':
-        addLog('You held the food out and it took it from your hand.', 'you');
+        addLog(latest && latest.critters.length > 1 ? `You held the food out and ${nameOf(latest, critterOf(e) ?? latest.critters[0])} took it from your hand.` : 'You held the food out and it took it from your hand.', 'you');
         break;
       case 'moved': {
         const name = thingWord(e.kind);
@@ -815,7 +952,7 @@ function logEvents(events: SimEvent[]): void {
       }
       case 'holding':
         // (Not when it is you who took it: "You moved the..." says so.)
-        if (!e.held && !events.some((x) => x.type === 'moved' || x.type === 'toggled')) addLog(`It let go of the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind}.`);
+        if (!e.held && !events.some((x) => x.type === 'moved' || x.type === 'toggled')) addLog(about(e, `It let go of the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind}.`));
         break;
       case 'toggled':
         if (e.kind === 'candle') addLog(e.state === 'lit' ? 'You lit the candle.' : 'You blew the candle out.', 'you');
@@ -831,15 +968,18 @@ function logEvents(events: SimEvent[]): void {
         else if (e.stage !== 'sprout') addLog(`The plant grew: it is ${e.stage === 'leafy' ? 'leafy' : `a ${e.stage}`} now.`);
         break;
       case 'watered':
-        addLog(e.by === 'you' ? 'You watered the plant.' : 'It watered the plant!', e.by === 'you' ? 'you' : 'learned');
+        addLog(e.by === 'you' ? 'You watered the plant.' : about(e, 'It watered the plant!'), e.by === 'you' ? 'you' : 'learned');
         break;
       case 'glimmer':
         // Two things that go together: the log says so once it was the critter's doing, or the plant under a window.
         if (e.pair === 'plant and window') addLog('The plant glimmers under the window: it grows faster there.');
-        else if (e.pair === 'doll and bed' && e.by === 'it') addLog('It put the doll by the bed. They glimmer.', 'learned');
+        else if (e.pair === 'doll and bed' && e.by === 'it') addLog(about(e, 'It put the doll by the bed. They glimmer.'), 'learned');
         else if (e.pair === 'doll and bed') addLog('The doll and the bed glimmer: they go together.');
         break;
       case 'squeak':
+        // (Every critter hears a squeak: once is enough in the log, the selected one's start, or the first's.)
+        if (squeaked) break;
+        squeaked = true;
         playSqueak();
         addLog(
           `${e.by === 'you' ? 'You squeezed the doll.' : 'The doll squeaked.'} ${e.fright >= 0.15 ? 'It jumped!' : e.fright >= 0.05 ? 'It flinched.' : 'It barely noticed.'}`,
@@ -847,18 +987,20 @@ function logEvents(events: SimEvent[]): void {
         );
         break;
       case 'fell':
-        addLog('It fell off the platform!', 'bad');
+        addLog(about(e, 'It fell off the platform!'), 'bad');
         break;
       case 'unseen':
         // A tap on a thing it can't see from where it is: no pointing (thirteenth pass). Its button still works.
+        // (With two, only the selected one's says so: the other may see it, or not.)
+        if (latest && typeof e.who === 'number' && e.who !== latest.selected) break;
         unseenHintUntil = performance.now() + UNSEEN_HINT_MS;
-        addLog(`It can't see the ${thingWord(e.kind)} from here.`);
+        addLog(about(e, `It can't see the ${thingWord(e.kind)} from here.`));
         break;
       case 'reward':
-        if (e.source === 'a pat') addLog('You patted it.');
+        if (e.source === 'a pat') addLog(latest && latest.critters.length > 1 ? `You patted ${nameOf(latest, critterOf(e) ?? latest.critters[0])}.` : 'You patted it.');
         break;
       case 'punishment':
-        if (e.source === 'a scolding') addLog('You scolded it.', 'bad');
+        if (e.source === 'a scolding') addLog(latest && latest.critters.length > 1 ? `You scolded ${nameOf(latest, critterOf(e) ?? latest.critters[0])}.` : 'You scolded it.', 'bad');
         break;
     }
   }
@@ -937,7 +1079,7 @@ function playPhrase(): void {
   }
 }
 function jamPlaying(): boolean {
-  return !latest?.critters[0].pet.dead && latest?.objects.find((o) => o.kind === 'jambox')?.state === 'playing';
+  return !!latest && living(latest).length > 0 && latest.objects.find((o) => o.kind === 'jambox')?.state === 'playing';
 }
 function playTune(): void {
   stopTune();
@@ -1236,7 +1378,7 @@ function thrownSeconds(now: number): Map<number, number> {
 function onFrame(frame: Frame): void {
   latest = frame.state;
   // It has died (now, or before the page was closed): the notice, with a new pet when you are ready.
-  if (frame.state.critters[0].pet.dead && el('death').hidden) showDeath(frame.state);
+  if (living(frame.state).length === 0 && el('death').hidden) showDeath(frame.state);
   if (frame.ticked || !current) {
     previous = current ?? snapshotPositions(frame.state);
     current = snapshotPositions(frame.state);
@@ -1265,14 +1407,15 @@ function onFrame(frame: Frame): void {
     listening:
       typing ||
       hearing ||
-      (frame.state.critters[0].lang.listening.tick >= 0 && frame.state.tick - frame.state.critters[0].lang.listening.tick < TICK_HZ),
+      (selectedCritter(frame.state).lang.listening.tick >= 0 && frame.state.tick - selectedCritter(frame.state).lang.listening.tick < TICK_HZ),
     playerSaid: playerSaid ? { text: playerSaid.text, age: (now - playerSaid.at) / 1000 } : null,
     dragging,
     hover,
     camX,
     viewW,
     openBadge: openBadge && now < openBadge.until ? openBadge.id : null,
-    patBadge: now < patBadgeUntil,
+    patBadge: badgeNow(frame.state, now),
+    names: namesOf(frame.state),
     thrown: thrownSeconds(now),
   });
   drawMinimap(mctx, frame.state, camX, viewW, minimap.clientWidth, minimap.clientHeight);

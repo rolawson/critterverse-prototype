@@ -25,6 +25,8 @@ const FEELING: Record<string, string> = {
 export function describeMeaning(kind: MeaningKind, name: string, known: boolean): string {
   switch (kind) {
     case 'noun':
+      // (C1a: 'critter' is the other one in the room.)
+      if (name === 'critter') return 'the other critter';
       return known ? `the ${name}` : name;
     case 'verb':
       return known ? `to ${name}` : name;
@@ -92,7 +94,7 @@ export class Panel {
     const secs = Math.floor(t.seconds % 60);
     el('age').textContent = `· age ${mins}:${String(secs).padStart(2, '0')}`;
 
-    el('looking').textContent = t.lookingAt ? `the ${t.lookingAt}` : 'nothing yet';
+    el('looking').textContent = t.lookingAt === 'critter' ? 'the other critter' : t.lookingAt ? `the ${t.lookingAt}` : 'nothing yet';
     el('doing').textContent = t.phase === 'approach' ? `${t.doing} (walking over)` : t.doing;
     el('why').textContent = t.why.length
       ? t.why.map((w) => `${w.label} ${w.amount >= 0 ? '+' : '−'}${Math.abs(w.amount).toFixed(2)}`).join(', ')
