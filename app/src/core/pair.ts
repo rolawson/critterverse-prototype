@@ -3,7 +3,8 @@
 
 import { applyDriveChanges, driftDrive, fadePerTick } from './chemistry.ts';
 import { CRITTER, closeTo, coolTo, otherOf, tickAffinity, warmTo } from './others.ts';
-import { confirmPending, echoFor, pendingLive } from './language.ts';
+import { defaultGenome } from './genome.ts';
+import { confirmPending, echoFor, forgetWord, meaningOf, pendingLive } from './language.ts';
 import type { Critter, SimEvent, SimState } from './types.ts';
 import { TICK_HZ } from './types.ts';
 import { FEAR, LONELINESS, MAX_CRITTERS } from './base.ts';
@@ -27,11 +28,22 @@ export function addCritter(s: SimState, ev: SimEvent[] = []): Critter | null {
   const middle = roomWidth(s) / 2;
   const x = clampRoom(s, first.pet.x + (first.pet.x <= middle ? 1 : -1) * NEWCOMER_APART);
   const me = newborn(id, worldGenome(s), x);
+  // The newcomer is a stranger to the one that stayed: it forgets how much it liked a critter that died, and the word it
+  // had for that one's name, which would now name this one.
+  first.social.affinity = first.genome.social.affinityStart;
+  for (const w of [...first.lang.words]) {
+    const m = meaningOf(w);
+    if (m && m.kind === 'noun' && m.index === CRITTER) forgetWord(first, w.text);
+  }
+  // Its look is the default genome's, or the blue small one, whichever the one that stayed is not: a replacement never
+  // shrinks again, and the two coats never become one. (C1b replaces this look.)
+  const base = defaultGenome().look;
+  const stayedBlue = first.genome.look.body === BLUE_COAT;
   const look = me.genome.look;
   look.earPetals = first.genome.look.earPetals === 5 ? 3 : 5;
-  look.size = first.genome.look.size * 0.85;
-  look.body = '#8fb8e8';
-  look.spots = '#5f87b8';
+  look.size = stayedBlue ? base.size : base.size * 0.85;
+  look.body = stayedBlue ? base.body : BLUE_COAT;
+  look.spots = stayedBlue ? base.spots : '#5f87b8';
   me.pet.facing = first.pet.x >= x ? 1 : -1;
   me.brain.redecideAt = s.tick;
   if (dead) s.critters[s.critters.indexOf(dead)] = me;
@@ -40,6 +52,9 @@ export function addCritter(s: SimState, ev: SimEvent[] = []): Critter | null {
   ev.push({ type: 'arrived', tick: s.tick, who: me.id });
   return me;
 }
+
+/** The blue coat of the second, smaller critter. */
+const BLUE_COAT = '#8fb8e8';
 
 /** How far from the first critter a new one arrives: close enough to notice it, a little over its close range. */
 const NEWCOMER_APART = 25;
