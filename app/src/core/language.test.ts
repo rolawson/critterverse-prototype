@@ -118,7 +118,8 @@ describe('learning a word takes a realistic number of repetitions', () => {
 
   it('keeps three nouns and a verb apart', () => {
     for (const seed of SEEDS.slice(0, 5)) {
-      const s = createSim(seed);
+      // (Thirteenth pass: getting about tires it, and a pet asleep half the lesson is a test of sleep, not of words.)
+      const s = createSim(seed, oldFeelings());
       run(s, ticks(5));
       for (const cls of CLASSIC) teachNoun(s, cls, cls);
       teachVerb(s, 'push', 'push');

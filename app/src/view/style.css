@@ -91,7 +91,8 @@ h1 {
 
 /* A toggle shows its state in its picture: the flame only while the candle is lit, the sound waves only while the jambox plays. */
 .roomtools button.icon[aria-pressed='false'] .flame,
-.roomtools button.icon[aria-pressed='false'] .waves {
+.roomtools button.icon[aria-pressed='false'] .waves,
+.roomtools button.icon[aria-pressed='false'] .blob {
   display: none;
 }
 

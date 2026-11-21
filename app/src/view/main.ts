@@ -66,7 +66,7 @@ if (client.loadNotes?.gaveEatingUrge) {
     'This pet was born before pets knew to eat by themselves, so it may never have fed itself. It has that urge now. ' +
       'If it still won\'t eat, drag the food to it, or press New pet for a fresh one.',
   );
-} else if (addedThings.length > 0 || client.loadNotes?.respread || (client.loadNotes?.removedThings.length ?? 0) > 0) {
+} else if (addedThings.length > 0 || client.loadNotes?.respread || client.loadNotes?.lampOff || (client.loadNotes?.removedThings.length ?? 0) > 0) {
   // A pet from an earlier build: its room has changed, and it has never seen the new things.
   const notes = client.loadNotes!;
   const names: Record<string, string> = {
@@ -79,6 +79,8 @@ if (client.loadNotes?.gaveEatingUrge) {
     platform: 'a floating platform (it can climb up, and fall off)',
     soup: 'a bowl of soup (press the button on the empty bowl to refill it)',
     jambox: 'a jambox, at the far right (tap it, then its button, to turn music on for a minute, and again to turn it off)',
+    plant: 'a plant in a pot (it grows while the game is open, faster under a window and when watered, and flowers in the end)',
+    urn: 'a glass urn of water (it drinks from it; put it by the plant to water it; tap it, then its button, to refill it)',
   };
   const and = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
   const parts: string[] = [];
@@ -87,6 +89,7 @@ if (client.loadNotes?.gaveEatingUrge) {
   const fresh = addedThings.filter((k) => !(notes.removedThings.includes('platform') && k === 'trampoline'));
   if (fresh.length > 0) parts.push(`New in the room: ${and(fresh.map((k) => names[k] ?? k))}.`);
   if (notes.forgotWords.length > 0) parts.push(`It forgot ${and(notes.forgotWords.map((w) => `"${w}"`))}, which were about the platform.`);
+  if (notes.lampOff) parts.push('The lava lamp turns on and off now, and it is off: tap it, then its button, to switch it on. Its light makes rest and sleep near it poorer.');
   if (notes.eased) parts.push('One of its feelings was at its worst when it was saved. A feeling left at its worst too long can now kill it, so it has been eased a little: look after it soon.');
   parts.push('Otherwise it has its words and habits as before.');
   showNotice(parts.join(' '));
@@ -310,7 +313,7 @@ function thingOf(kind: string): SimState['objects'][number] | undefined {
 }
 // One icon per thing you can do something to (twelfth pass: icons, with the words in the tooltip). The same as the
 // thing's own button in the room.
-for (const kind of ['candle', 'jack', 'doll', 'soup', 'jambox'] as const) {
+for (const kind of ['candle', 'jack', 'doll', 'soup', 'jambox', 'urn', 'lamp'] as const) {
   el(kind).addEventListener('click', () => {
     const o = thingOf(kind);
     if (o && !latest?.pet.dead) client.send({ type: 'toggle', id: o.id });
@@ -332,16 +335,25 @@ function updateRoomTools(s: SimState): void {
   const d = find('doll');
   const b = find('soup');
   const m = find('jambox');
+  const u = find('urn');
+  const l = find('lamp');
   const candle = el<HTMLButtonElement>('candle');
   const jack = el<HTMLButtonElement>('jack');
   const doll = el<HTMLButtonElement>('doll');
   const soup = el<HTMLButtonElement>('soup');
   const jam = el<HTMLButtonElement>('jambox');
+  const urn = el<HTMLButtonElement>('urn');
+  const lamp = el<HTMLButtonElement>('lamp');
   candle.hidden = !c;
   jack.hidden = !j;
   doll.hidden = !d;
   soup.hidden = !b;
   jam.hidden = !m;
+  urn.hidden = !u;
+  lamp.hidden = !l;
+  const glowing = l?.state === 'on';
+  lamp.setAttribute('aria-pressed', String(glowing));
+  tip(lamp, glowing ? 'Switch the lava lamp off (its light makes rest and sleep near it poorer)' : 'Switch the lava lamp on');
   // A toggle keeps one constant accessible name with aria-pressed for its state; the tooltip says what a press will do.
   const lit = c?.state === 'lit';
   tip(candle, lit ? 'Blow the candle out' : 'Light the candle. A lit candle hurts to touch.');
@@ -357,6 +369,9 @@ function updateRoomTools(s: SimState): void {
   const playing = m?.state === 'playing';
   jam.setAttribute('aria-pressed', String(playing));
   tip(jam, playing ? 'Turn the music off' : 'Play music for a minute');
+  const full = !u || s.urn.drinks >= s.genome.world.urnDrinks;
+  urn.disabled = full;
+  label(urn, full ? 'Refill the water urn (it is full)' : s.urn.drinks === 0 ? 'Refill the water urn (it is empty)' : 'Top up the water urn');
 }
 
 // --- Buttons in the room: a thing's button shows once you tap the thing (Rob, 11/20) ---------------------------------
@@ -759,7 +774,7 @@ function logEvents(events: SimEvent[]): void {
         addLog('You held the food out and it took it from your hand.', 'you');
         break;
       case 'moved': {
-        const name = e.kind === 'jack' ? 'jack-in-the-box' : e.kind === 'lamp' ? 'lava lamp' : e.kind === 'food' ? 'apple' : e.kind === 'soup' ? 'soup bowl' : e.kind;
+        const name = thingWord(e.kind);
         const up = e.on;
         addLog(up ? `You put the ${name} up on the platform.` : `You moved the ${name}.`, 'you');
         break;
@@ -772,6 +787,23 @@ function logEvents(events: SimEvent[]): void {
         if (e.kind === 'candle') addLog(e.state === 'lit' ? 'You lit the candle.' : 'You blew the candle out.', 'you');
         else if (e.kind === 'jack') addLog('You shut the jack-in-the-box.', 'you');
         else if (e.kind === 'soup') addLog('You filled the soup bowl.', 'you');
+        else if (e.kind === 'urn') addLog('You filled the water urn.', 'you');
+        // (When it switches the lamp itself, its own line says so.)
+        else if (e.kind === 'lamp' && e.by !== 'it') addLog(e.state === 'on' ? 'You switched the lava lamp on.' : 'You switched the lava lamp off.', 'you');
+        break;
+      case 'grew':
+        // (Cut back to a sprout, it ate the flower: the meal's own line says so.)
+        if (e.stage === 'flower') addLog('The plant is in flower!', 'learned');
+        else if (e.stage !== 'sprout') addLog(`The plant grew: it is ${e.stage === 'leafy' ? 'leafy' : `a ${e.stage}`} now.`);
+        break;
+      case 'watered':
+        addLog(e.by === 'you' ? 'You watered the plant.' : 'It watered the plant!', e.by === 'you' ? 'you' : 'learned');
+        break;
+      case 'glimmer':
+        // Two things that go together: the log says so once it was the critter's doing, or the plant under a window.
+        if (e.pair === 'plant and window') addLog('The plant glimmers under the window: it grows faster there.');
+        else if (e.pair === 'doll and bed' && e.by === 'it') addLog('It put the doll by the bed. They glimmer.', 'learned');
+        else if (e.pair === 'doll and bed') addLog('The doll and the bed glimmer: they go together.');
         break;
       case 'squeak':
         playSqueak();
@@ -783,6 +815,11 @@ function logEvents(events: SimEvent[]): void {
       case 'fell':
         addLog('It fell off the platform!', 'bad');
         break;
+      case 'unseen':
+        // A tap on a thing it can't see from where it is: no pointing (thirteenth pass). Its button still works.
+        unseenHintUntil = performance.now() + UNSEEN_HINT_MS;
+        addLog(`It can't see the ${thingWord(e.kind)} from here.`);
+        break;
       case 'reward':
         if (e.source === 'a pat') addLog('You patted it.');
         break;
@@ -793,7 +830,17 @@ function logEvents(events: SimEvent[]): void {
   }
 }
 
+/** What the log calls a thing. */
+function thingWord(kind: string): string {
+  return kind === 'jack' ? 'jack-in-the-box' : kind === 'lamp' ? 'lava lamp' : kind === 'food' ? 'apple' : kind === 'soup' ? 'soup bowl' : kind === 'urn' ? 'water urn' : kind;
+}
+
 // --- Hint: the one next thing to try ---------------------------------------------------------
+
+/** A tap on a thing out of its sight: the hint says so for a few seconds (thirteenth pass). */
+const UNSEEN_HINT = "It can't see that from here. Tap something nearer, or drag it closer. (Its button still works.)";
+const UNSEEN_HINT_MS = 4000;
+let unseenHintUntil = 0;
 
 const DOING: Record<string, string> = {
   wait: 'waiting',
@@ -944,7 +991,7 @@ function hintFor(t: Thinking): string {
   // Gone, or close to it: nothing else matters.
   if (t.dead) return `It has died: it was too ${t.dead.feeling} for too long. Press *Start a new pet* when you're ready.`;
   if (t.dying) {
-    return `It is as ${t.dying.feeling} as it can be, and can't take much more (about ${Math.max(1, Math.ceil(t.dying.secondsLeft))} s while you watch). ${REMEDY[t.dying.drive] ?? ''}`;
+    return `It is as ${t.dying.feeling} as it can be, and can't take much more (about ${Math.max(1, Math.ceil(t.dying.secondsLeft))} s while you watch). ${remedy(t, t.dying.drive, wordFor('verb', 'sleep'))}`;
   }
   if (t.guessing) {
     const feedTip = level('hunger') >= 0.6 && !wordFor('verb', 'eat') ? ' If you meant eating, *drag the food to it*.' : '';
@@ -989,6 +1036,12 @@ function hintFor(t: Thinking): string {
   if (level('tiredness') >= (t.ill ? 0.5 : 0.75) && !(t.doing === 'rest' || t.doing === 'sleep')) {
     const sleep = wordFor('verb', 'sleep') ?? wordFor('verb', 'rest');
     const bed = wordFor('noun', 'bed');
+    // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet. Say what is keeping it off the bed.)
+    if (t.bedKeptAwakeBy) {
+      const [reason, fix] = KEPT_AWAKE[t.bedKeptAwakeBy];
+      const tell = sleep ? `tell it *${sleep}${bed ? ` ${bed}` : ''}*` : 'teach it a word for sleeping';
+      return `It's worn out, and it won't go to sleep on the bed by itself while ${reason}. ${capFirst(fix ? `${fix}, or ${tell}` : tell)}.`;
+    }
     if (sleep) {
       const more = plainFeeling?.drive === 'tiredness' ? ` Or teach it to say so: ${teachFeeling}.` : '';
       return `It's worn out. Tell it: *${sleep}${bed ? ` ${bed}` : ''}*.${more}`;
@@ -997,7 +1050,7 @@ function hintFor(t: Thinking): string {
   }
   // In a low state (other than from hunger or tiredness, which have their own hints above): what helps.
   const low = t.lows.find((l) => l.drive !== 'hunger' && l.drive !== 'tiredness' && level(l.drive) > 0.6);
-  if (low) return `It's in ${low.state}: it has been ${low.feeling} too long. ${REMEDY[low.drive] ?? ''}`;
+  if (low) return `It's in ${low.state}: it has been ${low.feeling} too long. ${remedy(t, low.drive, wordFor('verb', 'sleep'))}`;
   // It just cried out and has no word for that cry: a word said now, and a pat, becomes its word for it.
   if (t.yelp && !t.yelp.wordKnown && t.yelp.recent && known.length > 0 && !t.ill) {
     const hurt = t.yelp.name === 'hurt';
@@ -1035,12 +1088,34 @@ function hintFor(t: Thinking): string {
 const REMEDY: Record<string, string> = {
   hunger: '*Drag the apple to it*, or give it soup.',
   tiredness: 'Let it sleep: the bed is best. A *Pat* helps a little.',
-  boredom: 'Give it something to do: the ball, the lava lamp, or *press the jambox*.',
+  boredom: 'Give it something to do: the ball, *switch the lava lamp on*, or *press the jambox*.',
   loneliness: '*Pat it*, hold your pointer by it, or *squeeze the doll*.',
   distress: 'Soup calms it, and so do a squeak of the doll, the trampoline and music.',
   pain: 'Soup is the best thing for it. Resting on the bed helps slowly.',
   fear: '*Pat it*, or hold your pointer by it. Cuddling the doll, sleep and soup help too.',
 };
+
+/**
+ * What to do about a feeling. For tiredness, when something keeps it from going to sleep on the bed by itself (Rob,
+ * 11/20: it only sleeps by itself somewhere dark and quiet), name it and say how to fix it.
+ */
+function remedy(t: Thinking, drive: string, sleepWord: string | null): string {
+  if (drive !== 'tiredness' || !t.bedKeptAwakeBy) return REMEDY[drive] ?? '';
+  const [reason, fix] = KEPT_AWAKE[t.bedKeptAwakeBy];
+  const tell = sleepWord ? `say *${sleepWord}*` : 'teach it a word for sleep';
+  return `It won't go to sleep on the bed by itself while ${reason}: ${fix ? `${fix}, or ${tell}` : tell}. By itself it only sleeps somewhere dark and quiet.`;
+}
+
+/** What keeps it from going to sleep on the bed by itself, in words, and what the player can do about it. */
+const KEPT_AWAKE: Record<NonNullable<Thinking['bedKeptAwakeBy']>, [string, string | null]> = {
+  lamp: ["the lava lamp's light is on the bed", '*switch the lava lamp off*'],
+  candle: ["the candle's light reaches the bed", '*blow the candle out*'],
+  jambox: ['the music is playing near the bed', '*turn the jambox off*'],
+  window: ['the bed is by a window', null],
+};
+
+/** "*switch it off*" → "*Switch it off*". */
+const capFirst = (text: string): string => text.replace(/^(\*?)(.)/, (_, star: string, c: string) => star + c.toUpperCase());
 
 /** Show a hint, turning *starred* parts bold without ever treating player text as HTML. */
 function showHint(text: string): void {
@@ -1152,7 +1227,7 @@ function onFrame(frame: Frame): void {
     updateRoomTools(frame.state);
     syncTune();
     updateCard();
-    const hint = hintFor(frame.thinking);
+    const hint = now < unseenHintUntil ? UNSEEN_HINT : hintFor(frame.thinking);
     if (hint !== lastHint) {
       lastHint = hint;
       showHint(hint);

@@ -2,7 +2,7 @@
 // Nothing in here changes the simulation. Swap this file and the game looks different;
 // the pet behaves the same.
 
-import { CLASSES, DRIVES, PLATFORM_HALF_WIDTH, ROOMS, TICK_HZ, VERBS, canGoOnPlatform, roomWidth, visibility } from '../core/index.ts';
+import { CLASSES, DRIVES, PLANT_STAGES, PLATFORM_HALF_WIDTH, ROOMS, TICK_HZ, VERBS, canGoOnPlatform, letDownBy, roomWidth, visibility } from '../core/index.ts';
 import type { SimState } from '../core/index.ts';
 
 /**
@@ -76,7 +76,7 @@ function ellipse(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number
   ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, Math.PI * 2);
 }
 
-function drawRoom(ctx: CanvasRenderingContext2D, width: number): void {
+function drawRoom(ctx: CanvasRenderingContext2D, width: number, windows: readonly (readonly [number, number])[]): void {
   const wall = ctx.createLinearGradient(0, 0, 0, FLOOR_Y);
   wall.addColorStop(0, '#fdf3e3');
   wall.addColorStop(1, '#f8e7d0');
@@ -86,20 +86,23 @@ function drawRoom(ctx: CanvasRenderingContext2D, width: number): void {
   ctx.fillRect(0, FLOOR_Y - 8, width, STAGE_H - FLOOR_Y + 8);
   ctx.fillStyle = '#dcbd92';
   ctx.fillRect(0, FLOOR_Y - 8, width, 6);
-  // Windows, so the wall isn't bare: one for each screen's worth of room.
-  for (let wx = 430; wx + 140 < width; wx += 640) {
+  // The windows (thirteenth pass: part of the room, so a plant under one grows faster). Each is drawn from where it
+  // starts to where it ends along the wall.
+  for (const [a, b] of windows) {
+    const wx = roomToPx(a);
+    const ww = roomToPx(b) - wx;
     ctx.fillStyle = '#d7ecf5';
     ctx.strokeStyle = '#fffaf2';
     ctx.lineWidth = 8;
     ctx.beginPath();
-    ctx.roundRect(wx, 50, 140, 110, 14);
+    ctx.roundRect(wx, 50, ww, 110, 14);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(wx + 70, 50);
-    ctx.lineTo(wx + 70, 160);
+    ctx.moveTo(wx + ww / 2, 50);
+    ctx.lineTo(wx + ww / 2, 160);
     ctx.moveTo(wx, 105);
-    ctx.lineTo(wx + 140, 105);
+    ctx.lineTo(wx + ww, 105);
     ctx.lineWidth = 5;
     ctx.stroke();
   }
@@ -285,17 +288,23 @@ function drawDoll(ctx: CanvasRenderingContext2D, x: number, cuddled: boolean): v
 }
 
 /** A lava lamp: a tapered glass on a metal base, with slow blobs rising and falling inside. */
-function drawLamp(ctx: CanvasRenderingContext2D, x: number, time: number): void {
+/**
+ * The lava lamp. On (thirteenth pass: it has a switch), it glows and its blobs rise and fall; off, the glass is pale and
+ * the blobs lie still at the bottom.
+ */
+function drawLamp(ctx: CanvasRenderingContext2D, x: number, on: boolean, time: number): void {
   ctx.fillStyle = 'rgba(0,0,0,0.1)';
   ellipse(ctx, x, FLOOR_Y + 10, 22, 5);
   ctx.fill();
-  const glowAt = FLOOR_Y - 60;
-  const glow = ctx.createRadialGradient(x, glowAt, 4, x, glowAt, 60);
-  glow.addColorStop(0, 'rgba(240,110,160,0.25)');
-  glow.addColorStop(1, 'rgba(240,110,160,0)');
-  ctx.fillStyle = glow;
-  ellipse(ctx, x, glowAt, 60, 60);
-  ctx.fill();
+  if (on) {
+    const glowAt = FLOOR_Y - 60;
+    const glow = ctx.createRadialGradient(x, glowAt, 4, x, glowAt, 60);
+    glow.addColorStop(0, 'rgba(240,110,160,0.25)');
+    glow.addColorStop(1, 'rgba(240,110,160,0)');
+    ctx.fillStyle = glow;
+    ellipse(ctx, x, glowAt, 60, 60);
+    ctx.fill();
+  }
   // Base and cap.
   ctx.fillStyle = '#9aa3ad';
   ctx.beginPath();
@@ -320,20 +329,34 @@ function drawLamp(ctx: CanvasRenderingContext2D, x: number, time: number): void 
   ctx.lineTo(x + 8, FLOOR_Y - 96);
   ctx.lineTo(x - 8, FLOOR_Y - 96);
   ctx.closePath();
-  ctx.fillStyle = '#ffd8e6';
+  ctx.fillStyle = on ? '#ffd8e6' : '#efe6ea';
   ctx.fill();
   ctx.clip();
-  ctx.fillStyle = '#ef5f93';
-  for (let i = 0; i < 4; i++) {
-    const phase = time * (0.25 + i * 0.07) + i * 1.7;
-    const by = FLOOR_Y - 26 - (0.5 - 0.5 * Math.cos(phase)) * 62;
-    const r = 5 + 2.5 * Math.sin(phase * 1.3 + i);
-    ellipse(ctx, x + 3 * Math.sin(phase * 0.8 + i), by, r, r * (1.2 + 0.2 * Math.sin(phase * 2)));
-    ctx.fill();
+  ctx.fillStyle = on ? '#ef5f93' : '#b98a9c';
+  if (on) {
+    for (let i = 0; i < 4; i++) {
+      const phase = time * (0.25 + i * 0.07) + i * 1.7;
+      const by = FLOOR_Y - 26 - (0.5 - 0.5 * Math.cos(phase)) * 62;
+      const r = 5 + 2.5 * Math.sin(phase * 1.3 + i);
+      ellipse(ctx, x + 3 * Math.sin(phase * 0.8 + i), by, r, r * (1.2 + 0.2 * Math.sin(phase * 2)));
+      ctx.fill();
+    }
   }
-  ellipse(ctx, x, FLOOR_Y - 18, 14, 6);
+  ellipse(ctx, x, FLOOR_Y - 18, 14, on ? 6 : 9);
   ctx.fill();
   ctx.restore();
+}
+
+/** The lava lamp's light while it is on (thirteenth pass): a soft pink pool, as wide as its reach. */
+function drawLampLight(ctx: CanvasRenderingContext2D, s: SimState, x: number): void {
+  const r = s.genome.world.lampLightRange * PX_PER_UNIT;
+  if (r <= 0) return;
+  const y = FLOOR_Y - 60;
+  const g = ctx.createRadialGradient(x, y, 10, x, y, r);
+  g.addColorStop(0, 'rgba(240,120,170,0.2)');
+  g.addColorStop(1, 'rgba(240,120,170,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 
 /** A small round trampoline seen from the side: a blue frame, a dark mat that dips when something lands on it, three legs. */
@@ -530,6 +553,212 @@ function drawJambox(ctx: CanvasRenderingContext2D, x: number, playing: boolean, 
 }
 
 /** A squeak: "squeak!" and sound lines by the doll's head, fading over a second. */
+/** How tall the plant's stem is at each stage (stage pixels above the soil). */
+const PLANT_STEM = [14, 30, 52, 70, 80];
+
+function plantStage(state: string): number {
+  return Math.max(0, (PLANT_STAGES as readonly string[]).indexOf(state));
+}
+
+/** One leaf: a pointed oval from the stem, out to one side. */
+function leaf(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, side: number, tilt: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(side * (0.9 - tilt));
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(side * len * 0.5, -len * 0.45, side * len, 0);
+  ctx.quadraticCurveTo(side * len * 0.5, len * 0.3, 0, 0);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * The plant in its pot (thirteenth pass). It grows a stage at a time: a sprout, a seedling, leafy, a bud, a flower. Each
+ * stage is taller with more leaves, so the stages are told apart by shape and size, not colour. Watered, its soil is dark
+ * and shines.
+ */
+function drawPlant(ctx: CanvasRenderingContext2D, x: number, state: string, watered: boolean, time: number): void {
+  const stage = plantStage(state);
+  const soil = FLOOR_Y - 34;
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ellipse(ctx, x, FLOOR_Y + 10, 22, 5);
+  ctx.fill();
+  // The stem and leaves, behind the pot's rim.
+  const top = soil - PLANT_STEM[stage];
+  const sway = Math.sin(time * 1.3 + x) * (1.5 + stage * 0.5);
+  ctx.strokeStyle = '#4f8a45';
+  ctx.lineWidth = 3 + stage * 0.4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x, soil);
+  ctx.quadraticCurveTo(x - 3, (soil + top) / 2, x + sway, top);
+  ctx.stroke();
+  ctx.fillStyle = '#5f9e57';
+  const pairs = stage === 0 ? 1 : stage === 1 ? 1 : stage === 2 ? 2 : 3;
+  for (let k = 0; k < pairs; k++) {
+    const t = pairs === 1 ? 0.95 : 0.35 + (k / (pairs - 1)) * 0.5;
+    const ly = soil - PLANT_STEM[stage] * t;
+    const lx = x + sway * t;
+    const len = stage === 0 ? 8 : 12 + stage * 3 - k * 2;
+    leaf(ctx, lx, ly, len, -1, k * 0.15);
+    leaf(ctx, lx, ly, len, 1, k * 0.15);
+  }
+  if (stage === 3) {
+    // A bud: a closed teardrop on top.
+    ctx.fillStyle = '#7aa85f';
+    ctx.beginPath();
+    ctx.moveTo(x + sway, top - 16);
+    ctx.quadraticCurveTo(x + sway + 8, top - 4, x + sway, top + 2);
+    ctx.quadraticCurveTo(x + sway - 8, top - 4, x + sway, top - 16);
+    ctx.fill();
+    ctx.strokeStyle = '#f2b04a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + sway, top - 15);
+    ctx.lineTo(x + sway, top - 6);
+    ctx.stroke();
+  } else if (stage === 4) {
+    // In flower: five round petals around a dark middle.
+    const fx = x + sway;
+    const fy = top - 8;
+    ctx.fillStyle = '#f5b54a';
+    ctx.strokeStyle = '#c98522';
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 + time * 0.2;
+      ellipse(ctx, fx + Math.cos(a) * 10, fy + Math.sin(a) * 10, 8, 8);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#7a4b25';
+    ellipse(ctx, fx, fy, 6, 6);
+    ctx.fill();
+  }
+  // The pot: a terracotta flowerpot with a rim.
+  ctx.fillStyle = '#c8724a';
+  ctx.beginPath();
+  ctx.moveTo(x - 18, soil + 6);
+  ctx.lineTo(x + 18, soil + 6);
+  ctx.lineTo(x + 13, FLOOR_Y + 8);
+  ctx.lineTo(x - 13, FLOOR_Y + 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#b5623d';
+  ctx.beginPath();
+  ctx.roundRect(x - 21, soil - 2, 42, 10, 3);
+  ctx.fill();
+  ctx.fillStyle = watered ? '#3d2716' : '#7a5a3c';
+  ellipse(ctx, x, soil - 1, 17, 3.5);
+  ctx.fill();
+  if (watered) {
+    // Wet soil shines.
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ellipse(ctx, x - 6, soil - 2, 4, 1.2);
+    ctx.fill();
+  }
+}
+
+/**
+ * The glass urn of water (thirteenth pass): a clear jar, filled to how many drinks are left. Empty, it is just the glass
+ * outline, so it plainly looks empty.
+ */
+function drawUrn(ctx: CanvasRenderingContext2D, x: number, share: number, time: number): void {
+  const base = FLOOR_Y + 8;
+  const shoulder = FLOOR_Y - 38;
+  const neck = FLOOR_Y - 50;
+  ctx.fillStyle = 'rgba(0,0,0,0.09)';
+  ellipse(ctx, x, FLOOR_Y + 10, 20, 5);
+  ctx.fill();
+  const body = (): void => {
+    ctx.beginPath();
+    ctx.moveTo(x - 8, neck);
+    ctx.lineTo(x - 8, shoulder - 4);
+    ctx.quadraticCurveTo(x - 19, shoulder, x - 18, shoulder + 12);
+    ctx.lineTo(x - 15, base - 3);
+    ctx.quadraticCurveTo(x - 15, base, x - 11, base);
+    ctx.lineTo(x + 11, base);
+    ctx.quadraticCurveTo(x + 15, base, x + 15, base - 3);
+    ctx.lineTo(x + 18, shoulder + 12);
+    ctx.quadraticCurveTo(x + 19, shoulder, x + 8, shoulder - 4);
+    ctx.lineTo(x + 8, neck);
+    ctx.closePath();
+  };
+  if (share > 0) {
+    // The water, up to its level, with a gentle ripple on top.
+    const level = base - 2 - share * (base - 2 - (shoulder + 2));
+    ctx.save();
+    body();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(95,160,210,0.75)';
+    ctx.beginPath();
+    ctx.moveTo(x - 22, level + Math.sin(time * 2) * 1.2);
+    ctx.quadraticCurveTo(x, level - 2 + Math.sin(time * 2 + 1) * 1.5, x + 22, level + Math.sin(time * 2 + 2) * 1.2);
+    ctx.lineTo(x + 22, base + 2);
+    ctx.lineTo(x - 22, base + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.strokeStyle = '#6f93ab';
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = 'round';
+  body();
+  ctx.stroke();
+  // The rim, and a highlight down the glass.
+  ctx.beginPath();
+  ctx.roundRect(x - 10, neck - 4, 20, 5, 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - 11, shoulder + 10);
+  ctx.lineTo(x - 9, base - 8);
+  ctx.stroke();
+}
+
+/** One four-pointed star (a glimmer's sparkle). */
+function star(ctx: CanvasRenderingContext2D, x: number, y: number, k: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y - k * 1.8);
+  ctx.lineTo(x + k * 0.45, y - k * 0.45);
+  ctx.lineTo(x + k * 1.8, y);
+  ctx.lineTo(x + k * 0.45, y + k * 0.45);
+  ctx.lineTo(x, y + k * 1.8);
+  ctx.lineTo(x - k * 0.45, y + k * 0.45);
+  ctx.lineTo(x - k * 1.8, y);
+  ctx.lineTo(x - k * 0.45, y - k * 0.45);
+  ctx.closePath();
+}
+
+/**
+ * Two things that go together glimmer (thirteenth pass, Rob): a ring of four-pointed stars that twinkle over each of them
+ * for a moment (and over the window, for the plant put under one). Told by the star shapes, not by a colour.
+ */
+function drawGlimmer(ctx: CanvasRenderingContext2D, x: number, y: number, left: number, time: number): void {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, left * 2.5));
+  ctx.fillStyle = '#fffbe8';
+  ctx.strokeStyle = '#c9952e';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + time * 0.8;
+    const k = 3.5 + 2.5 * (0.5 + 0.5 * Math.sin(time * 7 + i * 2.1));
+    star(ctx, x + Math.cos(a) * 26, y + Math.sin(a) * 12, k);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Where a thing's glimmer shows: just over its top. */
+function glimmerHeight(kind: string, state: string): number {
+  if (kind === 'plant') return FLOOR_Y - 34 - PLANT_STEM[plantStage(state)] - 18;
+  if (kind === 'bed') return FLOOR_Y - 60;
+  if (kind === 'urn') return FLOOR_Y - 66;
+  return FLOOR_Y - 76;
+}
+
 function drawSqueak(ctx: CanvasRenderingContext2D, x: number, age: number): void {
   if (age < 0 || age > 1.2) return;
   const a = 1 - age / 1.2;
@@ -561,7 +790,7 @@ function drawCandleLight(ctx: CanvasRenderingContext2D, s: SimState, x: number, 
   ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 
-type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'play' | 'stop' | 'pat';
+type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'water' | 'play' | 'stop' | 'pat' | 'power';
 
 function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: BadgeIcon, hot: boolean): void {
   ctx.save();
@@ -619,6 +848,18 @@ function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: Ba
     // A stop square: "turn the music off".
     ctx.fillStyle = '#6a58c8';
     ctx.fillRect(x - 7, y - 7, 14, 14);
+  } else if (icon === 'power') {
+    // The power symbol: "switch it on" or "switch it off" (the lava lamp).
+    ctx.strokeStyle = '#c0457a';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(x, y + 1, 8, -Math.PI / 2 + 0.7, -Math.PI / 2 - 0.7 + Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, y - 10);
+    ctx.lineTo(x, y);
+    ctx.stroke();
   } else if (icon === 'pat') {
     // A hand with a heart: "pat it".
     ctx.fillStyle = '#e2523f';
@@ -628,9 +869,9 @@ function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: Ba
     ctx.fillText('♥', x, y + 1);
     ctx.textAlign = 'start';
     ctx.textBaseline = 'alphabetic';
-  } else if (icon === 'refill') {
-    // A drop of soup: "fill it up".
-    ctx.fillStyle = '#e8a24a';
+  } else if (icon === 'refill' || icon === 'water') {
+    // A drop of soup, or of water: "fill it up".
+    ctx.fillStyle = icon === 'water' ? '#5f9fd2' : '#e8a24a';
     ctx.beginPath();
     ctx.moveTo(x, y - 10);
     ctx.quadraticCurveTo(x + 9, y + 2, x, y + 8);
@@ -662,6 +903,8 @@ export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number
   if (o.kind === 'doll') return { x: x + 26, y: FLOOR_Y - 66 - lift, icon: 'squeak' };
   if (o.kind === 'soup' && o.state === 'empty') return { x, y: FLOOR_Y - 60 - lift, icon: 'refill' };
   if (o.kind === 'jambox') return { x, y: FLOOR_Y - 100 - lift, icon: o.state === 'playing' ? 'stop' : 'play' };
+  if (o.kind === 'urn' && s.urn.drinks < s.genome.world.urnDrinks) return { x, y: FLOOR_Y - 86 - lift, icon: 'water' };
+  if (o.kind === 'lamp') return { x, y: FLOOR_Y - 130 - lift, icon: 'power' };
   return null;
 }
 
@@ -731,6 +974,8 @@ interface PetPose {
   mad: boolean;
   hurt: boolean;
   shaking: boolean;
+  /** Let down by what it is looking at (the empty bowl, the empty urn, the plant out of flower): a small frown. */
+  letDown: boolean;
   /** Standing on top of something (the bed, the trampoline), this many pixels above the floor. */
   stand: number;
 }
@@ -763,6 +1008,7 @@ function poseFor(s: SimState, petPx: number, time: number, listening: boolean): 
     weary: lowOn(s, 'boredom'),
     sad: lowOn(s, 'loneliness'),
     mad: lowOn(s, 'distress'),
+    letDown: letDownBy(s) !== null,
     hurt: lowOn(s, 'pain'),
     shaking: lowOn(s, 'fear'),
     stand: 0,
@@ -975,13 +1221,13 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
         ctx.moveTo(ex + side * 11, eyeY - er * 2.1);
         ctx.lineTo(ex - side * 6, eyeY - er * 1.4);
         ctx.stroke();
-      } else if (upset > 0.25 || pose.sad) {
+      } else if (upset > 0.25 || pose.sad || pose.letDown) {
         // A worried brow.
         ctx.strokeStyle = '#3a2a22';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.moveTo(ex - side * 10, eyeY - er * 1.9);
-        ctx.lineTo(ex + side * 6, eyeY - er * 1.9 - 5 * upset);
+        ctx.lineTo(ex + side * 6, eyeY - er * 1.9 - 5 * Math.max(upset, pose.letDown ? 0.6 : 0));
         ctx.stroke();
       }
     }
@@ -998,7 +1244,7 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
     ctx.strokeStyle = '#3a2a22';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    if (upset > 0.25 || pose.sad || pose.mad) ctx.arc(faceX, my + 8, 6, 1.15 * Math.PI, 1.85 * Math.PI);
+    if (upset > 0.25 || pose.sad || pose.mad || pose.letDown) ctx.arc(faceX, my + 8, 6, 1.15 * Math.PI, 1.85 * Math.PI);
     else if (pose.weary || pose.droopy) {
       // A flat, tired mouth.
       ctx.moveTo(faceX - 6, my + 3);
@@ -1201,7 +1447,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   // Everything in the room is drawn in room pixels, shifted by the window's left edge.
   ctx.save();
   ctx.translate(-camX, 0);
-  drawRoom(ctx, worldWidthPx(s));
+  drawRoom(ctx, worldWidthPx(s), ROOMS[s.room].windows);
 
   const objPx = s.objects.map((o, i) => roomToPx(lerp(opt.previous.objectX[i] ?? o.x, o.x, opt.alpha)));
   const petPx = roomToPx(lerp(opt.previous.petX, s.pet.x, opt.alpha));
@@ -1221,6 +1467,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   // A lit candle's warm light, under everything.
   s.objects.forEach((o, i) => {
     if (o.present && o.kind === 'candle' && o.state === 'lit') drawCandleLight(ctx, s, objPx[i], heldLift(s, o));
+    if (o.present && o.kind === 'lamp' && o.state === 'on') drawLampLight(ctx, s, objPx[i]);
   });
   // Bed, trampoline and platform first: the pet lies on the bed, bounces on both, and stands on the platform.
   s.objects.forEach((o, i) => {
@@ -1277,6 +1524,19 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     drawThing(ctx, s, o, objPx[i], opt.time);
     if (lift) ctx.restore();
   });
+  // Glimmers: two things that go together, for a moment (thirteenth pass).
+  for (const g of s.glimmer.shows) {
+    const left = (g.until - s.tick) / TICK_HZ / Math.max(0.1, s.genome.world.glimmerSec);
+    if (left <= 0) continue;
+    for (const id of g.ids) {
+      const i = s.objects.findIndex((o) => o.id === id);
+      const o = s.objects[i];
+      if (!o || !o.present || o.id === dragged) continue;
+      drawGlimmer(ctx, objPx[i], glimmerHeight(o.kind, o.state) - heldLift(s, o), left, opt.time);
+    }
+    const win = ROOMS[s.room].windows[g.window];
+    if (win) drawGlimmer(ctx, (roomToPx(win[0]) + roomToPx(win[1])) / 2, 150, left, opt.time);
+  }
   // The button of the thing you tapped, on the thing itself (twelfth pass: only after a tap).
   s.objects.forEach((o, i) => {
     if (o.id === dragged || o.id !== opt.openBadge) return;
@@ -1367,10 +1627,12 @@ function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['obje
   else if (name === 'candle' || name === 'lit candle') drawCandle(ctx, x, name === 'lit candle', time);
   else if (name === 'jack' || name === 'open jack') drawJack(ctx, x, name === 'open jack', time);
   else if (name === 'doll') drawDoll(ctx, x, s.pet.attention === o.cls && VERBS[s.pet.action] === 'rest' && s.pet.phase === 'act');
-  else if (name === 'lamp') drawLamp(ctx, x, time);
+  else if (name === 'lamp' || name === 'glowing lamp') drawLamp(ctx, x, name === 'glowing lamp', time);
   else if (name === 'platform') drawPlatform(ctx, x, time);
   else if (name === 'soup' || name === 'empty bowl') drawSoup(ctx, x, name === 'soup', time);
   else if (name === 'jambox' || name === 'playing jambox') drawJambox(ctx, x, name === 'playing jambox', time);
+  else if (o.kind === 'plant') drawPlant(ctx, x, o.state, s.tick < s.plant.wateredUntil, time);
+  else if (o.kind === 'urn') drawUrn(ctx, x, s.urn.drinks / Math.max(1, s.genome.world.urnDrinks), time);
   if (o.kind === 'doll' && s.pet.squeakAt >= 0) drawSqueak(ctx, x, (s.tick - s.pet.squeakAt) / TICK_HZ);
 }
 
@@ -1450,10 +1712,12 @@ export function hitTest(
       (name === 'jack' && dx < 34 && y > FLOOR_Y - 55) ||
       (name === 'open jack' && dx < 34 && y > FLOOR_Y - 135) ||
       (name === 'doll' && dx < 22 && y > FLOOR_Y - 60) ||
-      (name === 'lamp' && dx < 22 && y > FLOOR_Y - 110) ||
+      ((name === 'lamp' || name === 'glowing lamp') && dx < 22 && y > FLOOR_Y - 110) ||
       (name === 'trampoline' && dx < 54 && y > FLOOR_Y - TRAMPOLINE_TOP - 12) ||
       ((name === 'soup' || name === 'empty bowl') && dx < 32 && y > FLOOR_Y - 40) ||
       ((name === 'jambox' || name === 'playing jambox') && dx < 32 && y > FLOOR_Y - 75) ||
+      (o.kind === 'plant' && dx < 26 && y > FLOOR_Y - 34 - PLANT_STEM[plantStage(o.state)] - 22) ||
+      (o.kind === 'urn' && dx < 22 && y > FLOOR_Y - 58) ||
       // (Up in the air; not where the pet stands on it.)
       (name === 'platform' && dx < PLATFORM_HALF_PX + 10 && py > FLOOR_Y - PLATFORM_TOP && py < FLOOR_Y - PLATFORM_TOP + 34);
     // (A thing up on the platform: only where it is drawn, not the whole column under it.)
@@ -1511,6 +1775,8 @@ const MINIMAP_COLOURS: Record<string, string> = {
   platform: '#c9a27a',
   soup: '#e8a24a',
   jambox: '#4c5070',
+  plant: '#5f9e57',
+  urn: '#5f9fd2',
 };
 
 /**

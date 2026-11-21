@@ -29,7 +29,13 @@ export type DriveName = (typeof DRIVES)[number];
  * as an unlit one, and a jack-in-the-box that has popped open is not the same as a shut one. So it can learn to
  * leave one alone and not the other. Only ever added to at the end (saves are upgraded by name).
  */
-export const CLASSES = ['food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'empty bowl', 'jambox', 'playing jambox'] as const;
+export const CLASSES = [
+  'food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'empty bowl', 'jambox', 'playing jambox',
+  // Thirteenth pass: the plant (sprout to bud, then in flower) and the glass urn (with water, or empty).
+  'plant', 'plant in flower', 'water', 'empty urn',
+  // Thirteenth pass, section 12: the lava lamp switched on ('lamp' is the lamp switched off).
+  'glowing lamp',
+] as const;
 export type ClassName = (typeof CLASSES)[number];
 
 /**
@@ -72,10 +78,18 @@ export interface Layout {
   verbs: string[];
   drives: string[];
   states: string[];
+  /**
+   * The brain has a "holding: X" input for each class (thirteenth pass), in both layers. Missing (false) in saves made
+   * before, whose brains have none: they gain them, at zero, when they load.
+   */
+  holds?: boolean;
 }
 
+/** The name lists of a layout (not its `holds`). */
+export type LayoutKey = 'classes' | 'verbs' | 'drives' | 'states';
+
 export function currentLayout(): Layout {
-  return { classes: [...CLASSES], verbs: [...VERBS], drives: [...DRIVES], states: [...STATES] };
+  return { classes: [...CLASSES], verbs: [...VERBS], drives: [...DRIVES], states: [...STATES], holds: true };
 }
 
 /**
@@ -91,7 +105,7 @@ export const RETIRED_KINDS: readonly string[] = [];
  * Names that changed. A save is read as if it had used the new name all along: what it learned, the words for it and
  * its instincts carry over. The ninth pass's "get down" is the eleventh pass's "descend".
  */
-export const RENAMED: Record<keyof Layout, Record<string, string>> = { classes: {}, verbs: { 'get down': 'descend' }, drives: {}, states: {} };
+export const RENAMED: Record<LayoutKey, Record<string, string>> = { classes: {}, verbs: { 'get down': 'descend' }, drives: {}, states: {} };
 
 /**
  * The things that can be in the room. Most look like one kind; the candle, the jack-in-the-box, the soup bowl and the
@@ -100,7 +114,7 @@ export const RENAMED: Record<keyof Layout, Record<string, string>> = { classes: 
  * The hand (tenth pass) is the player's: it is in the room while the pointer is over the room (on a phone, for a few
  * seconds after a touch), and gone otherwise. The pet sees it like any thing.
  */
-export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox'] as const;
+export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox', 'plant', 'urn'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -213,6 +227,8 @@ export interface PetState {
    * fright creeps back (twelfth pass). `squeaksHeard` still counts every squeak ever, for the doll's comfort.
    */
   squeakHabit: number;
+  /** How used it is to the jack's pop (thirteenth pass): the same, for the jack-in-the-box. */
+  jackHabit: number;
   /** Its last cry (index into YELPS) and when. Kind -1 means it has never cried out. */
   lastYelp: { kind: number; tick: number };
   /** It will not cry out again before this tick. */
@@ -235,6 +251,23 @@ export interface PetState {
   squeaksHeard: number;
   /** The tick the doll last squeaked, or -1. A squeak catches the eye for a little while. */
   squeakAt: number;
+  /**
+   * The ticks of the pats it has had while asleep, the latest few (thirteenth pass): one pat doesn't wake it, a few in
+   * quick succession do (`patsToWake` within `patWakeWindowSec`). Emptied when it wakes.
+   */
+  patsAsleep: number[];
+  /**
+   * Eating the flower cures it at a rate (thirteenth pass): until this tick, each feeling marked in `cureDrives` (the ones
+   * it was low in when it ate) eases a little more each second, down to `flowerCureFloor`. Quiet. -1 when not curing.
+   */
+  cureUntil: number;
+  cureDrives: number[];
+  /**
+   * What it has come to expect (thirteenth pass, section 13): for the soup, the water and the flower, each feeling that
+   * thing has eased for it before (1), by drive. Seeing the empty bowl, the empty urn or the plant out of flower while it
+   * feels that way lets it down.
+   */
+  expects: { soup: number[]; water: number[]; flower: number[] };
 }
 
 export interface WordEntry {
@@ -265,7 +298,7 @@ export interface WordEntry {
 }
 
 export interface SimState {
-  version: 11;
+  version: 12;
   /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
   layout: Layout;
   /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
@@ -279,6 +312,11 @@ export interface SimState {
     drives: number[];
     reward: number;
     punishment: number;
+    /**
+     * A yuck's own lesson (thirteenth pass, section 7): a punishment that reaches only the connections about the thing it
+     * bit, and fades like punishment. It changes no drive. Saves without it load it as 0.
+     */
+    yuck: number;
     /**
      * How much life it has left, 0 to 1 (twelfth pass). It stays at 1 until a feeling sits at its worst, then falls with
      * the death clock. (Until the eleventh pass this was a health level that fell while it went hungry or tired.)
@@ -356,7 +394,24 @@ export interface SimState {
    * ten minutes (`log[i]` is minute `minute - i`), so it can tell when it has played too much.
    */
   jam: { until: number; log: number[]; minute: number };
+  /**
+   * The plant (thirteenth pass): seconds of growth toward its next stage (a second by a window or watered counts double,
+   * both four times), and the tick its watering wears off (-1 for never watered).
+   */
+  plant: { grownSec: number; wateredUntil: number };
+  /** The glass urn: how many drinks of water are left in it (0 is empty: the urn's state is "empty"). */
+  urn: { drinks: number };
+  /**
+   * Glimmers (thirteenth pass): things that go together sparkle when they're next to each other. How used it is to each
+   * pair's payoff (doll and bed, water and plant), forgotten slowly; whether the doll and the bed will pay again (they
+   * pay once, then not until they've been apart a while), and since when they've been apart (-1 while together); and the
+   * sparkles showing now, over which things (and which window, -1 for none), until when.
+   */
+  glimmer: { habit: number[]; dollBedArmed: boolean; dollBedApartSince: number; shows: { ids: number[]; window: number; until: number }[] };
 }
+
+/** The pairs of things that glimmer when they're together (thirteenth pass, Rob). */
+export type GlimmerPair = 'doll and bed' | 'water and plant' | 'plant and window';
 
 /** What the player can do. The view sends these; the core never reads the mouse or keyboard. */
 export type Command =
@@ -423,10 +478,18 @@ export type SimEvent =
   | { type: 'music'; tick: number; on: boolean; by: 'you' | 'it' | 'itself' }
   /** The player moved a thing. */
   | { type: 'moved'; tick: number; kind: KindName; x: number; /** Put up on the platform. */ on: boolean }
+  /** The player tapped a thing it can't see from where it is (thirteenth pass): no point was made, and any earlier one is gone. */
+  | { type: 'unseen'; tick: number; kind: KindName }
+  /** The plant grew to its next stage, or was cut back to a sprout. */
+  | { type: 'grew'; tick: number; stage: string }
+  /** The water urn watered the plant: the critter put it down (or threw it) there, or you did. */
+  | { type: 'watered'; tick: number; by: 'it' | 'you' }
+  /** Two things that go together glimmered. `paid` is how much it eased boredom (0 when you made the pair). */
+  | { type: 'glimmer'; tick: number; pair: GlimmerPair; by: 'it' | 'you'; paid: number }
   /** It picked a thing up, or let go of it. */
   | { type: 'holding'; tick: number; kind: KindName; held: boolean }
   /** The player lit or blew out the candle, or shut the jack-in-the-box. */
-  | { type: 'toggled'; tick: number; kind: KindName; state: string }
+  | { type: 'toggled'; tick: number; kind: KindName; state: string; /** Who: you, unless it says (the lamp, thirteenth pass). */ by?: 'you' | 'it' }
   /** The player held the food up to it and it took it. */
   | { type: 'handfed'; tick: number }
   /** The doll squeaked: the player squeezed it, or the pet pushed or hit it. `fright` is how much it scared the pet. */

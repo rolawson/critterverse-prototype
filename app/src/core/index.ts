@@ -22,11 +22,11 @@ export type {
 } from './types.ts';
 export { defaultGenome } from './genome.ts';
 export type { Genome, InstinctGene, DriveGene } from './genome.ts';
-export { createSim, step, run, serialize, deserialize, deserializeWithNotes, objectOfClass, roomWidth, visibility } from './sim.ts';
+export { createSim, step, run, serialize, deserialize, deserializeWithNotes, letDownBy, objectOfClass, roomWidth, visibility } from './sim.ts';
 export type { LoadNotes } from './sim.ts';
 export { inspect, describeInput } from './inspect.ts';
 export type { Thinking, ThinkingWord } from './inspect.ts';
 export { tokenize, unitsOf, meaningOf, wordFor } from './language.ts';
-export { MAT_LEFT, MAT_RIGHT, ROOMS, KIND_DEFS, PLATFORM_HALF_WIDTH, canGoOnPlatform } from './world.ts';
+export { MAT_LEFT, MAT_RIGHT, ROOMS, KIND_DEFS, PLANT_STAGES, PLATFORM_HALF_WIDTH, canGoOnPlatform } from './world.ts';
 export { thingCard, cardForClass, THING_NAMES } from './describe.ts';
 export type { ThingCard } from './describe.ts';

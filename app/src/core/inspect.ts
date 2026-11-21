@@ -4,7 +4,7 @@
 
 import { DEC, decisionInputLabels, decisionInputs } from './brain.ts';
 import { feelStrength, isGuessing, meaningName, meaningOf, shownOf, shownText } from './language.ts';
-import { HIDDEN_SCORE, musicPlayedSec, tooMuchMusic } from './sim.ts';
+import { HIDDEN_SCORE, musicPlayedSec, tooMuchMusic, whyNoSleep } from './sim.ts';
 import { lowName } from './low.ts';
 import type { ActionPhase, ClassName, DriveName, MeaningKind, SimState, VerbName, YelpName } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, YELPS } from './types.ts';
@@ -39,6 +39,11 @@ export interface Thinking {
   recovering: { drive: DriveName; feeling: string } | null;
   /** It has died, and of what. */
   dead: { drive: DriveName; feeling: string } | null;
+  /**
+   * What keeps it from going to sleep on the bed by itself (Rob, 11/20: only somewhere dark and quiet): the lava lamp's
+   * or the candle's light, the music, a window. Null when the bed is fine (or there is none).
+   */
+  bedKeptAwakeBy: 'lamp' | 'candle' | 'jambox' | 'window' | null;
   /** The jambox: seconds of music left (null when it isn't playing), how much it played in the last ten minutes, and whether that is too much. */
   music: { secondsLeft: number | null; playedSec: number; tooMuch: boolean } | null;
   lookingAt: ClassName | null;
@@ -78,6 +83,7 @@ export function describeInput(label: string): string {
       if (kind === 'see') return name === 'hand' ? 'sees your hand' : `sees ${name}`;
       if (kind === 'hear') return `heard a word for "${name}"`;
       if (kind === 'is') return name === 'holding' ? 'holding something' : name === 'asleep' ? 'asleep' : name;
+      if (kind === 'holding') return `holding the ${name}`;
       return part;
     })
     .join(' + ');
@@ -174,6 +180,7 @@ export function inspect(s: SimState): Thinking {
     }
   }
   const box = s.objects.find((o) => o.kind === 'jambox');
+  const bed = s.objects.find((o) => o.kind === 'bed');
   const music: Thinking['music'] = box
     ? { secondsLeft: box.state === 'playing' && s.jam.until >= 0 ? Math.max(0, (s.jam.until - s.tick) / TICK_HZ) : null, playedSec: musicPlayedSec(s), tooMuch: tooMuchMusic(s) }
     : null;
@@ -189,6 +196,7 @@ export function inspect(s: SimState): Thinking {
     dying,
     recovering: dying ? null : recovering ? { drive: recovering.drive, feeling: recovering.feeling } : null,
     dead: s.pet.dead && s.pet.diedOf >= 0 ? { drive: DRIVES[s.pet.diedOf], feeling: FEELINGS[DRIVES[s.pet.diedOf]] } : null,
+    bedKeptAwakeBy: bed ? whyNoSleep(s, bed.x) : null,
     music,
     lookingAt: pet.attention >= 0 ? (CLASSES[pet.attention] as ClassName) : null,
     doing: VERBS[pet.action] as VerbName,

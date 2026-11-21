@@ -45,6 +45,8 @@ export const THING_NAMES: Record<KindName, string> = {
   platform: 'Floating platform',
   soup: 'Bowl of soup',
   jambox: 'Jambox',
+  plant: 'Plant',
+  urn: 'Glass urn of water',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -57,6 +59,12 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'empty bowl': 'empty',
   jambox: 'off',
   'playing jambox': 'playing',
+  plant: 'growing (as it is in bud)',
+  'plant in flower': 'in flower',
+  water: 'with water',
+  'empty urn': 'empty',
+  lamp: 'off',
+  'glowing lamp': 'on',
 };
 
 /** What each verb is called on a card (the way a player would say it). */
@@ -72,9 +80,9 @@ function changes(c: DriveChanges | undefined, suffix = ''): string[] {
   return (Object.entries(c) as [DriveName, number][]).filter(([, v]) => v).map(([d, v]) => `${DRIVE_WORD[d]} ${num(v)}${suffix}`);
 }
 
-function resolve(g: Genome, a: AffordanceSource | undefined): Affordance | null {
+function resolve(g: Genome, a: AffordanceSource | undefined, state?: string): Affordance | null {
   if (!a) return null;
-  return typeof a === 'function' ? a(g) : a;
+  return typeof a === 'function' ? a(g, state) : a;
 }
 
 /** One action on one thing, in plain words: "hunger −0.45; if it wasn't hungry: upset +0.04". Empty if it does nothing. */
@@ -133,6 +141,15 @@ export function describeAffordance(a: Affordance, returnsAfterSec = 0, verb: Ver
     case 'play':
       parts.push('music (see below)');
       break;
+    case 'drink':
+      parts.push('one drink used');
+      break;
+    case 'spill':
+      parts.push('it spills it all (no upset: it is only water)');
+      break;
+    case 'flower':
+      parts.push('see below');
+      break;
   }
   return parts.join('; ');
 }
@@ -149,17 +166,22 @@ export interface ThingCard {
 export function thingCard(g: Genome, kind: KindName): ThingCard {
   const lines: string[] = [];
   const kd = KIND_DEFS[kind];
-  const classes = kd.states.length ? kd.states.map((st) => kd.classFor(st)) : [kd.classFor('')];
-  const several = classes.length > 1;
-  for (const cls of classes) {
+  // Each way it looks once (the plant's four growing stages look alike to it: the card shows it at its biggest, in bud,
+  // and its extras give the stages).
+  const looks = new Map<ClassName, string>();
+  for (const st of kd.states.length ? kd.states : ['']) looks.set(kd.classFor(st), st);
+  const several = looks.size > 1;
+  for (const [cls, state] of looks) {
     const def = CLASS_DEFS[cls];
     const prefix = several ? `${STATE_NAMES[cls] ?? cls}, ` : '';
     for (const verb of VERBS) {
-      let a = resolve(g, def.affordances[verb]);
+      let a = resolve(g, def.affordances[verb], state);
       // Picking up and carrying: the same for everything small enough, unless the thing says otherwise.
       if (!a && VERB_DEFS[verb].needsGrabbable && GRABBABLE.includes(kind)) a = resolve(g, VERB_DEFS[verb].anywhere);
       if (!a) continue;
       let said = describeAffordance(a, def.returnsAfterSec, verb);
+      // (Thirteenth pass, section 7: a yuck teaches a lesson of its own, about this thing only.)
+      if (a.yuck && g.world.yuckLesson > 0) said = `${said ? `${said}; ` : ''}it learns to leave this thing alone (a lesson ${g.world.yuckLesson}× the upset's, about this thing only)`;
       if (isExercise(verb, kind)) said = `${said ? `${said}; ` : ''}exercise: hunger ${num(g.body.exerciseHunger)}, tiredness ${num(g.body.exerciseTire)} (not unpleasant)`;
       lines.push(`${prefix}${VERB_WORD[verb] ?? verb}: ${said || 'nothing happens to it'}`);
     }

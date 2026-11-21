@@ -86,6 +86,14 @@ export interface Genome {
     /** A pat also eases tiredness and fear this much (twelfth pass). It doesn't wake a sleeping pet. */
     patTirednessRelief: number;
     patFearRelief: number;
+    /** A pat eases upset this much too (thirteenth pass). Quiet, like the pat's tiredness and fear relief. */
+    patUpsetRelief: number;
+    /**
+     * Boredom builds faster in a bare view (thirteenth pass, Rob): awake, seeing `boredomBusyAt` things or more it builds
+     * at its own rate; seeing none, `boredomBareTimes` as fast; in a straight line between. Asleep, as before.
+     */
+    boredomBareTimes: number;
+    boredomBusyAt: number;
   };
 
   /**
@@ -160,6 +168,12 @@ export interface Genome {
     heardHalfLifeSec: number;
     /** Pause between hearing or being pointed at something and reacting. */
     reactionSec: number;
+    /**
+     * A touch that hurts teaches every way of touching that thing at once (thirteenth pass): the punishment for a burn
+     * reaches each touching action (push, hit, bite, grab, carry, throw) on the connections about that thing (seeing
+     * it, and each feeling paired with seeing it), at this share. Its general habits aren't touched. 0 turns it off.
+     */
+    painSpreads: number;
     instincts: InstinctGene[];
   };
 
@@ -303,8 +317,17 @@ export interface Genome {
     standOff: number;
     /** Where it stands when told to come: closer than for acting. */
     comeStandOff: number;
-    /** Tiredness gained per room unit walked. (0.0002 until the tenth pass made the room wider.) */
+    /**
+     * Tiredness gained per room unit walked. (0.0002 until the tenth pass made the room wider; 0.0001 until the
+     * thirteenth, when Rob asked that getting about tire it more.) Unpunished.
+     */
     walkTirePerUnit: number;
+    /**
+     * Getting about tires it (thirteenth pass, Rob): picking something up (grab or carry) costs `grabTire` a go, and
+     * carrying it costs `carryTirePerUnit` a room unit on top of walking. Unpunished, like walking.
+     */
+    grabTire: number;
+    carryTirePerUnit: number;
     actSeconds: Record<VerbName, number>;
     /** Coming over always takes at least this long, so the player can see it happen. */
     comeMinSec: number;
@@ -320,6 +343,13 @@ export interface Genome {
     approachTimeoutSec: number;
     /** It can only fall asleep once it is at least this tired. Below that, lying down is a short rest. */
     sleepAbove: number;
+    /**
+     * Where it goes to sleep by itself (Rob, 11/20): not within a lit candle's light, the lava lamp's while it is on, near
+     * the jambox while it plays (within `jamNearRange`), or within `sleepWindowNear` steps of a window. Told "sleep", it
+     * sleeps anywhere. 1 is on; 0 is the old rule (anywhere, once tired enough).
+     */
+    sleepNeedsQuiet: number;
+    sleepWindowNear: number;
     /** A sleep lasts until it has slept off its tiredness down to this level, but at least and at most these long. */
     sleepWakeBelow: number;
     sleepMinSec: number;
@@ -338,6 +368,9 @@ export interface Genome {
      * effort (the throw verb's `ifNoRelief`). It used to be a number written into world.ts.
      */
     throwTire: number;
+    /** Asleep, one pat doesn't wake it; this many within this many seconds do (thirteenth pass, Rob). */
+    patsToWake: number;
+    patWakeWindowSec: number;
   };
 
   /** What things in the room do to it. (The older things keep their numbers in world.ts; every new one lives here.) */
@@ -361,8 +394,26 @@ export interface Genome {
     tummyAche: number;
     bedChew: number;
     bedHit: number;
+    /**
+     * A yuck's lesson (thirteenth pass, NEXT-PASS section 7, Rob's yes on 11/20), as a multiple of the punishment its
+     * upset gives. It reaches only the connections about the thing (looking at it, and seeing it, alone and with each
+     * feeling), so it learns "not that", not "don't eat". It changes no feeling. 0 is the old lesson, the upset alone.
+     */
+    yuckLesson: number;
     /** The jack-in-the-box popping out raises fear this much. */
     jackFright: number;
+    /**
+     * The jack-in-the-box is scary and fun, and a little company (thirteenth pass, Rob). Its pop eases boredom
+     * `jackFun` and loneliness `jackCompany`; boinging the open jack eases boredom `jackBoingFun` and loneliness
+     * `jackBoingCompany`. Each pop frightens it `jackGetsUsed` as much as the one before; it forgets half of that every
+     * `jackForgetHalfLifeSec` quiet seconds (like the doll's squeak).
+     */
+    jackFun: number;
+    jackCompany: number;
+    jackBoingFun: number;
+    jackBoingCompany: number;
+    jackGetsUsed: number;
+    jackForgetHalfLifeSec: number;
     /**
      * Lying down with the doll (cuddling it) eases upset and boredom this much a second, and makes it sleepy (tiredness
      * up once, unpunished, like walking). Rob, 11/20 (eleventh pass). Until then a cuddle eased loneliness (0.08, then
@@ -373,8 +424,19 @@ export interface Genome {
     dollCuddleSleepy: number;
     /** Watching the lava lamp eases boredom this much a second. */
     lampLookPerSec: number;
-    /** The lava lamp's slow blobs catch the eye this much. */
+    /** The lava lamp's slow blobs catch the eye this much (while it is on: thirteenth pass). */
     lampDrawsEye: number;
+    /**
+     * The lava lamp turns on and off (thirteenth pass, Rob). Switched on (by you, or the critter pushing or hitting it),
+     * it catches the eye this much as the blobs start, fading. On, it lights up what is near it: things within
+     * `lampLightRange` catch the eye up to `lampLightPull` more, and within its light rest and sleep ease tiredness at
+     * `lampSleepShare` of the rate (where it and a lit candle's light overlap, the stronger counts). Unlike the candle's
+     * glow, it doesn't make it drowsy. Off, it does nothing.
+     */
+    lampOnCatch: number;
+    lampLightPull: number;
+    lampLightRange: number;
+    lampSleepShare: number;
     /**
      * Holding (or carrying) the doll eases boredom this much a second, and tires it this much (unpunished) (twelfth
      * pass; until then holding it eased loneliness, 0.06 a second).
@@ -406,6 +468,11 @@ export interface Genome {
     sleepCalmsFearPerSec: number;
     /** Asleep on the bed, tiredness eased per second. */
     sleepBedPerSec: number;
+    /**
+     * Asleep on the bed with the doll beside it (within its reach), tiredness eased per second: the best sleep of all
+     * (thirteenth pass, Rob: "quite effective, especially with the doll").
+     */
+    sleepBedDollPerSec: number;
     /** Asleep anywhere else (on the floor, or curled up with the doll), tiredness eased per second. */
     sleepFloorPerSec: number;
     /** Asleep with the doll, loneliness eased per second too. */
@@ -522,6 +589,83 @@ export interface Genome {
     jamLoudFearPerSec: number;
     jamStartFun: number;
     jamTooMuchSec: number;
+    /**
+     * Small comforts for upset (thirteenth pass, Rob): eating the apple (a bite), pushing, hitting or throwing the ball
+     * (a go), resting or sleeping on the bed (a second), watching the lava lamp (a second), nuzzling or pawing your hand.
+     * The critter's own doing, so each is a reward: it can learn to calm itself. Sitting in a lit candle's glow (within
+     * its light, beyond its reach) eases it too, a second, quietly (no reward), so the flame doesn't draw it.
+     */
+    appleCalm: number;
+    ballCalm: number;
+    bedCalmPerSec: number;
+    lampCalmPerSec: number;
+    handCalm: number;
+    candleGlowCalmPerSec: number;
+    /**
+     * A lit candle's light spoils sleep (thirteenth pass, Rob: "like sleeping with the lights on"): within its light, a
+     * rest or a sleep eases tiredness at this share of the rate. The sleep is no longer for it, so it wakes less rested.
+     */
+    candleSleepShare: number;
+    /**
+     * The plant (thirteenth pass, Rob). Five stages, sprout to flower; the first step takes `plantFirstStageSec` of game
+     * time and each one after `plantStageGrows` times as long. Under a window it grows `plantWindowTimes` as fast, and
+     * for `plantWaterSec` after it is watered `plantWaterTimes` as fast (both: their product).
+     */
+    plantFirstStageSec: number;
+    plantStageGrows: number;
+    plantWindowTimes: number;
+    plantWaterTimes: number;
+    plantWaterSec: number;
+    /**
+     * Looking at the plant eases upset and loneliness this much a second when it is in flower, and at each stage its
+     * share of that (sprout to flower: `plantStageShares`). In flower it catches the eye a little.
+     */
+    plantLookCalmPerSec: number;
+    plantLookCompanyPerSec: number;
+    plantStageShares: number[];
+    flowerDrawsEye: number;
+    /**
+     * Eating the flower while low cures it at a rate: each feeling it is low in eases `flowerBite` at once (a reward),
+     * then `flowerCurePerSec` more a second for `flowerCureSec`, but no lower than `flowerCureFloor` (quiet). Eaten
+     * while it is well, the flower is bitter (upset `flowerBitter`). Either way the plant is cut back to a sprout.
+     */
+    flowerBite: number;
+    flowerCurePerSec: number;
+    flowerCureSec: number;
+    flowerCureFloor: number;
+    flowerBitter: number;
+    /**
+     * The glass urn of water (thirteenth pass, Rob): a drink eases hunger, tiredness, upset and fear this much. It holds
+     * `urnDrinks` drinks; a drink or a watering uses one.
+     */
+    waterFill: number;
+    waterRefresh: number;
+    waterCalm: number;
+    waterSoothe: number;
+    urnDrinks: number;
+    /**
+     * Glimmers (thirteenth pass, Rob): two things that go together, put next to each other by the critter, sparkle and
+     * ease boredom `glimmerPay` at once (0 turns the payoff off). The sparkle lasts `glimmerSec` and catches the eye
+     * `glimmerCatch`. Each glimmer of a pair pays `glimmerGetsUsed` of the one before, and it forgets half of that every
+     * `glimmerForgetHalfLifeSec`. The doll and the bed pay once, then not until they've been apart `glimmerApartSec`.
+     */
+    glimmerPay: number;
+    glimmerSec: number;
+    glimmerCatch: number;
+    glimmerGetsUsed: number;
+    glimmerForgetHalfLifeSec: number;
+    glimmerApartSec: number;
+    /**
+     * A thing that lets it down (thirteenth pass, Rob): while it looks at the empty bowl, the empty urn or the plant out
+     * of flower, needing what that thing gave it before (soup for hunger; water for hunger or tiredness; the flower in
+     * any low state), and feeling it strongly enough to show, upset rises this much a second (punished).
+     */
+    letDownPerSec: number;
+    /**
+     * A fright wakes it up (thirteenth pass, Rob): tiredness falls by this share of what fear rose (the jack's pop, a
+     * squeak, a fall from the platform, music too close). Quiet, so it doesn't learn to scare itself awake.
+     */
+    frightWakes: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -593,6 +737,21 @@ export const RETUNED_V11: readonly string[] = [
   'body.sleepMinSec',
 ];
 
+/**
+ * Numbers retuned in the thirteenth pass (Rob's answers, 11/20): rest and sleep rest it more. A pet saved before gets
+ * today's values for these on load, so it sleeps as a newborn does now. (More join this list as the pass goes on.)
+ */
+export const RETUNED_V12: readonly string[] = [
+  'world.bedRestPerSec',
+  'world.floorRestPerSec',
+  'world.sleepDollPerSec',
+  'world.sleepBedPerSec',
+  'world.sleepFloorPerSec',
+  // Getting about tires it more (section 15).
+  'body.walkTirePerUnit',
+  'body.exerciseTire',
+];
+
 /** Set each of these genome paths to its value in `from`. */
 export function retune(g: Genome, from: Genome, paths: readonly string[]): void {
   for (const path of paths) {
@@ -637,6 +796,9 @@ export function defaultGenome(): Genome {
       voiceLonelinessRelief: 0.04,
       patTirednessRelief: 0.1,
       patFearRelief: 0.15,
+      patUpsetRelief: 0.04,
+      boredomBareTimes: 2,
+      boredomBusyAt: 10,
     },
 
     low: {
@@ -691,6 +853,7 @@ export function defaultGenome(): Genome {
       wordPull: 2.0,
       heardHalfLifeSec: 3,
       reactionSec: 0.3,
+      painSpreads: 1,
       instincts: [
         // Listen: a word it knows calls for its object or its action.
         { tract: 'attention', input: 'hear:food', output: 'food', weight: 0.9 },
@@ -726,6 +889,11 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'hear:throw', output: 'throw', weight: 0.8 },
         { tract: 'attention', input: 'hear:jambox', output: 'jambox', weight: 0.9 },
         { tract: 'attention', input: 'hear:playing jambox', output: 'playing jambox', weight: 0.9 },
+        { tract: 'attention', input: 'hear:plant', output: 'plant', weight: 0.9 },
+        { tract: 'attention', input: 'hear:plant in flower', output: 'plant in flower', weight: 0.9 },
+        { tract: 'attention', input: 'hear:water', output: 'water', weight: 0.9 },
+        { tract: 'attention', input: 'hear:empty urn', output: 'empty urn', weight: 0.9 },
+        { tract: 'attention', input: 'hear:glowing lamp', output: 'glowing lamp', weight: 0.9 },
         // It is born playful and knows to lie down when tired. When hungry it has the urge to put
         // things in its mouth, but it does NOT know which thing is food: that it finds out by
         // biting the wrong things, or sooner if you tell it.
@@ -821,7 +989,9 @@ export function defaultGenome(): Genome {
       reach: 9,
       standOff: 0.8,
       comeStandOff: 0.4,
-      walkTirePerUnit: 0.0001,
+      walkTirePerUnit: 0.0002,
+      grabTire: 0.01,
+      carryTirePerUnit: 0.0001,
       actSeconds: {
         wait: 1.2,
         come: 4,
@@ -849,13 +1019,18 @@ export function defaultGenome(): Genome {
       carryTurnFromWall: 20,
       approachTimeoutSec: 12,
       sleepAbove: 0.6,
+      sleepNeedsQuiet: 1,
+      sleepWindowNear: 5,
       sleepWakeBelow: 0.06,
       sleepMinSec: 20,
       sleepMaxSec: 60,
       throwSpeed: 25,
       exerciseHunger: 0.005,
-      exerciseTire: 0.005,
+      // (0.005 until the thirteenth pass: Rob, "especially jumping and climbing".)
+      exerciseTire: 0.03,
       throwTire: 0.02,
+      patsToWake: 3,
+      patWakeWindowSec: 5,
     },
 
     world: {
@@ -866,28 +1041,42 @@ export function defaultGenome(): Genome {
       tummyAche: 0.01,
       bedChew: 0.03,
       bedHit: 0.025,
+      yuckLesson: 6,
       jackFright: 0.45,
+      jackFun: 0.15,
+      jackCompany: 0.05,
+      jackBoingFun: 0.05,
+      jackBoingCompany: 0.03,
+      jackGetsUsed: 0.8,
+      jackForgetHalfLifeSec: 90,
       dollCuddleCalmPerSec: 0.03,
       dollCuddleFunPerSec: 0.03,
       // (0.04 in the eleventh pass: Rob, 11/20, "cuddling with the doll doesn't make it sleepy".)
       dollCuddleSleepy: 0,
       lampLookPerSec: 0.1,
       lampDrawsEye: 0.15,
+      lampOnCatch: 0.6,
+      lampLightPull: 0.35,
+      lampLightRange: 35,
+      lampSleepShare: 0.33,
       dollHoldFunPerSec: 0.02,
       dollHoldTirePerSec: 0.002,
       dollCuddleFearPerSec: 0.03,
       ballHoldFunPerSec: 0.01,
-      bedRestPerSec: 0.018,
-      floorRestPerSec: 0.01,
+      // (Thirteenth pass, Rob: rest and sleep rest it more, so a sleep is shorter. Were bed rest 0.018, floor rest 0.01,
+      // asleep with the doll 0.024, on the bed 0.03, on the floor 0.018.)
+      bedRestPerSec: 0.03,
+      floorRestPerSec: 0.015,
       restPaysAbove: 0.3,
       restBoredPerSec: 0.01,
       bedRestSorePerSec: 0.01,
       bedBoredPerSec: 0.003,
       bedHungryPerSec: 0.001,
-      sleepDollPerSec: 0.024,
+      sleepDollPerSec: 0.035,
       sleepCalmsFearPerSec: 0.01,
-      sleepBedPerSec: 0.03,
-      sleepFloorPerSec: 0.018,
+      sleepBedPerSec: 0.05,
+      sleepBedDollPerSec: 0.07,
+      sleepFloorPerSec: 0.03,
       dollSleepPerSec: 0.01,
       bedJumpFun: 0.08,
       bedJumpTire: 0.03,
@@ -951,6 +1140,40 @@ export function defaultGenome(): Genome {
       jamLoudFearPerSec: 0.01,
       jamStartFun: 0.04,
       jamTooMuchSec: 180,
+      appleCalm: 0.04,
+      ballCalm: 0.03,
+      bedCalmPerSec: 0.002,
+      lampCalmPerSec: 0.01,
+      handCalm: 0.04,
+      candleGlowCalmPerSec: 0.001,
+      candleSleepShare: 0.5,
+      plantFirstStageSec: 120,
+      plantStageGrows: 1.5,
+      plantWindowTimes: 2,
+      plantWaterTimes: 2,
+      plantWaterSec: 300,
+      plantLookCalmPerSec: 0.015,
+      plantLookCompanyPerSec: 0.01,
+      plantStageShares: [0.2, 0.4, 0.6, 0.8, 1],
+      flowerDrawsEye: 0.08,
+      flowerBite: 0.05,
+      flowerCurePerSec: 0.01,
+      flowerCureSec: 60,
+      flowerCureFloor: 0.6,
+      flowerBitter: 0.04,
+      waterFill: 0.38,
+      waterRefresh: 0.3,
+      waterCalm: 0.04,
+      waterSoothe: 0.04,
+      urnDrinks: 3,
+      glimmerPay: 0.1,
+      glimmerSec: 2,
+      glimmerCatch: 0.4,
+      glimmerGetsUsed: 0.7,
+      glimmerForgetHalfLifeSec: 120,
+      glimmerApartSec: 120,
+      letDownPerSec: 0.01,
+      frightWakes: 1,
     },
 
     look: {

@@ -11,7 +11,15 @@ import { DRIVES, KINDS } from './types.ts';
 const NOT_FEELINGS = [
   'world.fallChancePerSec', 'world.fallBusyTimes', 'world.squeakGetsUsed', 'world.squeakForgetHalfLifeSec',
   'body.standOff', 'body.comeStandOff', 'body.actSeconds', 'body.comeMinSec', 'body.handFedSec', 'body.carrySpeed', 'body.holdAhead',
-  'body.carryTurnFromWall', 'body.approachTimeoutSec', 'body.throwSpeed',
+  'body.carryTurnFromWall', 'body.approachTimeoutSec', 'body.throwSpeed', 'body.patsToWake', 'body.patWakeWindowSec',
+  // (How many drinks the urn holds: how often it can come round, which needs you to refill it anyway.)
+  'world.urnDrinks',
+  // (How fast it gets used to the jack's pop: like the squeak's, a change in size over repeats, not a feeling of its own.)
+  'world.jackGetsUsed', 'world.jackForgetHalfLifeSec',
+  // (A yuck's lesson, as a multiple of its upset's punishment: it teaches, but changes no feeling. Thirteenth pass, section 7.)
+  'world.yuckLesson',
+  // (Where it goes to sleep by itself, not how much a sleep eases: Rob, 11/20.)
+  'body.sleepNeedsQuiet', 'body.sleepWindowNear',
   'chem.rewardHalfLifeSec', 'chem.punishmentHalfLifeSec', 'chem.rewardPerDriveDrop', 'chem.punishmentPerDriveRise', 'chem.patRewardFloor', 'chem.scoldPunishmentFloor',
 ];
 const notFeeling = (path: string): boolean => NOT_FEELINGS.some((p) => path === p || path.startsWith(p + '.')) || /^chem\.drives\.[a-z]+\.start$/.test(path);
@@ -98,11 +106,14 @@ describe('balance: how each feeling is raised and eased', () => {
     const g = defaultGenome();
     const fx = feelingEffects(g);
     const cycle = sleepCycleMin(g);
-    expect(cycle).toBeCloseTo((g.body.sleepAbove - g.body.sleepWakeBelow) / (g.chem.drives.tiredness.driftPerSec * 60) + (g.body.sleepMinSec + g.body.sleepMaxSec) / 120, 6);
+    // (Thirteenth pass: tired the way a busy critter gets, by itself plus walking half the time and a jump a minute.)
+    const busy = g.chem.drives.tiredness.driftPerSec * 60 + g.body.walkTirePerUnit * g.body.walkSpeed * 30 + g.body.exerciseTire;
+    expect(cycle).toBeCloseTo((g.body.sleepAbove - g.body.sleepWakeBelow) / busy + (g.body.sleepMinSec + g.body.sleepMaxSec) / 120, 6);
     const doll = fx.find((e) => e.feeling === 'loneliness' && e.how === 'slept with the doll');
     expect(doll?.often).toBeCloseTo(1 / cycle, 6);
     const sleeps = fx.filter((e) => e.feeling === 'tiredness' && e.counted && /^slept /.test(e.how));
-    expect(sleeps.map((e) => e.how)).toEqual(['slept on the bed']);
+    // (Thirteenth pass: the best sleep is on the bed with the doll beside it.)
+    expect(sleeps.map((e) => e.how)).toEqual(['slept on the bed with the doll beside it']);
     const soup = fx.filter((e) => e.source === 'Soup' && e.how.startsWith('ate the soup'));
     expect(soup.length).toBeGreaterThan(0);
     for (const e of soup) expect([e.counted, e.often, e.oftenWhy]).toEqual([false, 0, 'needs you to refill it']);

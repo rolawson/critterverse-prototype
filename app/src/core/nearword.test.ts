@@ -15,7 +15,11 @@ const BED = CLASSES.indexOf('bed');
 
 /** A pet that knows "bed" (and, if asked, two more words one vowel apart). */
 function petKnowing(seed: number, words: Record<string, 'food' | 'ball' | 'bed'> = { bed: 'bed' }): SimState {
-  const s = createSim(seed, noDeath(defaultGenome()));
+  // It has to be awake to answer. Since the thirteenth pass (getting about tires it), a newborn taught a few words can
+  // be asleep by now, so this one never gets sleepy enough to drop off.
+  const g = noDeath(defaultGenome());
+  g.body.sleepAbove = 1.01;
+  const s = createSim(seed, g);
   run(s, ticks(5));
   const taught: string[] = [];
   for (const [word, cls] of Object.entries(words)) {

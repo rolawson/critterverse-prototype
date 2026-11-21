@@ -8,6 +8,7 @@ import { LAYOUT_V6, createSim, deserialize, deserializeWithNotes, run, serialize
 import {
   asVersion6Save,
   handFeed,
+  noDeath,
   knows,
   runUntil,
   teachEatByHand,
@@ -37,7 +38,9 @@ function setFood(s: SimState, there: boolean): void {
 
 /** A pet left with no food and no company until it is plainly feeling one of them, then the food comes back. */
 function plainlyFeeling(seed: number, drive: number): SimState {
-  const s = createSim(seed);
+  // (Thirteenth pass: with death switched off. Left five minutes with no food in the classic room, a pet waiting to be
+  // plainly lonely is seconds from dying of hunger by then: seed 3 died before the word was said.)
+  const s = createSim(seed, noDeath());
   run(s, ticks(5));
   setFood(s, false);
   runUntil(s, () => feelStrength(s, drive) >= 1, ticks(400));
@@ -145,6 +148,10 @@ describe('feeding it by hand', () => {
       // Biting the ball while there's no food has made it cross, and in the classic room nothing eases that
       // (twelfth pass: upset holds). An angry pet answers less, so calm it first: this is about a hungry pet.
       s.chem.drives[DRIVES.indexOf('distress')] = 0;
+      // (Thirteenth pass: boredom builds faster in the small room's bare view; bored, it would rather play. And getting
+      // about tires it more, so it may be tired enough to sleep instead.)
+      s.chem.drives[DRIVES.indexOf('boredom')] = 0;
+      s.chem.drives[DRIVES.indexOf('tiredness')] = Math.min(s.chem.drives[DRIVES.indexOf('tiredness')], 0.3);
       s.pet.low.fill(0);
       setFood(s, true);
       // (And awake: told "eat" as it wakes, it eats whatever it woke up looking at, often the bed.)
@@ -319,7 +326,7 @@ describe('old saves', () => {
     delete old.pet.handFed;
     delete old.genome.body.handFedSec;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(11);
+    expect(loaded.version).toBe(12);
     expect(loaded.pet.handFed).toBe(false);
     expect(loaded.genome.body.handFedSec).toBe(defaultGenome().body.handFedSec);
     const broken = JSON.parse(serialize(s));

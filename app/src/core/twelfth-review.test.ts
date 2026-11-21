@@ -119,9 +119,13 @@ describe('the dying warning ends with the danger (review item 1)', () => {
     s.chem.drives[D('hunger')] = 1;
     step(s);
     expect(inspect(s).dying).not.toBeNull();
-    // Once the clock is back at 0, there is nothing at all.
-    s.chem.drives[D('hunger')] = 0.1;
-    run(s, ticks(60));
+    // Once the clock is back at 0, there is nothing at all. (Thirteenth pass: its other feelings are kept calm meanwhile,
+    // so a squeak or a pop it happens on doesn't put it at a death line of its own.)
+    for (let i = 0; i < ticks(60); i++) {
+      s.chem.drives[D('hunger')] = 0.1;
+      for (const d of ['fear', 'distress', 'pain', 'loneliness']) s.chem.drives[D(d)] = Math.min(s.chem.drives[D(d)], 0.5);
+      step(s);
+    }
     expect(s.pet.deathClock[D('hunger')]).toBe(0);
     const calm = inspect(s);
     expect(calm.dying).toBeNull();
