@@ -999,6 +999,7 @@ Classic room (section 7's script and the health tests): "sleep" taught by pat st
 
 ## Next
 
+00. **Build effort, getting used to things, and disappointment** (agreed with Rob 11/21): the plan is in `research/effort-habits-disappointment.md`, three steps, each committed and measured.
 0. **Rob plays the thirteenth pass** (about 10 minutes, on its branch): the plant, the urn and its button, the lamp switch, a tap at something far away, three pats to wake it. Then one call: how harsh should being alone be? Left alone 20 minutes, 30 of 30 still die (target 2 to 6); loneliness and hunger both kill (What feels off 17).
 0b. **Rob's other calls from the thirteenth pass:** keep section 15's tiring numbers (it sleeps three times as much); is "It can't see the ... from here" enough when a tap does nothing (What feels off 19); should glimmers pay more, or go (they teach no habit).
 0c. **If not yet played: the twelfth pass's ten-minute list at the top of this note**: the new buttons, the jambox, low states, showing by holding, throw, and (in a second tab) death. Then decide: is it too harsh (What feels off 12), and does pointing stay (the naming test in "Twelfth pass")?
