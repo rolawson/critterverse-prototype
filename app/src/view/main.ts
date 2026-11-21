@@ -12,6 +12,8 @@ import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
 import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, stateOf, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
+import { badgeOptions, basketAt, clunk } from './render.ts';
+import { canGoInBasket, inBasket } from '../core/index.ts';
 
 const SAVE_KEY = 'critters.save.v2';
 
@@ -97,6 +99,9 @@ if (saveRefused) {
     jambox: 'a jambox, at the far right (tap it, then its button, to turn music on for a minute, and again to turn it off)',
     plant: 'a plant in a pot (it grows while the game is open, faster under a window and when watered, and flowers in the end)',
     urn: 'a glass urn of water (it drinks from it; put it by the plant to water it; tap it, then its button, to refill it)',
+    breadbox: 'a bread box (press it, or tap it and then its button, and a loaf of bread comes out; only one loaf at a time)',
+    fountain: 'a fountain at the far right (put the water urn beside it and it fills it in about 10 seconds)',
+    basket: 'a basket on the low shelf (drag a thing onto it to put it in, and drag from it to take the last one out)',
   };
   const and = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
   const parts: string[] = [];
@@ -105,6 +110,7 @@ if (saveRefused) {
   const fresh = addedThings.filter((k) => !(notes.removedThings.includes('platform') && k === 'trampoline'));
   if (fresh.length > 0) parts.push(`New in the room: ${and(fresh.map((k) => names[k] ?? k))}.`);
   if (notes.forgotWords.length > 0) parts.push(`It forgot ${and(notes.forgotWords.map((w) => `"${w}"`))}, which were about the platform.`);
+  if (notes.breadForApple) parts.push('The apple is a loaf of bread now, and the bread box makes another once it is eaten.');
   if (notes.lampOff) parts.push('The lava lamp turns on and off now, and it is off: tap it, then its button, to switch it on. Its light makes rest and sleep near it poorer.');
   if (notes.eased) parts.push('One of its feelings was at its worst when it was saved. A feeling left at its worst too long can now kill it, so it has been eased a little: look after it soon.');
   parts.push('Otherwise it has its words and habits as before.');
@@ -711,8 +717,11 @@ canvas.addEventListener('pointerdown', (e) => {
   if (hit?.kind === 'object' && (hit.square || food)) {
     // Maybe a click (point at it), maybe the start of a drag (move it, or feed the food to the pet). Decided when the
     // pointer moves or lets go.
-    const fruit = food ? latest.objects.find((o) => o.kind === 'food' && o.present) : undefined;
+    // (H2a: or the loaf.)
+    const fruit = food ? latest.objects.find((o) => (o.kind === 'food' || o.kind === 'bread') && o.present) : undefined;
     press = { startX: p.x, startY: p.y, cls: fruit?.cls ?? hit.cls, id: fruit?.id ?? hit.id, food, dragging: false };
+    // (H2a: a drag from the basket takes out what is in it.)
+    pressFromBasket = !fruit && latest.objects.find((o) => o.id === hit.id)?.kind === 'basket';
     canvas.setPointerCapture(e.pointerId);
     return;
   }
@@ -752,6 +761,17 @@ canvas.addEventListener('pointermove', (e) => {
   if (!press.dragging && Math.hypot(p.x - press.startX, p.y - press.startY) > DRAG_PX) {
     press.dragging = true;
     closeBadges();
+    // (H2a: a drag that starts on the basket takes out the last thing put in, into your hand; from an empty basket you
+    // drag the basket.)
+    const last = pressFromBasket ? latest?.basket?.at(-1) : undefined;
+    pressFromBasket = false;
+    const taken = last !== undefined ? latest?.objects.find((o) => o.id === last) : undefined;
+    if (taken) {
+      client.send({ type: 'basket', id: taken.id, put: false });
+      press.id = taken.id;
+      press.cls = taken.cls;
+      press.food = taken.kind === 'food' || taken.kind === 'bread';
+    }
   }
   if (press.dragging && press.piece) {
     // (The piece moves in the room as you drag it, and what is on it goes along: R1.)
@@ -843,7 +863,10 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
     const onto = kind !== 'platform' && canGoUp(kind) ? surfaceAt(latest, p.x, p.y) : null;
     // (Held out to a critter, it is that critter that takes it: C1a.)
     const fed = done.food ? nearPet(latest, p.x, p.y) : null;
+    // (H2a: let go over the basket, it goes in: a small thing, not a lit candle, while there is room.)
+    const intoBasket = fed === null && basketAt(latest, p.x, p.y) !== null && fitsBasket(latest, done.id);
     if (fed !== null) client.send({ type: 'feed', who: fed });
+    else if (intoBasket) client.send({ type: 'basket', id: done.id, put: true });
     else if (onto !== null) client.send({ type: 'move', id: done.id, x: pxToRoom(p.x), onto });
     else client.send({ type: 'move', id: done.id, x: pxToRoom(p.x) });
     return;
@@ -1099,13 +1122,53 @@ function logEvents(events: SimEvent[]): void {
       case 'punishment':
         if (e.source === 'a scolding') addLog(latest && twoAlive(latest) ? `You scolded ${nameOf(latest, critterOf(e) ?? latest.critters[0])}.` : 'You scolded it.', 'bad');
         break;
+      // (H2a: the bread box, the fountain and the basket.)
+      case 'pressed':
+        if (!e.gave) clunk.at = performance.now() / 1000;
+        if (e.by === 'you') addLog(e.gave ? 'You pressed the bread box, and out came a loaf of bread.' : 'You pressed the bread box: clunk. A loaf is already out.', 'you');
+        else addLog(e.gave ? 'It pressed the bread box, and out came a loaf of bread!' : 'It pressed the bread box: clunk, nothing came out.', e.gave ? 'learned' : undefined);
+        break;
+      case 'filled':
+        addLog('The fountain filled the water urn.');
+        break;
+      case 'basket':
+        addLog(e.put ? `You put the ${thingWord(e.kind)} in the basket.` : `You took the ${thingWord(e.kind)} out of the basket.`, 'you');
+        break;
     }
   }
 }
 
 /** What the log calls a thing. */
 function thingWord(kind: string): string {
-  return kind === 'jack' ? 'jack-in-the-box' : kind === 'lamp' ? 'lava lamp' : kind === 'food' ? 'apple' : kind === 'soup' ? 'soup bowl' : kind === 'urn' ? 'water urn' : kind;
+  return kind === 'jack' ? 'jack-in-the-box' : kind === 'lamp' ? 'lava lamp' : kind === 'food' ? 'apple' : kind === 'soup' ? 'soup bowl' : kind === 'urn' ? 'water urn' : kind === 'breadbox' ? 'bread box' : kind;
+}
+
+// --- H2a: the bread box's button, the urn's (debug only now), and the basket ---------------------------------
+
+/** A drag from the basket takes out what is in it (set on the press, used when the drag begins). */
+let pressFromBasket = false;
+
+/** Would this thing go in the basket: small enough, not a lit candle, not in it already, and there is room? */
+function fitsBasket(s: SimState, id: number): boolean {
+  const o = s.objects.find((t) => t.id === id);
+  const holds = s.critters[0].genome.world.basketHolds;
+  return !!o && canGoInBasket(o.kind) && !(o.kind === 'candle' && o.state === 'lit') && !inBasket(s, id) && (s.basket?.length ?? 0) < holds;
+}
+
+el('breadbox').addEventListener('click', () => {
+  const o = thingOf('breadbox');
+  if (o && latest && living(latest).length > 0) client.send({ type: 'toggle', id: o.id });
+});
+
+/** The bread box's button, and the urn's: since H2a the fountain fills the urn, so its refill button is for debugging. */
+function updateSourceTools(s: SimState): void {
+  const debug = el<HTMLInputElement>('debug').checked;
+  badgeOptions.debug = debug;
+  const box = s.objects.find((o) => o.kind === 'breadbox');
+  const button = el<HTMLButtonElement>('breadbox');
+  button.hidden = !box;
+  label(button, box?.state === 'given' ? 'Press the bread box (a loaf is out, so it will only clunk)' : 'Press the bread box: a loaf of bread comes out');
+  if (s.objects.some((o) => o.kind === 'urn')) el<HTMLButtonElement>('urn').hidden = !debug;
 }
 
 // --- Hint: the one next thing to try ---------------------------------------------------------
@@ -1523,6 +1586,7 @@ function onFrame(frame: Frame): void {
     lastPanelAt = now;
     panel.update(frame.thinking, (id) => nameOf(frame.state, frame.state.critters.find((c) => c.id === id) ?? frame.state.critters[0]));
     updateRoomTools(frame.state);
+    updateSourceTools(frame.state);
     syncTune();
     updateCard();
     const hint = now < unseenHintUntil ? UNSEEN_HINT : hintFor(frame.thinking);

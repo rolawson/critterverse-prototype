@@ -5,6 +5,7 @@ import type { SimState } from '../../core/index.ts';
 import { CLASSES, TICK_HZ, VERBS, heightOf } from '../../core/index.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawPlant, drawUrn } from './garden.ts';
+import { drawSourceThing } from './sources.ts';
 import { FLOOR_Y, PLATFORM_TOP, PX_PER_UNIT, ellipse, levelPx, standPx } from './stage.ts';
 
 /** A thing the pet holds is drawn this much higher, at its mouth. */
@@ -400,6 +401,8 @@ export function heldLift(s: SimState, o: SimState['objects'][number]): number {
 /** One thing in the room, standing on the floor at x (stage pixels). */
 export function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, time: number): void {
   const name = CLASSES[o.cls];
+  // (H2a: the loaf, the bread box, the fountain and the basket. The loaf is food, but not the apple.)
+  if (drawSourceThing(ctx, s, o, x, time)) return;
   if (name === 'food') drawFruit(ctx, x, FLOOR_Y - 20);
   else if (name === 'bed') drawBed(ctx, x);
   else if (name === 'trampoline') drawTrampoline(ctx, x, 0);
