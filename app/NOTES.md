@@ -830,6 +830,92 @@ Rob's on/off buttons, and five fixes from an independent review. Not touched (Ro
 
 Tests: 296 (was 289). New `twelfth-review.test.ts` (7): your press turns it off, the pet's press turns it off with no fun, the overuse log stops counting, the candle still toggles, `dying` false under the line while the clock is above 0 (and `recovering`), `shown` fades when the held ball leaves sight, `throwTire` default and old-save fill. No existing test expected a restart.
 
+## Thirteenth pass: small comforts, sight, waking, better sleep, the candle lesson, a plant, a water urn, glimmers, a lamp switch, let-downs, a fun jack, tiring (11/20)
+
+From `NEXT-PASS.md` (Rob's answers and additions, 11/20): sections 2 to 6 and 8 to 15. Section 7 (why three words got harder to teach) was another session's, and section 16 (`measure.ts`) another's; neither is in this pass. `node scripts/thirteenth.ts [part]` prints this pass's numbers (kept apart from `measure.ts`, which the other session was changing). Save version 12.
+
+### What was built
+
+- **Small comforts for upset (section 2).** Eating the apple (−0.04), pushing or hitting the ball (−0.03) and nuzzling your hand (−0.04) ease upset a go, as rewards; resting or sleeping on the bed (−0.002 a second) and watching the lava lamp (−0.01) a second. A pat (−0.04) and sitting in the lit candle's glow (−0.001 a second) ease it quietly, unrewarded.
+- **A tap points only at a thing it can see (section 3).** Out of its sight (half the room's width each way; from the platform, all of it), a tap points at nothing, takes back an earlier point, and the log says "It can't see the ... from here". The thing's button still works.
+- **Waking up (section 4).** Three pats within 5 seconds wake it (one doesn't); each pat still eases tiredness. The jambox turned on within its sight wakes it, and so do the doll's squeak and the jack's pop (frights). A lit candle within its light spoils sleep: half the rate, and the sleep lasts no longer.
+- **Rest and sleep rest it more (section 5).** Sleep on the bed 0.05 a second (was 0.03), on the bed with the doll beside it 0.07 (the best), by the doll 0.035, on the floor 0.03; a rest on the bed 0.03, anywhere 0.015. A fright clears tiredness quietly, as much as it frightened it. Old saves get today's rates.
+- **A burn teaches every way of touching the lit candle (section 6).** A burn from one action holds back the other five (push, hit, eat, grab, carry, throw) on that thing, by the same amount, and nothing else (`brain.painSpreads`, 1; 0 is the old one-action lesson).
+- **A plant that grows (section 8).** Five stages, sprout to flower, 2, 3, 4.5 and 6.75 minutes apart (about 16 minutes in all), twice as fast under a window and twice watered. The windows are part of the room now, where they were drawn. Looking at it eases upset and loneliness, by its size (−0.003 and −0.002 a second as a sprout, −0.015 and −0.01 in flower). In flower it catches the eye (0.08). Eaten while it is low, the flower eases each low feeling 0.05 at once (a reward) and then 0.01 a second for a minute, no lower than 0.6 (quietly); eaten while it is well, it's bitter (upset +0.04). Either way the plant goes back to a sprout. Bitten before it flowers, it's leafy and bitter (+0.025). The critter can push the pot about, not pick it up. To the brain it is "plant" and "plant in flower".
+- **A glass urn of water (section 9).** A drink is eating it: hunger −0.38, tiredness −0.3, upset −0.04, scared −0.04 (a small ache if there was nothing to ease). It holds 3 drinks; a drink or watering the plant uses one; its round button refills it whenever it isn't full. Knocked over (hit), it spills; thrown, it spills where it lands (or when it's caught while still rolling). Put down within reach of the plant (9 steps), by you or by it, it waters it for 5 minutes. To the brain it is "water" and "empty urn".
+- **Boredom builds faster in a bare view (section 10).** Awake, its own rate when it sees 10 things or more, up to twice as fast seeing none, in a line between (`chem.boredomBareTimes` 2, `chem.boredomBusyAt` 10). By the bed it sees 8 (1.2 times); the small classic room's 3 things make it 1.7 times. The balance score's Bored card draws a second, lighter line for the bare view.
+- **Glimmers (section 11).** Two things that go together sparkle for 2 seconds and catch its eye: the doll by the bed, the water by the plant, the plant under a window. When the critter made the pair and it did something, boredom eases 0.1 at once (a reward), 70% of the last each time, forgotten by half every 2 minutes; the doll and the bed pay once, then not again until they've been 2 minutes apart; the water pays only when it really waters an unwatered plant. You making a pair pays nothing; the plant and the window are a hint for you. Both brain layers have a "holding: X" input for each thing, as strong as seeing it.
+- **The lava lamp turns on and off (section 12).** Off ("lamp") it does nothing; on ("glowing lamp") its blobs move, watching it eases boredom and upset as before, and it catches the eye. Its button, or the critter pushing or hitting it, switches it; switching it on catches the eye (0.6), with no fun of its own. On, its light reaches 35 steps: things there catch the eye up to +0.35 more, and rest and sleep go at a third of the rate (with the candle's light too, the stronger counts). It isn't drowsy-making. It starts off; an old save's lamp comes in off, with a notice.
+- **A thing that lets it down (section 13).** While it looks at the empty bowl (hungry), the empty urn (hungry or tired) or the plant out of flower (in a low state), and that thing has eased that need for it before, upset rises 0.01 a second, punished. Only while the need shows. Not the jambox or the lamp: it can switch those on. A small frown shows it.
+- **The jack-in-the-box is fun and a little company (section 14).** The pop also eases boredom 0.15 and loneliness 0.05; boinging the open jack, 0.05 and 0.03. Each pop frightens it 80% as much as the one before, half of that forgotten every 90 quiet seconds, like the squeak.
+- **Getting about tires it (section 15).** Walking 0.0002 a step (was 0.0001); each jump, climb, throw and ball push or hit +0.03 (was 0.005; the throw keeps its +0.02 on top); picking something up +0.01; carrying +0.0001 a step on top. Old saves get today's walking and exercise numbers. The balance score's sleep cycle now comes from a busy critter's tiredness (about every 3 minutes, was 10).
+- **The room** is 230 steps wide (was 205): the plant at 97 (19 steps from the middle window), the urn at 84, by the soup. A full-room save is spread out again on load, with a notice that names the new things.
+- **The view:** the plant by stage (taller, more leaves, a bud, five petals), its soil dark while watered; the urn's water level (empty, it is only the glass's outline); the windows from the room; glimmers as twinkling four-pointed stars (shape, not colour); the lamp pale and still when off, a pool of light when on, and a power button; a water-drop button on the urn; urn and lamp buttons in the toolbar; log lines for the plant growing, watering, glimmers, the lamp and the urn.
+
+### Defaults that mattered
+
+- **Section 1's target is not met.** Left alone 20 minutes, 30 of 30 newborns still die (target 2 to 6): 17 of loneliness, 13 of hunger, median 10.3 minutes. Nothing in this pass was meant to change that by itself, and nothing did enough. Tried and not applied (Rob's call): loneliness 0.001 a second (was 0.0015) → 27 of 30 (hungry 17, lonely 10); 0.0007 → 18 of 30, all hungry; death after 6 minutes at its worst instead of 3 → 30 of 30 (median 13.3); section 15 switched off → 29 of 30; loneliness 0.001 and section 15 off → 28 of 30. Two feelings kill on their own, so no one number reaches 2 to 6. The other two parts of the target hold: a light touch saves all 30, and a pet fed 5 minutes then left alone 20 dies no more often than one left alone (29 of 30, median 19.6 minutes).
+- **Section 15's numbers make it sleep three times as much.** Alone, sleeps a minute 0.33 → 1.01, lying down 7.2 → 20.6 s a minute; with a light touch 4.1 → 9.4 s. Hungry deaths alone 8 → 13: a sleepier pet sleeps through hungry spells. Most of it is exercise at 0.03 (the ball pushed or hit, every jump): the twelfth pass had cut exercise to 0.005 because 0.01 tipped newborns in the small classic room into a stupor. I kept the plan's numbers. Two health tests' floors came down with them ("works out what is food" 6 of 10, was 8; "feeds itself" stays well 3, was 8, and now also checks it fed itself 8 times), each with a note.
+- **Glimmers teach no habit.** Paying for a glimmer or not makes no difference beyond the noise: the doll to the bed by itself 11 vs 13 pets, the plant watered 12 vs 12, and all of it in the first 10 minutes. With the urn refilled, 20 then 2 waterings against 19 then 2. A one-off 0.1 of boredom is too small next to everything else that eases boredom.
+- **The lamp: it switches it on early, then leaves it.** 20 of 30 switched it on by themselves (32 times in minutes 1 to 10, none after), so it's on 30% of the time, and its light makes rest and sleep a third as good. Nothing switches it off but the pet or you.
+- **Let-downs and the fun jack are small.** Looking at the empty bowl while hungry 0.34 → 0.31 s a minute; deaths no different. Jack pops 0.43 a pet in minutes 1 to 10 and none after, before and after (you shut it 10 s after each pop); the fun doesn't bring it back.
+- **The room is 230 steps wide** (was 205), to fit the plant (97) and the urn (84) without crowding. The windows are where they were drawn. A full-room save is spread out on load.
+- **A tap at a thing it can't see now does nothing**, so `measure.ts`'s naming counts dropped (P2). Every tap made while the thing was in sight named it in one go (232 of 232). See "What I measured".
+- **The apple eases upset as a reward**, as planned (section 2). It may teach it to eat when upset rather than hungry; not seen yet.
+
+### What I measured (30 newborns, full room, 20 minutes unless it says)
+
+`node scripts/thirteenth.ts [part]` prints these. `npm run measure` and `npm run measure -- balance` were run on the finished pass (commit 51afdf3 plus the measure script).
+
+**Deaths (section 1):**
+
+| Who looks after it | Died | Median | Of |
+|---|---|---|---|
+| Nobody, 20 minutes | 30/30 | 10.3 min | lonely 17, hungry 13 |
+| A light touch (a pat every 30 s, the apple held out at 0.6, soup and urn refilled) | 0/30 | | |
+| Fed by hand 5 minutes, then alone 20 | 29/30 | 19.6 min | lonely 25, hungry 4 |
+| Nobody, 10 minutes (twelfth pass 14/30) | 13/30 | 6.9 min | hungry 13 |
+| A light touch, 10 minutes (twelfth 1/30) | 0/30 | | |
+| Fed 5 minutes, then alone 10 (twelfth 16/30, all upset) | 1/30 | 9.9 min | hungry 1 |
+
+Section 2's small comforts did what the twelfth pass asked: a pet that was fed and then left no longer dies of upset it can't shake (16 → 1 of 30 in 10 minutes). Lying down alone 20.6 s a minute (asleep 19.9), sleeps 1.01 a minute; with a light touch 13.2 s.
+
+**The plant (section 8):** with a light touch, looks at it a minute by stage: sprout 0.14, seedling 0.18, leafy 0.16, bud 0.13, flower 0.20, so a bigger plant isn't looked at much more. 30 of 30 reached flower; flowers eaten while low 0, while well 21 (bitter). Alone, 3 of 30 flowered before dying; put under a window from the start, 19 of 30 (1 eaten while low).
+
+**The candle (section 6):** burns 3.7 → 1.8 a pet; touches of the lit candle in minutes 3 to 10, 0.18 → 0.03 a minute (a candle never lit: 0.25).
+
+**Corners (section 10):** seconds a minute by the bed (x below 30) 36.3 → 31.2; by the jambox (x above 200) 1.0 → 2.3.
+
+**The urn (section 9):** lying down without it 27.3, with it 28.1 s a minute (death off): the urn doesn't make it rest less.
+
+**Teaching (say then pat, full room):**
+
+| | Twelfth | Thirteenth |
+|---|---|---|
+| Median of the 11 actions' medians (P4) | 11.6 s | 10.2 s |
+| Failed lessons, of 330 | 5 | 0 |
+| "throw ball" | 10.7 s | 9.6 s |
+| A thing's name in one go, all 11 things (testkit, waits up to 15 s for it to be in sight) | 322/330 | 301/330 |
+| Naming by tap (`measure.ts`'s naming test, taps without waiting) | 330/330 | 227/330, 75 on the wrong thing |
+| Naming by holding a thing up | 330/330 | 330/330 |
+| 12 words, full room | 108.5 s, 30/30 right | 110.7 s, 28/30 right |
+| Five-minute session, classic room | 147.5 s | 169.2 s |
+
+P4 holds and is faster. P2's drop is section 3: a tap at a thing out of its sight points at nothing, and the word lands on whatever it is looking at. Checked by tapping each thing as `measure.ts` does and noting whether it was in sight: every in-sight tap named the thing in one go (232 of 232), every miss was out of sight (the trampoline and the jambox most, 19 of 30 each). Waiting up to 15 s for it to be in sight first gives 293 of 330. The five-minute session in the small classic room is 15% slower: boredom builds 1.7 times as fast there (3 things in view).
+
+**Other numbers that moved:** "lonely" as a feeling word learned by 20 of 30 (was 15). "eat" said to a hungry pet with the apple back: ate it within 8 s 38 of 90 (was 52). A newborn alone in the full room finds the apple later (first meal at 149 s, was 84 s; the room is wider and the urn is a drink).
+
+**Balance score** (`npm run measure -- balance`, then `status/build.mjs`): before (the plan) hungry 56, tired 67, bored 27, lonely 99, upset 84, sore 4, scared 11; after hungry 53, tired 20, bored 25, lonely 36, upset 71, sore 9, scared 20. Play disagrees on three: hungry and lonely are harder in play than the score says (they kill), sore is kinder. Lonely fell most: the jack's pop counts as company now, and sleeping with the doll counts once a sleep cycle, which is about every 3 minutes since section 15 (was 10). Alone, it doesn't do either that often.
+
+### Tests
+
+361 tests (was 296), all passing. New `thirteenth.test.ts` (65): each section's rules, old saves (a v11 save loads, spread out, with the lamp off and a notice), info cards for the new things, the bare view's pace, the lamp's light and switch, let-downs (punishment, only while the need shows), the jack getting used to it, the tiring numbers and their retune. Older tests moved with the pass: `teachNoun` no longer says a name after a tap it couldn't see (it waits and tries again), `teachCareWords` retries a missed word twice, a fed-then-quiet test hand-feeds if it hasn't eaten in a minute, "eat" obeyed calms boredom and keeps tiredness under 0.3, the balance test's sleep cycle uses a busy critter's tiredness, "keeps three nouns and a verb apart" uses `oldFeelings()` (which now also undoes section 15), and two health floors came down (see "Defaults that mattered").
+
+### Checked in the browser, and what wasn't
+
+- **Checked** (a test server on port 5183 with a made-up save, never Rob's): the wider room with the plant, the urn and the three windows; the plant as a seedling with its soil dark while watered, and in flower; the urn's water level and its outline when empty; the lamp off and on (pool of light, power button); the urn and lamp toolbar buttons and their pressed state; the log lines; no console errors. Rob has a screenshot of the room with the plant and the urn.
+- **Not checked:** a glimmer's sparkle on screen (it lasts 2 seconds), the let-down frown, phone width, Rob's own saved pet, sound.
+
 ## What feels off
 
 1. ~~**The health loop has gone quiet.**~~ _Twelfth pass: not any more. A newborn left alone dies about half the time in 10 minutes; a light touch saves nearly all. It may now be too harsh: see 12._ (Was: since the eating fix the pet fed itself inside a minute, so it almost never fell ill.)
@@ -843,17 +929,23 @@ Tests: 296 (was 289). New `twelfth-review.test.ts` (7): your press turns it off,
 9. **Scolding is far stronger than patting** (16% to 2%, against 15% to 46%). _Did not hold in the ninth pass's candle test: there patting was much the stronger. See "Ninth pass"._
 10. ~~**Loneliness climbs to the top if you never pat it, and nothing visible happens.**~~ _Twelfth pass: past 0.7 it falls into depression and sobs; left long enough at its worst, it dies._
 11. **Not checked:** how it feels at full frame rate, the sounds (a squeak and a tune, made in the browser), touch on a real phone, a second browser. The low-state looks were checked from a made-up save, not by waiting; death on screen not at all.
-12. **What kills a pet that was looked after is upset it can't shake.** Fed for 5 minutes, then left, 16 of 30 die of upset within 10 more. It builds from biting things and holds; the pet hardly ever learns to ease it itself (bounce, squeeze the doll, music). Is that the game Rob wants, or should upset ease a little on its own below some level?
-13. **Alone, it lies down as much as before** (10.6 s a minute, target about 5): the pointless rests are gone, but it sleeps more, because more things tire it now.
+12. ~~**What kills a pet that was looked after is upset it can't shake.**~~ _Thirteenth pass: small comforts (the apple, the ball, your hand, the bed, the lamp) ease it; fed 5 minutes then left alone 10, 1 of 30 dies (was 16)._ (Was: fed for 5 minutes, then left, 16 of 30 died of upset within 10 more.)
+13. **Alone, it lies down as much as before** (10.6 s a minute, target about 5): the pointless rests are gone, but it sleeps more, because more things tire it now. _Thirteenth pass: more again. Getting about tires it (section 15), so alone it lies down 20.6 s a minute and sleeps once a minute._
 14. **The pet never learns to put music on.** It presses the jambox early on, then stops. So "it learns to put music on when low" hasn't emerged.
 15. **Saying "sleep" to a pet that is already asleep, then patting it, names the thing it sleeps on.** A pat no longer wakes it (Rob), so nothing stops the word landing on the bed or the lamp.
-16. **Hungry pets eat what they're looking at** more than before: told "eat", 52 of 90 ate the apple (was 73). Thrown and dropped things catch the eye, and a word with no thing goes to what it looks at.
+16. **Hungry pets eat what they're looking at** more than before: told "eat", 52 of 90 ate the apple (was 73). Thrown and dropped things catch the eye, and a word with no thing goes to what it looks at. _Thirteenth pass: 38 of 90._
+17. **Still too harsh alone.** Left alone 20 minutes, 30 of 30 newborns die (target 2 to 6), of loneliness and hunger both. No one number fixes it (thirteenth pass, "Defaults that mattered").
+18. **Glimmers teach no habit.** Paying a little fun when it puts two things together changes nothing it does; it carries the doll to the bed and waters the plant early on, then stops, paid or not.
+19. **A tap at a thing it can't see does nothing now**, and a word said then lands on whatever it is looking at. A player who taps the far end of the room from the near end will teach the wrong word. The log says "It can't see the ... from here"; is that enough?
+20. **It switches the lamp on and leaves it on**, and the light spoils its sleep.
 
 
 ## Next
 
-0. **Rob plays the ten-minute list at the top of this note** (twelfth pass): the new buttons, the jambox, low states, showing by holding, throw, and (in a second tab) death. Then decide: is it too harsh (What feels off 12), and does pointing stay (the naming test in "Twelfth pass")?
-0a. **Rob's calls from this pass:** should upset ease a little by itself below some level; should a pat wake a sleeping pet after all (What feels off 15); is the jambox at the far right the right spot.
+0. **Rob plays the thirteenth pass** (about 10 minutes, on its branch): the plant, the urn and its button, the lamp switch, a tap at something far away, three pats to wake it. Then one call: how harsh should being alone be? Left alone 20 minutes, 30 of 30 still die (target 2 to 6); loneliness and hunger both kill (What feels off 17).
+0b. **Rob's other calls from the thirteenth pass:** keep section 15's tiring numbers (it sleeps three times as much); is "It can't see the ... from here" enough when a tap does nothing (What feels off 19); should glimmers pay more, or go (they teach no habit).
+0c. **If not yet played: the twelfth pass's ten-minute list at the top of this note**: the new buttons, the jambox, low states, showing by holding, throw, and (in a second tab) death. Then decide: is it too harsh (What feels off 12), and does pointing stay (the naming test in "Twelfth pass")?
+0d. ~~**Rob's calls from this pass:** should upset ease a little by itself below some level; should a pat wake a sleeping pet after all (What feels off 15); is the jambox at the far right the right spot.~~ _Rob answered these on 11/20; the thirteenth pass built them (small comforts, three pats wake it)._
 1. **Rob reloads with his saved pet.** If the red notice appears, his pet was the old kind. Then drag the apple to it, say "eat", press Pat; and tap it, say its name, press Pat. Does it now eat, and does it learn its name?
 2. **Rob tries the mic on "eat" with a real voice.** The box now shows what it heard.
 3. **More things, with traits ("framing"), and a harder world.** Apple, doll, a second toy, something that looks like food and isn't. Each thing carries traits (round, toy, food). A word heard across several things that share a trait attaches to the trait, so "round" and "toy" can be learned and "push toy" works on any toy. This is also what makes commands need to get more specific.

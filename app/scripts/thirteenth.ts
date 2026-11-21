@@ -6,7 +6,7 @@
 //
 // Everything uses the scripted player in src/core/testkit.ts, which only does what a person could do.
 
-import { createSim, step, run, inSight } from '../src/core/sim.ts';
+import { createSim, step, run, inSight, letDownBy } from '../src/core/sim.ts';
 import { defaultGenome } from '../src/core/genome.ts';
 import type { Genome } from '../src/core/genome.ts';
 import { teachNoun, teachVerbByPat, ticks } from '../src/core/testkit.ts';
@@ -38,6 +38,8 @@ export interface Care {
   urnAfterSec?: number;
   /** Fed by hand whenever it is a little hungry (0.5) for this long first, then left alone. */
   fedFirstSec?: number;
+  /** Shut the jack-in-the-box again this long after it pops (thirteenth pass: left alone, it pops once and stays open). */
+  jackShutAfterSec?: number;
 }
 
 export interface Life {
@@ -69,6 +71,8 @@ export function life(seed: number, sec: number, care: Care = {}, genome?: Genome
   const urn = thing(s, 'urn');
   let bowlEmptySince = -1;
   let urnEmptySince = -1;
+  const jack = thing(s, 'jack');
+  let jackOpenSince = -1;
   const REST = VERBS.indexOf('rest');
   const SLEEP = VERBS.indexOf('sleep');
   for (let t = 0; t < ticks(sec) && !s.pet.dead; t++) {
@@ -87,6 +91,13 @@ export function life(seed: number, sec: number, care: Care = {}, genome?: Genome
       if (t - urnEmptySince >= ticks(care.urnAfterSec)) {
         commands.push({ type: 'toggle', id: urn.id });
         urnEmptySince = -1;
+      }
+    }
+    if (care.jackShutAfterSec !== undefined && jack && jack.state === 'open') {
+      if (jackOpenSince < 0) jackOpenSince = t;
+      if (t - jackOpenSince >= ticks(care.jackShutAfterSec)) {
+        commands.push({ type: 'toggle', id: jack.id });
+        jackOpenSince = -1;
       }
     }
     const ev = step(s, commands);
@@ -209,7 +220,239 @@ function tiring(): void {
   }
 }
 
-const parts: Record<string, () => void> = { alone, candle, tiring };
+/** Everything the later sections ask to measure, watched in one 20-minute life alone (or with care). */
+interface Watch {
+  died: boolean;
+  plantStageSec: Record<string, number>;
+  plantLooks: Record<string, number>;
+  flowersLow: number;
+  flowersWell: number;
+  dollToBed: [number, number];
+  watered: [number, number];
+  drops: number;
+  grabs: number;
+  lampOn: [number, number];
+  lampOnSec: number;
+  lampLooks: [number, number];
+  letDownSec: Record<string, number>;
+  emptyBowlHungrySec: number;
+  pops: [number, number];
+  boings: [number, number];
+  cornerSec: [number, number];
+  lyingSec: number;
+  sleeps: number;
+  minutes: number;
+}
+
+function watch(seed: number, g: Genome = defaultGenome(), care: Care = {}, setup?: (s: SimState) => void): Watch {
+  const w: Watch = {
+    died: false, plantStageSec: {}, plantLooks: {}, flowersLow: 0, flowersWell: 0, dollToBed: [0, 0], watered: [0, 0], drops: 0, grabs: 0,
+    lampOn: [0, 0], lampOnSec: 0, lampLooks: [0, 0], letDownSec: {}, emptyBowlHungrySec: 0, pops: [0, 0], boings: [0, 0], cornerSec: [0, 0], lyingSec: 0, sleeps: 0, minutes: 20,
+  };
+  let first = true;
+  const r = life(seed, 1200, care, g, false, (s, ev) => {
+    if (first) {
+      setup?.(s);
+      first = false;
+    }
+    const half = s.tick < ticks(600) ? 0 : 1;
+    const plant = thing(s, 'plant');
+    const stage = plant?.state ?? '';
+    if (plant?.present) w.plantStageSec[stage] = (w.plantStageSec[stage] ?? 0) + 1 / TICK_HZ;
+    for (const e of ev) {
+      if (e.type === 'effect') {
+        if (e.verb === 'look' && (e.target === 'plant' || e.target === 'plant in flower')) w.plantLooks[stage] = (w.plantLooks[stage] ?? 0) + 1;
+        if (e.note.startsWith('ate the flower (it feels')) w.flowersLow++;
+        if (e.note.startsWith('ate the flower (bitter')) w.flowersWell++;
+        if (e.verb === 'look' && e.target === 'glowing lamp') w.lampLooks[half]++;
+        if (e.note.includes('popped out')) w.pops[half]++;
+        if (e.note.includes('boinged')) w.boings[half]++;
+        if (e.verb === 'grab' || e.verb === 'carry') w.grabs++;
+      }
+      if (e.type === 'glimmer' && e.by === 'it' && e.pair === 'doll and bed') w.dollToBed[half]++;
+      if (e.type === 'watered' && e.by === 'it') w.watered[half]++;
+      if (e.type === 'holding' && !e.held) w.drops++;
+      if (e.type === 'toggled' && e.kind === 'lamp' && e.by === 'it' && e.state === 'on') w.lampOn[half]++;
+    }
+    if (thing(s, 'lamp')?.state === 'on') w.lampOnSec += 1 / TICK_HZ;
+    const by = letDownBy(s);
+    if (by) w.letDownSec[by.kind] = (w.letDownSec[by.kind] ?? 0) + 1 / TICK_HZ;
+    if (!s.pet.asleep && s.pet.attention === CLASSES.indexOf('empty bowl') && s.chem.drives[D('hunger')] > s.genome.lang.feelAbove.hunger) w.emptyBowlHungrySec += 1 / TICK_HZ;
+    if (s.pet.x < 30) w.cornerSec[0] += 1 / TICK_HZ;
+    if (s.pet.x > 200) w.cornerSec[1] += 1 / TICK_HZ;
+  });
+  w.died = r.died;
+  w.lyingSec = (r.restTicks + r.sleepTicks) / TICK_HZ;
+  w.sleeps = r.sleeps;
+  w.minutes = r.lastSec / 60;
+  return w;
+}
+
+const watchAll = (g: () => Genome = defaultGenome, care: Care = {}, setup?: (s: SimState) => void): Watch[] => SEEDS.map((seed) => watch(seed, g(), care, setup));
+const avg = (ws: Watch[], f: (w: Watch) => number, digits = 2): string => fmt(mean(ws.map(f)), digits);
+const perMin = (ws: Watch[], f: (w: Watch) => number, digits = 2): string => fmt(mean(ws.map((w) => f(w) / w.minutes)), digits);
+const count = (ws: Watch[], f: (w: Watch) => boolean): number => ws.filter(f).length;
+
+/** Section 8: looks at the plant a minute, by stage; flowers eaten while low and while well. */
+function plantPart(): void {
+  console.log('\n== Section 8: the plant (full room, 30 newborns alone 20 min; then a light touch) ==');
+  for (const [title, care] of [['left alone', {}], ['a light touch', { ...LIGHT_TOUCH, urnAfterSec: 10 }]] as const) {
+    const ws = watchAll(defaultGenome, care);
+    const stages = ['sprout', 'seedling', 'leafy', 'bud', 'flower'];
+    const looks = stages.map((st) => {
+      const sec = ws.reduce((a, w) => a + (w.plantStageSec[st] ?? 0), 0);
+      const n = ws.reduce((a, w) => a + (w.plantLooks[st] ?? 0), 0);
+      return `${st} ${sec > 0 ? fmt((n / sec) * 60, 2) : 'n/a'} (${fmt(sec / 60 / 30, 1)} min a pet)`;
+    });
+    console.log(`${title}: looks at the plant a minute, by stage: ${looks.join(', ')}`);
+    console.log(`  reached flower: ${count(ws, (w) => (w.plantStageSec.flower ?? 0) > 0)}/30; flowers eaten while low ${ws.reduce((a, w) => a + w.flowersLow, 0)}, while well ${ws.reduce((a, w) => a + w.flowersWell, 0)}; died ${count(ws, (w) => w.died)}/30`);
+  }
+  // Under a window from the start (you put it there), alone: it flowers in about 8 minutes.
+  const ws = watchAll(defaultGenome, {}, (s) => {
+    const p = thing(s, 'plant');
+    if (p) p.x = 124;
+  });
+  console.log(`under a window from the start, alone: reached flower ${count(ws, (w) => (w.plantStageSec.flower ?? 0) > 0)}/30; flowers eaten while low ${ws.reduce((a, w) => a + w.flowersLow, 0)}, while well ${ws.reduce((a, w) => a + w.flowersWell, 0)}; died ${count(ws, (w) => w.died)}/30`);
+}
+
+/** Sections 9 and 11: glimmers, the doll to the bed, watering; with the glimmer's pay and without; drops a minute. */
+function glimmerPart(): void {
+  console.log('\n== Sections 9 and 11: glimmers (full room, 30 untaught newborns, 20 min, death off so all 20 minutes count) ==');
+  const live = (pay: boolean) => () => {
+    const g = defaultGenome();
+    g.low.deathAfterSec = 0;
+    if (!pay) g.world.glimmerPay = 0;
+    return g;
+  };
+  for (const [title, pay, care] of [
+    ['glimmer pays (today)', true, {}],
+    ['glimmer pay 0', false, {}],
+    ['glimmer pays, the urn refilled 10 s after it empties', true, { urnAfterSec: 10 }],
+    ['glimmer pay 0, the urn refilled', false, { urnAfterSec: 10 }],
+  ] as const) {
+    const ws = watchAll(live(pay), care);
+    console.log(
+      `${title}: doll to the bed by itself: ${count(ws, (w) => w.dollToBed[0] + w.dollToBed[1] > 0)}/30 pets (${ws.reduce((a, w) => a + w.dollToBed[0], 0)} times in minutes 1-10, ${ws.reduce((a, w) => a + w.dollToBed[1], 0)} in 11-20); ` +
+        `watered the plant: ${count(ws, (w) => w.watered[0] + w.watered[1] > 0)}/30 (${ws.reduce((a, w) => a + w.watered[0], 0)} then ${ws.reduce((a, w) => a + w.watered[1], 0)}); ` +
+        `drops ${perMin(ws, (w) => w.drops)} a minute, picks up ${perMin(ws, (w) => w.grabs)} a minute`,
+    );
+  }
+}
+
+/** Section 12: does a bored critter learn to switch the lamp on and watch it? */
+function lampPart(): void {
+  console.log('\n== Section 12: the lava lamp (full room, 30 newborns alone 20 min, death off) ==');
+  const g = () => {
+    const x = defaultGenome();
+    x.low.deathAfterSec = 0;
+    return x;
+  };
+  const ws = watchAll(g);
+  console.log(
+    `switched it on by itself: ${count(ws, (w) => w.lampOn[0] + w.lampOn[1] > 0)}/30 pets (${ws.reduce((a, w) => a + w.lampOn[0], 0)} times in minutes 1-10, ${ws.reduce((a, w) => a + w.lampOn[1], 0)} in 11-20); ` +
+      `on ${avg(ws, (w) => (100 * w.lampOnSec) / (w.minutes * 60), 0)}% of the time; looks at it while on: ${ws.reduce((a, w) => a + w.lampLooks[0], 0)} in minutes 1-10, ${ws.reduce((a, w) => a + w.lampLooks[1], 0)} in 11-20`,
+  );
+}
+
+/** Section 13: time looking at the empty bowl while hungry, with the let-down and without. */
+function letdownPart(): void {
+  console.log('\n== Section 13: let down (full room, 30 newborns alone 20 min) ==');
+  for (const [title, on] of [['without the let-down (before)', false], ['with it (today)', true]] as const) {
+    const ws = watchAll(() => {
+      const g = defaultGenome();
+      if (!on) g.world.letDownPerSec = 0;
+      return g;
+    });
+    console.log(
+      `${title}: looking at the empty bowl while hungry ${perMin(ws, (w) => w.emptyBowlHungrySec, 2)} s a minute; let down (by bowl, urn, plant) ${['soup', 'urn', 'plant'].map((k) => perMin(ws, (w) => w.letDownSec[k] ?? 0, 2)).join(', ')} s a minute; died ${count(ws, (w) => w.died)}/30`,
+    );
+  }
+}
+
+/** Section 14: pops per 10 minutes, before (no fun, no company, never used to it) and today. */
+function jackPart(): void {
+  console.log('\n== Section 14: the jack (full room, 30 newborns, 20 min, death off; you shut the jack 10 s after each pop) ==');
+  for (const [title, today] of [['before (pop only scary)', false], ['today (fun, company, gets used to it)', true]] as const) {
+    const ws = watchAll(() => {
+      const g = defaultGenome();
+      g.low.deathAfterSec = 0;
+      if (!today) {
+        g.world.jackFun = 0;
+        g.world.jackCompany = 0;
+        g.world.jackBoingFun = 0;
+        g.world.jackBoingCompany = 0;
+        g.world.jackGetsUsed = 1;
+      }
+      return g;
+    }, { jackShutAfterSec: 10 });
+    console.log(
+      `${title}: pops a pet, minutes 1-10 ${avg(ws, (w) => w.pops[0])}, minutes 11-20 ${avg(ws, (w) => w.pops[1])}; pets that popped it in both halves ${count(ws, (w) => w.pops[0] > 0 && w.pops[1] > 0)}/30; ` +
+        `boings of the open jack ${avg(ws, (w) => w.boings[0])} then ${avg(ws, (w) => w.boings[1])}`,
+    );
+  }
+}
+
+/** Section 10: time in each corner (the bed's, x under 30; the jambox's, over 200), before and after the bare-view rule. */
+function cornersPart(): void {
+  console.log('\n== Section 10: corners (full room, 30 newborns alone 20 min, death off) ==');
+  for (const [title, times] of [['before (boredom the same everywhere)', 1], ['today (faster in a bare view)', 2]] as const) {
+    const ws = watchAll(() => {
+      const g = defaultGenome();
+      g.low.deathAfterSec = 0;
+      g.chem.boredomBareTimes = times;
+      return g;
+    });
+    console.log(`${title}: s a minute by the bed (x < 30) ${perMin(ws, (w) => w.cornerSec[0], 1)}, by the jambox (x > 200) ${perMin(ws, (w) => w.cornerSec[1], 1)}`);
+  }
+}
+
+/** Watch for: the urn eases tiredness a lot, so it may lie down less. Lying down with and without the urn. */
+function urnPart(): void {
+  console.log('\n== Section 9: lying down with and without the urn (full room, 30 newborns alone 20 min, death off) ==');
+  for (const [title, urn] of [['without the urn', false], ['with it (today)', true]] as const) {
+    const ws = watchAll(
+      () => {
+        const g = defaultGenome();
+        g.low.deathAfterSec = 0;
+        return g;
+      },
+      {},
+      (s) => {
+        const u = thing(s, 'urn');
+        if (u && !urn) {
+          u.present = false;
+          u.returnsAt = -1;
+        }
+      },
+    );
+    console.log(`${title}: lying down ${perMin(ws, (w) => w.lyingSec, 1)} s a minute; sleeps ${perMin(ws, (w) => w.sleeps)} a minute`);
+  }
+}
+
+/**
+ * Section 1 isn't met (left alone, all 30 die, of loneliness and hunger). Not changed without Rob: what single change
+ * would it take? Each line is one change on its own, left alone 20 minutes.
+ */
+function harsh(): void {
+  console.log('\n== Section 1: what single change would bring left-alone deaths to 2 to 6 of 30? (not applied) ==');
+  const variants: [string, (g: Genome) => void][] = [
+    ['today', () => {}],
+    ['loneliness builds at 0.001 a second (0.0015)', (g) => { g.chem.drives.loneliness.driftPerSec = 0.001; }],
+    ['loneliness builds at 0.0007 a second', (g) => { g.chem.drives.loneliness.driftPerSec = 0.0007; }],
+    ['death after 6 minutes at its worst (3)', (g) => { g.low.deathAfterSec = 360; }],
+    ['getting about tires as before (section 15 off)', (g) => { untired(g); }],
+    ['loneliness 0.001 and section 15 off', (g) => { g.chem.drives.loneliness.driftPerSec = 0.001; untired(g); }],
+  ];
+  for (const [title, change] of variants) {
+    deaths(title, SEEDS.map((seed) => {
+      const g = defaultGenome();
+      change(g);
+      return life(seed, 1200, {}, g);
+    }));
+  }
+}
+
+const parts: Record<string, () => void> = { harsh, alone, candle, tiring, plant: plantPart, glimmer: glimmerPart, lamp: lampPart, letdown: letdownPart, jack: jackPart, corners: cornersPart, urn: urnPart };
 const only = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 for (const [name, f] of Object.entries(parts)) if (!only || only === name) f();
 // (Unused helpers kept for the parts still to come.)
