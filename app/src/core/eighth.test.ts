@@ -43,7 +43,7 @@ function plainlyFeeling(seed: number, drive: number): SimState {
   const s = createSim(seed, noDeath());
   run(s, ticks(5));
   setFood(s, false);
-  runUntil(s, () => feelStrength(s, drive) >= 1, ticks(400));
+  runUntil(s, () => feelStrength(s, s.critters[0], drive) >= 1, ticks(400));
   setFood(s, true);
   return s;
 }
@@ -67,9 +67,9 @@ describe('feeding it by hand', () => {
       runUntil(s, () => s.objects.some((o) => o.cls === FOOD && o.present), ticks(15));
       const events = step(s, [{ type: 'feed' }]);
       expect(events.some((e) => e.type === 'handfed'), `seed ${seed}`).toBe(true);
-      expect(s.pet.action, `seed ${seed}`).toBe(EAT);
-      expect(s.pet.attention, `seed ${seed}`).toBe(FOOD);
-      expect(s.pet.phase, `seed ${seed}`).toBe('act');
+      expect(s.critters[0].pet.action, `seed ${seed}`).toBe(EAT);
+      expect(s.critters[0].pet.attention, `seed ${seed}`).toBe(FOOD);
+      expect(s.critters[0].pet.phase, `seed ${seed}`).toBe('act');
       for (const e of run(s, ticks(3))) events.push(e);
       expect(ateFood(events), `seed ${seed}`).toBe(true);
     }
@@ -80,9 +80,9 @@ describe('feeding it by hand', () => {
     run(s, ticks(5));
     const events = step(s, [{ type: 'feed' }]);
     const started = s.tick;
-    runUntil(s, () => !s.pet.handFed, ticks(10), events);
-    expect((s.tick - started) / 10).toBeGreaterThanOrEqual(s.genome.body.handFedSec - 0.2);
-    expect(s.genome.body.handFedSec).toBeGreaterThan(s.genome.body.actSeconds.eat);
+    runUntil(s, () => !s.critters[0].pet.handFed, ticks(10), events);
+    expect((s.tick - started) / 10).toBeGreaterThanOrEqual(s.critters[0].genome.body.handFedSec - 0.2);
+    expect(s.critters[0].genome.body.handFedSec).toBeGreaterThan(s.critters[0].genome.body.actSeconds.eat);
     expect(ateFood(events)).toBe(true);
     expect(events.some((e) => e.type === 'selfcare')).toBe(false);
   });
@@ -96,7 +96,7 @@ describe('feeding it by hand', () => {
     step(twin, []);
     const events = step(s, [{ type: 'feed' }]);
     expect(events.some((e) => e.type === 'handfed')).toBe(false);
-    expect(s.pet.action).toBe(twin.pet.action);
+    expect(s.critters[0].pet.action).toBe(twin.critters[0].pet.action);
   });
 
   it('teaches "eat" in one say and one pat, either order, for a newborn', () => {
@@ -115,7 +115,7 @@ describe('feeding it by hand', () => {
     // Before this was fixed, a lonely pet took the word as "lonely": the pat came straight after it.
     for (const seed of SEEDS) {
       const s = plainlyFeeling(seed, LONELY);
-      expect(feelStrength(s, LONELY), `seed ${seed}`).toBeGreaterThanOrEqual(1);
+      expect(feelStrength(s, s.critters[0], LONELY), `seed ${seed}`).toBeGreaterThanOrEqual(1);
       const r = teachEatByHand(s, 'eat', 'feedFirst');
       expect(r.learned, `seed ${seed}`).toBe(true);
       expect(knows(s, 'eat', 'feel', 'lonely'), `seed ${seed}`).toBe(false);
@@ -129,7 +129,7 @@ describe('feeding it by hand', () => {
       step(s, [{ type: 'point', cls: FOOD }]);
       run(s, ticks(0.5));
       step(s, [{ type: 'feed' }]);
-      expect(s.brain.pointed[FOOD]).toBe(0);
+      expect(s.critters[0].brain.pointed[FOOD]).toBe(0);
       typeAndSay(s, 'munch', 0.5);
       run(s, ticks(0.4));
       step(s, [{ type: 'pat' }]);
@@ -144,18 +144,18 @@ describe('feeding it by hand', () => {
       run(s, ticks(5));
       expect(teachEatByHand(s, 'eat', 'feedFirst').learned).toBe(true);
       setFood(s, false);
-      runUntil(s, () => s.chem.drives[HUNGER] >= 0.6, ticks(300));
+      runUntil(s, () => s.critters[0].chem.drives[HUNGER] >= 0.6, ticks(300));
       // Biting the ball while there's no food has made it cross, and in the classic room nothing eases that
       // (twelfth pass: upset holds). An angry pet answers less, so calm it first: this is about a hungry pet.
-      s.chem.drives[DRIVES.indexOf('distress')] = 0;
+      s.critters[0].chem.drives[DRIVES.indexOf('distress')] = 0;
       // (Thirteenth pass: boredom builds faster in the small room's bare view; bored, it would rather play. And getting
       // about tires it more, so it may be tired enough to sleep instead.)
-      s.chem.drives[DRIVES.indexOf('boredom')] = 0;
-      s.chem.drives[DRIVES.indexOf('tiredness')] = Math.min(s.chem.drives[DRIVES.indexOf('tiredness')], 0.3);
-      s.pet.low.fill(0);
+      s.critters[0].chem.drives[DRIVES.indexOf('boredom')] = 0;
+      s.critters[0].chem.drives[DRIVES.indexOf('tiredness')] = Math.min(s.critters[0].chem.drives[DRIVES.indexOf('tiredness')], 0.3);
+      s.critters[0].pet.low.fill(0);
       setFood(s, true);
       // (And awake: told "eat" as it wakes, it eats whatever it woke up looking at, often the bed.)
-      runUntil(s, () => s.pet.action !== EAT && !s.pet.asleep && s.pet.action !== VERBS.indexOf('wake up'), ticks(60));
+      runUntil(s, () => s.critters[0].pet.action !== EAT && !s.critters[0].pet.asleep && s.critters[0].pet.action !== VERBS.indexOf('wake up'), ticks(60));
       const events = step(s, [{ type: 'say', text: 'eat' }]);
       for (const e of run(s, ticks(8))) events.push(e);
       if (ateFood(events)) obeyed++;
@@ -189,7 +189,7 @@ describe('naming it by tapping', () => {
     for (const seed of SEEDS) {
       const s = plainlyFeeling(seed, HUNGER);
       setFood(s, false);
-      expect(feelStrength(s, HUNGER), `seed ${seed}`).toBeGreaterThanOrEqual(1);
+      expect(feelStrength(s, s.critters[0], HUNGER), `seed ${seed}`).toBeGreaterThanOrEqual(1);
       const r = teachNameByTap(s, 'spot', { maxReps: 1 });
       expect(r.learned, `seed ${seed}`).toBe(true);
       expect(knows(s, 'spot', 'feel', 'hungry'), `seed ${seed}`).toBe(false);
@@ -208,7 +208,7 @@ describe('naming it by tapping', () => {
       const s = createSim(seed);
       run(s, ticks(5));
       expect(teachNameByTap(s, 'spot').learned).toBe(true);
-      expect(hasName(s)).toBe(true);
+      expect(hasName(s.critters[0])).toBe(true);
       setFood(s, false);
       const r = teachFeeling(s, 'hunger', 'famished', { company: true, select: true, maxReps: 1 });
       expect(r.learned, `seed ${seed}`).toBe(true);
@@ -253,10 +253,10 @@ describe('old saves', () => {
     const { state, notes } = deserializeWithNotes(savedByEarlierBuild(old));
     expect(notes.gaveEatingUrge).toBe(true);
     expect(aboutOldThings(notes.addedInstincts)).toEqual(['feel:hunger -> eat']);
-    expect(state.genome.brain.instincts.some((i) => i.input === 'feel:hunger' && i.output === 'eat')).toBe(true);
+    expect(state.critters[0].genome.brain.instincts.some((i) => i.input === 'feel:hunger' && i.output === 'eat')).toBe(true);
     const k = (DEC.feel + HUNGER) * VERBS.length + EAT;
-    expect(state.brain.decision.excSlow[k]).toBeGreaterThanOrEqual(0.35);
-    expect(old.brain.decision.excSlow[k]).toBeLessThan(0.35);
+    expect(state.critters[0].brain.decision.excSlow[k]).toBeGreaterThanOrEqual(0.35);
+    expect(old.critters[0].brain.decision.excSlow[k]).toBeLessThan(0.35);
   });
 
   it('and it then feeds itself, where it would not have before', () => {
@@ -290,7 +290,7 @@ describe('old saves', () => {
   it('a pet saved by this build with a custom genome lacking a default instinct reloads exactly as it was', () => {
     // Without this, a genome made without the urge to eat (or any other default) would change on every reload.
     const s = bornWithoutTheUrge(9);
-    s.genome.brain.instincts = s.genome.brain.instincts.filter((i) => !(i.input === 'bias' && i.output === 'come'));
+    s.critters[0].genome.brain.instincts = s.critters[0].genome.brain.instincts.filter((i) => !(i.input === 'bias' && i.output === 'come'));
     run(s, ticks(40));
     const saved = serialize(s);
     const { state, notes } = deserializeWithNotes(saved);
@@ -301,19 +301,19 @@ describe('old saves', () => {
 
   it('an old save is given only the urge to eat, not any other instinct it lacks', () => {
     const s = bornWithoutTheUrge(10);
-    s.genome.brain.instincts = s.genome.brain.instincts.filter((i) => !(i.input === 'bias' && i.output === 'come'));
+    s.critters[0].genome.brain.instincts = s.critters[0].genome.brain.instincts.filter((i) => !(i.input === 'bias' && i.output === 'come'));
     run(s, ticks(20));
     const { state, notes } = deserializeWithNotes(savedByEarlierBuild(s));
     expect(aboutOldThings(notes.addedInstincts)).toEqual(['feel:hunger -> eat']);
-    expect(state.genome.brain.instincts.some((i) => i.input === 'bias' && i.output === 'come')).toBe(false);
+    expect(state.critters[0].genome.brain.instincts.some((i) => i.input === 'bias' && i.output === 'come')).toBe(false);
   });
 
   it('keeps an instinct it does have at the weight it was born with', () => {
     const g = defaultGenome();
     const t = createSim(1, g);
-    const gene = t.genome.brain.instincts.find((i) => i.input === 'bias' && i.output === 'eat')!;
+    const gene = t.critters[0].genome.brain.instincts.find((i) => i.input === 'bias' && i.output === 'eat')!;
     gene.weight = -0.8;
-    const added = addMissingInstincts(t.genome, t.brain.attention, t.brain.decision, defaultGenome().brain.instincts);
+    const added = addMissingInstincts(t.critters[0].genome, t.critters[0].brain.attention, t.critters[0].brain.decision, defaultGenome().brain.instincts);
     expect(added).toEqual([]);
     expect(gene.weight).toBe(-0.8);
   });
@@ -326,11 +326,11 @@ describe('old saves', () => {
     delete old.pet.handFed;
     delete old.genome.body.handFedSec;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(13);
-    expect(loaded.pet.handFed).toBe(false);
-    expect(loaded.genome.body.handFedSec).toBe(defaultGenome().body.handFedSec);
+    expect(loaded.version).toBe(14);
+    expect(loaded.critters[0].pet.handFed).toBe(false);
+    expect(loaded.critters[0].genome.body.handFedSec).toBe(defaultGenome().body.handFedSec);
     const broken = JSON.parse(serialize(s));
-    broken.pet.handFed = 'yes';
+    broken.critters[0].pet.handFed = 'yes';
     expect(() => deserialize(JSON.stringify(broken))).toThrow();
   });
 
@@ -339,7 +339,7 @@ describe('old saves', () => {
     run(s, ticks(5));
     handFeed(s);
     run(s, ticks(0.5));
-    expect(s.pet.handFed).toBe(true);
+    expect(s.critters[0].pet.handFed).toBe(true);
     const copy = deserialize(serialize(s));
     for (let t = 0; t < ticks(20); t++) expect(JSON.stringify(step(copy))).toBe(JSON.stringify(step(s)));
     expect(serialize(copy)).toBe(serialize(s));
@@ -364,20 +364,20 @@ describe('feeding by hand, at any speed', () => {
       run(s, ticks(5));
       runUntil(s, () => s.objects.some((o) => o.cls === FOOD && o.present), ticks(15));
       typeAndSay(s, 'munch');
-      expect(s.lang.pending.guessing, `seed ${seed}`).toBe(true);
+      expect(s.critters[0].lang.pending.guessing, `seed ${seed}`).toBe(true);
       // Give it a little link to eating first, so a "quiet no" would show as a drop.
-      const w = s.lang.words.find((x) => x.text === 'munch')!;
+      const w = s.critters[0].lang.words.find((x) => x.text === 'munch')!;
       w.verb[EAT] = 0.2;
-      const untilBefore = s.lang.pending.until;
-      const triedBefore = s.brain.tried[EAT];
+      const untilBefore = s.critters[0].lang.pending.until;
+      const triedBefore = s.critters[0].brain.tried[EAT];
       step(s, [{ type: 'feed' }]);
-      expect(s.lang.pending.until, `seed ${seed}`).toBeGreaterThan(untilBefore);
+      expect(s.critters[0].lang.pending.until, `seed ${seed}`).toBeGreaterThan(untilBefore);
       // The bite is not marked as one of its guesses.
-      expect(s.brain.tried[EAT], `seed ${seed}`).toBeLessThanOrEqual(triedBefore);
+      expect(s.critters[0].brain.tried[EAT], `seed ${seed}`).toBeLessThanOrEqual(triedBefore);
       // Let the bite finish, unpatted. (Its next guess may be eating again; that is a guess of its own.)
-      runUntil(s, () => !s.pet.handFed, ticks(10));
+      runUntil(s, () => !s.critters[0].pet.handFed, ticks(10));
       expect(w.verb[EAT], `seed ${seed}`).toBeCloseTo(0.2, 5);
-      expect(s.lang.pending.guessing && s.tick <= s.lang.pending.until, `seed ${seed}`).toBe(true);
+      expect(s.critters[0].lang.pending.guessing && s.tick <= s.critters[0].lang.pending.until, `seed ${seed}`).toBe(true);
     }
   });
 });

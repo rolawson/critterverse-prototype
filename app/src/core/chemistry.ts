@@ -7,7 +7,7 @@
 //   - a drive that actually goes DOWN releases reward;
 //   - reducing a drive that isn't there does nothing, so food only pays when hungry.
 
-import type { DriveName, SimEvent, SimState } from './types.ts';
+import type { Critter, DriveName, SimEvent, SimState } from './types.ts';
 import { DRIVES, TICK_HZ } from './types.ts';
 import type { DriveChanges } from './world.ts';
 
@@ -36,27 +36,27 @@ export function watchDrives(f: DriveWatcher | null): void {
 }
 
 /** Push a drive up. Returns the punishment released. */
-export function raiseDrive(s: SimState, drive: number, amount: number, source: string, ev?: SimEvent[]): number {
-  const level = s.chem.drives[drive];
+export function raiseDrive(s: SimState, me: Critter, drive: number, amount: number, source: string, ev?: SimEvent[]): number {
+  const level = me.chem.drives[drive];
   const actual = Math.min(1 - level, Math.max(0, amount));
   if (actual <= 0) return 0;
-  s.chem.drives[drive] = level + actual;
+  me.chem.drives[drive] = level + actual;
   watcher?.(s.tick, drive, actual, source);
-  const released = actual * s.genome.chem.punishmentPerDriveRise;
-  s.chem.punishment = clamp01(s.chem.punishment + released);
+  const released = actual * me.genome.chem.punishmentPerDriveRise;
+  me.chem.punishment = clamp01(me.chem.punishment + released);
   if (ev && released >= EVENT_FLOOR) ev.push({ type: 'punishment', tick: s.tick, amount: released, source });
   return released;
 }
 
 /** Bring a drive down. Returns the reward released, which is zero if the drive wasn't there. */
-export function reduceDrive(s: SimState, drive: number, amount: number, source: string, ev?: SimEvent[]): number {
-  const level = s.chem.drives[drive];
+export function reduceDrive(s: SimState, me: Critter, drive: number, amount: number, source: string, ev?: SimEvent[]): number {
+  const level = me.chem.drives[drive];
   const actual = Math.min(level, Math.max(0, amount));
   if (actual <= 0) return 0;
-  s.chem.drives[drive] = level - actual;
+  me.chem.drives[drive] = level - actual;
   watcher?.(s.tick, drive, -actual, source);
-  const released = actual * s.genome.chem.rewardPerDriveDrop;
-  s.chem.reward = clamp01(s.chem.reward + released);
+  const released = actual * me.genome.chem.rewardPerDriveDrop;
+  me.chem.reward = clamp01(me.chem.reward + released);
   if (ev && released >= EVENT_FLOOR) ev.push({ type: 'reward', tick: s.tick, amount: released, source });
   return released;
 }
@@ -67,7 +67,7 @@ export function reduceDrive(s: SimState, drive: number, amount: number, source: 
  * was relieved. (Not the reward: that depends on the pet's genes, and "was it hungry?" shouldn't.)
  */
 export function applyDriveChanges(
-  s: SimState,
+  s: SimState, me: Critter,
   changes: DriveChanges | undefined,
   scale: number,
   source: string,
@@ -80,14 +80,14 @@ export function applyDriveChanges(
   for (let d = 0; d < DRIVES.length; d++) {
     const delta = changes[DRIVES[d] as DriveName];
     if (!delta) continue;
-    if (delta > 0) raiseDrive(s, d, delta * scale, source, ev);
+    if (delta > 0) raiseDrive(s, me, d, delta * scale, source, ev);
     else {
-      const before = s.chem.drives[d];
+      const before = me.chem.drives[d];
       const floor = floors?.[DRIVES[d] as DriveName] ?? 0;
       const room = before - floor;
       if (!(room > 0)) continue;
-      reduceDrive(s, d, Math.min(room, -delta * scale), source, ev);
-      relief += before - s.chem.drives[d];
+      reduceDrive(s, me, d, Math.min(room, -delta * scale), source, ev);
+      relief += before - me.chem.drives[d];
     }
   }
   return relief;
@@ -97,32 +97,32 @@ export function applyDriveChanges(
  * A drive that changes by itself, the way the drift does: no reward or punishment comes of it (walking tires it; a candle's
  * glow makes it drowsy). Negative amounts bring it down.
  */
-export function driftDrive(s: SimState, drive: number, amount: number): void {
-  s.chem.drives[drive] = clamp01(s.chem.drives[drive] + amount);
+export function driftDrive(me: Critter, drive: number, amount: number): void {
+  me.chem.drives[drive] = clamp01(me.chem.drives[drive] + amount);
 }
 
 /** Reward given straight to the bloodstream. Only the player's hand does this. */
-export function injectReward(s: SimState, amount: number): void {
-  s.chem.reward = clamp01(s.chem.reward + amount);
+export function injectReward(me: Critter, amount: number): void {
+  me.chem.reward = clamp01(me.chem.reward + amount);
 }
 
-export function injectPunishment(s: SimState, amount: number): void {
-  s.chem.punishment = clamp01(s.chem.punishment + amount);
+export function injectPunishment(me: Critter, amount: number): void {
+  me.chem.punishment = clamp01(me.chem.punishment + amount);
 }
 
 /** One tick of the body's own clockwork: drives build up or fade, reward and punishment wear off. */
-export function tickChemistry(s: SimState): void {
-  const g = s.genome.chem;
+export function tickChemistry(me: Critter): void {
+  const g = me.genome.chem;
   for (let d = 0; d < DRIVES.length; d++) {
     const gene = g.drives[DRIVES[d] as DriveName];
-    let level = s.chem.drives[d] + gene.driftPerSec / TICK_HZ;
+    let level = me.chem.drives[d] + gene.driftPerSec / TICK_HZ;
     // Once set off, upset and sore keep rising by themselves until something eases them (twelfth pass).
-    if (gene.climbShare > 0 && s.chem.drives[d] > gene.climbsAbove) level += (gene.climbShare * s.chem.drives[d]) / TICK_HZ;
+    if (gene.climbShare > 0 && me.chem.drives[d] > gene.climbsAbove) level += (gene.climbShare * me.chem.drives[d]) / TICK_HZ;
     level *= fadePerTick(gene.halfLifeSec);
-    s.chem.drives[d] = clamp01(level);
+    me.chem.drives[d] = clamp01(level);
   }
-  s.chem.reward *= fadePerTick(g.rewardHalfLifeSec);
-  s.chem.punishment *= fadePerTick(g.punishmentHalfLifeSec);
-  if (s.chem.reward < 1e-6) s.chem.reward = 0;
-  if (s.chem.punishment < 1e-6) s.chem.punishment = 0;
+  me.chem.reward *= fadePerTick(g.rewardHalfLifeSec);
+  me.chem.punishment *= fadePerTick(g.punishmentHalfLifeSec);
+  if (me.chem.reward < 1e-6) me.chem.reward = 0;
+  if (me.chem.punishment < 1e-6) me.chem.punishment = 0;
 }

@@ -65,17 +65,17 @@ describe('determinism', () => {
     const s = createSim(1);
     play(s, 0, 50);
     const missingPart = JSON.parse(serialize(s));
-    delete missingPart.lang.listening;
+    delete missingPart.critters[0].lang.listening;
     expect(() => deserialize(JSON.stringify(missingPart))).toThrow();
     const wrongSize = JSON.parse(serialize(s));
-    wrongSize.brain.decision.excFast.pop();
+    wrongSize.critters[0].brain.decision.excFast.pop();
     expect(() => deserialize(JSON.stringify(wrongSize))).toThrow();
     step(s, [{ type: 'say', text: 'ball' }]);
     const noCount = JSON.parse(serialize(s));
-    delete noCount.lang.words[0].timesHeard;
+    delete noCount.critters[0].lang.words[0].timesHeard;
     expect(() => deserialize(JSON.stringify(noCount))).toThrow();
     const halfAction = JSON.parse(serialize(s));
-    halfAction.pet.previousAction = 1.5;
+    halfAction.critters[0].pet.previousAction = 1.5;
     expect(() => deserialize(JSON.stringify(halfAction))).toThrow();
   });
 
@@ -83,10 +83,10 @@ describe('determinism', () => {
     const s = createSim(1);
     play(s, 0, 50);
     const old = JSON.parse(serialize(s));
-    delete old.genome.lang.arrivalWeight;
-    delete old.genome.body.standOff;
+    delete old.critters[0].genome.lang.arrivalWeight;
+    delete old.critters[0].genome.body.standOff;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.genome.lang.arrivalWeight).toBe(defaultGenome().lang.arrivalWeight);
+    expect(loaded.critters[0].genome.lang.arrivalWeight).toBe(defaultGenome().lang.arrivalWeight);
     step(loaded, [{ type: 'listen' }]);
     run(loaded, 5);
     step(loaded, [{ type: 'say', text: 'ball' }]);
@@ -117,7 +117,7 @@ describe('determinism', () => {
     const s = createSim(1);
     run(s, 10);
     expect(() => step(s, [{ type: 'say', text: 42 as unknown as string }])).not.toThrow();
-    expect(s.lang.words).toEqual([]);
+    expect(s.critters[0].lang.words).toEqual([]);
   });
 });
 
@@ -125,16 +125,16 @@ describe('a newborn', () => {
   it('knows no words', () => {
     const s = createSim(1);
     run(s, ticks(30));
-    expect(s.lang.words).toEqual([]);
+    expect(s.critters[0].lang.words).toEqual([]);
   });
 
   it('picks one object and one of the nine actions', () => {
     const s = createSim(1);
     run(s, 5);
-    expect(s.pet.attention).toBeGreaterThanOrEqual(0);
-    expect(s.pet.attention).toBeLessThan(CLASSES.length);
-    expect(s.pet.action).toBeGreaterThanOrEqual(0);
-    expect(s.pet.action).toBeLessThan(VERBS.length);
+    expect(s.critters[0].pet.attention).toBeGreaterThanOrEqual(0);
+    expect(s.critters[0].pet.attention).toBeLessThan(CLASSES.length);
+    expect(s.critters[0].pet.action).toBeGreaterThanOrEqual(0);
+    expect(s.critters[0].pet.action).toBeLessThan(VERBS.length);
   });
 
   it('tries a variety of things when left alone', () => {
@@ -156,7 +156,7 @@ describe('the genome', () => {
     const s = createSim(1, still);
     s.objects.find((o) => CLASSES[o.cls] === 'food')!.present = false;
     run(s, 50);
-    expect(s.chem.drives[DRIVES.indexOf('hunger')]).toBeCloseTo(0.2, 10);
+    expect(s.critters[0].chem.drives[DRIVES.indexOf('hunger')]).toBeCloseTo(0.2, 10);
 
     const hungry = defaultGenome();
     hungry.chem.drives.hunger.start = 0.2;
@@ -165,14 +165,14 @@ describe('the genome', () => {
     const h = createSim(1, hungry);
     h.objects.find((o) => CLASSES[o.cls] === 'food')!.present = false;
     run(h, 50);
-    expect(h.chem.drives[DRIVES.indexOf('hunger')]).toBeCloseTo(0.45, 5);
+    expect(h.critters[0].chem.drives[DRIVES.indexOf('hunger')]).toBeCloseTo(0.45, 5);
   });
 
   it('is copied into the pet, so changing the original later changes nothing', () => {
     const g = defaultGenome();
     const s = createSim(1, g);
     g.brain.learnRate = 999;
-    expect(s.genome.brain.learnRate).not.toBe(999);
+    expect(s.critters[0].genome.brain.learnRate).not.toBe(999);
   });
 
   it('survives an instinct that names something that does not exist', () => {
@@ -189,7 +189,7 @@ describe('the player', () => {
     run(s, 5);
     s.objects.find((o) => CLASSES[o.cls] === 'food')!.present = false;
     step(s, [{ type: 'point', cls: CLASSES.indexOf('food') }]);
-    expect(s.brain.pointed[CLASSES.indexOf('food')]).toBe(0);
+    expect(s.critters[0].brain.pointed[CLASSES.indexOf('food')]).toBe(0);
   });
 
   it('draws the pet\'s eye by pointing', () => {
@@ -197,13 +197,13 @@ describe('the player', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const s = createSim(seed);
       run(s, ticks(8));
-      const target = (s.pet.attention + 1) % s.objects.length;
+      const target = (s.critters[0].pet.attention + 1) % s.objects.length;
       // You can't point at an empty plate: wait for the food to come back. (Thirteenth pass: nor at a thing it can't see
       // from where it is, so wait for that too, as a person told "it can't see that from here" would.)
-      for (let i = 0; i < 600 && !(s.objects[target].present && inSight(s, s.objects[target].x)); i++) step(s);
+      for (let i = 0; i < 600 && !(s.objects[target].present && inSight(s, s.critters[0], s.objects[target].x)); i++) step(s);
       step(s, [{ type: 'point', cls: target }]);
       run(s, ticks(1));
-      if (s.pet.attention === target) looked++;
+      if (s.critters[0].pet.attention === target) looked++;
     }
     expect(looked).toBeGreaterThanOrEqual(17);
   });

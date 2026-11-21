@@ -35,50 +35,50 @@ function roomWith(kind: string, state: string): SimState {
     o.state = state;
     o.cls = classIndexFor(o.kind, state);
   }
-  s.chem.drives.fill(0);
-  s.chem.drives[D('boredom')] = 0.9;
-  s.chem.drives[D('loneliness')] = 0.9;
-  s.chem.drives[D('hunger')] = 0.5;
-  s.chem.drives[D('tiredness')] = 0.3;
+  s.critters[0].chem.drives.fill(0);
+  s.critters[0].chem.drives[D('boredom')] = 0.9;
+  s.critters[0].chem.drives[D('loneliness')] = 0.9;
+  s.critters[0].chem.drives[D('hunger')] = 0.5;
+  s.critters[0].chem.drives[D('tiredness')] = 0.3;
   return s;
 }
 
 /** One go of `verb` on `cls`, in a copy of the room, as used to things as `used` says: how each feeling moved, and the counts after. */
 function oneGo(base: SimState, cls: string, verb: VerbName, used: Record<string, number>): { moved: number[]; used: Record<string, number> } {
   const s = structuredClone(base);
-  s.pet.used = { ...used };
+  s.critters[0].pet.used = { ...used };
   const o = s.objects.find((x) => CLASSES[x.cls] === cls)!;
-  s.pet.x = Math.min(220, o.x + 3);
-  if (VERB_DEFS[verb].needsGrabbable) s.pet.holding = o.id;
-  s.pet.attention = o.cls;
-  s.pet.previousAction = s.pet.action;
-  s.pet.action = VERBS.indexOf(verb);
-  s.brain.redecideAt = -1;
-  s.pet.phase = 'approach';
-  s.pet.phaseTicks = 0;
-  s.pet.effectDone = false;
-  s.pet.actionStartedAt = s.tick;
+  s.critters[0].pet.x = Math.min(220, o.x + 3);
+  if (VERB_DEFS[verb].needsGrabbable) s.critters[0].pet.holding = o.id;
+  s.critters[0].pet.attention = o.cls;
+  s.critters[0].pet.previousAction = s.critters[0].pet.action;
+  s.critters[0].pet.action = VERBS.indexOf(verb);
+  s.critters[0].brain.redecideAt = -1;
+  s.critters[0].pet.phase = 'approach';
+  s.critters[0].pet.phaseTicks = 0;
+  s.critters[0].pet.effectDone = false;
+  s.critters[0].pet.actionStartedAt = s.tick;
   const start = s.tick;
-  const before = s.chem.drives.slice();
+  const before = s.critters[0].chem.drives.slice();
   for (let i = 0; i < ticks(20); i++) {
     step(s);
-    if (s.pet.actionStartedAt !== start) break;
+    if (s.critters[0].pet.actionStartedAt !== start) break;
   }
-  return { moved: s.chem.drives.map((v, d) => v - before[d]), used: s.pet.used };
+  return { moved: s.critters[0].chem.drives.map((v, d) => v - before[d]), used: s.critters[0].pet.used };
 }
 
 /** Forget for a while: a sim standing about that long, its counts carried in and out. */
 function forget(base: SimState, used: Record<string, number>, sec: number): Record<string, number> {
   const s = structuredClone(base);
-  s.pet.used = { ...used };
+  s.critters[0].pet.used = { ...used };
   // Standing still the whole time, doing nothing it could get used to.
-  s.pet.action = VERBS.indexOf('wait');
-  s.pet.phase = 'act';
-  s.pet.phaseTicks = 0;
-  s.pet.effectDone = true;
-  s.brain.redecideAt = -1;
+  s.critters[0].pet.action = VERBS.indexOf('wait');
+  s.critters[0].pet.phase = 'act';
+  s.critters[0].pet.phaseTicks = 0;
+  s.critters[0].pet.effectDone = true;
+  s.critters[0].brain.redecideAt = -1;
   run(s, ticks(sec));
-  return s.pet.used;
+  return s.critters[0].pet.used;
 }
 
 const resolve = (g: Genome, a: AffordanceSource | undefined, state?: string): Affordance | null => (!a ? null : typeof a === 'function' ? a(g, state) : a);
@@ -191,7 +191,7 @@ describe('getting used to things, one rule (Rob, 11/21)', () => {
     const doll = s.objects.find((o) => o.kind === 'doll')!;
     const frights: number[] = [];
     for (let i = 0; i < 3; i++) {
-      s.chem.drives[D('fear')] = 0;
+      s.critters[0].chem.drives[D('fear')] = 0;
       const ev = step(s, [{ type: 'toggle', id: doll.id }]);
       const sq = ev.find((e) => e.type === 'squeak');
       frights.push(sq && sq.type === 'squeak' ? sq.fright : -1);
@@ -203,17 +203,17 @@ describe('getting used to things, one rule (Rob, 11/21)', () => {
     const s = createSim(3, undefined, 'full');
     run(s, ticks(5));
     const old = JSON.parse(serialize(s));
-    delete old.pet.used;
-    old.pet.squeakHabit = 2.5;
-    old.pet.jackHabit = 1.25;
+    delete old.critters[0].pet.used;
+    old.critters[0].pet.squeakHabit = 2.5;
+    old.critters[0].pet.jackHabit = 1.25;
     old.glimmer.habit = [0.5, 0];
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.pet.used).toEqual({ 'the doll squeaking': 2.5, 'the jack popping': 1.25, 'a glimmer: doll and bed': 0.5 });
-    expect('squeakHabit' in loaded.pet).toBe(false);
+    expect(loaded.critters[0].pet.used).toEqual({ 'the doll squeaking': 2.5, 'the jack popping': 1.25, 'a glimmer: doll and bed': 0.5 });
+    expect('squeakHabit' in loaded.critters[0].pet).toBe(false);
     expect('habit' in loaded.glimmer).toBe(false);
     // A broken count is refused.
     const broken = JSON.parse(serialize(s));
-    broken.pet.used = { 'jump bed': -1 };
+    broken.critters[0].pet.used = { 'jump bed': -1 };
     expect(() => deserialize(JSON.stringify(broken))).toThrow();
   });
 

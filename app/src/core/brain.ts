@@ -22,7 +22,7 @@
 //      repeated ones become the pet's lasting opinion.
 
 import type { Genome, InstinctGene } from './genome.ts';
-import type { Layout, SimState, Tract } from './types.ts';
+import type { Critter, Layout, SimState, Tract } from './types.ts';
 import { CLASSES, DRIVES, STATES, TICK_HZ, VERBS, currentLayout } from './types.ts';
 import { lowMods } from './low.ts';
 
@@ -103,48 +103,48 @@ export function remapTract(t: Tract, inFrom: readonly string[], outFrom: readonl
 }
 
 /** Activity of each attention input cell right now. */
-export function attentionInputs(s: SimState): number[] {
+export function attentionInputs(s: SimState, me: Critter): number[] {
   const x = new Array<number>(ATT.size).fill(0);
-  x[ATT.bias] = s.genome.brain.biasActivity;
+  x[ATT.bias] = me.genome.brain.biasActivity;
   // (In some low states its feelings count for less: see low.ts.)
-  const feel = lowMods(s).feelInputs;
-  for (let d = 0; d < D; d++) x[ATT.feel + d] = s.chem.drives[d] * feel;
-  for (let c = 0; c < C; c++) x[ATT.hear + c] = s.brain.heardNoun[c] * s.genome.brain.wordPull;
-  const held = heldClass(s);
-  if (held >= 0) x[ATT.hold + held] = s.genome.brain.seeActivity;
+  const feel = lowMods(me).feelInputs;
+  for (let d = 0; d < D; d++) x[ATT.feel + d] = me.chem.drives[d] * feel;
+  for (let c = 0; c < C; c++) x[ATT.hear + c] = me.brain.heardNoun[c] * me.genome.brain.wordPull;
+  const held = heldClass(s, me);
+  if (held >= 0) x[ATT.hold + held] = me.genome.brain.seeActivity;
   return x;
 }
 
 /** The class of the thing it holds right now (thirteenth pass: the water, not the empty urn), or -1. */
-export function heldClass(s: SimState): number {
-  if (s.pet.holding < 0) return -1;
-  return s.objects.find((o) => o.id === s.pet.holding && o.present)?.cls ?? -1;
+export function heldClass(s: SimState, me: Critter): number {
+  if (me.pet.holding < 0) return -1;
+  return s.objects.find((o) => o.id === me.pet.holding && o.present)?.cls ?? -1;
 }
 
 /** Activity of each decision input cell right now. */
-export function decisionInputs(s: SimState): number[] {
+export function decisionInputs(s: SimState, me: Critter): number[] {
   const x = new Array<number>(DEC.size).fill(0);
-  const seen = s.pet.attention;
-  x[DEC.bias] = s.genome.brain.biasActivity;
-  if (seen >= 0) x[DEC.see + seen] = s.genome.brain.seeActivity;
-  const feel = lowMods(s).feelInputs;
+  const seen = me.pet.attention;
+  x[DEC.bias] = me.genome.brain.biasActivity;
+  if (seen >= 0) x[DEC.see + seen] = me.genome.brain.seeActivity;
+  const feel = lowMods(me).feelInputs;
   for (let d = 0; d < D; d++) {
-    const level = s.chem.drives[d] * feel;
+    const level = me.chem.drives[d] * feel;
     x[DEC.feel + d] = level;
     if (seen >= 0) x[DEC.pair + d * C + seen] = level;
   }
-  for (let v = 0; v < V; v++) x[DEC.hear + v] = s.brain.heardVerb[v] * s.genome.brain.wordPull;
-  for (let st = 0; st < S; st++) x[DEC.state + st] = petStateActive(s, STATES[st]) ? s.genome.brain.seeActivity : 0;
-  const held = heldClass(s);
-  if (held >= 0) x[DEC.hold + held] = s.genome.brain.seeActivity;
+  for (let v = 0; v < V; v++) x[DEC.hear + v] = me.brain.heardVerb[v] * me.genome.brain.wordPull;
+  for (let st = 0; st < S; st++) x[DEC.state + st] = petStateActive(me, STATES[st]) ? me.genome.brain.seeActivity : 0;
+  const held = heldClass(s, me);
+  if (held >= 0) x[DEC.hold + held] = me.genome.brain.seeActivity;
   return x;
 }
 
 /** Is this true of the pet right now? (Perceived like seeing a thing, at the same strength.) */
-export function petStateActive(s: SimState, state: string): boolean {
-  if (state === 'holding') return s.pet.holding >= 0;
-  if (state === 'asleep') return s.pet.asleep;
-  if (state === 'on platform') return s.pet.perch >= 0;
+export function petStateActive(me: Critter, state: string): boolean {
+  if (state === 'holding') return me.pet.holding >= 0;
+  if (state === 'asleep') return me.pet.asleep;
+  if (state === 'on platform') return me.pet.perch >= 0;
   return false;
 }
 

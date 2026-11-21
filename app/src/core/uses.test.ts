@@ -58,7 +58,7 @@ describe('uses: counting how often a thing really raised or eased a feeling', ()
     it('only counts while it is watching, and is off again afterwards', () => {
       const c = new UseCounter();
       const s = createSim(3, undefined, 'full');
-      s.chem.drives[HUNGER] = 0.9;
+      s.critters[0].chem.drives[HUNGER] = 0.9;
       counting(c, () => {
         for (let t = 0; t < 600; t++) step(s, []);
       });
@@ -148,10 +148,10 @@ describe('uses: counting how often a thing really raised or eased a feeling', ()
     it('does not count an apple eaten when it eased nothing as an ease of hunger', () => {
       const c = new UseCounter();
       const s = createSim(5, undefined, 'full');
-      s.chem.drives[HUNGER] = 0; // not hungry
+      s.critters[0].chem.drives[HUNGER] = 0; // not hungry
       counting(c, () => {
         for (let t = 0; t < 3000; t++) {
-          s.chem.drives[HUNGER] = 0; // and stays that way, so a bite has nothing to ease
+          s.critters[0].chem.drives[HUNGER] = 0; // and stays that way, so a bite has nothing to ease
           step(s, []);
         }
       });
@@ -169,7 +169,7 @@ describe('uses: counting how often a thing really raised or eased a feeling', ()
         const s = createSim(seed, undefined, 'full');
         const c = new UseCounter();
         counting(c, () => {
-          for (let t = 0; t < 5 * 60 * TICK_HZ && !s.pet.dead; t++, ticks++) events.push(...step(s, []));
+          for (let t = 0; t < 5 * 60 * TICK_HZ && !s.critters[0].pet.dead; t++, ticks++) events.push(...step(s, []));
         });
         counters.push(c);
       }
@@ -207,7 +207,7 @@ describe('uses: counting how often a thing really raised or eased a feeling', ()
       watchDrives(() => told++);
       watchDrives(null);
       const s = createSim(9, undefined, 'full');
-      s.chem.drives[HUNGER] = 0.9;
+      s.critters[0].chem.drives[HUNGER] = 0.9;
       for (let t = 0; t < 300; t++) step(s, []);
       expect(told).toBe(0);
     });

@@ -147,10 +147,10 @@ describe('responding to words it knows', () => {
       teachNoun(s, 'ball', 'ball');
       for (let i = 0; i < 4; i++) {
         run(s, ticks(8));
-        if (!runUntil(s, () => s.pet.attention !== BALL, ticks(30))) continue;
+        if (!runUntil(s, () => s.critters[0].pet.attention !== BALL, ticks(30))) continue;
         step(s, [{ type: 'say', text: 'ball' }]);
         trials++;
-        if (runUntil(s, () => s.pet.attention === BALL, ticks(1.5))) looked++;
+        if (runUntil(s, () => s.critters[0].pet.attention === BALL, ticks(1.5))) looked++;
       }
     }
     expect(trials).toBeGreaterThan(20);
@@ -169,15 +169,15 @@ describe('responding to words it knows', () => {
       teachVerb(s, 'push', 'push');
       for (let i = 0; i < 3; i++) {
         run(s, ticks(8));
-        runUntil(s, () => s.pet.action !== PUSH, ticks(30));
+        runUntil(s, () => s.critters[0].pet.action !== PUSH, ticks(30));
         step(s, [{ type: 'say', text: 'push' }]);
         trials++;
-        if (runUntil(s, () => s.pet.action === PUSH, ticks(1.5))) pushed++;
+        if (runUntil(s, () => s.critters[0].pet.action === PUSH, ticks(1.5))) pushed++;
 
         run(s, ticks(8));
-        runUntil(s, () => !(s.pet.action === PUSH && s.pet.attention === BALL), ticks(30));
+        runUntil(s, () => !(s.critters[0].pet.action === PUSH && s.critters[0].pet.attention === BALL), ticks(30));
         step(s, [{ type: 'say', text: 'push ball' }]);
-        if (runUntil(s, () => s.pet.action === PUSH && s.pet.attention === BALL, ticks(1.5))) pushedBall++;
+        if (runUntil(s, () => s.critters[0].pet.action === PUSH && s.critters[0].pet.attention === BALL, ticks(1.5))) pushedBall++;
       }
     }
     expect(pushed / trials).toBeGreaterThan(0.8);
@@ -224,7 +224,7 @@ describe('correcting it', () => {
     run(s, ticks(5));
     teachNoun(s, 'ball', 'ball');
     step(s, [{ type: 'forget', word: 'ball' }]);
-    expect(s.lang.words.find((w) => w.text === 'ball')).toBeUndefined();
+    expect(s.critters[0].lang.words.find((w) => w.text === 'ball')).toBeUndefined();
   });
 
   it('pins a word on the moment the player started typing, not only on when it arrived', () => {
@@ -232,9 +232,9 @@ describe('correcting it', () => {
     // Thanks to the note taken at the first keystroke, the slow one still links it to the push.
     const s = createSim(6);
     run(s, ticks(5));
-    runUntil(s, () => s.pet.action === PUSH && s.pet.phase === 'act', ticks(120));
+    runUntil(s, () => s.critters[0].pet.action === PUSH && s.critters[0].pet.phase === 'act', ticks(120));
     typeAndSay(s, 'shove', 2.5);
-    const w = s.lang.words.find((x) => x.text === 'shove')!;
+    const w = s.critters[0].lang.words.find((x) => x.text === 'shove')!;
     const strongest = Math.max(...w.verb, ...w.noun);
     expect(w.verb[PUSH]).toBe(strongest);
   });
@@ -244,17 +244,17 @@ describe('phrases', () => {
   it('takes a run of new words as one word', () => {
     const s = createSim(1);
     run(s, ticks(5));
-    expect(unitsOf(s, 'wake up')).toEqual(['wake up']);
+    expect(unitsOf(s.critters[0], 'wake up')).toEqual(['wake up']);
     step(s, [{ type: 'say', text: 'wake up' }]);
-    expect(s.lang.words.map((w) => w.text)).toEqual(['wake up']);
+    expect(s.critters[0].lang.words.map((w) => w.text)).toEqual(['wake up']);
   });
 
   it('keeps a word it knows apart from the new words around it', () => {
     const s = createSim(1);
     run(s, ticks(5));
     teachNoun(s, 'ball', 'ball');
-    expect(unitsOf(s, 'look at ball')).toEqual(['look at', 'ball']);
-    expect(unitsOf(s, 'ball wake up')).toEqual(['ball', 'wake up']);
+    expect(unitsOf(s.critters[0], 'look at ball')).toEqual(['look at', 'ball']);
+    expect(unitsOf(s.critters[0], 'ball wake up')).toEqual(['ball', 'wake up']);
   });
 
   it('still hears "push ball" as two words once it knows either', () => {
@@ -262,9 +262,9 @@ describe('phrases', () => {
     run(s, ticks(5));
     // Said together before it knew anything: one lump.
     step(s, [{ type: 'say', text: 'push ball' }]);
-    expect(s.lang.words.map((w) => w.text)).toEqual(['push ball']);
+    expect(s.critters[0].lang.words.map((w) => w.text)).toEqual(['push ball']);
     teachNoun(s, 'ball', 'ball');
-    expect(unitsOf(s, 'push ball')).toEqual(['push', 'ball']);
+    expect(unitsOf(s.critters[0], 'push ball')).toEqual(['push', 'ball']);
   });
 
   it('learns a two-word phrase for an action and then obeys it', () => {
@@ -276,9 +276,9 @@ describe('phrases', () => {
       if (!teachVerbByPat(s, 'rest', 'lie down').learned) continue;
       learned++;
       run(s, ticks(10));
-      runUntil(s, () => s.pet.action !== REST, ticks(40));
+      runUntil(s, () => s.critters[0].pet.action !== REST, ticks(40));
       step(s, [{ type: 'say', text: 'lie down' }]);
-      if (runUntil(s, () => s.pet.action === REST, ticks(1.5))) obeyed++;
+      if (runUntil(s, () => s.critters[0].pet.action === REST, ticks(1.5))) obeyed++;
     }
     expect(learned).toBeGreaterThanOrEqual(8);
     expect(obeyed).toBeGreaterThanOrEqual(learned - 1);
@@ -290,7 +290,7 @@ describe('say it, then pat when it gets it right', () => {
     const s = createSim(3);
     run(s, ticks(5));
     step(s, [{ type: 'say', text: 'sleep' }]);
-    expect(s.lang.pending.guessing).toBe(true);
+    expect(s.critters[0].lang.pending.guessing).toBe(true);
     // It tries several different things, and never just stands there.
     const tried = new Set<string>();
     for (const e of run(s, ticks(15))) if (e.type === 'decided') tried.add(e.verb);
@@ -304,16 +304,16 @@ describe('say it, then pat when it gets it right', () => {
     step(s, [{ type: 'point', cls: BALL }]);
     run(s, ticks(1));
     step(s, [{ type: 'say', text: 'ball' }]);
-    expect(s.lang.pending.guessing).toBe(false);
+    expect(s.critters[0].lang.pending.guessing).toBe(false);
   });
 
   it('gives up guessing after a while', () => {
     const s = createSim(3);
     run(s, ticks(5));
     step(s, [{ type: 'say', text: 'sleep' }]);
-    run(s, ticks(s.genome.lang.guessSec + 1));
-    expect(s.lang.pending.until).toBeLessThan(s.tick);
-    expect(s.lang.words.find((w) => w.text === 'sleep')?.known).toBe(false);
+    run(s, ticks(s.critters[0].genome.lang.guessSec + 1));
+    expect(s.critters[0].lang.pending.until).toBeLessThan(s.tick);
+    expect(s.critters[0].lang.words.find((w) => w.text === 'sleep')?.known).toBe(false);
   });
 
   it('teaches an action in one or two goes, in well under a minute', () => {
@@ -352,13 +352,13 @@ describe('say it, then pat when it gets it right', () => {
   it('a scolding means "no, not that"', () => {
     const s = createSim(6);
     run(s, ticks(5));
-    runUntil(s, () => s.pet.action === PUSH && s.pet.phase === 'act', ticks(120));
+    runUntil(s, () => s.critters[0].pet.action === PUSH && s.critters[0].pet.phase === 'act', ticks(120));
     typeAndSay(s, 'shove', 0.5);
-    const before = s.lang.words.find((w) => w.text === 'shove')!.verb[PUSH];
+    const before = s.critters[0].lang.words.find((w) => w.text === 'shove')!.verb[PUSH];
     expect(before).toBeGreaterThan(0.1);
-    if (s.pet.action === PUSH) {
+    if (s.critters[0].pet.action === PUSH) {
       step(s, [{ type: 'scold' }]);
-      expect(s.lang.words.find((w) => w.text === 'shove')!.verb[PUSH]).toBeLessThan(before * 0.6);
+      expect(s.critters[0].lang.words.find((w) => w.text === 'shove')!.verb[PUSH]).toBeLessThan(before * 0.6);
     }
   });
 
@@ -366,7 +366,7 @@ describe('say it, then pat when it gets it right', () => {
     const s = createSim(1);
     run(s, ticks(5));
     step(s, [{ type: 'pat' }]);
-    expect(s.lang.words).toEqual([]);
+    expect(s.critters[0].lang.words).toEqual([]);
   });
 });
 
@@ -391,11 +391,11 @@ describe('its name', () => {
       teachName(s, 'spot');
       for (let i = 0; i < 3; i++) {
         run(s, ticks(8));
-        runUntil(s, () => s.pet.action !== WAIT, ticks(30));
+        runUntil(s, () => s.critters[0].pet.action !== WAIT, ticks(30));
         step(s, [{ type: 'say', text: 'spot' }]);
         trials++;
-        expect(s.pet.calledAt).toBe(s.tick - 1);
-        if (runUntil(s, () => s.pet.action === WAIT, ticks(1.5))) stopped++;
+        expect(s.critters[0].pet.calledAt).toBe(s.tick - 1);
+        if (runUntil(s, () => s.critters[0].pet.action === WAIT, ticks(1.5))) stopped++;
       }
     }
     expect(stopped / trials).toBeGreaterThan(0.8);
@@ -413,10 +413,10 @@ describe('its name', () => {
       if (!knows(s, 'push', 'verb', 'push')) continue;
       for (let i = 0; i < 3; i++) {
         run(s, ticks(8));
-        runUntil(s, () => s.pet.action !== PUSH, ticks(30));
+        runUntil(s, () => s.critters[0].pet.action !== PUSH, ticks(30));
         step(s, [{ type: 'say', text: 'spot push ball' }]);
         trials++;
-        if (runUntil(s, () => s.pet.action === PUSH && s.pet.attention === BALL, ticks(1.5))) pushed++;
+        if (runUntil(s, () => s.critters[0].pet.action === PUSH && s.critters[0].pet.attention === BALL, ticks(1.5))) pushed++;
       }
     }
     expect(trials).toBeGreaterThan(8);
@@ -460,7 +460,7 @@ describe('found in review', () => {
     teachVerbByPat(s, 'look', 'up');
     expect(knows(s, 'wake up', 'verb', 'jump')).toBe(true);
     expect(knows(s, 'up', 'verb', 'look')).toBe(true);
-    expect(unitsOf(s, 'please wake up')).toEqual(['please', 'wake up']);
+    expect(unitsOf(s.critters[0], 'please wake up')).toEqual(['please', 'wake up']);
   });
 
   it('never forgets a word from the sentence it is hearing to make room for the next', () => {
@@ -473,8 +473,8 @@ describe('found in review', () => {
     step(s, [{ type: 'say', text: 'two' }]);
     step(s, [{ type: 'say', text: 'three' }]);
     step(s, [{ type: 'say', text: 'zz aa yy' }]);
-    const texts = s.lang.words.map((w) => w.text);
-    for (const t of s.lang.pending.texts) expect(texts).toContain(t);
+    const texts = s.critters[0].lang.words.map((w) => w.text);
+    for (const t of s.critters[0].lang.pending.texts) expect(texts).toContain(t);
     expect(texts).toHaveLength(3);
   });
 
@@ -483,7 +483,7 @@ describe('found in review', () => {
     run(s, ticks(5));
     step(s, [{ type: 'say', text: 'push ball' }]);
     teachNoun(s, 'ball', 'ball');
-    expect(s.lang.words.map((w) => w.text)).not.toContain('push ball');
+    expect(s.critters[0].lang.words.map((w) => w.text)).not.toContain('push ball');
   });
 
   it('a new command lets go of the thing the last word was about', () => {
@@ -496,8 +496,8 @@ describe('found in review', () => {
     // No pat. A second later the player says something else entirely.
     run(s, ticks(1));
     step(s, [{ type: 'say', text: 'push' }]);
-    expect(s.brain.called).toBe(0);
-    expect(s.lang.words.find((w) => w.text === 'push')!.who[0]).toBeLessThan(0.02);
+    expect(s.critters[0].brain.called).toBe(0);
+    expect(s.critters[0].lang.words.find((w) => w.text === 'push')!.who[0]).toBeLessThan(0.02);
   });
 
   it('a click on a new thing ends the wait for a "yes" about the last one', () => {
@@ -508,7 +508,7 @@ describe('found in review', () => {
     step(s, [{ type: 'say', text: 'ball' }]);
     const bed = CLASSES.indexOf('bed');
     step(s, [{ type: 'point', cls: bed }]);
-    expect(s.brain.pointed[BALL]).toBe(0);
+    expect(s.critters[0].brain.pointed[BALL]).toBe(0);
     step(s, [{ type: 'pat' }]);
     expect(knows(s, 'ball', 'noun', 'ball')).toBe(false);
   });

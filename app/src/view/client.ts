@@ -6,7 +6,7 @@
 // way and the same frames the other, and the rest of the view would not change.
 // A desktop wrapper for Steam would load this same page.
 
-import { TICK_HZ, createSim, deserializeWithNotes, inspect, serialize, step } from '../core/index.ts';
+import { TICK_HZ, createSim, deserializeWithNotes, inspect, selectedCritter, serialize, step } from '../core/index.ts';
 import type { Command, LoadNotes, SimEvent, SimState, Thinking } from '../core/index.ts';
 
 export interface Frame {
@@ -92,13 +92,13 @@ export class LocalSimClient implements SimClient {
             ticked = true;
           }
         }
-        thinking = inspect(this.state);
+        thinking = inspect(this.state, selectedCritter(this.state));
       } catch (error) {
         // A broken save or a simulation bug must never freeze the page: start a newborn and carry on.
         this.reset((Date.now() % 1_000_000) | 0);
         events.length = 0;
         ticked = true;
-        thinking = inspect(this.state);
+        thinking = inspect(this.state, selectedCritter(this.state));
         onCrash?.(error);
       }
       // Keep the loop alive even if drawing a frame fails.

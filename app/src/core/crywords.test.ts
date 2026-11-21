@@ -14,12 +14,12 @@ import type { SimEvent, SimState, VerbName, YelpName } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
 
 const V = (v: VerbName): number => VERBS.indexOf(v);
-const word = (s: SimState, text: string) => s.lang.words.find((w) => w.text === text)!;
+const word = (s: SimState, text: string) => s.critters[0].lang.words.find((w) => w.text === text)!;
 
 /** Make it cry, say the word straight after, no pat; until it knows it. Returns the pairings it took (or -1). */
 function pair(s: SimState, cry: YelpName, text: string, max = 8): number {
   for (let n = 1, tries = 0; n <= max && tries < 3 * max; n++, tries++) {
-    runUntil(s, () => s.tick >= s.pet.yelpReadyAt, ticks(40));
+    runUntil(s, () => s.tick >= s.critters[0].pet.yelpReadyAt, ticks(40));
     if (!provokeYelp(s, cry).some((e) => e.type === 'yelped' && e.kind === cry)) {
       n--;
       run(s, ticks(3));
@@ -62,9 +62,9 @@ describe('teaching a praise or scold word: say it straight after the cry, no pat
     run(s, ticks(5));
     provokeYelp(s, 'hurt');
     typeAndSay(s, 'no');
-    expect(s.lang.pending.guessing).toBe(false);
-    run(s, ticks(s.genome.lang.feelHoldSec + 0.2));
-    runUntil(s, () => s.tick >= s.pet.yelpReadyAt, ticks(20));
+    expect(s.critters[0].lang.pending.guessing).toBe(false);
+    run(s, ticks(s.critters[0].genome.lang.feelHoldSec + 0.2));
+    runUntil(s, () => s.tick >= s.critters[0].pet.yelpReadyAt, ticks(20));
     expect(provokeYelp(s, 'hurt').some((e) => e.type === 'yelped')).toBe(true);
   });
 
@@ -72,9 +72,9 @@ describe('teaching a praise or scold word: say it straight after the cry, no pat
     const s = petWith(7, { hurt: 'no' });
     // (Taught by scolding, it is very upset, and a scolding at that point no longer hurts enough to make it yelp: upset
     // doesn't fade by itself. Calm it first, as soup or a cuddle would.)
-    s.chem.drives[DRIVES.indexOf('distress')] = 0.1;
-    s.pet.low[DRIVES.indexOf('distress')] = 0;
-    runUntil(s, () => s.tick >= s.pet.yelpReadyAt, ticks(20));
+    s.critters[0].chem.drives[DRIVES.indexOf('distress')] = 0.1;
+    s.critters[0].pet.low[DRIVES.indexOf('distress')] = 0;
+    runUntil(s, () => s.tick >= s.critters[0].pet.yelpReadyAt, ticks(20));
     const ev = provokeYelp(s, 'hurt');
     expect(ev.some((e) => e.type === 'yelped' && e.word === 'no')).toBe(true);
     expect(ev.some((e) => e.type === 'said' && e.text === 'no!')).toBe(true);
@@ -85,15 +85,15 @@ describe('hearing its praise or scold word', () => {
   it('brings back a share of a pat\'s reward or a scolding\'s punishment, and changes no feeling but the voice\'s company', () => {
     const s = petWith(8, { hurt: 'no', delighted: 'good' });
     run(s, ticks(10));
-    const g = s.genome;
-    const drives = [...s.chem.drives];
+    const g = s.critters[0].genome;
+    const drives = [...s.critters[0].chem.drives];
     const ev = step(s, [{ type: 'say', text: 'good' }]);
     const got = rewardsFrom(ev, '"good"');
     expect(got.length).toBe(1);
     expect(got[0].type === 'reward' && got[0].amount).toBeCloseTo(g.lang.praiseWordReward * (word(s, 'good').pull ?? 1), 5);
     DRIVES.forEach((d, i) => {
-      if (d === 'loneliness') expect(s.chem.drives[i]).toBeLessThanOrEqual(drives[i]);
-      else expect(Math.abs(s.chem.drives[i] - drives[i]), d).toBeLessThan(0.01);
+      if (d === 'loneliness') expect(s.critters[0].chem.drives[i]).toBeLessThanOrEqual(drives[i]);
+      else expect(Math.abs(s.critters[0].chem.drives[i] - drives[i]), d).toBeLessThan(0.01);
     });
     run(s, ticks(10));
     const ev2 = step(s, [{ type: 'say', text: 'no' }]);
@@ -107,7 +107,7 @@ describe('hearing its praise or scold word', () => {
     let pushing = false;
     for (let i = 0; i < 4 && !pushing; i++) {
       typeAndSay(s, 'push');
-      pushing = runUntil(s, () => s.pet.action === V('push') && s.pet.phase === 'act', s.lang.pending.until - s.tick);
+      pushing = runUntil(s, () => s.critters[0].pet.action === V('push') && s.critters[0].pet.phase === 'act', s.critters[0].lang.pending.until - s.tick);
     }
     expect(pushing).toBe(true);
     run(s, ticks(NOTICE_SEC));
@@ -129,7 +129,7 @@ describe('hearing its praise or scold word', () => {
     expect(teachVerbByPat(s, 'jump', 'eat').learned).toBe(true);
     run(s, ticks(5));
     typeAndSay(s, 'eat');
-    expect(runUntil(s, () => s.pet.action === V('jump') && s.pet.phase === 'act', ticks(10))).toBe(true);
+    expect(runUntil(s, () => s.critters[0].pet.action === V('jump') && s.critters[0].pet.phase === 'act', ticks(10))).toBe(true);
     const ev = typeAndSay(s, 'no', 0.3);
     expect(ev.some((e) => e.type === 'doubt' && e.word === 'eat')).toBe(true);
     expect(inDoubt(s, word(s, 'eat'))).toBe(true);
@@ -137,7 +137,7 @@ describe('hearing its praise or scold word', () => {
 
   it('wears off when never backed (under half after 20), comes back when backed, and keeps its meaning', () => {
     const s = petWith(12, { delighted: 'good' });
-    const g = s.genome.lang;
+    const g = s.critters[0].genome.lang;
     for (let i = 0; i < 20; i++) {
       typeAndSay(s, 'good');
       run(s, ticks(g.cryBackedSec + 2));
@@ -173,13 +173,13 @@ describe('"no" and a thing', () => {
     expect(teachNoun(s, 'candle', 'candle', { pat: true }).learned).toBe(true);
     run(s, ticks(10));
     const CANDLE = CLASSES.indexOf('candle');
-    const t = s.brain.decision;
+    const t = s.critters[0].brain.decision;
     const conn = (verb: VerbName) => (DEC.see + CANDLE) * t.nOut + V(verb);
     const before = ['push', 'hit', 'eat', 'grab', 'carry', 'throw'].map((v) => t.inhFast[conn(v as VerbName)]);
-    const called = s.brain.heardNoun[CANDLE];
+    const called = s.critters[0].brain.heardNoun[CANDLE];
     const ev = typeAndSay(s, 'no candle');
-    expect(s.lang.aim.at).toBeGreaterThan(s.tick - 1);
-    expect(s.brain.heardNoun[CANDLE]).toBeLessThanOrEqual(called + 1e-9);
+    expect(s.critters[0].lang.aim.at).toBeGreaterThan(s.tick - 1);
+    expect(s.critters[0].brain.heardNoun[CANDLE]).toBeLessThanOrEqual(called + 1e-9);
     expect(punishmentsFrom(ev, '"no"').length).toBe(0);
     const later: SimEvent[] = [];
     for (let i = 0; i < 10; i++) for (const e of step(s)) later.push(e);
@@ -210,7 +210,7 @@ describe('saves', () => {
       run(s, ticks(5));
     }
     typeAndSay(s, 'no candle');
-    expect(s.lang.aim.at).toBeGreaterThanOrEqual(s.tick);
+    expect(s.critters[0].lang.aim.at).toBeGreaterThanOrEqual(s.tick);
     const copy = deserialize(serialize(s));
     for (let i = 0; i < 100; i++) expect(step(copy)).toEqual(step(s));
     expect(serialize(copy)).toBe(serialize(s));
@@ -220,10 +220,10 @@ describe('saves', () => {
     const s = petWith(17, { delighted: 'good' });
     const good = JSON.parse(serialize(s));
     const bad1 = structuredClone(good);
-    bad1.lang.words.find((w: { text: string }) => w.text === 'good').pull = 2;
+    bad1.critters[0].lang.words.find((w: { text: string }) => w.text === 'good').pull = 2;
     expect(() => deserialize(JSON.stringify(bad1))).toThrow();
     const bad2 = structuredClone(good);
-    bad2.lang.aim.cls = 999;
+    bad2.critters[0].lang.aim.cls = 999;
     expect(() => deserialize(JSON.stringify(bad2))).toThrow();
   });
 });

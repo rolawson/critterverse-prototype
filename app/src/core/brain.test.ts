@@ -12,45 +12,45 @@ const HUNGER = DRIVES.indexOf('hunger');
 describe('the body: drives release reward and punishment', () => {
   it('rewards a drive that actually falls', () => {
     const s = createSim(1);
-    s.chem.drives[HUNGER] = 0.6;
-    reduceDrive(s, HUNGER, 0.4, 'test');
-    expect(s.chem.drives[HUNGER]).toBeCloseTo(0.2);
-    expect(s.chem.reward).toBeCloseTo(0.4 * s.genome.chem.rewardPerDriveDrop);
+    s.critters[0].chem.drives[HUNGER] = 0.6;
+    reduceDrive(s, s.critters[0], HUNGER, 0.4, 'test');
+    expect(s.critters[0].chem.drives[HUNGER]).toBeCloseTo(0.2);
+    expect(s.critters[0].chem.reward).toBeCloseTo(0.4 * s.critters[0].genome.chem.rewardPerDriveDrop);
   });
 
   it('gives nothing for reducing a drive that is not there (eating when full)', () => {
     const s = createSim(1);
-    s.chem.drives[HUNGER] = 0;
-    reduceDrive(s, HUNGER, 0.4, 'test');
-    expect(s.chem.reward).toBe(0);
+    s.critters[0].chem.drives[HUNGER] = 0;
+    reduceDrive(s, s.critters[0], HUNGER, 0.4, 'test');
+    expect(s.critters[0].chem.reward).toBe(0);
   });
 
   it('only rewards the part of the drive that was there', () => {
     const s = createSim(1);
-    s.chem.drives[HUNGER] = 0.1;
-    reduceDrive(s, HUNGER, 0.4, 'test');
-    expect(s.chem.reward).toBeCloseTo(0.1 * s.genome.chem.rewardPerDriveDrop);
+    s.critters[0].chem.drives[HUNGER] = 0.1;
+    reduceDrive(s, s.critters[0], HUNGER, 0.4, 'test');
+    expect(s.critters[0].chem.reward).toBeCloseTo(0.1 * s.critters[0].genome.chem.rewardPerDriveDrop);
   });
 
   it('punishes a drive pushed up by something that happened', () => {
     const s = createSim(1);
-    raiseDrive(s, DRIVES.indexOf('distress'), 0.2, 'test');
-    expect(s.chem.punishment).toBeCloseTo(0.2 * s.genome.chem.punishmentPerDriveRise);
+    raiseDrive(s, s.critters[0], DRIVES.indexOf('distress'), 0.2, 'test');
+    expect(s.critters[0].chem.punishment).toBeCloseTo(0.2 * s.critters[0].genome.chem.punishmentPerDriveRise);
   });
 
   it('does not punish a drive that just builds up with time', () => {
     const s = createSim(1);
-    const before = s.chem.drives[HUNGER];
-    for (let i = 0; i < 100; i++) tickChemistry(s);
-    expect(s.chem.drives[HUNGER]).toBeGreaterThan(before);
-    expect(s.chem.punishment).toBe(0);
+    const before = s.critters[0].chem.drives[HUNGER];
+    for (let i = 0; i < 100; i++) tickChemistry(s.critters[0]);
+    expect(s.critters[0].chem.drives[HUNGER]).toBeGreaterThan(before);
+    expect(s.critters[0].chem.punishment).toBe(0);
   });
 
   it('lets reward wear off quickly', () => {
     const s = createSim(1);
-    s.chem.reward = 0.5;
-    for (let i = 0; i < ticks(s.genome.chem.rewardHalfLifeSec); i++) tickChemistry(s);
-    expect(s.chem.reward).toBeCloseTo(0.25, 2);
+    s.critters[0].chem.reward = 0.5;
+    for (let i = 0; i < ticks(s.critters[0].genome.chem.rewardHalfLifeSec); i++) tickChemistry(s.critters[0]);
+    expect(s.critters[0].chem.reward).toBeCloseTo(0.25, 2);
   });
 });
 
@@ -185,10 +185,10 @@ describe('a scolding stops it', () => {
   it('makes the pet think again straight away', () => {
     const s = createSim(2);
     run(s, ticks(5));
-    const before = s.pet.actionStartedAt;
+    const before = s.critters[0].pet.actionStartedAt;
     step(s, [{ type: 'scold' }]);
     run(s, ticks(0.5));
-    expect(s.pet.actionStartedAt).toBeGreaterThan(before);
-    expect(VERBS[s.pet.action]).toBeDefined();
+    expect(s.critters[0].pet.actionStartedAt).toBeGreaterThan(before);
+    expect(VERBS[s.critters[0].pet.action]).toBeDefined();
   });
 });

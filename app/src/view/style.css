@@ -105,7 +105,17 @@ h1 {
 
 .tools {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
+}
+
+/* How much each critter likes the other, one line each way (C1a, UI7). */
+.affinity {
+  white-space: pre-line;
+  margin: -4px 0 10px;
+  font-size: 13px;
+  color: var(--ink);
 }
 
 button {

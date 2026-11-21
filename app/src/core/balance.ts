@@ -69,7 +69,15 @@ export const KIND_NAMES: Record<KindName, string> = {
   jambox: 'Jambox',
   plant: 'Plant',
   urn: 'Water urn',
+  critter: 'The other critter',
 };
+
+/**
+ * The kinds the score counts: every thing in the room, and your hand. Not the other critter (C1a): it is there only once
+ * Rob brings in a second, and the score is of one critter's room until a pass measures two together (`npm run measure --
+ * c1` has the pair's numbers).
+ */
+const SCORED_KINDS = KINDS.filter((k) => k !== 'critter');
 
 /** 'itself': what a feeling does on its own. 'body': a situation of the critter's own. 'you': the player. */
 export type Who = 'itself' | 'thing' | 'body' | 'you';
@@ -321,7 +329,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
   }
 
   // 2. The things, every state and every action, as world.ts has them.
-  for (const kind of KINDS) {
+  for (const kind of SCORED_KINDS) {
     const who: Who = kind === 'hand' ? 'you' : 'thing';
     const source = who === 'you' ? 'You' : KIND_NAMES[kind];
     const states = KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : [''];
@@ -608,7 +616,7 @@ const EYE_EXTRAS: EyeExtra[] = [
 /** Everything that makes a thing catch its eye, with how much. */
 export function eyeEffects(g: Genome = defaultGenome()): EyeEffect[] {
   const out: EyeEffect[] = [];
-  for (const kind of KINDS) {
+  for (const kind of SCORED_KINDS) {
     const who: Who = kind === 'hand' ? 'you' : 'thing';
     const source = who === 'you' ? 'You' : KIND_NAMES[kind];
     const states = KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : [''];
@@ -666,7 +674,7 @@ export interface GridRow {
 
 /** One row per source (each thing, then its own body, the feelings by themselves, and you), one cell per feeling. */
 export function effectGrid(effects: FeelingEffect[] = feelingEffects(), eyes: EyeEffect[] = eyeEffects()): GridRow[] {
-  const things = KINDS.filter((k) => k !== 'hand').map((k) => KIND_NAMES[k]);
+  const things = SCORED_KINDS.filter((k) => k !== 'hand').map((k) => KIND_NAMES[k]);
   // Its own body gets a row per thing it does (Rob, 11/20: walking and exercise were lost in one row).
   const bodyRow = (e: FeelingEffect): string => (/^being in /.test(e.how) ? 'Being low' : /^exercise/.test(e.how) ? 'Exercise (jump, throw, climb)' : cap(e.how.replace(/, when it eases nothing$/, '')));
   const bodyRows = [...new Set(effects.filter((e) => e.source === 'Its own body').map(bodyRow))];

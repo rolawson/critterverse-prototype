@@ -42,7 +42,7 @@ function counts(xs: number[]): string {
     .join(', ');
 }
 const V = (v: VerbName): number => VERBS.indexOf(v);
-const word = (s: SimState, text: string) => s.lang.words.find((w) => w.text === text);
+const word = (s: SimState, text: string) => s.critters[0].lang.words.find((w) => w.text === text);
 const means = (s: SimState, text: string): string => {
   const w = word(s, text);
   const m = w ? meaningOf(w) : null;
@@ -58,7 +58,7 @@ function wrongEat(s: SimState, uses = 5): number {
   if (!r.learned) return -1;
   for (let i = 0; i < uses; i++) {
     typeAndSay(s, 'eat');
-    if (runUntil(s, () => s.pet.action === V('jump') && s.pet.phase === 'act', ticks(10))) {
+    if (runUntil(s, () => s.critters[0].pet.action === V('jump') && s.critters[0].pet.phase === 'act', ticks(10))) {
       run(s, ticks(NOTICE_SEC));
       step(s, [{ type: 'pat' }]);
     }
@@ -98,7 +98,7 @@ function fixEat(s: SimState, show: boolean, maxCorrections = 8): Fix {
         for (const e of typeAndSay(s, 'eat')) events.push(e);
         r.says++;
         run(s, ticks(NOTICE_SEC));
-        if (s.pet.action === V('eat')) {
+        if (s.critters[0].pet.action === V('eat')) {
           for (const e of step(s, [{ type: 'pat' }])) events.push(e);
           r.pats++;
           r.corrections++;
@@ -110,14 +110,14 @@ function fixEat(s: SimState, show: boolean, maxCorrections = 8): Fix {
     }
     for (const e of typeAndSay(s, 'eat')) events.push(e);
     r.says++;
-    const giveUp = Math.max(s.lang.pending.until, s.tick + ticks(10));
+    const giveUp = Math.max(s.critters[0].lang.pending.until, s.tick + ticks(10));
     let answered = false;
     while (s.tick < giveUp && !answered) {
-      const doing = runUntil(s, () => (s.pet.action === V('jump') || s.pet.action === V('eat')) && s.pet.phase === 'act', giveUp - s.tick, events);
+      const doing = runUntil(s, () => (s.critters[0].pet.action === V('jump') || s.critters[0].pet.action === V('eat')) && s.critters[0].pet.phase === 'act', giveUp - s.tick, events);
       if (!doing) break;
-      const what = s.pet.action;
+      const what = s.critters[0].pet.action;
       run(s, ticks(NOTICE_SEC));
-      if (s.pet.action !== what) continue;
+      if (s.critters[0].pet.action !== what) continue;
       for (const e of step(s, [{ type: what === V('jump') ? 'scold' : 'pat' }])) events.push(e);
       r.corrections++;
       if (what === V('jump')) r.scolds++;
@@ -197,8 +197,8 @@ function starvePart(): void {
       const s = createSim(seed, defaultGenomePatched(), 'full');
       run(s, ticks(5));
       if (wrongEat(s) < 0) continue;
-      for (let t = 0; t < ticks(600) && !s.pet.dead; t++) {
-        const say = told && t % ticks(10) === 0 && s.chem.drives[H] >= 0.6;
+      for (let t = 0; t < ticks(600) && !s.critters[0].pet.dead; t++) {
+        const say = told && t % ticks(10) === 0 && s.critters[0].chem.drives[H] >= 0.6;
         for (const e of step(s, say ? [{ type: 'say', text: 'eat' }] : [])) {
           if (e.type === 'effect' && e.verb === 'eat' && e.target === 'food') meals++;
           if (e.type === 'died') {
@@ -226,7 +226,7 @@ function teachCryByPairing(s: SimState, cry: YelpName, text: string, max = 8): n
   let tries = 0;
   for (let n = 1; n <= max; n++) {
     if (++tries > 3 * max) return -1;
-    runUntil(s, () => s.tick >= s.pet.yelpReadyAt, ticks(40));
+    runUntil(s, () => s.tick >= s.critters[0].pet.yelpReadyAt, ticks(40));
     const ev = provokeYelp(s, cry);
     if (!ev.some((e) => e.type === 'yelped' && e.kind === cry)) {
       // (It didn't cry: a word still on its mind made that an answer, or it was asleep. Wait and try again.)
@@ -294,12 +294,12 @@ function teachVerbByVoice(s: SimState, verb: VerbName, text: string, praise: str
   for (let rep = 1; rep <= maxReps; rep++) {
     typeAndSay(s, text);
     if (knows(s, text, 'verb', verb)) return { learned: true, seconds: (s.tick - start) / TICK_HZ };
-    const giveUpAt = s.lang.pending.until;
+    const giveUpAt = s.critters[0].lang.pending.until;
     while (s.tick <= giveUpAt) {
-      if (!runUntil(s, () => s.pet.action === v && s.pet.phase === 'act', giveUpAt - s.tick)) break;
+      if (!runUntil(s, () => s.critters[0].pet.action === v && s.critters[0].pet.phase === 'act', giveUpAt - s.tick)) break;
       // Notice, as for Pat, and only if it is still at it, say the word (a short word, spoken: a moment more than a click).
       run(s, ticks(NOTICE_SEC));
-      if (s.pet.action !== v) continue;
+      if (s.critters[0].pet.action !== v) continue;
       step(s, [{ type: 'listen' }]);
       run(s, ticks(Number(ENV.SPEAK ?? 0.3)));
       step(s, [{ type: 'say', text: praise }]);
@@ -343,7 +343,7 @@ function voicePart(): void {
       reps = rep;
       runUntil(n2, () => n2.objects.some((o) => o.kind === 'ball' && o.present), ticks(15));
       step(n2, [{ type: 'point', cls: CLASSES.indexOf('ball') }]);
-      runUntil(n2, () => n2.pet.attention === CLASSES.indexOf('ball'), ticks(2));
+      runUntil(n2, () => n2.critters[0].pet.attention === CLASSES.indexOf('ball'), ticks(2));
       typeAndSay(n2, 'ball');
       if (!knows(n2, 'ball', 'noun', 'ball')) typeAndSay(n2, 'good', 0.3);
       run(n2, ticks(2));
@@ -424,7 +424,7 @@ function noCandlePart(): void {
         } else if (m >= 5) others.push(1);
       }
     }
-    return { taught, touches, others: others.length / 5, told, pull: s.lang.words.find((w) => w.text === 'no')?.pull ?? 1 };
+    return { taught, touches, others: others.length / 5, told, pull: s.critters[0].lang.words.find((w) => w.text === 'no')?.pull ?? 1 };
   };
   const per = (rs: ReturnType<typeof trial>[], from: number, to: number) => mean(rs.map((r) => r.touches.slice(from, to).reduce((a, b) => a + b, 0) / (to - from)));
   const rows: [string, ReturnType<typeof trial>[]][] = [];
@@ -468,7 +468,7 @@ function nearPart(): void {
           run(s, ticks(2));
           continue;
         }
-        runUntil(s, () => s.pet.attention === CLASSES.indexOf('bed'), ticks(2));
+        runUntil(s, () => s.critters[0].pet.attention === CLASSES.indexOf('bed'), ticks(2));
         typeAndSay(s, spell('beddy', 'baddie'));
         run(s, ticks(1));
         step(s, [{ type: 'pat' }]);
@@ -489,7 +489,7 @@ function nearPart(): void {
           uses++;
           const h = ev.find((e) => e.type === 'heard');
           if (h && h.type === 'heard' && h.words.some((w) => (w.text === right || w.text === wrong) && w.known)) plain++;
-          else if (s.lang.pending.near) {
+          else if (s.critters[0].lang.pending.near) {
             asked++;
             run(s, ticks(NOTICE_SEC));
             step(s, [{ type: 'pat' }]);

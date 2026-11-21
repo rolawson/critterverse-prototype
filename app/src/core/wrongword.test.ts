@@ -7,13 +7,13 @@ import { describe, expect, it } from 'vitest';
 import { wordsCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { inDoubt, meaningName, meaningOf, torn } from './language.ts';
-import { createSim, deserialize, deserializeWithNotes, run, serialize, step } from './sim.ts';
+import { createSim, deserialize, deserializeWithNotes, run, serialize, step, asOneCritterSave } from './sim.ts';
 import { NOTICE_SEC, handFeed, knows, noDeath, runUntil, teachVerbByPat, ticks, typeAndSay } from './testkit.ts';
 import type { SimEvent, SimState, VerbName } from './types.ts';
 import { VERBS } from './types.ts';
 
 const V = (v: VerbName): number => VERBS.indexOf(v);
-const word = (s: SimState, text: string) => s.lang.words.find((w) => w.text === text)!;
+const word = (s: SimState, text: string) => s.critters[0].lang.words.find((w) => w.text === text)!;
 
 /** A pet in the full room that learned "eat" for jumping, and used it a few times: a firmly wrong word. */
 function wrongEat(seed: number): SimState {
@@ -23,7 +23,7 @@ function wrongEat(seed: number): SimState {
   expect(teachVerbByPat(s, 'jump', 'eat').learned).toBe(true);
   for (let i = 0; i < 5; i++) {
     typeAndSay(s, 'eat');
-    if (runUntil(s, () => s.pet.action === V('jump') && s.pet.phase === 'act', ticks(10))) {
+    if (runUntil(s, () => s.critters[0].pet.action === V('jump') && s.critters[0].pet.phase === 'act', ticks(10))) {
       run(s, ticks(NOTICE_SEC));
       step(s, [{ type: 'pat' }]);
     }
@@ -36,7 +36,7 @@ function wrongEat(seed: number): SimState {
 /** Say "eat" and wait until it jumps (carrying out the word it knows). */
 function sayEatUntilItJumps(s: SimState): SimEvent[] {
   const events = typeAndSay(s, 'eat');
-  expect(runUntil(s, () => s.pet.action === V('jump') && s.pet.phase === 'act', ticks(10), events)).toBe(true);
+  expect(runUntil(s, () => s.critters[0].pet.action === V('jump') && s.critters[0].pet.phase === 'act', ticks(10), events)).toBe(true);
   return events;
 }
 
@@ -48,7 +48,7 @@ describe('a scolding right after it acts on a word it knows', () => {
     const before = meaningOf(word(s, 'eat'))!.strength;
     const ev = step(s, [{ type: 'scold' }]);
     const after = word(s, 'eat').verb[V('jump')];
-    expect(after).toBeCloseTo(before * (1 - s.genome.lang.wrongWordDown), 5);
+    expect(after).toBeCloseTo(before * (1 - s.critters[0].genome.lang.wrongWordDown), 5);
     expect(inDoubt(s, word(s, 'eat'))).toBe(true);
     expect(ev.some((e) => e.type === 'doubt' && e.word === 'eat' && e.name === 'jump')).toBe(true);
   });
@@ -64,7 +64,7 @@ describe('a scolding right after it acts on a word it knows', () => {
     sayEatUntilItJumps(late);
     // (Until the word's call has faded it may jump again, and each jump carries the word out anew: wait until the last
     // one is old.)
-    runUntil(late, () => late.tick - late.lang.actedOn.tick > ticks(late.genome.lang.wrongWordSec) + 1, ticks(60));
+    runUntil(late, () => late.tick - late.critters[0].lang.actedOn.tick > ticks(late.critters[0].genome.lang.wrongWordSec) + 1, ticks(60));
     const lateBefore = word(late, 'eat').verb[V('jump')];
     step(late, [{ type: 'scold' }]);
     expect(word(late, 'eat').verb[V('jump')]).toBe(lateBefore);
@@ -86,7 +86,7 @@ describe('a scolding right after it acts on a word it knows', () => {
       sayEatUntilItJumps(s);
       const first = step(s, [{ type: 'scold' }]);
       if (first.some((e) => e.type === 'decided')) continue;
-      expect(s.lang.actedOn.texts).toEqual([]);
+      expect(s.critters[0].lang.actedOn.texts).toEqual([]);
       const once = word(s, 'eat').verb[V('jump')];
       const second = step(s, [{ type: 'scold' }]);
       if (second.some((e) => e.type === 'decided')) continue;
@@ -105,14 +105,14 @@ describe('a word in doubt', () => {
     run(s, ticks(3));
     const events = typeAndSay(s, 'eat');
     expect(events.some((e) => e.type === 'tilt' && e.word === 'eat')).toBe(true);
-    expect(s.pet.said.text).toBe('eat?');
-    expect(s.lang.pending.texts).toContain('eat');
+    expect(s.critters[0].pet.said.text).toBe('eat?');
+    expect(s.critters[0].lang.pending.texts).toContain('eat');
     // Holds still while it tilts: no new decision, and it stays where it is.
-    const x = s.pet.x;
+    const x = s.critters[0].pet.x;
     const during: SimEvent[] = [];
-    while (s.tick < s.pet.tiltUntil) for (const e of step(s)) during.push(e);
+    while (s.tick < s.critters[0].pet.tiltUntil) for (const e of step(s)) during.push(e);
     expect(during.some((e) => e.type === 'decided')).toBe(false);
-    expect(s.pet.x).toBe(x);
+    expect(s.critters[0].pet.x).toBe(x);
     // Then it acts.
     const after: SimEvent[] = [];
     runUntil(s, () => after.some((e) => e.type === 'decided'), ticks(2), after);
@@ -129,7 +129,7 @@ describe('a word in doubt', () => {
     expect(handFeed(s)).toBe(true);
     typeAndSay(s, 'eat');
     run(s, ticks(NOTICE_SEC));
-    expect(s.pet.action).toBe(V('eat'));
+    expect(s.critters[0].pet.action).toBe(V('eat'));
     const ev = step(s, [{ type: 'pat' }]);
     expect(knows(s, 'eat', 'verb', 'eat')).toBe(true);
     expect(inDoubt(s, word(s, 'eat'))).toBe(false);
@@ -142,7 +142,7 @@ describe('a word in doubt', () => {
       for (let i = 0; i < 3; i++) {
         typeAndSay(s, 'eat');
         // (Once it is unsure, it may not jump at all: then it is scolded for whatever it does.)
-        runUntil(s, () => s.pet.action === V('jump') && s.pet.phase === 'act', ticks(10));
+        runUntil(s, () => s.critters[0].pet.action === V('jump') && s.critters[0].pet.phase === 'act', ticks(10));
         run(s, ticks(NOTICE_SEC));
         step(s, [{ type: 'scold' }]);
         run(s, ticks(2));
@@ -157,7 +157,7 @@ describe('a word in doubt', () => {
     sayEatUntilItJumps(s);
     step(s, [{ type: 'scold' }]);
     expect(inDoubt(s, word(s, 'eat'))).toBe(true);
-    run(s, ticks(s.genome.lang.doubtSec + 1));
+    run(s, ticks(s.critters[0].genome.lang.doubtSec + 1));
     expect(inDoubt(s, word(s, 'eat'))).toBe(false);
   });
 });
@@ -169,13 +169,13 @@ describe('the target: a firmly wrong word fixed in 2 or 3 corrections', () => {
       let corrections = 0;
       while (corrections < 6 && !knows(s, 'eat', 'verb', 'eat')) {
         typeAndSay(s, 'eat');
-        const giveUp = Math.max(s.lang.pending.until, s.tick + ticks(10));
+        const giveUp = Math.max(s.critters[0].lang.pending.until, s.tick + ticks(10));
         let answered = false;
         while (s.tick < giveUp && !answered) {
-          if (!runUntil(s, () => (s.pet.action === V('jump') || s.pet.action === V('eat')) && s.pet.phase === 'act', giveUp - s.tick)) break;
-          const what = s.pet.action;
+          if (!runUntil(s, () => (s.critters[0].pet.action === V('jump') || s.critters[0].pet.action === V('eat')) && s.critters[0].pet.phase === 'act', giveUp - s.tick)) break;
+          const what = s.critters[0].pet.action;
           run(s, ticks(NOTICE_SEC));
-          if (s.pet.action !== what) continue;
+          if (s.critters[0].pet.action !== what) continue;
           step(s, [{ type: what === V('jump') ? 'scold' : 'pat' }]);
           corrections++;
           answered = true;
@@ -191,13 +191,13 @@ describe('the target: a firmly wrong word fixed in 2 or 3 corrections', () => {
 describe('torn between two meanings', () => {
   it('is a second meaning close to the first, not a faint one', () => {
     const s = createSim(1);
-    s.lang.words.push({ text: 'zap', noun: s.lang.nounTrace.map(() => 0), verb: VERBS.map(() => 0), who: [0], feel: s.chem.drives.map(() => 0), yelp: [0, 0], timesHeard: 1, known: true });
+    s.critters[0].lang.words.push({ text: 'zap', noun: s.critters[0].lang.nounTrace.map(() => 0), verb: VERBS.map(() => 0), who: [0], feel: s.critters[0].chem.drives.map(() => 0), yelp: [0, 0], timesHeard: 1, known: true });
     const w = word(s, 'zap');
     w.verb[V('jump')] = 0.6;
     w.verb[V('push')] = 0.4;
-    expect(torn(s, w)).toBe(true);
+    expect(torn(s.critters[0], w)).toBe(true);
     w.verb[V('push')] = 0.1;
-    expect(torn(s, w)).toBe(false);
+    expect(torn(s.critters[0], w)).toBe(false);
     expect(meaningName(meaningOf(w)!)).toBe('jump');
   });
 });
@@ -205,7 +205,7 @@ describe('torn between two meanings', () => {
 describe('saves (version 13)', () => {
   /** This pet's save as the previous build (version 12) wrote it: without pass 15's fields. */
   function asVersion12(s: SimState): string {
-    const o = JSON.parse(serialize(s));
+    const o = asOneCritterSave(s);
     o.version = 12;
     delete o.lang.lastKnown;
     delete o.lang.actedOn;
@@ -216,18 +216,18 @@ describe('saves (version 13)', () => {
       delete w.pull;
       delete w.cryHeardAt;
     }
-    for (const k of Object.keys(o.genome.lang)) if (!(k in createSim(1).genome.lang) === false && ['wrongWordDown', 'wrongWordSec', 'doubtSec', 'doubtStrength', 'tornAt', 'tiltSec', 'cryPairShare', 'praiseWordReward', 'scoldWordPunishment', 'cryBackedSec', 'cryWears', 'cryRecovers', 'scoldAimSec', 'scoldAimSpreads'].includes(k)) delete o.genome.lang[k];
+    for (const k of Object.keys(o.genome.lang)) if (!(k in createSim(1).critters[0].genome.lang) === false && ['wrongWordDown', 'wrongWordSec', 'doubtSec', 'doubtStrength', 'tornAt', 'tiltSec', 'cryPairShare', 'praiseWordReward', 'scoldWordPunishment', 'cryBackedSec', 'cryWears', 'cryRecovers', 'scoldAimSec', 'scoldAimSpreads'].includes(k)) delete o.genome.lang[k];
     return JSON.stringify(o);
   }
 
   it('a version 12 save loads as 13, keeps its words, and can be fixed', () => {
     const s = wrongEat(8);
     const { state, notes } = deserializeWithNotes(asVersion12(s));
-    expect(state.version).toBe(13);
+    expect(state.version).toBe(14);
     expect(notes.addedThings).toEqual([]);
-    expect(state.lang.actedOn.texts).toEqual([]);
-    expect(state.pet.tiltUntil).toBe(-1);
-    expect(state.genome.lang.wrongWordDown).toBe(defaultGenome().lang.wrongWordDown);
+    expect(state.critters[0].lang.actedOn.texts).toEqual([]);
+    expect(state.critters[0].pet.tiltUntil).toBe(-1);
+    expect(state.critters[0].genome.lang.wrongWordDown).toBe(defaultGenome().lang.wrongWordDown);
     expect(knows(state, 'eat', 'verb', 'jump')).toBe(true);
     // And the fix works on it.
     sayEatUntilItJumps(state);
@@ -251,13 +251,13 @@ describe('saves (version 13)', () => {
     const s = wrongEat(10);
     const good = JSON.parse(serialize(s));
     const bad1 = structuredClone(good);
-    bad1.lang.actedOn.action = 99;
+    bad1.critters[0].lang.actedOn.action = 99;
     expect(() => deserialize(JSON.stringify(bad1))).toThrow();
     const bad2 = structuredClone(good);
-    bad2.lang.words[0].doubtUntil = 'soon';
+    bad2.critters[0].lang.words[0].doubtUntil = 'soon';
     expect(() => deserialize(JSON.stringify(bad2))).toThrow();
     const bad3 = structuredClone(good);
-    bad3.pet.tiltUntil = 1.5;
+    bad3.critters[0].pet.tiltUntil = 1.5;
     expect(() => deserialize(JSON.stringify(bad3))).toThrow();
   });
 });
