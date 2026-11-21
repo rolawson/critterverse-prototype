@@ -8,6 +8,7 @@ import { closeTo, coolTo, otherOf, warmTo } from './others.ts';
 import {
   MAX_CRITTERS,
   addCritter,
+  canDo,
   asOneCritterSave,
   createSim,
   deserialize,
@@ -424,6 +425,129 @@ describe('C1a: saves', () => {
     bad((o) => o.objects.push({ ...o.objects[0], id: 99, kind: 'critter', cls: CLASSES.indexOf('critter') }));
     // (And a good one still loads.)
     expect(() => deserialize(JSON.stringify(good))).not.toThrow();
+  });
+});
+
+// Fixes after the review of C1a (11/21).
+describe('C1a review: two critters never hold the same thing', () => {
+  it('a pair left alone for 10 minutes in the full room never holds one thing twice, and every second\'s save loads', () => {
+    // (Before the fix 24 of 40 seeds had both holding one thing within 10 minutes, and the save was then refused.)
+    const seeds = Array.from({ length: 12 }, (_, i) => i + 1);
+    for (const seed of seeds) {
+      const s = createSim(seed, noDeath(), 'full');
+      run(s, ticks(3));
+      addCritter(s);
+      for (let sec = 0; sec < 600; sec++) {
+        run(s, ticks(1));
+        const held = s.critters.map((c) => c.pet.holding).filter((h) => h >= 0);
+        expect(new Set(held).size, `seed ${seed}, second ${sec}`).toBe(held.length);
+        expect(() => deserialize(serialize(s)), `seed ${seed}, second ${sec}`).not.toThrow();
+      }
+    }
+  }, 120_000);
+
+  it('it will not grab, carry, throw or eat what the other critter holds; your hand takes it from the other\'s mouth', () => {
+    const s = pair(3, noDeath());
+    sideBySide(s);
+    const [a, b] = s.critters;
+    const ball = s.objects.find((o) => o.kind === 'ball')!;
+    ball.x = a.pet.x + 3;
+    b.pet.holding = ball.id;
+    a.pet.attention = CLASSES.indexOf('ball');
+    for (const verb of ['grab', 'carry', 'throw'] as const) expect(canDo(s, a, VERBS.indexOf(verb)), verb).toBe(false);
+    const food = s.objects.find((o) => o.kind === 'food')!;
+    b.pet.holding = food.id;
+    a.pet.attention = CLASSES.indexOf('food');
+    expect(canDo(s, a, VERBS.indexOf('eat'))).toBe(false);
+    // Rob's hand feeds the first: the other lets go of it.
+    const ev = step(s, [{ type: 'feed', who: 0 }]);
+    expect(b.pet.holding).toBe(-1);
+    expect(a.pet.holding === food.id && b.pet.holding === food.id).toBe(false);
+    expect(ev.some((e) => e.type === 'holding' && !e.held && e.who === 1)).toBe(true);
+  });
+});
+
+describe('C1a review: a critter added in a dead one\'s place, and the saves and sounds around it', () => {
+  it('the newcomer is a stranger to the survivor, which forgets the dead one\'s name; replacements keep their size, coats stay apart', () => {
+    const s = pair(7, noDeath());
+    sideBySide(s);
+    step(s, [{ type: 'select', who: 1 }]);
+    typeAndSay(s, 'pip');
+    run(s, ticks(1));
+    step(s, [{ type: 'pat', who: 1 }]);
+    const first = s.critters[0];
+    expect(knowsAs(first, 'pip', 'noun', 'critter')).toBe(true);
+    first.social.affinity = 0.9;
+    const big = first.genome.look.size;
+    const blue = s.critters[1].genome.look.body;
+    // The second dies and a new one comes in its place: a stranger, and its name is not "pip".
+    s.critters[1].pet.dead = true;
+    s.critters[1].pet.diedOf = 0;
+    const third = addCritter(s)!;
+    expect(first.social.affinity).toBe(first.genome.social.affinityStart);
+    expect(first.lang.words.some((w) => w.text === 'pip' && meaningOf(w)?.kind === 'noun' && meaningOf(w)?.index === CRITTER)).toBe(false);
+    expect(third.genome.look.size).toBeCloseTo(big * 0.85, 9);
+    expect(third.genome.look.body).toBe(blue);
+    // Now the first dies and a fourth takes its place, beside the blue one: the default size and coat, a different shape.
+    s.critters[0].pet.dead = true;
+    s.critters[0].pet.diedOf = 0;
+    const fourth = addCritter(s)!;
+    expect(fourth.genome.look.size).toBe(defaultGenome().look.size);
+    expect(fourth.genome.look.body).toBe(defaultGenome().look.body);
+    expect(fourth.genome.look.body).not.toBe(third.genome.look.body);
+    expect(fourth.genome.look.earPetals).not.toBe(third.genome.look.earPetals);
+  });
+
+  it('a version 14 save whose critter ids do not go up is refused', () => {
+    const s = pair(8);
+    const o = JSON.parse(serialize(s));
+    o.critters.reverse();
+    expect(() => deserialize(JSON.stringify(o))).toThrow();
+  });
+
+  it('a critter that presses the jambox wakes a sleeper as "other", not "you"; the player still wakes it as "you"', () => {
+    const wake = (press: 'it' | 'you'): SimEvent | undefined => {
+      const s = pair(9, noDeath());
+      sideBySide(s);
+      const [a, b] = s.critters;
+      const box = s.objects.find((o) => o.kind === 'jambox')!;
+      box.x = b.pet.x + 2;
+      b.pet.asleep = true;
+      b.pet.action = VERBS.indexOf('sleep');
+      b.pet.wakeAt = s.tick + 600;
+      const ev: SimEvent[] = [];
+      if (press === 'you') ev.push(...step(s, [{ type: 'toggle', id: box.id }]));
+      else {
+        a.pet.attention = CLASSES.indexOf('jambox');
+        a.pet.action = VERBS.indexOf('push');
+        a.pet.x = box.x - 5;
+        a.pet.phase = 'act';
+        a.pet.effectDone = false;
+        a.pet.phaseTicks = 0;
+        ev.push(...run(s, ticks(3)));
+      }
+      return ev.find((e) => e.type === 'sleep' && !e.asleep);
+    };
+    const you = wake('you');
+    expect(you && you.type === 'sleep' && you.by).toBe('you');
+    const it = wake('it');
+    if (it) expect(it.type === 'sleep' && it.by).toBe('other');
+  });
+
+  it('a squeak the critter makes itself (pushing the doll) reaches both critters, as your squeeze does', () => {
+    const s = pair(10, noDeath());
+    sideBySide(s);
+    const [a, b] = s.critters;
+    const doll = s.objects.find((o) => o.kind === 'doll')!;
+    doll.x = a.pet.x + 3;
+    a.pet.attention = CLASSES.indexOf('doll');
+    a.pet.action = VERBS.indexOf('push');
+    a.pet.phase = 'act';
+    a.pet.effectDone = false;
+    a.pet.phaseTicks = 0;
+    run(s, ticks(3));
+    expect(a.pet.squeaksHeard).toBeGreaterThan(0);
+    expect(b.pet.squeaksHeard).toBe(a.pet.squeaksHeard);
   });
 });
 

@@ -37,7 +37,7 @@ npm run dev
 
 Run that inside `app/`, then open http://localhost:5173. First time only, run `npm install` before it.
 
-- `npm test` runs 487 tests (the core's, the naturalist's and the mic's; 21 of them for two critters, `twocritters.test.ts`).
+- `npm test` runs 503 tests (the core's, the naturalist's and the mic's; 27 of them for two critters, `twocritters.test.ts`).
 - `npm run measure` reprints every number in this note (needs Node 23.6 or newer). `npm run measure -- ninth`, `-- comfort`, `-- teach`, `-- tenth`, `-- hand`, `-- eleventh` or `-- twelfth` runs just one section (`-- twelfth alone`, `-- twelfth teach` or `-- twelfth naming` runs one part of it). `npm run measure -- c1` measures two critters (about 4 minutes; not part of the full run).
 - `npm run build` makes a static copy in `dist/` that works from any folder.
 - Add `?seed=7` to the address to get the same newborn every time. Without it the pet is saved in the browser and comes back when you reload.
@@ -1138,6 +1138,15 @@ Before and after, on the same scripts: `npm run measure` (all of it), `npm run m
 - Pat and Scold also show beside the selected critter while a word is on its mind, not only for 6 s after a tap (a tap would stop a critter that is trying things, so the buttons have to be there without one).
 - The selected ring and name only show with two critters. The attention ring (what it looks at) shows only for the selected one.
 
+### After the review (11/21, six small commits after the code split)
+
+A review of C1a found these; each is fixed, with a test in `twocritters.test.ts` that fails without it. A one-critter room is untouched: `npm run measure`, `-- balance`, `thirteenth.ts` and `fifteenth.ts` came out identical.
+
+- Both critters could hold one thing (24 of 40 seeds within 10 minutes), and the page then refused its own save and started a newborn. Now `canDo` refuses grab, carry, throw and eat on what the other holds, the effects skip it if the other took it a moment before, and your hand takes the food from the other's mouth. A save the page refuses is kept under `critters.save.v2.refused` and the page says so. The test runs 12 pairs for 10 minutes and loads a save every second.
+- A critter added in a dead one's place is a stranger (the survivor's affinity back to `affinityStart`, and it forgets the word it had for the dead one's name), and the look comes from the default genome (size 0.85, blue coat, or the default look if the survivor is the blue one; ear petals always differ).
+- A save whose critter ids don't go up is refused. A critter pressing the jambox wakes a sleeper as "the other critter", not "you". The bar's Pat and Scold go to whoever is selected when they act. The ring, name tag, "Pat Mo", the affinity line and the minimap ring count living critters.
+- A squeak the critter makes itself (it pushes the doll) now reaches both, as your squeeze does. This one moved the pair's numbers (`-- c1`, 30 pairs, before then after all the fixes): the first's fear in its first 2 minutes with a stranger in the room 0.275 to 0.368; its loneliness at 20 minutes 0.51 to 0.33; the pair left alone 20 minutes with death on, 47 of 60 critters died to 58 (both died in 17 pairs, then 28), "scared" deaths 8 to 23. Of that, the holding fix alone moved deaths 47 to 51; the squeak took them from 51 to 58. The name in one go (30/30) and the teaching times (median 9.1 s with Pat in the bar) hold. So a pair is harsher than the C1a numbers above say: worth a look before Rob plays it.
+
 ### Not done, or shaky
 
 - C1b: every state by shape or pose (X2), faces, the lab's look; UI6 (b) and (c), UI8; MC4 to MC8, MC10, MC11.
@@ -1145,6 +1154,31 @@ Before and after, on the same scripts: `npm run measure` (all of it), `npm run m
 - Their bubbles can overlap when they stand close.
 - A one-critter save loads; a two-critter save from the page was checked by test, not by reloading the page.
 - The death notice for two, the camera following the selected one and feeding a chosen critter by hand were not tried in the browser.
+
+## Code map (11/21)
+
+`sim.ts` and `render.ts` were each one huge file. They are cut into parts by what each is about (a pure move: no code changed, only where it lives; `npm run measure`, `-- balance`, `thirteenth.ts`, `fifteenth.ts` and the pictures all came out identical). `sim.ts` and `render.ts` stay as the doors: everything that used to be exported from them still is, so importers did not change. Add new things to the file that is about them; each file's first lines say what it is for.
+
+The sim, `app/src/core/` (no DOM; `tsconfig.core.json` covers all of it):
+
+- `sim.ts`: `createSim`, `step` (the order of one tick) and `run`; re-exports the public API.
+- `base.ts`: the small shared things: drive/action index names, the biggest sizes, `zeros`, `secToTicks`. Imports no other sim file.
+- `room.ts`: the room's width and walls, the platform's edge, making a thing and setting its state, `worldGenome`, `objectOfClass`.
+- `critters.ts`: a newborn critter, which are alive, which is selected, `eachLiving`/`forCritter` (marking events as one critter's), `say`, `scheduleRedecide`, `heldByOther`.
+- `pair.ts`: the second critter: `addCritter`, a pat seen on the other, `tickSocial` (a second of company), `touchOther` (meet, nuzzle, swat).
+- `save.ts`: `serialize`, `deserialize`, `deserializeWithNotes`, `LoadNotes`, the one-critter-save wrapper. `upgrade.ts`: older versions brought up to date (the version steps 2 to 13, renamed and retired names, layouts, what a save may be missing). `load.ts`: `loadRoom`, the checks every number of a save must pass.
+- `commands.ts`: `applyCommand` and what each of the player's commands does (words, pat, scold, point, tap, call, hand-feed, toggle a thing). Moving and holding a thing up are in `movement.ts`.
+- `movement.ts`: where it stands, walking, holding and putting down, the player taking or holding up a thing, the platform and the fall, things rolling about the room (`tickObjects`).
+- `action.ts`: one tick of an action, starting one, `canDo`. `decide.ts`: `decide` and speaking as an action starts. `effects.ts`: `applyEffect` (what lands: a switch on the thing's physical effect), what an action costs and teaches, disappointment (`expectAndJudge`, `letDownBy`). `learning.ts`: what fades each tick, traces, the brain learning from reward and punishment.
+- `sight.ts`: eye-catches, `inSight`, showing a thing, `visibility`, things in view, the boredom of a bare view, the comfort of seeing the hand or a calming thing. `sleep.ts`: what keeps it from sleeping, falling asleep, waking, a fright or a pat waking it. `health.ts`: low states, the death clock, mending. `cries.ts`: cries and the words for them, "no candle", fixing a wrong word, saying how it feels, the punishment a hurt spreads. `used.ts`: getting used to things (the mind's one rule).
+- `things/`: `music.ts` (jambox), `light.ts` (lamp switch, candle glow, light on rest), `plant.ts` (growing, the cure, water), `glimmers.ts` (pairs that go together), `doll.ts` (squeak, startle), `affordance.ts` (what a verb to a thing gives this critter). The jack, the soup, the trampoline and the platform have no file of their own: they are cases in `effects.ts`'s `applyEffect` and rows in `world.ts`.
+- Unchanged: `types.ts`, `world.ts` (the things' rows), `genome.ts`, `brain.ts`, `language.ts`, `chemistry.ts`, `mind.ts`, `others.ts`, `low.ts`, `body.ts`, `balance.ts`, `uses.ts`, `describe.ts`, `inspect.ts`, `testkit.ts`, `index.ts`.
+
+The view, `app/src/view/`:
+
+- `render.ts`: the door; exports what the rest of the page uses (and what `status/pictures` draws with).
+- `render/stage.ts`: the stage's size and floor, room units to pixels, the window onto the room, `ellipse`/`mix`/`lerp`. `render/room.ts`: walls, floor, windows, the attention ring, the minimap. `render/things.ts`: the small things and `drawThing`. `render/furniture.ts`: bed, trampoline, platform. `render/garden.ts`: plant, urn, glimmers. `render/critter.ts`: `poseFor`, `drawPet`, the selected ring, the name tag, the death sparkles (C1b's puppet replaces `drawPet`). `render/overlays.ts`: the buttons drawn over the room. `render/hit.ts`: what a point on the stage is. `render/draw.ts`: one frame, `draw`.
+- `main.ts` is one script of shared state (the latest sim state, the camera, the pointer, the log, the sound), so it was not cut: nothing in it is a pure move without first passing that state around. `panel.ts`, `puppet.ts`, `client.ts`, `voice.ts`, `heard.ts`, `soundalike.ts` as before.
 
 ## What feels off
 

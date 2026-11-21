@@ -1,0 +1,77 @@
+// Light (twelfth and thirteenth passes): the lava lamp's switch, the candle's glow, what a thing's light does to a thing it
+// falls on, and how light spoils rest.
+
+import { driftDrive } from '../chemistry.ts';
+import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
+import { TICK_HZ } from '../types.ts';
+import type { Affordance } from '../world.ts';
+import { sensesOf } from '../world.ts';
+import { DISTRESS, TIREDNESS } from '../base.ts';
+import { setState, worldGenome } from '../room.ts';
+import { catchEye } from '../sight.ts';
+
+/**
+ * Light spoils rest and sleep (thirteenth pass, Rob): within any thing's light (a lit candle, the lava lamp while it is
+ * on: its `senses`), tiredness eases at only that light's share of the rate. (Where two lights overlap, the stronger one
+ * counts.) 1 when nothing spoils it.
+ */
+export function restShare(s: SimState, me: Critter): number {
+  let share = 1;
+  for (const c of s.objects) {
+    if (!c.present || me.pet.holding === c.id) continue;
+    const light = sensesOf(c.cls).light?.(me.genome);
+    if (light && Math.abs(c.x - me.pet.x) <= light.range) share = Math.min(share, light.restShare);
+  }
+  return share;
+}
+
+/**
+ * How much the light falling on a thing catches the eye: any other thing's light that reaches it (a lit candle's, the
+ * lava lamp's while on: their `senses`), the nearer the more. Where two lights overlap, the stronger counts.
+ */
+export function lightPull(s: SimState, me: Critter, obj: WorldObject): number {
+  let pull = 0;
+  for (const c of s.objects) {
+    if (c === obj || !c.present) continue;
+    const light = sensesOf(c.cls).light?.(me.genome);
+    if (light && light.range > 0) pull = Math.max(pull, light.lights * Math.max(0, 1 - Math.abs(c.x - obj.x) / light.range));
+  }
+  return pull;
+}
+
+/** A rest's or a sleep's drive changes a second, with the tiredness it eases spoiled by any light it lies in. */
+export function spoiled(s: SimState, me: Critter, perSec: NonNullable<Affordance['drivesPerSec']>): NonNullable<Affordance['drivesPerSec']> {
+  const share = restShare(s, me);
+  return share < 1 && (perSec.tiredness ?? 0) < 0 ? { ...perSec, tiredness: (perSec.tiredness ?? 0) * share } : perSec;
+}
+
+/**
+ * The lava lamp is switched on or off (thirteenth pass, Rob), by you or by the critter pushing or hitting it. On, its
+ * blobs start, which catches the eye (fading); no fun of its own: the fun is in watching it. Off, nothing.
+ */
+export function switchLamp(s: SimState, o: WorldObject, by: 'you' | 'it', ev: SimEvent[]): void {
+  setState(o, o.state === 'on' ? 'off' : 'on');
+  if (o.state === 'on') catchEye(s, o, worldGenome(s).world.lampOnCatch);
+  ev.push({ type: 'toggled', tick: s.tick, kind: o.kind, state: o.state, by });
+}
+
+/**
+ * A lit candle's glow makes it drowsy (tiredness up, unpunished, like walking); right by the flame it perks up
+ * (tiredness down, unrewarded, so it isn't drawn to the flame by it). Rob, 11/20: "drowsy in the glow".
+ */
+export function tickCandle(s: SimState, me: Critter): void {
+  const w = me.genome.world;
+  const reach = me.genome.body.reach;
+  for (const c of s.objects) {
+    if (!c.present || c.kind !== 'candle' || c.state !== 'lit' || me.pet.holding === c.id) continue;
+    // (Up on the platform it is above the glow.)
+    if (me.pet.perch >= 0) continue;
+    const d = Math.abs(c.x - me.pet.x);
+    if (d <= reach) driftDrive(me, TIREDNESS, -w.candlePerkPerSec / TICK_HZ);
+    else if (d <= w.candleLightRange) {
+      driftDrive(me, TIREDNESS, w.candleDrowsyPerSec / TICK_HZ);
+      // Its glow calms it a little (thirteenth pass), quietly, so it isn't drawn to the flame by it.
+      driftDrive(me, DISTRESS, -w.candleGlowCalmPerSec / TICK_HZ);
+    }
+  }
+}

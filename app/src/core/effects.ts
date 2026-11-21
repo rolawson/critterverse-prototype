@@ -1,0 +1,286 @@
+// What an action does when it lands: the feelings it moves, what it costs, what it teaches, and the thing's own part (a
+// ball rolling, the jack popping, the flower eaten, a throw). Disappointment is judged here too (the mind's, 11/21).
+
+import { applyDriveChanges, driftDrive, injectPunishment } from './chemistry.ts';
+import { effortOf, exertion } from './body.ts';
+import { felt, freshness, sourceOf, wears } from './mind.ts';
+import { lowMods } from './low.ts';
+import { critterOfBody } from './others.ts';
+import type { Critter, ClassName, DriveName, KindName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
+import { CLASSES, DRIVES, TICK_HZ } from './types.ts';
+import type { Affordance } from './world.ts';
+import { PLANT_STAGES, BALL_KICK_SPEED, BALL_ROLL_SPEED, CLASS_DEFS, NO_RELIEF_BELOW, NUDGE_LIMIT, NUDGE_STEP, ROOM_MARGIN, SELF_CARE_RELIEF, TOUCH_VERBS } from './world.ts';
+import { FEAR, PAIN, TIREDNESS, USED_MAX, secToTicks, zeros } from './base.ts';
+import { spreadPain } from './cries.ts';
+import { eachLiving, heldByOther } from './critters.ts';
+import { mend } from './health.ts';
+import { caughtRolling, letGo } from './movement.ts';
+import { touchOther } from './pair.ts';
+import { clampRoom, onPlatformX, roomWidth, setState } from './room.ts';
+import { catchEye } from './sight.ts';
+import { frightWakes } from './sleep.ts';
+import { squeak } from './things/doll.ts';
+import { switchLamp } from './things/light.ts';
+import { pressJambox } from './things/music.ts';
+import { useWater } from './things/plant.ts';
+import { getUsedTo, usedTo } from './used.ts';
+
+/**
+ * What let it down just now, if anything, while its frown shows (Rob, 11/21: the let-down is a disappointment now). The
+ * thing (null for an action on nothing, a jump on the spot) and the feeling it expected most of.
+ */
+export function letDownBy(s: SimState, me: Critter): { kind: KindName | null; drive: DriveName } | null {
+  const pet = me.pet;
+  if (pet.dead || pet.asleep || s.tick >= pet.letDown.until || pet.letDown.drive < 0) return null;
+  return { kind: pet.letDown.kind || null, drive: DRIVES[pet.letDown.drive] };
+}
+
+/**
+ * Disappointment (Rob, 11/21; the genome's `mind`). It expects of each thing what doing that to it gave it before, worn
+ * thin as it is used to it. A go that pays nothing when it expected something is a dip, sized by what it expected: a
+ * lesson that changes no feeling, or a rise in upset (`disappointUpset`). A go that does nothing at all (pushing the bed)
+ * is judged against what that action has paid on anything. A thing with its own when-nothing-to-ease effect (a tummy
+ * ache) has that instead. Then the expectation moves toward what it got: the habit fades, and comes back when it pays.
+ */
+function expectAndJudge(
+  s: SimState, me: Critter,
+  verb: VerbName,
+  obj: WorldObject | null,
+  aff: Affordance,
+  count: number,
+  before: readonly number[],
+  got: readonly number[],
+  relief: number,
+  didNothing: boolean,
+  ev: SimEvent[],
+): void {
+  const g = me.genome;
+  const m = g.mind;
+  const f = freshness(g, count);
+  const thinning = DRIVES.map((d) => wears(g, d, -1));
+  // What it got, as it would be fresh: what it learns to expect.
+  const fresh = got.map((v, d) => (thinning[d] && f > 0 ? v / f : v));
+  const ownKey = obj ? `${verb} ${obj.kind}` : verb;
+  const anyKey = `${verb} (anything)`;
+  const basis = me.pet.expects[ownKey] ?? (didNothing ? me.pet.expects[anyKey] : undefined);
+  if (basis && !aff.ifNoRelief && relief < (aff.worthwhileAbove ?? NO_RELIEF_BELOW)) {
+    let expected = 0;
+    let most = -1;
+    for (let d = 0; d < DRIVES.length; d++) {
+      // (It doesn't expect comfort it doesn't need, where the thing only pays above a level: your hand, a rest.)
+      const floor = aff.floors?.[DRIVES[d]];
+      if (floor !== undefined && before[d] <= floor) continue;
+      const e = (basis[d] ?? 0) * (thinning[d] ? f : 1);
+      expected += e;
+      if (most < 0 || e > (basis[most] ?? 0) * (thinning[most] ? f : 1)) most = d;
+    }
+    if (expected >= m.disappointAbove && m.disappointment > 0) {
+      const dip = m.disappointment * expected;
+      const what = obj ? CLASSES[obj.cls] : 'nothing';
+      if (m.disappointUpset > 0) applyDriveChanges(s, me, { distress: dip }, 1, `let down by ${verb} ${what}`, ev);
+      else injectPunishment(me, dip * g.chem.punishmentPerDriveRise);
+      me.pet.letDown = { kind: obj?.kind ?? '', drive: most, until: s.tick + secToTicks(m.disappointShowSec) };
+      ev.push({ type: 'disappointed', tick: s.tick, verb, target: obj ? (CLASSES[obj.cls] as ClassName) : null, expected, dip });
+    }
+  }
+  const learn = (key: string): void => {
+    const e = me.pet.expects[key] ?? (fresh.some((v) => v > 1e-3) ? zeros(DRIVES.length) : undefined);
+    if (!e) return;
+    for (let d = 0; d < DRIVES.length; d++) e[d] += m.expectLearns * (fresh[d] - e[d]);
+    if (e.every((v) => v < 1e-3)) delete me.pet.expects[key];
+    else me.pet.expects[key] = e;
+  };
+  learn(ownKey);
+  learn(anyKey);
+  // (So a broken run can't grow it for ever: the least expected go first.)
+  const keys = Object.keys(me.pet.expects);
+  if (keys.length > USED_MAX) {
+    const sum = (k: string) => me.pet.expects[k].reduce((a, b) => a + b, 0);
+    delete me.pet.expects[keys.reduce((a, b) => (sum(a) <= sum(b) ? a : b))];
+  }
+}
+
+/** Effort turned into what it costs (body.ts, `exertion`), applied the way a drift is: unpunished. */
+export function exert(me: Critter, effort: number): void {
+  const cost = exertion(me.genome, effort);
+  for (let d = 0; d < DRIVES.length; d++) {
+    const v = cost[DRIVES[d]];
+    if (v) driftDrive(me, d, v);
+  }
+}
+
+/** Drives that build up a second while an action lasts, unpunished (see `drifts` in world.ts). */
+export function applyDrifts(me: Critter, drifts: NonNullable<Affordance['drifts']>): void {
+  for (let d = 0; d < DRIVES.length; d++) {
+    const v = drifts[DRIVES[d]];
+    if (v) driftDrive(me, d, v / TICK_HZ);
+  }
+}
+
+export function finishAction(s: SimState, me: Critter): void {
+  me.brain.redecideAt = s.tick;
+}
+
+export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: WorldObject | null, given: Affordance, ev: SimEvent[]): void {
+  const aff = given.note.includes('{thing}') ? { ...given, note: given.note.replace('{thing}', obj ? CLASSES[obj.cls] : 'thing') } : given;
+  // Your hand counts for less while it is angry, and for more while it is traumatised (twelfth pass).
+  const scaleBy = obj?.kind === 'hand' ? lowMods(me).answers : 1;
+  const fearBefore = me.chem.drives[FEAR];
+  const painBefore = me.chem.drives[PAIN];
+  const before = me.chem.drives.slice();
+  // Fun and frights wear thin with repeats of the same thing done to the same thing (Rob, 11/21: mind.ts).
+  const source = sourceOf(verb, obj ? CLASSES[obj.cls] : null, aff);
+  const count = usedTo(me, source);
+  const relief = applyDriveChanges(s, me, felt(me.genome, aff.drives, count), scaleBy, aff.note, ev, aff.floors);
+  // (What each feeling eased by, and whether anything changed at all, for what it comes to expect: see expectAndJudge.)
+  const got = DRIVES.map((_, d) => Math.max(0, before[d] - me.chem.drives[d]));
+  const moved = DRIVES.some((_, d) => Math.abs(before[d] - me.chem.drives[d]) > 1e-9);
+  getUsedTo(me, source);
+  // A yuck teaches its own lesson too, only about the thing (thirteenth pass, section 7): "not that", not "don't eat".
+  if (aff.yuck) me.chem.yuck = Math.min(1, me.chem.yuck + me.genome.world.yuckLesson * (aff.drives?.distress ?? 0) * me.genome.chem.punishmentPerDriveRise);
+  // A touch that hurts teaches every way of touching the thing at once (thirteenth pass).
+  if (obj && TOUCH_VERBS.includes(verb)) spreadPain(s, me, obj.cls, verb, me.chem.drives[PAIN] - painBefore);
+  // The jack's pop is a fright: it wakes it up (thirteenth pass).
+  if (aff.physical === 'pop') frightWakes(me, me.chem.drives[FEAR] - fearBefore);
+  // What the action takes out of it: the body's effort row, times what the thing says about it, through the body's one
+  // converter (Rob, 11/21). Unpunished, the way walking tires it.
+  exert(me, effortOf(me.genome, verb, aff.effortTimes));
+  // Sleepy-making (the soup, a cuddle with the doll): what the thing does, not a cost. Unpunished.
+  if (aff.sleepy) driftDrive(me, TIREDNESS, aff.sleepy);
+  // Medicine: nearer the end of each low state it is in.
+  if (aff.mends) mend(s, me, aff.mends, ev);
+  if (aff.catches && obj) catchEye(s, obj, aff.catches);
+  if (aff.ifNoRelief && relief < (aff.worthwhileAbove ?? NO_RELIEF_BELOW)) applyDriveChanges(s, me, aff.ifNoRelief, 1, `${aff.note}, for nothing`, ev);
+  // An action that paid before and pays nothing now is a disappointment (Rob, 11/21: the mind's).
+  // ("Nothing at all": no feeling moved, nothing moved, and nothing to come while it lasts: watching the plant pays a second.)
+  expectAndJudge(s, me, verb, obj, aff, count, before, got, relief, !moved && (!aff.physical || aff.physical === 'none') && !aff.drivesPerSec, ev);
+  const target = CLASSES[me.pet.attention] as ClassName;
+  ev.push({ type: 'effect', tick: s.tick, verb, target, note: aff.note });
+  // It met a real need and nobody had just told it to: it is looking after itself.
+  if (relief >= SELF_CARE_RELIEF && !me.pet.prompted) {
+    ev.push({ type: 'selfcare', tick: s.tick, verb, target });
+  }
+  // Down from the platform needs no thing to do it to.
+  if (aff.physical === 'descend') {
+    me.pet.perch = -1;
+    me.pet.x = clampRoom(s, me.pet.x + me.pet.facing * me.genome.body.reach * me.genome.body.standOff);
+    return;
+  }
+  if (!obj || !aff.physical || aff.physical === 'none') return;
+  const away = obj.x >= me.pet.x ? 1 : -1;
+  switch (aff.physical) {
+    case 'meet':
+    case 'nuzzle':
+    case 'swat': {
+      const other = critterOfBody(s, obj);
+      if (other && other !== me) touchOther(s, me, other, aff.physical, away, ev);
+      break;
+    }
+    case 'climb':
+      if (obj.kind === 'platform' && me.pet.perch < 0) {
+        me.pet.perch = obj.id;
+        me.pet.x = obj.x;
+      }
+      break;
+    case 'squeak':
+      // (Every critter hears it, as when you squeeze the doll.)
+      eachLiving(s, ev, (hearer) => squeak(s, hearer, ev, 'it'));
+      break;
+    case 'empty':
+      setState(obj, 'empty');
+      break;
+    case 'consume':
+      if (me.pet.holding === obj.id) me.pet.holding = -1;
+      obj.present = false;
+      obj.vx = 0;
+      obj.returnsAt = s.tick + secToTicks(CLASS_DEFS[CLASSES[obj.cls] as ClassName].returnsAfterSec);
+      break;
+    case 'roll':
+      obj.vx = away * BALL_ROLL_SPEED;
+      obj.movedBy = me.id;
+      break;
+    case 'kick':
+      obj.vx = away * BALL_KICK_SPEED;
+      obj.movedBy = me.id;
+      break;
+    case 'nudge': {
+      // It shifts a little but never strays far from where it belongs. (Food that was carried off its plate just shifts.)
+      const nudged = clampRoom(s, obj.x + away * NUDGE_STEP);
+      obj.x = Math.abs(obj.x - obj.homeX) > NUDGE_LIMIT ? nudged : Math.min(obj.homeX + NUDGE_LIMIT, Math.max(obj.homeX - NUDGE_LIMIT, nudged));
+      // (Up on the platform, a nudge never pushes it off.)
+      const up = obj.on >= 0 ? s.objects.find((o) => o.id === obj.on) : undefined;
+      if (up) obj.x = onPlatformX(s, up, obj.x);
+      break;
+    }
+    case 'grab':
+      // (Not what the other critter took a moment ago: two never hold the same thing.)
+      if (me.pet.holding < 0 && !heldByOther(s, me, obj)) {
+        caughtRolling(s, obj, ev);
+        // (Picking it up is effort: the body's grab and carry rows, charged with the action above.)
+        me.pet.holding = obj.id;
+        obj.on = -1;
+        obj.vx = 0;
+        ev.push({ type: 'holding', tick: s.tick, kind: obj.kind, held: true });
+      }
+      break;
+    case 'drop':
+      letGo(s, me, ev);
+      break;
+    case 'pop':
+      setState(obj, 'open');
+      catchEye(s, obj, me.genome.world.popCatch);
+      // (One more pop it is used to: counted with every action, in applyEffect, since 11/21.)
+      break;
+    case 'play':
+      pressJambox(s, obj, 'it', ev);
+      break;
+    case 'switch':
+      switchLamp(s, obj, 'it', ev);
+      break;
+    case 'drink':
+      useWater(s, obj);
+      break;
+    case 'spill':
+      // Knocked over: it all spills, with no upset (it's only water).
+      if (obj.kind === 'urn') {
+        s.urn.drinks = 0;
+        setState(obj, 'empty');
+      }
+      break;
+    case 'flower': {
+      // The flower is eaten. Low, it is cured at a rate for a minute (the bite itself was the first part); either way
+      // the plant is cut back to a sprout.
+      const low = DRIVES.map((_, d) => (me.pet.low[d] > 0 ? 1 : 0));
+      if (low.some((v) => v > 0)) {
+        me.pet.cureUntil = s.tick + secToTicks(me.genome.world.flowerCureSec);
+        me.pet.cureDrives = low;
+      }
+      if (obj.kind === 'plant') {
+        setState(obj, PLANT_STAGES[0]);
+        s.plant.grownSec = 0;
+        ev.push({ type: 'grew', tick: s.tick, stage: obj.state });
+      }
+      break;
+    }
+    case 'throw': {
+      if (heldByOther(s, me, obj)) break;
+      // Picked up if it wasn't already, and thrown the way it is facing: it flies, lands on the floor, and rolls.
+      const pet = me.pet;
+      if (pet.holding >= 0 && pet.holding !== obj.id) letGo(s, me, ev);
+      if (pet.holding === obj.id) {
+        pet.holding = -1;
+        ev.push({ type: 'holding', tick: s.tick, kind: obj.kind, held: false });
+      }
+      // Facing a wall it is right up against, it turns round first.
+      if ((pet.facing > 0 && pet.x > roomWidth(s) - ROOM_MARGIN - 2) || (pet.facing < 0 && pet.x < ROOM_MARGIN + 2)) pet.facing = -pet.facing;
+      obj.on = -1;
+      obj.x = clampRoom(s, pet.x + pet.facing * me.genome.body.holdAhead);
+      obj.vx = pet.facing * me.genome.body.throwSpeed;
+      obj.movedBy = me.id;
+      if (obj.kind !== 'food') obj.homeX = obj.x;
+      catchEye(s, obj, me.genome.world.throwCatch);
+      ev.push({ type: 'thrown', tick: s.tick, kind: obj.kind });
+      break;
+    }
+  }
+}
