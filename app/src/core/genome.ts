@@ -1364,7 +1364,7 @@ export function defaultGenome(): Genome {
       comfortAbove: 0.4,
       swatShove: 6,
       // Rob, 11/21: swats and nips do no harm for now (they still shove, wake and lower affinity). They were 0.1 and
-      // 0.15, and a pair left alone 20 minutes lost 47 of 60; at 0, 28 of 60. C2 may bring the harm back.
+      // 0.15, and a pair left alone 20 minutes lost 47 of 60; at 0, 28 of 60 (41 of 60 with the C1a review fixes). C2 may bring the harm back.
       swatHurt: 0,
       swatScare: 0,
       voiceCatch: 0.5,
