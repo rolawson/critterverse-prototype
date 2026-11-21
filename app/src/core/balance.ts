@@ -18,7 +18,21 @@
 //
 // You (pats, scolds, your voice, your hand) are listed but not counted: the score is for a critter on its own.
 //
+// How often it comes round (Rob, 11/20: Lonely read "easy" but died alone). The build-up never stops, so each source
+// counts for as often as it can happen in a minute on its own, at most once:
+//   - a sleep comes round once it is tired enough again: from waking to sleepy at its own build-up, plus the sleep
+//     (about 10 minutes), and it sleeps in one place at a time, so only its best sleep counts for each feeling;
+//   - the soup stays empty until you refill it, so like your pats it isn't counted;
+//   - everything else, once a minute.
+// It still assumes it picks the right thing, and does each raiser once a minute even when it learns to keep away
+// (the candle). The measure in play shows where that's wrong.
+//
 // The score is the smaller side as a share of the bigger, 0 to 100: 100 is even, 50 is one side twice the other.
+// From 80 it reads "about even"; from 50 "a little" easy or hard; below 50, "too" easy or hard.
+//
+// Each feeling that isn't even gets one suggested fix (Rob, 11/20): the one number that evens it with the smallest
+// change, raised or lowered, aiming for a score of 85. A fix is kept to 3× or a third; when no single number gets
+// there within that, it says so and gives the nearest.
 
 import { defaultGenome, type Genome } from './genome.ts';
 import { DRIVES, FEELINGS, KINDS, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
@@ -28,6 +42,14 @@ import { CLASS_DEFS, GRABBABLE, KIND_DEFS, VERB_DEFS, type Affordance, type Driv
 export const LASTS_SEC = 10;
 /** A score at least this high reads as "about even". */
 export const EVEN_FROM = 80;
+/** Below even, a score at least this high reads as "a little" easy or hard; lower, "too". */
+export const A_LITTLE_FROM = 50;
+/** The score a suggested fix aims for: comfortably about even. */
+export const FIX_AIM = 85;
+/** The most a suggested fix changes one number: this many times as much, or this share of it. */
+export const FIX_MOST = 3;
+
+export type Lean = 'about even' | 'a little easy' | 'a little hard' | 'too easy' | 'too hard';
 
 /** What the player calls each kind of thing. */
 export const KIND_NAMES: Record<KindName, string> = {
@@ -66,8 +88,12 @@ export interface FeelingEffect {
   quiet: boolean;
   /** Only in some situations, in plain words. Empty when always. */
   when: string;
-  /** Counted in the score: the strongest of its source in its direction, and not the player's. */
+  /** Counted in the score: the strongest of its source in its direction, not the player's, and it comes round. */
   counted: boolean;
+  /** Goes a minute it can come round on its own, 0 to 1 (see the top of this file). */
+  often: number;
+  /** Why it comes round less than once a minute, or isn't counted. Empty when it's once a minute. */
+  oftenWhy: string;
 }
 
 export interface FeelingBalance {
@@ -79,7 +105,7 @@ export interface FeelingBalance {
   raised: number;
   eased: number;
   score: number;
-  lean: 'about even' | 'leans easy' | 'leans hard';
+  lean: Lean;
   /** Sources counted on each side (the build-up by itself not included). */
   raisers: number;
   easers: number;
@@ -88,6 +114,20 @@ export interface FeelingBalance {
   /** The most one of your own actions eases it (a pat, your hand), not counted. Zero if nothing of yours does. */
   youEase: number;
   youEaseHow: string;
+  /** One change that would bring it to about even, in plain words. Empty when it already is. */
+  fix: string;
+  /** The score after that change. */
+  fixScore: number;
+  /** How it builds by itself over 20 minutes, a point every 30 seconds (0 to 1), from where it starts (see `buildFrom`). */
+  curve: number[];
+  /** Where the curve starts: where the feeling starts, or just above where it begins to climb by itself. */
+  buildFrom: number;
+  /** Minutes from `buildFrom` to low by itself. -1 if it never gets there in 20 minutes. */
+  lowInMin: number;
+  /** Where a feeling counts as low (g.low.above). */
+  lowAt: number;
+  /** It only builds once something sets it off (upset, sore): the curve starts just above where it starts to climb. */
+  climbs: boolean;
 }
 
 interface Extra {
@@ -140,13 +180,16 @@ const EXTRAS: Extra[] = [
 ];
 
 const round = (x: number): number => Math.round(x * 10000) / 10000;
-const label = (d: DriveName): string => FEELINGS[d][0].toUpperCase() + FEELINGS[d].slice(1);
+const cap = (t: string): string => t[0].toUpperCase() + t.slice(1);
+const label = (d: DriveName): string => cap(FEELINGS[d]);
 
 /** Everything that changes a feeling, one row per feeling per way, with `counted` set. */
 export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
-  const out: Omit<FeelingEffect, 'counted'>[] = [];
+  type Row = Omit<FeelingEffect, 'counted' | 'often' | 'oftenWhy'> & { sleep?: boolean; needsYou?: boolean };
+  const out: Row[] = [];
   // `floors`: a relief that only counts while the feeling is above this (the hand, a rest), noted on that feeling only.
-  const add = (who: Who, source: string, how: string, changes: DriveChanges | undefined, per: 'go' | 'second', lastsSec: number, quiet: readonly DriveName[] = [], when = '', floors?: DriveChanges): void => {
+  // `how often`: a sleep comes round once a sleep cycle; a thing that empties for good waits for you (see the top).
+  const add = (who: Who, source: string, how: string, changes: DriveChanges | undefined, per: 'go' | 'second', lastsSec: number, quiet: readonly DriveName[] = [], when = '', floors?: DriveChanges, often: { verb?: VerbName; empties?: boolean } = {}): void => {
     if (!changes) return;
     for (const d of DRIVES) {
       const amount = changes[d];
@@ -154,7 +197,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
       const length = per === 'second' ? lastsSec : 0;
       const floor = floors?.[d];
       const note = typeof floor === 'number' ? `only while above ${floor}` : when;
-      out.push({ feeling: d, who, source, how, amount: round(amount), per, dose: round(per === 'second' ? amount * length : amount), lastsSec: length, quiet: quiet.includes(d), when: note });
+      out.push({ feeling: d, who, source, how, amount: round(amount), per, dose: round(per === 'second' ? amount * length : amount), lastsSec: length, quiet: quiet.includes(d), when: note, sleep: often.verb === 'sleep', needsYou: !!often.empties });
     }
   };
 
@@ -191,11 +234,12 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
         const a: Affordance = typeof found === 'function' ? found(g) : found;
         const how = a.note.replace('{thing}', KIND_NAMES[kind].toLowerCase());
         const length = g.body.actSeconds[verb as VerbName];
-        add(who, source, how, a.drives, 'go', 0, [], '', a.floors);
-        add(who, source, how, a.drivesPerSec, 'second', length, [], '', a.floors);
-        add(who, source, `${how}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease');
-        if (a.tires) add(who, source, how, { tiredness: a.tires }, 'go', 0, ['tiredness']);
-        add(who, source, how, a.drifts, 'second', length, DRIVES);
+        const often = { verb, empties: a.physical === 'empty' && def.returnsAfterSec === 0 };
+        add(who, source, how, a.drives, 'go', 0, [], '', a.floors, often);
+        add(who, source, how, a.drivesPerSec, 'second', length, [], '', a.floors, often);
+        add(who, source, `${how}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease', undefined, often);
+        if (a.tires) add(who, source, how, { tiredness: a.tires }, 'go', 0, ['tiredness'], '', undefined, often);
+        add(who, source, how, a.drifts, 'second', length, DRIVES, '', undefined, often);
       }
     }
   }
@@ -206,11 +250,12 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
     if (!v.anywhere || v.needsGrabbable) continue;
     const a: Affordance = typeof v.anywhere === 'function' ? v.anywhere(g) : v.anywhere;
     const length = g.body.actSeconds[verb];
-    add('body', 'Its own body', a.note, a.drives, 'go', 0, [], '', a.floors);
-    add('body', 'Its own body', a.note, a.drivesPerSec, 'second', length, [], '', a.floors);
-    add('body', 'Its own body', `${a.note}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease');
-    if (a.tires) add('body', 'Its own body', a.note, { tiredness: a.tires }, 'go', 0, ['tiredness']);
-    add('body', 'Its own body', a.note, a.drifts, 'second', length, DRIVES);
+    const often = { verb };
+    add('body', 'Its own body', a.note, a.drives, 'go', 0, [], '', a.floors, often);
+    add('body', 'Its own body', a.note, a.drivesPerSec, 'second', length, [], '', a.floors, often);
+    add('body', 'Its own body', `${a.note}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease', undefined, often);
+    if (a.tires) add('body', 'Its own body', a.note, { tiredness: a.tires }, 'go', 0, ['tiredness'], '', undefined, often);
+    add('body', 'Its own body', a.note, a.drifts, 'second', length, DRIVES, '', undefined, often);
   }
 
   // 4. What sim.ts does itself.
@@ -226,17 +271,58 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
     add('body', 'Its own body', `being in ${st.name} (low when ${FEELINGS[d]})`, st.drives, 'second', LASTS_SEC, DRIVES, `only while ${FEELINGS[d]} is low`);
   }
 
-  // Count each source once a side: its strongest. A thing is one source; each situation of its own body is one.
-  const key = (e: Omit<FeelingEffect, 'counted'>): string => `${e.feeling}|${e.who === 'body' ? e.how : e.source}|${e.dose > 0 ? '+' : '-'}`;
+  // How often each can come round on its own (see the top of this file).
+  const cycle = sleepCycleMin(g);
+  const cycleWhy = `once a sleep, about every ${Math.round(cycle)} min (it has to get tired again)`;
+  const oftenOf = (e: Row): { often: number; oftenWhy: string } =>
+    e.who === 'itself' ? { often: 1, oftenWhy: '' }
+      : e.needsYou ? { often: 0, oftenWhy: 'needs you to refill it' }
+        : e.sleep ? { often: Number.isFinite(cycle) ? 1 / cycle : 0, oftenWhy: cycleWhy }
+          : { often: 1, oftenWhy: '' };
+
+  // Count each source once a side: its strongest. A thing is one source; each situation of its own body is one; and
+  // since it sleeps in one place at a time, all the sleeps are one source too.
+  const key = (e: Row): string => `${e.feeling}|${e.sleep ? 'sleep' : e.who === 'body' ? e.how : e.source}|${e.dose > 0 ? '+' : '-'}`;
   const best = new Map<string, number>();
   out.forEach((e, i) => {
-    if (e.who === 'you' || e.who === 'itself') return;
+    if (e.who === 'you' || e.who === 'itself' || e.needsYou) return;
     const k = key(e);
     const j = best.get(k);
     if (j === undefined || Math.abs(e.dose) > Math.abs(out[j].dose)) best.set(k, i);
   });
   const counted = new Set(best.values());
-  return out.map((e, i) => ({ ...e, counted: e.who === 'itself' || counted.has(i) }));
+  return out.map(({ sleep, needsYou, ...e }, i) => {
+    const o = oftenOf({ ...e, sleep, needsYou });
+    const sleepsElsewhere = sleep && !counted.has(i) && e.who !== 'you';
+    return { ...e, counted: e.who === 'itself' || counted.has(i), often: o.often, oftenWhy: sleepsElsewhere ? `${o.oftenWhy}; it sleeps one place at a time` : o.oftenWhy };
+  });
+}
+
+/** Minutes between sleeps: from waking to sleepy at its own build-up of tiredness, plus a sleep of middling length. */
+export function sleepCycleMin(g: Genome = defaultGenome()): number {
+  const t = g.chem.drives.tiredness;
+  const perMin = t.driftPerSec * 60;
+  if (perMin <= 0) return Infinity;
+  return (g.body.sleepAbove - g.body.sleepWakeBelow) / perMin + (g.body.sleepMinSec + g.body.sleepMaxSec) / 2 / 60;
+}
+
+/** How a feeling builds by itself, second by second as chemistry.ts has it, over 20 minutes. */
+function buildUp(g: Genome, d: DriveName): { curve: number[]; buildFrom: number; lowInMin: number; lowAt: number; climbs: boolean } {
+  const gene = g.chem.drives[d];
+  const climbs = gene.climbShare > 0 && gene.driftPerSec <= 0;
+  const from = climbs ? Math.min(1, gene.climbsAbove + 0.01) : gene.start;
+  const fade = gene.halfLifeSec > 0 ? Math.pow(0.5, 1 / gene.halfLifeSec) : 1;
+  let x = from;
+  let low = -1;
+  const curve = [round(x)];
+  for (let sec = 1; sec <= 20 * 60; sec++) {
+    let next = x + gene.driftPerSec;
+    if (gene.climbShare > 0 && x > gene.climbsAbove) next += gene.climbShare * x;
+    x = Math.min(1, Math.max(0, next * fade));
+    if (low < 0 && x >= g.low.above) low = sec / 60;
+    if (sec % 30 === 0) curve.push(Math.round(x * 1000) / 1000);
+  }
+  return { curve, buildFrom: round(from), lowInMin: low < 0 ? -1 : Math.round(low * 10) / 10, lowAt: g.low.above, climbs };
 }
 
 /** One row per feeling: the two sides, the score, and the strongest of each. */
@@ -244,14 +330,14 @@ export function feelingBalance(g: Genome = defaultGenome(), effects: FeelingEffe
   return DRIVES.map((d) => {
     const mine = effects.filter((e) => e.feeling === d);
     const natural = mine.filter((e) => e.who === 'itself').reduce((s, e) => s + e.dose, 0);
-    const up = mine.filter((e) => e.counted && e.who !== 'itself' && e.dose > 0);
-    const down = mine.filter((e) => e.counted && e.who !== 'itself' && e.dose < 0);
-    const raised = round(Math.max(0, natural) + up.reduce((s, e) => s + e.dose, 0));
-    const eased = round(-Math.min(0, natural) - down.reduce((s, e) => s + e.dose, 0));
+    const up = mine.filter((e) => e.counted && e.who !== 'itself' && e.dose > 0 && e.often > 0);
+    const down = mine.filter((e) => e.counted && e.who !== 'itself' && e.dose < 0 && e.often > 0);
+    const raised = round(Math.max(0, natural) + up.reduce((s, e) => s + e.dose * e.often, 0));
+    const eased = round(-Math.min(0, natural) - down.reduce((s, e) => s + e.dose * e.often, 0));
     const hi = Math.max(raised, eased);
     const score = hi > 0 ? Math.round((100 * Math.min(raised, eased)) / hi) : 100;
-    const lean = score >= EVEN_FROM ? 'about even' : eased > raised ? 'leans easy' : 'leans hard';
-    const name = (e: FeelingEffect | undefined): string => (e ? `${e.who === 'body' ? e.how : `${e.source}: ${e.how}`} (${e.dose > 0 ? '+' : '−'}${round(Math.abs(e.dose))})` : 'nothing');
+    const lean: Lean = score >= EVEN_FROM ? 'about even' : `${score >= A_LITTLE_FROM ? 'a little' : 'too'} ${eased > raised ? 'easy' : 'hard'}`;
+    const name = (e: FeelingEffect | undefined): string => (e ? `${what(e)} (${e.dose > 0 ? '+' : '−'}${round(Math.abs(e.dose))})` : 'nothing');
     const strongest = (list: FeelingEffect[]): FeelingEffect | undefined => list.slice().sort((a, b) => Math.abs(b.dose) - Math.abs(a.dose))[0];
     const yours = strongest(mine.filter((e) => e.who === 'you' && e.dose < 0));
     return {
@@ -268,8 +354,64 @@ export function feelingBalance(g: Genome = defaultGenome(), effects: FeelingEffe
       topEaser: name(strongest(down)),
       youEase: yours ? round(-yours.dose) : 0,
       youEaseHow: yours ? yours.how : '',
+      ...(score >= EVEN_FROM ? { fix: '', fixScore: score } : fixFor(natural, up, down, raised, eased)),
+      ...buildUp(g, d),
     };
   });
+}
+
+const what = (e: FeelingEffect): string => (e.who === 'body' ? e.how : `${e.source}: ${e.how}`);
+const scoreOf = (raised: number, eased: number): number => {
+  const hi = Math.max(raised, eased);
+  return hi > 0 ? Math.round((100 * Math.min(raised, eased)) / hi) : 100;
+};
+
+/**
+ * The one number to change to bring a feeling to about even. Every counted source is a lever, and so is its build-up
+ * by itself: weaken one on the heavy side or strengthen one on the light side. Of the levers that reach FIX_AIM within
+ * FIX_MOST, the one that changes least (by ratio, either way) wins; if none does, the one that gets nearest at FIX_MOST.
+ * (Weakening a source that acts in more than one way assumes the others weaken with it, as the candle's burns do.)
+ */
+function fixFor(natural: number, up: FeelingEffect[], down: FeelingEffect[], raised: number, eased: number): { fix: string; fixScore: number } {
+  // `size`: what it counts for in a minute; `shown`: one go, as the dashboard lists it (the same change in ×).
+  type Lever = { label: string; size: number; shown: number; raises: boolean; natural: boolean };
+  const levers: Lever[] = [
+    ...up.map((e) => ({ label: what(e), size: e.dose * e.often, shown: e.dose, raises: true, natural: false })),
+    ...down.map((e) => ({ label: what(e), size: -e.dose * e.often, shown: -e.dose, raises: false, natural: false })),
+  ];
+  if (natural !== 0) levers.push({ label: 'its build-up by itself', size: Math.abs(natural), shown: Math.abs(natural), raises: natural > 0, natural: true });
+  const heavyIsRaised = raised > eased;
+  const heavy = Math.max(raised, eased);
+  const light = Math.min(raised, eased);
+  const aim = FIX_AIM / 100;
+  type Pick = { lever: Lever; factor: number; score: number; reaches: boolean };
+  const picks: Pick[] = levers.filter((l) => l.size > 0).map((lever) => {
+    const onHeavy = lever.raises === heavyIsRaised;
+    // Weaken a heavy-side lever until heavy = light / aim, or strengthen a light-side one until light = aim × heavy.
+    const want = onHeavy ? lever.size - (heavy - light / aim) : lever.size + (aim * heavy - light);
+    const factor = want / lever.size;
+    const reaches = onHeavy ? factor >= 1 / FIX_MOST : factor <= FIX_MOST;
+    const f = reaches ? factor : onHeavy ? 1 / FIX_MOST : FIX_MOST;
+    const change = lever.size * (f - 1);
+    const r = raised + (lever.raises ? change : 0);
+    const e = eased + (lever.raises ? 0 : change);
+    return { lever, factor: f, score: scoreOf(r, e), reaches };
+  });
+  const reach = picks.filter((p) => p.reaches).sort((a, b) => Math.abs(Math.log(a.factor)) - Math.abs(Math.log(b.factor)));
+  const best = reach[0] ?? picks.sort((a, b) => b.score - a.score)[0];
+  if (!best) return { fix: '', fixScore: scoreOf(raised, eased) };
+  const { lever, factor } = best;
+  const more = factor > 1;
+  const sign = lever.raises ? '+' : '−';
+  const num = (x: number): string => `${sign}${Math.round(x * 100) / 100}`;
+  const times = factor >= 1 ? Math.round(factor * 10) / 10 : Math.round(factor * 100) / 100;
+  const change = lever.natural
+    ? `let it build up by itself ${more ? 'faster' : 'slower'}, ${num(lever.shown)} → ${num(lever.shown * factor)} a minute (×${times})`
+    : `${lever.label}: ${lever.raises ? 'raise' : 'ease'} it ${more ? 'more' : 'less'}, ${num(lever.shown)} → ${num(lever.shown * factor)} a go (×${times})`;
+  const fix = best.reaches
+    ? change[0].toUpperCase() + change.slice(1) + '.'
+    : `No one number evens it within ${FIX_MOST}×. Nearest: ${change}.`;
+  return { fix, fixScore: best.score };
 }
 
 // --- What catches its eye (Rob, 11/20: the dashboard should show visibility too) --------------------------------
@@ -367,16 +509,20 @@ export interface GridRow {
 /** One row per source (each thing, then its own body, the feelings by themselves, and you), one cell per feeling. */
 export function effectGrid(effects: FeelingEffect[] = feelingEffects(), eyes: EyeEffect[] = eyeEffects()): GridRow[] {
   const things = KINDS.filter((k) => k !== 'hand').map((k) => KIND_NAMES[k]);
-  const sources: { source: string; who: Who }[] = [
-    ...things.map((source) => ({ source, who: 'thing' as Who })),
-    { source: 'Any thing', who: 'thing' },
-    { source: 'Its own body', who: 'body' },
-    { source: 'By itself', who: 'itself' },
-    { source: 'You', who: 'you' },
+  // Its own body gets a row per thing it does (Rob, 11/20: walking and exercise were lost in one row).
+  const bodyRow = (e: FeelingEffect): string => (/^being in /.test(e.how) ? 'Being low' : /^exercise/.test(e.how) ? 'Exercise (jump, throw, climb)' : cap(e.how.replace(/, when it eases nothing$/, '')));
+  const bodyRows = [...new Set(effects.filter((e) => e.source === 'Its own body').map(bodyRow))];
+  const sources: { source: string; who: Who; pick: (e: FeelingEffect) => boolean }[] = [
+    ...things.map((source) => ({ source, who: 'thing' as Who, pick: (e: FeelingEffect) => e.source === source })),
+    { source: 'Any thing', who: 'thing', pick: (e) => e.source === 'Any thing' },
+    ...bodyRows.map((r) => ({ source: `Body: ${r.toLowerCase()}`, who: 'body' as Who, pick: (e: FeelingEffect) => e.source === 'Its own body' && bodyRow(e) === r })),
+    { source: 'Its own eyes', who: 'body', pick: () => false },
+    { source: 'By itself', who: 'itself', pick: (e) => e.source === 'By itself' },
+    { source: 'You', who: 'you', pick: (e) => e.source === 'You' },
   ];
   return sources
-    .map(({ source, who }) => {
-      const mine = effects.filter((e) => e.source === source);
+    .map(({ source, who, pick }) => {
+      const mine = effects.filter(pick);
       const cells = Object.fromEntries(
         DRIVES.map((d) => {
           const f = mine.filter((e) => e.feeling === d);
@@ -385,7 +531,7 @@ export function effectGrid(effects: FeelingEffect[] = feelingEffects(), eyes: Ey
           return [d, { ease: round(ease), raise: round(raise), ways: f.length }];
         }),
       ) as Record<DriveName, GridCell>;
-      const seen = eyes.filter((e) => e.source === (source === 'Its own body' ? 'Its own eyes' : source)).sort((a, b) => b.pull - a.pull)[0];
+      const seen = eyes.filter((e) => e.source === source).sort((a, b) => b.pull - a.pull)[0];
       return { source, who, cells, eye: seen ? seen.pull : 0, eyeHow: seen ? seen.how : '' };
     })
     .filter((r) => r.eye > 0 || DRIVES.some((d) => r.cells[d].ways > 0));

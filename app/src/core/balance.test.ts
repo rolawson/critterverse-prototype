@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { effectGrid, eyeEffects, feelingBalance, feelingEffects, KIND_NAMES } from './balance.ts';
+import { A_LITTLE_FROM, effectGrid, EVEN_FROM, eyeEffects, feelingBalance, feelingEffects, KIND_NAMES, sleepCycleMin } from './balance.ts';
 import { defaultGenome, type Genome } from './genome.ts';
 import { DRIVES, KINDS } from './types.ts';
 
@@ -11,7 +11,7 @@ import { DRIVES, KINDS } from './types.ts';
 const NOT_FEELINGS = [
   'world.fallChancePerSec', 'world.fallBusyTimes', 'world.squeakGetsUsed', 'world.squeakForgetHalfLifeSec',
   'body.standOff', 'body.comeStandOff', 'body.actSeconds', 'body.comeMinSec', 'body.handFedSec', 'body.carrySpeed', 'body.holdAhead',
-  'body.carryTurnFromWall', 'body.approachTimeoutSec', 'body.sleepAbove', 'body.sleepWakeBelow', 'body.sleepMinSec', 'body.sleepMaxSec', 'body.throwSpeed',
+  'body.carryTurnFromWall', 'body.approachTimeoutSec', 'body.throwSpeed',
   'chem.rewardHalfLifeSec', 'chem.punishmentHalfLifeSec', 'chem.rewardPerDriveDrop', 'chem.punishmentPerDriveRise', 'chem.patRewardFloor', 'chem.scoldPunishmentFloor',
 ];
 const notFeeling = (path: string): boolean => NOT_FEELINGS.some((p) => path === p || path.startsWith(p + '.')) || /^chem\.drives\.[a-z]+\.start$/.test(path);
@@ -80,10 +80,10 @@ describe('balance: how each feeling is raised and eased', () => {
     expect(pat?.counted).toBe(false);
   });
 
-  it('counts each source once a side, and scores from 0 to 100', () => {
+  it('counts each source once a side (all the sleeps as one), and scores from 0 to 100', () => {
     const fx = feelingEffects();
     for (const d of DRIVES) {
-      const keys = fx.filter((e) => e.feeling === d && e.counted && e.who !== 'itself').map((e) => `${e.who === 'body' ? e.how : e.source}|${Math.sign(e.dose)}`);
+      const keys = fx.filter((e) => e.feeling === d && e.counted && e.who !== 'itself').map((e) => `${/^slept /.test(e.how) ? 'sleep' : e.who === 'body' ? e.how : e.source}|${Math.sign(e.dose)}`);
       expect(new Set(keys).size).toBe(keys.length);
     }
     for (const b of feelingBalance()) {
@@ -92,6 +92,40 @@ describe('balance: how each feeling is raised and eased', () => {
       expect(b.raised).toBeGreaterThanOrEqual(0);
       expect(b.eased).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it('counts a sleep once a sleep cycle, at its best place, and not the soup without you', () => {
+    const g = defaultGenome();
+    const fx = feelingEffects(g);
+    const cycle = sleepCycleMin(g);
+    expect(cycle).toBeCloseTo((g.body.sleepAbove - g.body.sleepWakeBelow) / (g.chem.drives.tiredness.driftPerSec * 60) + (g.body.sleepMinSec + g.body.sleepMaxSec) / 120, 6);
+    const doll = fx.find((e) => e.feeling === 'loneliness' && e.how === 'slept with the doll');
+    expect(doll?.often).toBeCloseTo(1 / cycle, 6);
+    const sleeps = fx.filter((e) => e.feeling === 'tiredness' && e.counted && /^slept /.test(e.how));
+    expect(sleeps.map((e) => e.how)).toEqual(['slept on the bed']);
+    const soup = fx.filter((e) => e.source === 'Soup' && e.how.startsWith('ate the soup'));
+    expect(soup.length).toBeGreaterThan(0);
+    for (const e of soup) expect([e.counted, e.often, e.oftenWhy]).toEqual([false, 0, 'needs you to refill it']);
+  });
+
+  it('gives five labels, a fix that reaches even when it can, and a build-up curve', () => {
+    const fx = feelingEffects();
+    for (const b of feelingBalance(undefined, fx)) {
+      const want = b.score >= EVEN_FROM ? 'about even' : `${b.score >= A_LITTLE_FROM ? 'a little' : 'too'} ${b.eased > b.raised ? 'easy' : 'hard'}`;
+      expect(b.lean).toBe(want);
+      if (b.lean === 'about even') expect(b.fix).toBe('');
+      else {
+        expect(b.fix).not.toBe('');
+        if (!b.fix.startsWith('No one number')) expect(b.fixScore).toBeGreaterThanOrEqual(EVEN_FROM);
+        else expect(b.fixScore).toBeLessThan(EVEN_FROM);
+      }
+      expect(b.curve.length).toBe(41);
+      expect(b.curve[0]).toBe(b.buildFrom);
+    }
+    const lonely = feelingBalance(undefined, fx).find((b) => b.feeling === 'loneliness');
+    const g = defaultGenome();
+    const perSec = g.chem.drives.loneliness.driftPerSec;
+    expect(lonely?.lowInMin).toBeCloseTo(Math.ceil((g.low.above - g.chem.drives.loneliness.start) / perSec) / 60, 1);
   });
 
   it('shows what catches its eye, and one grid row per thing', () => {

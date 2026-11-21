@@ -1,6 +1,6 @@
 # Critters: the thirteenth pass, from Rob's answers (11/20)
 
-Source: Rob's answers in chat on 11/20 to the calls the twelfth pass left open, and seven things he added later the same day (sections 8 to 14: a plant, a water urn, boredom in a bare view, glimmers between things that go together, a lava lamp that switches on and off, a thing that lets it down, and a jack-in-the-box that's fun as well as scary). Where Rob answered, it says **Rob**. Where HQ filled a gap, it says **default**: check those with Rob if they matter.
+Source: Rob's answers in chat on 11/20 to the calls the twelfth pass left open, and seven things he added later the same day (sections 8 to 14: a plant, a water urn, boredom in a bare view, glimmers between things that go together, a lava lamp that switches on and off, a thing that lets it down, and a jack-in-the-box that's fun as well as scary). Sections 15 and 16 came from the dashboard's balance score that evening. Where Rob answered, it says **Rob**. Where HQ filled a gap, it says **default**: check those with Rob if they matter.
 
 **Order. default:** build sections 2 to 7 first, then 8 to 14, then measure section 1's target with everything in. The new things pull both ways: the boredom rule makes it harsher, the water and the flower make it gentler.
 
@@ -167,6 +167,7 @@ The twelfth pass measured three drops, and `app/NOTES.md` gives first guesses. T
 - **The small classic room. default:** the rule holds there too (3 things, 1.7 times as fast). Fix the older tests that use it rather than exempting the room.
 - **What it should do:** in a corner it gets bored sooner, so it should drift back to the middle more often. Boredom has a low state (depression) and can kill, so check section 1.
 - Both numbers go in the genome (**default** names: `boredomBareTimes` 2, `boredomBusyAt` 10).
+- **The balance score. default:** `balance.ts` reads both numbers, and the Bored card draws two build-up lines: a full view and a bare one. Today it draws one, at today's rate.
 
 ## 11. Glimmers: things that go together (Rob, added 11/20)
 
@@ -234,6 +235,26 @@ The twelfth pass measured three drops, and `app/NOTES.md` gives first guesses. T
 - **Every number goes in the genome**, with names of its own (`jackFun`, `jackCompany`, `jackGetsUsed`, and so on).
 - **Measure:** pops per 10 minutes for a critter left alone, before and after, and whether it comes back to the jack once it's used to it. The ninth pass's lesson (it pops the jack a third as often after a fright) will weaken on purpose; report by how much.
 
+## 15. Getting about tires it (Rob, added 11/20)
+
+- **Rob:** all exercise should raise tiredness, especially jumping and climbing. That includes walking, picking things up and so on.
+- **Today:** walking tires it 0.0024 a second (`walkTirePerUnit` 0.0001 a step at 24 steps a second), about +0.14 for a minute of non-stop walking. Each jump, throw or climb adds +0.005 (`exerciseTire`), and a throw +0.02 on top (`throwTire`). Pushing something heavy adds +0.03. Picking up and carrying add nothing. By itself it gets 0.06 a minute more tired. On the dashboard's grid, the "Body: walking" and "Body: exercise" rows show how small this is next to sleep.
+- **How much. default:**
+  - Walking twice as tiring (`walkTirePerUnit` 0.0002).
+  - Each jump and climb +0.03 (`exerciseTire` 0.03); a throw keeps its +0.02 on top.
+  - Picking something up +0.01 (new `grabTire`).
+  - Carrying +0.0001 a step on top of walking (new `carryTirePerUnit`), so carrying the doll to bed costs a little.
+  - Exercise makes it hungrier as it does today (`exerciseHunger` 0.005) unless Rob says otherwise.
+- **What it should do:** a busy critter gets sleepy sooner and sleeps more often; a still one less. Measure how often it sleeps a minute, before and after.
+- **The balance score. default:** `balance.ts` works out how often a sleep comes round from how tired it gets while busy (by itself, plus walking half the time and a jump a minute), not by itself alone as now (about every 10 minutes). Tired's raised side and the sleeps' share both grow.
+
+## 16. Where the numbers and play disagree (from the balance score, 11/20)
+
+The dashboard now marks each feeling where the numbers in the code and the measure in play disagree. Today:
+- **Harder in play: Hungry, Lonely, Upset.** The apple comes back 6 seconds after it's eaten, yet 11 of 30 critters left alone died hungry. Find out whether it doesn't eat when hungry, can't get to the apple, or is put off by tummy aches. For Lonely, a sleep with the doll comes round about every 10 minutes, and squeezing the doll comforts it but frightens it (+0.3). Upset's strongest ease is the jambox's music, which it has to turn on.
+- **Kinder in play: Sore.** It keeps away from the lit candle, so the burns the numbers count once a minute rarely happen. Nothing to change.
+- **What to add. default:** `npm run measure -- balance` also counts how often each thing raised or eased each feeling, a minute, left alone. The dashboard shows that beside how often the code says it could come round, and the score can use what it really does once that's in.
+
 ## Fitting them in (sections 8, 9 and 11)
 
 - **The room. default:** add the two things to the full room. Widen it if they don't fit (about 25 steps), and show Rob a screenshot. The plant starts on the floor away from a window, a short drag from one. The urn starts with the apple and the soup, within about 40 steps of the plant.
@@ -256,7 +277,14 @@ HQ refreshes the claude.ai graph after this pass. Keep every object's effects in
 - Boredom in corners: the bed is in one. Measure time spent in each corner before and after section 10.
 - Old saves have to load.
 - Teaching time (requirement P4) must hold. Four more things in the room give the attention layer more to choose from.
-- **The balance score.** The dashboard now scores how balanced each feeling is, read from the code (`app/src/core/balance.ts`; how it's worked out is on the dashboard). Before this pass (out of 100, 100 is even): hungry 37, tired 16, bored 30, lonely 30 (all lean easy), upset 78 (leans easy), sore 36 (leans hard), scared 93 (about even). Report the after scores beside these. The plant, the water, the glimmer, the lamp's light, the let-down and the jack's fun add effects, so `balance.test.ts` will fail until `balance.ts` reads them; that's on purpose.
+- **The balance score.** The dashboard scores how balanced each feeling is, read from the code (`app/src/core/balance.ts`; how it's worked out is on the dashboard). On 11/20 it began counting how often each thing can come round: a sleep about every 10 minutes, and the soup not at all without you. Before this pass (out of 100, 100 is even):
+  - hungry 56 and tired 67 (a little easy);
+  - bored 27 (too easy);
+  - lonely 99 and upset 84 (about even, but harder in play);
+  - sore 4 (too hard, but kinder in play);
+  - scared 11 (too hard).
+
+  Report the after scores beside these, and say which ones play still disagrees with. The plant, the water, the glimmer, the lamp's light, the let-down and the jack's fun add effects, so `balance.test.ts` will fail until `balance.ts` reads them; that's on purpose.
 
 ## Later, not this pass: bringing the doll to bed (Rob, 11/20)
 
