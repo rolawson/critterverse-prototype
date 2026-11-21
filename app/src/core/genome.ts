@@ -397,15 +397,12 @@ export interface Genome {
     /**
      * The jack-in-the-box is scary and fun, and a little company (thirteenth pass, Rob). Its pop eases boredom
      * `jackFun` and loneliness `jackCompany`; boinging the open jack eases boredom `jackBoingFun` and loneliness
-     * `jackBoingCompany`. Each pop frightens it `jackGetsUsed` as much as the one before; it forgets half of that every
-     * `jackForgetHalfLifeSec` quiet seconds (like the doll's squeak).
+     * `jackBoingCompany`. (It gets used to the pop, its fright and its fun, by the mind's one rule: `mind` below.)
      */
     jackFun: number;
     jackCompany: number;
     jackBoingFun: number;
     jackBoingCompany: number;
-    jackGetsUsed: number;
-    jackForgetHalfLifeSec: number;
     /**
      * Lying down with the doll (cuddling it) eases upset and boredom this much a second, and makes it sleepy (tiredness
      * up once, unpunished, like walking). Rob, 11/20 (eleventh pass). Until then a cuddle eased loneliness (0.08, then
@@ -530,10 +527,9 @@ export interface Genome {
     soupWorthAbove: number;
     /**
      * The doll squeaks when the player squeezes it or the pet pushes or hits it. A squeak frightens it this much the
-     * first time, times `squeakGetsUsed` for each squeak it has heard since (it gets used to it)...
+     * first time; it gets used to it by the mind's one rule (`mind` below)...
      */
     squeakFright: number;
-    squeakGetsUsed: number;
     /** ...eases loneliness and wakes it up a little (tiredness down) (and from the first squeak on, holding the doll is a comfort)... */
     squeakComfort: number;
     squeakWakes: number;
@@ -551,9 +547,8 @@ export interface Genome {
     candlePerkPerSec: number;
     /** The jack-in-the-box popping also upsets it this much (twelfth pass). */
     jackUpset: number;
-    /** A squeak eases upset this much (twelfth pass). Its fright creeps back: what it got used to halves every so many quiet seconds. */
+    /** A squeak eases upset this much (twelfth pass). */
     squeakCalm: number;
-    squeakForgetHalfLifeSec: number;
     /** The soup eases soreness (the best way) and fear, and speeds recovery from a low state: each one this much nearer its end. */
     soupHeal: number;
     soupSoothe: number;
@@ -642,14 +637,12 @@ export interface Genome {
     /**
      * Glimmers (thirteenth pass, Rob): two things that go together, put next to each other by the critter, sparkle and
      * ease boredom `glimmerPay` at once (0 turns the payoff off). The sparkle lasts `glimmerSec` and catches the eye
-     * `glimmerCatch`. Each glimmer of a pair pays `glimmerGetsUsed` of the one before, and it forgets half of that every
-     * `glimmerForgetHalfLifeSec`. The doll and the bed pay once, then not until they've been apart `glimmerApartSec`.
+     * `glimmerCatch`. It gets used to a pair's glimmer by the mind's one rule (`mind` below). The doll and the bed pay once,
+     * then not until they've been apart `glimmerApartSec`.
      */
     glimmerPay: number;
     glimmerSec: number;
     glimmerCatch: number;
-    glimmerGetsUsed: number;
-    glimmerForgetHalfLifeSec: number;
     glimmerApartSec: number;
     /**
      * A thing that lets it down (thirteenth pass, Rob): while it looks at the empty bowl, the empty urn or the plant out
@@ -662,6 +655,20 @@ export interface Genome {
      * squeak, a fall from the platform, music too close). Quiet, so it doesn't learn to scare itself awake.
      */
     frightWakes: number;
+  };
+
+  /** Rules about experience in general (Rob, 11/21: the mind's home). */
+  mind: {
+    /**
+     * Getting used to things: it keeps a count for each thing it does to each thing (bouncing on the bed, popping the
+     * jack, hearing the squeak, a pair's glimmer). Each repeat counts `getsUsed` as much as the one before, and the count
+     * is forgotten by half every `forgetHalfLifeSec`, whatever it does meanwhile. Which feelings wear thin is one switch
+     * each in `wearsThin`: -1, the easing of it wears thin (fun: boredom eased); +1, the rise of it (frights: fear
+     * raised); 0, never (needs: hunger, rest, soreness; company; upset).
+     */
+    getsUsed: number;
+    forgetHalfLifeSec: number;
+    wearsThin: Record<DriveName, number>;
   };
 
   /** Appearance. Only the view reads these. */
@@ -1062,8 +1069,6 @@ export function defaultGenome(): Genome {
       jackCompany: 0.05,
       jackBoingFun: 0.05,
       jackBoingCompany: 0.03,
-      jackGetsUsed: 0.8,
-      jackForgetHalfLifeSec: 90,
       dollCuddleCalmPerSec: 0.03,
       dollCuddleFunPerSec: 0.03,
       // (0.04 in the eleventh pass: Rob, 11/20, "cuddling with the doll doesn't make it sleepy".)
@@ -1122,7 +1127,6 @@ export function defaultGenome(): Genome {
       soupAche: 0.04,
       soupWorthAbove: 0.2,
       squeakFright: 0.3,
-      squeakGetsUsed: 0.8,
       squeakComfort: 0.06,
       squeakWakes: 0.04,
       squeakDrawsEye: 0.6,
@@ -1133,7 +1137,6 @@ export function defaultGenome(): Genome {
       candlePerkPerSec: 0.004,
       jackUpset: 0.1,
       squeakCalm: 0.05,
-      squeakForgetHalfLifeSec: 90,
       soupHeal: 0.25,
       soupSoothe: 0.15,
       soupMends: 0.5,
@@ -1184,11 +1187,17 @@ export function defaultGenome(): Genome {
       glimmerPay: 0.1,
       glimmerSec: 2,
       glimmerCatch: 0.4,
-      glimmerGetsUsed: 0.7,
-      glimmerForgetHalfLifeSec: 120,
       glimmerApartSec: 120,
       letDownPerSec: 0.01,
       frightWakes: 1,
+    },
+
+    // (Rob, 11/21. It replaces the jack's, the squeak's and the glimmer's own: 0.8, 0.8 and 0.7 a repeat, forgotten by half
+    // every 90, 90 and 120 s.)
+    mind: {
+      getsUsed: 0.75,
+      forgetHalfLifeSec: 90,
+      wearsThin: { hunger: 0, tiredness: 0, boredom: -1, loneliness: 0, distress: 0, pain: 0, fear: 1 },
     },
 
     look: {

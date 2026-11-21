@@ -38,6 +38,7 @@ import { defaultGenome, type Genome } from './genome.ts';
 import { DRIVES, FEELINGS, KINDS, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
 import { CLASS_DEFS, GRABBABLE, KIND_DEFS, VERB_DEFS, plantFlowerMin, type Affordance, type DriveChanges } from './world.ts';
 import { effortOf, exertion } from './body.ts';
+import { wears, wornAtPace } from './mind.ts';
 
 /** How long something that lasts counts for, when nothing else says (seconds). */
 export const LASTS_SEC = 10;
@@ -160,6 +161,8 @@ interface Extra {
   modifier?: boolean;
   /** It comes round less than once a minute on its own: once every this many minutes, and why (the flower regrowing). */
   every?: (g: Genome) => { min: number; why: string };
+  /** It gets used to it, by the mind's one rule (the squeak, a glimmer): counted worn, as it would be once a minute. */
+  worn?: boolean;
   /**
    * The most it can ease a feeling in all, where a floor stops it before it has run its length (the flower's cure: from
    * the death line, after the bite, down to its floor). Without it a relief that stops at a floor counts in full.
@@ -184,7 +187,7 @@ const EXTRAS: Extra[] = [
   {
     who: 'thing', kind: 'doll', how: 'a squeak (you press it, or it squeezes the doll)', per: 'go',
     changes: (g) => ({ fear: g.world.squeakFright, loneliness: -g.world.squeakComfort, distress: -g.world.squeakCalm, tiredness: -g.world.squeakWakes }),
-    when: () => 'the fright is less each time it hears it',
+    when: () => 'the fright is less each time it hears it', worn: true,
   },
   { who: 'thing', kind: 'ball', how: 'holding or carrying it', per: 'second', changes: (g) => ({ boredom: -g.world.ballHoldFunPerSec }) },
   {
@@ -250,11 +253,11 @@ const EXTRAS: Extra[] = [
   // Glimmers (thirteenth pass): put down by a thing it goes with, the critter's own doing.
   {
     who: 'thing', kind: 'doll', how: 'put down by the bed: a glimmer', per: 'go', changes: (g) => ({ boredom: -g.world.glimmerPay }),
-    when: (g) => `only when it put it there; once, then not until the two have been apart ${g.world.glimmerApartSec / 60} min; each time ${Math.round(g.world.glimmerGetsUsed * 100)}% of the last, forgotten by half every ${g.world.glimmerForgetHalfLifeSec / 60} min`,
+    when: (g) => `only when it put it there; once, then not until the two have been apart ${g.world.glimmerApartSec / 60} min`, worn: true,
   },
   {
     who: 'thing', kind: 'urn', how: 'put down by the plant: a glimmer (it waters it)', per: 'go', changes: (g) => ({ boredom: -g.world.glimmerPay }),
-    when: () => 'only when it put it there, with water in it, and the plant wasn’t already watered; less each time',
+    when: () => 'only when it put it there, with water in it, and the plant wasn’t already watered', worn: true,
   },
   // (Getting about is effort, through the body's one converter: Rob, 11/21. Each action's own effort is in part 3 below.)
   { who: 'body', how: 'walking', per: 'second', changes: (g) => exertion(g, g.body.walkEffortPerUnit * g.body.walkSpeed), quiet: ['tiredness', 'hunger'] },
@@ -279,20 +282,26 @@ const label = (d: DriveName): string => cap(FEELINGS[d]);
 export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
   type Row = Omit<FeelingEffect, 'counted' | 'often' | 'oftenWhy'> & { sleep?: boolean; needsYou?: boolean; modifier?: boolean; every?: { min: number; why: string }; group?: string };
   const out: Row[] = [];
+  /** How worn a thing it gets used to is, coming round once a minute (mind.ts). */
+  const WORN = wornAtPace(g, 60);
   // `floors`: a relief that only counts while the feeling is above this (the hand, a rest), noted on that feeling only.
   // `how often`: a sleep comes round once a sleep cycle; a thing that empties for good waits for you (see the top).
-  const add = (who: Who, source: string, how: string, changes: DriveChanges | undefined, per: 'go' | 'second', lastsSec: number, quiet: readonly DriveName[] = [], when = '', floors?: DriveChanges, often: { verb?: VerbName; empties?: boolean; modifier?: boolean; every?: { min: number; why: string }; atMost?: DriveChanges; group?: string } = {}): void => {
+  const add = (who: Who, source: string, how: string, changes: DriveChanges | undefined, per: 'go' | 'second', lastsSec: number, quiet: readonly DriveName[] = [], when = '', floors?: DriveChanges, often: { verb?: VerbName; empties?: boolean; modifier?: boolean; every?: { min: number; why: string }; atMost?: DriveChanges; group?: string; worn?: boolean } = {}): void => {
     if (!changes) return;
     for (const d of DRIVES) {
-      const amount = changes[d];
-      if (typeof amount !== 'number' || amount === 0) continue;
+      const given = changes[d];
+      if (typeof given !== 'number' || given === 0) continue;
+      // (Fun and frights wear thin with repeats, Rob 11/21: counted as worn as they'd be coming round once a minute.)
+      const worn = often.worn && wears(g, d, given);
+      const amount = worn ? given * WORN : given;
+      const whenHere = worn ? `${when ? `${when}; ` : ''}worn thin to ${Math.round(WORN * 100)}% (once a minute, it gets used to it)` : when;
       const length = per === 'second' ? lastsSec : 0;
       const floor = floors?.[d];
       const cap = often.atMost?.[d];
       const full = per === 'second' ? amount * length : amount;
       const capped = typeof cap === 'number' && Math.abs(full) > cap;
       const dose = capped ? Math.sign(full) * cap : full;
-      const note = (typeof floor === 'number' ? `only while above ${floor}` : when) + (capped ? `${typeof floor === 'number' || when ? ', so ' : ''}at most ${round(cap)} in all (it stops there before its ${length} s are up)` : '');
+      const note = (typeof floor === 'number' ? `only while above ${floor}` : whenHere) + (capped ? `${typeof floor === 'number' || whenHere ? ', so ' : ''}at most ${round(cap)} in all (it stops there before its ${length} s are up)` : '');
       out.push({ feeling: d, who, source, how, amount: round(amount), per, dose: round(dose), lastsSec: length, quiet: quiet.includes(d), when: note, sleep: often.verb === 'sleep', needsYou: !!often.empties, modifier: !!often.modifier, every: often.every, group: often.group });
     }
   };
@@ -332,8 +341,8 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
         const length = g.body.actSeconds[verb as VerbName];
         // (A thing that empties until you fill it: the soup, and the urn once its few drinks are gone.)
         const often = { verb, empties: (a.physical === 'empty' || a.physical === 'drink') && def.returnsAfterSec === 0 };
-        add(who, source, how, a.drives, 'go', 0, [], '', a.floors, often);
-        add(who, source, how, a.drivesPerSec, 'second', length, [], '', a.floors, often);
+        add(who, source, how, a.drives, 'go', 0, [], '', a.floors, { ...often, worn: true });
+        add(who, source, how, a.drivesPerSec, 'second', length, [], '', a.floors, { ...often, worn: true });
         add(who, source, `${how}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease', undefined, often);
         if (a.sleepy) add(who, source, how, { tiredness: a.sleepy }, 'go', 0, ['tiredness'], '', undefined, often);
         add(who, source, how, a.drifts, 'second', length, DRIVES, '', undefined, often);
@@ -351,8 +360,8 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
     const a: Affordance = typeof v.anywhere === 'function' ? v.anywhere(g) : v.anywhere;
     const length = g.body.actSeconds[verb];
     const often = { verb };
-    add('body', 'Its own body', a.note, a.drives, 'go', 0, [], '', a.floors, often);
-    add('body', 'Its own body', a.note, a.drivesPerSec, 'second', length, [], '', a.floors, often);
+    add('body', 'Its own body', a.note, a.drives, 'go', 0, [], '', a.floors, { ...often, worn: true });
+    add('body', 'Its own body', a.note, a.drivesPerSec, 'second', length, [], '', a.floors, { ...often, worn: true });
     add('body', 'Its own body', `${a.note}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease', undefined, often);
     if (a.sleepy) add('body', 'Its own body', a.note, { tiredness: a.sleepy }, 'go', 0, ['tiredness'], '', undefined, often);
     add('body', 'Its own body', a.note, a.drifts, 'second', length, DRIVES, '', undefined, often);
@@ -368,7 +377,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
   for (const x of EXTRAS) {
     const source = x.who === 'you' ? 'You' : x.who === 'body' ? 'Its own body' : KIND_NAMES[x.kind as KindName];
     const how = typeof x.how === 'function' ? x.how(g) : x.how;
-    add(x.who, source, how, x.changes(g), x.per, x.lastsSec ? x.lastsSec(g) : LASTS_SEC, x.quiet, x.when ? x.when(g) : '', x.floors?.(g), { verb: x.sleep ? 'sleep' : undefined, modifier: x.modifier, every: x.every?.(g), atMost: x.atMost?.(g) });
+    add(x.who, source, how, x.changes(g), x.per, x.lastsSec ? x.lastsSec(g) : LASTS_SEC, x.quiet, x.when ? x.when(g) : '', x.floors?.(g), { verb: x.sleep ? 'sleep' : undefined, modifier: x.modifier, every: x.every?.(g), atMost: x.atMost?.(g), worn: x.worn });
   }
 
   // 5. Being low: each low state makes some other feelings build up (unpunished).

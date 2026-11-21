@@ -5,7 +5,7 @@
 
 import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, VerbName } from './types.ts';
-import { CLASSES, VERBS } from './types.ts';
+import { CLASSES, DRIVES, VERBS } from './types.ts';
 import type { Affordance, AffordanceSource, DriveChanges } from './world.ts';
 import { CLASS_DEFS, GRABBABLE, KIND_DEFS, NO_RELIEF_BELOW, VERB_DEFS } from './world.ts';
 import { effortOf, effortWord, exertion, isExercise, walkEffort } from './body.ts';
@@ -218,7 +218,15 @@ export function bodyCard(g: Genome): ThingCard {
   lines.push(`walking: ${step(false)}; carrying something: ${step(true)}`);
   const none = VERBS.filter((v) => !(effortOf(g, v) > 0)).map((v) => VERB_WORD[v] ?? v);
   if (none.length) lines.push(`no effort: ${none.join(', ')}`);
-  return { title: 'Its body', lines };
+  // The mind's rules (Rob, 11/21).
+  const m = g.mind;
+  const thin = (sign: number) => DRIVES.filter((d) => Math.sign(m.wearsThin[d]) === sign).map((d) => DRIVE_WORD[d]);
+  const eases = thin(-1);
+  const rises = thin(1);
+  const never = DRIVES.filter((d) => !m.wearsThin[d]).map((d) => DRIVE_WORD[d]);
+  const what = [eases.length ? `${eases.join(' and ')} eased (fun)` : '', rises.length ? `${rises.join(' and ')} raised (frights)` : ''].filter(Boolean).join(', ');
+  if (what) lines.push(`it gets used to things: doing the same thing to the same thing again, ${what} count ${Math.round(m.getsUsed * 100)}% as much as the time before; it forgets half of that every ${m.forgetHalfLifeSec} s, whatever it does meanwhile; never: ${never.join(', ')}`);
+  return { title: 'Its body and mind', lines };
 }
 
 /** The card for whatever a class index is (the thing the pet is looking at, say). */

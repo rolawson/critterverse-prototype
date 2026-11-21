@@ -223,12 +223,12 @@ export interface PetState {
   /** The tick it last sobbed (lonely and low), or -1. */
   lastSobAt: number;
   /**
-   * How used it is to the doll's squeak right now: one more for each squeak, slowly forgotten during quiet spells, so the
-   * fright creeps back (twelfth pass). `squeaksHeard` still counts every squeak ever, for the doll's comfort.
+   * How used it is to each source right now (Rob, 11/21: getting used to things, one rule; see mind.ts): one more for
+   * each repeat of what it did to what ("jump bed", "the jack popping", "the doll squeaking", "a glimmer: doll and bed"),
+   * forgotten by half every so often. It replaces the squeak's and the jack's own counts (`squeakHabit`, `jackHabit`)
+   * and the glimmer's. `squeaksHeard` still counts every squeak ever, for the doll's comfort.
    */
-  squeakHabit: number;
-  /** How used it is to the jack's pop (thirteenth pass): the same, for the jack-in-the-box. */
-  jackHabit: number;
+  used: Record<string, number>;
   /** Its last cry (index into YELPS) and when. Kind -1 means it has never cried out. */
   lastYelp: { kind: number; tick: number };
   /** It will not cry out again before this tick. */
@@ -390,12 +390,12 @@ export interface SimState {
   /** The glass urn: how many drinks of water are left in it (0 is empty: the urn's state is "empty"). */
   urn: { drinks: number };
   /**
-   * Glimmers (thirteenth pass): things that go together sparkle when they're next to each other. How used it is to each
-   * pair's payoff (doll and bed, water and plant), forgotten slowly; whether the doll and the bed will pay again (they
+   * Glimmers (thirteenth pass): things that go together sparkle when they're next to each other. (How used it is to each
+   * pair's payoff is in `pet.used` since 11/21.) Whether the doll and the bed will pay again (they
    * pay once, then not until they've been apart a while), and since when they've been apart (-1 while together); and the
    * sparkles showing now, over which things (and which window, -1 for none), until when.
    */
-  glimmer: { habit: number[]; dollBedArmed: boolean; dollBedApartSince: number; shows: { ids: number[]; window: number; until: number }[] };
+  glimmer: { dollBedArmed: boolean; dollBedApartSince: number; shows: { ids: number[]; window: number; until: number }[] };
 }
 
 /** The pairs of things that glimmer when they're together (thirteenth pass, Rob). */

@@ -386,7 +386,8 @@ function jackPart(): void {
         g.world.jackCompany = 0;
         g.world.jackBoingFun = 0;
         g.world.jackBoingCompany = 0;
-        g.world.jackGetsUsed = 1;
+        // (Never used to it: since 11/21 that is the mind's switch for frights, off, for every fright.)
+        g.mind.wearsThin.fear = 0;
       }
       return g;
     }, { jackShutAfterSec: 10 });

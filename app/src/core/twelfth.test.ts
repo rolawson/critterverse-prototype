@@ -231,12 +231,13 @@ describe('saves from the eleventh pass', () => {
   });
 
   it('a doll squeezed before keeps how used to the squeak it was, and forgets it in quiet spells', () => {
+    // (Since 11/21 its count for the squeak is one of the mind's, `pet.used`, under the squeak's name.)
     const { state } = deserializeWithNotes(ELEVENTH_PASS_SQUEAKED);
-    expect(state.pet.squeakHabit).toBe(state.pet.squeaksHeard);
+    expect(state.pet.used['the doll squeaking']).toBe(state.pet.squeaksHeard);
     expect(state.pet.squeaksHeard).toBeGreaterThan(0);
-    const before = state.pet.squeakHabit;
-    run(state, ticks(defaultGenome().world.squeakForgetHalfLifeSec));
-    expect(state.pet.squeakHabit).toBeCloseTo(before / 2, 1);
+    const before = state.pet.used['the doll squeaking'];
+    run(state, ticks(defaultGenome().mind.forgetHalfLifeSec));
+    expect(state.pet.used['the doll squeaking']).toBeCloseTo(before / 2, 1);
   });
 
   it('a loaded pet carries on identically after another save and load', () => {

@@ -525,7 +525,7 @@ describe('glimmers: things that go together (section 11)', () => {
     const later = critterPutsDown(s, 'doll', bed.x + 4).find((e) => e.type === 'glimmer');
     const paid = later && later.type === 'glimmer' ? later.paid : 0;
     expect(paid).toBeLessThan(g.world.glimmerPay);
-    expect(paid).toBeGreaterThan(g.world.glimmerPay * g.world.glimmerGetsUsed);
+    expect(paid).toBeGreaterThan(g.world.glimmerPay * g.mind.getsUsed);
   });
 
   it('when you make a pair, it glimmers and catches the eye but pays nothing', () => {
@@ -620,7 +620,7 @@ describe('fitting them in (sections 8, 9 and 11)', () => {
     expect(thing(loaded, 'plant').state).toBe('sprout');
     expect(thing(loaded, 'urn').state).toBe('full');
     expect(loaded.urn.drinks).toBe(3);
-    expect(loaded.glimmer.habit).toEqual([0, 0]);
+    expect(Object.keys(loaded.pet.used).filter((k) => k.startsWith('a glimmer'))).toEqual([]);
     expect(loaded.layout.holds).toBe(true);
     const labels = decisionInputLabels();
     for (let i = 0; i < labels.length; i++) {
@@ -915,22 +915,23 @@ describe('the jack-in-the-box is scary and fun, and a little company (section 14
     expect(s.chem.drives[D('distress')]).toBeCloseTo(g.world.jackUpset, 2);
     expect(s.chem.drives[D('boredom')]).toBeLessThan(0.6 - g.world.jackFun + 0.02);
     expect(s.chem.drives[D('loneliness')]).toBeLessThan(0.6 - g.world.jackCompany + 0.01);
-    expect(s.pet.jackHabit).toBe(1);
+    expect(s.pet.used['the jack popping']).toBe(1);
   });
 
-  it('it gets used to the fright: each pop 80% of the one before, half of that forgotten every 90 quiet seconds', () => {
+  // (Since 11/21 by the mind's one rule: 75% a repeat, forgotten by half every 90 s. It was 80% for the jack.)
+  it('it gets used to the fright and the fun: each pop 75% of the one before, half of that forgotten every 90 s', () => {
     const g = defaultGenome();
     const s = createSim(2, undefined, 'full');
     s.chem.drives[D('fear')] = 0;
     pop(s);
     s.chem.drives[D('fear')] = 0;
     pop(s);
-    expect(s.chem.drives[D('fear')]).toBeCloseTo(g.world.jackFright * g.world.jackGetsUsed, 2);
-    expect(s.pet.jackHabit).toBeCloseTo(2, 1);
-    // 90 quiet seconds: half of it forgotten.
-    const before = s.pet.jackHabit;
+    expect(s.chem.drives[D('fear')]).toBeCloseTo(g.world.jackFright * g.mind.getsUsed, 2);
+    expect(s.pet.used['the jack popping']).toBeCloseTo(2, 1);
+    // 90 seconds: half of it forgotten.
+    const before = s.pet.used['the jack popping'];
     run(s, ticks(90));
-    expect(s.pet.jackHabit).toBeCloseTo(before / 2, 1);
+    expect(s.pet.used['the jack popping']).toBeCloseTo(before / 2, 1);
   });
 
   it('boinging the open jack eases boredom 0.05 and loneliness 0.03', () => {
@@ -948,10 +949,12 @@ describe('the jack-in-the-box is scary and fun, and a little company (section 14
     expect(s.chem.drives[D('loneliness')]).toBeLessThan(0.6 - g.world.jackBoingCompany + 0.01);
   });
 
-  it('an old save isn’t used to it yet', () => {
+  it('an old save isn’t used to it yet, or carries over what it was used to', () => {
     const old = JSON.parse(serialize(createSim(4, undefined, 'full')));
-    delete old.pet.jackHabit;
-    expect(deserialize(JSON.stringify(old)).pet.jackHabit).toBe(0);
+    delete old.pet.used;
+    expect(deserialize(JSON.stringify(old)).pet.used['the jack popping']).toBeUndefined();
+    old.pet.jackHabit = 1.5;
+    expect(deserialize(JSON.stringify(old)).pet.used['the jack popping']).toBe(1.5);
   });
 });
 

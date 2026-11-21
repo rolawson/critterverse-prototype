@@ -67,6 +67,11 @@ export interface Affordance {
    * what is about this thing (`yuckLesson` in the genome). It changes no drive, so it adds no lasting upset.
    */
   yuck?: boolean;
+  /**
+   * What it gets used to, by name, when that isn't simply what it did to what (every way of popping the jack is the one
+   * pop). See mind.ts: fun and frights wear thin with repeats.
+   */
+  source?: string;
   /** Plain words for the event log. "{thing}" is filled in with what it was done to. */
   note: string;
 }
@@ -215,19 +220,17 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   jack: {
     returnsAfterSec: 0,
     affordances: {
-      push: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', note: 'turned the handle and the jack-in-the-box popped out (eek!)' }),
-      hit: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', note: 'whacked the jack-in-the-box and it popped out (eek!)' }),
+      push: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', source: JACK_POP, note: 'turned the handle and the jack-in-the-box popped out (eek!)' }),
+      hit: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', source: JACK_POP, note: 'whacked the jack-in-the-box and it popped out (eek!)' }),
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the jack-in-the-box (yuck)' }),
-      // (Thirteenth pass, Rob: the pop is scary and fun, and a little company. It gets used to the fright: see
-      // `jackGetsUsed` and `affordanceFor` in sim.ts.)
+      // (Thirteenth pass, Rob: the pop is scary and fun, and a little company. It gets used to the fright and the fun, the
+      // way it gets used to anything: mind.ts. Every way of popping it is the one pop.)
       // Picking it up (or trying to throw it) jolts the handle: it pops (and it is not picked up). Rob, 11/20: keep popping.
-      grab: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
-      carry: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
-      throw: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
+      grab: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', source: JACK_POP, note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
+      carry: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', source: JACK_POP, note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
+      throw: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', source: JACK_POP, note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
     },
-    extras: (g) => [
-      `each pop frightens it ${Math.round(g.world.jackGetsUsed * 100)}% as much as the one before; it forgets half of that every ${g.world.jackForgetHalfLifeSec} quiet seconds`,
-    ],
+    extras: (g) => [`it gets used to the pop: ${usedLine(g)}`],
   },
   // Once it has popped it is just a toy on a spring until the player shuts it again.
   'open jack': {
@@ -263,7 +266,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     extras: (g) => [
       `holding or carrying it: boredom −${g.world.dollHoldFunPerSec} a second, and tiring (tiredness +${g.world.dollHoldTirePerSec} a second, not unpleasant)`,
       'sleeping with it is company only once it has heard the doll squeak',
-      `a squeak (you press its button, or it pushes or hits it): scared +${g.world.squeakFright} the first time, ${Math.round(100 * g.world.squeakGetsUsed)}% of that each time after (it forgets half of that every ${g.world.squeakForgetHalfLifeSec} quiet seconds); loneliness −${g.world.squeakComfort}; upset −${g.world.squeakCalm}; tiredness −${g.world.squeakWakes}; catches its eye (+${g.world.squeakDrawsEye}, fading)`,
+      `a squeak (you press its button, or it pushes or hits it): scared +${g.world.squeakFright} the first time; loneliness −${g.world.squeakComfort}; upset −${g.world.squeakCalm}; tiredness −${g.world.squeakWakes}; catches its eye (+${g.world.squeakDrawsEye}, fading); it gets used to the squeak: ${usedLine(g)}`,
     ],
   },
   // The lava lamp, switched off (thirteenth pass, Rob: it turns on and off). Off, it does nothing: looking at it is an
@@ -467,6 +470,16 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
   },
 };
+
+/** Every way of popping the jack is the one pop, to get used to. */
+export const JACK_POP = 'the jack popping';
+/** The squeak is one sound however it comes, to get used to. */
+export const DOLL_SQUEAK = 'the doll squeaking';
+
+/** "the fright 75% as much each time, forgotten by half every 90 s" (the mind's one rule, for a card). */
+function usedLine(g: Genome): string {
+  return `${Math.round(g.mind.getsUsed * 100)}% as much each time (the fright and the fun; not the company), forgotten by half every ${g.mind.forgetHalfLifeSec} s`;
+}
 
 function plantExtras(g: Genome): string[] {
   const w = g.world;

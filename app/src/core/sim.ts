@@ -38,6 +38,7 @@ import {
 import type { Genome } from './genome.ts';
 import { RETUNED_V11, RETUNED_V12, completeGenome, defaultGenome, retune } from './genome.ts';
 import { effortOf, exertion, walkEffort } from './body.ts';
+import { felt, sourceOf } from './mind.ts';
 import { inLow, lowMods, lowName } from './low.ts';
 import {
   actionInFocus,
@@ -76,6 +77,8 @@ import {
   BALL_ROLL_SPEED,
   BOUNCE_KEEP,
   CLASS_DEFS,
+  DOLL_SQUEAK,
+  JACK_POP,
   HEARD_QUIET,
   MAT_LEFT,
   MAT_RIGHT,
@@ -228,8 +231,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
       diedOf: -1,
       diedAt: -1,
       lastSobAt: -1,
-      squeakHabit: 0,
-      jackHabit: 0,
+      used: {},
       lastYelp: { kind: -1, tick: -1 },
       yelpReadyAt: 0,
       lastFeltAt: -1,
@@ -263,8 +265,12 @@ function newExpects(): SimState['pet']['expects'] {
 }
 
 function newGlimmer(): SimState['glimmer'] {
-  return { habit: [0, 0], dollBedArmed: true, dollBedApartSince: -1, shows: [] };
+  return { dollBedArmed: true, dollBedApartSince: -1, shows: [] };
 }
+
+/** How many sources it can be used to at once, and how long a source's name can be (so a broken save can't be huge). */
+const USED_MAX = 200;
+const USED_NAME_MAX = 80;
 
 export function serialize(s: SimState): string {
   return JSON.stringify(s);
@@ -619,7 +625,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     p.diedOf = -1;
     p.diedAt = -1;
     p.lastSobAt = -1;
-    p.squeakHabit = typeof p.squeaksHeard === 'number' && Number.isFinite(p.squeaksHeard) ? p.squeaksHeard : 0;
+    (p as { squeakHabit?: number }).squeakHabit = typeof p.squeaksHeard === 'number' && Number.isFinite(p.squeaksHeard) ? p.squeaksHeard : 0;
     if (Array.isArray(s.chem.drives)) {
       const cap = s.genome.low.above + 0.1;
       s.chem.drives = s.chem.drives.map((v) => {
@@ -659,8 +665,23 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   if (s.version !== 12) bad();
   // (No yuck's lesson under way: thirteenth pass, section 7.)
   if (s.chem && typeof s.chem === 'object' && typeof s.chem.yuck !== 'number') s.chem.yuck = 0;
-  // (Not used to the jack's pop yet: thirteenth pass.)
-  if (s.pet && typeof s.pet === 'object' && typeof s.pet.jackHabit !== 'number') s.pet.jackHabit = 0;
+  // (Getting used to things is one rule since 11/21: a save from before carries its counts for the squeak, the jack's pop
+  // and each glimmer over into it. Not used to the jack's pop yet, if it had no count for it.)
+  if (s.pet && typeof s.pet === 'object' && !s.pet.used) {
+    const p = s.pet as SimState['pet'] & { squeakHabit?: unknown; jackHabit?: unknown };
+    const used: Record<string, number> = {};
+    const carry = (key: string, v: unknown): void => {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 1e-3) used[key] = v;
+    };
+    carry(DOLL_SQUEAK, p.squeakHabit);
+    carry(JACK_POP, p.jackHabit);
+    const old = (s.glimmer as { habit?: unknown } | undefined)?.habit;
+    if (Array.isArray(old)) GLIMMER_PAIRS.forEach((pair, i) => carry(glimmerSource(pair), old[i]));
+    delete p.squeakHabit;
+    delete p.jackHabit;
+    p.used = used;
+  }
+  if (s.glimmer && typeof s.glimmer === 'object') delete (s.glimmer as { habit?: unknown }).habit;
   // (Nothing is expected of anything yet: a newborn doesn't know the bowl ever held soup. Laid out by the saved drives.)
   if (s.pet && typeof s.pet === 'object' && !s.pet.expects) {
     const n = Array.isArray(s.chem?.drives) ? s.chem.drives.length : 0;
@@ -754,10 +775,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     (!s.pet.dead || s.pet.diedOf >= 0) &&
     int(s.pet.diedAt) &&
     int(s.pet.lastSobAt) &&
-    whole(s.pet.squeakHabit) &&
-    s.pet.squeakHabit >= 0 &&
-    whole(s.pet.jackHabit) &&
-    s.pet.jackHabit >= 0 &&
+    usedCounts(s.pet.used) &&
     typeof s.seen === 'boolean' &&
     int(s.youHold) &&
     !!s.jam &&
@@ -896,7 +914,6 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     // (The urn looks empty exactly when it has no drinks left.)
     s.objects.every((o) => o.kind !== 'urn' || (o.state === 'empty') === (s.urn.drinks === 0)) &&
     !!s.glimmer &&
-    numbers(s.glimmer.habit, GLIMMER_PAIRS.length) &&
     typeof s.glimmer.dollBedArmed === 'boolean' &&
     int(s.glimmer.dollBedApartSince) &&
     Array.isArray(s.glimmer.shows) &&
@@ -959,10 +976,8 @@ function affordanceFor(s: SimState, verb: VerbName, obj: WorldObject | null): Af
   if (a && verb === 'sleep' && obj?.kind === 'bed' && a.drivesPerSec && dollBeside(s)) {
     return { ...a, drivesPerSec: { ...a.drivesPerSec, tiredness: -s.genome.world.sleepBedDollPerSec }, note: 'slept on the bed with the doll' };
   }
-  // The jack's pop frightens it less each time (thirteenth pass, Rob), forgotten in quiet spells, like the squeak.
-  if (a && a.physical === 'pop' && a.drives?.fear) {
-    return { ...a, drives: { ...a.drives, fear: a.drives.fear * Math.pow(s.genome.world.jackGetsUsed, s.pet.jackHabit) } };
-  }
+  // (The jack's pop frightening it less each time was its own rule here until 11/21: getting used to things is the mind's
+  // one rule now, in applyEffect.)
   // Eating the flower (thirteenth pass, Rob): while it is low, each feeling it is low in eases a little at once (a
   // reward, so it can learn the flower helps; the rest of the cure follows, quietly). While it is well, it's bitter.
   if (a && verb === 'eat' && a.physical === 'flower') {
@@ -1716,7 +1731,7 @@ function tickCandle(s: SimState): void {
 
 // --- The plant, the water and glimmers (thirteenth pass) -----------------------------------------
 
-/** The pairs whose glimmer pays, in the order of `glimmer.habit`. (The plant and a window only ever hint.) */
+/** The pairs whose glimmer pays, in the order the old saves' `glimmer.habit` had them. (The plant and a window only ever hint.) */
 export const GLIMMER_PAIRS: readonly GlimmerPair[] = ['doll and bed', 'water and plant'];
 
 function presentKind(s: SimState, kind: KindName): WorldObject | undefined {
@@ -1788,11 +1803,11 @@ function glimmer(s: SimState, pair: GlimmerPair, ids: number[], window: number, 
     if (o) catchEye(s, o, w.glimmerCatch);
   }
   let paid = 0;
-  const k = GLIMMER_PAIRS.indexOf(pair);
-  if (by === 'it' && pays && k >= 0 && w.glimmerPay > 0) {
-    const pay = w.glimmerPay * Math.pow(w.glimmerGetsUsed, s.glimmer.habit[k]);
-    s.glimmer.habit[k] += 1;
-    paid = applyDriveChanges(s, { boredom: -pay }, 1, 'a glimmer', ev);
+  if (by === 'it' && pays && GLIMMER_PAIRS.includes(pair) && w.glimmerPay > 0) {
+    // (It gets used to each pair's glimmer, the way it gets used to anything: mind.ts.)
+    const source = glimmerSource(pair);
+    paid = applyDriveChanges(s, felt(s.genome, { boredom: -w.glimmerPay }, usedTo(s, source)), 1, 'a glimmer', ev);
+    getUsedTo(s, source);
   }
   ev.push({ type: 'glimmer', tick: s.tick, pair, by, paid });
 }
@@ -1916,11 +1931,6 @@ function caughtRolling(s: SimState, o: WorldObject, ev: SimEvent[]): void {
 function tickGlimmer(s: SimState): void {
   const w = s.genome.world;
   const g = s.glimmer;
-  const f = fadePerTick(w.glimmerForgetHalfLifeSec);
-  for (let i = 0; i < g.habit.length; i++) {
-    const h = g.habit[i] * f;
-    g.habit[i] = h < 1e-3 ? 0 : h;
-  }
   if (g.shows.some((x) => x.until <= s.tick)) g.shows = g.shows.filter((x) => x.until > s.tick);
   if (g.dollBedArmed) return;
   const doll = presentKind(s, 'doll');
@@ -1953,12 +1963,8 @@ function tickFading(s: SimState): void {
   if (!isGuessing(s) && !gettingUp) scale(s.brain.heardNoun, fadePerTick(g.heardHalfLifeSec));
   if (!gettingUp) scale(s.brain.heardVerb, fadePerTick(g.heardHalfLifeSec));
   scale(s.brain.tried, fadePerTick(s.genome.lang.triedHalfLifeSec));
-  // The doll's squeak: what it got used to is slowly forgotten in quiet spells, so the fright creeps back.
-  const habit = s.pet.squeakHabit * fadePerTick(s.genome.world.squeakForgetHalfLifeSec);
-  s.pet.squeakHabit = habit < 1e-3 ? 0 : habit;
-  // The jack's pop, the same way (thirteenth pass).
-  const jack = s.pet.jackHabit * fadePerTick(s.genome.world.jackForgetHalfLifeSec);
-  s.pet.jackHabit = jack < 1e-3 ? 0 : jack;
+  // What it got used to is forgotten, by half every so often, whatever it does meanwhile (Rob, 11/21: one rule).
+  forgetUsed(s);
   // A thing you hold up in its sight stays shown for as long as you hold it there.
   const held = s.youHold >= 0 ? s.objects.find((o) => o.id === s.youHold && o.present) : undefined;
   const heldInSight = !!held && inSight(s, held.x);
@@ -2187,6 +2193,44 @@ function wakeUp(s: SimState, ev: SimEvent[], by: 'itself' | 'you'): void {
   beginAction(s, ev);
 }
 
+// --- Getting used to things (Rob, 11/21: the mind's one rule; see mind.ts) -----------------------------------------
+
+/** How used it is to a source right now (0: fresh). */
+function usedTo(s: SimState, source: string): number {
+  return s.pet.used[source] ?? 0;
+}
+
+/** One more repeat of a source. (The most worn are forgotten first if it ever knows too many.) */
+function getUsedTo(s: SimState, source: string): void {
+  const used = s.pet.used;
+  used[source] = (used[source] ?? 0) + 1;
+  const keys = Object.keys(used);
+  if (keys.length > USED_MAX) delete used[keys.reduce((a, b) => (used[a] <= used[b] ? a : b))];
+}
+
+/** It forgets by half every `mind.forgetHalfLifeSec`, whatever it does meanwhile. */
+function forgetUsed(s: SimState): void {
+  const f = fadePerTick(s.genome.mind.forgetHalfLifeSec);
+  const used = s.pet.used;
+  for (const k in used) {
+    const v = used[k] * f;
+    if (v < 1e-3) delete used[k];
+    else used[k] = v;
+  }
+}
+
+/** A glimmer's source, to get used to. */
+function glimmerSource(pair: GlimmerPair): string {
+  return `a glimmer: ${pair}`;
+}
+
+/** A save's counts: names to how used it is, finite and not negative, and not too many. */
+function usedCounts(u: unknown): boolean {
+  if (!u || typeof u !== 'object' || Array.isArray(u)) return false;
+  const entries = Object.entries(u as Record<string, unknown>);
+  return entries.length <= USED_MAX && entries.every(([k, v]) => k.length <= USED_NAME_MAX && typeof v === 'number' && Number.isFinite(v) && v >= 0);
+}
+
 /** Effort turned into what it costs (body.ts, `exertion`), applied the way a drift is: unpunished. */
 function exert(s: SimState, effort: number): void {
   const cost = exertion(s.genome, effort);
@@ -2215,7 +2259,10 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
   const fearBefore = s.chem.drives[FEAR];
   const painBefore = s.chem.drives[PAIN];
   const before = s.chem.drives.slice();
-  const relief = applyDriveChanges(s, aff.drives, scaleBy, aff.note, ev, aff.floors);
+  // Fun and frights wear thin with repeats of the same thing done to the same thing (Rob, 11/21: mind.ts).
+  const source = sourceOf(verb, obj ? CLASSES[obj.cls] : null, aff);
+  const relief = applyDriveChanges(s, felt(s.genome, aff.drives, usedTo(s, source)), scaleBy, aff.note, ev, aff.floors);
+  getUsedTo(s, source);
   // A yuck teaches its own lesson too, only about the thing (thirteenth pass, section 7): "not that", not "don't eat".
   if (aff.yuck) s.chem.yuck = Math.min(1, s.chem.yuck + s.genome.world.yuckLesson * (aff.drives?.distress ?? 0) * s.genome.chem.punishmentPerDriveRise);
   // The soup, the water or the flower eased a feeling: it will expect that of it again (thirteenth pass).
@@ -2297,8 +2344,7 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
     case 'pop':
       setState(obj, 'open');
       catchEye(s, obj, s.genome.world.popCatch);
-      // One more pop it is used to (thirteenth pass).
-      s.pet.jackHabit += 1;
+      // (One more pop it is used to: counted with every action, in applyEffect, since 11/21.)
       break;
     case 'play':
       pressJambox(s, obj, 'it', ev);
@@ -2438,7 +2484,10 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
   const aff = affordanceFor(s, verb, obj);
   if (aff) {
     // Slow, steady effects (resting) trickle in every tick for as long as the action lasts. (A rest in a light is spoiled.)
-    if (aff.drivesPerSec) applyDriveChanges(s, verb === 'rest' ? spoiled(s, aff.drivesPerSec) : aff.drivesPerSec, 1 / TICK_HZ, aff.note, ev, aff.floors);
+    // (They wear thin too, by how used it was to this when the go began: once its effect has landed, the count includes
+    // this go, so one less. Rob, 11/21.)
+    const perSec = felt(s.genome, aff.drivesPerSec, usedTo(s, sourceOf(verb, obj ? CLASSES[obj.cls] : null, aff)) - (pet.effectDone ? 1 : 0));
+    if (perSec) applyDriveChanges(s, verb === 'rest' ? spoiled(s, perSec) : perSec, 1 / TICK_HZ, aff.note, ev, aff.floors);
     if (aff.drifts) applyDrifts(s, aff.drifts);
     // One-off effects land halfway through.
     // (Coming to a thing lands when it gets there, above, not halfway.)
@@ -2459,10 +2508,11 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
 function squeak(s: SimState, ev: SimEvent[], by: 'you' | 'it'): void {
   const w = s.genome.world;
   const pet = s.pet;
-  // (Each squeak frightens it less, but it forgets that in quiet spells: twelfth pass.)
-  const fright = w.squeakFright * Math.pow(w.squeakGetsUsed, pet.squeakHabit);
+  // (Each squeak frightens it less, but it forgets that in time: since 11/21 by the mind's one rule, mind.ts.)
+  const heard = felt(s.genome, { fear: w.squeakFright, loneliness: -w.squeakComfort, tiredness: -w.squeakWakes, distress: -w.squeakCalm }, usedTo(s, DOLL_SQUEAK));
+  const fright = heard?.fear ?? 0;
   pet.squeaksHeard++;
-  pet.squeakHabit += 1;
+  getUsedTo(s, DOLL_SQUEAK);
   pet.squeakAt = s.tick;
   // Squeezed by the player, the noise is about the doll, not about whatever the pet was doing (Rob, 11/20): it startles
   // and turns to look at the doll, and what it was doing stops counting as the cause. So the fright (and the comfort)
@@ -2471,7 +2521,7 @@ function squeak(s: SimState, ev: SimEvent[], by: 'you' | 'it'): void {
   if (doll) startle(s, ev, doll);
   else if (pet.asleep) wakeUp(s, ev, 'you');
   const fear = s.chem.drives[FEAR];
-  applyDriveChanges(s, { fear: fright, loneliness: -w.squeakComfort, tiredness: -w.squeakWakes, distress: -w.squeakCalm }, 1, 'the doll squeaked', ev);
+  applyDriveChanges(s, heard, 1, 'the doll squeaked', ev);
   frightWakes(s, s.chem.drives[FEAR] - fear);
   ev.push({ type: 'squeak', tick: s.tick, by, fright });
   if (!doll) scheduleRedecide(s, s.genome.brain.reactionSec);
