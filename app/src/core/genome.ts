@@ -315,8 +315,17 @@ export interface Genome {
     standOff: number;
     /** Where it stands when told to come: closer than for acting. */
     comeStandOff: number;
-    /** Tiredness gained per room unit walked. (0.0002 until the tenth pass made the room wider.) */
+    /**
+     * Tiredness gained per room unit walked. (0.0002 until the tenth pass made the room wider; 0.0001 until the
+     * thirteenth, when Rob asked that getting about tire it more.) Unpunished.
+     */
     walkTirePerUnit: number;
+    /**
+     * Getting about tires it (thirteenth pass, Rob): picking something up (grab or carry) costs `grabTire` a go, and
+     * carrying it costs `carryTirePerUnit` a room unit on top of walking. Unpunished, like walking.
+     */
+    grabTire: number;
+    carryTirePerUnit: number;
     actSeconds: Record<VerbName, number>;
     /** Coming over always takes at least this long, so the player can see it happen. */
     comeMinSec: number;
@@ -723,6 +732,9 @@ export const RETUNED_V12: readonly string[] = [
   'world.sleepDollPerSec',
   'world.sleepBedPerSec',
   'world.sleepFloorPerSec',
+  // Getting about tires it more (section 15).
+  'body.walkTirePerUnit',
+  'body.exerciseTire',
 ];
 
 /** Set each of these genome paths to its value in `from`. */
@@ -961,7 +973,9 @@ export function defaultGenome(): Genome {
       reach: 9,
       standOff: 0.8,
       comeStandOff: 0.4,
-      walkTirePerUnit: 0.0001,
+      walkTirePerUnit: 0.0002,
+      grabTire: 0.01,
+      carryTirePerUnit: 0.0001,
       actSeconds: {
         wait: 1.2,
         come: 4,
@@ -994,7 +1008,8 @@ export function defaultGenome(): Genome {
       sleepMaxSec: 60,
       throwSpeed: 25,
       exerciseHunger: 0.005,
-      exerciseTire: 0.005,
+      // (0.005 until the thirteenth pass: Rob, "especially jumping and climbing".)
+      exerciseTire: 0.03,
       throwTire: 0.02,
       patsToWake: 3,
       patWakeWindowSec: 5,

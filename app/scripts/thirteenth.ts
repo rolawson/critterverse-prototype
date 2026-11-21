@@ -191,7 +191,25 @@ function candle(): void {
   console.log(`  minutes 3-10 (never lit ${fmt(unlit[1], 2)}, a third of it ${fmt(unlit[1] / 3, 2)}): one at a time ${fmt(before[1], 2)}, spreading ${fmt(after[1], 2)}`);
 }
 
-const parts: Record<string, () => void> = { alone, candle };
+/** Section 15's numbers as they were before this pass: walking 0.0001 a step, exercise 0.005, nothing for grabbing or carrying. */
+export function untired(g: Genome = defaultGenome()): Genome {
+  g.body.walkTirePerUnit = 0.0001;
+  g.body.exerciseTire = 0.005;
+  g.body.grabTire = 0;
+  g.body.carryTirePerUnit = 0;
+  return g;
+}
+
+/** Section 15: how often it sleeps, and what that does, with getting about tiring it (today) and not (before). */
+function tiring(): void {
+  console.log('\n== Section 15: getting about tires it (full room, 30 newborns, 20 minutes) ==');
+  for (const [name, g] of [['before (walk 0.0001, exercise 0.005)', () => untired()], ['today (walk 0.0002, exercise 0.03, grab 0.01, carry 0.0001)', () => defaultGenome()]] as const) {
+    deaths(`left alone, ${name}`, SEEDS.map((seed) => life(seed, 1200, {}, g())));
+    deaths(`a light touch, ${name}`, SEEDS.map((seed) => life(seed, 1200, { ...LIGHT_TOUCH, urnAfterSec: 10 }, g())));
+  }
+}
+
+const parts: Record<string, () => void> = { alone, candle, tiring };
 const only = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 for (const [name, f] of Object.entries(parts)) if (!only || only === name) f();
 // (Unused helpers kept for the parts still to come.)

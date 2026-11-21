@@ -102,7 +102,9 @@ describe('balance: how each feeling is raised and eased', () => {
     const g = defaultGenome();
     const fx = feelingEffects(g);
     const cycle = sleepCycleMin(g);
-    expect(cycle).toBeCloseTo((g.body.sleepAbove - g.body.sleepWakeBelow) / (g.chem.drives.tiredness.driftPerSec * 60) + (g.body.sleepMinSec + g.body.sleepMaxSec) / 120, 6);
+    // (Thirteenth pass: tired the way a busy critter gets, by itself plus walking half the time and a jump a minute.)
+    const busy = g.chem.drives.tiredness.driftPerSec * 60 + g.body.walkTirePerUnit * g.body.walkSpeed * 30 + g.body.exerciseTire;
+    expect(cycle).toBeCloseTo((g.body.sleepAbove - g.body.sleepWakeBelow) / busy + (g.body.sleepMinSec + g.body.sleepMaxSec) / 120, 6);
     const doll = fx.find((e) => e.feeling === 'loneliness' && e.how === 'slept with the doll');
     expect(doll?.often).toBeCloseTo(1 / cycle, 6);
     const sleeps = fx.filter((e) => e.feeling === 'tiredness' && e.counted && /^slept /.test(e.how));

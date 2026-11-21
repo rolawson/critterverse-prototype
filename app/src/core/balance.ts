@@ -250,6 +250,11 @@ const EXTRAS: Extra[] = [
   },
   { who: 'body', how: 'walking', per: 'second', changes: (g) => ({ tiredness: g.body.walkTirePerUnit * g.body.walkSpeed }), quiet: ['tiredness'] },
   {
+    who: 'body', how: 'carrying something about', per: 'second', changes: (g) => ({ tiredness: g.body.carryTirePerUnit * g.body.walkSpeed * g.body.carrySpeed }),
+    quiet: ['tiredness'], when: () => 'on top of walking',
+  },
+  { who: 'body', how: 'picking something up', per: 'go', changes: (g) => ({ tiredness: g.body.grabTire }), quiet: ['tiredness'] },
+  {
     who: 'body', how: 'exercise: every jump, throw and climb, and pushing or hitting the ball', per: 'go',
     changes: (g) => ({ hunger: g.body.exerciseHunger, tiredness: g.body.exerciseTire }), quiet: ['hunger', 'tiredness'],
   },
@@ -357,7 +362,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
 
   // How often each can come round on its own (see the top of this file).
   const cycle = sleepCycleMin(g);
-  const cycleWhy = `once a sleep, about every ${Math.round(cycle)} min (it has to get tired again)`;
+  const cycleWhy = `once a sleep, about every ${Math.round(cycle)} min (it has to get tired again: by itself, walking half the time and a jump a minute)`;
   const oftenOf = (e: Row): { often: number; oftenWhy: string } =>
     e.who === 'itself' ? { often: 1, oftenWhy: '' }
       : e.modifier ? { often: 0, oftenWhy: 'it changes how well another thing works, so it isn’t counted' }
@@ -384,10 +389,13 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
   });
 }
 
-/** Minutes between sleeps: from waking to sleepy at its own build-up of tiredness, plus a sleep of middling length. */
+/**
+ * Minutes between sleeps: from waking to sleepy, plus a sleep of middling length. Since the thirteenth pass it gets
+ * tired as a busy critter does (Rob: getting about tires it): by itself, plus walking half the time and a jump a minute.
+ */
 export function sleepCycleMin(g: Genome = defaultGenome()): number {
   const t = g.chem.drives.tiredness;
-  const perMin = t.driftPerSec * 60;
+  const perMin = t.driftPerSec * 60 + g.body.walkTirePerUnit * g.body.walkSpeed * 30 + g.body.exerciseTire;
   if (perMin <= 0) return Infinity;
   return (g.body.sleepAbove - g.body.sleepWakeBelow) / perMin + (g.body.sleepMinSec + g.body.sleepMaxSec) / 2 / 60;
 }

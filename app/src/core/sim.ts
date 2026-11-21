@@ -2042,7 +2042,9 @@ function walkToward(s: SimState, x: number): boolean {
   }
   pet.facing = dx > 0 ? 1 : -1;
   pet.x = clampRoom(s, pet.x + pet.facing * stepSize);
-  s.chem.drives[TIREDNESS] = Math.min(1, s.chem.drives[TIREDNESS] + stepSize * s.genome.body.walkTirePerUnit);
+  // (Carrying something tires it a little more, thirteenth pass.)
+  const perUnit = s.genome.body.walkTirePerUnit + (pet.holding >= 0 ? s.genome.body.carryTirePerUnit : 0);
+  s.chem.drives[TIREDNESS] = Math.min(1, s.chem.drives[TIREDNESS] + stepSize * perUnit);
   return false;
 }
 
@@ -2243,6 +2245,8 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
     case 'grab':
       if (s.pet.holding < 0) {
         caughtRolling(s, obj, ev);
+        // Picking it up tires it a little (thirteenth pass), unpunished.
+        driftDrive(s, TIREDNESS, s.genome.body.grabTire);
         s.pet.holding = obj.id;
         obj.on = -1;
         obj.vx = 0;

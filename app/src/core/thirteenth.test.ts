@@ -954,3 +954,45 @@ describe('the jack-in-the-box is scary and fun, and a little company (section 14
     expect(deserialize(JSON.stringify(old)).pet.jackHabit).toBe(0);
   });
 });
+
+describe('getting about tires it (section 15)', () => {
+  it('walking twice as tiring; carrying a little more on top; picking up +0.01; each jump and climb +0.03', () => {
+    const g = defaultGenome();
+    expect(g.body.walkTirePerUnit).toBe(0.0002);
+    expect(g.body.exerciseTire).toBe(0.03);
+    expect(g.body.grabTire).toBe(0.01);
+    expect(g.body.carryTirePerUnit).toBe(0.0001);
+    // Walking 20 steps, empty-pawed and then carrying.
+    const walk = (holding: boolean): number => {
+      const s = createSim(2, stillGenome(), 'full');
+      s.pet.x = 60;
+      const ball = thing(s, 'ball');
+      if (holding) s.pet.holding = ball.id;
+      s.chem.drives[D('tiredness')] = 0.2;
+      startDoing(s, 'jambox', 'come');
+      const from = s.pet.x;
+      for (let i = 0; i < ticks(2); i++) step(s);
+      const walked = Math.abs(s.pet.x - from);
+      return (s.chem.drives[D('tiredness')] - 0.2 - g.chem.drives.tiredness.driftPerSec * 2) / walked;
+    };
+    expect(walk(false)).toBeCloseTo(g.body.walkTirePerUnit, 5);
+    expect(walk(true)).toBeCloseTo(g.body.walkTirePerUnit + g.body.carryTirePerUnit, 5);
+    // Picking the ball up.
+    const s = createSim(2, undefined, 'full');
+    s.pet.x = thing(s, 'ball').x + 3;
+    s.chem.drives[D('tiredness')] = 0.2;
+    doUntilEffect(s, 'ball', 'grab');
+    expect(s.chem.drives[D('tiredness')]).toBeGreaterThan(0.2 + g.body.grabTire - 0.001);
+  });
+
+  it('a pet saved before gets today’s walking and exercise numbers', () => {
+    const old = JSON.parse(serialize(createSim(4, undefined, 'full')));
+    old.version = 11;
+    old.genome.body.walkTirePerUnit = 0.0001;
+    old.genome.body.exerciseTire = 0.005;
+    delete old.pet.patsAsleep;
+    const loaded = deserialize(JSON.stringify(old));
+    expect(loaded.genome.body.walkTirePerUnit).toBe(0.0002);
+    expect(loaded.genome.body.exerciseTire).toBe(0.03);
+  });
+});
