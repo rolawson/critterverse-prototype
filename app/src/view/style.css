@@ -665,3 +665,8 @@ summary {
   width: 14px;
   height: 14px;
 }
+
+/* A piece of the room's structure (R1: the stoop, the ladder, a shelf) can be dragged along the room. */
+canvas#stage.onpiece {
+  cursor: grab;
+}

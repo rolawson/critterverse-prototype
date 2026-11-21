@@ -2,7 +2,7 @@
 // and the Pat and Scold buttons beside a critter. Where each sits, and whether a point is on one.
 
 import type { Critter, SimState } from '../../core/index.ts';
-import { FLOOR_Y, PLATFORM_TOP, ellipse, roomToPx } from './stage.ts';
+import { FLOOR_Y, PLATFORM_TOP, ellipse, roomToPx, standPx } from './stage.ts';
 import { heldLift } from './things.ts';
 
 export const BADGE_R = 17;
@@ -143,7 +143,8 @@ export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number
  * Scold on its right, beside its body, so its speech bubble and its name over it never cover them.
  */
 export function patBadgeSpot(me: Critter, petPx: number): { pat: { x: number; y: number }; scold: { x: number; y: number } } {
-  const up = me.pet.perch >= 0 ? PLATFORM_TOP : 0;
+  // (R1: as high as it stands: the platform, the high shelf, the ladder, the stoop.)
+  const up = me.pet.perch >= 0 ? PLATFORM_TOP : standPx(me);
   const y = FLOOR_Y - 58 - up;
   const side = 50 * me.genome.look.size + 30;
   return { pat: { x: petPx - side, y }, scold: { x: petPx + side, y } };

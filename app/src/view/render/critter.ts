@@ -3,7 +3,7 @@
 
 import type { Critter, SimState } from '../../core/index.ts';
 import { CLASSES, DRIVES, TICK_HZ, VERBS, letDownBy } from '../../core/index.ts';
-import { BED_TOP, FLOOR_Y, PLATFORM_TOP, TRAMPOLINE_TOP, ellipse, mix, view } from './stage.ts';
+import { BED_TOP, FLOOR_Y, PLATFORM_TOP, TRAMPOLINE_TOP, ellipse, mix, standPx, view } from './stage.ts';
 
 const DISTRESS = DRIVES.indexOf('distress');
 
@@ -112,7 +112,9 @@ export function poseFor(s: SimState, petPx: number, time: number, listening: boo
   const walking = pet.phase === 'approach' || (acting && (verb === 'come' || verb === 'leave'));
   if (walking) pose.lift = Math.abs(Math.sin(time * 11)) * (pose.hurt ? 3 + 6 * Math.max(0, Math.sin(time * 5.5)) : 7);
   // Up on the floating platform it stands on top. Climbing up, it hops up there in an arc.
+  // (R1: wherever it is up, as high as the sim says: the high shelf, the ladder, the stoop.)
   if (pet.perch >= 0) pose.stand = PLATFORM_TOP;
+  else if (pet.up > 0) pose.stand = standPx(me);
   else if (acting && verb === 'climb') {
     const up = Math.min(1, progress * 2);
     pose.stand = PLATFORM_TOP * up;

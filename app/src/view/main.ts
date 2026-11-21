@@ -1,7 +1,7 @@
 // The thin browser layer: wires the page to the simulation and draws what it reports.
 
 import { KINDS, MAX_CRITTERS, TICK_HZ, bodyCard, living, meaningOf, selectedCritter, thingCard, wordsCard } from '../core/index.ts';
-import type { KindName } from '../core/index.ts';
+import type { KindName, PieceName } from '../core/index.ts';
 import type { Critter, SimEvent, SimState, Thinking } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
 import type { Frame } from './client.ts';
@@ -9,7 +9,7 @@ import { Panel, describeMeaning } from './panel.ts';
 import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
-import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, platformAt, pxToRoom, roomToPx, snapshotPositions, worldWidthPx } from './render.ts';
+import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
 
 const SAVE_KEY = 'critters.save.v2';
@@ -575,8 +575,11 @@ function stagePoint(e: { clientX: number; clientY: number }): { x: number; y: nu
 /** Dragging the empty floor scrolls the room. */
 let panning: { startClientX: number; startCam: number } | null = null;
 
-/** A thing, from the moment it is pressed until the pointer lets go. It only counts as a drag once it has moved. */
-let press: { startX: number; startY: number; cls: number; id: number; food: boolean; dragging: boolean } | null = null;
+/**
+ * A thing, from the moment it is pressed until the pointer lets go. It only counts as a drag once it has moved. (R1: or a
+ * piece of the room's structure, `piece`, which a drag moves about and a click leaves be.)
+ */
+let press: { startX: number; startY: number; cls: number; id: number; food: boolean; dragging: boolean; piece?: PieceName } | null = null;
 let dragging: { id: number; x: number; y: number } | null = null;
 const DRAG_PX = 14;
 
@@ -649,6 +652,13 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   const hit = hitTest(latest, p.x, p.y);
+  // A piece of the room's structure (R1, RL4): drag it along the room. A click on it does nothing.
+  if (hit?.kind === 'piece') {
+    closeBadges();
+    press = { startX: p.x, startY: p.y, cls: -1, id: -1, food: false, dragging: false, piece: hit.piece };
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
   if (!hit) {
     // The empty floor or wall: drag to scroll the room. (And any button showing goes away.)
     closeBadges();
@@ -696,17 +706,39 @@ canvas.addEventListener('pointermove', (e) => {
     'oncontrol',
     !press && !!latest && (controlAt(latest, p.x, p.y, openBadge?.id) !== null || onBadge(latest, p.x, p.y)),
   );
+  // (A piece of the room's structure shows it can be dragged: R1.)
+  canvas.classList.toggle('onpiece', !press && !!latest && hitTest(latest, p.x, p.y)?.kind === 'piece');
   if (!press) return;
   if (!press.dragging && Math.hypot(p.x - press.startX, p.y - press.startY) > DRAG_PX) {
     press.dragging = true;
     closeBadges();
   }
-  if (press.dragging) {
+  if (press.dragging && press.piece) {
+    // (The piece moves in the room as you drag it, and what is on it goes along: R1.)
+    canvas.classList.add('dragging');
+    pieceTo(press.piece, p.x, press.startX);
+  } else if (press.dragging) {
     dragging = { id: press.id, x: p.x, y: p.y };
     canvas.classList.add('dragging');
     holdAt(press.id, p.x);
   }
 });
+
+/**
+ * Drag a piece of the room's structure (R1): its middle follows the pointer, from where it was when the press began.
+ * Only news is sent, as for a thing held up.
+ */
+let pieceFrom: { piece: PieceName; x: number } | null = null;
+let pieceSent: { piece: PieceName; x: number; at: number } | null = null;
+function pieceTo(piece: PieceName, px: number, startPx: number, final = false): void {
+  if (!latest?.structure) return;
+  if (!pieceFrom || pieceFrom.piece !== piece) pieceFrom = { piece, x: latest.structure[piece] };
+  const x = pieceFrom.x + pxToRoom(px) - pxToRoom(startPx);
+  const now = performance.now();
+  if (!final && pieceSent && pieceSent.piece === piece && Math.abs(pieceSent.x - x) < 0.5 && now - pieceSent.at < 250) return;
+  pieceSent = { piece, x, at: now };
+  client.send({ type: 'piece', piece, x });
+}
 
 /** Is this point on the Pat or Scold showing over a critter? */
 function onBadge(s: SimState, x: number, y: number): boolean {
@@ -751,6 +783,13 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
   dragging = null;
   heldSent = null;
   canvas.classList.remove('dragging');
+  // A piece of the room's structure is put down where it was dragged to (R1). A click on one does nothing.
+  if (done.piece) {
+    if (done.dragging && !cancelled && latest) pieceTo(done.piece, stagePoint(e).x, done.startX, true);
+    pieceFrom = null;
+    pieceSent = null;
+    return;
+  }
   if (cancelled || !latest) {
     if (done.dragging || wasHeld) client.send({ type: 'hold', id: -1 });
     return;
@@ -758,9 +797,10 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
   const p = stagePoint(e);
   if (done.dragging) {
     // Food let go over the pet: it takes it from your hand. Anything else (food included) is put down where you let go.
-    // Let go over the floating platform's top, it is put up there (anything but the furniture).
+    // Let go over the floating platform's top, it is put up there (anything but the furniture). Over a shelf, on the
+    // shelf (R1).
     const kind = latest.objects.find((o) => o.id === done.id)?.kind ?? '';
-    const onto = kind !== 'platform' && canGoUp(kind) ? platformAt(latest, p.x, p.y) : null;
+    const onto = kind !== 'platform' && canGoUp(kind) ? surfaceAt(latest, p.x, p.y) : null;
     // (Held out to a critter, it is that critter that takes it: C1a.)
     const fed = done.food ? nearPet(latest, p.x, p.y) : null;
     if (fed !== null) client.send({ type: 'feed', who: fed });
@@ -962,7 +1002,8 @@ function logEvents(events: SimEvent[]): void {
       case 'moved': {
         const name = thingWord(e.kind);
         const up = e.on;
-        addLog(up ? `You put the ${name} up on the platform.` : `You moved the ${name}.`, 'you');
+        // (R1: or on a shelf.)
+        addLog(up ? `You put the ${name} up on the platform.` : e.shelf ? `You put the ${name} on the ${e.shelf} shelf.` : `You moved the ${name}.`, 'you');
         break;
       }
       case 'holding':
@@ -1002,7 +1043,8 @@ function logEvents(events: SimEvent[]): void {
         );
         break;
       case 'fell':
-        addLog(about(e, 'It fell off the platform!'), 'bad');
+        // (R1: or off the ladder or the high shelf, a small knock.)
+        addLog(about(e, `It fell off the ${e.from ?? 'platform'}!`), 'bad');
         break;
       case 'unseen':
         // A tap on a thing it can't see from where it is: no pointing (thirteenth pass). Its button still works.

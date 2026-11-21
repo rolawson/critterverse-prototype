@@ -2,10 +2,10 @@
 // light, the doll and its squeak, the jack-in-the-box, the soup, the jambox and the lava lamp. `drawThing` picks the right one.
 
 import type { SimState } from '../../core/index.ts';
-import { CLASSES, TICK_HZ, VERBS } from '../../core/index.ts';
+import { CLASSES, TICK_HZ, VERBS, heightOf } from '../../core/index.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawPlant, drawUrn } from './garden.ts';
-import { FLOOR_Y, PLATFORM_TOP, PX_PER_UNIT, ellipse } from './stage.ts';
+import { FLOOR_Y, PLATFORM_TOP, PX_PER_UNIT, ellipse, levelPx, standPx } from './stage.ts';
 
 /** A thing the pet holds is drawn this much higher, at its mouth. */
 const HELD_LIFT = 34;
@@ -392,8 +392,9 @@ export function drawCandleLight(ctx: CanvasRenderingContext2D, s: SimState, x: n
  */
 export function heldLift(s: SimState, o: SimState['objects'][number]): number {
   const holder = s.critters.find((c) => c.pet.holding === o.id);
-  if (holder) return HELD_LIFT + (holder.pet.perch >= 0 ? PLATFORM_TOP : 0);
-  return o.on >= 0 ? PLATFORM_TOP : 0;
+  if (holder) return HELD_LIFT + (holder.pet.perch >= 0 ? PLATFORM_TOP : standPx(holder));
+  // (R1: on a shelf, its top; on the floor, the stoop where it is.)
+  return o.on >= 0 ? PLATFORM_TOP : levelPx(heightOf(s, o));
 }
 
 /** One thing in the room, standing on the floor at x (stage pixels). */
