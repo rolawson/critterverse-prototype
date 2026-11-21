@@ -1,0 +1,63 @@
+name: Play link (GitHub Pages)
+
+# Builds app/ and publishes app/dist as the play link.
+# Written 11/20 and not yet run. It does nothing until Rob (1) pushes the repo to GitHub and
+# (2) turns Pages on: Settings, Pages, Source: "GitHub Actions". Nothing is published before that.
+# The build uses base './' (app/vite.config.ts), so it works from the project's sub-path,
+# e.g. https://<user>.github.io/<repo>/.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time. A newer one waits for the running one rather than cutting it off.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      # "npm run build" type-checks first, then runs vite build.
+      - name: Build
+        run: npm run build
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

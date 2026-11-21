@@ -304,3 +304,16 @@ Rob asked what should happen when a critter learns the wrong word. His answer: l
 - **Hide the forget ×** in a debug option once fixing works.
 - **Stakes:** a wrong word ("eat" meaning "jump") can cost a hungry critter time, but never its life by itself. Its urge to bite when hungry, and feeding by hand, still feed it.
 - **With more critters:** a wrong word can spread. Once several critters share it, it's their word: the start of a dialect ("Teaching between critters" in `DESIGN.md`). Don't correct it. The player can teach their own word alongside, since two words for one thing already work.
+
+## Later, not this pass: the critter hears a near-word as a word it knows (Rob, 11/20)
+
+Rob: the mic is unusable because spelling is so unforgiving. He says "beddy" and it writes "betty", "beddie" or "baddie"; he says "sleepa" and it writes "sleeper" or "sleepah". He asked for the mic to choose near-words already in the vocabulary, and for the critter itself to approximate to the nearest word when appropriate.
+
+- **Two parts.** The mic part (same sound, different spelling, fixed quietly in `app/src/view/soundalike.ts`) is being built alongside the thirteenth pass, on its own branch. This part is the critter's. It waits for the thirteenth pass, because it changes the save (the thirteenth pass moves it to version 12) and the pat and scold handling in `sim.ts`.
+- **What it does. default:** a word it has never met that is one sound away from a word it has (one vowel off, "baddie" for "beddy", or one letter more or less in a longer word) is heard as that word, but unsure. It says "beddy?" and acts on it at half strength. A pat means yes: the new spelling joins the word, so next time it's heard plainly. A scold means no: the two are kept apart for good, and the new one is learned as a word of its own.
+- **It asks, never swaps quietly.** A different real word is often one vowel off ("buddy", "body"), so the critter checks instead of assuming. Words under four letters must match exactly ("bed", "bad").
+- **Typed and spoken alike.** It's the core, so a typo gets the same "beddy?".
+- **Your typed spelling wins. default:** type a word that sounds the same as one it learned from the mic, and the word takes your spelling: it shows "beddy", not "betty".
+- **How forgiving its ears are** is a genome number, so critters can differ.
+- **Goes with** "when a critter learns the wrong word" above: both are fixed with pat and scold, so build them in the same pass.
+- **Measure:** teaching time for "beddy" and "sleepa" with a stand-in player who misspells them a third of the time, against one who never does.
