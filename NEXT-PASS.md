@@ -293,7 +293,9 @@ Rob asked whether the critter should learn to bring the doll to the bed, and cal
 
 **Update (Rob, 11/20):** this pass tries a short cut for two pairs. The glimmer (section 11) pays at the moment the doll lands by the bed, and the brain learns what it holds. That can teach the habit without B4. B4 is still what lets a later payoff teach any chain, with no pair picked by hand.
 
-## Later, not this pass: when a critter learns the wrong word (Rob, 11/20)
+## Built (11/21, pass 15, not merged): when a critter learns the wrong word (Rob, 11/20)
+
+**Built** on branch `claude/pass-15-7d26d9` (`107513a`): a firmly wrong "eat" is fixed in a median 3 corrections (2 with the apple shown), the head tilts, the forget × is behind a debug switch. What was built and measured: `app/NOTES.md`, "Fifteenth pass". The plan as written:
 
 Rob asked what should happen when a critter learns the wrong word. His answer: let it play out, make it easy to spot, and let the player fix it with pat and scold. The game never corrects it on its own.
 
@@ -308,7 +310,7 @@ Rob asked what should happen when a critter learns the wrong word. His answer: l
 
 ## Built (11/21): the critter hears a near-word as a word it knows (Rob, 11/20)
 
-**Done:** both parts are on main: the mic's spelling (`707334a`, 11/20) and the critter asking "bed?" (`f6b139b`, 11/21). The wrong-word fix it was to be built with (the section above) and the praise and scold words (below) are not built yet. The plan as written:
+**Done:** both parts are on main: the mic's spelling (`707334a`, 11/20) and the critter asking "bed?" (`f6b139b`, 11/21). The wrong-word fix it was to be built with (the section above) and the praise and scold words (below) were built in pass 15 (11/21), not merged yet. The plan as written:
 
 Rob: the mic is unusable because spelling is so unforgiving. He says "beddy" and it writes "betty", "beddie" or "baddie"; he says "sleepa" and it writes "sleeper" or "sleepah". He asked for the mic to choose near-words already in the vocabulary, and for the critter itself to approximate to the nearest word when appropriate.
 
@@ -321,7 +323,9 @@ Rob: the mic is unusable because spelling is so unforgiving. He says "beddy" and
 - **Goes with** "when a critter learns the wrong word" above: both are fixed with pat and scold, so build them in the same pass.
 - **Measure:** teaching time for "beddy" and "sleepa" with a stand-in player who misspells them a third of the time, against one who never does.
 
-## Later, not this pass: praise and scold words (Rob, 11/20 and 11/21)
+## Built (11/21, pass 15, not merged): praise and scold words (Rob, 11/20 and 11/21)
+
+**Built** on branch `claude/pass-15-7d26d9` (`2582e00`): "no" and "good" known in 3 pairings, teaching by "good" 8% slower than Pat, "good" at 38% of its pull after 20 unbacked uses, "no candle" just short of its target. A spoken "no" scolds only once it is its word for its hurt cry (the plan's default, below). What was built and measured: `app/NOTES.md`, "Fifteenth pass". The plan as written:
 
 Rob wants to praise and scold in words as well as with the Pat and Scold buttons, so a sentence can carry more ("no touch candle"). His idea: a word heard while it's patted again and again means yes; a word heard while it's scolded again and again means no. **Any words work:** "good" and "no", "yes" and "stop", or the player's own. Nothing in the critter knows English. **Rob's call (11/21): they are its words for its two cries.**
 

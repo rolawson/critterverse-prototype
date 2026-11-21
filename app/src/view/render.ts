@@ -976,6 +976,8 @@ interface PetPose {
   shaking: boolean;
   /** Let down by what it is looking at (the empty bowl, the empty urn, the plant out of flower): a small frown. */
   letDown: boolean;
+  /** Torn about a word it heard (pass 15): its head (its whole round body) tilts by this many radians. 0 for not. */
+  tilt: number;
   /** Standing on top of something (the bed, the trampoline), this many pixels above the floor. */
   stand: number;
 }
@@ -1009,6 +1011,7 @@ function poseFor(s: SimState, petPx: number, time: number, listening: boolean): 
     sad: lowOn(s, 'loneliness'),
     mad: lowOn(s, 'distress'),
     letDown: letDownBy(s) !== null,
+    tilt: 0,
     hurt: lowOn(s, 'pain'),
     shaking: lowOn(s, 'fear'),
     stand: 0,
@@ -1096,6 +1099,16 @@ function poseFor(s: SimState, petPx: number, time: number, listening: boolean): 
     pose.squashX += 0.06 * Math.sin(progress * Math.PI);
   }
   if (pet.said.tick >= 0 && s.tick - pet.said.tick < 1.2 * TICK_HZ && pet.said.text) pose.mouthOpen = Math.max(pose.mouthOpen, 0.6);
+  // Torn about a word it heard (pass 15): it holds still and tilts its head to one side, ears up, eyes wide. It eases
+  // into the tilt and out of it.
+  const tiltLeft = (pet.tiltUntil - s.tick) / TICK_HZ;
+  if (tiltLeft > 0 && !pet.asleep) {
+    const span = Math.max(0.1, s.genome.lang.tiltSec);
+    const into = Math.min(1, (span - tiltLeft) / 0.25, tiltLeft / 0.25);
+    pose.tilt = -pet.facing * 0.26 * Math.max(0, into);
+    pose.earPerk = 1;
+    pose.eyeScale = Math.max(pose.eyeScale, 1.15);
+  }
   return pose;
 }
 
@@ -1131,6 +1144,15 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
   ctx.fillStyle = 'rgba(0,0,0,0.13)';
   ellipse(ctx, cx, baseY + 4, rx * (1 - pose.lift / 260), 9 * (1 - pose.lift / 260));
   ctx.fill();
+
+  // Torn about a word: the whole of it tilts about its feet (the shadow stays put).
+  const tilted = pose.tilt !== 0;
+  if (tilted) {
+    ctx.save();
+    ctx.translate(cx, baseY - pose.lift);
+    ctx.rotate(pose.tilt);
+    ctx.translate(-cx, -(baseY - pose.lift));
+  }
 
   // Tail: a small curl behind it.
   ctx.strokeStyle = bodyColour;
@@ -1335,9 +1357,11 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
     ctx.fill();
   }
 
-  // A question mark while it is trying to work a word out.
+  if (tilted) ctx.restore();
+
+  // A question mark while it is trying to work a word out, or tilting its head over one.
   const bubbleUp = s.pet.said.text !== '' && s.pet.said.tick >= 0 && (s.tick - s.pet.said.tick) / TICK_HZ < 2.6;
-  if (pose.wondering && !bubbleUp && !pose.eyesClosed) {
+  if ((pose.wondering || tilted) && !bubbleUp && !pose.eyesClosed) {
     ctx.font = '700 30px system-ui, sans-serif';
     ctx.fillStyle = 'rgba(226,112,58,0.9)';
     ctx.fillText('?', cx + rx * 0.55, cy - ry - 14 - Math.sin(time * 4) * 4 - pose.lift * 0.2);

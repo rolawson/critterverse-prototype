@@ -1,6 +1,6 @@
 // The thin browser layer: wires the page to the simulation and draws what it reports.
 
-import { KINDS, TICK_HZ, bodyCard, thingCard } from '../core/index.ts';
+import { KINDS, TICK_HZ, bodyCard, thingCard, wordsCard } from '../core/index.ts';
 import type { KindName } from '../core/index.ts';
 import type { SimEvent, SimState, Thinking } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
@@ -438,7 +438,9 @@ function updateCard(): void {
   const card = thingCard(latest.genome, kind);
   // (And the critter's own card, folded up under it: what its actions take out of it. Rob, 11/21.)
   const body = bodyCard(latest.genome);
-  const key = `${card.title}|${card.lines.join('|')}|${body.lines.join('|')}`;
+  // (And how it learns words, pass 15.)
+  const words = wordsCard(latest.genome);
+  const key = `${card.title}|${card.lines.join('|')}|${body.lines.join('|')}|${words.lines.join('|')}`;
   if (key === cardKey) return;
   cardKey = key;
   el('cardtitle').textContent = cardKind ? card.title : `${card.title} (what it is looking at)`;
@@ -454,6 +456,8 @@ function updateCard(): void {
   fill('cardlines', card.lines);
   el('bodytitle').textContent = body.title;
   fill('bodylines', body.lines);
+  el('wordstitle').textContent = words.title;
+  fill('wordslines', words.lines);
 }
 
 // --- The room: click a thing to point at it, tap the pet, drag the food to the pet ---------------
@@ -721,6 +725,9 @@ function addLog(text: string, cls = ''): void {
   while (log.children.length > 7) log.lastElementChild!.remove();
 }
 
+/** The last pull seen of each of its cry words, so the log says once when one has worn thin. */
+const cryPull = new Map<string, number>();
+
 function logEvents(events: SimEvent[]): void {
   for (const e of events) {
     switch (e.type) {
@@ -731,6 +738,26 @@ function logEvents(events: SimEvent[]): void {
         if (e.kind === 'who') addLog(`It learned its name: "${e.shown}"`, 'learned');
         else addLog(`It learned "${e.shown}" = ${describeMeaning(e.kind, e.name, true)}`, 'learned');
         break;
+      case 'doubt':
+        // Scolded right after it acted on a word it knew (pass 15): the word is in doubt now.
+        addLog(
+          e.known
+            ? `It isn't so sure "${e.shown}" means ${describeMeaning(e.kind, e.name, true)} now.`
+            : `It no longer thinks "${e.shown}" means ${describeMeaning(e.kind, e.name, true)}.`,
+          'bad',
+        );
+        break;
+      case 'tilt':
+        addLog(`It tilted its head: it isn't sure what "${e.shown}" means.`, 'pet');
+        break;
+      case 'cryword': {
+        // Its word for a cry ("good", "no"), heard: a little of the feeling, fading if you never back it with Pat or Scold.
+        // Said once, the first time it has worn below half.
+        const was = cryPull.get(e.word) ?? 1;
+        cryPull.set(e.word, e.pull);
+        if (e.pull < 0.5 && was >= 0.5) addLog(`"${e.shown}" means less to it now: back it up with ${e.kind === 'hurt' ? 'Scold' : 'Pat'} now and then.`);
+        break;
+      }
       case 'yelped':
         // (With a word for the cry, the "It said: ouch!" line already says it.)
         if (!e.word) addLog(e.kind === 'hurt' ? 'It yelped: that hurt.' : 'It squealed with delight.', e.kind === 'hurt' ? 'bad' : 'learned');
@@ -1061,7 +1088,9 @@ function hintFor(t: Thinking): string {
   // It just cried out and has no word for that cry: a word said now, and a pat, becomes its word for it.
   if (t.yelp && !t.yelp.wordKnown && t.yelp.recent && known.length > 0 && !t.ill) {
     const hurt = t.yelp.name === 'hurt';
-    return `It just ${hurt ? 'yelped' : 'squealed'}. *Say a word for that right now* (like *${hurt ? 'ouch' : 'yay'}*), then *pat it*.`;
+    // (Pass 15: no pat needed. Said straight after the cry a few times, the word becomes its word for it, and then saying
+    // it works a little like the button. A word it doesn't know yet, since one it uses has to lose its meaning first.)
+    return `It just ${hurt ? 'yelped' : 'squealed'}. *Say a word it doesn't know right now* (like *${hurt ? 'no' : 'good'}*). Do it each time it ${hurt ? 'yelps' : 'squeals'}: after about three, saying it works a little like *${hurt ? 'Scold' : 'Pat'}*.`;
   }
   if (level('loneliness') >= 0.6 && name && !t.ill && t.lookingAt !== 'hand') {
     return `It's lonely. Hold your pointer over the room (on a phone, touch the floor) and say *${name.shown}*: it comes to your hand. A pat helps too.`;
@@ -1140,7 +1169,22 @@ function showHint(text: string): void {
 
 // --- Frames ------------------------------------------------------------------------------
 
-const panel = new Panel((word) => client.send({ type: 'forget', word }));
+// The forget × is a debugging tool behind its own switch (pass 15: a wrong word is fixed with pat and scold now).
+const DEBUG_KEY = 'critters.debug';
+const debugBox = el<HTMLInputElement>('debug');
+try {
+  debugBox.checked = localStorage.getItem(DEBUG_KEY) === '1';
+} catch {
+  // Storage is unavailable: the switch starts off.
+}
+debugBox.addEventListener('change', () => {
+  try {
+    localStorage.setItem(DEBUG_KEY, debugBox.checked ? '1' : '0');
+  } catch {
+    // Not remembered: fine.
+  }
+});
+const panel = new Panel((word) => client.send({ type: 'forget', word }), () => debugBox.checked);
 let previous: Previous | null = null;
 let current: Previous | null = null;
 let lastPanelAt = 0;

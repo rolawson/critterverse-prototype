@@ -334,7 +334,7 @@ describe('real saves from the ninth-pass build', () => {
     expect(before.version).toBe(7);
     expect(before.pet.perch).toBeGreaterThanOrEqual(0);
     const { state, notes } = deserializeWithNotes(perched);
-    expect(state.version).toBe(12);
+    expect(state.version).toBe(13);
     expect(notes.removedThings).toEqual([]);
     expect(notes.forgotWords).toEqual([]);
     expect(notes.addedThings.sort()).toEqual(['hand', 'jambox', 'plant', 'soup', 'trampoline', 'urn']);

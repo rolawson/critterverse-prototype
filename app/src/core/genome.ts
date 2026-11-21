@@ -239,6 +239,54 @@ export interface Genome {
     guessMiss: number;
     /** A near-word it takes for a word it knows acts on that word at this share of full strength, until a pat or scolding settles it. */
     nearStrength: number;
+    /**
+     * Fixing a wrong word (pass 15, Rob: let it play out, fix it with pat and scold). A scolding within `wrongWordSec` of
+     * starting an action that carried out a word it knows ("jump", and it jumped) also weakens that word's link to what
+     * it did, by this share: less than `denyDown` for a word it is still learning, because old habits stick.
+     */
+    wrongWordDown: number;
+    wrongWordSec: number;
+    /**
+     * ...and the word is in doubt for `doubtSec`: heard, it waits for a yes or a no, as for a word it is still learning, and
+     * acts on it at `doubtStrength` of full strength. A pat for the right thing then moves the meaning over; a scolding
+     * pushes the old one further down.
+     */
+    doubtSec: number;
+    doubtStrength: number;
+    /**
+     * Torn between two meanings: a word it knows (or doubts) whose second meaning is at least `tornAt` of its first. Hearing
+     * a torn or doubted word, it holds still and tilts its head for `tiltSec`, then acts.
+     */
+    tornAt: number;
+    tiltSec: number;
+    /**
+     * Praise and scold words (pass 15, Rob: they are its words for its two cries). A word said within `yelpWordWindowSec`
+     * of a cry, with no pat, counts as this share of a pat's "yes" straight away, so a few pairings teach it. (The plan's
+     * default was a third. Measured, a third left 5 to 7 pets in 30 never learning it in 8 goes: the pats reward what it
+     * is doing, so it does it again and the word goes to that; and a pet scolded four times is too upset to yelp. At 0.47,
+     * 60 of 60 learn "no" and 59 of 60 "good", in 3 pairings; at 0.49 "no" takes 2.)
+     */
+    cryPairShare: number;
+    /**
+     * Hearing its word for being delighted ("good") brings back this much reward, its word for being hurt ("no") this much
+     * punishment: about half a pat's (0.4 and its company) or a scolding's (about 0.5). No feeling changes: company, calm
+     * and rest still come from your hand. It answers a word on its mind like the Pat or Scold button.
+     */
+    praiseWordReward: number;
+    scoldWordPunishment: number;
+    /**
+     * It wears off: heard without a real pat or scolding (or that cry) within `cryBackedSec` either side, its pull drops
+     * by `cryWears`; backed, it gets back `cryRecovers` of what it had lost. The meaning stays.
+     */
+    cryBackedSec: number;
+    cryWears: number;
+    cryRecovers: number;
+    /**
+     * "no" and a thing ("no candle"): the punishment arrives `scoldAimSec` after the sentence, so the look comes first,
+     * and this share of it spreads over every touching action on that thing, as a burn's does (without raising soreness).
+     */
+    scoldAimSec: number;
+    scoldAimSpreads: number;
     /** While guessing, just standing there is this much less appealing. */
     guessWaitPenalty: number;
     /** How firmly the player must be singling something out for a new word to count as its name, not a thing to guess. */
@@ -977,6 +1025,20 @@ export function defaultGenome(): Genome {
       guessSec: 20,
       guessMiss: 0.3,
       nearStrength: 0.5,
+      wrongWordDown: 0.35,
+      wrongWordSec: 3,
+      doubtSec: 120,
+      doubtStrength: 0.5,
+      tornAt: 0.6,
+      tiltSec: 1,
+      cryPairShare: 0.47,
+      praiseWordReward: 0.2,
+      scoldWordPunishment: 0.25,
+      cryBackedSec: 3,
+      cryWears: 0.05,
+      cryRecovers: 0.5,
+      scoldAimSec: 0.5,
+      scoldAimSpreads: 1,
       guessWaitPenalty: 1,
       namingAbove: 0.25,
       triedStep: 1.0,
