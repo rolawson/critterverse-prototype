@@ -1067,11 +1067,12 @@ The plan is `research/effort-habits-disappointment.md` (Rob, 11/21: "perfect. th
 20. **It switches the lamp on and leaves it on**, and the light spoils its sleep.
 21. **Tired is a need you have to see to now** (Rob's dark-and-quiet sleep, 11/20). With a light touch, 18 to 24 of 30 pets fall into languor in 20 minutes, and without the urn refilled 2 of 30 die of it. One way to soften it, not built: worn out (at its worst, 0.95), it drops off wherever it is. While the lamp is on, its bed and the doll are out. Nothing tells the player that the lamp is what keeps it from sleeping, apart from the cards.
 22. ~~**It jumps more and more, and it tires it**~~ _11/21: no longer grows (12.3 → 5.7 a minute by minutes 15 to 20), and bouncing is 32% of its tiredness, was 68%: see "Effort, getting used to things, disappointment"._ (Rob, 11/20). Never scolded, a newborn bounces 4.2 times a minute in its first 5 minutes and 12.3 by minutes 15 to 20, mostly on the bed: each bounce eases boredom, a reward, so the habit grows. A bed bounce costs 0.06 tiredness, charged twice (the bed's own 0.03, and 0.03 as exercise since section 15), and bouncing is 55% of all its tiredness. Scolding works only if it comes quickly: within 0.3 s of a bounce, jumping falls to under 0.1 a minute; within 2 s, about 0.3; 3 s after, it stays near 2 (the scold lands on whatever it is doing next). A habit already set falls from 8 to about 1 a minute. Charging the bed bounce once: sleeps 0.69 → 0.51 a minute, bouncing 40% of its tiredness, but the habit still grows (`node scripts/thirteenth.ts jumps`).
-23. **Saying "no" isn't a scold, and it teaches the wrong thing** (Rob, 11/20, on the microphone's lag). Only the Scold button scolds. A word said to it, "no" included, is a word to learn, and your voice eases its loneliness (0.04, a small reward for whatever it is doing). Said 1.5 s after each bounce from minute 10, "no" made it jump a little more (13.2 a minute by minutes 15 to 20, against 12.3), and in 10 of 30 pets "no" came to mean "jump". Scold pressed 1.5 s after each bounce halved the habit (6.9). Not yet measured: the microphone's own lag in Rob's browser (the page could show it in the log, from the recogniser's own start-of-speech moment to the final words).
+23. **Saying "no" isn't a scold, and it teaches the wrong thing** (Rob, 11/20, on the microphone's lag). Only the Scold button scolds. A word said to it, "no" included, is a word to learn, and your voice eases its loneliness (0.04, a small reward for whatever it is doing). Said 1.5 s after each bounce from minute 10, "no" made it jump a little more (13.2 a minute by minutes 15 to 20, against 12.3), and in 10 of 30 pets "no" came to mean "jump". Scold pressed 1.5 s after each bounce halved the habit (6.9). Not yet measured: the microphone's own lag in Rob's browser (the page could show it in the log, from the recogniser's own start-of-speech moment to the final words). _Fifteenth pass: once "no" is its word for its hurt cry (said after the yelp, three times), saying it works like a small Scold. An untaught "no" is still an ordinary word, and the bounce test above hasn't been re-run._
 
 
 ## Next
 
+000. **Rob tries the words pass** (about 5 minutes, branch `claude/pass-15-7d26d9`): "Try it" under "Fifteenth pass". HQ merges after he looks.
 00. **Build effort, getting used to things, and disappointment** (agreed with Rob 11/21): the plan is in `research/effort-habits-disappointment.md`, three steps, each committed and measured.
 0. **Rob plays the thirteenth pass** (about 10 minutes, on its branch): the plant, the urn and its button, the lamp switch, a tap at something far away, three pats to wake it. Then one call: how harsh should being alone be? Left alone 20 minutes, 30 of 30 still die (target 2 to 6); loneliness and hunger both kill (What feels off 17).
 0b. **Rob's other calls from the thirteenth pass:** keep section 15's tiring numbers (it sleeps three times as much); is "It can't see the ... from here" enough when a tap does nothing (What feels off 19); should glimmers pay more, or go (they teach no habit).
@@ -1113,4 +1114,80 @@ The critter's half of the mic fix (Rob, 11/20: "bad" heard for "bed" when it has
 - **Teaching a word one vowel off a known one asks first** ("buddy" after "beddy" is asked as "beddy?"). A scold lets it in, after which the two are kept apart. That is the intended trade.
 - **Save:** optional `alsoSpelled`, `keptApart` on a word and `near` on `lang.pending`, checked in the `sim.ts` validator. No version bump; old saves load as they were (`completeGenome` fills `nearStrength`).
 - **Tests:** `nearword.test.ts`, 12 tests; whole suite 327 passing. Only a stand-in typed player: **no real voice tried**.
-- **Not built:** your typed spelling replacing a mic spelling; a misspelling measure; the "wrong word" fix.
+- **Not built:** your typed spelling replacing a mic spelling; a misspelling measure; the "wrong word" fix. _(The wrong-word fix and the misspelling measure came in the fifteenth pass, below.)_
+
+## Fifteenth pass: fixing a wrong word, praise and scold words (overnight 11/21)
+
+Built on branch `claude/pass-15-7d26d9` (cut from main at `dfd5f80`), **not merged**. The plan is `NEXT-PASS.md`, "when a critter learns the wrong word" and "praise and scold words". Rob was asleep, so every open choice took the plan's default, and the calls are listed below.
+
+### Try it (about 5 minutes)
+
+1. **Fix a wrong word (2 minutes).** Type **eat**, Enter, and **Pat** when it jumps, two or three times, so "eat" means jump. Then say **eat** and press **Scold** the moment it jumps. Say **eat** again: it holds still, tilts its head and asks "eat?". Drag the apple to its mouth, say **eat**, and press **Pat** as it eats. That is usually enough: say **eat** and it goes for the apple.
+2. **Teach "no" and "good" (2 minutes).** Press **Scold**; the moment it yelps, type **no** and Enter. Three times and "no" is its word for being hurt (the Words panel says so). Three quick pats make it squeal: type **good** straight after, three times. From then on, "good" works a little like Pat and "no" a little like Scold.
+3. **"no candle" (1 minute).** When it touches the candle, type **no candle**.
+4. The forget × is gone from the Words panel. Tick **debug** there to bring it back.
+
+### What was built
+
+**Part 1: fixing a wrong word** (`107513a`)
+- **A scolding right after it acts on a word it knows** (within 3 s, `lang.wrongWordSec`) weakens that word's link to what it did by 35% (`wrongWordDown`). An unsure word drops 60%: old habits stick.
+- **Then the word is in doubt** for 120 s (`doubtSec`). Heard in doubt, it asks ("eat?"), acts on it at half strength (`doubtStrength`) and waits for a yes or a no, as for a word it is still learning. A pat when it does the right thing moves the meaning over and settles it. A word in doubt learns only things and actions, never a feeling.
+- **Torn or in doubt, it tilts its head.** A word whose second meaning is at least 60% of its first (`tornAt`), or a word in doubt: it holds still for 1 s (`tiltSec`) with its head to one side and a "?", then acts. The Words panel says "not sure now: jump?".
+- **The forget × is behind a debug switch** in the Words panel (remembered in the browser).
+- **A new card, "How it learns words"**, under the thing cards, shows every number of both parts.
+- **A wrong word never kills it by itself**: its urge to bite when hungry and feeding by hand still feed it (measured below).
+
+**Part 2: praise and scold words** (`2582e00`). Rob's call (11/21): they are its words for its two cries.
+- **Teaching:** say a word within 6 s of a cry (`yelpWordWindowSec`), with no pat. Each time counts as 47% of a pat's yes (`cryPairShare`), so it knows the word after 3. The pat route still works, now in one go (was two).
+- **Hearing it later brings back a little of the feeling:** reward 0.2 for its praise word (`praiseWordReward`, about half a pat's), punishment 0.25 for its scold word (`scoldWordPunishment`), times the word's pull. No feeling changes: loneliness, fear and tiredness still need your hand.
+- **It answers like the buttons** for a word already on its mind: "good" means yes, "no" means no. Only a word from before the sentence: in "jump good", "good" doesn't answer "jump". "no" also fixes a known word it just carried out, as the Scold does in part 1.
+- **It wears off:** heard with no Pat or Scold within 3 s (`cryBackedSec`), the pull drops 5% (`cryWears`); backed, it gets back half of what it lost (`cryRecovers`). The meaning stays. The log says so once the pull is below half.
+- **"no candle":** the punishment lands 0.5 s after the sentence (`scoldAimSec`), so the look comes first, and all of it (`scoldAimSpreads`) reaches every way of touching the candle, as a burn's does. Naming the candle in a scold doesn't call it to the candle.
+- **It says them too:** "no!" when hurt, "good!" when delighted, as for any cry word.
+- **Save version 13**; a version 12 save loads (tested). `completeGenome` fills the new numbers. All 14 numbers are in the genome and on the "How it learns words" card.
+
+### Calls I made (Rob was asleep)
+
+1. **A spoken "no" (Rob's open call): the plan's default.** "no" scolds only once it is its word for its hurt cry, taught by saying it after the yelp three times. Then, said while it does something, it works like a small Scold: punishment 0.25 for what it is doing, "no" to a word on its mind, and the wrong-word fix. Before that, "no" is an ordinary word, as in What feels off 23. Why: the critter knows no English (Rob's rule), and leaving the feelings alone keeps the Scold button the stronger tool.
+2. **Pairing counts 47% of a pat, not "about a third".** A third took 4 or 5 pairings; the target was 3.
+3. **A word in doubt learns no feelings.** Without this, 5 of 30 wrong "eat"s drifted to meaning "upset", because scolding upsets it.
+4. **Right after a cry, a word mostly about the cry waits only a moment for a pat** (`feelHoldSec`), instead of 20 s of guessing. Otherwise the next Scold landed as an answer to the word, and the next cry never came.
+5. **Hearing only "good" or "no" doesn't drop the word it is guessing at**, so "good" can answer it.
+
+### Measured
+
+Main is `dfd5f80`. `node scripts/fifteenth.ts [part]` in `app/`, 30 pets unless marked.
+
+| What | Main | Pass 15 | Target |
+|---|---|---|---|
+| A firmly wrong "eat" (jump, strength 0.92), fixed with scold and pat | 0 of 30 in 8 corrections | **30 of 30, median 3** (2 scolds, 1 pat), 20 s; then told "eat", eats 89 of 90 | 2 or 3 |
+| The same, with the apple shown after the scold | | 30 of 30, median 2, 10 s | |
+| Head tilts while fixing | | 2 a pet | |
+| "no" and "good" by pairing alone (no pat) | 0 of 30 | **30 of 30 in 3** | 3 |
+| "good" after 20 unbacked uses | | 38% of its first pull (0.076 against 0.200); backed 3 times, 0.187 | under 50% |
+| Teaching 5 actions with "good" instead of Pat | | 11.1 s against 10.2 s, **8% slower**; failed 2 of 150 by voice, 0 with Pat | within 20% |
+| Naming the ball with "good" instead of Pat | | in one go 29 of 30 both ways | |
+| Touching the unlit candle, minutes 8 to 10 (90 pets) | never told 0.21 a minute | **"no candle" 0.08** (38%); Scold pressed 0.08; plain "no" 0.17 | under a third |
+| Wrong "eat" said whenever hungry, 10 minutes | never told: 8 of 30 die (6 hungry) | 11 of 30 die (6 hungry, 4 tired) | no more hunger deaths |
+| P4: teaching 11 actions, median of medians | 9.5 s, none failed | **9.5 s, none failed** | within 12% |
+| Section 7 words | "lonely" 20/30, "sleep" 30/30 in 7.2 s, "eat" eaten 65/90 | the same | |
+| Near-words, a player who misspells a third of the time | "beddy" 5.1 s, "sleepa" 11.9 s, either way | the same | |
+| Balance, 30 newborns, 20 minutes | alone 23 die, light touch 2 | the same | |
+| Tests | 431 | 459 (28 new: `wrongword.test.ts`, `crywords.test.ts`) | |
+
+### What it showed
+
+- **A wrong word costs a tired pet, not a hungry one.** Told the wrong "eat" whenever hungry, it jumps instead of eating, so it eats less (284 apples against 400) but no more die hungry. More die tired: 4 against 1 here, 13 against 2 at 60 pets. Main does the same, so this pass didn't cause it. Not fixed. One idea: a worn-out pet refuses tiring commands.
+- **"no candle" just misses its target** (38% of never told, target under a third) and does as well as pressing Scold. A plain "no" at the touch helps little (0.17 against 0.21), much less than the Scold button; I didn't look into why.
+- **Scolding has a ceiling.** Scolded again and again without soothing, it stops yelping (its upset is near the top), so there is no cry to pair "no" with. The tests calm it first; in play, a pet scolded a lot may need soothing before it can learn "no".
+- **Spelling and the other words didn't move:** near-words, section 7's words and teaching times are the same as on main.
+
+### Checked in the browser
+
+Built-in browser, a made-up save with "eat" in doubt and "good" learned: it answered "eat" with "eat?", the Words panel showed "eat · not sure now: jump?" and "good = its cry when delighted (said, it works a little like Pat)", the debug switch showed and hid the ×, the "How it learns words" card listed every number, and the head tilt was drawn (from the game's own drawing, stepped by hand, because the hidden pane paused the game). No console errors. **Not checked:** a real voice, a phone, the tilt at full frame rate.
+
+### Not built
+
+- "no throw ball" while it isn't throwing: aiming at an action it isn't doing needs word order.
+- Your typed spelling winning over a mic spelling; "why it thinks that" receipts for a word.
+- What feels off 23 (saying "no" after each bounce) not re-measured with a taught "no".
