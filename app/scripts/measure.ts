@@ -1893,10 +1893,10 @@ function c1Pass(): void {
   {
     const FEAR = DRIVES.indexOf('fear');
     const LONELY = DRIVES.indexOf('loneliness');
-    type Track = { fearEarly: number[]; fearCloseEarly: number[]; lonelyRiseClose: number[]; lonelyRiseApart: number[]; lonelyAt: number[][] };
+    type Track = { fearEarly: number[]; fearCloseEarly: number[]; lonelyRiseClose: number[]; lonelyRiseApart: number[]; lonelyAt: number[][]; strangerEarly: number[]; strangerLate: number[] };
     const lonelyMarks = [2, 5, 10, 15, 20];
     const track = (withOther: boolean): Track => {
-      const t: Track = { fearEarly: [], fearCloseEarly: [], lonelyRiseClose: [], lonelyRiseApart: [], lonelyAt: lonelyMarks.map(() => []) };
+      const t: Track = { fearEarly: [], fearCloseEarly: [], lonelyRiseClose: [], lonelyRiseApart: [], lonelyAt: lonelyMarks.map(() => []), strangerEarly: [], strangerLate: [] };
       for (const seed of SEEDS) {
         const s = withOther ? pair(seed, noDeath()) : createSim(seed, noDeath(), 'full');
         if (!withOther) run(s, ticks(ADD_AT_SEC));
@@ -1909,12 +1909,23 @@ function c1Pass(): void {
         let riseCloseN = 0;
         let riseApart = 0;
         let riseApartN = 0;
+        // The fear the stranger rule itself adds (as sim.ts's tickSocial does it): its first 2 minutes, and minutes 15 to 20.
+        let strangerEarly = 0;
+        let strangerLate = 0;
         const start = s.tick;
         let mark = 0;
         while (s.tick - start < ticks(20 * 60)) {
           const lonelyBefore = me.chem.drives[LONELY];
           const close = withOther && closeTo(me, s.critters[1]);
           const liked = withOther && me.social.affinity >= 0.5;
+          if (close && !me.pet.asleep) {
+            const sg2 = me.genome.social;
+            const a = me.social.affinity;
+            const add = a < sg2.strangerBelow ? Math.max(0, Math.min((sg2.strangerFearPerSec * (1 - a / sg2.strangerBelow)) / TICK_HZ, sg2.strangerFearMax - me.chem.drives[FEAR])) : 0;
+            const at = (s.tick - start) / TICK_HZ;
+            if (at < 120) strangerEarly += add;
+            else if (at >= 900) strangerLate += add;
+          }
           step(s);
           const sec = (s.tick - start) / TICK_HZ;
           if (sec <= 120) {
@@ -1939,6 +1950,8 @@ function c1Pass(): void {
           if (mark < lonelyMarks.length && sec >= lonelyMarks[mark] * 60) t.lonelyAt[mark++].push(me.chem.drives[LONELY]);
         }
         t.fearEarly.push(fearSum / Math.max(1, fearN));
+        t.strangerEarly.push(strangerEarly);
+        t.strangerLate.push(strangerLate);
         if (fearCloseN > 0) t.fearCloseEarly.push(fearCloseSum / fearCloseN);
         if (riseCloseN > 0) t.lonelyRiseClose.push((riseClose / riseCloseN) * TICK_HZ * 60);
         if (riseApartN > 0) t.lonelyRiseApart.push((riseApart / riseApartN) * TICK_HZ * 60);
@@ -1949,6 +1962,7 @@ function c1Pass(): void {
     const two = track(true);
     console.log('the first critter, alone and with a second (death off, 30 each):');
     console.log(`  mean fear, its first 2 minutes: alone ${fmt(mean(alone.fearEarly), 3)}; with a stranger in the room ${fmt(mean(two.fearEarly), 3)}, while close to it ${fmt(mean(two.fearCloseEarly), 3)} (${two.fearCloseEarly.length} pets were ever close)`);
+    console.log(`  fear the stranger rule added, a pet: in its first 2 minutes ${fmt(mean(two.strangerEarly), 3)} (${two.strangerEarly.filter((x) => x > 0).length} pets); in minutes 15 to 20 ${fmt(mean(two.strangerLate), 3)} (${two.strangerLate.filter((x) => x > 0).length} pets, the ones that still hardly know the other)`);
     console.log(`  loneliness climbing, a minute (ticks it rose, after minute 5): alone ${fmt(mean(alone.lonelyRiseApart), 4)}; with a second, apart ${fmt(mean(two.lonelyRiseApart), 4)}, close to it at affinity 0.5 or more ${fmt(mean(two.lonelyRiseClose), 4)} (${two.lonelyRiseClose.length} pets)`);
     console.log(`  mean loneliness at ${lonelyMarks.map((m) => `${m}`).join(', ')} min: alone ${alone.lonelyAt.map((xs) => fmt(mean(xs), 2)).join(', ')}; with a second ${two.lonelyAt.map((xs) => fmt(mean(xs), 2)).join(', ')}`);
   }
