@@ -351,7 +351,7 @@ if (!voice.supported) {
 micButton.addEventListener('click', () => voice.toggle());
 
 // The bar's Pat and Scold go to the selected critter, and say which (C1a, UI4: "Pat Mo").
-el('pat').addEventListener('click', () => client.send(latest ? { type: 'pat', who: latest.selected } : { type: 'pat' }));
+el('pat').addEventListener('click', () => client.send({ type: 'pat' }));
 
 // --- Things in the room: light the candle, shut the jack-in-the-box --------------------------------
 
@@ -428,7 +428,7 @@ function updateRoomTools(s: SimState): void {
  * (UI9: switched off, and looking it, at two), the panel's heading and the affinity line each way (UI7).
  */
 function updateWhoTools(s: SimState): void {
-  const two = s.critters.length > 1;
+  const two = living(s).length > 1;
   const sel = selectedCritter(s);
   const name = nameOf(s, sel);
   const pat = el<HTMLButtonElement>('pat');
@@ -497,7 +497,7 @@ function closeBadges(): void {
   openBadge = null;
   patBadge = null;
 }
-el('scold').addEventListener('click', () => client.send(latest ? { type: 'scold', who: latest.selected } : { type: 'scold' }));
+el('scold').addEventListener('click', () => client.send({ type: 'scold' }));
 
 /**
  * The critter whose Pat and Scold show over it right now: the one you tapped, for 6 s; otherwise the selected one while a

@@ -2,7 +2,7 @@
 // player said. `draw` is the one door; the rest of render/ is what it calls.
 
 import type { SimState } from '../../core/index.ts';
-import { CLASSES, DRIVES, ROOMS, TICK_HZ } from '../../core/index.ts';
+import { CLASSES, DRIVES, ROOMS, TICK_HZ, living } from '../../core/index.ts';
 import { drawNameTag, drawPet, drawSelectedRing, drawSparkles, poseFor, selectedOf } from './critter.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawGlimmer, glimmerHeight } from './garden.ts';
@@ -89,7 +89,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     if (i >= 0) drawAttentionRing(ctx, objPx[i], opt.time, sel.brain.pointed[sel.pet.attention]);
   }
 
-  const two = s.critters.length > 1;
+  const two = living(s).length > 1;
   s.critters.forEach((me, i) => {
     const petPx = petPxs[i];
     const pose = poses[i];

@@ -2,7 +2,7 @@
 // under the room that shows the whole of it at a glance.
 
 import type { SimState } from '../../core/index.ts';
-import { visibility } from '../../core/index.ts';
+import { living, visibility } from '../../core/index.ts';
 import { selectedOf } from './critter.ts';
 import { FLOOR_Y, STAGE_H, ellipse, roomToPx, worldWidthPx } from './stage.ts';
 
@@ -116,7 +116,7 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, s: SimState, camX: nu
       ctx.closePath();
     }
     ctx.fill();
-    if (s.critters.length > 1 && me.id === s.selected) {
+    if (living(s).length > 1 && me.id === s.selected) {
       ctx.strokeStyle = 'rgba(47,42,37,0.85)';
       ctx.lineWidth = 1.5;
       ellipse(ctx, x, y, 8.5, 8.5);
