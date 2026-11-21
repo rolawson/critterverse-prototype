@@ -861,3 +861,13 @@ Tests: 296 (was 289). New `twelfth-review.test.ts` (7): your press turns it off,
 5. **Words that mean an action and a thing together** ("play" = grab the doll). Rob's call on 11/20: yes, after the hand. Not started.
 5a. **Keeping away from a thing** (punishment reaching attention): Rob said don't, for now. Untouched.
 6. Record the 30 to 60 second clip (the second milestone item), then the go or no-go on putting the browser build online. Needs Rob's go-ahead; nothing is deployed.
+
+## Mic spelling (11/20)
+
+Rob: the mic spells pet words differently each time ("beddy" as "betty", "beddie", "baddie"), so each spelling became its own word. View layer only (`soundalike.ts`, `voice.ts`, the `onSaid` handler); nothing in `core` changed.
+
+- **Matches every word the pet has met**, not only known ones. Before, a word still being taught ("beddy") wasn't a target, so "betty" and "beddie" each became a half-learned word. With two met words on one sound key, the known one wins, then the most heard; a tie changes nothing.
+- **`soundKey` folds two more things**: a t between vowels is a d, count kept ("betty", "bettie", "beddie" are "beddy"); and the ending "-a/-ah/-uh/-er/-ar" is one ending, for words of 4+ letters with a stem of 3+ letters and a vowel ("sleeper", "sleepah" are "sleepa"). Doubled letters, vowels, b/p and "-ee" stay apart (a prototype that folded them turned "body" into "potty" and "buddy" into "beddy").
+- **Recogniser bias**: where the browser has `SpeechRecognitionPhrase` (experimental in Chrome) the pet's met words are set as `recognition.phrases` each time a session starts. Feature-detected and in try/catch; not tested against a real browser that has it.
+- Typed input is never corrected. The log line "The mic wrote X. Taken as Y." is kept.
+- Checked with a stand-in recogniser (taught "beddy", fed "betty" with "beddie" as an alternative: log said Taken as "beddy", no second word). No real voice.

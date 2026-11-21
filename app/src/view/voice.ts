@@ -10,6 +10,8 @@ interface Recogniser {
   interimResults: boolean;
   lang: string;
   maxAlternatives: number;
+  /** Experimental (Chrome): words to listen out for. */
+  phrases?: unknown[];
   onstart: (() => void) | null;
   onresult: ((e: RecogniserResultEvent) => void) | null;
   onerror: ((e: { error?: string }) => void) | null;
@@ -40,6 +42,8 @@ export interface VoiceHandlers {
   onSaid(text: string, alternatives?: string[]): void;
   /** The mic was switched on or off, by the player or because something went wrong. */
   onState(on: boolean, problem: string | null): void;
+  /** The words the pet has met, to nudge the recogniser towards them. Read each time a session starts. */
+  getPhrases?(): string[];
 }
 
 export interface Voice {
@@ -53,6 +57,18 @@ const MAX_QUICK_RESTARTS = 5;
 const QUICK_MS = 1000;
 /** How many candidate transcripts to ask the browser for per utterance. */
 const MAX_ALTERNATIVES = 4;
+
+/** Tell browsers that support it which words to expect. Does nothing, quietly, where it isn't supported. */
+function biasTowards(r: Recogniser, words: string[]): void {
+  try {
+    const Phrase = (window as unknown as { SpeechRecognitionPhrase?: new (text: string, boost: number) => unknown })
+      .SpeechRecognitionPhrase;
+    if (!Phrase || !('phrases' in r) || words.length === 0) return;
+    r.phrases = [...new Set(words.map((w) => w.trim()).filter(Boolean))].slice(0, 500).map((w) => new Phrase(w, 5));
+  } catch {
+    // Not supported here: the mic works as before.
+  }
+}
 
 export function createVoice(handlers: VoiceHandlers): Voice {
   let rec: Recogniser | null = null;
@@ -85,6 +101,7 @@ export function createVoice(handlers: VoiceHandlers): Voice {
     r.interimResults = true;
     r.lang = navigator.language || 'en-US';
     r.maxAlternatives = MAX_ALTERNATIVES;
+    biasTowards(r, handlers.getPhrases?.() ?? []);
     r.onresult = (e) => {
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const result = e.results[i];

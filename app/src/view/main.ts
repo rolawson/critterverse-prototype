@@ -255,7 +255,13 @@ function showHeard(text: string): void {
   heardText = text;
 }
 
+/** Every word the pet has met, with how well it knows each. */
+function metWords(): { text: string; known: boolean; timesHeard: number }[] {
+  return (latest?.lang.words ?? []).map((w) => ({ text: w.text, known: w.known, timesHeard: w.timesHeard }));
+}
+
 const voice = createVoice({
+  getPhrases: () => metWords().map((w) => w.text),
   // The moment the player starts to speak is the moment the pet pins the word on,
   // exactly like the first keystroke when typing.
   onSpeechStart: () => {
@@ -267,7 +273,8 @@ const voice = createVoice({
     hearing = false;
     // The microphone spells one spoken word several ways ("rolly", "rollie") and offers several
     // guesses. Use the guess, and the spelling, that matches words the pet already knows.
-    const known = (latest?.lang.words ?? []).filter((w) => w.known).map((w) => w.text);
+    // Every word it has met counts, not only known ones: while "beddy" is being taught, "betty" must not become a second word.
+    const known = metWords();
     // With nothing to correct, what the mic wrote is sent exactly as before.
     const wrote = text.toLowerCase();
     const picked = pickHeard(alternatives?.length ? alternatives : [text], known);
