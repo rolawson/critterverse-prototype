@@ -663,6 +663,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   const Y = YELPS.length;
   const D = DRIVES.length;
   const whole = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n);
+  const spellings = (a: unknown): boolean => a === undefined || (Array.isArray(a) && a.length <= 200 && a.every((x) => typeof x === 'string' && x.length <= 80));
   const unitNumbers = (a: unknown, length: number): boolean => numbers(a, length) && (a as number[]).every((n) => n >= 0 && n <= 1);
   const int = (n: unknown): boolean => Number.isInteger(n);
 
@@ -739,8 +740,13 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
         whole(w.timesHeard) &&
         typeof w.known === 'boolean' &&
         // How the player spelled it (tenth pass). Older saves have none.
-        (w.spelling === undefined || (typeof w.spelling === 'string' && w.spelling.length <= 80)),
+        (w.spelling === undefined || (typeof w.spelling === 'string' && w.spelling.length <= 80)) &&
+        // Near-words (11/21): optional lists of spellings. Older saves have none.
+        spellings(w.alsoSpelled) &&
+        spellings(w.keptApart),
     ) &&
+    (s.lang.pending.near === undefined ||
+      (!!s.lang.pending.near && typeof s.lang.pending.near.heard === 'string' && typeof s.lang.pending.near.word === 'string')) &&
     whole(s.pet.x) &&
     whole(s.pet.facing) &&
     int(s.pet.attention) &&
