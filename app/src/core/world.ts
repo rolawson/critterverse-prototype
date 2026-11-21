@@ -652,7 +652,61 @@ export interface RoomDef {
    */
   windows: [number, number][];
   things: { kind: KindName; x: number }[];
+  /**
+   * The stretch of the room it lives in: its width before R1. What was reckoned as a share of the room's width still is
+   * a share of this, so the full room getting wider changed none of it: how far it sees from the floor (`sightShare` of
+   * it each side), how far off it still hears the music, and which side of the first a newcomer arrives on (its middle).
+   */
+  livedSpan: number;
+  /** The room's structure (R1): where the stoop, the ladder and the shelves start out. None in the classic room. */
+  structure?: Structure;
+  /** The wall spots (R1), along the wall, at `WALL_SPOT_HEIGHT`: empty for now; H1's torch goes on one. */
+  wallSpots?: number[];
 }
+
+/**
+ * The room's structure (R1, Rob's "platforms, stoops, ladders, shelving"): where the middle of each piece is along the
+ * room. Rob can drag each one. They are part of the room, not things: the critter doesn't see them as anything, it only
+ * walks up, climbs and reaches through them, so the brain has no new inputs.
+ */
+export interface Structure {
+  stoop: number;
+  ladder: number;
+  lowShelf: number;
+  highShelf: number;
+}
+export type PieceName = keyof Structure;
+export const PIECES: readonly PieceName[] = ['stoop', 'ladder', 'lowShelf', 'highShelf'];
+
+/** How wide each piece is on each side of its middle, and how high its top is above the floor (room units). */
+export const PIECE_DEFS: Record<PieceName, { half: number; height: number; name: string }> = {
+  // A low step: it walks up it without climbing. What stands on it stands a little higher; nothing else changes.
+  stoop: { half: 10, height: 2.5, name: 'stoop' },
+  // Up to the high shelf, when it stands at the shelf (under it, or within `LADDER_LEAN` of either end).
+  ladder: { half: 2, height: 22, name: 'ladder' },
+  // Things put on it can be reached from the floor. The critter can't stand on it.
+  lowShelf: { half: 9, height: 9, name: 'low shelf' },
+  // Out of reach from the floor, unless the ladder stands at it. The critter can climb up to it and walk along it.
+  highShelf: { half: 10, height: 22, name: 'high shelf' },
+};
+
+/**
+ * Where a thing or a critter is: a spot along the room (`x`) and a level, the surface it is on (R1). A thing's `on`
+ * and a critter's `perch` are one of these, or the id of the floating platform it is on (the platform is one kind of
+ * high surface, and a thing in the room). The stoop is part of the floor: on it, a thing or a critter stands a little
+ * higher, and that is all.
+ */
+export const FLOOR = -1;
+export const HIGH_SHELF = -2;
+export const LOW_SHELF = -3;
+/** Only a critter: on the ladder, between the floor and the high shelf (`pet.ladder` says which way it is going). */
+export const LADDER = -4;
+/** The ladder reaches the high shelf when it stands under it, or this far beyond either end. */
+export const LADDER_LEAN = 4;
+/** How high the wall spots are (R1, room units). */
+export const WALL_SPOT_HEIGHT = 30;
+/** How high the floating platform's top is, in room units: where the page has always drawn it (165 pixels). */
+export const PLATFORM_HEIGHT = 165 / 8.6;
 
 /**
  * What is in each room, and where. The classic room is the first three things, at the places they always had.
@@ -668,6 +722,7 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     petX: 36,
     mat: [32, 60],
     windows: [[42, 58]],
+    livedSpan: 100,
     things: [
       { kind: 'food', x: 14 },
       { kind: 'ball', x: 50 },
@@ -678,11 +733,18 @@ export const ROOMS: Record<RoomName, RoomDef> = {
   // Twelfth: 205, with the jambox in a music corner at the right end, past the trampoline. Thirteenth: 230, with the
   // water urn beside the soup and the plant between it and the mat; everything from the mat on moved 25 to the right.
   // The windows stay where they were drawn, so the middle one is over the mat now and the plant a short drag from it.)
+  // R1: 340, one wider room (Rob's RL1, on its default). Everything stays where it was. The new stretch past the jambox
+  // has the stoop, the low shelf, the ladder and the high shelf, with floor between them for H1 and H2's things (the
+  // cauldron under the second wall spot, the bread box on the stoop, the fountain, the basket on a shelf). The first wall
+  // spot is between the candle and the jack, where H1's torch can light the candle.
   full: {
-    width: 230,
+    width: 340,
     petX: 122,
     mat: [109, 135],
     windows: [[42, 58], [116, 133], [191, 205]],
+    livedSpan: 230,
+    structure: { stoop: 258, lowShelf: 292, ladder: 309, highShelf: 322 },
+    wallSpots: [176, 244],
     things: [
       { kind: 'food', x: 58 },
       { kind: 'ball', x: 122 },

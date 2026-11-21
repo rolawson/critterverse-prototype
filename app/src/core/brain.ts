@@ -144,7 +144,8 @@ export function decisionInputs(s: SimState, me: Critter): number[] {
 export function petStateActive(me: Critter, state: string): boolean {
   if (state === 'holding') return me.pet.holding >= 0;
   if (state === 'asleep') return me.pet.asleep;
-  if (state === 'on platform') return me.pet.perch >= 0;
+  // (Up high: on the platform, and since R1 on the high shelf or the ladder too, so what it learned up there carries.)
+  if (state === 'on platform') return me.pet.perch !== -1;
   return false;
 }
 

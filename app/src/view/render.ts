@@ -3,7 +3,7 @@
 // the pet behaves the same.
 //
 // This file is the door: the drawing itself is in render/ (stage, room, things, furniture, garden, critter, overlays, hit,
-// draw). Everything that used to be exported from here still is.
+// structure, draw). Everything that used to be exported from here still is.
 
 export { STAGE_W, STAGE_W_NARROW, STAGE_H, FLOOR_Y, roomToPx, pxToRoom, worldWidthPx, snapshotPositions } from './render/stage.ts';
 export type { Previous } from './render/stage.ts';
@@ -11,6 +11,7 @@ export { drawRoom, drawMinimap } from './render/room.ts';
 export { drawPlate, drawLampLight, drawCandleLight, drawThing } from './render/things.ts';
 export { poseFor, drawPet, stateOf, wordOf } from './render/critter.ts';
 export { badgeSpot, controlAt, patBadgeAt, hasControl } from './render/overlays.ts';
-export { platformAt, canGoUp, hitTest, nearPet, onPet, onFood } from './render/hit.ts';
+export { platformAt, surfaceAt, pieceAt, canGoUp, hitTest, nearPet, onPet, onFood } from './render/hit.ts';
+export { drawStructure } from './render/structure.ts';
 export { draw } from './render/draw.ts';
 export type { DrawOptions } from './render/draw.ts';

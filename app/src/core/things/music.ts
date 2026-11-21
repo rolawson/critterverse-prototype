@@ -6,7 +6,7 @@ import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import { FEAR, JAM_MINUTES, secToTicks } from '../base.ts';
 import { eachLiving } from '../critters.ts';
-import { roomWidth, setState, worldGenome } from '../room.ts';
+import { livedSpan, setState, upHigh, worldGenome } from '../room.ts';
 import { catchEye, inSight } from '../sight.ts';
 import { frightWakes, wakeUp } from '../sleep.ts';
 
@@ -81,13 +81,14 @@ function hearMusic(s: SimState, me: Critter, box: WorldObject, ev: SimEvent[]): 
   const w = me.genome.world;
   const reach = me.genome.body.reach;
   const d = Math.abs(box.x - me.pet.x);
-  if (d <= reach && me.pet.perch < 0) {
+  if (d <= reach && !upHigh(me)) {
     const fear = me.chem.drives[FEAR];
     applyDriveChanges(s, me, { fear: w.jamLoudFearPerSec }, 1 / TICK_HZ, 'the music, too loud', ev);
     frightWakes(me, me.chem.drives[FEAR] - fear);
     return;
   }
-  const edge = me.pet.perch >= 0 ? roomWidth(s) : me.genome.brain.sightShare * roomWidth(s);
+  // (Reckoned on the stretch it lives in, as before R1 widened the room.)
+  const edge = upHigh(me) ? livedSpan(s) : me.genome.brain.sightShare * livedSpan(s);
   const share = d <= w.jamNearRange ? 1 : edge > w.jamNearRange ? Math.max(0, 1 - (d - w.jamNearRange) / (edge - w.jamNearRange)) : 0;
   if (share <= 0) return;
   if (tooMuchMusic(s)) {

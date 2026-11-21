@@ -312,8 +312,9 @@ describe('the trampoline', () => {
 describe('the bigger room', () => {
   it('the full room is wider, with its things spread out; the classic room is as it was', () => {
     const full = createSim(1, undefined, 'full');
-    // (205 since the twelfth pass, with the jambox at the far end; 230 since the thirteenth, with the plant and the urn.)
-    expect(roomWidth(full)).toBe(230);
+    // (205 since the twelfth pass, with the jambox at the far end; 230 since the thirteenth, with the plant and the urn;
+    // 340 since R1, with the stoop, the ladder and the shelves past the jambox.)
+    expect(roomWidth(full)).toBe(340);
     // (Not the player's hand, which is wherever the pointer is, nor the floating platform, which is up in the air.)
     const xs = full.objects.filter((o) => o.kind !== 'hand' && o.kind !== 'platform').map((o) => o.x).sort((a, b) => a - b);
     for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(13);
@@ -334,7 +335,7 @@ describe('real saves from the ninth-pass build', () => {
     expect(before.version).toBe(7);
     expect(before.pet.perch).toBeGreaterThanOrEqual(0);
     const { state, notes } = deserializeWithNotes(perched);
-    expect(state.version).toBe(14);
+    expect(state.version).toBe(15);
     expect(notes.removedThings).toEqual([]);
     expect(notes.forgotWords).toEqual([]);
     expect(notes.addedThings.sort()).toEqual(['hand', 'jambox', 'plant', 'soup', 'trampoline', 'urn']);

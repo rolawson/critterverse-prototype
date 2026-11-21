@@ -10,6 +10,7 @@ import { BADGE_R, badgeSpot, controlAt, drawBadge, patBadgeSpot } from './overla
 import { drawAttentionRing, drawRoom } from './room.ts';
 import type { Previous } from './stage.ts';
 import { FLOOR_Y, PLATFORM_TOP, STAGE_H, STAGE_W, TRAMPOLINE_TOP, ellipse, lerp, roomToPx, view, worldWidthPx } from './stage.ts';
+import { drawStructure } from './structure.ts';
 import { drawCandleLight, drawLampLight, drawPlate, drawThing, heldLift } from './things.ts';
 
 export interface DrawOptions {
@@ -65,6 +66,9 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   ctx.roundRect(roomToPx(matLeft) - 34, FLOOR_Y + 2, roomToPx(matRight) - roomToPx(matLeft) + 68, 34, 16);
   ctx.fill();
   ctx.stroke();
+
+  // The room's structure (R1): wall spots, shelves, the stoop and the ladder, behind everything in the room.
+  drawStructure(ctx, s);
 
   const dragged = opt.dragging?.id ?? -1;
   const poses = s.critters.map((c, i) => poseFor(s, petPxs[i], opt.time, opt.listening, c));

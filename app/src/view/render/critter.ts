@@ -9,7 +9,7 @@ import type { Critter, DriveName, SimState } from '../../core/index.ts';
 import { CLASSES, DRIVES, TICK_HZ, VERBS, letDownBy, strongestFeeling } from '../../core/index.ts';
 import { drawPuppet, drawStateMark, puppetBox } from '../puppet.ts';
 import type { PuppetAction, PuppetPose, PuppetState } from '../puppet.ts';
-import { BED_TOP, FLOOR_Y, PLATFORM_TOP, TRAMPOLINE_TOP, ellipse, view } from './stage.ts';
+import { BED_TOP, FLOOR_Y, PLATFORM_TOP, TRAMPOLINE_TOP, ellipse, standPx, view } from './stage.ts';
 
 /**
  * A critter's pose for this frame. `x`, `lift` and `stand` are where the stage puts it (a column, a hop, standing on the
@@ -134,7 +134,9 @@ export function poseFor(s: SimState, petPx: number, time: number, listening: boo
 
   if (walking) out.lift = Math.abs(Math.sin(time * 11)) * (limping ? 3 + 6 * Math.max(0, Math.sin(time * 5.5)) : 7);
   // Up on the floating platform it stands on top. Climbing up, it hops up there in an arc.
+  // (R1: wherever it is up, as high as the sim says: the high shelf, the ladder, the stoop.)
   if (pet.perch >= 0) out.stand = PLATFORM_TOP;
+  else if (pet.up > 0) out.stand = standPx(me);
   else if (acting && verb === 'climb') {
     const up = Math.min(1, progress * 2);
     out.stand = PLATFORM_TOP * up;

@@ -9,7 +9,7 @@ import type { Critter, SimEvent, SimState } from './types.ts';
 import { TICK_HZ } from './types.ts';
 import { FEAR, LONELINESS, MAX_CRITTERS } from './base.ts';
 import { forCritter, living, newborn, say } from './critters.ts';
-import { clampRoom, roomWidth, worldGenome } from './room.ts';
+import { clampRoom, livedSpan, upHigh, worldGenome } from './room.ts';
 import { inSight } from './sight.ts';
 import { wakeUp } from './sleep.ts';
 
@@ -25,7 +25,8 @@ export function addCritter(s: SimState, ev: SimEvent[] = []): Critter | null {
   if (!dead && s.critters.length >= MAX_CRITTERS) return null;
   const id = dead ? dead.id : [0, 1, 2].find((n) => !s.critters.some((c) => c.id === n))!;
   const first = alive[0];
-  const middle = roomWidth(s) / 2;
+  // (The middle of the stretch it lives in: R1's new stretch has only the room's structure.)
+  const middle = livedSpan(s) / 2;
   const x = clampRoom(s, first.pet.x + (first.pet.x <= middle ? 1 : -1) * NEWCOMER_APART);
   const me = newborn(id, worldGenome(s), x);
   // The newcomer is a stranger to the one that stayed: it forgets how much it liked a critter that died, and the word it
@@ -102,7 +103,7 @@ export function touchOther(s: SimState, me: Critter, other: Critter, how: 'meet'
   }
   coolTo(other, g.hitDrop);
   forCritter(other, ev, () => {
-    if (other.pet.perch < 0) other.pet.x = clampRoom(s, other.pet.x + away * me.genome.social.swatShove);
+    if (!upHigh(other)) other.pet.x = clampRoom(s, other.pet.x + away * me.genome.social.swatShove);
     applyDriveChanges(s, other, { pain: g.swatHurt, fear: g.swatScare }, 1, 'swatted by the other critter', ev);
     if (other.pet.asleep) wakeUp(s, other, ev, 'other');
   });

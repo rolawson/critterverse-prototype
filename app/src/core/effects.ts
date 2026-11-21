@@ -9,14 +9,14 @@ import { critterOfBody } from './others.ts';
 import type { Critter, ClassName, DriveName, KindName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ } from './types.ts';
 import type { Affordance } from './world.ts';
-import { PLANT_STAGES, BALL_KICK_SPEED, BALL_ROLL_SPEED, CLASS_DEFS, NO_RELIEF_BELOW, NUDGE_LIMIT, NUDGE_STEP, ROOM_MARGIN, SELF_CARE_RELIEF, TOUCH_VERBS } from './world.ts';
+import { FLOOR, HIGH_SHELF, PLANT_STAGES, BALL_KICK_SPEED, BALL_ROLL_SPEED, CLASS_DEFS, NO_RELIEF_BELOW, NUDGE_LIMIT, NUDGE_STEP, ROOM_MARGIN, SELF_CARE_RELIEF, TOUCH_VERBS } from './world.ts';
 import { FEAR, PAIN, TIREDNESS, USED_MAX, secToTicks, zeros } from './base.ts';
 import { spreadPain } from './cries.ts';
 import { eachLiving, heldByOther } from './critters.ts';
 import { mend } from './health.ts';
-import { caughtRolling, letGo } from './movement.ts';
+import { caughtRolling, downFromShelf, letGo } from './movement.ts';
 import { touchOther } from './pair.ts';
-import { clampRoom, onPlatformX, roomWidth, setState } from './room.ts';
+import { clampRoom, onSurfaceX, roomWidth, setState, surfaceOf } from './room.ts';
 import { catchEye } from './sight.ts';
 import { frightWakes } from './sleep.ts';
 import { squeak } from './things/doll.ts';
@@ -162,6 +162,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   }
   // Down from the platform needs no thing to do it to.
   if (aff.physical === 'descend') {
+    // (From the high shelf: down the ladder, or a hop down that is a knock. R1.)
+    if (me.pet.perch === HIGH_SHELF) return downFromShelf(s, me, ev);
     me.pet.perch = -1;
     me.pet.x = clampRoom(s, me.pet.x + me.pet.facing * me.genome.body.reach * me.genome.body.standOff);
     return;
@@ -207,9 +209,9 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       // It shifts a little but never strays far from where it belongs. (Food that was carried off its plate just shifts.)
       const nudged = clampRoom(s, obj.x + away * NUDGE_STEP);
       obj.x = Math.abs(obj.x - obj.homeX) > NUDGE_LIMIT ? nudged : Math.min(obj.homeX + NUDGE_LIMIT, Math.max(obj.homeX - NUDGE_LIMIT, nudged));
-      // (Up on the platform, a nudge never pushes it off.)
-      const up = obj.on >= 0 ? s.objects.find((o) => o.id === obj.on) : undefined;
-      if (up) obj.x = onPlatformX(s, up, obj.x);
+      // (Up on the platform, or a shelf, a nudge never pushes it off.)
+      const up = obj.on !== FLOOR ? surfaceOf(s, obj.on) : undefined;
+      if (up) obj.x = onSurfaceX(s, up, obj.x);
       break;
     }
     case 'grab':
@@ -218,7 +220,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
         caughtRolling(s, obj, ev);
         // (Picking it up is effort: the body's grab and carry rows, charged with the action above.)
         me.pet.holding = obj.id;
-        obj.on = -1;
+        obj.on = FLOOR;
         obj.vx = 0;
         ev.push({ type: 'holding', tick: s.tick, kind: obj.kind, held: true });
       }
@@ -273,7 +275,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       }
       // Facing a wall it is right up against, it turns round first.
       if ((pet.facing > 0 && pet.x > roomWidth(s) - ROOM_MARGIN - 2) || (pet.facing < 0 && pet.x < ROOM_MARGIN + 2)) pet.facing = -pet.facing;
-      obj.on = -1;
+      obj.on = FLOOR;
       obj.x = clampRoom(s, pet.x + pet.facing * me.genome.body.holdAhead);
       obj.vx = pet.facing * me.genome.body.throwSpeed;
       obj.movedBy = me.id;

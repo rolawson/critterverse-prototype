@@ -30,5 +30,10 @@ export { inspect, describeInput, strongestFeeling } from './inspect.ts';
 export type { Thinking, ThinkingWord } from './inspect.ts';
 export { tokenize, unitsOf, meaningOf, wordFor } from './language.ts';
 export { MAT_LEFT, MAT_RIGHT, ROOMS, KIND_DEFS, PLANT_STAGES, PLATFORM_HALF_WIDTH, canGoOnPlatform } from './world.ts';
+// (R1: places are a spot and a level; the room's structure.)
+export { FLOOR, HIGH_SHELF, LOW_SHELF, LADDER, PIECES, PIECE_DEFS, WALL_SPOT_HEIGHT, PLATFORM_HEIGHT } from './world.ts';
+export type { PieceName, Structure } from './world.ts';
+export { groundAt, heightOf, ladderReaches, ladderTopX, surfaceOf } from './room.ts';
+export type { Surface } from './room.ts';
 export { thingCard, bodyCard, wordsCard, cardForClass, THING_NAMES } from './describe.ts';
 export type { ThingCard } from './describe.ts';

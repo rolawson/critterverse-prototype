@@ -12,9 +12,10 @@ import { beginAction } from './action.ts';
 import { DELIGHTED, DISTRESS, EAT, FEAR, FOOD, HURT, LONELINESS, SLEEP, TIREDNESS, WAIT, WAKE_UP, secToTicks } from './base.ts';
 import { backCryWords, correctWord, cryWordsSaid, quietYelps } from './cries.ts';
 import { eachLiving, forCritter, living, say, scheduleRedecide, targetOf } from './critters.ts';
-import { holdByHand, letGo, moveThing } from './movement.ts';
+import { holdByHand, letGo, movePiece, moveThing } from './movement.ts';
+import { LADDER } from './world.ts';
 import { addCritter, sawPatted } from './pair.ts';
-import { clampRoom, objectOfClass, onPlatformX, perchOf, setState, worldGenome } from './room.ts';
+import { clampRoom, objectOfClass, onSurfaceX, perchOf, setState, worldGenome } from './room.ts';
 import { catchEye, inSight } from './sight.ts';
 import { patWhileAsleep } from './sleep.ts';
 import { squeak } from './things/doll.ts';
@@ -95,6 +96,9 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     }
     case 'move':
       moveThing(s, c.id, c.x, c.onto, ev);
+      break;
+    case 'piece':
+      movePiece(s, c.piece, c.x, ev);
       break;
     case 'toggle':
       toggleThing(s, c.id, ev);
@@ -323,6 +327,8 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
 function handFeed(s: SimState, me: Critter, ev: SimEvent[]): void {
   const food = objectOfClass(s, me, FOOD);
   if (!food) return;
+  // (On the ladder its paws are busy: the food is put down at the ladder's foot instead. R1.)
+  if (me.pet.perch === LADDER) return moveThing(s, food.id, me.pet.x, undefined, ev);
   // Picking the food up was about getting it, not naming it: nothing is singled out any more.
   if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
   // If it was guessing what a word means, the guessing is set aside while it eats from your hand: the clock stops for
@@ -347,7 +353,7 @@ function handFeed(s: SimState, me: Critter, ev: SimEvent[]): void {
   // (Up on the platform, what it doesn't finish is left up there.)
   const perch = perchOf(s, me);
   food.on = perch ? perch.id : -1;
-  if (perch) food.x = onPlatformX(s, perch, food.x);
+  if (perch) food.x = onSurfaceX(s, perch, food.x);
   pet.previousAction = pet.action;
   pet.attention = FOOD;
   pet.action = EAT;

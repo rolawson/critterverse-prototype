@@ -367,6 +367,8 @@ export interface Genome {
   body: {
     /** Room units per second. */
     walkSpeed: number;
+    /** Up or down the ladder, room units per second (R1). Climbing tires it as walking the same distance does. */
+    climbSpeed: number;
     /** How close it has to be to touch something. */
     reach: number;
     /** Where it stands to act on a thing, as a share of its reach. */
@@ -581,6 +583,12 @@ export interface Genome {
     fallHurt: number;
     fallScare: number;
     fallUpset: number;
+    /**
+     * A knock (R1): it fell off the ladder or the high shelf (the same chance a second as on the platform), or hopped
+     * down from the high shelf with no ladder there. A little sore and a little scared, punished like any rise.
+     */
+    knockHurt: number;
+    knockScare: number;
     /**
      * The soup (eleventh pass): it fills less than the apple, but it is a comfort: warm and calming (upset down) and
      * sleepy (tiredness up, unpunished, like walking). The bowl stays empty until the player refills it.
@@ -1123,6 +1131,8 @@ export function defaultGenome(): Genome {
 
     body: {
       walkSpeed: 24,
+      // (R1: the high shelf, 22 up, in about 2 seconds.)
+      climbSpeed: 11,
       reach: 9,
       standOff: 0.8,
       comeStandOff: 0.4,
@@ -1258,6 +1268,9 @@ export function defaultGenome(): Genome {
       fallHurt: 0.2,
       fallScare: 0.25,
       fallUpset: 0.15,
+      // (R1: half the platform's fall, and no upset: "a small knock".)
+      knockHurt: 0.1,
+      knockScare: 0.12,
       soupFill: 0.3,
       soupCalm: 0.12,
       soupSleepy: 0.06,

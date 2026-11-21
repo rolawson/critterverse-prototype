@@ -116,12 +116,12 @@ describe('old saves get a look (no version bump)', () => {
     return { body, belly, spots, earUnderside, size, roundness, earPetals, eyeSize };
   }
 
-  it('a one-critter save without the six genes loads as today\'s pet, still version 14', () => {
+  it('a one-critter save without the six genes loads as today\'s pet, with no version bump of its own', () => {
     const s = createSim(2, defaultGenome(), 'full');
     const o = JSON.parse(serialize(s));
     o.critters[0].genome.look = oldEight(o.critters[0].genome.look);
     const { state } = deserializeWithNotes(JSON.stringify(o));
-    expect(state.version).toBe(14);
+    expect(state.version).toBe(s.version); // looks add no version (R1 took 15 for levels)
     expect(state.critters[0].genome.look).toEqual(DEFAULT_LOOK);
     // And a version 13 save, the way an older build wrote it.
     const old = asOneCritterSave(s);

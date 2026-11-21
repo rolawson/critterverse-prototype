@@ -1,7 +1,7 @@
 // The stage: its size and floor, how high things stand, how room units become pixels, the window onto the room being
 // drawn, and the little drawing helpers every part uses (an ellipse, blending two colours). Nothing here draws a thing.
 
-import type { SimState } from '../../core/index.ts';
+import type { Critter, SimState } from '../../core/index.ts';
 import { PLATFORM_HALF_WIDTH, roomWidth } from '../../core/index.ts';
 
 /**
@@ -80,3 +80,13 @@ export function ellipse(ctx: CanvasRenderingContext2D, x: number, y: number, rx:
 
 /** The platform's half-width in stage pixels. */
 export const PLATFORM_HALF_PX = PLATFORM_HALF_WIDTH * PX_PER_UNIT;
+
+/** A height above the floor in room units (a level: R1), in stage pixels. */
+export function levelPx(height: number): number {
+  return height * PX_PER_UNIT;
+}
+
+/** How high a critter stands above the floor, in stage pixels (R1): from its place, as the sim keeps it. */
+export function standPx(me: Critter): number {
+  return levelPx(me.pet.up ?? 0);
+}

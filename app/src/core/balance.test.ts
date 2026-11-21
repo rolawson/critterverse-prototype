@@ -10,7 +10,7 @@ import { DRIVES, KINDS } from './types.ts';
  */
 const NOT_FEELINGS = [
   'world.fallChancePerSec', 'world.fallBusyTimes',
-  'body.standOff', 'body.comeStandOff', 'body.actSeconds', 'body.comeMinSec', 'body.handFedSec', 'body.carrySpeed', 'body.holdAhead',
+  'body.climbSpeed', 'body.standOff', 'body.comeStandOff', 'body.actSeconds', 'body.comeMinSec', 'body.handFedSec', 'body.carrySpeed', 'body.holdAhead',
   'body.carryTurnFromWall', 'body.approachTimeoutSec', 'body.throwSpeed', 'body.patsToWake', 'body.patWakeWindowSec',
   // (How many drinks the urn holds: how often it can come round, which needs you to refill it anyway.)
   'world.urnDrinks',
