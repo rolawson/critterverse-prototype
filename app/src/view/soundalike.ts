@@ -108,7 +108,19 @@ export function pickHeard(alternatives: string[], knownWords: Array<string | Met
   const resolve = (token: string): string | null => {
     if (exact.has(token)) return token;
     const key = soundKey(token);
-    return (key && target.get(key)) || null;
+    const alike = key && target.get(key);
+    if (alike) return alike;
+    return closeLong(token);
+  };
+  /** A long word (7+ letters) that is a letter or two off exactly one met long word, same first three letters. */
+  const longMet = [...exact].filter((w) => w.length >= 7);
+  const closeLong = (token: string): string | null => {
+    if (token.length < 7) return null;
+    const allow = Math.floor(token.length / 5);
+    const near = longMet.filter(
+      (w) => w.slice(0, 3) === token.slice(0, 3) && Math.abs(w.length - token.length) <= allow && editDistance(w, token) <= allow,
+    );
+    return near.length === 1 ? near[0] : null;
   };
   const unknownIn = (toks: string[]): number => toks.reduce((n, t) => n + (resolve(t) === null ? 1 : 0), 0);
 
@@ -130,5 +142,40 @@ export function pickHeard(alternatives: string[], knownWords: Array<string | Met
     fixes.push({ heard: t, used });
     return used;
   });
-  return { text: out.join(' '), fixes, changed: best !== 0 || fixes.length > 0 };
+  // The mic often sends one word of a two-word thing ("wake" for "wake up"). If what was heard is not a
+  // met thing by itself, another guess is a met phrase, or it is the start or end of exactly one met phrase, use the phrase.
+  const phrases = new Set<string>();
+  for (const k of Array.isArray(knownWords) ? knownWords : []) {
+    const t = tokens(typeof k === 'string' ? k : (k?.text ?? ''));
+    if (t.length > 0) phrases.add(t.join(' '));
+  }
+  let text = out.join(' ');
+  let changed = best !== 0 || fixes.length > 0;
+  if (text && !phrases.has(text)) {
+    const fromAlt = alts.map((a) => a.join(' ')).find((a) => a.includes(' ') && phrases.has(a));
+    let full = fromAlt ?? null;
+    if (!full) {
+      const parts = [...phrases].filter((p) => p.startsWith(`${text} `) || p.endsWith(` ${text}`));
+      if (parts.length === 1) full = parts[0];
+    }
+    if (full) {
+      fixes.push({ heard: text, used: full });
+      text = full;
+      changed = true;
+    }
+  }
+  return { text, fixes, changed };
+}
+
+/** Number of single-letter edits between two words. */
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = row;
+  }
+  return prev[b.length];
 }

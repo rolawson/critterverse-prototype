@@ -157,3 +157,27 @@ describe('mic spelling (11/20)', () => {
     expect(pickHeard(['rolley'], [{ ...a, timesHeard: 1 }, { ...b, known: false }]).changed).toBe(false);
   });
 });
+
+describe('long words and half a phrase (11/20)', () => {
+  const met = ['honeycrisp', 'bed', 'bad', 'wake up', 'ball', 'apple', 'candle', 'jump'];
+  it('takes a long word a letter or two off a met long word as that word', () => {
+    expect(pickHeard(['honeycrest'], met).text).toBe('honeycrisp');
+    expect(pickHeard(['honeycrisp'], met).changed).toBe(false);
+  });
+  it('does not stretch short words, or words with no single close match', () => {
+    expect(pickHeard(['bid'], met).text).toBe('bid');
+    expect(pickHeard(['candid'], met).text).toBe('candid');
+    expect(pickHeard(['honeymoon'], met).text).toBe('honeymoon');
+    expect(pickHeard(['honeycrest'], ['honeycrisp', 'honeycrust']).changed).toBe(false);
+  });
+  it('completes half of a met phrase when the half is not a met word itself', () => {
+    expect(pickHeard(['wake'], met).text).toBe('wake up');
+    expect(pickHeard(['up'], met).text).toBe('wake up');
+    expect(pickHeard(['wake', 'wake up'], met).text).toBe('wake up');
+  });
+  it('leaves the half alone when it is a met word, or fits two phrases', () => {
+    expect(pickHeard(['wake'], [...met, 'wake']).text).toBe('wake');
+    expect(pickHeard(['wake'], ['wake up', 'wake now']).text).toBe('wake');
+    expect(pickHeard(['wake up'], met).changed).toBe(false);
+  });
+});
