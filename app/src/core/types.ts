@@ -235,6 +235,11 @@ export interface PetState {
   squeaksHeard: number;
   /** The tick the doll last squeaked, or -1. A squeak catches the eye for a little while. */
   squeakAt: number;
+  /**
+   * The ticks of the pats it has had while asleep, the latest few (thirteenth pass): one pat doesn't wake it, a few in
+   * quick succession do (`patsToWake` within `patWakeWindowSec`). Emptied when it wakes.
+   */
+  patsAsleep: number[];
 }
 
 export interface WordEntry {
@@ -261,7 +266,7 @@ export interface WordEntry {
 }
 
 export interface SimState {
-  version: 11;
+  version: 12;
   /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
   layout: Layout;
   /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */

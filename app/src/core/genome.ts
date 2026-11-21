@@ -338,6 +338,9 @@ export interface Genome {
      * effort (the throw verb's `ifNoRelief`). It used to be a number written into world.ts.
      */
     throwTire: number;
+    /** Asleep, one pat doesn't wake it; this many within this many seconds do (thirteenth pass, Rob). */
+    patsToWake: number;
+    patWakeWindowSec: number;
   };
 
   /** What things in the room do to it. (The older things keep their numbers in world.ts; every new one lives here.) */
@@ -406,6 +409,11 @@ export interface Genome {
     sleepCalmsFearPerSec: number;
     /** Asleep on the bed, tiredness eased per second. */
     sleepBedPerSec: number;
+    /**
+     * Asleep on the bed with the doll beside it (within its reach), tiredness eased per second: the best sleep of all
+     * (thirteenth pass, Rob: "quite effective, especially with the doll").
+     */
+    sleepBedDollPerSec: number;
     /** Asleep anywhere else (on the floor, or curled up with the doll), tiredness eased per second. */
     sleepFloorPerSec: number;
     /** Asleep with the doll, loneliness eased per second too. */
@@ -534,6 +542,16 @@ export interface Genome {
     lampCalmPerSec: number;
     handCalm: number;
     candleGlowCalmPerSec: number;
+    /**
+     * A lit candle's light spoils sleep (thirteenth pass, Rob: "like sleeping with the lights on"): within its light, a
+     * rest or a sleep eases tiredness at this share of the rate. The sleep is no longer for it, so it wakes less rested.
+     */
+    candleSleepShare: number;
+    /**
+     * A fright wakes it up (thirteenth pass, Rob): tiredness falls by this share of what fear rose (the jack's pop, a
+     * squeak, a fall from the platform, music too close). Quiet, so it doesn't learn to scare itself awake.
+     */
+    frightWakes: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -603,6 +621,18 @@ export const RETUNED_V11: readonly string[] = [
   'world.sleepBedPerSec',
   'world.sleepFloorPerSec',
   'body.sleepMinSec',
+];
+
+/**
+ * Numbers retuned in the thirteenth pass (Rob's answers, 11/20): rest and sleep rest it more. A pet saved before gets
+ * today's values for these on load, so it sleeps as a newborn does now. (More join this list as the pass goes on.)
+ */
+export const RETUNED_V12: readonly string[] = [
+  'world.bedRestPerSec',
+  'world.floorRestPerSec',
+  'world.sleepDollPerSec',
+  'world.sleepBedPerSec',
+  'world.sleepFloorPerSec',
 ];
 
 /** Set each of these genome paths to its value in `from`. */
@@ -868,6 +898,8 @@ export function defaultGenome(): Genome {
       exerciseHunger: 0.005,
       exerciseTire: 0.005,
       throwTire: 0.02,
+      patsToWake: 3,
+      patWakeWindowSec: 5,
     },
 
     world: {
@@ -889,17 +921,20 @@ export function defaultGenome(): Genome {
       dollHoldTirePerSec: 0.002,
       dollCuddleFearPerSec: 0.03,
       ballHoldFunPerSec: 0.01,
-      bedRestPerSec: 0.018,
-      floorRestPerSec: 0.01,
+      // (Thirteenth pass, Rob: rest and sleep rest it more, so a sleep is shorter. Were bed rest 0.018, floor rest 0.01,
+      // asleep with the doll 0.024, on the bed 0.03, on the floor 0.018.)
+      bedRestPerSec: 0.03,
+      floorRestPerSec: 0.015,
       restPaysAbove: 0.3,
       restBoredPerSec: 0.01,
       bedRestSorePerSec: 0.01,
       bedBoredPerSec: 0.003,
       bedHungryPerSec: 0.001,
-      sleepDollPerSec: 0.024,
+      sleepDollPerSec: 0.035,
       sleepCalmsFearPerSec: 0.01,
-      sleepBedPerSec: 0.03,
-      sleepFloorPerSec: 0.018,
+      sleepBedPerSec: 0.05,
+      sleepBedDollPerSec: 0.07,
+      sleepFloorPerSec: 0.03,
       dollSleepPerSec: 0.01,
       bedJumpFun: 0.08,
       bedJumpTire: 0.03,
@@ -969,6 +1004,8 @@ export function defaultGenome(): Genome {
       lampCalmPerSec: 0.01,
       handCalm: 0.04,
       candleGlowCalmPerSec: 0.001,
+      candleSleepShare: 0.5,
+      frightWakes: 1,
     },
 
     look: {

@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { defaultGenome } from './genome.ts';
-import { createSim, run, step } from './sim.ts';
+import { createSim, deserialize, dollBeside, restShare, run, serialize, step } from './sim.ts';
 import { runUntil, ticks } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
@@ -127,5 +127,127 @@ describe('pointing only at what it can see (section 3)', () => {
     s.pet.x = platform.x;
     step(s, [{ type: 'point', cls: C('bed') }]);
     expect(s.brain.pointed[C("bed")]).toBeGreaterThan(0.9);
+  });
+});
+
+/** A pet fast asleep on the bed, tired enough to sleep a good while. */
+function asleepOnBed(seed: number, g = defaultGenome()): SimState {
+  const s = createSim(seed, g, 'full');
+  s.chem.drives[D('tiredness')] = 0.9;
+  startDoing(s, 'bed', 'sleep');
+  runUntil(s, () => s.pet.asleep, ticks(20));
+  return s;
+}
+
+describe('waking up (section 4)', () => {
+  it('one pat doesn’t wake it; three within five seconds do, and each eases tiredness', () => {
+    const s = asleepOnBed(5);
+    expect(s.pet.asleep).toBe(true);
+    const t0 = s.chem.drives[D('tiredness')];
+    step(s, [{ type: 'pat' }]);
+    run(s, ticks(1));
+    expect(s.pet.asleep).toBe(true);
+    expect(s.chem.drives[D('tiredness')]).toBeLessThan(t0 - 0.05);
+    // A second pat long after the first: still asleep.
+    run(s, ticks(6));
+    step(s, [{ type: 'pat' }]);
+    run(s, ticks(1));
+    expect(s.pet.asleep).toBe(true);
+    // Two more, quickly: three within five seconds.
+    step(s, [{ type: 'pat' }]);
+    run(s, ticks(1));
+    const ev = step(s, [{ type: 'pat' }]);
+    expect(ev.some((e) => e.type === 'sleep' && !e.asleep && e.by === 'you')).toBe(true);
+    expect(s.pet.asleep).toBe(false);
+  });
+
+  it('the jambox turned on within its sight wakes it; out of its sight it doesn’t', () => {
+    const s = asleepOnBed(5);
+    const box = thing(s, 'jambox');
+    step(s, [{ type: 'toggle', id: box.id }]);
+    expect(s.pet.asleep).toBe(true);
+    step(s, [{ type: 'toggle', id: box.id }]);
+    step(s, [{ type: 'move', id: box.id, x: s.pet.x + 30 }]);
+    const ev = step(s, [{ type: 'toggle', id: box.id }]);
+    expect(ev.some((e) => e.type === 'sleep' && !e.asleep)).toBe(true);
+  });
+
+  it('the doll squeezed wakes it, and the squeak’s fright clears tiredness', () => {
+    const s = asleepOnBed(5);
+    const t0 = s.chem.drives[D('tiredness')];
+    const ev = step(s, [{ type: 'toggle', id: thing(s, 'doll').id }]);
+    expect(ev.some((e) => e.type === 'sleep' && !e.asleep)).toBe(true);
+    const g = defaultGenome().world;
+    expect(s.chem.drives[D('tiredness')]).toBeLessThan(t0 - g.squeakWakes - 0.8 * g.squeakFright * g.frightWakes);
+  });
+
+  it('a lit candle nearby spoils sleep: half the rate, and the sleep lasts no longer', () => {
+    const g = defaultGenome();
+    const a = asleepOnBed(5);
+    const b = asleepOnBed(5);
+    const candle = thing(b, 'candle');
+    step(b, [{ type: 'move', id: candle.id, x: b.pet.x + 20 }, { type: 'toggle', id: candle.id }]);
+    run(a, 1);
+    expect(restShare(b)).toBe(g.world.candleSleepShare);
+    expect(b.pet.wakeAt).toBe(a.pet.wakeAt);
+    const ta = a.chem.drives[D('tiredness')];
+    const tb = b.chem.drives[D('tiredness')];
+    run(a, ticks(5));
+    run(b, ticks(5));
+    const eased = (ta - a.chem.drives[D('tiredness')]);
+    const easedLit = (tb - b.chem.drives[D('tiredness')]);
+    // (The glow also makes it a little drowsy.)
+    expect(easedLit).toBeLessThan(eased * 0.6);
+    expect(easedLit).toBeGreaterThan(eased * 0.3);
+  });
+});
+
+describe('rest and sleep rest it more (section 5)', () => {
+  it('sleeping on the bed with the doll beside it is the best sleep, and a shorter one', () => {
+    const g = defaultGenome();
+    const plain = asleepOnBed(6);
+    const s = createSim(6, undefined, 'full');
+    const bed = thing(s, 'bed');
+    step(s, [{ type: 'move', id: thing(s, 'doll').id, x: bed.x + 4 }]);
+    s.chem.drives[D('tiredness')] = 0.9;
+    startDoing(s, 'bed', 'sleep');
+    runUntil(s, () => s.pet.asleep, ticks(20));
+    expect(dollBeside(s)).toBe(true);
+    const t = s.chem.drives[D('tiredness')];
+    run(s, ticks(2));
+    expect(t - s.chem.drives[D('tiredness')]).toBeCloseTo(2 * g.world.sleepBedDollPerSec, 2);
+    expect(s.pet.wakeAt - s.tick).toBeLessThanOrEqual(plain.pet.wakeAt - plain.tick);
+  });
+
+  it('the new rates, in order: bed with the doll, bed, by the doll, anywhere else; rest in bed, rest anywhere', () => {
+    const w = defaultGenome().world;
+    expect(w.sleepBedDollPerSec).toBeGreaterThan(w.sleepBedPerSec);
+    expect(w.sleepBedPerSec).toBeGreaterThan(w.sleepDollPerSec);
+    expect(w.sleepDollPerSec).toBeGreaterThan(w.sleepFloorPerSec);
+    expect(w.sleepFloorPerSec).toBeGreaterThanOrEqual(w.bedRestPerSec);
+    expect(w.bedRestPerSec).toBeGreaterThan(w.floorRestPerSec);
+    // The jambox's tiredness relief stays below the bed's.
+    expect(w.jamTiredPerSec).toBeLessThan(w.sleepBedPerSec);
+  });
+
+  it('a fright clears tiredness quietly: the jack’s pop', () => {
+    const g = defaultGenome();
+    const s = createSim(4, undefined, 'full');
+    s.chem.drives[D('tiredness')] = 0.7;
+    s.chem.drives[D('fear')] = 0;
+    doUntilEffect(s, 'jack', 'push');
+    expect(s.chem.drives[D('tiredness')]).toBeLessThan(0.7 - g.world.jackFright * g.world.frightWakes + 0.05);
+  });
+
+  it('a pet saved by the twelfth-pass build sleeps at today’s rates, with no pats counted', () => {
+    const s = createSim(4, undefined, 'full');
+    const old = JSON.parse(serialize(s));
+    old.version = 11;
+    delete old.pet.patsAsleep;
+    old.genome.world.sleepBedPerSec = 0.03;
+    const loaded = deserialize(JSON.stringify(old));
+    expect(loaded.version).toBe(12);
+    expect(loaded.pet.patsAsleep).toEqual([]);
+    expect(loaded.genome.world.sleepBedPerSec).toBe(defaultGenome().world.sleepBedPerSec);
   });
 });

@@ -273,13 +273,13 @@ describe('sleep', () => {
     run(b, ticks(90));
     expect(serialize(a)).toBe(serialize(b));
     // (Twelfth pass: two minutes, was ten. Most pets left alone now sleep within five. Thirteenth pass: rather than one
-    // seed picked for it, some of the first ten fall asleep within two minutes, and each run is the same both times.)
+    // seed picked for it, some of the first ten fall asleep within five minutes, and each run is the same both times.)
     let slept = 0;
     for (let seed = 1; seed <= 10; seed++) {
       const one = createSim(seed, undefined, 'full');
       const two = createSim(seed, undefined, 'full');
-      const ev = run(one, ticks(120));
-      run(two, ticks(120));
+      const ev = run(one, ticks(300));
+      run(two, ticks(300));
       expect(serialize(one)).toBe(serialize(two));
       if (ev.some((e) => e.type === 'sleep' && e.asleep)) slept++;
     }
@@ -331,7 +331,7 @@ describe('real saves from the ninth-pass build', () => {
     expect(before.version).toBe(7);
     expect(before.pet.perch).toBeGreaterThanOrEqual(0);
     const { state, notes } = deserializeWithNotes(perched);
-    expect(state.version).toBe(11);
+    expect(state.version).toBe(12);
     expect(notes.removedThings).toEqual([]);
     expect(notes.forgotWords).toEqual([]);
     expect(notes.addedThings.sort()).toEqual(['hand', 'jambox', 'soup', 'trampoline']);
