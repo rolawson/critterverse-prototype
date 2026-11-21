@@ -281,7 +281,7 @@ function watch(seed: number, g: Genome = defaultGenome(), care: Care = {}, setup
     }
     if (thing(s, 'lamp')?.state === 'on') w.lampOnSec += 1 / TICK_HZ;
     const by = letDownBy(s);
-    if (by) w.letDownSec[by.kind] = (w.letDownSec[by.kind] ?? 0) + 1 / TICK_HZ;
+    if (by) w.letDownSec[by.kind ?? 'nothing'] = (w.letDownSec[by.kind ?? 'nothing'] ?? 0) + 1 / TICK_HZ;
     if (!s.pet.asleep && s.pet.attention === CLASSES.indexOf('empty bowl') && s.chem.drives[D('hunger')] > s.genome.lang.feelAbove.hunger) w.emptyBowlHungrySec += 1 / TICK_HZ;
     if (s.pet.x < 30) w.cornerSec[0] += 1 / TICK_HZ;
     if (s.pet.x > 200) w.cornerSec[1] += 1 / TICK_HZ;
@@ -359,18 +359,74 @@ function lampPart(): void {
   );
 }
 
-/** Section 13: time looking at the empty bowl while hungry, with the let-down and without. */
+/** The ways disappointment can be (Rob, 11/21): none, a lesson with no feeling (today), or a rise in upset. */
+const DISAPPOINT: [string, (g: Genome) => void][] = [
+  ['no disappointment', (g) => { g.mind.disappointment = 0; }],
+  ['disappointment as a lesson, no feeling (today)', (g) => { g.mind.disappointUpset = 0; }],
+  ['disappointment as upset', (g) => { g.mind.disappointUpset = 1; }],
+];
+
+/**
+ * Section 13: time looking at the empty bowl while hungry. Since 11/21 the let-down is a disappointment: by way of it,
+ * and the frown's time by what let it down (bowl, urn, plant, anything else).
+ */
 function letdownPart(): void {
-  console.log('\n== Section 13: let down (full room, 30 newborns alone 20 min) ==');
-  for (const [title, on] of [['without the let-down (before)', false], ['with it (today)', true]] as const) {
+  console.log('\n== Section 13: let down, a disappointment since 11/21 (full room, 30 newborns alone 20 min) ==');
+  for (const [title, change] of DISAPPOINT) {
     const ws = watchAll(() => {
       const g = defaultGenome();
-      if (!on) g.world.letDownPerSec = 0;
+      change(g);
       return g;
     });
+    const others = (w: Watch) => Object.entries(w.letDownSec).filter(([k]) => !['soup', 'urn', 'plant'].includes(k)).reduce((a, [, v]) => a + v, 0);
     console.log(
-      `${title}: looking at the empty bowl while hungry ${perMin(ws, (w) => w.emptyBowlHungrySec, 2)} s a minute; let down (by bowl, urn, plant) ${['soup', 'urn', 'plant'].map((k) => perMin(ws, (w) => w.letDownSec[k] ?? 0, 2)).join(', ')} s a minute; died ${count(ws, (w) => w.died)}/30`,
+      `${title}: looking at the empty bowl while hungry ${perMin(ws, (w) => w.emptyBowlHungrySec, 2)} s a minute; frowning (by bowl, urn, plant, anything else) ${['soup', 'urn', 'plant'].map((k) => perMin(ws, (w) => w.letDownSec[k] ?? 0, 2)).join(', ')}, ${perMin(ws, others, 2)} s a minute; died ${count(ws, (w) => w.died)}/30`,
     );
+  }
+}
+
+/**
+ * Disappointment as a lesson or as upset (Rob, 11/21: measure both, pick one). Newborns 20 minutes, death off: jumps a
+ * minute by 5-minute block, disappointments a minute, mean upset, time angry (upset low), and deaths alone and with a
+ * light touch (death on).
+ */
+function disappointPart(): void {
+  console.log('\n== Disappointment: a lesson, or upset? (full room, 30 newborns, 20 minutes) ==');
+  for (const [title, change] of DISAPPOINT) {
+    const g = (): Genome => {
+      const x = defaultGenome();
+      change(x);
+      return x;
+    };
+    const quiet = (): Genome => {
+      const x = g();
+      x.low.deathAfterSec = 0;
+      return x;
+    };
+    const jumps = [0, 0, 0, 0];
+    let dips = 0;
+    let upset = 0;
+    let angry = 0;
+    const byWhat: Record<string, number> = {};
+    for (const seed of SEEDS) {
+      life(seed, 1200, {}, quiet(), false, (s, ev) => {
+        for (const e of ev) {
+          if (e.type === 'effect' && e.verb === 'jump') jumps[Math.min(3, Math.floor(s.tick / ticks(300)))]++;
+          if (e.type === 'disappointed') {
+            dips++;
+            const k = `${e.verb} ${e.target ?? 'nothing'}`;
+            byWhat[k] = (byWhat[k] ?? 0) + 1;
+          }
+        }
+        upset += s.chem.drives[D('distress')];
+        if (s.pet.low[D('distress')] > 0) angry++;
+      });
+    }
+    const n = SEEDS.length;
+    console.log(`${title}: jumps a minute by 5 minutes ${jumps.map((v) => fmt(v / (5 * n), 2)).join(', ')}; disappointments a minute ${fmt(dips / (20 * n), 2)}; mean upset ${fmt(upset / (n * ticks(1200)), 3)}; angry ${fmt(angry / TICK_HZ / n, 0)} s a pet`);
+    console.log(`  most often: ${Object.entries(byWhat).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ${fmt(v / (20 * n), 2)}`).join(', ')} a minute`);
+    deaths(`  left alone (${title})`, SEEDS.map((seed) => life(seed, 1200, {}, g())));
+    deaths(`  a light touch (${title})`, SEEDS.map((seed) => life(seed, 1200, LIGHT_TOUCH, g())));
   }
 }
 
@@ -522,7 +578,7 @@ function jumpsPart(): void {
   }
 }
 
-const parts: Record<string, () => void> = { harsh, alone, quietsleep: quietSleepPart, jumps: jumpsPart, candle, tiring, plant: plantPart, glimmer: glimmerPart, lamp: lampPart, letdown: letdownPart, jack: jackPart, corners: cornersPart, urn: urnPart };
+const parts: Record<string, () => void> = { disappoint: disappointPart, harsh, alone, quietsleep: quietSleepPart, jumps: jumpsPart, candle, tiring, plant: plantPart, glimmer: glimmerPart, lamp: lampPart, letdown: letdownPart, jack: jackPart, corners: cornersPart, urn: urnPart };
 const only = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 for (const [name, f] of Object.entries(parts)) if (!only || only === name) f();
 // (Unused helpers kept for the parts still to come.)

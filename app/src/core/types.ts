@@ -263,11 +263,14 @@ export interface PetState {
   cureUntil: number;
   cureDrives: number[];
   /**
-   * What it has come to expect (thirteenth pass, section 13): for the soup, the water and the flower, each feeling that
-   * thing has eased for it before (1), by drive. Seeing the empty bowl, the empty urn or the plant out of flower while it
-   * feels that way lets it down.
+   * What it has come to expect (Rob, 11/21: disappointment; see `mind` in the genome): for each thing it has done
+   * something to ("eat soup", "jump bed"), how much that eased each feeling, by drive, before it got used to it; and for
+   * each action on anything ("push (anything)"), the same. Until 11/21 it was the let-down's: for the soup, the water and
+   * the flower, each feeling that thing had eased (1).
    */
-  expects: { soup: number[]; water: number[]; flower: number[] };
+  expects: Record<string, number[]>;
+  /** The frown of its last disappointment: what let it down ('' for an action on nothing), the feeling, until when. */
+  letDown: { kind: KindName | ''; drive: number; until: number };
 }
 
 export interface WordEntry {
@@ -474,6 +477,8 @@ export type SimEvent =
   | { type: 'watered'; tick: number; by: 'it' | 'you' }
   /** Two things that go together glimmered. `paid` is how much it eased boredom (0 when you made the pair). */
   | { type: 'glimmer'; tick: number; pair: GlimmerPair; by: 'it' | 'you'; paid: number }
+  /** An action that paid before paid nothing (Rob, 11/21): how much it expected, and the dip it felt. */
+  | { type: 'disappointed'; tick: number; verb: VerbName; target: ClassName | null; expected: number; dip: number }
   /** It picked a thing up, or let go of it. */
   | { type: 'holding'; tick: number; kind: KindName; held: boolean }
   /** The player lit or blew out the candle, or shut the jack-in-the-box. */

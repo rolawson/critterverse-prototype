@@ -18,6 +18,8 @@ const NOT_FEELINGS = [
   'world.yuckLesson',
   // (Where it goes to sleep by itself, not how much a sleep eases: Rob, 11/20.)
   'body.sleepNeedsQuiet', 'body.sleepWindowNear',
+  // (Disappointment's when and how fast, and how long its frown shows: not how much. Rob, 11/21.)
+  'mind.expectLearns', 'mind.disappointShowSec',
   // (Whether a go counts as exercise: a label for cards, worked out from the effort. Rob, 11/21.)
   'body.exerciseAt',
   'chem.rewardHalfLifeSec', 'chem.punishmentHalfLifeSec', 'chem.rewardPerDriveDrop', 'chem.punishmentPerDriveRise', 'chem.patRewardFloor', 'chem.scoldPunishmentFloor',

@@ -275,7 +275,9 @@ describe('things on the platform (eleventh pass, second round)', () => {
       let up = 0;
       // (Thirteenth pass: 30 pets, was 10. With 10 the two came out within the noise, 13 climbs each: 12.1 s up there
       // without things and 11.0 with. With 30, 11.5 s without (26 climbs) and 15.7 with (34).)
-      for (const seed of Array.from({ length: 30 }, (_, i) => i + 1)) {
+      // (11/21: 60, was 30. With 30 it swung either way from one build to the next, 16 to 23 climbs; with 60 every build
+      // since the thirteenth pass has things on it keep it up there longer, a go and in all.)
+      for (const seed of Array.from({ length: 60 }, (_, i) => i + 1)) {
         const s = createSim(seed, undefined, 'full');
         if (withThings) for (const k of ['ball', 'doll', 'soup']) putUp(s, k, thing(s, 'platform').x - 8 + 8 * ['ball', 'doll', 'soup'].indexOf(k));
         for (let t = 0; t < ticks(600); t++) {
@@ -287,9 +289,9 @@ describe('things on the platform (eleventh pass, second round)', () => {
     };
     const bare = stay(false);
     expect(bare.perClimb).toBeGreaterThan(5);
-    // (11/21, effort rows: a go up there is noisy, 12 to 30 climbs in all, and came out 18.4 s bare and 14.1 with things.
-    // The time up there in all is the steadier sign: 221 s bare and 311 with things; before the change 173 and 441.)
-    expect(stay(true).total).toBeGreaterThan(bare.total);
+    const things = stay(true);
+    expect(things.perClimb).toBeGreaterThan(bare.perClimb);
+    expect(things.total).toBeGreaterThan(bare.total);
     const play = (): SimState => {
       const s = createSim(5, undefined, 'full');
       putUp(s, 'ball');
@@ -300,7 +302,7 @@ describe('things on the platform (eleventh pass, second round)', () => {
     const a = play();
     expect(serialize(a)).toBe(serialize(play()));
     expect(serialize(deserialize(serialize(a)))).toBe(serialize(a));
-  }, 90_000);
+  }, 180_000);
 
   it('a version 9 save (nothing could go up) loads with everything on the floor', () => {
     const s = createSim(6, undefined, 'full');

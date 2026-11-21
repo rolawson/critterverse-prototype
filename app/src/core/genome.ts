@@ -644,12 +644,8 @@ export interface Genome {
     glimmerSec: number;
     glimmerCatch: number;
     glimmerApartSec: number;
-    /**
-     * A thing that lets it down (thirteenth pass, Rob): while it looks at the empty bowl, the empty urn or the plant out
-     * of flower, needing what that thing gave it before (soup for hunger; water for hunger or tiredness; the flower in
-     * any low state), and feeling it strongly enough to show, upset rises this much a second (punished).
-     */
-    letDownPerSec: number;
+    // (The let-down, `letDownPerSec`, was here: upset a second while it looked at the empty bowl, the empty urn or the
+    // plant out of flower, needing what it gave before. Since 11/21 that is the mind's disappointment: `mind` below.)
     /**
      * A fright wakes it up (thirteenth pass, Rob): tiredness falls by this share of what fear rose (the jack's pop, a
      * squeak, a fall from the platform, music too close). Quiet, so it doesn't learn to scare itself awake.
@@ -669,6 +665,22 @@ export interface Genome {
     getsUsed: number;
     forgetHalfLifeSec: number;
     wearsThin: Record<DriveName, number>;
+    /**
+     * Disappointment (Rob, 11/21: in place of "tired for nothing" and the let-down). It expects of each thing what doing
+     * that to it gave it before, feeling by feeling, worn thin as it is used to it, and only what it feels now where the
+     * thing only pays above a level (your hand, a rest). A go that pays nothing (less than the thing's worthwhile amount)
+     * when it expected at least `disappointAbove` is a dip of `disappointment` times what it expected. A go that does
+     * nothing at all (no feeling, nothing moves: pushing the bed) is judged against what that action has paid on
+     * anything. A thing with its own when-nothing-to-ease effect (a tummy ache) has that instead. Each go moves its
+     * expectation `expectLearns` of the way to what it got, so a let-down fades the habit and a payoff brings it back.
+     * `disappointUpset` 0: the dip is a lesson that changes no feeling, like a yuck's (a punishment with no upset kept);
+     * 1: it is upset, a rise in upset (which lasts). Its frown shows for `disappointShowSec`.
+     */
+    disappointment: number;
+    disappointAbove: number;
+    expectLearns: number;
+    disappointUpset: number;
+    disappointShowSec: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -1188,7 +1200,6 @@ export function defaultGenome(): Genome {
       glimmerSec: 2,
       glimmerCatch: 0.4,
       glimmerApartSec: 120,
-      letDownPerSec: 0.01,
       frightWakes: 1,
     },
 
@@ -1198,6 +1209,11 @@ export function defaultGenome(): Genome {
       getsUsed: 0.75,
       forgetHalfLifeSec: 90,
       wearsThin: { hunger: 0, tiredness: 0, boredom: -1, loneliness: 0, distress: 0, pain: 0, fear: 1 },
+      disappointment: 0.15,
+      disappointAbove: 0.02,
+      expectLearns: 0.5,
+      disappointUpset: 0,
+      disappointShowSec: 3,
     },
 
     look: {

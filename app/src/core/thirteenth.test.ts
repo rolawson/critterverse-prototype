@@ -7,7 +7,7 @@ import { ATT, DEC, attentionInputLabels, attentionInputs, decisionInputLabels, d
 import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { describeInput, inspect } from './inspect.ts';
-import { boredomPace, canDo, createSim, quietForSleep, letDownBy, visibility, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
+import { boredomPace, canDo, createSim, quietForSleep, visibility, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
 import { feelingBalance } from './balance.ts';
 import { runUntil, ticks } from './testkit.ts';
 import type { Layout, SimEvent, SimState } from './types.ts';
@@ -795,104 +795,7 @@ describe('the lava lamp turns on and off (section 12)', () => {
   });
 });
 
-describe('a thing that lets it down (section 13)', () => {
-  /** The pet, awake, looking at a thing (by class) from beside it, doing nothing else. */
-  function lookingAt(s: SimState, cls: string): void {
-    const o = s.objects.find((t) => t.cls === C(cls))!;
-    s.pet.x = o.x + 4;
-    s.pet.attention = C(cls);
-    s.pet.action = V('wait');
-    s.pet.phase = 'act';
-    s.pet.phaseTicks = 0;
-    s.pet.effectDone = true;
-    s.brain.redecideAt = s.tick + ticks(60);
-  }
-  const emptyBowl = (s: SimState) => {
-    const b = thing(s, 'soup');
-    b.state = 'empty';
-    b.cls = C('empty bowl');
-  };
-
-  it('a newborn doesn’t know the bowl ever held soup: the empty bowl doesn’t let it down', () => {
-    const s = createSim(2, stillGenome(), 'full');
-    emptyBowl(s);
-    lookingAt(s, 'empty bowl');
-    s.chem.drives[D('hunger')] = 0.8;
-    expect(letDownBy(s)).toBeNull();
-  });
-
-  it('once soup has fed it, the empty bowl lets it down while it is hungry: upset +0.01 a second, punished', () => {
-    const s = createSim(2, stillGenome(), 'full');
-    s.chem.drives[D('hunger')] = 0.7;
-    s.pet.x = thing(s, 'soup').x + 3;
-    doUntilEffect(s, 'soup', 'eat');
-    expect(s.pet.expects.soup[D('hunger')]).toBe(1);
-    emptyBowl(s);
-    lookingAt(s, 'empty bowl');
-    s.chem.drives[D('hunger')] = 0.7;
-    s.chem.drives[D('distress')] = 0.1;
-    expect(letDownBy(s)).toEqual({ kind: 'soup', drive: 'hunger' });
-    s.chem.punishment = 0;
-    run(s, ticks(10));
-    expect(s.chem.drives[D('distress')]).toBeGreaterThan(0.1 + 0.08);
-    // (A second's worth is too small to be listed as an event, like any per-second effect, but it is punishment.)
-    expect(s.chem.punishment).toBeGreaterThan(0);
-    // Not hungry enough to show: nothing.
-    s.chem.drives[D('hunger')] = 0.2;
-    expect(letDownBy(s)).toBeNull();
-  });
-
-  it('the empty urn, once water eased hunger or tiredness; the plant out of flower, once the flower eased a low state', () => {
-    const s = createSim(2, stillGenome(), 'full');
-    s.chem.drives[D('tiredness')] = 0.7;
-    s.chem.drives[D('hunger')] = 0.1;
-    s.pet.x = thing(s, 'urn').x + 3;
-    doUntilEffect(s, 'water', 'eat');
-    expect(s.pet.expects.water[D('tiredness')]).toBe(1);
-    const urn = thing(s, 'urn');
-    s.urn.drinks = 0;
-    urn.state = 'empty';
-    urn.cls = C('empty urn');
-    lookingAt(s, 'empty urn');
-    s.chem.drives[D('tiredness')] = 0.7;
-    expect(letDownBy(s)?.drive).toBe('tiredness');
-
-    const p = createSim(3, stillGenome(), 'full');
-    plantAt(p, 'flower');
-    p.pet.x = thing(p, 'plant').x + 3;
-    p.chem.drives[D('loneliness')] = 0.9;
-    p.pet.low[D('loneliness')] = 1;
-    doUntilEffect(p, 'plant in flower', 'eat');
-    expect(p.pet.expects.flower[D('loneliness')]).toBe(1);
-    lookingAt(p, 'plant');
-    p.chem.drives[D('loneliness')] = 0.9;
-    expect(letDownBy(p)).toEqual({ kind: 'plant', drive: 'loneliness' });
-    // In no low state, the plant is just a plant.
-    p.pet.low.fill(0);
-    expect(letDownBy(p)).toBeNull();
-  });
-
-  it('not the jambox or the lamp when off: it can switch those on itself', () => {
-    const s = createSim(2, stillGenome(), 'full');
-    s.pet.expects.soup.fill(1);
-    s.pet.expects.water.fill(1);
-    s.pet.expects.flower.fill(1);
-    s.chem.drives.fill(0.9);
-    s.pet.low.fill(1);
-    for (const cls of ['jambox', 'lamp']) {
-      lookingAt(s, cls);
-      expect(letDownBy(s), cls).toBeNull();
-    }
-  });
-
-  it('an old save expects nothing yet', () => {
-    const s = createSim(4, undefined, 'full');
-    const old = JSON.parse(serialize(s));
-    delete old.pet.expects;
-    const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.pet.expects.soup.every((v: number) => v === 0)).toBe(true);
-  });
-});
+// (Section 13's let-down is a disappointment since 11/21, Rob: its tests are in disappointment.test.ts.)
 
 describe('the jack-in-the-box is scary and fun, and a little company (section 14)', () => {
   function pop(s: SimState): SimEvent[] {

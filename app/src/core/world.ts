@@ -33,8 +33,9 @@ export interface Affordance {
   /** Drive changes per second for as long as the action lasts. */
   drivesPerSec?: DriveChanges;
   /**
-   * What happens instead when the one-off reducers above had nothing to reduce:
-   * eating when full, playing when not bored. This is the cost of pointless effort.
+   * What the thing itself does when the one-off reducers above had nothing to reduce: eating when full gives a tummy ache.
+   * (Since 11/21 only the food's own effects. Playing when not bored used to tire it for nothing here; a go that pays
+   * nothing when it paid before is the mind's disappointment now, and a thing with its own effect here has that instead.)
    */
   ifNoRelief?: DriveChanges;
   /** Relief smaller than this counts as "nothing was relieved". Defaults to NO_RELIEF_BELOW. */
@@ -145,8 +146,10 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       // (Thirteenth pass: playing with it eases upset a little.)
       // (Rolling or kicking it about is a game of ball: harder than a nudge, `ballPlayEffort`.)
-      push: (g) => ({ drives: { boredom: -0.25, distress: -g.world.ballCalm }, ifNoRelief: { tiredness: 0.03 }, effortTimes: g.world.ballPlayEffort, physical: 'roll', note: 'rolled the ball' }),
-      hit: (g) => ({ drives: { boredom: -0.2, distress: -g.world.ballCalm }, ifNoRelief: { tiredness: 0.04 }, effortTimes: g.world.ballPlayEffort, physical: 'kick', note: 'whacked the ball' }),
+      // (Played with when it isn't bored, it used to be tired for nothing, 0.03 and 0.04. Since 11/21 a go that pays nothing
+      // when it paid before is a disappointment, the mind's: see `mind` in the genome.)
+      push: (g) => ({ drives: { boredom: -0.25, distress: -g.world.ballCalm }, effortTimes: g.world.ballPlayEffort, physical: 'roll', note: 'rolled the ball' }),
+      hit: (g) => ({ drives: { boredom: -0.2, distress: -g.world.ballCalm }, effortTimes: g.world.ballPlayEffort, physical: 'kick', note: 'whacked the ball' }),
       eat: (g) => ({ drives: { distress: g.world.ballBite }, yuck: true, note: 'bit the ball (yuck)' }),
       // Throwing it is the most fun of all (twelfth pass). (Its tiring is the throw's, the body's: 11/21.)
       throw: (g) => ({ drives: { boredom: -g.world.ballThrowFun, distress: -g.world.ballCalm }, physical: 'throw', note: 'threw the ball' }),
@@ -638,7 +641,8 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
       note: 'lay on the floor',
     }),
   },
-  jump: { needsContact: false, anywhere: { drives: { boredom: -0.08 }, ifNoRelief: { tiredness: 0.03 }, note: 'jumped' } },
+  // (Not bored, a jump used to tire it for nothing, 0.03: a disappointment since 11/21, the mind's.)
+  jump: { needsContact: false, anywhere: { drives: { boredom: -0.08 }, note: 'jumped' } },
   look: { needsContact: false, anywhere: { drives: { boredom: -0.04 }, note: 'had a good look' } },
   grab: { needsContact: true, needsGrabbable: true, anywhere: { physical: 'grab', note: 'picked up the {thing}' } },
   carry: { needsContact: true, needsGrabbable: true, anywhere: { physical: 'grab', note: 'carried the {thing} about' } },

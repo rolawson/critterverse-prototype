@@ -226,6 +226,10 @@ export function bodyCard(g: Genome): ThingCard {
   const never = DRIVES.filter((d) => !m.wearsThin[d]).map((d) => DRIVE_WORD[d]);
   const what = [eases.length ? `${eases.join(' and ')} eased (fun)` : '', rises.length ? `${rises.join(' and ')} raised (frights)` : ''].filter(Boolean).join(', ');
   if (what) lines.push(`it gets used to things: doing the same thing to the same thing again, ${what} count ${Math.round(m.getsUsed * 100)}% as much as the time before; it forgets half of that every ${m.forgetHalfLifeSec} s, whatever it does meanwhile; never: ${never.join(', ')}`);
+  if (m.disappointment > 0) {
+    const as = m.disappointUpset > 0 ? 'upset rises by that much' : 'a lesson that changes no feeling, like a yuck\'s';
+    lines.push(`it gets disappointed: doing something that paid before and pays nothing now is a dip of ${m.disappointment}× what it expected (worn thin as the fun is; once it expects at least ${m.disappointAbove}): ${as}; it frowns for ${m.disappointShowSec} s, and expects ${Math.round(m.expectLearns * 100)}% less of it next time; a thing with its own let-down (a tummy ache) has that instead`);
+  }
   return { title: 'Its body and mind', lines };
 }
 
