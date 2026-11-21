@@ -1,0 +1,179 @@
+// The round buttons drawn over the room: a thing's button after you tap it (light it, shut it, squeeze it, play, fill, switch),
+// and the Pat and Scold buttons beside a critter. Where each sits, and whether a point is on one.
+
+import type { Critter, SimState } from '../../core/index.ts';
+import { FLOOR_Y, PLATFORM_TOP, ellipse, roomToPx } from './stage.ts';
+import { heldLift } from './things.ts';
+
+export const BADGE_R = 17;
+
+type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'water' | 'play' | 'stop' | 'pat' | 'scold' | 'power';
+
+export function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: BadgeIcon, hot: boolean): void {
+  ctx.save();
+  ctx.fillStyle = hot ? '#fff3dc' : 'rgba(255,250,242,0.92)';
+  ctx.strokeStyle = hot ? '#e2703a' : '#d9c7ab';
+  ctx.lineWidth = hot ? 3 : 2;
+  ellipse(ctx, x, y, BADGE_R, BADGE_R);
+  ctx.fill();
+  ctx.stroke();
+  if (icon === 'light') {
+    // A little flame: "light it".
+    ctx.fillStyle = '#ffa53b';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 10);
+    ctx.quadraticCurveTo(x + 8, y + 2, x, y + 8);
+    ctx.quadraticCurveTo(x - 8, y + 2, x, y - 10);
+    ctx.fill();
+    ctx.fillStyle = '#fff1bf';
+    ellipse(ctx, x, y + 3, 2.5, 4);
+    ctx.fill();
+  } else if (icon === 'blow') {
+    // Three puffs of air: "blow it out".
+    ctx.strokeStyle = '#7d8fa0';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    for (const dy of [-6, 0, 6]) {
+      ctx.beginPath();
+      ctx.moveTo(x - 9, y + dy);
+      ctx.quadraticCurveTo(x, y + dy - 4, x + 9, y + dy);
+      ctx.stroke();
+    }
+  } else if (icon === 'squeak') {
+    // Sound lines: "squeeze it".
+    ctx.fillStyle = '#7fb6a4';
+    ellipse(ctx, x - 5, y, 4, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#e2703a';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    for (const r of [5, 9]) {
+      ctx.beginPath();
+      ctx.arc(x - 3, y, r, -0.9, 0.9);
+      ctx.stroke();
+    }
+  } else if (icon === 'play') {
+    // A play triangle: "turn the music on".
+    ctx.fillStyle = '#6a58c8';
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y - 9);
+    ctx.lineTo(x + 9, y);
+    ctx.lineTo(x - 6, y + 9);
+    ctx.closePath();
+    ctx.fill();
+  } else if (icon === 'stop') {
+    // A stop square: "turn the music off".
+    ctx.fillStyle = '#6a58c8';
+    ctx.fillRect(x - 7, y - 7, 14, 14);
+  } else if (icon === 'power') {
+    // The power symbol: "switch it on" or "switch it off" (the lava lamp).
+    ctx.strokeStyle = '#c0457a';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(x, y + 1, 8, -Math.PI / 2 + 0.7, -Math.PI / 2 - 0.7 + Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, y - 10);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  } else if (icon === 'pat') {
+    // A hand with a heart: "pat it".
+    ctx.fillStyle = '#e2523f';
+    ctx.font = '700 18px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('♥', x, y + 1);
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
+  } else if (icon === 'scold') {
+    // A scribble, as after a scolding: "scold it". (A shape, not a colour, against the Pat button's heart.)
+    ctx.strokeStyle = '#4a4a56';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - 9, y + 4);
+    ctx.lineTo(x - 4, y - 6);
+    ctx.lineTo(x, y + 5);
+    ctx.lineTo(x + 4, y - 6);
+    ctx.lineTo(x + 9, y + 4);
+    ctx.stroke();
+  } else if (icon === 'refill' || icon === 'water') {
+    // A drop of soup, or of water: "fill it up".
+    ctx.fillStyle = icon === 'water' ? '#5f9fd2' : '#e8a24a';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 10);
+    ctx.quadraticCurveTo(x + 9, y + 2, x, y + 8);
+    ctx.quadraticCurveTo(x - 9, y + 2, x, y - 10);
+    ctx.fill();
+  } else {
+    // An arrow pushing down: "shut it".
+    ctx.fillStyle = '#c7493a';
+    ctx.beginPath();
+    ctx.moveTo(x - 8, y - 2);
+    ctx.lineTo(x + 8, y - 2);
+    ctx.lineTo(x, y + 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(x - 3, y - 10, 6, 9);
+  }
+  ctx.restore();
+}
+
+/**
+ * Where a thing's control badge sits, in stage pixels, or null if it has none right now. (Since the twelfth pass a badge
+ * shows only after you tap its thing: see `openBadge` in DrawOptions. This says where it would be.)
+ */
+export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number): { x: number; y: number; icon: BadgeIcon } | null {
+  if (!o.present) return null;
+  const lift = heldLift(s, o);
+  if (o.kind === 'candle') return { x, y: FLOOR_Y - 112 - lift, icon: o.state === 'lit' ? 'blow' : 'light' };
+  if (o.kind === 'jack' && o.state === 'open') return { x: x - 40, y: FLOOR_Y - 104 - lift, icon: 'shut' };
+  if (o.kind === 'doll') return { x: x + 26, y: FLOOR_Y - 66 - lift, icon: 'squeak' };
+  if (o.kind === 'soup' && o.state === 'empty') return { x, y: FLOOR_Y - 60 - lift, icon: 'refill' };
+  if (o.kind === 'jambox') return { x, y: FLOOR_Y - 100 - lift, icon: o.state === 'playing' ? 'stop' : 'play' };
+  if (o.kind === 'urn' && s.urn.drinks < s.critters[0].genome.world.urnDrinks) return { x, y: FLOOR_Y - 86 - lift, icon: 'water' };
+  if (o.kind === 'lamp') return { x, y: FLOOR_Y - 130 - lift, icon: 'power' };
+  return null;
+}
+
+/**
+ * Where the Pat and Scold buttons for a critter sit (stage pixels), shown after you tap it (C1a, UI3): Pat on its left,
+ * Scold on its right, beside its body, so its speech bubble and its name over it never cover them.
+ */
+export function patBadgeSpot(me: Critter, petPx: number): { pat: { x: number; y: number }; scold: { x: number; y: number } } {
+  const up = me.pet.perch >= 0 ? PLATFORM_TOP : 0;
+  const y = FLOOR_Y - 58 - up;
+  const side = 50 * me.genome.look.size + 30;
+  return { pat: { x: petPx - side, y }, scold: { x: petPx + side, y } };
+}
+
+/**
+ * Is this point on the button that is showing (the thing you tapped: `open`)? Returns the thing's id. Since the twelfth
+ * pass a thing's button shows only after you tap the thing (Rob, 11/20); the thing's body is for pointing at it.
+ */
+export function controlAt(s: SimState, px: number, py: number, open: number | null | undefined): number | null {
+  if (open === null || open === undefined) return null;
+  const o = s.objects.find((t) => t.id === open);
+  if (!o) return null;
+  const b = badgeSpot(s, o, roomToPx(o.x));
+  if (b && Math.hypot(px - b.x, py - b.y) < BADGE_R + 9) return o.id;
+  return null;
+}
+
+/** Is this point on the Pat or the Scold button over this critter (shown after you tap it)? Which, or null. */
+export function patBadgeAt(s: SimState, who: number, px: number, py: number): 'pat' | 'scold' | null {
+  const me = s.critters.find((c) => c.id === who);
+  if (!me || me.pet.dead) return null;
+  const b = patBadgeSpot(me, roomToPx(me.pet.x));
+  if (Math.hypot(px - b.pat.x, py - b.pat.y) < BADGE_R + 5) return 'pat';
+  if (Math.hypot(px - b.scold.x, py - b.scold.y) < BADGE_R + 5) return 'scold';
+  return null;
+}
+
+/** Does this thing have a button right now (so a tap on it opens one)? */
+export function hasControl(s: SimState, id: number): boolean {
+  const o = s.objects.find((t) => t.id === id);
+  return !!o && badgeSpot(s, o, roomToPx(o.x)) !== null;
+}
