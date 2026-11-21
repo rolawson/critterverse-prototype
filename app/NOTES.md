@@ -1072,7 +1072,7 @@ The plan is `research/effort-habits-disappointment.md` (Rob, 11/21: "perfect. th
 
 ## Next
 
-000. **Rob tries the words pass** (about 5 minutes, branch `claude/pass-15-7d26d9`): "Try it" under "Fifteenth pass". HQ merges after he looks.
+000. **Rob tries the words pass** (about 5 minutes, now on main): "Try it" under "Fifteenth pass".
 00. **Build effort, getting used to things, and disappointment** (agreed with Rob 11/21): the plan is in `research/effort-habits-disappointment.md`, three steps, each committed and measured.
 0. **Rob plays the thirteenth pass** (about 10 minutes, on its branch): the plant, the urn and its button, the lamp switch, a tap at something far away, three pats to wake it. Then one call: how harsh should being alone be? Left alone 20 minutes, 30 of 30 still die (target 2 to 6); loneliness and hunger both kill (What feels off 17).
 0b. **Rob's other calls from the thirteenth pass:** keep section 15's tiring numbers (it sleeps three times as much); is "It can't see the ... from here" enough when a tap does nothing (What feels off 19); should glimmers pay more, or go (they teach no habit).
@@ -1118,7 +1118,7 @@ The critter's half of the mic fix (Rob, 11/20: "bad" heard for "bed" when it has
 
 ## Fifteenth pass: fixing a wrong word, praise and scold words (overnight 11/21)
 
-Built on branch `claude/pass-15-7d26d9` (cut from main at `dfd5f80`), **not merged**. The plan is `NEXT-PASS.md`, "when a critter learns the wrong word" and "praise and scold words". Rob was asleep, so every open choice took the plan's default, and the calls are listed below.
+Built on branch `claude/pass-15-7d26d9` (cut from main at `dfd5f80`) and merged into main on 11/21 (`a6e4f41`), at Rob's ask to finish passes 13 to 15 that night. The plan is `NEXT-PASS.md`, "when a critter learns the wrong word" and "praise and scold words". Rob was asleep, so every open choice took the plan's default, and the calls are listed below.
 
 ### Try it (about 5 minutes)
 
