@@ -491,6 +491,13 @@ describe('C1a review: a critter added in a dead one\'s place, and the saves and 
     expect(fourth.genome.look.body).not.toBe(third.genome.look.body);
     expect(fourth.genome.look.earPetals).not.toBe(third.genome.look.earPetals);
   });
+
+  it('a version 14 save whose critter ids do not go up is refused', () => {
+    const s = pair(8);
+    const o = JSON.parse(serialize(s));
+    o.critters.reverse();
+    expect(() => deserialize(JSON.stringify(o))).toThrow();
+  });
 });
 
 void VERBS;

@@ -74,6 +74,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
       s.critters.length > MAX_CRITTERS ||
       !ids.every((id) => Number.isInteger(id) && id >= 0 && id < MAX_CRITTERS) ||
       new Set(ids).size !== ids.length ||
+      !ids.every((id, i) => i === 0 || id > ids[i - 1]) ||
       !Number.isInteger(s.selected) ||
       !ids.includes(s.selected)
     )
