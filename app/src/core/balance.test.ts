@@ -23,6 +23,11 @@ const NOT_FEELINGS = [
   // (Whether a go counts as exercise: a label for cards, worked out from the effort. Rob, 11/21.)
   'body.exerciseAt',
   'chem.rewardHalfLifeSec', 'chem.punishmentHalfLifeSec', 'chem.rewardPerDriveDrop', 'chem.punishmentPerDriveRise', 'chem.patRewardFloor', 'chem.scoldPunishmentFloor',
+  // (H1: how hot its body and things get, and where and when the cauldron fills the bowl. Temperature changes a feeling
+  // only through how fast it climbs by itself, which the score lists as a modifier, not counted: Rob's table.)
+  'heat.roomAir', 'heat.bodyPerSec', 'heat.bodyFullGap', 'heat.perEffort', 'heat.foodWarms', 'heat.foodHalfLifeSec', 'heat.hotSoup', 'heat.coldSoup',
+  'heat.torchHeat', 'heat.torchRange', 'heat.cauldronHeat', 'heat.cauldronRange', 'heat.candleHeat', 'heat.candleRange', 'heat.bedHeat', 'heat.bedRange',
+  'heat.lightsWithin', 'heat.fillRange', 'heat.fillSec', 'heat.feelRamp',
 ];
 const notFeeling = (path: string): boolean => NOT_FEELINGS.some((p) => path === p || path.startsWith(p + '.')) || /^chem\.drives\.[a-z]+\.start$/.test(path);
 
@@ -55,7 +60,7 @@ describe('balance: how each feeling is raised and eased', () => {
     feelingBalance(rec);
     eyeEffects(rec);
     // (And the mind's rules since 11/21: getting used to things changes how much fun and frights count.)
-    const all = ['world', 'body', 'chem', 'mind'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem' | 'mind'], part));
+    const all = ['world', 'body', 'chem', 'mind', 'heat'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem' | 'mind' | 'heat'], part));
     // (Where a feeling doesn't climb by itself, the level it would climb from means nothing.)
     const idle = (p: string): boolean => /^chem\.drives\.([a-z]+)\.climbsAbove$/.test(p) && g.chem.drives[p.split('.')[2] as keyof Genome['chem']['drives']].climbShare === 0;
     expect(all.filter((p) => !notFeeling(p) && !idle(p) && !seen.has(p))).toEqual([]);
@@ -64,7 +69,7 @@ describe('balance: how each feeling is raised and eased', () => {
   it('lists only real numbers as not changing a feeling', () => {
     const g = defaultGenome();
     // (And the mind's rules since 11/21: getting used to things changes how much fun and frights count.)
-    const all = ['world', 'body', 'chem', 'mind'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem' | 'mind'], part));
+    const all = ['world', 'body', 'chem', 'mind', 'heat'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem' | 'mind' | 'heat'], part));
     for (const p of NOT_FEELINGS) expect(all.some((x) => x === p || x.startsWith(p + '.')), p).toBe(true);
   });
 
@@ -106,7 +111,7 @@ describe('balance: how each feeling is raised and eased', () => {
     }
   });
 
-  it('counts a sleep once a sleep cycle, at its best place, and not the soup without you', () => {
+  it('counts a sleep once a sleep cycle, at its best place, and the soup since the cauldron fills it (H1)', () => {
     const g = defaultGenome();
     const fx = feelingEffects(g);
     const cycle = sleepCycleMin(g);
@@ -119,9 +124,12 @@ describe('balance: how each feeling is raised and eased', () => {
     const sleeps = fx.filter((e) => e.feeling === 'tiredness' && e.counted && /^slept /.test(e.how));
     // (Thirteenth pass: the best sleep is on the bed with the doll beside it.)
     expect(sleeps.map((e) => e.how)).toEqual(['slept on the bed with the doll beside it']);
-    const soup = fx.filter((e) => e.source === 'Soup' && e.how.startsWith('ate the soup'));
+    // (Until H1 the soup needed you to refill it, so it wasn't counted. The cauldron fills it now: X3, TE8.)
+    const soup = fx.filter((e) => e.source === 'Soup' && /^ate the (hot|tepid|cold) soup/.test(e.how));
     expect(soup.length).toBeGreaterThan(0);
-    for (const e of soup) expect([e.counted, e.often, e.oftenWhy]).toEqual([false, 0, 'needs you to refill it']);
+    for (const e of soup) expect(e.oftenWhy).not.toBe('needs you to refill it');
+    const urn = fx.filter((e) => e.source === 'Water urn' && e.how.startsWith('drank'));
+    for (const e of urn) expect([e.counted, e.often, e.oftenWhy]).toEqual([false, 0, 'needs you to refill it']);
   });
 
   it('gives five labels, a fix that reaches even when it can, and a build-up curve', () => {

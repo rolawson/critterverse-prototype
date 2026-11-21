@@ -49,6 +49,9 @@ export const THING_NAMES: Record<KindName, string> = {
   plant: 'Plant',
   urn: 'Glass urn of water',
   critter: 'The other critter',
+  // (H1.)
+  torch: 'Torch',
+  cauldron: 'Cauldron',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -67,6 +70,11 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'empty urn': 'empty',
   lamp: 'off',
   'glowing lamp': 'on',
+  // (H1.)
+  torch: 'unlit',
+  'lit torch': 'lit',
+  cauldron: 'unlit (cold soup in it)',
+  'lit cauldron': 'lit (hot soup in it)',
 };
 
 /** What each verb is called on the body's own card. */

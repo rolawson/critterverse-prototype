@@ -316,8 +316,12 @@ describe('the bigger room', () => {
     // 340 since R1, with the stoop, the ladder and the shelves past the jambox.)
     expect(roomWidth(full)).toBe(340);
     // (Not the player's hand, which is wherever the pointer is, nor the floating platform, which is up in the air.)
-    const xs = full.objects.filter((o) => o.kind !== 'hand' && o.kind !== 'platform').map((o) => o.x).sort((a, b) => a - b);
+    // (H1: nor the torch, up on its wall spot; and the soup bowl stands beside the cauldron that fills it, on purpose.)
+    const xs = full.objects.filter((o) => o.kind !== 'hand' && o.kind !== 'platform' && o.on === -1 && o.kind !== 'soup').map((o) => o.x).sort((a, b) => a - b);
     for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(13);
+    const bowl = full.objects.find((o) => o.kind === 'soup')!;
+    const pot = full.objects.find((o) => o.kind === 'cauldron')!;
+    expect(Math.abs(bowl.x - pot.x)).toBeLessThanOrEqual(full.critters[0].genome.heat.fillRange);
     const classic = createSim(1);
     expect(roomWidth(classic)).toBe(100);
     expect(classic.objects.map((o) => o.x)).toEqual([14, 50, 86]);
@@ -335,10 +339,10 @@ describe('real saves from the ninth-pass build', () => {
     expect(before.version).toBe(7);
     expect(before.pet.perch).toBeGreaterThanOrEqual(0);
     const { state, notes } = deserializeWithNotes(perched);
-    expect(state.version).toBe(15);
+    expect(state.version).toBe(16);
     expect(notes.removedThings).toEqual([]);
     expect(notes.forgotWords).toEqual([]);
-    expect(notes.addedThings.sort()).toEqual(['hand', 'jambox', 'plant', 'soup', 'trampoline', 'urn']);
+    expect(notes.addedThings.sort()).toEqual(['cauldron', 'hand', 'jambox', 'plant', 'soup', 'torch', 'trampoline', 'urn']);
     expect(notes.respread).toBe(true);
     expect(notes.addedInstincts).toContain('hear:wake up -> wake up');
     expect(knows(state, 'spot', 'who', 'itself')).toBe(true);
@@ -368,10 +372,11 @@ describe('real saves from the ninth-pass build', () => {
         expect(state.critters[0].brain.decision.excSlow[j * VERBS.length + vn], `${label} -> ${verb}`).toBeCloseTo(before.brain.decision.excSlow[i * before.layout.verbs.length + vo], 12);
       }
     }
-    // Each thing is in its new place, inside the walls.
+    // Each thing is in its new place, inside the walls. (Since R1 the room is 340 wide; H1's soup, torch and cauldron are
+    // past the old wall.)
     for (const o of state.objects) {
       expect(o.x).toBeGreaterThanOrEqual(5);
-      expect(o.x).toBeLessThanOrEqual(225);
+      expect(o.x).toBeLessThanOrEqual(335);
     }
     // And it carries on for ten minutes without trouble, sleep and all, and saves and loads as itself.
     const ev = run(state, ticks(600));

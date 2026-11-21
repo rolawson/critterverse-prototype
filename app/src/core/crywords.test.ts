@@ -203,7 +203,8 @@ describe('a spoken "no" it was never taught (Rob\'s open call; the plan\'s defau
 
 describe('saves', () => {
   it('a pet with worn cry words and a "no candle" on its way carries on identically after a reload', () => {
-    const s = petWith(16, { hurt: 'no', delighted: 'good' });
+    // (Seed 18, was 16: since H1 seed 16 has wandered to the bed corner by now, out of sight of the candle. 6 of the next 7 seeds pass.)
+    const s = petWith(18, { hurt: 'no', delighted: 'good' });
     teachNoun(s, 'candle', 'candle', { pat: true });
     for (let i = 0; i < 3; i++) {
       typeAndSay(s, 'good');

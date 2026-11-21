@@ -22,7 +22,8 @@
 // counts for as often as it can happen in a minute on its own, at most once:
 //   - a sleep comes round once it is tired enough again: from waking to sleepy at its own build-up, plus the sleep
 //     (about 10 minutes), and it sleeps in one place at a time, so only its best sleep counts for each feeling;
-//   - the soup stays empty until you refill it, so like your pats it isn't counted;
+//   - the urn stays empty until you refill it, so like your pats it isn't counted (the soup did too until H1; the cauldron
+//     fills it now, so it counts like anything else);
 //   - everything else, once a minute.
 // It still assumes it picks the right thing, and does each raiser once a minute even when it learns to keep away
 // (the candle). The measure in play shows where that's wrong.
@@ -70,6 +71,9 @@ export const KIND_NAMES: Record<KindName, string> = {
   plant: 'Plant',
   urn: 'Water urn',
   critter: 'The other critter',
+  // (H1.)
+  torch: 'Torch',
+  cauldron: 'Cauldron',
 };
 
 /**
@@ -198,6 +202,25 @@ const EXTRAS: Extra[] = [
     when: () => 'the fright is less each time it hears it', worn: true,
   },
   { who: 'thing', kind: 'ball', how: 'holding or carrying it', per: 'second', changes: (g) => ({ boredom: -g.world.ballHoldFunPerSec }) },
+  // H1, TE17: the soup by how hot it is. The hot bowl is the soup's own row in world.ts; these are the other two.
+  {
+    who: 'thing', kind: 'soup', how: 'ate the tepid soup', per: 'go',
+    changes: (g) => ({ hunger: -g.world.soupFill, distress: -g.world.soupCalm, pain: -g.world.soupHeal, fear: -g.world.soupSoothe }),
+    when: (g) => `a bowl between ${Math.round(g.heat.bandLow * 100)}% and ${Math.round(g.heat.bandHigh * 100)}% hot: no sleepiness, no fun`,
+  },
+  {
+    who: 'thing', kind: 'soup', how: 'ate the cold soup', per: 'go',
+    changes: (g) => ({ hunger: -g.world.soupFill, distress: -g.world.soupCalm, pain: -g.world.soupHeal, fear: -g.world.soupSoothe, boredom: g.heat.soupColdBored, tiredness: -g.heat.soupColdRefresh }),
+    when: () => 'from the unlit cauldron, until it warms in the room',
+  },
+  // H1, TE3: how hot or cold it is speeds or slows how fast each feeling climbs by itself (Rob's table). It changes how
+  // fast the feelings build up, rather than doing anything itself: listed, not counted. At the hot end; the cold end is
+  // the other way round.
+  {
+    who: 'body', how: 'at the hot end: how much faster (or slower) each feeling climbs by itself', per: 'second', modifier: true,
+    changes: (g) => Object.fromEntries(DRIVES.map((d) => [d, g.heat.endTimes * g.heat.climbs[d] * g.chem.drives[d].driftPerSec])) as DriveChanges,
+    when: (g) => `past ${Math.round(g.heat.bandHigh * 100)}% hot, up to ×${1 + g.heat.endTimes} or ×${1 - g.heat.endTimes} at the end (upset and soreness: their own climb too, once set off); at the cold end the other way round`,
+  },
   {
     who: 'thing', kind: 'candle', how: 'in the lit candle’s glow', per: 'second', changes: (g) => ({ tiredness: g.world.candleDrowsyPerSec, distress: -g.world.candleGlowCalmPerSec }),
     quiet: ['tiredness', 'distress'], when: (g) => `within ${g.world.candleLightRange} steps, beyond its reach`,
@@ -349,8 +372,8 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
         const a: Affordance = typeof found === 'function' ? found(g, state) : found;
         const how = a.note.replace('{thing}', KIND_NAMES[kind].toLowerCase()) + (kind === 'plant' && state !== 'flower' && verb === 'look' ? ` (${state})` : '');
         const length = g.body.actSeconds[verb as VerbName];
-        // (A thing that empties until you fill it: the soup, and the urn once its few drinks are gone.)
-        const often = { verb, empties: (a.physical === 'empty' || a.physical === 'drink') && def.returnsAfterSec === 0 };
+        // (A thing that empties until you fill it: the urn once its few drinks are gone. Not the soup since H1: the cauldron.)
+        const often = { verb, empties: (a.physical === 'empty' || a.physical === 'drink') && def.returnsAfterSec === 0 && kind !== 'soup' };
         add(who, source, how, a.drives, 'go', 0, [], '', a.floors, { ...often, worn: true });
         add(who, source, how, a.drivesPerSec, 'second', length, [], '', a.floors, { ...often, worn: true });
         // Having it in its eyes without stopping to look (11/21: `tickSeen` in sim.ts), a glance as long as a look.

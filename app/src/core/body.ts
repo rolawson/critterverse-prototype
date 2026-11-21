@@ -27,6 +27,13 @@ export function exertion(g: Genome, effort: number): Partial<Record<DriveName, n
   return { tiredness: effort * g.body.tirePerEffort, hunger: effort * g.body.hungerPerEffort };
 }
 
+/**
+ * The converter's third output (H1, TE5): how much an amount of effort warms its body (heat.ts). Quiet, like the other two.
+ */
+export function exertionHeat(g: Genome, effort: number): number {
+  return effort > 0 ? effort * g.heat.perEffort : 0;
+}
+
 /** Is this go exercise? A label only (for cards and the dashboard), worked out from the effort: a hard burst or more. */
 export function isExercise(g: Genome, effort: number): boolean {
   return g.body.exerciseAt > 0 && effort >= g.body.exerciseAt - 1e-9;

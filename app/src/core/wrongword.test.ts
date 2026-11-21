@@ -191,7 +191,7 @@ describe('the target: a firmly wrong word fixed in 2 or 3 corrections', () => {
 describe('torn between two meanings', () => {
   it('is a second meaning close to the first, not a faint one', () => {
     const s = createSim(1);
-    s.critters[0].lang.words.push({ text: 'zap', noun: s.critters[0].lang.nounTrace.map(() => 0), verb: VERBS.map(() => 0), who: [0], feel: s.critters[0].chem.drives.map(() => 0), yelp: [0, 0], timesHeard: 1, known: true });
+    s.critters[0].lang.words.push({ text: 'zap', noun: s.critters[0].lang.nounTrace.map(() => 0), verb: VERBS.map(() => 0), who: [0], feel: s.critters[0].chem.drives.map(() => 0), yelp: [0, 0], trait: [0, 0], body: [0, 0], timesHeard: 1, known: true });
     const w = word(s, 'zap');
     w.verb[V('jump')] = 0.6;
     w.verb[V('push')] = 0.4;
@@ -223,7 +223,7 @@ describe('saves (version 13)', () => {
   it('a version 12 save loads as 13, keeps its words, and can be fixed', () => {
     const s = wrongEat(8);
     const { state, notes } = deserializeWithNotes(asVersion12(s));
-    expect(state.version).toBe(15);
+    expect(state.version).toBe(16);
     expect(notes.addedThings).toEqual([]);
     expect(state.critters[0].lang.actedOn.texts).toEqual([]);
     expect(state.critters[0].pet.tiltUntil).toBe(-1);

@@ -22,12 +22,14 @@ import { tickLow } from './health.ts';
 import { tickFading, tickLearning, tickTraces } from './learning.ts';
 import { tickHolding, tickObjects, tickPerch } from './movement.ts';
 import { tickSocial } from './pair.ts';
-import { newGlimmer, newObject, newStructure } from './room.ts';
+import { newGlimmer, newObject, newStructure, newWallSpots } from './room.ts';
 import { tickBareView, tickHand, tickSeen } from './sight.ts';
 import { tickGlimmer } from './things/glimmers.ts';
 import { tickCandle } from './things/light.ts';
 import { tickMusic } from './things/music.ts';
 import { tickCure, tickPlant } from './things/plant.ts';
+import { tickFire } from './things/fire.ts';
+import { tickBodyHeat, tickFoodHeat } from './heat.ts';
 
 // The sim's public API stays here: everything that used to be exported from this file still is, from the file it now lives in.
 export { canDo } from './action.ts';
@@ -53,11 +55,12 @@ export { LAYOUT_V6, upgradeLayout } from './upgrade.ts';
  * `addCritter` brings in a second (C1a).
  */
 export function createSim(seed: number, genome: Genome = defaultGenome(), room: RoomName = 'classic'): SimState {
-  const objects: WorldObject[] = ROOMS[room].things.map((r, i) => newObject(i, r.kind, r.x));
-  // (R1: the room's stoop, ladder and shelves where they start out; none in the classic room.)
+  const objects: WorldObject[] = ROOMS[room].things.map((r, i) => newObject(i, r.kind, r.x, r.on));
+  // (R1: the room's stoop, ladder and shelves where they start out; none in the classic room. H1: its wall spots.)
   const structure = newStructure(room);
+  const wallSpots = newWallSpots(room);
   return {
-    version: 15,
+    version: 16,
     layout: currentLayout(),
     room,
     tick: 0,
@@ -73,6 +76,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
     urn: { drinks: genome.world.urnDrinks },
     glimmer: newGlimmer(),
     ...(structure ? { structure } : {}),
+    ...(wallSpots ? { wallSpots } : {}),
   };
 }
 
@@ -100,6 +104,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     tickCryWords(s, me);
     // (Before the body's own clockwork, so a reward or a punishment is seen at its full strength.)
     tickYelp(s, me, ev);
+    // (Its body's temperature first: it sets how fast each feeling climbs by itself this tick. H1.)
+    tickBodyHeat(s, me);
     tickChemistry(me);
     tickBareView(s, me);
     tickLow(s, me, ev);
@@ -113,6 +119,9 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   if (selectedCritter(s).pet.dead) s.selected = living(s)[0].id;
   eachLiving(s, ev, (me) => tickFading(s, me));
   tickObjects(s, ev);
+  // (The torch lighting what is close to it, the cauldron filling the bowl, food and drink cooling or warming: H1.)
+  tickFire(s, ev);
+  tickFoodHeat(s);
   tickPlant(s, ev);
   eachLiving(s, ev, (me) => tickCure(s, me));
   tickGlimmer(s);

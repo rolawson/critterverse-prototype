@@ -14,6 +14,7 @@ import { livedSpan, objectOfClass, upHigh, worldGenome } from './room.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { lightPull } from './things/light.ts';
 import { usedTo } from './used.ts';
+import { climbTimesFor } from './heat.ts';
 
 /** Something just happened to a thing that makes it catch the eye. Fades (see `eyeCatchHalfLifeSec`). */
 export function catchEye(s: SimState, o: WorldObject, pull: number): void {
@@ -71,7 +72,8 @@ export function boredomPace(s: SimState, me: Critter): number {
 export function tickBareView(s: SimState, me: Critter): void {
   const pace = boredomPace(s, me);
   if (pace === 1) return;
-  driftDrive(me, BOREDOM, (me.genome.chem.drives.boredom.driftPerSec * (pace - 1)) / TICK_HZ);
+  // (Its own build-up, so how hot or cold it is speeds or slows it too: H1.)
+  driftDrive(me, BOREDOM, (me.genome.chem.drives.boredom.driftPerSec * (pace - 1) * climbTimesFor(me, BOREDOM)) / TICK_HZ);
 }
 
 /**
