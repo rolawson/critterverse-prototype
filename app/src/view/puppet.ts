@@ -11,9 +11,10 @@
 // colour alone, and no state pairs red with green. Ink outlines and a printed mark (a thermometer, a snowflake, a
 // bandage, z's) carry the meaning, so each state reads in grayscale and for a red-green colour-blind eye.
 
-export const EAR_SHAPES = ['petal', 'leaf', 'fin', 'horn'] as const;
-export const TAIL_SHAPES = ['curl', 'puff', 'leaf', 'none'] as const;
-export const TOP_SHAPES = ['tuft', 'sprout', 'crest', 'bare'] as const;
+// The game set: the options a critter can be born with. None of them reads as a plant or a fin (Rob, 11/21).
+export const EAR_SHAPES = ['lobe', 'round', 'pointed', 'floppy'] as const;
+export const TAIL_SHAPES = ['curl', 'puff', 'whip', 'none'] as const;
+export const TOP_SHAPES = ['tuft', 'cowlick', 'bun', 'bare'] as const;
 export const PATTERNS = ['spots', 'patches', 'stripes', 'none'] as const;
 export const BLUSH_SHAPES = ['oval', 'heart', 'dots', 'lines'] as const;
 export const PAD_SHAPES = ['star', 'heart', 'round', 'diamond'] as const;
@@ -25,7 +26,23 @@ export type Pattern = (typeof PATTERNS)[number];
 export type BlushShape = (typeof BLUSH_SHAPES)[number];
 export type PadShape = (typeof PAD_SHAPES)[number];
 
-/** Every look gene. The first eight are today's (`genome.look`); the last six are LK2's new slots. */
+// LATER parts (Rob, 11/21): drawn by this module, never rolled, and not in `LookGenes`, so the game's genome does not
+// take them in C1b. Fins and wings are for swimming and flying critters; leaves and sprouts for critters with elements.
+export const LATER_EAR_SHAPES = ['leaf', 'fin'] as const;
+export const LATER_TAIL_SHAPES = ['leaf'] as const;
+export const LATER_TOP_SHAPES = ['sprout'] as const;
+export type LaterEarShape = (typeof LATER_EAR_SHAPES)[number];
+export type LaterTailShape = (typeof LATER_TAIL_SHAPES)[number];
+export type LaterTopShape = (typeof LATER_TOP_SHAPES)[number];
+
+/** Why each later part is held back. */
+export const LATER_NOTES: Record<string, string> = {
+  fin: 'later: swimming and flying',
+  leaf: 'later: elements',
+  sprout: 'later: elements',
+};
+
+/** Every look gene of the game set. The first eight are today's (`genome.look`); the last six are LK2's new slots. */
 export interface LookGenes {
   body: string;
   belly: string;
@@ -34,7 +51,7 @@ export interface LookGenes {
   earUnderside: string;
   size: number;
   roundness: number;
-  /** How many petals, leaves, fin rays or horn nubs on each side. */
+  /** How many ears on each side. */
   earPetals: number;
   eyeSize: number;
   earShape: EarShape;
@@ -45,7 +62,14 @@ export interface LookGenes {
   padShape: PadShape;
 }
 
-/** Today's pet: the eight genes it has now, with the new slots set to what the game draws today. */
+/** What `drawPuppet` accepts: a game look, or one with a later part (the lab's "Show later parts"). */
+export type PartsLook = Omit<LookGenes, 'earShape' | 'tailShape' | 'topShape'> & {
+  earShape: EarShape | LaterEarShape;
+  tailShape: TailShape | LaterTailShape;
+  topShape: TopShape | LaterTopShape;
+};
+
+/** Today's pet: the eight genes it has now, with the new slots set to the plainest option. */
 export const DEFAULT_LOOK: LookGenes = {
   body: '#f4a57a',
   belly: '#fff0dc',
@@ -55,7 +79,7 @@ export const DEFAULT_LOOK: LookGenes = {
   roundness: 0.92,
   earPetals: 3,
   eyeSize: 1,
-  earShape: 'petal',
+  earShape: 'lobe',
   tailShape: 'curl',
   topShape: 'bare',
   pattern: 'spots',
@@ -63,15 +87,29 @@ export const DEFAULT_LOOK: LookGenes = {
   padShape: 'round',
 };
 
-/** Fill in any gene a saved or older look is missing (the game's look has only the first eight). */
-export function completeLook(given: Partial<LookGenes> | null | undefined): LookGenes {
+const OPTIONS: Partial<Record<keyof LookGenes, readonly string[]>> = {
+  earShape: EAR_SHAPES,
+  tailShape: TAIL_SHAPES,
+  topShape: TOP_SHAPES,
+  pattern: PATTERNS,
+  blushShape: BLUSH_SHAPES,
+  padShape: PAD_SHAPES,
+};
+
+/**
+ * Fill in any gene a saved or older look is missing (the game's look has only the first eight). A value that is not
+ * a game option (an old "petal", or a later part) falls back to the default, so a later part never reaches the game.
+ */
+export function completeLook(given: Partial<Record<keyof LookGenes, unknown>> | null | undefined): LookGenes {
   const out: LookGenes = { ...DEFAULT_LOOK };
   if (!given) return out;
   for (const key of Object.keys(DEFAULT_LOOK) as (keyof LookGenes)[]) {
     const v = given[key];
-    if (typeof v === typeof DEFAULT_LOOK[key] && v !== undefined && !(typeof v === 'number' && !Number.isFinite(v))) {
-      (out as unknown as Record<string, unknown>)[key] = v;
-    }
+    if (typeof v !== typeof DEFAULT_LOOK[key]) continue;
+    if (typeof v === 'number' && !Number.isFinite(v)) continue;
+    const options = OPTIONS[key];
+    if (options && !options.includes(v as string)) continue;
+    (out as unknown as Record<string, unknown>)[key] = v;
   }
   return out;
 }
@@ -117,7 +155,7 @@ export interface PuppetPose {
  */
 export function drawPuppet(
   ctx: CanvasRenderingContext2D,
-  look: LookGenes,
+  look: PartsLook,
   pose: PuppetPose,
   x: number,
   floorY: number,
@@ -522,7 +560,7 @@ function rigFor(pose: PuppetPose, f: 1 | -1): Rig {
 
 interface G {
   c: CanvasRenderingContext2D;
-  l: LookGenes;
+  l: PartsLook;
   u: number;
   cx: number;
   cy: number;
@@ -638,7 +676,41 @@ function drawTail(g: G): void {
       c.fill();
       break;
     }
+    case 'whip': {
+      // Thin and long with a small fluffy tip, like a lion's.
+      const path = (): void => {
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.bezierCurveTo(b * 16 * u, 6 * u, b * 20 * u, -14 * u, b * 38 * u, -12 * u);
+      };
+      c.lineWidth = 9 * u;
+      c.strokeStyle = g.line;
+      path();
+      c.stroke();
+      c.lineWidth = 5.5 * u;
+      c.strokeStyle = l.body;
+      path();
+      c.stroke();
+      const tip: [number, number, number][] = [
+        [b * 43, -12, 6.5],
+        [b * 49, -17, 5.5],
+        [b * 49, -7, 5.5],
+      ];
+      c.lineWidth = 5 * u;
+      c.strokeStyle = g.line;
+      for (const [dx, dy, r] of tip) {
+        ell(c, dx * u, dy * u, r * u, r * u);
+        c.stroke();
+      }
+      c.fillStyle = l.earUnderside;
+      for (const [dx, dy, r] of tip) {
+        ell(c, dx * u, dy * u, r * u, r * u);
+        c.fill();
+      }
+      break;
+    }
     case 'leaf': {
+      // LATER (elements): not in the game set.
       c.rotate(b * 0.1);
       c.beginPath();
       c.moveTo(0, 0);
@@ -665,7 +737,91 @@ function earBase(g: G, side: number, lift: number): { bx: number; by: number; th
   return { bx: cx + Math.sin(a) * rx * 0.9, by: cy - Math.cos(a) * ry * 0.92, th };
 }
 
+/** The game's ears: soft, rounded or pointed, each with an inner ear. `earPetals` is how many on each side. */
 function drawEars(g: G): void {
+  const { c, l, u, rig, cx, cy, rx, ry } = g;
+  if (l.earShape === 'leaf' || l.earShape === 'fin') {
+    drawLaterEars(g);
+    return;
+  }
+  const n = Math.max(1, Math.min(3, Math.round(l.earPetals)));
+  // One to three ears a side, set apart along the head's edge (a fan from one point reads as a flower).
+  const k = 1 / (1 + 0.2 * (n - 1));
+  for (const side of [-1, 1]) {
+    const lift = rig.earSplit && side === g.f ? -1 : rig.ears;
+    const up = Math.max(0, lift);
+    const droop = Math.max(0, -lift);
+    for (let i = 0; i < n; i++) {
+      const off = (i - (n - 1) / 2) * 0.34 * side;
+      const hang = l.earShape === 'floppy';
+      const a = side * (hang ? 0.85 : 0.92 - 0.08 * lift) + off;
+      const bx = cx + Math.sin(a) * rx * 0.93;
+      const by = cy - Math.cos(a) * ry * 0.93;
+      const th = hang ? side * (2.65 + 0.2 * droop - 0.5 * up) + off * 0.5 : side * 0.72 + off * 0.25 - side * 0.12 * up + side * 0.9 * droop;
+      c.save();
+      c.translate(bx, by);
+      c.rotate(th);
+      switch (l.earShape) {
+        case 'lobe': {
+          // A soft oval lobe.
+          const len = 27 * u * k;
+          const w = 11.5 * u * k;
+          ell(c, 0, -len * 0.45, w, len * 0.62);
+          paint(g, l.body);
+          ell(c, 0, -len * 0.42, w * 0.55, len * 0.4);
+          c.fillStyle = l.earUnderside;
+          c.fill();
+          break;
+        }
+        case 'round': {
+          // A round bear ear sitting on the edge of the head.
+          const r = 14 * u * k;
+          ell(c, 0, -3 * u * k, r, r);
+          paint(g, l.body);
+          ell(c, 0, -4 * u * k, r * 0.55, r * 0.55);
+          c.fillStyle = l.earUnderside;
+          c.fill();
+          break;
+        }
+        case 'pointed': {
+          // A cat's ear: a triangle with a rounded tip.
+          const len = 38 * u * k;
+          const w = 13 * u * k;
+          c.beginPath();
+          c.moveTo(-w, 4 * u);
+          c.quadraticCurveTo(-w * 0.9, -len * 0.55, -3 * u * k, -len + 3 * u);
+          c.quadraticCurveTo(0, -len - 1 * u, 3 * u * k, -len + 3 * u);
+          c.quadraticCurveTo(w * 0.9, -len * 0.55, w, 4 * u);
+          c.closePath();
+          paint(g, l.body);
+          c.beginPath();
+          c.moveTo(-w * 0.55, 0);
+          c.quadraticCurveTo(-w * 0.5, -len * 0.5, 0, -len * 0.72);
+          c.quadraticCurveTo(w * 0.5, -len * 0.5, w * 0.55, 0);
+          c.closePath();
+          c.fillStyle = l.earUnderside;
+          c.fill();
+          break;
+        }
+        case 'floppy': {
+          // A lop ear that hangs down beside the head.
+          const len = 36 * u * k;
+          const w = 12.5 * u * k;
+          ell(c, 0, -len * 0.45, w, len * 0.6);
+          paint(g, l.body);
+          ell(c, 0, -len * 0.42, w * 0.5, len * 0.38);
+          c.fillStyle = l.earUnderside;
+          c.fill();
+          break;
+        }
+      }
+      c.restore();
+    }
+  }
+}
+
+/** LATER parts (fins for swimming and flying, leaves for elements): not in the game set. */
+function drawLaterEars(g: G): void {
   const { c, l, u, rig } = g;
   const n = Math.max(1, Math.round(l.earPetals));
   for (const side of [-1, 1]) {
@@ -674,18 +830,6 @@ function drawEars(g: G): void {
     c.save();
     c.translate(bx, by);
     switch (l.earShape) {
-      case 'petal': {
-        for (let i = 0; i < n; i++) {
-          const spread = (i - (n - 1) / 2) * 0.42;
-          const a = th + spread;
-          c.save();
-          c.rotate(a);
-          ell(c, 0, -10 * u, 11 * u, 25 * u);
-          paint(g, i % 2 === 0 ? l.body : l.earUnderside);
-          c.restore();
-        }
-        break;
-      }
       case 'leaf': {
         for (let i = 0; i < n; i++) {
           const spread = (i - (n - 1) / 2) * 0.5;
@@ -748,22 +892,6 @@ function drawEars(g: G): void {
         c.fillStyle = l.body;
         c.fill();
         c.restore();
-        break;
-      }
-      case 'horn': {
-        for (let i = 0; i < n; i++) {
-          const spread = (i - (n - 1) / 2) * 0.5;
-          c.save();
-          c.rotate(th * 0.55 + spread);
-          const len = 25 * u;
-          c.beginPath();
-          c.moveTo(-9 * u, 3 * u);
-          c.quadraticCurveTo(-7 * u, -len * 0.7, 0, -len);
-          c.quadraticCurveTo(7 * u, -len * 0.7, 9 * u, 3 * u);
-          c.closePath();
-          paint(g, l.earUnderside);
-          c.restore();
-        }
         break;
       }
     }
@@ -902,21 +1030,63 @@ function drawTop(g: G): void {
   c.translate(tx, ty);
   switch (l.topShape) {
     case 'tuft': {
-      // Three curled wisps.
-      for (let i = -1; i <= 1; i++) {
-        c.beginPath();
-        c.moveTo(i * 5 * u, 2 * u);
-        c.quadraticCurveTo(i * 9 * u, -16 * u, i * 9 * u + f * 7 * u, -19 * u + Math.abs(i) * 5 * u);
-        c.lineWidth = 7 * u;
-        c.strokeStyle = g.line;
+      // A small cloud of fluffy hair: overlapping round puffs, one outline round the lot.
+      const puffs: [number, number, number][] = [
+        [-9, -5, 7],
+        [0, -11, 8.5],
+        [9, -5, 7],
+        [-3, -3, 6.5],
+        [4, -3, 6.5],
+      ];
+      c.lineWidth = 5 * u;
+      c.strokeStyle = g.line;
+      for (const [px, py, r] of puffs) {
+        ell(c, px * u, py * u, r * u, r * u);
         c.stroke();
-        c.lineWidth = 4 * u;
-        c.strokeStyle = shade(l.body, -0.12);
-        c.stroke();
+      }
+      c.fillStyle = shade(l.body, 0.2);
+      for (const [px, py, r] of puffs) {
+        ell(c, px * u, py * u, r * u, r * u);
+        c.fill();
       }
       break;
     }
+    case 'cowlick': {
+      // One thick lock of hair that curls over at the top.
+      const cxs = f * 7 * u;
+      const cys = -17 * u;
+      const draw = (): void => {
+        c.beginPath();
+        c.moveTo(0, 3 * u);
+        c.lineTo(cxs - f * 8 * u, cys);
+        for (let i = 1; i <= 24; i++) {
+          const t = i / 24;
+          const phi = Math.PI + t * 1.9 * Math.PI;
+          const r = 8.5 * u * (1 - 0.5 * t);
+          c.lineTo(cxs + f * Math.cos(phi) * r, cys + Math.sin(phi) * r);
+        }
+      };
+      c.lineWidth = 13 * u;
+      c.strokeStyle = g.line;
+      draw();
+      c.stroke();
+      c.lineWidth = 8.5 * u;
+      c.strokeStyle = shade(l.body, 0.15);
+      draw();
+      c.stroke();
+      break;
+    }
+    case 'bun': {
+      // A little round topknot with a band round its foot.
+      ell(c, 0, -11 * u, 10.5 * u, 9.5 * u);
+      paint(g, shade(l.body, 0.1));
+      c.beginPath();
+      c.roundRect(-9 * u, -4 * u, 18 * u, 6 * u, 3 * u);
+      paint(g, l.earUnderside);
+      break;
+    }
     case 'sprout': {
+      // LATER (elements): not in the game set.
       c.beginPath();
       c.moveTo(0, 3 * u);
       c.quadraticCurveTo(-2 * u, -12 * u, 2 * u, -22 * u);
@@ -932,22 +1102,6 @@ function drawTop(g: G): void {
         c.quadraticCurveTo(s * 14 * u, -34 * u, s * 24 * u, -22 * u);
         c.quadraticCurveTo(s * 12 * u, -16 * u, 2 * u, -21 * u);
         paint(g, l.earUnderside);
-      }
-      break;
-    }
-    case 'crest': {
-      // A row of rounded fins along the top of the head.
-      const n = 5;
-      for (let i = 0; i < n; i++) {
-        const k = i - (n - 1) / 2;
-        const px = k * 10 * u;
-        const h = (20 - Math.abs(k) * 4) * u;
-        c.beginPath();
-        c.moveTo(px - 6 * u, 3 * u);
-        c.quadraticCurveTo(px - 5 * u, -h * 0.8, px, -h);
-        c.quadraticCurveTo(px + 5 * u, -h * 0.8, px + 6 * u, 3 * u);
-        c.closePath();
-        paint(g, l.spots, shade(l.spots, -0.4), 2 * u);
       }
       break;
     }

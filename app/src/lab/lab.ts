@@ -6,9 +6,10 @@ import {
   ACTIONS,
   DEFAULT_LOOK,
   STATES,
+  LATER_NOTES,
   completeLook,
   drawPuppet,
-  type LookGenes,
+  type PartsLook,
   type PuppetAction,
   type PuppetState,
 } from '../view/puppet.ts';
@@ -99,7 +100,8 @@ function poseFor(key: PoseKey, time: number, extra: { facing?: 1 | -1; talking?:
 // Shared lab state
 
 let roll = Number(params.get('roll')) || 1;
-let critters: LookGenes[] = rollSet(roll);
+let critters: PartsLook[] = rollSet(roll);
+let showLater = params.get('later') === '1';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Looks page
@@ -107,7 +109,7 @@ let critters: LookGenes[] = rollSet(roll);
 const CARD_W = 190;
 const CARD_H = 250;
 
-function earTailName(l: LookGenes): string {
+function earTailName(l: PartsLook): string {
   return `${l.earShape} ears, ${l.tailShape === 'none' ? 'no tail' : `${l.tailShape} tail`}`;
 }
 
@@ -243,10 +245,17 @@ function buildGeneControls(): void {
         group.className = 'seg';
         group.setAttribute('role', 'radiogroup');
         group.setAttribute('aria-label', def.label);
-        for (const opt of def.options) {
+        const shown = [...def.options, ...(def.later ?? []).filter((o) => showLater || value === o)];
+        for (const opt of shown) {
           const b = document.createElement('button');
           b.type = 'button';
           b.textContent = opt;
+          if (def.later?.includes(opt)) {
+            b.classList.add('later');
+            const note = document.createElement('small');
+            note.textContent = LATER_NOTES[opt] ?? 'later';
+            b.append(note);
+          }
           b.setAttribute('role', 'radio');
           b.setAttribute('aria-checked', String(value === opt));
           b.addEventListener('click', () => {
@@ -318,7 +327,7 @@ const BIG_H = 330;
 const SHEET_W = 170;
 const SHEET_H = 200;
 
-function stateLook(): LookGenes {
+function stateLook(): PartsLook {
   if (stateCritter === 'mo') return MO_LOOK;
   if (stateCritter === 'pip') return PIP_LOOK;
   if (stateCritter === 'today') return DEFAULT_LOOK;
@@ -445,6 +454,45 @@ function applyView(): void {
 viewSel.value = params.get('view') === 'gray' || params.get('view') === 'deutan' ? (params.get('view') as string) : 'normal';
 viewSel.addEventListener('change', applyView);
 applyView();
+
+const laterBox = $<HTMLInputElement>('later');
+laterBox.checked = showLater;
+const LATER_DEMOS: { label: string; note: string; patch: Partial<PartsLook> }[] = [
+  { label: 'fin ears', note: LATER_NOTES.fin ?? '', patch: { earShape: 'fin' } },
+  { label: 'leaf ears', note: LATER_NOTES.leaf ?? '', patch: { earShape: 'leaf' } },
+  { label: 'leaf tail', note: LATER_NOTES.leaf ?? '', patch: { tailShape: 'leaf' } },
+  { label: 'sprout top', note: LATER_NOTES.sprout ?? '', patch: { topShape: 'sprout' } },
+];
+function buildLater(): void {
+  $('laterbox').hidden = !showLater;
+  const grid = $('latergrid');
+  if (grid.childElementCount > 0) return;
+  for (const demo of LATER_DEMOS) {
+    const li = document.createElement('li');
+    const card = document.createElement('div');
+    card.className = 'card static';
+    const canvas = document.createElement('canvas');
+    const ctx = sizeCanvas(canvas, CARD_W, CARD_H);
+    const cap = document.createElement('span');
+    cap.className = 'cap';
+    cap.innerHTML = `<strong>${demo.label}</strong><br /><small>${demo.note}</small>`;
+    card.append(canvas, cap);
+    li.append(card);
+    grid.append(li);
+    painters.add((t) => {
+      if (!showLater || tab !== 'looks') return;
+      const look: PartsLook = { ...(critters[0] ?? DEFAULT_LOOK), tailShape: 'curl', topShape: 'bare', earShape: 'lobe', ...demo.patch };
+      ctx.clearRect(0, 0, CARD_W, CARD_H);
+      drawPuppet(ctx, look, poseFor('content', t), CARD_W / 2 + 10, CARD_H - 34, 0.88);
+    });
+  }
+}
+laterBox.addEventListener('change', () => {
+  showLater = laterBox.checked;
+  buildLater();
+  if (!$('detail').hidden) buildGeneControls();
+});
+buildLater();
 
 const pauseBox = $<HTMLInputElement>('pause');
 pauseBox.checked = paused;

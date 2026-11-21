@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, DEFAULT_LOOK, STATES, completeLook, drawPuppet, type LookGenes } from '../view/puppet.ts';
+import {
+  ACTIONS,
+  DEFAULT_LOOK,
+  EAR_SHAPES,
+  LATER_EAR_SHAPES,
+  LATER_TAIL_SHAPES,
+  LATER_TOP_SHAPES,
+  STATES,
+  TAIL_SHAPES,
+  TOP_SHAPES,
+  completeLook,
+  drawPuppet,
+  type LookGenes,
+  type PartsLook,
+} from '../view/puppet.ts';
 import { GENES, MO_LOOK, PIP_LOOK, makeRng, rollLook, rollSet } from './genes.ts';
 
 /** A canvas context that draws nothing, but counts the drawing calls and any number it was given that was not finite. */
@@ -79,8 +93,28 @@ describe('the look lab (L1)', () => {
     };
     expect(completeLook(today)).toEqual(DEFAULT_LOOK);
     expect(completeLook(undefined)).toEqual(DEFAULT_LOOK);
-    expect(completeLook({ earShape: 'fin', size: Number.NaN }).size).toBe(DEFAULT_LOOK.size);
-    expect(completeLook({ earShape: 'fin' }).earShape).toBe('fin');
+    expect(completeLook({ earShape: 'pointed', size: Number.NaN }).size).toBe(DEFAULT_LOOK.size);
+    expect(completeLook({ earShape: 'pointed' }).earShape).toBe('pointed');
+  });
+
+  it('keeps plants and fins out of the game set (Rob, 11/21)', () => {
+    const banned = /petal|leaf|flower|sprout|grass|fin|wing|crest/;
+    for (const name of [...EAR_SHAPES, ...TAIL_SHAPES, ...TOP_SHAPES]) expect(name).not.toMatch(banned);
+    expect(EAR_SHAPES).toHaveLength(4);
+    expect(TAIL_SHAPES).toHaveLength(4);
+    expect(TOP_SHAPES).toHaveLength(4);
+  });
+
+  it('never rolls a later part, and a later part or an old "petal" never reaches a game look', () => {
+    for (let roll = 1; roll <= 100; roll++) {
+      for (const l of rollSet(roll)) {
+        expect(LATER_EAR_SHAPES).not.toContain(l.earShape);
+        expect(LATER_TAIL_SHAPES).not.toContain(l.tailShape);
+        expect(LATER_TOP_SHAPES).not.toContain(l.topShape);
+      }
+    }
+    expect(completeLook({ earShape: 'fin', tailShape: 'leaf', topShape: 'sprout' })).toEqual(DEFAULT_LOOK);
+    expect(completeLook({ earShape: 'petal' }).earShape).toBe(DEFAULT_LOOK.earShape);
   });
 });
 
@@ -107,9 +141,9 @@ describe('the puppet', () => {
     const rng = makeRng(11);
     for (const def of GENES) {
       if (def.kind !== 'options') continue;
-      for (const opt of def.options) {
-        for (const petals of [1, 5]) {
-          const look = { ...rollLook(rng), [def.key]: opt, earPetals: petals } as LookGenes;
+      for (const opt of [...def.options, ...(def.later ?? [])]) {
+        for (const petals of [1, 3]) {
+          const look = { ...rollLook(rng), [def.key]: opt, earPetals: petals } as PartsLook;
           const { ctx, stats } = fakeContext();
           drawPuppet(ctx, look, { state: 'content', time: 1 }, 0, 0);
           expect(stats.bad).toBe(0);

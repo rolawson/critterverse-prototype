@@ -33,6 +33,7 @@
           </select>
         </label>
         <label class="check"><input id="pause" type="checkbox" /> Hold still</label>
+        <label class="check" title="Parts kept for later: fins and wings (swimming and flying critters), leaves and sprouts (critters with elements). Never rolled."><input id="later" type="checkbox" /> Show later parts</label>
       </div>
     </header>
 
@@ -48,6 +49,11 @@
           <span class="muted">Click a critter to open it big, with a control for every gene.</span>
         </div>
         <ol id="grid" class="grid" aria-label="Twelve critters from random gene values"></ol>
+        <section id="laterbox" hidden>
+          <h3 class="sub">Later parts (not in the game, never rolled)</h3>
+          <p class="note">Kept in the drawing code for swimming and flying critters (fins) and for critters with elements (leaves, sprout). Pick them in a critter's big view too.</p>
+          <ol id="latergrid" class="grid" aria-label="Parts kept for later"></ol>
+        </section>
       </section>
 
       <!-- FACES AND POSES -->

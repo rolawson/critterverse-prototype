@@ -964,3 +964,23 @@ h3.sub {
     animation-duration: 0.01s;
   }
 }
+
+/* Parts kept for later: set apart by a small printed note, not by colour. */
+.seg button.later {
+  font-style: italic;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+.seg button.later small {
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 600;
+}
+.card.static {
+  cursor: default;
+}
+.card.static:hover {
+  border-color: var(--line);
+}
