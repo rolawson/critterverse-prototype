@@ -23,20 +23,20 @@ describe('senses', () => {
       const s = createSim(1, undefined, 'full');
       const src = thing(s, kind);
       const others = s.objects.filter((o) => o !== src && o.present);
-      const x = s.pet.x;
-      const before = others.map((o) => visibility(s, o));
-      const ownBefore = visibility(s, src);
+      const x = s.critters[0].pet.x;
+      const before = others.map((o) => visibility(s, s.critters[0], o));
+      const ownBefore = visibility(s, s.critters[0], src);
       toggle(s, kind);
       // Same spot, and the switching-on catch set aside: only the light differs.
-      s.pet.x = x;
+      s.critters[0].pet.x = x;
       src.catchAt = -1;
       const light = sensesOf(src.cls).light!(g);
       expect(light.range, kind).toBeGreaterThan(0);
       others.forEach((o, i) => {
         const expected = light.lights * Math.max(0, 1 - Math.abs(src.x - o.x) / light.range);
-        expect(visibility(s, o) - before[i], `${kind} on ${o.kind}`).toBeCloseTo(expected, 3);
+        expect(visibility(s, s.critters[0], o) - before[i], `${kind} on ${o.kind}`).toBeCloseTo(expected, 3);
       });
-      expect(visibility(s, src) - ownBefore, kind).toBeCloseTo(light.glow + (sensesOf(src.cls).moves ? g.brain.movementPull : 0), 6);
+      expect(visibility(s, s.critters[0], src) - ownBefore, kind).toBeCloseTo(light.glow + (sensesOf(src.cls).moves ? g.brain.movementPull : 0), 6);
     }
   });
 
@@ -47,11 +47,11 @@ describe('senses', () => {
       toggle(s, kind);
       const src = thing(s, kind);
       const light = sensesOf(src.cls).light!(g);
-      s.pet.x = src.x + light.range / 2;
-      expect(restShare(s), kind).toBe(light.restShare);
-      expect(whyNoSleep(s, s.pet.x), kind).toBe(kind);
-      s.pet.x = src.x + light.range + 20;
-      if (Math.abs(s.pet.x - src.x) > light.range && !s.objects.some((o) => o !== src && sensesOf(o.cls).light)) expect(restShare(s), kind).toBe(1);
+      s.critters[0].pet.x = src.x + light.range / 2;
+      expect(restShare(s, s.critters[0]), kind).toBe(light.restShare);
+      expect(whyNoSleep(s, s.critters[0], s.critters[0].pet.x), kind).toBe(kind);
+      s.critters[0].pet.x = src.x + light.range + 20;
+      if (Math.abs(s.critters[0].pet.x - src.x) > light.range && !s.objects.some((o) => o !== src && sensesOf(o.cls).light)) expect(restShare(s, s.critters[0]), kind).toBe(1);
     }
   });
 
@@ -63,19 +63,19 @@ describe('senses', () => {
     expect(CLASSES[box.cls]).toBe('playing jambox');
     const sound = sensesOf(box.cls).sound!(g);
     expect(sound.pull).toBe(g.world.musicDrawsEye);
-    expect(whyNoSleep(s, box.x - sound.keepsAwake + 1)).toBe('jambox');
+    expect(whyNoSleep(s, s.critters[0], box.x - sound.keepsAwake + 1)).toBe('jambox');
   });
 
   it('the lava lamp’s blobs move: on, it catches the eye like anything moving, on top of its glow', () => {
     const g = defaultGenome();
     const s = createSim(1, undefined, 'full');
     const lamp = thing(s, 'lamp');
-    const off = visibility(s, lamp);
+    const off = visibility(s, s.critters[0], lamp);
     toggle(s, 'lamp');
-    s.pet.x = createSim(1, undefined, 'full').pet.x;
+    s.critters[0].pet.x = createSim(1, undefined, 'full').critters[0].pet.x;
     lamp.catchAt = -1;
     expect(CLASS_DEFS['glowing lamp'].senses?.moves).toBeTruthy();
-    expect(visibility(s, lamp) - off).toBeCloseTo(g.brain.movementPull + g.world.lampDrawsEye, 6);
+    expect(visibility(s, s.critters[0], lamp) - off).toBeCloseTo(g.brain.movementPull + g.world.lampDrawsEye, 6);
     // The most eye-catching thing that stays that way: above the flame, and above anything moving.
     expect(g.brain.movementPull + g.world.lampDrawsEye).toBeGreaterThan(g.world.flameDrawsEye);
   });

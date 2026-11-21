@@ -5,8 +5,8 @@
 import { meaningName, meaningOf, pendingLive } from './language.ts';
 import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
-import { LAYOUT_V6, inSight, run, serialize, step, upgradeLayout } from './sim.ts';
-import type { ClassName, Command, DriveName, MeaningKind, SimEvent, SimState, VerbName, WorldObject, YelpName } from './types.ts';
+import { LAYOUT_V6, asOneCritterSave, inSight, run, serialize, step, upgradeLayout } from './sim.ts';
+import type { ClassName, Command, Critter, DriveName, MeaningKind, SimEvent, SimState, VerbName, WorldObject, YelpName } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, currentLayout } from './types.ts';
 
 export interface TeachOptions {
@@ -56,14 +56,14 @@ export function runUntil(s: SimState, condition: () => boolean, maxTicks: number
 /** Does the pet know this word, and does it mean the given thing? */
 export function knows(s: SimState, word: string, kind: MeaningKind, name: string): boolean {
   // (Words are stored in lowercase, however they were typed.)
-  const w = s.lang.words.find((entry) => entry.text === word.toLowerCase());
+  const w = s.critters[0].lang.words.find((entry) => entry.text === word.toLowerCase());
   if (!w || !w.known) return false;
   const m = meaningOf(w);
   return !!m && m.kind === kind && meaningName(m) === name;
 }
 
 export function strengthOf(s: SimState, word: string): number {
-  const w = s.lang.words.find((entry) => entry.text === word.toLowerCase());
+  const w = s.critters[0].lang.words.find((entry) => entry.text === word.toLowerCase());
   return w ? (meaningOf(w)?.strength ?? 0) : 0;
 }
 
@@ -124,7 +124,7 @@ export function teachNoun(s: SimState, cls: ClassName, word: string, opts: Teach
   for (let rep = 1; rep <= maxReps; rep++) {
     // A person wouldn't point at an empty plate: wait for the thing to be there. And since the thirteenth pass a tap only
     // points at a thing it can see: told "it can't see that from here", a person waits until it can.
-    runUntil(s, () => s.objects.some((o) => o.cls === c && o.present && inSight(s, o.x)), ticks(15), events);
+    runUntil(s, () => s.objects.some((o) => o.cls === c && o.present && inSight(s, s.critters[0], o.x)), ticks(15), events);
     const pointed = step(s, [{ type: 'point', cls: c }]);
     for (const e of pointed) events.push(e);
     // Still out of its sight: a person doesn't say the name of a thing it can't see; they wait and try again.
@@ -132,7 +132,7 @@ export function teachNoun(s: SimState, cls: ClassName, word: string, opts: Teach
       for (const e of run(s, ticks(gapSec))) events.push(e);
       continue;
     }
-    runUntil(s, () => s.pet.attention === c, ticks(2), events);
+    runUntil(s, () => s.critters[0].pet.attention === c, ticks(2), events);
     for (const e of typeAndSay(s, word, typingSec)) events.push(e);
     if (pat && !knows(s, word, 'noun', cls)) {
       // Reach for the mouse, then pat.
@@ -155,7 +155,7 @@ export function teachVerb(s: SimState, verb: VerbName, word: string, opts: Teach
   const startTick = s.tick;
   let reps = 0;
   while (reps < maxReps) {
-    const seen = runUntil(s, () => s.pet.action === v && s.pet.phase === 'act', ticks(patienceSec), events);
+    const seen = runUntil(s, () => s.critters[0].pet.action === v && s.critters[0].pet.phase === 'act', ticks(patienceSec), events);
     if (!seen) break;
     for (const e of typeAndSay(s, word, typingSec)) events.push(e);
     reps++;
@@ -182,13 +182,13 @@ export function teachVerbByPat(s: SimState, verb: VerbName, word: string, opts: 
       return { learned: true, reps: rep, seconds: (s.tick - startTick) / TICK_HZ, events };
     }
     // Watch for as long as it keeps guessing.
-    const giveUpAt = s.lang.pending.until;
+    const giveUpAt = s.critters[0].lang.pending.until;
     while (s.tick <= giveUpAt) {
-      const doingIt = runUntil(s, () => s.pet.action === v && s.pet.phase === 'act', giveUpAt - s.tick, events);
+      const doingIt = runUntil(s, () => s.critters[0].pet.action === v && s.critters[0].pet.phase === 'act', giveUpAt - s.tick, events);
       if (!doingIt) break;
       for (const e of run(s, ticks(NOTICE_SEC))) events.push(e);
       // A person only pats if it is still at it when they get there.
-      if (s.pet.action !== v) continue;
+      if (s.critters[0].pet.action !== v) continue;
       for (const e of step(s, [{ type: 'pat' }])) events.push(e);
       if (knows(s, word, 'verb', verb)) {
         return { learned: true, reps: rep, seconds: (s.tick - startTick) / TICK_HZ, events };
@@ -233,7 +233,7 @@ export function careFor(s: SimState, seconds: number, words: CareWords): CareRes
   const LONELY = DRIVES.indexOf('loneliness');
   const food = CLASSES.indexOf('food');
   const bed = CLASSES.indexOf('bed');
-  const needsLow = (): boolean => s.pet.low[HUNGER] > 0 || s.pet.low[TIRED] > 0;
+  const needsLow = (): boolean => s.critters[0].pet.low[HUNGER] > 0 || s.critters[0].pet.low[TIRED] > 0;
   const result: CareResult = { eatCommands: 0, restCommands: 0, ownMeals: 0, everIll: needsLow(), pats: 0, events: [] };
   let lastSpoke = -1000;
   const end = s.tick + ticks(seconds);
@@ -241,20 +241,20 @@ export function careFor(s: SimState, seconds: number, words: CareWords): CareRes
     const commands: Command[] = [];
     // A person doesn't repeat themselves more than every five seconds or so.
     if (s.tick - lastSpoke > ticks(5)) {
-      const eating = VERBS[s.pet.action] === 'eat' && s.pet.attention === food;
-      const inBed = VERBS[s.pet.action] === 'rest' && s.pet.attention === bed;
+      const eating = VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.attention === food;
+      const inBed = VERBS[s.critters[0].pet.action] === 'rest' && s.critters[0].pet.attention === bed;
       const foodThere = s.objects.some((o) => o.cls === food && o.present);
       if (eating || inBed) {
         // It is already seeing to one need. A person lets it finish.
-      } else if (s.chem.drives[HUNGER] > 0.6 && foodThere) {
+      } else if (s.critters[0].chem.drives[HUNGER] > 0.6 && foodThere) {
         commands.push({ type: 'say', text: `${words.eat} ${words.food}` });
         result.eatCommands++;
         lastSpoke = s.tick;
-      } else if (s.chem.drives[TIRED] > 0.7) {
+      } else if (s.critters[0].chem.drives[TIRED] > 0.7) {
         commands.push({ type: 'say', text: `${words.rest} ${words.bed}` });
         result.restCommands++;
         lastSpoke = s.tick;
-      } else if (s.chem.drives[LONELY] > 0.7) {
+      } else if (s.critters[0].chem.drives[LONELY] > 0.7) {
         commands.push({ type: 'pat' });
         result.pats++;
         lastSpoke = s.tick;
@@ -265,7 +265,7 @@ export function careFor(s: SimState, seconds: number, words: CareWords): CareRes
       if (e.type === 'selfcare' && e.verb === 'eat') result.ownMeals++;
     }
     if (needsLow()) result.everIll = true;
-    if (s.pet.dead) break;
+    if (s.critters[0].pet.dead) break;
   }
   return result;
 }
@@ -315,7 +315,7 @@ export function teachName(s: SimState, name: string, opts: TeachOptions = {}): T
  * starts to count it (a little lower down if they tap the pet first, since then the pet counts it sooner).
  */
 export function plainLevel(s: SimState, drive: DriveName, tapped = false): number {
-  const g = s.genome.lang;
+  const g = s.critters[0].genome.lang;
   const above = g.feelAbove[drive] - (tapped ? g.selectedFeelDrop : 0);
   const ramp = g.feelRamp * (tapped ? g.selectedRampShare : 1);
   return Math.min(1, above + ramp);
@@ -336,8 +336,8 @@ export function teachFeeling(s: SimState, drive: DriveName, word: string, opts: 
     let lastPat = s.tick;
     // A person teaches it on a clean moment: this feeling is plain and nothing else is pressing.
     const clean = (): boolean =>
-      s.chem.drives[d] >= plainLevel(s, drive, select) &&
-      DRIVES.every((other, i) => i === d || s.chem.drives[i] <= s.genome.lang.feelAbove[other] + 0.5 * s.genome.lang.feelRamp);
+      s.critters[0].chem.drives[d] >= plainLevel(s, drive, select) &&
+      DRIVES.every((other, i) => i === d || s.critters[0].chem.drives[i] <= s.critters[0].genome.lang.feelAbove[other] + 0.5 * s.critters[0].genome.lang.feelRamp);
     while (s.tick < end) {
       if (clean()) return true;
       const fuss = company && s.tick - lastPat >= ticks(20);
@@ -388,7 +388,7 @@ export function teachYelp(s: SimState, cry: YelpName, word: string, opts: TeachO
   const startTick = s.tick;
   for (let rep = 1; rep <= maxReps; rep++) {
     // Wait until it is ready to cry again, and not still waiting to hear whether the last word was right.
-    runUntil(s, () => s.tick >= s.pet.yelpReadyAt && !pendingLive(s), ticks(40), events);
+    runUntil(s, () => s.tick >= s.critters[0].pet.yelpReadyAt && !pendingLive(s, s.critters[0]), ticks(40), events);
     const mark = events.length;
     provokeYelp(s, cry, events);
     const cried = events.slice(mark).some((e) => e.type === 'yelped' && e.kind === cry);
@@ -443,7 +443,7 @@ export function teachEatByHand(s: SimState, word: string, order: 'sayFirst' | 'f
     if (!done()) {
       for (const e of run(s, ticks(NOTICE_SEC))) events.push(e);
       // A person pats while it is still eating from their hand.
-      if (s.pet.action === eat) for (const e of step(s, [{ type: 'pat' }])) events.push(e);
+      if (s.critters[0].pet.action === eat) for (const e of step(s, [{ type: 'pat' }])) events.push(e);
     }
     if (done()) return { learned: true, reps: rep, seconds: (s.tick - startTick) / TICK_HZ, events };
     for (const e of run(s, ticks(2))) events.push(e);
@@ -497,23 +497,23 @@ export function asVersion6Save(s: SimState): string {
   // Its genome had no instincts about anything newer.
   const known = new Set<string>([...LAYOUT_V6.classes, ...LAYOUT_V6.verbs, ...LAYOUT_V6.drives, 'bias']);
   const names = (label: string): string[] => (label === 'bias' ? [] : label.split('+').map((p) => p.slice(p.indexOf(':') + 1)));
-  copy.genome.brain.instincts = copy.genome.brain.instincts.filter((g) => [...names(g.input), g.output].every((n) => known.has(n)));
+  copy.critters[0].genome.brain.instincts = copy.critters[0].genome.brain.instincts.filter((g) => [...names(g.input), g.output].every((n) => known.has(n)));
   // An action the eighth pass didn't have (grab, carry, drop) becomes waiting, and nothing is held.
-  if (copy.pet.action < 0) copy.pet.action = 0;
-  if (copy.pet.previousAction < 0) copy.pet.previousAction = 0;
-  delete (copy.pet as Partial<SimState['pet']>).holding;
+  if (copy.critters[0].pet.action < 0) copy.critters[0].pet.action = 0;
+  if (copy.critters[0].pet.previousAction < 0) copy.critters[0].pet.previousAction = 0;
+  delete (copy.critters[0].pet as Partial<Critter['pet']>).holding;
   // Nor sleep (the tenth pass): a pet saved asleep is saved awake, waiting.
-  delete (copy.pet as Partial<SimState['pet']>).asleep;
-  delete (copy.pet as Partial<SimState['pet']>).wakeAt;
+  delete (copy.critters[0].pet as Partial<Critter['pet']>).asleep;
+  delete (copy.critters[0].pet as Partial<Critter['pet']>).wakeAt;
   // Nor the platform's perch, or the doll's squeak (the eleventh pass).
-  delete (copy.pet as Partial<SimState['pet']>).perch;
-  delete (copy.pet as Partial<SimState['pet']>).squeaksHeard;
-  delete (copy.pet as Partial<SimState['pet']>).squeakAt;
-  const old = copy as unknown as Record<string, unknown>;
+  delete (copy.critters[0].pet as Partial<Critter['pet']>).perch;
+  delete (copy.critters[0].pet as Partial<Critter['pet']>).squeaksHeard;
+  delete (copy.critters[0].pet as Partial<Critter['pet']>).squeakAt;
+  const old = asOneCritterSave(copy);
   old.version = 6;
   delete old.layout;
   delete old.room;
-  for (const o of copy.objects as unknown as Record<string, unknown>[]) {
+  for (const o of old.objects as Record<string, unknown>[]) {
     delete o.kind;
     delete o.state;
     delete o.on;
@@ -536,18 +536,18 @@ export const LAYOUT_V8 = {
 export function asVersion8Save(s: SimState): string {
   const copy = JSON.parse(serialize(s)) as SimState;
   copy.objects = copy.objects.filter((o) => (LAYOUT_V8.classes as string[]).includes(CLASSES[o.cls]));
-  if (copy.pet.attention >= 0 && !(LAYOUT_V8.classes as string[]).includes(CLASSES[copy.pet.attention])) copy.pet.attention = -1;
+  if (copy.critters[0].pet.attention >= 0 && !(LAYOUT_V8.classes as string[]).includes(CLASSES[copy.critters[0].pet.attention])) copy.critters[0].pet.attention = -1;
   upgradeLayout(copy, currentLayout(), LAYOUT_V8);
   const known = new Set<string>([...LAYOUT_V8.classes, ...LAYOUT_V8.verbs, ...LAYOUT_V8.drives, ...LAYOUT_V8.states, 'bias']);
   const names = (label: string): string[] => (label === 'bias' ? [] : label.split('+').map((p) => p.slice(p.indexOf(':') + 1)));
-  copy.genome.brain.instincts = copy.genome.brain.instincts.filter((g) => [...names(g.input), g.output].every((n) => known.has(n)));
-  if (copy.pet.action < 0) copy.pet.action = 0;
-  if (copy.pet.previousAction < 0) copy.pet.previousAction = 0;
-  delete (copy.pet as Partial<SimState['pet']>).perch;
-  delete (copy.pet as Partial<SimState['pet']>).squeaksHeard;
-  delete (copy.pet as Partial<SimState['pet']>).squeakAt;
-  for (const o of copy.objects as unknown as Record<string, unknown>[]) delete o.on;
-  const old = copy as unknown as Record<string, unknown>;
+  copy.critters[0].genome.brain.instincts = copy.critters[0].genome.brain.instincts.filter((g) => [...names(g.input), g.output].every((n) => known.has(n)));
+  if (copy.critters[0].pet.action < 0) copy.critters[0].pet.action = 0;
+  if (copy.critters[0].pet.previousAction < 0) copy.critters[0].pet.previousAction = 0;
+  delete (copy.critters[0].pet as Partial<Critter['pet']>).perch;
+  delete (copy.critters[0].pet as Partial<Critter['pet']>).squeaksHeard;
+  delete (copy.critters[0].pet as Partial<Critter['pet']>).squeakAt;
+  const old = asOneCritterSave(copy);
+  for (const o of old.objects as Record<string, unknown>[]) delete o.on;
   old.version = 8;
   return JSON.stringify(old);
 }

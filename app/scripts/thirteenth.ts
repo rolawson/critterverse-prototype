@@ -62,7 +62,7 @@ export function life(seed: number, sec: number, care: Care = {}, genome?: Genome
   const s = createSim(seed, genome, 'full');
   if (care.fedFirstSec) {
     for (let t = 0; t < ticks(care.fedFirstSec); t++) {
-      const feed = t % ticks(5) === 0 && s.chem.drives[D('hunger')] >= 0.5 && s.objects.some((o) => o.kind === 'food' && o.present) && !(VERBS[s.pet.action] === 'eat' && s.pet.phase === 'act');
+      const feed = t % ticks(5) === 0 && s.critters[0].chem.drives[D('hunger')] >= 0.5 && s.objects.some((o) => o.kind === 'food' && o.present) && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act');
       step(s, feed ? [{ type: 'feed' }] : t % ticks(30) === 0 ? [{ type: 'pat' }] : []);
     }
   }
@@ -75,10 +75,10 @@ export function life(seed: number, sec: number, care: Care = {}, genome?: Genome
   let jackOpenSince = -1;
   const REST = VERBS.indexOf('rest');
   const SLEEP = VERBS.indexOf('sleep');
-  for (let t = 0; t < ticks(sec) && !s.pet.dead; t++) {
+  for (let t = 0; t < ticks(sec) && !s.critters[0].pet.dead; t++) {
     const commands: Command[] = [];
     if (care.patEverySec && t > 0 && t % ticks(care.patEverySec) === 0) commands.push({ type: 'pat' });
-    if (care.feedAbove !== undefined && t % ticks(5) === 0 && s.chem.drives[D('hunger')] >= care.feedAbove && !(VERBS[s.pet.action] === 'eat' && s.pet.phase === 'act') && s.objects.some((o) => o.kind === 'food' && o.present)) commands.push({ type: 'feed' });
+    if (care.feedAbove !== undefined && t % ticks(5) === 0 && s.critters[0].chem.drives[D('hunger')] >= care.feedAbove && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act') && s.objects.some((o) => o.kind === 'food' && o.present)) commands.push({ type: 'feed' });
     if (care.refillAfterSec !== undefined && bowl && bowl.state === 'empty') {
       if (bowlEmptySince < 0) bowlEmptySince = t;
       if (t - bowlEmptySince >= ticks(care.refillAfterSec)) {
@@ -112,10 +112,10 @@ export function life(seed: number, sec: number, care: Care = {}, genome?: Genome
       if (e.type === 'sleep' && e.asleep) r.sleeps++;
     }
     each?.(s, ev);
-    for (let d = 0; d < DRIVES.length; d++) if (s.pet.low[d] > 0) r.lowSec[d] += 1 / TICK_HZ;
-    if (s.pet.phase === 'act' && s.pet.action === REST) r.restTicks++;
-    if (s.pet.phase === 'act' && s.pet.action === SLEEP) r.sleepTicks++;
-    const bucket = Math.floor(s.pet.x / 10);
+    for (let d = 0; d < DRIVES.length; d++) if (s.critters[0].pet.low[d] > 0) r.lowSec[d] += 1 / TICK_HZ;
+    if (s.critters[0].pet.phase === 'act' && s.critters[0].pet.action === REST) r.restTicks++;
+    if (s.critters[0].pet.phase === 'act' && s.critters[0].pet.action === SLEEP) r.sleepTicks++;
+    const bucket = Math.floor(s.critters[0].pet.x / 10);
     r.where[bucket] = (r.where[bucket] ?? 0) + 1 / TICK_HZ;
   }
   r.final = s;
@@ -180,8 +180,8 @@ function candle(): void {
           if (e.target === 'lit candle') burns++;
         } else if (m >= 5) others[e.target] = (others[e.target] ?? 0) + 1;
       }
-      const d = Math.abs(c.x - s.pet.x);
-      if (lit && d > s.genome.body.reach && d <= s.genome.world.candleLightRange && s.pet.perch < 0) glowSec += 1 / TICK_HZ;
+      const d = Math.abs(c.x - s.critters[0].pet.x);
+      if (lit && d > s.critters[0].genome.body.reach && d <= s.critters[0].genome.world.candleLightRange && s.critters[0].pet.perch < 0) glowSec += 1 / TICK_HZ;
     }
     return { touches, others, byVerb, burns, glowSec };
   };
@@ -280,11 +280,11 @@ function watch(seed: number, g: Genome = defaultGenome(), care: Care = {}, setup
       if (e.type === 'toggled' && e.kind === 'lamp' && e.by === 'it' && e.state === 'on') w.lampOn[half]++;
     }
     if (thing(s, 'lamp')?.state === 'on') w.lampOnSec += 1 / TICK_HZ;
-    const by = letDownBy(s);
+    const by = letDownBy(s, s.critters[0]);
     if (by) w.letDownSec[by.kind ?? 'nothing'] = (w.letDownSec[by.kind ?? 'nothing'] ?? 0) + 1 / TICK_HZ;
-    if (!s.pet.asleep && s.pet.attention === CLASSES.indexOf('empty bowl') && s.chem.drives[D('hunger')] > s.genome.lang.feelAbove.hunger) w.emptyBowlHungrySec += 1 / TICK_HZ;
-    if (s.pet.x < 30) w.cornerSec[0] += 1 / TICK_HZ;
-    if (s.pet.x > 200) w.cornerSec[1] += 1 / TICK_HZ;
+    if (!s.critters[0].pet.asleep && s.critters[0].pet.attention === CLASSES.indexOf('empty bowl') && s.critters[0].chem.drives[D('hunger')] > s.critters[0].genome.lang.feelAbove.hunger) w.emptyBowlHungrySec += 1 / TICK_HZ;
+    if (s.critters[0].pet.x < 30) w.cornerSec[0] += 1 / TICK_HZ;
+    if (s.critters[0].pet.x > 200) w.cornerSec[1] += 1 / TICK_HZ;
   });
   w.died = r.died;
   w.lyingSec = (r.restTicks + r.sleepTicks) / TICK_HZ;
@@ -418,8 +418,8 @@ function disappointPart(): void {
             byWhat[k] = (byWhat[k] ?? 0) + 1;
           }
         }
-        upset += s.chem.drives[D('distress')];
-        if (s.pet.low[D('distress')] > 0) angry++;
+        upset += s.critters[0].chem.drives[D('distress')];
+        if (s.critters[0].pet.low[D('distress')] > 0) angry++;
       });
     }
     const n = SEEDS.length;
@@ -530,7 +530,7 @@ function quietSleepPart(): void {
       const where: Record<string, number> = {};
       const rs = SEEDS.map((seed) =>
         life(seed, 1200, care, g(), false, (s, ev) => {
-          for (const e of ev) if (e.type === 'sleep' && e.asleep) where[CLASSES[s.pet.attention]] = (where[CLASSES[s.pet.attention]] ?? 0) + 1;
+          for (const e of ev) if (e.type === 'sleep' && e.asleep) where[CLASSES[s.critters[0].pet.attention]] = (where[CLASSES[s.critters[0].pet.attention]] ?? 0) + 1;
         }),
       );
       deaths(`${who}, ${name}`, rs);
@@ -557,9 +557,9 @@ function jumpsPart(): void {
     let scoldAt = -1;
     for (let t = 0; t < ticks(1200); t++) {
       const answer: Command[] = sayNo ? [{ type: 'listen' }, { type: 'say', text: 'no' }] : [{ type: 'scold' }];
-      const was = s.chem.drives[D('tiredness')];
+      const was = s.critters[0].chem.drives[D('tiredness')];
       const ev = step(s, scoldAt === t ? answer : []);
-      const gained = Math.max(0, s.chem.drives[D('tiredness')] - was);
+      const gained = Math.max(0, s.critters[0].chem.drives[D('tiredness')] - was);
       if (lagSec < 0) tired.all += gained;
       for (const e of ev) {
         if (e.type !== 'effect' || e.verb !== 'jump') continue;

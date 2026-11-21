@@ -108,9 +108,9 @@ function playSession(seed: number, minutes: number): SimEvent[] {
       scolded = true;
       scoldNow = false;
     }
-    const eating = VERBS[s.pet.action] === 'eat' && s.pet.attention === food;
+    const eating = VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.attention === food;
     const foodThere = s.objects.some((o) => o.cls === food && o.present);
-    if (!eating && foodThere && s.chem.drives[hunger] > 0.6 && s.tick - lastSpoke > ticks(5)) {
+    if (!eating && foodThere && s.critters[0].chem.drives[hunger] > 0.6 && s.tick - lastSpoke > ticks(5)) {
       commands.push({ type: 'say', text: 'eat apple' });
       lastSpoke = s.tick;
     }

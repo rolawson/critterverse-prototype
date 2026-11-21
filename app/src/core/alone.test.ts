@@ -15,16 +15,16 @@ const thing = (s: SimState, kind: string) => s.objects.find((o) => o.kind === ki
 /** Asleep on the bed, as tired as a sleep starts. */
 function asleepOnBed(s: SimState): void {
   const bed = thing(s, 'bed');
-  s.pet.x = bed.x + 2;
-  s.pet.attention = bed.cls;
-  s.pet.action = VERBS.indexOf('sleep');
-  s.pet.phase = 'act';
-  s.pet.phaseTicks = 0;
-  s.pet.effectDone = false;
-  s.pet.asleep = true;
-  s.pet.wakeAt = s.tick + ticks(60);
-  s.brain.redecideAt = -1;
-  s.chem.drives[D('tiredness')] = 0.7;
+  s.critters[0].pet.x = bed.x + 2;
+  s.critters[0].pet.attention = bed.cls;
+  s.critters[0].pet.action = VERBS.indexOf('sleep');
+  s.critters[0].pet.phase = 'act';
+  s.critters[0].pet.phaseTicks = 0;
+  s.critters[0].pet.effectDone = false;
+  s.critters[0].pet.asleep = true;
+  s.critters[0].pet.wakeAt = s.tick + ticks(60);
+  s.critters[0].brain.redecideAt = -1;
+  s.critters[0].chem.drives[D('tiredness')] = 0.7;
 }
 
 describe('a hungry pet wakes up (Rob, 11/21)', () => {
@@ -32,13 +32,13 @@ describe('a hungry pet wakes up (Rob, 11/21)', () => {
     const g = defaultGenome();
     const s = createSim(2, g, 'full');
     asleepOnBed(s);
-    s.chem.drives[D('hunger')] = g.body.hungerWakesAbove - 0.05;
+    s.critters[0].chem.drives[D('hunger')] = g.body.hungerWakesAbove - 0.05;
     for (let i = 0; i < ticks(2); i++) step(s);
-    expect(s.pet.asleep).toBe(true);
-    s.chem.drives[D('hunger')] = g.body.hungerWakesAbove + 0.01;
+    expect(s.critters[0].pet.asleep).toBe(true);
+    s.critters[0].chem.drives[D('hunger')] = g.body.hungerWakesAbove + 0.01;
     const ev: SimEvent[] = [];
     for (let i = 0; i < 3; i++) ev.push(...step(s));
-    expect(s.pet.asleep).toBe(false);
+    expect(s.critters[0].pet.asleep).toBe(false);
     expect(ev.some((e) => e.type === 'sleep' && !e.asleep && e.by === 'itself')).toBe(true);
   });
 
@@ -46,17 +46,17 @@ describe('a hungry pet wakes up (Rob, 11/21)', () => {
     const g = defaultGenome();
     const s = createSim(2, g, 'full');
     const bed = thing(s, 'bed');
-    s.pet.x = bed.x + 2;
-    s.pet.attention = bed.cls;
-    s.chem.drives[D('tiredness')] = 0.8;
-    s.chem.drives[D('hunger')] = g.body.hungerWakesAbove + 0.05;
+    s.critters[0].pet.x = bed.x + 2;
+    s.critters[0].pet.attention = bed.cls;
+    s.critters[0].chem.drives[D('tiredness')] = 0.8;
+    s.critters[0].chem.drives[D('hunger')] = g.body.hungerWakesAbove + 0.05;
     const SLEEP = VERBS.indexOf('sleep');
-    expect(canDo(s, SLEEP)).toBe(false);
-    s.brain.heardVerb[SLEEP] = 1;
-    expect(canDo(s, SLEEP)).toBe(true);
-    s.brain.heardVerb[SLEEP] = 0;
-    s.genome.body.hungerWakesAbove = 0;
-    expect(canDo(s, SLEEP)).toBe(true);
+    expect(canDo(s, s.critters[0], SLEEP)).toBe(false);
+    s.critters[0].brain.heardVerb[SLEEP] = 1;
+    expect(canDo(s, s.critters[0], SLEEP)).toBe(true);
+    s.critters[0].brain.heardVerb[SLEEP] = 0;
+    s.critters[0].genome.body.hungerWakesAbove = 0;
+    expect(canDo(s, s.critters[0], SLEEP)).toBe(true);
   });
 });
 
@@ -65,18 +65,18 @@ describe('a little company it can find alone (Rob, 11/21)', () => {
     const g = defaultGenome();
     const s = createSim(3, g, 'full');
     const doll = thing(s, 'doll');
-    s.pet.squeaksHeard = 1;
-    s.pet.x = doll.x + 3;
-    s.pet.attention = CLASSES.indexOf('doll');
-    s.pet.action = VERBS.indexOf('rest');
-    s.pet.phase = 'approach';
-    s.pet.phaseTicks = 0;
-    s.pet.effectDone = false;
-    s.brain.redecideAt = -1;
-    s.chem.drives[D('loneliness')] = 0.8;
-    s.chem.drives[D('tiredness')] = 0.2;
+    s.critters[0].pet.squeaksHeard = 1;
+    s.critters[0].pet.x = doll.x + 3;
+    s.critters[0].pet.attention = CLASSES.indexOf('doll');
+    s.critters[0].pet.action = VERBS.indexOf('rest');
+    s.critters[0].pet.phase = 'approach';
+    s.critters[0].pet.phaseTicks = 0;
+    s.critters[0].pet.effectDone = false;
+    s.critters[0].brain.redecideAt = -1;
+    s.critters[0].chem.drives[D('loneliness')] = 0.8;
+    s.critters[0].chem.drives[D('tiredness')] = 0.2;
     for (let i = 0; i < ticks(2); i++) step(s);
-    expect(s.chem.drives[D('loneliness')]).toBeLessThan(0.8 - g.world.dollCuddleCompanyPerSec * 0.5);
+    expect(s.critters[0].chem.drives[D('loneliness')]).toBeLessThan(0.8 - g.world.dollCuddleCompanyPerSec * 0.5);
     expect(g.world.plantLookCompanyPerSec).toBeGreaterThan(0.01);
     expect(thingCard(g, 'doll').lines.some((l) => l.startsWith('lie down') && l.includes(`loneliness −${g.world.dollCuddleCompanyPerSec} a second`))).toBe(true);
     expect(bodyCard(g).lines.some((l) => l.includes(`hungrier than ${g.body.hungerWakesAbove}`))).toBe(true);

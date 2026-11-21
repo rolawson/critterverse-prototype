@@ -15,34 +15,34 @@ const D = (n: string) => DRIVES.indexOf(n as DriveName);
 const C = (n: string) => CLASSES.indexOf(n as ClassName);
 
 function startDoing(s: SimState, cls: string, verb: string): void {
-  s.pet.previousAction = s.pet.action;
-  s.pet.attention = C(cls);
-  s.pet.action = VERBS.indexOf(verb as VerbName);
-  s.brain.redecideAt = -1;
-  s.pet.phase = 'approach';
-  s.pet.phaseTicks = 0;
-  s.pet.effectDone = false;
-  s.pet.actionStartedAt = s.tick;
+  s.critters[0].pet.previousAction = s.critters[0].pet.action;
+  s.critters[0].pet.attention = C(cls);
+  s.critters[0].pet.action = VERBS.indexOf(verb as VerbName);
+  s.critters[0].brain.redecideAt = -1;
+  s.critters[0].pet.phase = 'approach';
+  s.critters[0].pet.phaseTicks = 0;
+  s.critters[0].pet.effectDone = false;
+  s.critters[0].pet.actionStartedAt = s.tick;
 }
 
 /** Walk it over and do it; how much tiredness and hunger rose on the tick the effect landed, and the events. */
 function oneGo(cls: string, verb: string, setup?: (s: SimState) => void): { tired: number; hungry: number; ev: SimEvent[] } {
   const s = createSim(3, undefined, 'full');
-  s.chem.drives[D('boredom')] = 0.6;
-  s.chem.drives[D('tiredness')] = 0.2;
-  s.chem.drives[D('hunger')] = 0.3;
+  s.critters[0].chem.drives[D('boredom')] = 0.6;
+  s.critters[0].chem.drives[D('tiredness')] = 0.2;
+  s.critters[0].chem.drives[D('hunger')] = 0.3;
   setup?.(s);
   startDoing(s, cls, verb);
   const ev: SimEvent[] = [];
   let before = [0, 0];
   for (let i = 0; i < ticks(20); i++) {
-    before = [s.chem.drives[D('tiredness')], s.chem.drives[D('hunger')]];
+    before = [s.critters[0].chem.drives[D('tiredness')], s.critters[0].chem.drives[D('hunger')]];
     const out = step(s);
     ev.push(...out);
     if (out.some((e) => e.type === 'effect' && e.verb === verb)) break;
   }
   const drift = defaultGenome().chem.drives;
-  return { tired: s.chem.drives[D('tiredness')] - before[0] - drift.tiredness.driftPerSec / 10, hungry: s.chem.drives[D('hunger')] - before[1] - drift.hunger.driftPerSec / 10, ev };
+  return { tired: s.critters[0].chem.drives[D('tiredness')] - before[0] - drift.tiredness.driftPerSec / 10, hungry: s.critters[0].chem.drives[D('hunger')] - before[1] - drift.hunger.driftPerSec / 10, ev };
 }
 
 const resolve = (g: ReturnType<typeof defaultGenome>, a: AffordanceSource | undefined, state?: string): Affordance | null =>

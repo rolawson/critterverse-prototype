@@ -141,7 +141,7 @@ function setCam(x: number, byUser: boolean): void {
 
 /** Keep the pet in view: once it walks out of the middle half of the window, the window eases after it. */
 function followPet(s: SimState): void {
-  const px = roomToPx(s.pet.x);
+  const px = roomToPx(s.critters[0].pet.x);
   if (!camPlaced) {
     camPlaced = true;
     setCam(px - viewW / 2, false);
@@ -260,7 +260,7 @@ function showHeard(text: string): void {
 
 /** Every word the pet has met, with how well it knows each. */
 function metWords(): { text: string; known: boolean; timesHeard: number }[] {
-  return (latest?.lang.words ?? []).map((w) => ({ text: w.text, known: w.known, timesHeard: w.timesHeard }));
+  return (latest?.critters[0].lang.words ?? []).map((w) => ({ text: w.text, known: w.known, timesHeard: w.timesHeard }));
 }
 
 const voice = createVoice({
@@ -316,7 +316,7 @@ function thingOf(kind: string): SimState['objects'][number] | undefined {
 for (const kind of ['candle', 'jack', 'doll', 'soup', 'jambox', 'urn', 'lamp'] as const) {
   el(kind).addEventListener('click', () => {
     const o = thingOf(kind);
-    if (o && !latest?.pet.dead) client.send({ type: 'toggle', id: o.id });
+    if (o && !latest?.critters[0].pet.dead) client.send({ type: 'toggle', id: o.id });
   });
 }
 /** Set a button's tooltip and screen-reader label together. */
@@ -362,14 +362,14 @@ function updateRoomTools(s: SimState): void {
   jack.disabled = shut;
   // A switched-off button says why, so a press that does nothing isn't a mystery.
   label(jack, shut ? "Shut the jack-in-the-box. It's shut now: it pops when your pet pushes, hits or picks it up." : 'Shut the jack-in-the-box: it popped!');
-  doll.disabled = !d?.present || s.pet.holding === d?.id;
-  label(doll, s.pet.holding === d?.id ? "Squeeze the doll (not while it's holding it)" : 'Squeeze the doll: it squeaks');
+  doll.disabled = !d?.present || s.critters[0].pet.holding === d?.id;
+  label(doll, s.critters[0].pet.holding === d?.id ? "Squeeze the doll (not while it's holding it)" : 'Squeeze the doll: it squeaks');
   soup.disabled = b?.state !== 'empty';
   label(soup, b?.state === 'empty' ? 'Refill the soup bowl' : 'Refill the soup bowl (it is full)');
   const playing = m?.state === 'playing';
   jam.setAttribute('aria-pressed', String(playing));
   tip(jam, playing ? 'Turn the music off' : 'Play music for a minute');
-  const full = !u || s.urn.drinks >= s.genome.world.urnDrinks;
+  const full = !u || s.urn.drinks >= s.critters[0].genome.world.urnDrinks;
   urn.disabled = full;
   label(urn, full ? 'Refill the water urn (it is full)' : s.urn.drinks === 0 ? 'Refill the water urn (it is empty)' : 'Top up the water urn');
 }
@@ -390,7 +390,7 @@ try {
 }
 el('taphint').hidden = tapHintDone;
 function openBadgeFor(id: number): void {
-  openBadge = latest && hasControl(latest, id) && latest.pet.holding !== id ? { id, until: performance.now() + BADGE_MS } : null;
+  openBadge = latest && hasControl(latest, id) && latest.critters[0].pet.holding !== id ? { id, until: performance.now() + BADGE_MS } : null;
   patBadgeUntil = 0;
   if (openBadge && !tapHintDone) {
     tapHintDone = true;
@@ -432,14 +432,14 @@ function updateCard(): void {
   const box = el('card');
   box.hidden = !numbersBox.checked || !latest;
   if (box.hidden || !latest) return;
-  const looking = latest.objects.find((o) => o.cls === latest!.pet.attention && o.present)?.kind ?? null;
+  const looking = latest.objects.find((o) => o.cls === latest!.critters[0].pet.attention && o.present)?.kind ?? null;
   const kind = cardKind ?? looking ?? 'food';
   if (!(KINDS as readonly string[]).includes(kind)) return;
-  const card = thingCard(latest.genome, kind);
+  const card = thingCard(latest.critters[0].genome, kind);
   // (And the critter's own card, folded up under it: what its actions take out of it. Rob, 11/21.)
-  const body = bodyCard(latest.genome);
+  const body = bodyCard(latest.critters[0].genome);
   // (And how it learns words, pass 15.)
-  const words = wordsCard(latest.genome);
+  const words = wordsCard(latest.critters[0].genome);
   const key = `${card.title}|${card.lines.join('|')}|${body.lines.join('|')}|${words.lines.join('|')}`;
   if (key === cardKey) return;
   cardKey = key;
@@ -530,13 +530,13 @@ canvas.addEventListener('pointerdown', (e) => {
   // the thing, so its pointing is taken back. (Rob, 11/20: a thing's button shows only once you tap it.)
   if (openBadge && performance.now() > openBadge.until) openBadge = null;
   const control = controlAt(latest, p.x, p.y, openBadge?.id);
-  if (control !== null && control !== latest.pet.holding && !latest.pet.dead) {
+  if (control !== null && control !== latest.critters[0].pet.holding && !latest.critters[0].pet.dead) {
     client.send({ type: 'toggle', id: control });
     client.send({ type: 'unpoint' });
     openBadge = { id: control, until: performance.now() + BADGE_MS };
     return;
   }
-  if (performance.now() < patBadgeUntil && patBadgeAt(latest, p.x, p.y) && !latest.pet.dead) {
+  if (performance.now() < patBadgeUntil && patBadgeAt(latest, p.x, p.y) && !latest.critters[0].pet.dead) {
     client.send({ type: 'pat' });
     patBadgeUntil = performance.now() + BADGE_MS;
     return;
@@ -700,15 +700,15 @@ function newPet(): void {
   }
 }
 el('newpet').addEventListener('click', () => {
-  if (!latest?.pet.dead && !confirm('Start again with a newborn? This pet and its words will be gone.')) return;
+  if (!latest?.critters[0].pet.dead && !confirm('Start again with a newborn? This pet and its words will be gone.')) return;
   newPet();
 });
 // After it has died: a new pet when you are ready (it knows no words).
 el('startagain').addEventListener('click', newPet);
 const FEELING_WORDS: Record<string, string> = { hunger: 'hungry', tiredness: 'tired', boredom: 'bored', loneliness: 'lonely', distress: 'upset', pain: 'sore', fear: 'scared' };
 function showDeath(s: SimState): void {
-  const drive = s.pet.diedOf >= 0 ? s.layout.drives[s.pet.diedOf] : '';
-  const named = s.lang.words.find((w) => w.known && w.who[0] > 0.5);
+  const drive = s.critters[0].pet.diedOf >= 0 ? s.layout.drives[s.critters[0].pet.diedOf] : '';
+  const named = s.critters[0].lang.words.find((w) => w.known && w.who[0] > 0.5);
   const who = named ? (named.spelling ?? named.text) : 'Your pet';
   el('deathtext').textContent = `${who} has died. It was too ${FEELING_WORDS[drive] ?? 'unwell'} for too long. Start a new pet when you're ready: it will know no words.`;
   el('death').hidden = false;
@@ -937,7 +937,7 @@ function playPhrase(): void {
   }
 }
 function jamPlaying(): boolean {
-  return !latest?.pet.dead && latest?.objects.find((o) => o.kind === 'jambox')?.state === 'playing';
+  return !latest?.critters[0].pet.dead && latest?.objects.find((o) => o.kind === 'jambox')?.state === 'playing';
 }
 function playTune(): void {
   stopTune();
@@ -1236,7 +1236,7 @@ function thrownSeconds(now: number): Map<number, number> {
 function onFrame(frame: Frame): void {
   latest = frame.state;
   // It has died (now, or before the page was closed): the notice, with a new pet when you are ready.
-  if (frame.state.pet.dead && el('death').hidden) showDeath(frame.state);
+  if (frame.state.critters[0].pet.dead && el('death').hidden) showDeath(frame.state);
   if (frame.ticked || !current) {
     previous = current ?? snapshotPositions(frame.state);
     current = snapshotPositions(frame.state);
@@ -1265,7 +1265,7 @@ function onFrame(frame: Frame): void {
     listening:
       typing ||
       hearing ||
-      (frame.state.lang.listening.tick >= 0 && frame.state.tick - frame.state.lang.listening.tick < TICK_HZ),
+      (frame.state.critters[0].lang.listening.tick >= 0 && frame.state.tick - frame.state.critters[0].lang.listening.tick < TICK_HZ),
     playerSaid: playerSaid ? { text: playerSaid.text, age: (now - playerSaid.at) / 1000 } : null,
     dragging,
     hover,

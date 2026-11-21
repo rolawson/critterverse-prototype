@@ -31,13 +31,13 @@ describe('the name keeps its capitals', () => {
       const r = teachNameByTap(s, 'Mochi');
       expect(r.learned).toBe(true);
       expect(knows(s, 'mochi', 'who', 'itself')).toBe(true);
-      const w = s.lang.words.find((x) => x.text === 'mochi')!;
+      const w = s.critters[0].lang.words.find((x) => x.text === 'mochi')!;
       expect(w.spelling).toBe('Mochi');
       const learned = r.events.find((e) => e.type === 'learned');
       expect(learned && learned.type === 'learned' && learned.shown).toBe('Mochi');
       // Lowercase still finds it, and calls it.
       typeAndSay(s, 'mochi');
-      expect(s.pet.calledAt).toBe(s.tick - 1);
+      expect(s.critters[0].pet.calledAt).toBe(s.tick - 1);
     }
   });
 
@@ -55,7 +55,7 @@ describe('the name keeps its capitals', () => {
   it('a name first typed in lowercase (an older pet) takes the capital the first time it is typed with one, and keeps it', () => {
     const s = createSim(2);
     teachName(s, 'mochi', { pat: true });
-    const w = s.lang.words.find((x) => x.text === 'mochi')!;
+    const w = s.critters[0].lang.words.find((x) => x.text === 'mochi')!;
     expect(w.spelling).toBeUndefined();
     typeAndSay(s, 'Mochi');
     expect(w.spelling).toBe('Mochi');
@@ -66,15 +66,15 @@ describe('the name keeps its capitals', () => {
   it('phrases keep their spelling too, and a save without spellings (older builds) still loads', () => {
     const s = createSim(4);
     typeAndSay(s, 'Wake Up');
-    expect(unitsOf(s, 'wake up')).toEqual(['wake up']);
-    expect(s.lang.words.find((x) => x.text === 'wake up')?.spelling).toBe('Wake Up');
+    expect(unitsOf(s.critters[0], 'wake up')).toEqual(['wake up']);
+    expect(s.critters[0].lang.words.find((x) => x.text === 'wake up')?.spelling).toBe('Wake Up');
     const old = JSON.parse(serialize(s)) as SimState;
-    for (const w of old.lang.words) delete w.spelling;
+    for (const w of old.critters[0].lang.words) delete w.spelling;
     const back = deserialize(JSON.stringify(old));
-    expect(back.lang.words.find((x) => x.text === 'wake up')?.spelling).toBeUndefined();
+    expect(back.critters[0].lang.words.find((x) => x.text === 'wake up')?.spelling).toBeUndefined();
     // A spelling that isn't text is refused.
-    const broken = JSON.parse(serialize(s)) as { lang: { words: { spelling: unknown }[] } };
-    broken.lang.words[0].spelling = 7;
+    const broken = JSON.parse(serialize(s)) as { critters: { lang: { words: { spelling: unknown }[] } }[] };
+    broken.critters[0].lang.words[0].spelling = 7;
     expect(() => deserialize(JSON.stringify(broken))).toThrow();
   });
 });
@@ -119,11 +119,11 @@ describe('two words for one action', () => {
       if (a.learned && b.learned && knows(s, 'play', 'verb', 'grab') && knows(s, 'pick up', 'verb', 'grab')) both++;
       for (const [said, thing] of [['play doll', 'doll'], ['pick up apple', 'food']] as const) {
         // Wait until it has put down anything it holds, then ask.
-        runUntil(s, () => s.pet.holding < 0 && !s.pet.asleep, ticks(40));
+        runUntil(s, () => s.critters[0].pet.holding < 0 && !s.critters[0].pet.asleep, ticks(40));
         run(s, ticks(2));
         const events: SimEvent[] = typeAndSay(s, said);
         const target = CLASSES.indexOf(thing);
-        if (runUntil(s, () => s.pet.action === GRAB && s.pet.attention === target && s.pet.phase === 'act', ticks(15), events)) obeyed++;
+        if (runUntil(s, () => s.critters[0].pet.action === GRAB && s.critters[0].pet.attention === target && s.critters[0].pet.phase === 'act', ticks(15), events)) obeyed++;
       }
     }
     // Twelfth pass: one pet in ten (seed 7) guesses "look" for the second word, not grab. Throwing (new) now takes
@@ -145,24 +145,24 @@ const WAKE = VERBS.indexOf('wake up');
 
 /** Start the pet doing `verb` to the thing of class `cls`, from where it stands, the way a decision would. */
 function startDoing(s: SimState, cls: string, verb: string): void {
-  s.pet.previousAction = s.pet.action;
-  s.pet.attention = CLASSES.indexOf(cls as (typeof CLASSES)[number]);
-  s.pet.action = VERBS.indexOf(verb as (typeof VERBS)[number]);
-  s.brain.redecideAt = -1;
+  s.critters[0].pet.previousAction = s.critters[0].pet.action;
+  s.critters[0].pet.attention = CLASSES.indexOf(cls as (typeof CLASSES)[number]);
+  s.critters[0].pet.action = VERBS.indexOf(verb as (typeof VERBS)[number]);
+  s.critters[0].brain.redecideAt = -1;
   // (beginAction runs inside the next decision; doing it by hand: a phase and a fresh clock.)
-  s.pet.phase = 'approach';
-  s.pet.phaseTicks = 0;
-  s.pet.effectDone = false;
-  s.pet.actionStartedAt = s.tick;
+  s.critters[0].pet.phase = 'approach';
+  s.critters[0].pet.phaseTicks = 0;
+  s.critters[0].pet.effectDone = false;
+  s.critters[0].pet.actionStartedAt = s.tick;
 }
 
 /** A tired pet, lying on the bed and asleep. */
 function asleepOnBed(seed: number): SimState {
   const s = createSim(seed, undefined, 'full');
   run(s, ticks(3));
-  s.chem.drives[TIRED] = 0.8;
+  s.critters[0].chem.drives[TIRED] = 0.8;
   startDoing(s, 'bed', 'sleep');
-  runUntil(s, () => s.pet.asleep, ticks(15));
+  runUntil(s, () => s.critters[0].pet.asleep, ticks(15));
   return s;
 }
 
@@ -171,17 +171,17 @@ describe('jumping on the bed', () => {
     const s = createSim(1, undefined, 'full');
     const bed = s.objects.find((o) => o.kind === 'bed')!;
     // (Thirteenth pass: from a few steps away, so the boredom it builds walking over doesn't count.)
-    s.pet.x = bed.x + 20;
-    s.chem.drives[BORED] = 0.5;
-    s.chem.drives[TIRED] = 0.2;
+    s.critters[0].pet.x = bed.x + 20;
+    s.critters[0].chem.drives[BORED] = 0.5;
+    s.critters[0].chem.drives[TIRED] = 0.2;
     startDoing(s, 'bed', 'jump');
     const events: SimEvent[] = [];
     runUntil(s, () => events.some((e) => e.type === 'effect' && e.verb === 'jump'), ticks(15), events);
-    expect(s.pet.x).toBe(bed.x);
+    expect(s.critters[0].pet.x).toBe(bed.x);
     // (Boredom creeps up a little while it walks over.)
-    expect(s.chem.drives[BORED]).toBeLessThan(0.5 - defaultGenome().world.bedJumpFun + 0.03);
+    expect(s.critters[0].chem.drives[BORED]).toBeLessThan(0.5 - defaultGenome().world.bedJumpFun + 0.03);
     // (Tiring as a jump is, the body's: Rob, 11/21.)
-    expect(s.chem.drives[TIRED]).toBeGreaterThan(0.2 + defaultGenome().body.effort.jump * defaultGenome().body.tirePerEffort - 0.01);
+    expect(s.critters[0].chem.drives[TIRED]).toBeGreaterThan(0.2 + defaultGenome().body.effort.jump * defaultGenome().body.tirePerEffort - 0.01);
     expect(events.some((e) => e.type === 'punishment' && e.source.includes('bed'))).toBe(false);
     expect(events.find((e) => e.type === 'effect')).toMatchObject({ note: 'bounced on the bed' });
   });
@@ -190,34 +190,34 @@ describe('jumping on the bed', () => {
 describe('sleep', () => {
   it('only once tired enough: below that it can lie down, but not sleep', () => {
     const s = createSim(2, undefined, 'full');
-    s.pet.attention = CLASSES.indexOf('bed');
-    s.chem.drives[TIRED] = 0.3;
-    expect(canDo(s, SLEEP)).toBe(false);
-    expect(canDo(s, VERBS.indexOf('rest'))).toBe(true);
-    expect(canDo(s, WAKE)).toBe(false);
-    s.chem.drives[TIRED] = defaultGenome().body.sleepAbove;
-    expect(canDo(s, SLEEP)).toBe(true);
+    s.critters[0].pet.attention = CLASSES.indexOf('bed');
+    s.critters[0].chem.drives[TIRED] = 0.3;
+    expect(canDo(s, s.critters[0], SLEEP)).toBe(false);
+    expect(canDo(s, s.critters[0], VERBS.indexOf('rest'))).toBe(true);
+    expect(canDo(s, s.critters[0], WAKE)).toBe(false);
+    s.critters[0].chem.drives[TIRED] = defaultGenome().body.sleepAbove;
+    expect(canDo(s, s.critters[0], SLEEP)).toBe(true);
   });
 
   it('a long state of 20 to 60 seconds (twelfth pass: was 30) that it perceives; asleep it can only sleep on or wake up; it wakes by itself', () => {
     for (const seed of [1, 2, 3, 4, 5]) {
       const s = asleepOnBed(seed);
-      expect(s.pet.asleep).toBe(true);
+      expect(s.critters[0].pet.asleep).toBe(true);
       const fell = s.tick;
-      const length = (s.pet.wakeAt - fell) / 10;
+      const length = (s.critters[0].pet.wakeAt - fell) / 10;
       expect(length).toBeGreaterThanOrEqual(20);
       expect(length).toBeLessThanOrEqual(60);
       const labels = decisionInputLabels();
-      expect(decisionInputs(s)[labels.indexOf('is:asleep')]).toBeGreaterThan(0);
-      for (let v = 0; v < VERBS.length; v++) expect(canDo(s, v), VERBS[v]).toBe(v === SLEEP || v === WAKE);
+      expect(decisionInputs(s, s.critters[0])[labels.indexOf('is:asleep')]).toBeGreaterThan(0);
+      for (let v = 0; v < VERBS.length; v++) expect(canDo(s, s.critters[0], v), VERBS[v]).toBe(v === SLEEP || v === WAKE);
       const events: SimEvent[] = [];
-      runUntil(s, () => !s.pet.asleep, ticks(65), events);
-      expect(s.pet.asleep).toBe(false);
+      runUntil(s, () => !s.critters[0].pet.asleep, ticks(65), events);
+      expect(s.critters[0].pet.asleep).toBe(false);
       expect((s.tick - fell) / 10).toBeGreaterThanOrEqual(20);
       expect(events.find((e) => e.type === 'sleep')).toMatchObject({ asleep: false, by: 'itself' });
       // Getting up is the "wake up" action (a stretch), and it has slept its tiredness off.
-      expect(s.pet.action).toBe(WAKE);
-      expect(s.chem.drives[TIRED]).toBeLessThan(0.2);
+      expect(s.critters[0].pet.action).toBe(WAKE);
+      expect(s.critters[0].chem.drives[TIRED]).toBeLessThan(0.2);
     }
   });
 
@@ -228,11 +228,11 @@ describe('sleep', () => {
       run(s, ticks(5));
       teachNoun(s, 'food', 'apple', { pat: true });
       teachVerbByPat(s, 'eat', 'eat');
-      s.chem.drives[TIRED] = 0.8;
-      s.chem.drives[DRIVES.indexOf('hunger')] = 0.7;
+      s.critters[0].chem.drives[TIRED] = 0.8;
+      s.critters[0].chem.drives[DRIVES.indexOf('hunger')] = 0.7;
       startDoing(s, 'bed', 'sleep');
-      runUntil(s, () => s.pet.asleep, ticks(15));
-      expect(s.pet.asleep).toBe(true);
+      runUntil(s, () => s.critters[0].pet.asleep, ticks(15));
+      expect(s.critters[0].pet.asleep).toBe(true);
       const events = typeAndSay(s, 'eat apple');
       runUntil(s, () => events.some((e) => e.type === 'effect' && e.verb === 'eat' && e.target === 'food'), ticks(20), events);
       if (events.some((e) => e.type === 'sleep' && !e.asleep && e.by === 'you') && events.some((e) => e.type === 'effect' && e.verb === 'eat')) wokeAndAte++;
@@ -243,12 +243,12 @@ describe('sleep', () => {
   it('feeding it by hand, or pulling the bed out from under it, wakes it', () => {
     const a = asleepOnBed(1);
     const ev = step(a, [{ type: 'feed' }]);
-    expect(a.pet.asleep).toBe(false);
+    expect(a.critters[0].pet.asleep).toBe(false);
     expect(ev.some((e) => e.type === 'sleep' && !e.asleep && e.by === 'you')).toBe(true);
     const b = asleepOnBed(2);
     const bed = b.objects.find((o) => o.kind === 'bed')!;
     step(b, [{ type: 'move', id: bed.id, x: 60 }]);
-    expect(b.pet.asleep).toBe(false);
+    expect(b.critters[0].pet.asleep).toBe(false);
   });
 
   it('"wake up" means something now: say it while it sleeps, pat when it gets up', () => {
@@ -256,11 +256,11 @@ describe('sleep', () => {
     for (const seed of SEEDS) {
       const s = asleepOnBed(seed);
       // Say it until it gets up (talking stirs it), then pat, as the hint says.
-      for (let tries = 0; tries < 4 && s.pet.asleep; tries++) {
+      for (let tries = 0; tries < 4 && s.critters[0].pet.asleep; tries++) {
         typeAndSay(s, 'wake up');
-        runUntil(s, () => !s.pet.asleep, ticks(3));
+        runUntil(s, () => !s.critters[0].pet.asleep, ticks(3));
       }
-      if (!s.pet.asleep && s.pet.action === WAKE) {
+      if (!s.critters[0].pet.asleep && s.critters[0].pet.action === WAKE) {
         run(s, ticks(0.5));
         step(s, [{ type: 'pat' }]);
       }
@@ -294,17 +294,17 @@ describe('the trampoline', () => {
   it('bouncing on it eases boredom and upset, and makes it a little sore and a little scared', () => {
     const s = createSim(3, undefined, 'full');
     const t = s.objects.find((o) => o.kind === 'trampoline')!;
-    s.chem.drives[BORED] = 0.6;
-    s.chem.drives[DISTRESS] = 0.4;
+    s.critters[0].chem.drives[BORED] = 0.6;
+    s.critters[0].chem.drives[DISTRESS] = 0.4;
     startDoing(s, 'trampoline', 'jump');
     const events: SimEvent[] = [];
     runUntil(s, () => events.some((e) => e.type === 'effect' && e.verb === 'jump'), ticks(20), events);
     const g = defaultGenome().world;
-    expect(s.pet.x).toBe(t.x);
-    expect(s.chem.drives[BORED]).toBeLessThan(0.6 - g.trampolineFun + 0.03);
-    expect(s.chem.drives[DISTRESS]).toBeLessThan(0.4 - g.trampolineCalm + 0.03);
-    expect(s.chem.drives[PAIN]).toBeGreaterThan(0);
-    expect(s.chem.drives[FEAR]).toBeGreaterThan(0);
+    expect(s.critters[0].pet.x).toBe(t.x);
+    expect(s.critters[0].chem.drives[BORED]).toBeLessThan(0.6 - g.trampolineFun + 0.03);
+    expect(s.critters[0].chem.drives[DISTRESS]).toBeLessThan(0.4 - g.trampolineCalm + 0.03);
+    expect(s.critters[0].chem.drives[PAIN]).toBeGreaterThan(0);
+    expect(s.critters[0].chem.drives[FEAR]).toBeGreaterThan(0);
     expect(events.some((e) => e.type === 'reward')).toBe(true);
   });
 });
@@ -334,7 +334,7 @@ describe('real saves from the ninth-pass build', () => {
     expect(before.version).toBe(7);
     expect(before.pet.perch).toBeGreaterThanOrEqual(0);
     const { state, notes } = deserializeWithNotes(perched);
-    expect(state.version).toBe(13);
+    expect(state.version).toBe(14);
     expect(notes.removedThings).toEqual([]);
     expect(notes.forgotWords).toEqual([]);
     expect(notes.addedThings.sort()).toEqual(['hand', 'jambox', 'plant', 'soup', 'trampoline', 'urn']);
@@ -346,13 +346,13 @@ describe('real saves from the ninth-pass build', () => {
     expect(knows(state, 'platform', 'noun', 'platform')).toBe(true);
     expect(knows(state, 'climb', 'verb', 'climb')).toBe(true);
     expect(knows(state, 'get down', 'verb', 'descend')).toBe(true);
-    expect(state.lang.words.map((w) => w.text).sort()).toEqual(['ball', 'climb', 'get down', 'platform', 'push', 'spot']);
+    expect(state.critters[0].lang.words.map((w) => w.text).sort()).toEqual(['ball', 'climb', 'get down', 'platform', 'push', 'spot']);
     expect(state.objects.filter((o) => o.kind === 'platform')).toHaveLength(1);
-    expect(state.pet.asleep).toBe(false);
-    expect(state.pet.perch).toBe(-1);
+    expect(state.critters[0].pet.asleep).toBe(false);
+    expect(state.critters[0].pet.perch).toBe(-1);
     // Its old instinct for "get down" is its instinct for descend now.
-    expect(state.genome.brain.instincts.some((g) => g.input === 'hear:descend' && g.output === 'descend')).toBe(true);
-    expect(state.genome.brain.instincts.some((g) => g.input.includes('get down') || g.output === ('get down' as string))).toBe(false);
+    expect(state.critters[0].genome.brain.instincts.some((g) => g.input === 'hear:descend' && g.output === 'descend')).toBe(true);
+    expect(state.critters[0].genome.brain.instincts.some((g) => g.input.includes('get down') || g.output === ('get down' as string))).toBe(false);
     // Its learning is where its name says, with the same weights: "get down" carried over to descend.
     const oldLabels = decisionInputLabels(before.layout);
     const newLabels = decisionInputLabels();
@@ -364,7 +364,7 @@ describe('real saves from the ninth-pass build', () => {
       for (const verb of ['push', 'jump', 'eat', 'climb', 'get down']) {
         const vo = before.layout.verbs.indexOf(verb);
         const vn = VERBS.indexOf(renamed(verb) as (typeof VERBS)[number]);
-        expect(state.brain.decision.excSlow[j * VERBS.length + vn], `${label} -> ${verb}`).toBeCloseTo(before.brain.decision.excSlow[i * before.layout.verbs.length + vo], 12);
+        expect(state.critters[0].brain.decision.excSlow[j * VERBS.length + vn], `${label} -> ${verb}`).toBeCloseTo(before.brain.decision.excSlow[i * before.layout.verbs.length + vo], 12);
       }
     }
     // Each thing is in its new place, inside the walls.
@@ -383,7 +383,7 @@ describe('real saves from the ninth-pass build', () => {
     const before = JSON.parse(holding);
     expect(before.pet.holding).toBeGreaterThanOrEqual(0);
     const state = deserialize(holding);
-    expect(state.pet.holding).toBe(before.pet.holding);
+    expect(state.critters[0].pet.holding).toBe(before.pet.holding);
     run(state, ticks(120));
     expect(serialize(state)).not.toMatch(/null|NaN|Infinity/);
   });
@@ -422,11 +422,11 @@ describe("the player's hand", () => {
   it('it can be looked at, walked to, nuzzled and pawed, but not moved, picked up or carried', () => {
     const s = createSim(1, undefined, 'full');
     step(s, [{ type: 'hand', x: 100 }]);
-    s.pet.attention = HAND;
-    expect(canDo(s, VERBS.indexOf('come'))).toBe(true);
-    expect(canDo(s, VERBS.indexOf('push'))).toBe(true);
-    expect(canDo(s, GRAB)).toBe(false);
-    expect(canDo(s, VERBS.indexOf('carry'))).toBe(false);
+    s.critters[0].pet.attention = HAND;
+    expect(canDo(s, s.critters[0], VERBS.indexOf('come'))).toBe(true);
+    expect(canDo(s, s.critters[0], VERBS.indexOf('push'))).toBe(true);
+    expect(canDo(s, s.critters[0], GRAB)).toBe(false);
+    expect(canDo(s, s.critters[0], VERBS.indexOf('carry'))).toBe(false);
     step(s, [{ type: 'move', id: handOf(s).id, x: 20 }]);
     expect(handOf(s).x).toBe(100);
   });
@@ -435,45 +435,45 @@ describe("the player's hand", () => {
     const g = defaultGenome().world;
     // Not lonely: looking at the hand does nothing for it.
     const calm = createSim(1, undefined, 'full');
-    step(calm, [{ type: 'hand', x: calm.pet.x }]);
-    calm.chem.drives[LONELY] = 0.2;
-    calm.pet.attention = HAND;
+    step(calm, [{ type: 'hand', x: calm.critters[0].pet.x }]);
+    calm.critters[0].chem.drives[LONELY] = 0.2;
+    calm.critters[0].pet.attention = HAND;
     const events: SimEvent[] = [];
     for (let t = 0; t < ticks(1); t++) {
-      calm.pet.attention = HAND;
+      calm.critters[0].pet.attention = HAND;
       events.push(...step(calm));
     }
     expect(events.some((e) => e.type === 'reward' && e.source.includes('hand'))).toBe(false);
     // Lonely: it does, a little a second.
     const lonely = createSim(1, undefined, 'full');
-    step(lonely, [{ type: 'hand', x: lonely.pet.x }]);
-    lonely.chem.drives[LONELY] = 0.8;
-    const before = lonely.chem.drives[LONELY];
+    step(lonely, [{ type: 'hand', x: lonely.critters[0].pet.x }]);
+    lonely.critters[0].chem.drives[LONELY] = 0.8;
+    const before = lonely.critters[0].chem.drives[LONELY];
     for (let t = 0; t < ticks(1); t++) {
-      lonely.pet.attention = HAND;
-      lonely.pet.action = VERBS.indexOf('look');
+      lonely.critters[0].pet.attention = HAND;
+      lonely.critters[0].pet.action = VERBS.indexOf('look');
       step(lonely);
     }
-    const seen = before - lonely.chem.drives[LONELY];
+    const seen = before - lonely.critters[0].chem.drives[LONELY];
     expect(seen).toBeGreaterThan(g.handSeePerSec * 0.5);
     // Nuzzling it: a bigger step at once.
     const touch = createSim(1, undefined, 'full');
-    step(touch, [{ type: 'hand', x: touch.pet.x + 4 }]);
-    touch.chem.drives[LONELY] = 0.8;
+    step(touch, [{ type: 'hand', x: touch.critters[0].pet.x + 4 }]);
+    touch.critters[0].chem.drives[LONELY] = 0.8;
     startDoing(touch, 'hand', 'push');
     const tev: SimEvent[] = [];
     runUntil(touch, () => tev.some((e) => e.type === 'effect' && e.target === 'hand'), ticks(10), tev);
     expect(tev.find((e) => e.type === 'effect' && e.target === 'hand')).toMatchObject({ note: 'nuzzled your hand' });
-    expect(touch.chem.drives[LONELY]).toBeLessThan(0.8 - g.handTouchRelief + 0.03);
+    expect(touch.critters[0].chem.drives[LONELY]).toBeLessThan(0.8 - g.handTouchRelief + 0.03);
     expect(g.handTouchRelief).toBeGreaterThan(g.handSeePerSec * 5);
     // But never below the floor: a pet that is only a little lonely is not soothed past it.
     const little = createSim(1, undefined, 'full');
-    step(little, [{ type: 'hand', x: little.pet.x + 4 }]);
-    little.chem.drives[LONELY] = g.handComfortAbove + 0.02;
+    step(little, [{ type: 'hand', x: little.critters[0].pet.x + 4 }]);
+    little.critters[0].chem.drives[LONELY] = g.handComfortAbove + 0.02;
     startDoing(little, 'hand', 'push');
     const lev: SimEvent[] = [];
     runUntil(little, () => lev.some((e) => e.type === 'effect' && e.target === 'hand'), ticks(10), lev);
-    expect(little.chem.drives[LONELY]).toBeGreaterThanOrEqual(g.handComfortAbove - 1e-9);
+    expect(little.critters[0].chem.drives[LONELY]).toBeGreaterThanOrEqual(g.handComfortAbove - 1e-9);
   });
 
   it('calling its name with the hand in the room brings it to the hand; without the hand it just looks up', () => {
@@ -484,20 +484,20 @@ describe("the player's hand", () => {
       run(s, ticks(5));
       expect(teachNameByTap(s, 'Spot').learned).toBe(true);
       run(s, ticks(3));
-      runUntil(s, () => !s.pet.asleep, ticks(60));
-      const x = s.pet.x > 85 ? s.pet.x - 60 : s.pet.x + 60;
+      runUntil(s, () => !s.critters[0].pet.asleep, ticks(60));
+      const x = s.critters[0].pet.x > 85 ? s.critters[0].pet.x - 60 : s.critters[0].pet.x + 60;
       step(s, [{ type: 'hand', x }]);
       typeAndSay(s, 'spot');
-      if (runUntil(s, () => Math.abs(s.pet.x - x) <= s.genome.body.reach, ticks(12))) came++;
+      if (runUntil(s, () => Math.abs(s.critters[0].pet.x - x) <= s.critters[0].genome.body.reach, ticks(12))) came++;
       // The hand gone: its name only makes it stop and look up.
       const t = createSim(seed, undefined, 'full');
       run(t, ticks(5));
       teachNameByTap(t, 'Spot');
       run(t, ticks(3));
-      runUntil(t, () => !t.pet.asleep, ticks(60));
+      runUntil(t, () => !t.critters[0].pet.asleep, ticks(60));
       typeAndSay(t, 'spot');
       // (What it heard: "wait", and nothing about the hand.)
-      if (t.brain.heardNoun[HAND] === 0 && t.brain.heardVerb[VERBS.indexOf('wait')] > 0 && t.brain.heardVerb[VERBS.indexOf('come')] === 0) stayed++;
+      if (t.critters[0].brain.heardNoun[HAND] === 0 && t.critters[0].brain.heardVerb[VERBS.indexOf('wait')] > 0 && t.critters[0].brain.heardVerb[VERBS.indexOf('come')] === 0) stayed++;
     }
     expect(came).toBeGreaterThanOrEqual(9);
     expect(stayed).toBe(SEEDS.length);
@@ -506,15 +506,15 @@ describe("the player's hand", () => {
   it('coming to the hand comforts a lonely pet on arrival, from near or far', () => {
     for (const away of [10, 25, 40, 60]) {
       const s = createSim(2, undefined, 'full');
-      const x = s.pet.x + away;
+      const x = s.critters[0].pet.x + away;
       step(s, [{ type: 'hand', x }]);
-      s.chem.drives[LONELY] = 0.8;
+      s.critters[0].chem.drives[LONELY] = 0.8;
       startDoing(s, 'hand', 'come');
       const ev: SimEvent[] = [];
       runUntil(s, () => ev.some((e) => e.type === 'effect' && e.target === 'hand'), ticks(10), ev);
       const came = ev.find((e) => e.type === 'effect' && e.target === 'hand');
       expect(came, `${away} away`).toMatchObject({ note: 'came to your hand' });
-      expect(Math.abs(s.pet.x - x), `${away} away: landed on arrival`).toBeLessThanOrEqual(s.genome.body.reach + 1);
+      expect(Math.abs(s.critters[0].pet.x - x), `${away} away: landed on arrival`).toBeLessThanOrEqual(s.critters[0].genome.body.reach + 1);
     }
   });
 
@@ -527,12 +527,12 @@ describe("the player's hand", () => {
   it('it puts down what it holds when it falls asleep', () => {
     const s = createSim(1, undefined, 'full');
     const ball = s.objects.find((o) => o.kind === 'ball')!;
-    s.pet.holding = ball.id;
-    s.chem.drives[TIRED] = 0.8;
+    s.critters[0].pet.holding = ball.id;
+    s.critters[0].chem.drives[TIRED] = 0.8;
     startDoing(s, 'bed', 'sleep');
-    runUntil(s, () => s.pet.asleep, ticks(15));
-    expect(s.pet.asleep).toBe(true);
-    expect(s.pet.holding).toBe(-1);
+    runUntil(s, () => s.critters[0].pet.asleep, ticks(15));
+    expect(s.critters[0].pet.asleep).toBe(true);
+    expect(s.critters[0].pet.holding).toBe(-1);
   });
 
   it('it has a card that says so', () => {

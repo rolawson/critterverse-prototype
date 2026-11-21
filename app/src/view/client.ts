@@ -92,13 +92,13 @@ export class LocalSimClient implements SimClient {
             ticked = true;
           }
         }
-        thinking = inspect(this.state);
+        thinking = inspect(this.state, this.state.critters[0]);
       } catch (error) {
         // A broken save or a simulation bug must never freeze the page: start a newborn and carry on.
         this.reset((Date.now() % 1_000_000) | 0);
         events.length = 0;
         ticked = true;
-        thinking = inspect(this.state);
+        thinking = inspect(this.state, this.state.critters[0]);
         onCrash?.(error);
       }
       // Keep the loop alive even if drawing a frame fails.

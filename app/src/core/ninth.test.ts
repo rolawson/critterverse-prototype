@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEC, decisionInputLabels } from './brain.ts';
 import { defaultGenome } from './genome.ts';
+import type { Genome } from './genome.ts';
 import { canDo, createSim, deserialize, deserializeWithNotes, run, serialize, step } from './sim.ts';
 import { asVersion6Save, candleOf, jackOf, knows, removeThing, teachName, teachNoun, teachVerbByPat, ticks } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
@@ -17,13 +18,13 @@ const PUSH = VERBS.indexOf('push');
 /** Make the pet push whatever it is attending to, right now, and let the push land. */
 function pushIt(s: SimState, cls: string): SimEvent[] {
   const o = s.objects.find((x) => CLASSES[x.cls] === cls && x.present)!;
-  s.pet.x = o.x - 4;
-  s.pet.attention = o.cls;
-  s.pet.action = PUSH;
-  s.pet.phase = 'act';
-  s.pet.phaseTicks = 0;
-  s.pet.effectDone = false;
-  s.brain.redecideAt = -1;
+  s.critters[0].pet.x = o.x - 4;
+  s.critters[0].pet.attention = o.cls;
+  s.critters[0].pet.action = PUSH;
+  s.critters[0].pet.phase = 'act';
+  s.critters[0].pet.phaseTicks = 0;
+  s.critters[0].pet.effectDone = false;
+  s.critters[0].brain.redecideAt = -1;
   const events: SimEvent[] = [];
   for (let t = 0; t < ticks(1.2); t++) for (const e of step(s)) events.push(e);
   return events;
@@ -52,13 +53,13 @@ describe('the candle', () => {
     step(lit, [{ type: 'toggle', id: candleOf(lit).id }]);
     const evLit = pushIt(lit, 'lit candle');
     expect(touches(evLit, ['lit candle'])).toBe(1);
-    expect(lit.chem.drives[PAIN]).toBeGreaterThan(0.3);
+    expect(lit.critters[0].chem.drives[PAIN]).toBeGreaterThan(0.3);
     expect(evLit.some((e) => e.type === 'punishment' && e.amount > 0.5)).toBe(true);
     // A burn is a strong punishment, so it yelps.
     expect(evLit.some((e) => e.type === 'yelped' && e.kind === 'hurt')).toBe(true);
     const evOut = pushIt(s, 'candle');
     expect(touches(evOut, ['candle'])).toBe(1);
-    expect(s.chem.drives[PAIN]).toBe(0);
+    expect(s.critters[0].chem.drives[PAIN]).toBe(0);
     expect(evOut.some((e) => e.type === 'punishment')).toBe(false);
   });
 
@@ -68,23 +69,23 @@ describe('the candle', () => {
     const s = createSim(1, g, 'full');
     step(s, [{ type: 'toggle', id: candleOf(s).id }]);
     pushIt(s, 'lit candle');
-    expect(s.chem.drives[PAIN]).toBe(0);
+    expect(s.critters[0].chem.drives[PAIN]).toBe(0);
   });
 
   it('pain does not fade by itself (twelfth pass): it holds, and climbs once it is high; soup eases it', () => {
     const s = createSim(1, undefined, 'full');
     step(s, [{ type: 'toggle', id: candleOf(s).id }]);
     pushIt(s, 'lit candle');
-    const after = s.chem.drives[PAIN];
+    const after = s.critters[0].chem.drives[PAIN];
     expect(after).toBeGreaterThan(0);
     // (Blown out, so it can't burn itself again in the meantime.)
     step(s, [{ type: 'toggle', id: candleOf(s).id }]);
     run(s, ticks(20));
-    expect(s.chem.drives[PAIN]).toBeGreaterThanOrEqual(after - 1e-9);
+    expect(s.critters[0].chem.drives[PAIN]).toBeGreaterThanOrEqual(after - 1e-9);
     // High, it climbs by itself.
-    s.chem.drives[PAIN] = 0.5;
+    s.critters[0].chem.drives[PAIN] = 0.5;
     run(s, ticks(10));
-    expect(s.chem.drives[PAIN]).toBeGreaterThan(0.5);
+    expect(s.critters[0].chem.drives[PAIN]).toBeGreaterThan(0.5);
   });
 
   it('a pet left with a lit candle learns to leave it alone: far fewer touches in minutes 8-10 than in minutes 1-2', () => {
@@ -113,12 +114,12 @@ describe('the jack-in-the-box', () => {
     const ev = pushIt(s, 'jack');
     expect(j.state).toBe('open');
     expect(CLASSES[j.cls]).toBe('open jack');
-    expect(s.chem.drives[FEAR]).toBeGreaterThan(0.3);
+    expect(s.critters[0].chem.drives[FEAR]).toBeGreaterThan(0.3);
     expect(ev.some((e) => e.type === 'punishment')).toBe(true);
     // Open, it is harmless: pushing it again frightens it no more.
-    const fearBefore = s.chem.drives[FEAR];
+    const fearBefore = s.critters[0].chem.drives[FEAR];
     pushIt(s, 'open jack');
-    expect(s.chem.drives[FEAR]).toBeLessThanOrEqual(fearBefore);
+    expect(s.critters[0].chem.drives[FEAR]).toBeLessThanOrEqual(fearBefore);
     step(s, [{ type: 'toggle', id: j.id }]);
     expect(j.state).toBe('shut');
   });
@@ -194,7 +195,7 @@ describe('old saves in the new room', () => {
       expect(old.brain.decision.nOut).toBe(9);
       expect(old.chem.drives.length).toBe(5);
       const { state, notes } = deserializeWithNotes(json);
-      expect(state.version).toBe(13);
+      expect(state.version).toBe(14);
       expect(state.room).toBe('full');
       expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox', 'plant', 'urn']);
       // (Since the tenth pass the full room is wider, and its things have new places.)
@@ -209,20 +210,20 @@ describe('old saves in the new room', () => {
       for (const label of ['bias', 'see:ball', 'feel:boredom+see:ball', 'hear:push']) {
         const i = labels.indexOf(label);
         for (let v = 0; v < 9; v++) {
-          expect(state.brain.decision.excSlow[i * VERBS.length + v], `${label} -> ${VERBS[v]}`).toBeCloseTo(
-            before.brain.decision.excSlow[i * VERBS.length + v],
+          expect(state.critters[0].brain.decision.excSlow[i * VERBS.length + v], `${label} -> ${VERBS[v]}`).toBeCloseTo(
+            before.critters[0].brain.decision.excSlow[i * VERBS.length + v],
             12,
           );
         }
       }
       // New drives start as at birth; the old ones keep their levels.
-      expect(state.chem.drives.slice(0, 5)).toEqual(before.chem.drives.slice(0, 5));
-      expect(state.chem.drives[PAIN]).toBe(0);
+      expect(state.critters[0].chem.drives.slice(0, 5)).toEqual(before.critters[0].chem.drives.slice(0, 5));
+      expect(state.critters[0].chem.drives[PAIN]).toBe(0);
       // And it carries on without trouble, candle and all.
       step(state, [{ type: 'toggle', id: candleOf(state).id }]);
       run(state, ticks(120));
       expect(serialize(state)).not.toMatch(/null|NaN|Infinity/);
-      expect(state.brain.decision.nIn).toBe(DEC.size);
+      expect(state.critters[0].brain.decision.nIn).toBe(DEC.size);
     }
   });
 
@@ -246,15 +247,15 @@ describe('old saves in the new room', () => {
       (o) => (o.objects[1].id = o.objects[0].id),
       (o) => (o.room = 'kitchen'),
       (o) => (o.layout = { classes: 'food' }),
-      (o) => (o.chem.drives = [0, 0, 0]),
+      (o) => (o.critters[0].chem.drives = [0, 0, 0]),
       // A save from a newer build (a state this build has never heard of) is refused, not half-loaded.
       (o) => (o.layout = { ...o.layout, states: [...o.layout.states, 'flying'] }),
       (o) => (o.layout = { ...o.layout, verbs: [...o.layout.verbs.slice(0, -1), 'fly'] }),
       (o) => (o.layout = { ...o.layout, classes: [...o.layout.classes.slice(0, -1), 'food'] }),
       // Holding something it can't hold.
-      (o) => (o.pet.holding = o.objects.find((x: { kind: string }) => x.kind === 'bed').id),
+      (o) => (o.critters[0].pet.holding = o.objects.find((x: { kind: string }) => x.kind === 'bed').id),
       // Asleep while doing something other than sleeping (tenth pass).
-      (o) => (o.pet.asleep = true),
+      (o) => (o.critters[0].pet.asleep = true),
     ];
     for (const breakIt of breakers) {
       const o = fresh();
@@ -275,22 +276,22 @@ describe('old saves in the new room', () => {
 /** Set the pet doing `verb` to the thing of class `cls` right now, standing next to it, and let it finish. */
 function doIt(s: SimState, cls: string, verb: string, seconds = 2): SimEvent[] {
   const o = s.objects.find((x) => CLASSES[x.cls] === cls && x.present)!;
-  if (s.pet.holding !== o.id) s.pet.x = Math.max(5, o.x - 4);
-  s.pet.facing = 1;
-  s.pet.attention = o.cls;
-  s.pet.action = VERBS.indexOf(verb as (typeof VERBS)[number]);
-  s.pet.phase = 'act';
-  s.pet.phaseTicks = 0;
-  s.pet.effectDone = false;
-  s.brain.redecideAt = s.tick + ticks(seconds) + 1;
+  if (s.critters[0].pet.holding !== o.id) s.critters[0].pet.x = Math.max(5, o.x - 4);
+  s.critters[0].pet.facing = 1;
+  s.critters[0].pet.attention = o.cls;
+  s.critters[0].pet.action = VERBS.indexOf(verb as (typeof VERBS)[number]);
+  s.critters[0].pet.phase = 'act';
+  s.critters[0].pet.phaseTicks = 0;
+  s.critters[0].pet.effectDone = false;
+  s.critters[0].brain.redecideAt = s.tick + ticks(seconds) + 1;
   const events: SimEvent[] = [];
   // Stop on the action's last tick, before it finishes and chooses something else.
-  const last = Math.max(1, Math.round(s.genome.body.actSeconds[verb as keyof typeof s.genome.body.actSeconds] * 10)) - 1;
+  const last = Math.max(1, Math.round(s.critters[0].genome.body.actSeconds[verb as keyof Genome["body"]["actSeconds"]] * 10)) - 1;
   for (let t = 0; t < ticks(seconds); t++) {
     for (const e of step(s)) events.push(e);
-    if (s.pet.action !== VERBS.indexOf(verb as (typeof VERBS)[number]) || s.pet.phaseTicks >= last) break;
+    if (s.critters[0].pet.action !== VERBS.indexOf(verb as (typeof VERBS)[number]) || s.critters[0].pet.phaseTicks >= last) break;
   }
-  s.brain.redecideAt = s.tick + ticks(30);
+  s.critters[0].brain.redecideAt = s.tick + ticks(30);
   return events;
 }
 
@@ -299,18 +300,18 @@ describe('grab, carry and drop', () => {
     const s = createSim(1, undefined, 'full');
     const ball = s.objects.find((o) => o.kind === 'ball')!;
     const ev = doIt(s, 'ball', 'grab');
-    expect(s.pet.holding).toBe(ball.id);
+    expect(s.critters[0].pet.holding).toBe(ball.id);
     expect(ev.some((e) => e.type === 'holding' && e.held && e.kind === 'ball')).toBe(true);
     // Standing still (waiting), carried somewhere else.
-    s.pet.action = VERBS.indexOf('wait');
-    s.pet.phaseTicks = 0;
-    s.brain.redecideAt = s.tick + ticks(30);
-    s.pet.x = 80;
+    s.critters[0].pet.action = VERBS.indexOf('wait');
+    s.critters[0].pet.phaseTicks = 0;
+    s.critters[0].brain.redecideAt = s.tick + ticks(30);
+    s.critters[0].pet.x = 80;
     step(s);
-    expect(Math.abs(ball.x - s.pet.x)).toBeLessThan(3);
+    expect(Math.abs(ball.x - s.critters[0].pet.x)).toBeLessThan(3);
     expect(ball.x).toBeGreaterThan(70);
     doIt(s, 'ball', 'drop');
-    expect(s.pet.holding).toBe(-1);
+    expect(s.critters[0].pet.holding).toBe(-1);
     const where = ball.x;
     run(s, ticks(1));
     expect(ball.homeX).toBe(where);
@@ -321,19 +322,19 @@ describe('grab, carry and drop', () => {
     const doll = s.objects.find((o) => o.kind === 'doll')!;
     const from = doll.x;
     doIt(s, 'doll', 'carry');
-    expect(s.pet.holding).toBe(doll.id);
+    expect(s.critters[0].pet.holding).toBe(doll.id);
     expect(Math.abs(doll.x - from)).toBeGreaterThan(10);
   });
 
   it('can only do what makes sense: drop needs something held, and the bed cannot be picked up', () => {
     const s = createSim(3, undefined, 'full');
     run(s, ticks(5));
-    s.pet.holding = -1;
-    s.pet.attention = CLASSES.indexOf('bed');
-    expect(canDo(s, VERBS.indexOf('grab'))).toBe(false);
-    expect(canDo(s, VERBS.indexOf('drop'))).toBe(false);
-    s.pet.attention = CLASSES.indexOf('ball');
-    expect(canDo(s, VERBS.indexOf('grab'))).toBe(true);
+    s.critters[0].pet.holding = -1;
+    s.critters[0].pet.attention = CLASSES.indexOf('bed');
+    expect(canDo(s, s.critters[0], VERBS.indexOf('grab'))).toBe(false);
+    expect(canDo(s, s.critters[0], VERBS.indexOf('drop'))).toBe(false);
+    s.critters[0].pet.attention = CLASSES.indexOf('ball');
+    expect(canDo(s, s.critters[0], VERBS.indexOf('grab'))).toBe(true);
     // Over five minutes it never drops what it isn't holding, and never picks up the bed.
     const ev = run(s, ticks(300));
     let holding = false;
@@ -349,17 +350,17 @@ describe('grab, carry and drop', () => {
     const c = candleOf(s);
     step(s, [{ type: 'toggle', id: c.id }]);
     doIt(s, 'lit candle', 'grab');
-    expect(s.pet.holding).toBe(-1);
-    expect(s.chem.drives[PAIN]).toBeGreaterThan(0.3);
+    expect(s.critters[0].pet.holding).toBe(-1);
+    expect(s.critters[0].chem.drives[PAIN]).toBeGreaterThan(0.3);
     const t = createSim(4, undefined, 'full');
     doIt(t, 'candle', 'grab');
-    expect(t.pet.holding).toBe(candleOf(t).id);
+    expect(t.critters[0].pet.holding).toBe(candleOf(t).id);
     const ev = step(t, [{ type: 'toggle', id: candleOf(t).id }]);
     step(t);
-    expect(t.pet.holding).toBe(-1);
+    expect(t.critters[0].pet.holding).toBe(-1);
     expect(candleOf(t).state).toBe('lit');
     // The burn would have been nothing it did, so there is none: no pain, no punishment.
-    expect(t.chem.drives[PAIN]).toBe(0);
+    expect(t.critters[0].chem.drives[PAIN]).toBe(0);
     expect(ev.some((e) => e.type === 'punishment')).toBe(false);
   });
 
@@ -367,29 +368,29 @@ describe('grab, carry and drop', () => {
     const BORED = DRIVES.indexOf('boredom');
     const LONELY = DRIVES.indexOf('loneliness');
     const s = createSim(5, undefined, 'full');
-    s.chem.drives[BORED] = 0.5;
-    s.chem.drives[LONELY] = 0.5;
-    s.pet.squeaksHeard = 1;
-    s.pet.holding = s.objects.find((o) => o.kind === 'doll')!.id;
-    s.pet.action = VERBS.indexOf('wait');
-    s.brain.redecideAt = s.tick + ticks(20);
+    s.critters[0].chem.drives[BORED] = 0.5;
+    s.critters[0].chem.drives[LONELY] = 0.5;
+    s.critters[0].pet.squeaksHeard = 1;
+    s.critters[0].pet.holding = s.objects.find((o) => o.kind === 'doll')!.id;
+    s.critters[0].pet.action = VERBS.indexOf('wait');
+    s.critters[0].brain.redecideAt = s.tick + ticks(20);
     run(s, ticks(5));
-    expect(s.chem.drives[BORED]).toBeLessThan(0.5 - 0.05);
-    expect(s.chem.drives[LONELY]).toBeGreaterThanOrEqual(0.5);
+    expect(s.critters[0].chem.drives[BORED]).toBeLessThan(0.5 - 0.05);
+    expect(s.critters[0].chem.drives[LONELY]).toBeGreaterThanOrEqual(0.5);
   });
 
   it('moving the thing it is about to eat cuts the meal short', () => {
     const s = createSim(10, undefined, 'full');
     const food = s.objects.find((o) => o.kind === 'food')!;
-    s.chem.drives[0] = 0.8;
+    s.critters[0].chem.drives[0] = 0.8;
     const o = food;
-    s.pet.x = o.x - 4;
-    s.pet.attention = o.cls;
-    s.pet.action = VERBS.indexOf('eat');
-    s.pet.phase = 'act';
-    s.pet.phaseTicks = 0;
-    s.pet.effectDone = false;
-    s.brain.redecideAt = -1;
+    s.critters[0].pet.x = o.x - 4;
+    s.critters[0].pet.attention = o.cls;
+    s.critters[0].pet.action = VERBS.indexOf('eat');
+    s.critters[0].pet.phase = 'act';
+    s.critters[0].pet.phaseTicks = 0;
+    s.critters[0].pet.effectDone = false;
+    s.critters[0].brain.redecideAt = -1;
     step(s);
     const ev = step(s, [{ type: 'move', id: food.id, x: 80 }]);
     for (let t = 0; t < ticks(1); t++) for (const e of step(s)) ev.push(e);
@@ -409,9 +410,9 @@ describe('grab, carry and drop', () => {
     expect(bed.x).toBeLessThanOrEqual(225);
     const ball = s.objects.find((o) => o.kind === 'ball')!;
     doIt(s, 'ball', 'grab');
-    expect(s.pet.holding).toBe(ball.id);
+    expect(s.critters[0].pet.holding).toBe(ball.id);
     step(s, [{ type: 'move', id: ball.id, x: 10 }]);
-    expect(s.pet.holding).toBe(-1);
+    expect(s.critters[0].pet.holding).toBe(-1);
     expect(ball.x).toBe(10);
   });
 
@@ -434,7 +435,7 @@ describe('grab, carry and drop', () => {
     run(b, ticks(30));
     expect(serialize(a)).toBe(serialize(b));
     const broken = JSON.parse(json);
-    broken.pet.holding = 99;
+    broken.critters[0].pet.holding = 99;
     expect(() => deserialize(JSON.stringify(broken))).toThrow();
   });
 });

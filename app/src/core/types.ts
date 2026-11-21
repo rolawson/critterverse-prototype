@@ -171,6 +171,8 @@ export interface WorldObject {
    */
   catchAt: number;
   catchPull: number;
+  /** The critter that last set it rolling (a push, a kick, a throw), for when it lands (C1a). Missing if none has. */
+  movedBy?: number;
 }
 
 export type ActionPhase = 'approach' | 'act';
@@ -319,15 +321,13 @@ export interface WordEntry {
   known: boolean;
 }
 
-export interface SimState {
-  version: 13;
-  /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
-  layout: Layout;
-  /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
-  room: RoomName;
-  tick: number;
-  /** The random number generator's whole state: one 32-bit integer. */
-  rng: number;
+/**
+ * One critter (C1a, 11/21): its genes, body chemistry, brain, words and the state of its body. Everything here belongs to
+ * this critter alone; the room it shares (the things, the clock, the random numbers) is in SimState.
+ */
+export interface Critter {
+  /** Its number in the room: 0 for the first, 1 for the second. It never changes. */
+  id: number;
   genome: Genome;
   chem: {
     /** Drive levels, same order as DRIVES. */
@@ -418,6 +418,24 @@ export interface SimState {
     aim: { at: number; cls: number; amount: number };
   };
   pet: PetState;
+}
+
+export interface SimState {
+  version: 14;
+  /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
+  layout: Layout;
+  /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
+  room: RoomName;
+  tick: number;
+  /** The random number generator's whole state: one 32-bit integer. */
+  rng: number;
+  /**
+   * The critters in the room (C1a, 11/21): at most two. Everything that belongs to one body and mind is in its record;
+   * the room keeps only what is shared. The first is always there; Rob adds the second.
+   */
+  critters: Critter[];
+  /** The id of the critter that is selected: a pat or a scolding goes to it (MC9). One is always selected. */
+  selected: number;
   objects: WorldObject[];
   /** Is the game in view (the page visible)? The death clock only counts while it is. Headless runs are always in view. */
   seen: boolean;
@@ -452,15 +470,15 @@ export type Command =
   /** The player has started typing. The pet notes what it is looking at and doing right now. */
   | { type: 'listen' }
   | { type: 'say'; text: string }
-  | { type: 'pat' }
-  | { type: 'scold' }
+  | { type: 'pat'; /** The critter it is for (C1a); the selected one if missing. */ who?: number }
+  | { type: 'scold'; who?: number }
   | { type: 'point'; cls: number }
   /** Get the pet's attention: "hey, you". The next word is taken as its name. */
-  | { type: 'call' }
+  | { type: 'call'; who?: number }
   /** Tap the pet: the next word is about the pet itself. Its name, until it has one; after that its name or how it feels. */
-  | { type: 'select' }
+  | { type: 'select'; /** The critter tapped (C1a); it becomes the selected one. */ who?: number }
   /** Hold the food up to its mouth (drag it to the pet): it takes a bite. A way to get it eating with no words at all. */
-  | { type: 'feed' }
+  | { type: 'feed'; who?: number }
   /** Light or blow out the candle; close the jack-in-the-box again once it has popped; squeak the doll; refill the soup; press the jambox. */
   | { type: 'toggle'; id: number }
   /** Take back a pointing: the tap that opened a thing's button was about the button, not about naming the thing. */
@@ -474,7 +492,7 @@ export type Command =
   /** The player's hand is in the room at x (the pointer is over the room), or has left it (null). */
   | { type: 'hand'; x: number | null }
   /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */
-  | { type: 'forget'; word: string };
+  | { type: 'forget'; word: string; who?: number };
 
 export interface HeardWord {
   text: string;
@@ -487,8 +505,13 @@ export interface HeardWord {
   meaning: { kind: MeaningKind; name: string } | null;
 }
 
-/** Things that happened during a tick. The view uses them for the log and for effects. */
-export type SimEvent =
+/**
+ * Things that happened during a tick. The view uses them for the log and for effects. `who` is the id of the critter it
+ * happened to (or that did it), since C1a; missing for what happened to the room alone (the plant grew, the music stopped).
+ */
+export type SimEvent = SimEventOf & { who?: number };
+
+type SimEventOf =
   | { type: 'heard'; tick: number; words: HeardWord[] }
   | { type: 'learned'; tick: number; word: string; /** As the player spelled it. */ shown: string; kind: MeaningKind; name: string }
   | { type: 'said'; tick: number; text: string }

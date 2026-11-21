@@ -6,7 +6,7 @@ import { DEC, decisionInputLabels, decisionInputs } from './brain.ts';
 import { feelStrength, inDoubt, isGuessing, meaningName, meaningOf, shownOf, shownText } from './language.ts';
 import { HIDDEN_SCORE, musicPlayedSec, tooMuchMusic, whyNoSleep } from './sim.ts';
 import { lowName } from './low.ts';
-import type { ActionPhase, ClassName, DriveName, KindName, MeaningKind, SimState, VerbName, YelpName } from './types.ts';
+import type { Critter, ActionPhase, ClassName, DriveName, KindName, MeaningKind, SimState, VerbName, YelpName } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, YELPS } from './types.ts';
 
 export interface ThinkingWord {
@@ -92,14 +92,14 @@ export function describeInput(label: string): string {
     .join(' + ');
 }
 
-export function inspect(s: SimState): Thinking {
-  const pet = s.pet;
+export function inspect(s: SimState, me: Critter): Thinking {
+  const pet = me.pet;
   const V = VERBS.length;
-  const decision = s.brain.decision;
+  const decision = me.brain.decision;
 
   const why: { label: string; amount: number }[] = [];
   if (pet.attention >= 0) {
-    const x = decisionInputs(s);
+    const x = decisionInputs(s, me);
     const labels = decisionInputLabels();
     for (let i = 0; i < DEC.size; i++) {
       if (x[i] === 0) continue;
@@ -121,7 +121,7 @@ export function inspect(s: SimState): Thinking {
   credit.sort((a, b) => b.share - a.share);
   credit.length = Math.min(credit.length, 3);
 
-  const words: ThinkingWord[] = s.lang.words.map((w) => {
+  const words: ThinkingWord[] = me.lang.words.map((w) => {
     const m = meaningOf(w);
     let other: { kind: MeaningKind; name: string; strength: number } | null = null;
     const consider = (kind: MeaningKind, name: string, strength: number, isMain: boolean): void => {
@@ -147,37 +147,37 @@ export function inspect(s: SimState): Thinking {
   words.sort((a, b) => b.strength - a.strength);
 
   const knownMeaning = (kind: MeaningKind, index: number): boolean =>
-    s.lang.words.some((w) => {
+    me.lang.words.some((w) => {
       const m = w.known ? meaningOf(w) : null;
       return !!m && m.kind === kind && m.index === index;
     });
   let feeling: Thinking['feeling'] = null;
   for (let d = 0; d < DRIVES.length; d++) {
-    const strength = feelStrength(s, d);
+    const strength = feelStrength(s, me, d);
     if (strength > 0 && (!feeling || strength > feeling.strength)) {
-      feeling = { drive: DRIVES[d], adjective: FEELINGS[DRIVES[d]], strength, plain: strength >= s.genome.lang.feelHoldAbove, wordKnown: knownMeaning('feel', d) };
+      feeling = { drive: DRIVES[d], adjective: FEELINGS[DRIVES[d]], strength, plain: strength >= me.genome.lang.feelHoldAbove, wordKnown: knownMeaning('feel', d) };
     }
   }
   let yelp: Thinking['yelp'] = null;
-  const cry = s.pet.lastYelp.kind;
-  if (cry >= 0 && s.lang.yelpTrace[cry] >= s.genome.lang.yelpFreshAbove) {
-    yelp = { name: YELPS[cry], strength: s.lang.yelpTrace[cry], recent: s.lang.yelpTrace[cry] >= s.genome.lang.yelpHoldAbove, wordKnown: knownMeaning('yelp', cry) };
+  const cry = me.pet.lastYelp.kind;
+  if (cry >= 0 && me.lang.yelpTrace[cry] >= me.genome.lang.yelpFreshAbove) {
+    yelp = { name: YELPS[cry], strength: me.lang.yelpTrace[cry], recent: me.lang.yelpTrace[cry] >= me.genome.lang.yelpHoldAbove, wordKnown: knownMeaning('yelp', cry) };
   }
 
   const lows: Thinking['lows'] = [];
   for (let d = 0; d < DRIVES.length; d++) {
-    if (s.pet.low[d] > 0) lows.push({ drive: DRIVES[d], feeling: FEELINGS[DRIVES[d]], state: lowName(s, d), depth: s.pet.low[d] });
+    if (me.pet.low[d] > 0) lows.push({ drive: DRIVES[d], feeling: FEELINGS[DRIVES[d]], state: lowName(me, d), depth: me.pet.low[d] });
   }
-  lows.sort((a, b) => s.chem.drives[DRIVES.indexOf(b.drive)] - s.chem.drives[DRIVES.indexOf(a.drive)]);
+  lows.sort((a, b) => me.chem.drives[DRIVES.indexOf(b.drive)] - me.chem.drives[DRIVES.indexOf(a.drive)]);
   // Dying only while a feeling is at or above the death line. Once it is back under the line the clock still runs back
   // down (at several times the speed), but that is recovering, not danger: no warning, no countdown.
   let dying: Thinking['dying'] = null;
   let recovering: (NonNullable<Thinking['recovering']> & { clock: number }) | null = null;
   for (let d = 0; d < DRIVES.length; d++) {
-    const clock = s.pet.deathClock[d];
+    const clock = me.pet.deathClock[d];
     if (clock <= 0) continue;
-    if (s.chem.drives[d] >= s.genome.low.deathAt) {
-      const left = Math.max(0, s.genome.low.deathAfterSec - clock);
+    if (me.chem.drives[d] >= me.genome.low.deathAt) {
+      const left = Math.max(0, me.genome.low.deathAfterSec - clock);
       if (!dying || left < dying.secondsLeft) dying = { drive: DRIVES[d], feeling: FEELINGS[DRIVES[d]], secondsLeft: left };
     } else if (!recovering || clock > recovering.clock) {
       recovering = { drive: DRIVES[d], feeling: FEELINGS[DRIVES[d]], clock };
@@ -191,34 +191,34 @@ export function inspect(s: SimState): Thinking {
 
   return {
     seconds: s.tick / TICK_HZ,
-    drives: DRIVES.map((name, d) => ({ name, level: s.chem.drives[d] })),
-    reward: s.chem.reward,
-    punishment: s.chem.punishment,
-    health: s.chem.health,
-    ill: s.pet.ill,
+    drives: DRIVES.map((name, d) => ({ name, level: me.chem.drives[d] })),
+    reward: me.chem.reward,
+    punishment: me.chem.punishment,
+    health: me.chem.health,
+    ill: me.pet.ill,
     lows,
     dying,
     recovering: dying ? null : recovering ? { drive: recovering.drive, feeling: recovering.feeling } : null,
-    dead: s.pet.dead && s.pet.diedOf >= 0 ? { drive: DRIVES[s.pet.diedOf], feeling: FEELINGS[DRIVES[s.pet.diedOf]] } : null,
-    bedKeptAwakeBy: bed ? whyNoSleep(s, bed.x) : null,
+    dead: me.pet.dead && me.pet.diedOf >= 0 ? { drive: DRIVES[me.pet.diedOf], feeling: FEELINGS[DRIVES[me.pet.diedOf]] } : null,
+    bedKeptAwakeBy: bed ? whyNoSleep(s, me, bed.x) : null,
     music,
     lookingAt: pet.attention >= 0 ? (CLASSES[pet.attention] as ClassName) : null,
     doing: VERBS[pet.action] as VerbName,
     phase: pet.phase,
     attention: CLASSES.map((name, c) => ({
       name,
-      score: s.brain.attentionScores[c],
-      visible: s.brain.attentionScores[c] > HIDDEN_SCORE,
+      score: me.brain.attentionScores[c],
+      visible: me.brain.attentionScores[c] > HIDDEN_SCORE,
       chosen: c === pet.attention,
     })),
-    actions: VERBS.map((name, v) => ({ name, score: s.brain.actionScores[v], chosen: v === pet.action })),
+    actions: VERBS.map((name, v) => ({ name, score: me.brain.actionScores[v], chosen: v === pet.action })),
     why,
     credit,
     words,
-    guessing: isGuessing(s) ? shownText(s, s.lang.pending.texts[0]) : null,
-    unsureOf: s.lang.pending.texts.length > 0 && s.tick <= s.lang.pending.until ? shownText(s, s.lang.pending.texts[0]) : null,
-    selected: s.brain.selected > 0.05,
-    asleepFor: s.pet.asleep ? Math.max(0, (s.pet.wakeAt - s.tick) / TICK_HZ) : null,
+    guessing: isGuessing(s, me) ? shownText(me, me.lang.pending.texts[0]) : null,
+    unsureOf: me.lang.pending.texts.length > 0 && s.tick <= me.lang.pending.until ? shownText(me, me.lang.pending.texts[0]) : null,
+    selected: me.brain.selected > 0.05,
+    asleepFor: me.pet.asleep ? Math.max(0, (me.pet.wakeAt - s.tick) / TICK_HZ) : null,
     feeling,
     yelp,
   };

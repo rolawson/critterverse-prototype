@@ -68,7 +68,7 @@ function leftAlone(): void {
       const key = `${e.verb} ${e.target}`;
       counts[key] = (counts[key] ?? 0) + 1;
     }
-    DRIVES.forEach((_, d) => (finalDrives[d] += s.chem.drives[d] / SEEDS.length));
+    DRIVES.forEach((_, d) => (finalDrives[d] += s.critters[0].chem.drives[d] / SEEDS.length));
   }
   console.log('\n== Left alone for 5 minutes ==');
   console.log(`decisions per minute: ${fmt(decisions / SEEDS.length / 5)}`);
@@ -118,7 +118,7 @@ function verbReps(verb: VerbName, nounsFirst: boolean, typingSec: number): void 
       secs.push(r.seconds);
     } else {
       failed++;
-      const w = s.lang.words.find((x) => x.text === `${verb}word`);
+      const w = s.critters[0].lang.words.find((x) => x.text === `${verb}word`);
       if (w?.known) {
         wrong++;
         const m = meaningOf(w);
@@ -146,7 +146,7 @@ function verbByPat(verb: VerbName): void {
       secs.push(r.seconds);
     } else {
       failed++;
-      if (s.lang.words.find((x) => x.text === `${verb}word`)?.known) wrong++;
+      if (s.critters[0].lang.words.find((x) => x.text === `${verb}word`)?.known) wrong++;
     }
   }
   console.log(
@@ -203,25 +203,25 @@ function obedience(): void {
     const push = VERBS.indexOf('push');
     for (let trial = 0; trial < 6; trial++) {
       // Noun on its own, said while it is looking at something else.
-      runUntil(s, () => s.pet.attention !== ball, ticks(30));
+      runUntil(s, () => s.critters[0].pet.attention !== ball, ticks(30));
       run(s, ticks(4));
-      if (s.pet.attention !== ball) {
+      if (s.critters[0].pet.attention !== ball) {
         step(s, [{ type: 'say', text: 'ball' }]);
         nounTrials++;
-        if (runUntil(s, () => s.pet.attention === ball, ticks(1.5))) nounHits++;
+        if (runUntil(s, () => s.critters[0].pet.attention === ball, ticks(1.5))) nounHits++;
       }
       run(s, ticks(6));
       // Verb on its own.
-      runUntil(s, () => s.pet.action !== push, ticks(30));
+      runUntil(s, () => s.critters[0].pet.action !== push, ticks(30));
       step(s, [{ type: 'say', text: 'push' }]);
       verbTrials++;
-      if (runUntil(s, () => s.pet.action === push, ticks(1.5))) verbHits++;
+      if (runUntil(s, () => s.critters[0].pet.action === push, ticks(1.5))) verbHits++;
       run(s, ticks(6));
       // Two words together.
-      runUntil(s, () => !(s.pet.attention === ball && s.pet.action === push), ticks(30));
+      runUntil(s, () => !(s.critters[0].pet.attention === ball && s.critters[0].pet.action === push), ticks(30));
       const events = step(s, [{ type: 'say', text: 'push ball' }]);
       pairTrials++;
-      const obeyed = runUntil(s, () => s.pet.attention === ball && s.pet.action === push, ticks(1.5), events);
+      const obeyed = runUntil(s, () => s.critters[0].pet.attention === ball && s.critters[0].pet.action === push, ticks(1.5), events);
       if (obeyed) pairHits++;
       for (const e of run(s, ticks(6))) events.push(e);
       if (events.some((e) => e.type === 'said' && e.text === 'push ball')) spoke++;
@@ -259,7 +259,7 @@ function fiveMinuteSession(): void {
       if (s.tick < limit) teachVerbByPat(s, verb, verb === 'rest' ? 'lie down' : verb);
     }
     if (s.tick < limit) allDoneAt.push(s.tick / TICK_HZ);
-    wordsAt5.push(s.lang.words.filter((w) => w.known).length);
+    wordsAt5.push(s.critters[0].lang.words.filter((w) => w.known).length);
   }
   console.log('\n== A five-minute session (ball, push, its name, then everything else) ==');
   console.log(`first word known after: median ${fmt(median(firstWordAt))}s`);
@@ -332,7 +332,7 @@ function health(): void {
           if (Number.isNaN(meal)) meal = t / TICK_HZ;
         } else wrongBites++;
       }
-      if (s.pet.ill) {
+      if (s.critters[0].pet.ill) {
         illTicks++;
         if (Number.isNaN(first)) first = t / TICK_HZ;
       }
@@ -387,15 +387,15 @@ function health(): void {
       for (const o of s.objects) if (o.cls === foodCls) { o.present = there; o.returnsAt = -1; }
     };
     setFood(false);
-    for (let t = 0; t < ticks(600) && !s.pet.ill; t++) step(s);
-    if (!s.pet.ill) continue;
+    for (let t = 0; t < ticks(600) && !s.critters[0].pet.ill; t++) step(s);
+    if (!s.critters[0].pet.ill) continue;
     setFood(true);
     const from = s.tick;
     teachCareWords(s, WORDS);
     let well = NaN;
     for (let i = 0; i < 300 && Number.isNaN(well); i++) {
       careFor(s, 1, WORDS);
-      if (!s.pet.ill) well = (s.tick - from) / TICK_HZ;
+      if (!s.critters[0].pet.ill) well = (s.tick - from) / TICK_HZ;
     }
     if (Number.isNaN(well)) stayedIll++;
     else wellAfter.push(well);
@@ -420,9 +420,9 @@ function health(): void {
           if (e.type === 'selfcare' && e.verb === 'eat') ownMeals++;
           if (e.type === 'effect' && e.verb === 'eat' && e.target === 'food') meals++;
         }
-        if (s.pet.ill) ill = true;
+        if (s.critters[0].pet.ill) ill = true;
       }
-      if (ill || s.chem.drives[HUNGER] > 0.7) illLater++;
+      if (ill || s.critters[0].chem.drives[HUNGER] > 0.7) illLater++;
     }
     console.log(
       `looked after ${careMin} min, then alone 5 min: ${SEEDS.length - illLater}/${SEEDS.length} stayed fed and well; ${fmt(meals / SEEDS.length / 5)} meals a minute, ${fmt(ownMeals / SEEDS.length / 5, 2)} of them when properly hungry`,
@@ -442,7 +442,7 @@ function feelingsAndYelps(): void {
     );
   };
   const stray = (s: SimState, word: string): number => {
-    const w = s.lang.words.find((entry) => entry.text === word);
+    const w = s.critters[0].lang.words.find((entry) => entry.text === word);
     return w && Math.max(...w.noun, ...w.verb, ...w.who) >= 0.2 ? 1 : 0;
   };
   const noFood = (s: SimState): void => {
@@ -494,7 +494,7 @@ function feelingsAndYelps(): void {
     run(s, ticks(5));
     teachName(s, 'spot', { pat: true });
     noFood(s);
-    runUntil(s, () => s.chem.drives[HUNGER] >= 0.42, ticks(300));
+    runUntil(s, () => s.critters[0].chem.drives[HUNGER] >= 0.42, ticks(300));
     step(s, [{ type: 'select' }]);
     typeAndSay(s, 'famished', 1);
     run(s, ticks(1));
@@ -518,7 +518,7 @@ function feelingsAndYelps(): void {
     run(s, ticks(5));
     teachName(s, 'spot', { pat: true });
     noFood(s);
-    runUntil(s, () => feelStrength(s, HUNGER) >= 1, ticks(300));
+    runUntil(s, () => feelStrength(s, s.critters[0], HUNGER) >= 1, ticks(300));
     tapTried++;
     step(s, [{ type: 'select' }]);
     typeAndSay(s, 'push', 1);
@@ -560,7 +560,7 @@ function feelingsAndYelps(): void {
     if (!teachFeeling(s, 'hunger', 'hungry', { company: true }).learned) continue;
     for (let t = 0; t < ticks(300); t++) {
       for (const e of step(s)) if (e.type === 'said' && e.text.includes('hungry')) talk++;
-      if (feelStrength(s, HUNGER) > 0) talkSeconds += 1 / TICK_HZ;
+      if (feelStrength(s, s.critters[0], HUNGER) > 0) talkSeconds += 1 / TICK_HZ;
     }
   }
   console.log(`once it knows "hungry" and stays hungry: says it ${fmt(talk / Math.max(1, talkSeconds / 60), 1)} times per minute of plain hunger`);
@@ -603,7 +603,7 @@ function feelingsAndYelps(): void {
     const s = createSim(seed);
     run(s, ticks(5));
     noFood(s);
-    runUntil(s, () => feelStrength(s, HUNGER) >= 1, ticks(300));
+    runUntil(s, () => feelStrength(s, s.critters[0], HUNGER) >= 1, ticks(300));
     for (const verb of ['push', 'jump', 'hit', 'come'] as const) {
       tried++;
       run(s, ticks(3));
@@ -660,12 +660,12 @@ function eighthPass(): void {
     ['a newborn (5 s old)', () => {}],
     ['plainly lonely (left alone 3 min, food away)', (s) => {
       noFood(s);
-      runUntil(s, () => feelStrength(s, LONELY) >= 1, ticks(400));
+      runUntil(s, () => feelStrength(s, s.critters[0], LONELY) >= 1, ticks(400));
       foodBack(s);
     }],
     ['plainly hungry (food away until hungry)', (s) => {
       noFood(s);
-      runUntil(s, () => feelStrength(s, HUNGER) >= 1, ticks(400));
+      runUntil(s, () => feelStrength(s, s.critters[0], HUNGER) >= 1, ticks(400));
       foodBack(s);
     }],
   ];
@@ -699,9 +699,9 @@ function eighthPass(): void {
     if (!teachEatByHand(s, 'eat', 'feedFirst').learned) continue;
     for (let trial = 0; trial < 3; trial++) {
       noFood(s);
-      runUntil(s, () => s.chem.drives[HUNGER] >= 0.6, ticks(300));
+      runUntil(s, () => s.critters[0].chem.drives[HUNGER] >= 0.6, ticks(300));
       foodBack(s);
-      runUntil(s, () => s.pet.action !== EAT, ticks(10));
+      runUntil(s, () => s.critters[0].pet.action !== EAT, ticks(10));
       asked++;
       const ev = step(s, [{ type: 'say', text: 'eat' }]);
       for (let t = 0; t < ticks(8); t++) for (const e of step(s)) ev.push(e);
@@ -734,7 +734,7 @@ function eighthPass(): void {
 
   // Old saves: a pet born without the urge to eat when hungry (before the 5th pass).
   const oldPet = (seed: number): SimState => {
-    const g = createSim(seed).genome;
+    const g = createSim(seed).critters[0].genome;
     g.brain.instincts = g.brain.instincts.filter((i) => !(i.input === 'feel:hunger' && i.output === 'eat'));
     return createSim(seed, g);
   };
@@ -972,8 +972,8 @@ function comfort(): void {
         if (e.verb === 'jump' && e.target === 'trampoline') r.bounces++;
       }
       if (t >= ticks(300)) {
-        r.lonely += s.chem.drives[LONELY];
-        r.bored += s.chem.drives[BORED];
+        r.lonely += s.critters[0].chem.drives[LONELY];
+        r.bored += s.critters[0].chem.drives[BORED];
         n++;
       }
     }
@@ -1116,8 +1116,8 @@ function tenthPass(): void {
         if (e.type === 'effect' && e.verb === 'jump' && e.target === 'trampoline') trampolineBounces++;
         if (e.type === 'health' && e.ill) wasIll = true;
       }
-      if (s.pet.phase === 'act' && s.pet.action === REST) lying++;
-      if (s.pet.asleep) asleep++;
+      if (s.critters[0].pet.phase === 'act' && s.critters[0].pet.action === REST) lying++;
+      if (s.critters[0].pet.asleep) asleep++;
     }
     if (wasIll) ill++;
   }
@@ -1137,14 +1137,14 @@ function tenthPass(): void {
   const TIRED = DRIVES.indexOf('tiredness');
   const WAKE = VERBS.indexOf('wake up');
   const putToBed = (s: SimState): void => {
-    s.chem.drives[TIRED] = 0.8;
-    s.pet.attention = CLASSES.indexOf('bed');
-    s.pet.action = VERBS.indexOf('sleep');
-    s.pet.phase = 'approach';
-    s.pet.phaseTicks = 0;
-    s.pet.effectDone = false;
-    s.brain.redecideAt = -1;
-    runUntil(s, () => s.pet.asleep, ticks(15));
+    s.critters[0].chem.drives[TIRED] = 0.8;
+    s.critters[0].pet.attention = CLASSES.indexOf('bed');
+    s.critters[0].pet.action = VERBS.indexOf('sleep');
+    s.critters[0].pet.phase = 'approach';
+    s.critters[0].pet.phaseTicks = 0;
+    s.critters[0].pet.effectDone = false;
+    s.critters[0].brain.redecideAt = -1;
+    runUntil(s, () => s.critters[0].pet.asleep, ticks(15));
   };
   for (const seed of SEEDS) {
     const s = createSim(seed, undefined, 'full');
@@ -1152,12 +1152,12 @@ function tenthPass(): void {
     putToBed(s);
     const start = s.tick;
     let says = 0;
-    while (says < 6 && s.pet.asleep) {
+    while (says < 6 && s.critters[0].pet.asleep) {
       typeAndSay(s, 'wake up');
       says++;
-      runUntil(s, () => !s.pet.asleep, ticks(3));
+      runUntil(s, () => !s.critters[0].pet.asleep, ticks(3));
     }
-    if (!s.pet.asleep && s.pet.action === WAKE) {
+    if (!s.critters[0].pet.asleep && s.critters[0].pet.action === WAKE) {
       run(s, ticks(0.6));
       step(s, [{ type: 'pat' }]);
     }
@@ -1167,10 +1167,10 @@ function tenthPass(): void {
       // Asleep again later: does "wake up" now wake it?
       run(s, ticks(20));
       putToBed(s);
-      if (s.pet.asleep) {
+      if (s.critters[0].pet.asleep) {
         wakeAsked++;
         typeAndSay(s, 'wake up');
-        if (runUntil(s, () => !s.pet.asleep, ticks(5))) wakeObeyed++;
+        if (runUntil(s, () => !s.critters[0].pet.asleep, ticks(5))) wakeObeyed++;
       }
     } else wakeFailed++;
   }
@@ -1181,7 +1181,7 @@ function tenthPass(): void {
   for (const seed of SEEDS) {
     const s = createSim(seed, undefined, 'full');
     run(s, ticks(5));
-    s.chem.drives[TIRED] = 0.75;
+    s.critters[0].chem.drives[TIRED] = 0.75;
     const r = teachVerbByPat(s, 'sleep', 'sleep');
     if (r.learned) sleepSecs.push(r.seconds);
     else sleepFailed++;
@@ -1208,9 +1208,9 @@ function hand(): void {
       const commands: Command[] = [];
       if (where === 'middle' && t === 0) commands.push({ type: 'hand', x: 85 });
       // A pointer resting just beside the pet, following it about (moved once a second).
-      if (where === 'by the pet' && t % ticks(1) === 0) commands.push({ type: 'hand', x: s.pet.x + 6 });
+      if (where === 'by the pet' && t % ticks(1) === 0) commands.push({ type: 'hand', x: s.critters[0].pet.x + 6 });
       if (patEverySec > 0 && t > 0 && t % ticks(patEverySec) === 0) commands.push({ type: 'pat' });
-      const level = s.chem.drives[LONELY];
+      const level = s.critters[0].chem.drives[LONELY];
       for (const e of step(s, commands)) {
         if (e.type === 'decided') {
           const b = bucket(level);
@@ -1219,7 +1219,7 @@ function hand(): void {
         }
         if (e.type === 'effect' && e.target === 'hand' && (e.verb === 'push' || e.verb === 'hit' || e.verb === 'come')) r.touches++;
       }
-      r.lonely += s.chem.drives[LONELY];
+      r.lonely += s.critters[0].chem.drives[LONELY];
       n++;
     }
     r.lonely /= n;
@@ -1255,7 +1255,7 @@ function hand(): void {
     let on = 0;
     let all = 0;
     for (let t = 0; t < ticks(600); t++) {
-      const commands: Command[] = t % ticks(1) === 0 ? [{ type: 'hand', x: s.pet.x + 6 }] : [];
+      const commands: Command[] = t % ticks(1) === 0 ? [{ type: 'hand', x: s.critters[0].pet.x + 6 }] : [];
       for (const e of step(s, commands)) if (e.type === 'decided') {
         all++;
         if (e.target === 'hand') on++;
@@ -1272,16 +1272,16 @@ function hand(): void {
     run(s, ticks(5));
     if (!teachNameByTap(s, 'spot').learned) continue;
     run(s, ticks(5));
-    runUntil(s, () => !s.pet.asleep, ticks(60));
+    runUntil(s, () => !s.critters[0].pet.asleep, ticks(60));
     // The hand comes in some way off, on whichever side has room.
-    const x = s.pet.x > 85 ? s.pet.x - 60 : s.pet.x + 60;
+    const x = s.critters[0].pet.x > 85 ? s.critters[0].pet.x - 60 : s.critters[0].pet.x + 60;
     step(s, [{ type: 'hand', x }]);
     run(s, ticks(1));
     calls++;
     const start = s.tick;
     typeAndSay(s, 'spot');
-    const reach = s.genome.body.reach;
-    if (runUntil(s, () => Math.abs(s.pet.x - x) <= reach, ticks(12))) came.push((s.tick - start) / TICK_HZ);
+    const reach = s.critters[0].genome.body.reach;
+    if (runUntil(s, () => Math.abs(s.critters[0].pet.x - x) <= reach, ticks(12))) came.push((s.tick - start) / TICK_HZ);
   }
   console.log(`its name called with the hand 60 units away: came to the hand within 12 s ${came.length}/${calls}, median ${fmt(median(came))} s`);
 }
@@ -1327,9 +1327,9 @@ function eleventhPass(): void {
           r.attn[e.target] = (r.attn[e.target] ?? 0) + 1;
         }
       }
-      if (s.pet.perch >= 0) r.upTicks++;
-      if (s.pet.phase === 'act' && (s.pet.action === REST || s.pet.action === SLEEP)) r.lyingTicks++;
-      r.lonely += s.chem.drives[LONELY] / ticks(600);
+      if (s.critters[0].pet.perch >= 0) r.upTicks++;
+      if (s.critters[0].pet.phase === 'act' && (s.critters[0].pet.action === REST || s.critters[0].pet.action === SLEEP)) r.lyingTicks++;
+      r.lonely += s.critters[0].chem.drives[LONELY] / ticks(600);
     }
     void TIRED;
     void DOLL;
@@ -1371,7 +1371,7 @@ function eleventhPass(): void {
   console.log(`candle light: share of its attention on the things beside the candle (platform, jack, open jack): unlit ${share(alone, ['platform', 'jack', 'open jack'])}, lit ${share(lit, ['platform', 'jack', 'open jack'])}`);
   {
     const s = createSim(1, undefined, 'full');
-    const show = (): string => s.objects.filter((o) => o.present && o.kind !== 'hand').map((o) => `${o.kind} ${fmt(visibility(s, o), 2)}`).join(', ');
+    const show = (): string => s.objects.filter((o) => o.present && o.kind !== 'hand').map((o) => `${o.kind} ${fmt(visibility(s, s.critters[0], o), 2)}`).join(', ');
     console.log(`visibility of each thing from the middle of the room: ${show()}`);
   }
   // Things put up on the platform (the second round): does it climb more, and stay longer?
@@ -1388,7 +1388,7 @@ function eleventhPass(): void {
           if (e.type === 'effect' && e.verb === 'climb') climbs++;
           if (e.type === 'fell') falls++;
         }
-        if (s.pet.perch >= 0) up++;
+        if (s.critters[0].pet.perch >= 0) up++;
       }
     }
     console.log(
@@ -1407,17 +1407,17 @@ function eleventhPass(): void {
     const r = teachVerbByPat(s, 'climb', 'climb');
     if (!r.learned) continue;
     learned.push((s.tick - start) / TICK_HZ);
-    if (s.pet.perch >= 0) {
-      s.pet.attention = CLASSES.indexOf('platform');
-      s.pet.action = VERBS.indexOf('descend');
-      s.pet.phase = 'act';
-      s.pet.phaseTicks = 0;
-      s.pet.effectDone = false;
+    if (s.critters[0].pet.perch >= 0) {
+      s.critters[0].pet.attention = CLASSES.indexOf('platform');
+      s.critters[0].pet.action = VERBS.indexOf('descend');
+      s.critters[0].pet.phase = 'act';
+      s.critters[0].pet.phaseTicks = 0;
+      s.critters[0].pet.effectDone = false;
       run(s, ticks(2));
     }
     run(s, ticks(3));
     typeAndSay(s, 'climb platform');
-    if (runUntil(s, () => s.pet.perch >= 0, ticks(15))) obeyed++;
+    if (runUntil(s, () => s.critters[0].pet.perch >= 0, ticks(15))) obeyed++;
   }
   console.log(`"climb" (say then pat, platform named first): learned ${learned.length}/30, median ${fmt(median(learned))} s; then "climb platform" obeyed within 15 s ${obeyed}/${learned.length}`);
 }
@@ -1455,7 +1455,7 @@ function twelfthPass(only?: string): void {
     // First a few minutes of being fed by hand whenever it is a little hungry (0.5), so it finds out what food is.
     if (opts.fedFirstSec) {
       for (let t = 0; t < ticks(opts.fedFirstSec); t++) {
-        const feed = t % ticks(5) === 0 && s.chem.drives[DRIVES.indexOf('hunger')] >= 0.5 && s.objects.some((o) => o.kind === 'food' && o.present) && !(VERBS[s.pet.action] === 'eat' && s.pet.phase === 'act');
+        const feed = t % ticks(5) === 0 && s.critters[0].chem.drives[DRIVES.indexOf('hunger')] >= 0.5 && s.objects.some((o) => o.kind === 'food' && o.present) && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act');
         step(s, feed ? [{ type: 'feed' }] : t % ticks(30) === 0 ? [{ type: 'pat' }] : []);
       }
     }
@@ -1464,11 +1464,11 @@ function twelfthPass(only?: string): void {
     const box = s.objects.find((o) => o.kind === 'jambox')!;
     if (opts.musicAtStart) step(s, [{ type: 'toggle', id: box.id }]);
     let emptySince = -1;
-    for (let t = 0; t < ticks(opts.sec ?? 600) && !s.pet.dead; t++) {
+    for (let t = 0; t < ticks(opts.sec ?? 600) && !s.critters[0].pet.dead; t++) {
       const commands: Command[] = [];
       if (opts.patEverySec && t > 0 && t % ticks(opts.patEverySec) === 0) commands.push({ type: 'pat' });
       // A person keeping an eye on it holds the apple out to it once it is plainly hungry (and not eating already).
-      if (opts.feedAbove !== undefined && t % ticks(5) === 0 && s.chem.drives[DRIVES.indexOf('hunger')] >= opts.feedAbove && !(VERBS[s.pet.action] === 'eat' && s.pet.phase === 'act') && s.objects.some((o) => o.kind === 'food' && o.present)) commands.push({ type: 'feed' });
+      if (opts.feedAbove !== undefined && t % ticks(5) === 0 && s.critters[0].chem.drives[DRIVES.indexOf('hunger')] >= opts.feedAbove && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act') && s.objects.some((o) => o.kind === 'food' && o.present)) commands.push({ type: 'feed' });
       if (opts.refillAfterSec !== undefined && bowl.state === 'empty') {
         if (emptySince < 0) emptySince = t;
         if (t - emptySince >= ticks(opts.refillAfterSec)) {
@@ -1479,10 +1479,10 @@ function twelfthPass(only?: string): void {
       // A player who reads the hints: when it is upset, scared or sore (0.6 or more), they move the jambox about 20
       // steps from it and press it (at most once a minute, and not while it plays).
       if (opts.musicWhenLow && t % ticks(60) === ticks(30) && box.state !== 'playing') {
-        const lowish = ['distress', 'fear', 'pain'].some((d) => s.chem.drives[DRIVES.indexOf(d as (typeof DRIVES)[number])] >= 0.6);
+        const lowish = ['distress', 'fear', 'pain'].some((d) => s.critters[0].chem.drives[DRIVES.indexOf(d as (typeof DRIVES)[number])] >= 0.6);
         if (lowish) {
-          const side = s.pet.x > 100 ? -1 : 1;
-          commands.push({ type: 'move', id: box.id, x: s.pet.x + side * 20 }, { type: 'toggle', id: box.id });
+          const side = s.critters[0].pet.x > 100 ? -1 : 1;
+          commands.push({ type: 'move', id: box.id, x: s.critters[0].pet.x + side * 20 }, { type: 'toggle', id: box.id });
         }
       }
       for (const e of step(s, commands)) {
@@ -1494,7 +1494,7 @@ function twelfthPass(only?: string): void {
         if (e.type === 'decided' && e.verb === 'rest') {
           r.rests++;
           if (e.target === 'doll') r.cuddles++;
-          r.restTiredness.push(s.chem.drives[DRIVES.indexOf('tiredness')]);
+          r.restTiredness.push(s.critters[0].chem.drives[DRIVES.indexOf('tiredness')]);
           r.restSpots[e.target] = (r.restSpots[e.target] ?? 0) + 1;
         }
         if (e.type === 'sleep' && e.asleep) r.sleeps++;
@@ -1508,12 +1508,12 @@ function twelfthPass(only?: string): void {
           r.thrownKinds[e.kind] = (r.thrownKinds[e.kind] ?? 0) + 1;
         }
       }
-      for (let d = 0; d < D; d++) if (s.pet.low[d] > 0) r.lowSec[d] += 1 / TICK_HZ;
-      if (s.pet.phase === 'act' && s.pet.action === REST) r.restTicks++;
-      if (s.pet.phase === 'act' && s.pet.action === SLEEP) r.sleepTicks++;
-      if (box.state === 'playing' && Math.abs(box.x - s.pet.x) <= defaultGenome().brain.sightShare * 205) r.jamHeardSec += 1 / TICK_HZ;
+      for (let d = 0; d < D; d++) if (s.critters[0].pet.low[d] > 0) r.lowSec[d] += 1 / TICK_HZ;
+      if (s.critters[0].pet.phase === 'act' && s.critters[0].pet.action === REST) r.restTicks++;
+      if (s.critters[0].pet.phase === 'act' && s.critters[0].pet.action === SLEEP) r.sleepTicks++;
+      if (box.state === 'playing' && Math.abs(box.x - s.critters[0].pet.x) <= defaultGenome().brain.sightShare * 205) r.jamHeardSec += 1 / TICK_HZ;
     }
-    r.finalDrives = [...s.chem.drives];
+    r.finalDrives = [...s.critters[0].chem.drives];
     return r;
   };
   const report = (title: string, rs: Alone[]): void => {
@@ -1611,7 +1611,7 @@ function namingTest(): void {
     if (way === 'name+boost') g.lang.nameNearShows = 1;
     return g;
   };
-  const front = (s: SimState): number => s.pet.x + s.pet.facing * 6;
+  const front = (s: SimState): number => s.critters[0].pet.x + s.critters[0].pet.facing * 6;
   /** Show one thing the way `way` says, then say its word and pat. True if the word is now known as that thing. */
   const lesson = (s: SimState, way: Way, kind: string, word: string): boolean => {
     const o = s.objects.find((x) => x.kind === kind)!;
@@ -1619,26 +1619,26 @@ function namingTest(): void {
     runUntil(s, () => o.present, ticks(15));
     if (way === 'tap') {
       step(s, [{ type: 'point', cls: o.cls }]);
-      runUntil(s, () => s.pet.attention === o.cls, ticks(2));
+      runUntil(s, () => s.critters[0].pet.attention === o.cls, ticks(2));
     } else if (way === 'show') {
       // Pick it up and hold it up in front of it for a second, moving a little, then put it down there.
       for (let i = 0; i < 10; i++) step(s, [{ type: 'hold', id: o.id, x: front(s) + (i % 2 ? 1.5 : -1.5) }]);
       step(s, [{ type: 'move', id: o.id, x: front(s) }]);
-      runUntil(s, () => s.pet.attention === o.cls, ticks(1));
+      runUntil(s, () => s.critters[0].pet.attention === o.cls, ticks(1));
     } else if (way === 'name' || way === 'name+boost') {
       // Your hand on the thing, and its name on its own.
       step(s, [{ type: 'hand', x: o.x }]);
       typeAndSay(s, 'spot');
-      runUntil(s, () => s.pet.attention === o.cls, ticks(3));
+      runUntil(s, () => s.critters[0].pet.attention === o.cls, ticks(3));
     } else if (way === 'eye') {
       // Drop it in front of it (or the thing's own eye-catch: squeeze the doll, light the candle).
       if (kind === 'doll') step(s, [{ type: 'toggle', id: o.id }]);
       else if (kind === 'candle') step(s, [{ type: 'toggle', id: o.id }]);
       else step(s, [{ type: 'move', id: o.id, x: front(s) }]);
-      runUntil(s, () => s.pet.attention === s.objects.find((x) => x.id === o.id)!.cls, ticks(2));
+      runUntil(s, () => s.critters[0].pet.attention === s.objects.find((x) => x.id === o.id)!.cls, ticks(2));
     } else {
       // Say the word while it is already looking at it: wait for that (up to 60 s).
-      runUntil(s, () => s.pet.attention === o.cls && s.pet.phase === 'act', ticks(60));
+      runUntil(s, () => s.critters[0].pet.attention === o.cls && s.critters[0].pet.phase === 'act', ticks(60));
     }
     const cls = s.objects.find((x) => x.id === o.id)!.cls;
     typeAndSay(s, word);
@@ -1663,7 +1663,7 @@ function namingTest(): void {
       // Its name first, by tapping the pet (not pointing): the third way needs it, the rest get it too, to be fair.
       teachNameByTap(s, 'spot');
       if (knows(s, 'spot', 'who', 'itself')) namesKnown++;
-      switchOff(s.genome, way);
+      switchOff(s.critters[0].genome, way);
       const start = s.tick;
       const intended: Record<string, string> = {};
       let done = 0;
@@ -1684,7 +1684,7 @@ function namingTest(): void {
         allNamed++;
         times.push((s.tick - start) / TICK_HZ);
       }
-      for (const w of s.lang.words) {
+      for (const w of s.critters[0].lang.words) {
         if (!w.known || !intended[w.text]) continue;
         const m = meaningOf(w);
         const kd = intended[w.text];
@@ -1726,12 +1726,12 @@ function measuredBalance(): void {
     // Every time a feeling really moved because of something (see src/core/uses.ts).
     watchDrives((tick, drive, change, note) => r.uses.record(tick, drive, change, note));
     let emptySince = -1;
-    for (let t = 0; t < ticks(SEC) && !s.pet.dead; t++) {
+    for (let t = 0; t < ticks(SEC) && !s.critters[0].pet.dead; t++) {
       const commands: Command[] = [];
       // The light touch, as in the twelfth pass's measures (twelfthPass, `alone`).
       if (touch) {
         if (t > 0 && t % ticks(30) === 0) commands.push({ type: 'pat' });
-        if (t % ticks(5) === 0 && s.chem.drives[HUNGER] >= 0.6 && !(VERBS[s.pet.action] === 'eat' && s.pet.phase === 'act') && s.objects.some((o) => o.kind === 'food' && o.present)) commands.push({ type: 'feed' });
+        if (t % ticks(5) === 0 && s.critters[0].chem.drives[HUNGER] >= 0.6 && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act') && s.objects.some((o) => o.kind === 'food' && o.present)) commands.push({ type: 'feed' });
         if (bowl.state === 'empty') {
           if (emptySince < 0) emptySince = t;
           if (t - emptySince >= ticks(10)) {
@@ -1748,12 +1748,12 @@ function measuredBalance(): void {
       }
       r.ticks++;
       for (let d = 0; d < DRIVES.length; d++) {
-        const level = s.chem.drives[d];
-        if (level > s.genome.low.above) {
+        const level = s.critters[0].chem.drives[d];
+        if (level > s.critters[0].genome.low.above) {
           r.lowTicks[d]++;
           r.everLow[d] = true;
         }
-        if (level >= s.genome.low.deathAt) r.worstTicks[d]++;
+        if (level >= s.critters[0].genome.low.deathAt) r.worstTicks[d]++;
       }
     }
     watchDrives(null);

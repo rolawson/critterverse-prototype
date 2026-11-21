@@ -5,7 +5,7 @@
 // This file only reads them and adds them up for the states the pet is in right now, so the rest of the
 // simulation can ask one question: "how does being low change this?"
 
-import type { DriveName, SimState } from './types.ts';
+import type { Critter, DriveName } from './types.ts';
 import { DRIVES } from './types.ts';
 
 /** Every low state's effect, added up (or multiplied) for the states it is in now. All "no change" when it is in none. */
@@ -23,22 +23,22 @@ export interface LowMods {
 }
 
 /** Is it in this drive's low state right now? */
-export function inLow(s: SimState, d: number): boolean {
-  return (s.pet.low?.[d] ?? 0) > 0;
+export function inLow(me: Critter, d: number): boolean {
+  return (me.pet.low?.[d] ?? 0) > 0;
 }
 
 /** The name of a drive's low state ("stupor"). */
-export function lowName(s: SimState, d: number): string {
-  return s.genome.low.states[DRIVES[d] as DriveName].name;
+export function lowName(me: Critter, d: number): string {
+  return me.genome.low.states[DRIVES[d] as DriveName].name;
 }
 
-export function lowMods(s: SimState): LowMods {
+export function lowMods(me: Critter): LowMods {
   const m: LowMods = { walk: 1, drives: DRIVES.map(() => 0), feelInputs: 1, attentionNoise: 1, decisionNoise: 1, sleepLonger: 1, doesLess: 0, avoids: 0, answers: 1 };
-  const low = s.pet.low;
+  const low = me.pet.low;
   if (!low) return m;
   for (let d = 0; d < DRIVES.length; d++) {
     if (!(low[d] > 0)) continue;
-    const e = s.genome.low.states[DRIVES[d] as DriveName];
+    const e = me.genome.low.states[DRIVES[d] as DriveName];
     m.walk *= e.walk;
     for (let k = 0; k < DRIVES.length; k++) m.drives[k] += e.drives[DRIVES[k] as DriveName] ?? 0;
     m.feelInputs *= e.feelInputs;
