@@ -227,6 +227,8 @@ export interface PetState {
    * fright creeps back (twelfth pass). `squeaksHeard` still counts every squeak ever, for the doll's comfort.
    */
   squeakHabit: number;
+  /** How used it is to the jack's pop (thirteenth pass): the same, for the jack-in-the-box. */
+  jackHabit: number;
   /** Its last cry (index into YELPS) and when. Kind -1 means it has never cried out. */
   lastYelp: { kind: number; tick: number };
   /** It will not cry out again before this tick. */

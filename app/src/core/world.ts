@@ -202,21 +202,27 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   jack: {
     returnsAfterSec: 0,
     affordances: {
-      push: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset }, physical: 'pop', note: 'turned the handle and the jack-in-the-box popped out (eek!)' }),
-      hit: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset }, physical: 'pop', note: 'whacked the jack-in-the-box and it popped out (eek!)' }),
+      push: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', note: 'turned the handle and the jack-in-the-box popped out (eek!)' }),
+      hit: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', note: 'whacked the jack-in-the-box and it popped out (eek!)' }),
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the jack-in-the-box (yuck)' }),
+      // (Thirteenth pass, Rob: the pop is scary and fun, and a little company. It gets used to the fright: see
+      // `jackGetsUsed` and `affordanceFor` in sim.ts.)
       // Picking it up (or trying to throw it) jolts the handle: it pops (and it is not picked up). Rob, 11/20: keep popping.
-      grab: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
-      carry: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
-      throw: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
+      grab: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
+      carry: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
+      throw: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
     },
+    extras: (g) => [
+      `each pop frightens it ${Math.round(g.world.jackGetsUsed * 100)}% as much as the one before; it forgets half of that every ${g.world.jackForgetHalfLifeSec} quiet seconds`,
+    ],
   },
   // Once it has popped it is just a toy on a spring until the player shuts it again.
   'open jack': {
     returnsAfterSec: 0,
     affordances: {
-      push: { physical: 'none', note: 'boinged the open jack-in-the-box' },
-      hit: { physical: 'none', note: 'boinged the open jack-in-the-box' },
+      // Fun, and a little company (thirteenth pass, Rob: it's a doll of sorts).
+      push: (g) => ({ drives: { boredom: -g.world.jackBoingFun, loneliness: -g.world.jackBoingCompany }, physical: 'none', note: 'boinged the open jack-in-the-box' }),
+      hit: (g) => ({ drives: { boredom: -g.world.jackBoingFun, loneliness: -g.world.jackBoingCompany }, physical: 'none', note: 'boinged the open jack-in-the-box' }),
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the jack-in-the-box (yuck)' }),
     },
   },

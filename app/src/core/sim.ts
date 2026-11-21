@@ -226,6 +226,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
       diedAt: -1,
       lastSobAt: -1,
       squeakHabit: 0,
+      jackHabit: 0,
       lastYelp: { kind: -1, tick: -1 },
       yelpReadyAt: 0,
       lastFeltAt: -1,
@@ -653,6 +654,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     retune(s.genome, defaultGenome(), RETUNED_V12);
   }
   if (s.version !== 12) bad();
+  // (Not used to the jack's pop yet: thirteenth pass.)
+  if (s.pet && typeof s.pet === 'object' && typeof s.pet.jackHabit !== 'number') s.pet.jackHabit = 0;
   // (Nothing is expected of anything yet: a newborn doesn't know the bowl ever held soup. Laid out by the saved drives.)
   if (s.pet && typeof s.pet === 'object' && !s.pet.expects) {
     const n = Array.isArray(s.chem?.drives) ? s.chem.drives.length : 0;
@@ -746,6 +749,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     int(s.pet.lastSobAt) &&
     whole(s.pet.squeakHabit) &&
     s.pet.squeakHabit >= 0 &&
+    whole(s.pet.jackHabit) &&
+    s.pet.jackHabit >= 0 &&
     typeof s.seen === 'boolean' &&
     int(s.youHold) &&
     !!s.jam &&
@@ -946,6 +951,10 @@ function affordanceFor(s: SimState, verb: VerbName, obj: WorldObject | null): Af
   // just has to be there: you can drag it over.
   if (a && verb === 'sleep' && obj?.kind === 'bed' && a.drivesPerSec && dollBeside(s)) {
     return { ...a, drivesPerSec: { ...a.drivesPerSec, tiredness: -s.genome.world.sleepBedDollPerSec }, note: 'slept on the bed with the doll' };
+  }
+  // The jack's pop frightens it less each time (thirteenth pass, Rob), forgotten in quiet spells, like the squeak.
+  if (a && a.physical === 'pop' && a.drives?.fear) {
+    return { ...a, drives: { ...a.drives, fear: a.drives.fear * Math.pow(s.genome.world.jackGetsUsed, s.pet.jackHabit) } };
   }
   // Eating the flower (thirteenth pass, Rob): while it is low, each feeling it is low in eases a little at once (a
   // reward, so it can learn the flower helps; the rest of the cure follows, quietly). While it is well, it's bitter.
@@ -1917,6 +1926,9 @@ function tickFading(s: SimState): void {
   // The doll's squeak: what it got used to is slowly forgotten in quiet spells, so the fright creeps back.
   const habit = s.pet.squeakHabit * fadePerTick(s.genome.world.squeakForgetHalfLifeSec);
   s.pet.squeakHabit = habit < 1e-3 ? 0 : habit;
+  // The jack's pop, the same way (thirteenth pass).
+  const jack = s.pet.jackHabit * fadePerTick(s.genome.world.jackForgetHalfLifeSec);
+  s.pet.jackHabit = jack < 1e-3 ? 0 : jack;
   // A thing you hold up in its sight stays shown for as long as you hold it there.
   const held = s.youHold >= 0 ? s.objects.find((o) => o.id === s.youHold && o.present) : undefined;
   const heldInSight = !!held && inSight(s, held.x);
@@ -2243,6 +2255,8 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
     case 'pop':
       setState(obj, 'open');
       catchEye(s, obj, s.genome.world.popCatch);
+      // One more pop it is used to (thirteenth pass).
+      s.pet.jackHabit += 1;
       break;
     case 'play':
       pressJambox(s, obj, 'it', ev);

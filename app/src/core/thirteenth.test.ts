@@ -893,3 +893,64 @@ describe('a thing that lets it down (section 13)', () => {
     expect(loaded.pet.expects.soup.every((v: number) => v === 0)).toBe(true);
   });
 });
+
+describe('the jack-in-the-box is scary and fun, and a little company (section 14)', () => {
+  function pop(s: SimState): SimEvent[] {
+    const jack = thing(s, 'jack');
+    jack.state = 'shut';
+    jack.cls = C('jack');
+    s.pet.x = jack.x + 3;
+    return doUntilEffect(s, 'jack', 'push');
+  }
+
+  it('the pop frightens and upsets it as before, and eases boredom 0.15 and loneliness 0.05', () => {
+    const g = defaultGenome();
+    const s = createSim(2, undefined, 'full');
+    s.chem.drives[D('boredom')] = 0.6;
+    s.chem.drives[D('loneliness')] = 0.6;
+    s.chem.drives[D('fear')] = 0;
+    s.chem.drives[D('distress')] = 0;
+    pop(s);
+    expect(s.chem.drives[D('fear')]).toBeCloseTo(g.world.jackFright, 2);
+    expect(s.chem.drives[D('distress')]).toBeCloseTo(g.world.jackUpset, 2);
+    expect(s.chem.drives[D('boredom')]).toBeLessThan(0.6 - g.world.jackFun + 0.02);
+    expect(s.chem.drives[D('loneliness')]).toBeLessThan(0.6 - g.world.jackCompany + 0.01);
+    expect(s.pet.jackHabit).toBe(1);
+  });
+
+  it('it gets used to the fright: each pop 80% of the one before, half of that forgotten every 90 quiet seconds', () => {
+    const g = defaultGenome();
+    const s = createSim(2, undefined, 'full');
+    s.chem.drives[D('fear')] = 0;
+    pop(s);
+    s.chem.drives[D('fear')] = 0;
+    pop(s);
+    expect(s.chem.drives[D('fear')]).toBeCloseTo(g.world.jackFright * g.world.jackGetsUsed, 2);
+    expect(s.pet.jackHabit).toBeCloseTo(2, 1);
+    // 90 quiet seconds: half of it forgotten.
+    const before = s.pet.jackHabit;
+    run(s, ticks(90));
+    expect(s.pet.jackHabit).toBeCloseTo(before / 2, 1);
+  });
+
+  it('boinging the open jack eases boredom 0.05 and loneliness 0.03', () => {
+    const g = defaultGenome();
+    const s = createSim(2, undefined, 'full');
+    const jack = thing(s, 'jack');
+    jack.state = 'open';
+    jack.cls = C('open jack');
+    s.pet.x = jack.x + 3;
+    s.chem.drives[D('boredom')] = 0.6;
+    s.chem.drives[D('loneliness')] = 0.6;
+    const ev = doUntilEffect(s, 'open jack', 'push');
+    expect(ev.some((e) => e.type === 'reward')).toBe(true);
+    expect(s.chem.drives[D('boredom')]).toBeLessThan(0.6 - g.world.jackBoingFun + 0.02);
+    expect(s.chem.drives[D('loneliness')]).toBeLessThan(0.6 - g.world.jackBoingCompany + 0.01);
+  });
+
+  it('an old save isn’t used to it yet', () => {
+    const old = JSON.parse(serialize(createSim(4, undefined, 'full')));
+    delete old.pet.jackHabit;
+    expect(deserialize(JSON.stringify(old)).pet.jackHabit).toBe(0);
+  });
+});

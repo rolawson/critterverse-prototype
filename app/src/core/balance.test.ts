@@ -14,6 +14,8 @@ const NOT_FEELINGS = [
   'body.carryTurnFromWall', 'body.approachTimeoutSec', 'body.throwSpeed', 'body.patsToWake', 'body.patWakeWindowSec',
   // (How many drinks the urn holds: how often it can come round, which needs you to refill it anyway.)
   'world.urnDrinks',
+  // (How fast it gets used to the jack's pop: like the squeak's, a change in size over repeats, not a feeling of its own.)
+  'world.jackGetsUsed', 'world.jackForgetHalfLifeSec',
   'chem.rewardHalfLifeSec', 'chem.punishmentHalfLifeSec', 'chem.rewardPerDriveDrop', 'chem.punishmentPerDriveRise', 'chem.patRewardFloor', 'chem.scoldPunishmentFloor',
 ];
 const notFeeling = (path: string): boolean => NOT_FEELINGS.some((p) => path === p || path.startsWith(p + '.')) || /^chem\.drives\.[a-z]+\.start$/.test(path);

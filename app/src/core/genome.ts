@@ -379,6 +379,18 @@ export interface Genome {
     /** The jack-in-the-box popping out raises fear this much. */
     jackFright: number;
     /**
+     * The jack-in-the-box is scary and fun, and a little company (thirteenth pass, Rob). Its pop eases boredom
+     * `jackFun` and loneliness `jackCompany`; boinging the open jack eases boredom `jackBoingFun` and loneliness
+     * `jackBoingCompany`. Each pop frightens it `jackGetsUsed` as much as the one before; it forgets half of that every
+     * `jackForgetHalfLifeSec` quiet seconds (like the doll's squeak).
+     */
+    jackFun: number;
+    jackCompany: number;
+    jackBoingFun: number;
+    jackBoingCompany: number;
+    jackGetsUsed: number;
+    jackForgetHalfLifeSec: number;
+    /**
      * Lying down with the doll (cuddling it) eases upset and boredom this much a second, and makes it sleepy (tiredness
      * up once, unpunished, like walking). Rob, 11/20 (eleventh pass). Until then a cuddle eased loneliness (0.08, then
      * 0.02 from the tenth pass) and tiredness (0.03 a second): the squeak and the hug are the doll's company now.
@@ -997,6 +1009,12 @@ export function defaultGenome(): Genome {
       bedChew: 0.03,
       bedHit: 0.025,
       jackFright: 0.45,
+      jackFun: 0.15,
+      jackCompany: 0.05,
+      jackBoingFun: 0.05,
+      jackBoingCompany: 0.03,
+      jackGetsUsed: 0.8,
+      jackForgetHalfLifeSec: 90,
       dollCuddleCalmPerSec: 0.03,
       dollCuddleFunPerSec: 0.03,
       // (0.04 in the eleventh pass: Rob, 11/20, "cuddling with the doll doesn't make it sleepy".)
