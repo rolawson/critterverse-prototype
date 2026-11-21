@@ -203,6 +203,19 @@ const EXTRAS: Extra[] = [
     lastsSec: (g) => g.body.actSeconds.sleep, changes: (g) => ({ tiredness: g.world.sleepBedPerSec * (1 - g.world.candleSleepShare) }),
     when: (g) => `within ${g.world.candleLightRange} steps: ${Math.round(g.world.candleSleepShare * 100)}% of the rate (here, a sleep on the bed)`,
   },
+  // Let down (thirteenth pass): looking at a thing that can't give what it gave before, needing it. Left alone, the bowl
+  // and the urn stay empty once emptied, so a look at them comes round about once a minute.
+  ...([
+    ['soup', 'looking at the empty bowl, hungry: let down', 'once soup has fed it'],
+    ['urn', 'looking at the empty urn, hungry or tired: let down', 'once water has eased that for it'],
+  ] as const).map(([kind, how, once]): Extra => ({
+    who: 'thing', kind, how, per: 'second', lastsSec: (g) => g.body.actSeconds.look, changes: (g) => ({ distress: g.world.letDownPerSec }),
+    when: () => `${once}; only while the need shows`, every: () => ({ min: 1, why: 'a look a minute, once it is empty and left so' }),
+  })),
+  {
+    who: 'thing', kind: 'plant', how: 'looking at the plant out of flower, low: let down', per: 'second', lastsSec: (g) => g.body.actSeconds.look,
+    changes: (g) => ({ distress: g.world.letDownPerSec }), when: () => 'once the flower has eased a low state for it', every: flowerEvery,
+  },
   {
     who: 'thing', kind: 'lamp', how: 'resting or sleeping in the lava lamp’s light: tiredness eases more slowly', per: 'second', modifier: true,
     lastsSec: (g) => g.body.actSeconds.sleep, changes: (g) => ({ tiredness: g.world.sleepBedPerSec * (1 - g.world.lampSleepShare) }),

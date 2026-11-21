@@ -620,6 +620,12 @@ export interface Genome {
     glimmerForgetHalfLifeSec: number;
     glimmerApartSec: number;
     /**
+     * A thing that lets it down (thirteenth pass, Rob): while it looks at the empty bowl, the empty urn or the plant out
+     * of flower, needing what that thing gave it before (soup for hunger; water for hunger or tiredness; the flower in
+     * any low state), and feeling it strongly enough to show, upset rises this much a second (punished).
+     */
+    letDownPerSec: number;
+    /**
      * A fright wakes it up (thirteenth pass, Rob): tiredness falls by this share of what fear rose (the jack's pop, a
      * squeak, a fall from the platform, music too close). Quiet, so it doesn't learn to scare itself awake.
      */
@@ -1114,6 +1120,7 @@ export function defaultGenome(): Genome {
       glimmerGetsUsed: 0.7,
       glimmerForgetHalfLifeSec: 120,
       glimmerApartSec: 120,
+      letDownPerSec: 0.01,
       frightWakes: 1,
     },
 

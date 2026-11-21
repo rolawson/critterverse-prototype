@@ -2,7 +2,7 @@
 // Nothing in here changes the simulation. Swap this file and the game looks different;
 // the pet behaves the same.
 
-import { CLASSES, DRIVES, PLANT_STAGES, PLATFORM_HALF_WIDTH, ROOMS, TICK_HZ, VERBS, canGoOnPlatform, roomWidth, visibility } from '../core/index.ts';
+import { CLASSES, DRIVES, PLANT_STAGES, PLATFORM_HALF_WIDTH, ROOMS, TICK_HZ, VERBS, canGoOnPlatform, letDownBy, roomWidth, visibility } from '../core/index.ts';
 import type { SimState } from '../core/index.ts';
 
 /**
@@ -974,6 +974,8 @@ interface PetPose {
   mad: boolean;
   hurt: boolean;
   shaking: boolean;
+  /** Let down by what it is looking at (the empty bowl, the empty urn, the plant out of flower): a small frown. */
+  letDown: boolean;
   /** Standing on top of something (the bed, the trampoline), this many pixels above the floor. */
   stand: number;
 }
@@ -1006,6 +1008,7 @@ function poseFor(s: SimState, petPx: number, time: number, listening: boolean): 
     weary: lowOn(s, 'boredom'),
     sad: lowOn(s, 'loneliness'),
     mad: lowOn(s, 'distress'),
+    letDown: letDownBy(s) !== null,
     hurt: lowOn(s, 'pain'),
     shaking: lowOn(s, 'fear'),
     stand: 0,
@@ -1218,13 +1221,13 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
         ctx.moveTo(ex + side * 11, eyeY - er * 2.1);
         ctx.lineTo(ex - side * 6, eyeY - er * 1.4);
         ctx.stroke();
-      } else if (upset > 0.25 || pose.sad) {
+      } else if (upset > 0.25 || pose.sad || pose.letDown) {
         // A worried brow.
         ctx.strokeStyle = '#3a2a22';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.moveTo(ex - side * 10, eyeY - er * 1.9);
-        ctx.lineTo(ex + side * 6, eyeY - er * 1.9 - 5 * upset);
+        ctx.lineTo(ex + side * 6, eyeY - er * 1.9 - 5 * Math.max(upset, pose.letDown ? 0.6 : 0));
         ctx.stroke();
       }
     }
@@ -1241,7 +1244,7 @@ function drawPet(ctx: CanvasRenderingContext2D, s: SimState, pose: PetPose, time
     ctx.strokeStyle = '#3a2a22';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    if (upset > 0.25 || pose.sad || pose.mad) ctx.arc(faceX, my + 8, 6, 1.15 * Math.PI, 1.85 * Math.PI);
+    if (upset > 0.25 || pose.sad || pose.mad || pose.letDown) ctx.arc(faceX, my + 8, 6, 1.15 * Math.PI, 1.85 * Math.PI);
     else if (pose.weary || pose.droopy) {
       // A flat, tired mouth.
       ctx.moveTo(faceX - 6, my + 3);

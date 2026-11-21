@@ -260,6 +260,12 @@ export interface PetState {
    */
   cureUntil: number;
   cureDrives: number[];
+  /**
+   * What it has come to expect (thirteenth pass, section 13): for the soup, the water and the flower, each feeling that
+   * thing has eased for it before (1), by drive. Seeing the empty bowl, the empty urn or the plant out of flower while it
+   * feels that way lets it down.
+   */
+  expects: { soup: number[]; water: number[]; flower: number[] };
 }
 
 export interface WordEntry {
