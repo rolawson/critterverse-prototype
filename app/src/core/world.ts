@@ -56,6 +56,11 @@ export interface Affordance {
   mends?: number;
   /** The thing catches its eye this much when the action lands (a bounce on the bed). */
   catches?: number;
+  /**
+   * A yuck (biting the ball, chewing the bed): besides the upset under `drives`, a lesson of its own that reaches only
+   * what is about this thing (`yuckLesson` in the genome). It changes no drive, so it adds no lasting upset.
+   */
+  yuck?: boolean;
   /** Plain words for the event log. "{thing}" is filled in with what it was done to. */
   note: string;
 }
@@ -136,7 +141,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // (Thirteenth pass: playing with it eases upset a little.)
       push: (g) => ({ drives: { boredom: -0.25, distress: -g.world.ballCalm }, ifNoRelief: { tiredness: 0.03 }, physical: 'roll', note: 'rolled the ball' }),
       hit: (g) => ({ drives: { boredom: -0.2, distress: -g.world.ballCalm }, ifNoRelief: { tiredness: 0.04 }, physical: 'kick', note: 'whacked the ball' }),
-      eat: (g) => ({ drives: { distress: g.world.ballBite }, note: 'bit the ball (yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.ballBite }, yuck: true, note: 'bit the ball (yuck)' }),
       // Throwing it is the most fun of all, and tiring (twelfth pass).
       throw: (g) => ({ drives: { boredom: -g.world.ballThrowFun, distress: -g.world.ballCalm }, tires: g.world.ballThrowTire, physical: 'throw', note: 'threw the ball' }),
     },
@@ -163,8 +168,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // Bouncing on the bed: fun, and tiring (unpunished, like walking), so a bored pet wears itself out for bedtime.
       // It catches the eye, briefly.
       jump: (g) => ({ drives: { boredom: -g.world.bedJumpFun }, tires: g.world.bedJumpTire, onIt: true, catches: g.world.bounceCatch, note: 'bounced on the bed' }),
-      eat: (g) => ({ drives: { distress: g.world.bedChew }, note: 'chewed the bed (yuck)' }),
-      hit: (g) => ({ drives: { distress: g.world.bedHit }, note: 'hit the bed (ow)' }),
+      eat: (g) => ({ drives: { distress: g.world.bedChew }, yuck: true, note: 'chewed the bed (yuck)' }),
+      hit: (g) => ({ drives: { distress: g.world.bedHit }, yuck: true, note: 'hit the bed (ow)' }),
       push: { drives: { tiredness: 0.03 }, note: 'pushed the bed (it did not move)' },
     },
   },
@@ -174,7 +179,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       push: { physical: 'nudge', note: 'nudged the candle' },
       hit: { physical: 'nudge', note: 'knocked the candle' },
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the candle (waxy, yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the candle (waxy, yuck)' }),
     },
   },
   // A lit candle hurts to touch. Nothing special happens in the brain: the flame raises pain, the rise in pain
@@ -204,7 +209,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       push: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', note: 'turned the handle and the jack-in-the-box popped out (eek!)' }),
       hit: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', note: 'whacked the jack-in-the-box and it popped out (eek!)' }),
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the jack-in-the-box (yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the jack-in-the-box (yuck)' }),
       // (Thirteenth pass, Rob: the pop is scary and fun, and a little company. It gets used to the fright: see
       // `jackGetsUsed` and `affordanceFor` in sim.ts.)
       // Picking it up (or trying to throw it) jolts the handle: it pops (and it is not picked up). Rob, 11/20: keep popping.
@@ -223,7 +228,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // Fun, and a little company (thirteenth pass, Rob: it's a doll of sorts).
       push: (g) => ({ drives: { boredom: -g.world.jackBoingFun, loneliness: -g.world.jackBoingCompany }, physical: 'none', note: 'boinged the open jack-in-the-box' }),
       hit: (g) => ({ drives: { boredom: -g.world.jackBoingFun, loneliness: -g.world.jackBoingCompany }, physical: 'none', note: 'boinged the open jack-in-the-box' }),
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the jack-in-the-box (yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the jack-in-the-box (yuck)' }),
     },
   },
   // The doll: a cuddle (lying down with it) calms it; its squeak is company; holding it passes the time.
@@ -245,7 +250,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // Pushing or hitting it makes it squeak (see `squeak` in sim.ts for what a squeak does).
       push: { physical: 'squeak', note: 'squeezed the doll and it squeaked' },
       hit: { physical: 'squeak', note: 'bopped the doll and it squeaked' },
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the doll (yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the doll (yuck)' }),
     },
     extras: (g) => [
       `holding or carrying it: boredom −${g.world.dollHoldFunPerSec} a second, and tiring (tiredness +${g.world.dollHoldTirePerSec} a second, not unpleasant)`,
@@ -260,7 +265,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       push: { physical: 'switch', note: 'bumped the lava lamp and it came on' },
       hit: { physical: 'switch', note: 'knocked the lava lamp and it came on' },
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'licked the lava lamp (yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'licked the lava lamp (yuck)' }),
     },
     extras: (g) => [
       `switched on (you press its button, or it pushes or hits it): catches its eye (+${g.world.lampOnCatch}, fading)`,
@@ -275,7 +280,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       look: (g) => ({ drivesPerSec: { boredom: -g.world.lampLookPerSec, distress: -g.world.lampCalmPerSec }, note: 'watched the lava lamp' }),
       push: { physical: 'switch', note: 'bumped the lava lamp and it went off' },
       hit: { physical: 'switch', note: 'knocked the lava lamp and it went off' },
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'licked the lava lamp (yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'licked the lava lamp (yuck)' }),
     },
     drawsEye: (g) => g.world.lampDrawsEye,
     extras: (g) => [
@@ -295,7 +300,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       }),
       push: (g) => ({ drives: { tiredness: g.world.heavyPushTire }, note: 'pushed the trampoline (it did not move)' }),
       hit: { physical: 'none', note: 'boinged the trampoline' },
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the trampoline (yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the trampoline (yuck)' }),
     },
   },
   // The player's hand. Seeing it is a little company (see `tickHand` in sim.ts); touching it, a bit more. Only while
@@ -327,7 +332,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       }),
       push: (g) => ({ drives: { tiredness: g.world.heavyPushTire }, note: 'pushed the platform (it did not budge)' }),
       hit: { physical: 'none', note: 'thumped the platform' },
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the platform (yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the platform (yuck)' }),
     },
     extras: (g) => [
       'up there: it sees the whole room, far things as well as near ones',
@@ -372,7 +377,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       push: (g) => ({ drives: { boredom: -g.world.jamStartFun }, physical: 'play', note: 'pressed the jambox and music came on' }),
       hit: (g) => ({ drives: { boredom: -g.world.jamStartFun }, physical: 'play', note: 'bopped the jambox and music came on' }),
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the jambox (yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the jambox (yuck)' }),
     },
     extras: jamboxExtras,
   },
@@ -382,7 +387,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // Turning it off earns no fun, so it isn't rewarded for it (default, 11/20).
       push: { physical: 'play', note: 'pressed the jambox and turned it off' },
       hit: { physical: 'play', note: 'bopped the jambox and turned it off' },
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the jambox (yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the jambox (yuck)' }),
     },
   },
   // The plant (thirteenth pass, Rob): mostly something to look at. It grows (see `tickPlant` in sim.ts), and the bigger it
@@ -397,7 +402,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       push: { physical: 'nudge', note: 'nudged the plant pot' },
       hit: { physical: 'nudge', note: 'knocked the plant pot' },
       // Bitten before it flowers: leafy and bitter, like biting a toy. The plant isn't harmed.
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the plant (leafy and bitter, yuck)' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the plant (leafy and bitter, yuck)' }),
     },
     extras: plantExtras,
   },

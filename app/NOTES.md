@@ -832,7 +832,7 @@ Tests: 296 (was 289). New `twelfth-review.test.ts` (7): your press turns it off,
 
 ## Thirteenth pass: small comforts, sight, waking, better sleep, the candle lesson, a plant, a water urn, glimmers, a lamp switch, let-downs, a fun jack, tiring (11/20)
 
-From `NEXT-PASS.md` (Rob's answers and additions, 11/20): sections 2 to 6 and 8 to 15. Section 7 (why three words got harder to teach) was another session's, and section 16 (`measure.ts`) another's; neither is in this pass. `node scripts/thirteenth.ts [part]` prints this pass's numbers (kept apart from `measure.ts`, which the other session was changing). Save version 12.
+From `NEXT-PASS.md` (Rob's answers and additions, 11/20): sections 2 to 6 and 8 to 15. Section 7 (why three words got harder to teach) was another session's; its "eat" fix came by message afterwards and is in its own commit ("Section 7's 'eat' fix", below). Section 16 (`measure.ts`) was another session's and is not in this pass. `node scripts/thirteenth.ts [part]` prints this pass's numbers (kept apart from `measure.ts`, which the other session was changing). Save version 12.
 
 ### What was built
 
@@ -909,12 +909,38 @@ P4 holds and is faster. P2's drop is section 3: a tap at a thing out of its sigh
 
 ### Tests
 
-361 tests (was 296), all passing. New `thirteenth.test.ts` (65): each section's rules, old saves (a v11 save loads, spread out, with the lamp off and a notice), info cards for the new things, the bare view's pace, the lamp's light and switch, let-downs (punishment, only while the need shows), the jack getting used to it, the tiring numbers and their retune. Older tests moved with the pass: `teachNoun` no longer says a name after a tap it couldn't see (it waits and tries again), `teachCareWords` retries a missed word twice, a fed-then-quiet test hand-feeds if it hasn't eaten in a minute, "eat" obeyed calms boredom and keeps tiredness under 0.3, the balance test's sleep cycle uses a busy critter's tiredness, "keeps three nouns and a verb apart" uses `oldFeelings()` (which now also undoes section 15), and two health floors came down (see "Defaults that mattered").
+361 tests, all passing (296 after the twelfth pass's review; the balance score's tests came in between). New `thirteenth.test.ts` (56): each section's rules, old saves (a v11 save loads, spread out, with the lamp off and a notice), info cards for the new things, the bare view's pace, the lamp's light and switch, let-downs (punishment, only while the need shows), the jack getting used to it, the tiring numbers and their retune. Older tests moved with the pass: `teachNoun` no longer says a name after a tap it couldn't see (it waits and tries again), `teachCareWords` retries a missed word twice, a fed-then-quiet test hand-feeds if it hasn't eaten in a minute, "eat" obeyed calms boredom and keeps tiredness under 0.3, the balance test's sleep cycle uses a busy critter's tiredness, "keeps three nouns and a verb apart" uses `oldFeelings()` (which now also undoes section 15), and two health floors came down (see "Defaults that mattered").
 
 ### Checked in the browser, and what wasn't
 
 - **Checked** (a test server on port 5183 with a made-up save, never Rob's): the wider room with the plant, the urn and the three windows; the plant as a seedling with its soil dark while watered, and in flower; the urn's water level and its outline when empty; the lamp off and on (pool of light, power button); the urn and lamp toolbar buttons and their pressed state; the log lines; no console errors. Rob has a screenshot of the room with the plant and the urn.
 - **Not checked:** a glimmer's sparkle on screen (it lasts 2 seconds), the let-down frown, phone width, Rob's own saved pet, sound.
+
+### Section 7's "eat" fix: a yuck teaches "not that" (11/20, its own commit)
+
+From the section 7 session's note (`research/teaching-three-words.md`, branch `claude/pass-13-words-00db3f`), items 2 to 6 of "The proposed change, in full". Rob said yes to it on 11/20. Item 1, the eyes-shut line for "sleep", is left out (Rob: "Not now").
+
+- **What it does.** Biting the ball or chewing the bed (any of 14 yucks) still upsets it as before, and now also teaches a lesson of its own, about that thing only: "not that", not "don't eat". The lesson is a punishment on a channel of its own (`chem.yuck`), 6 times the punishment the bite's upset gives (`world.yuckLesson`). It fades like punishment and changes no feeling. It reaches the attention layer, and only the decision layer's connections about the thing (seeing it, and each feeling paired with seeing it: `aboutTheThing` in `brain.ts`). Those are the cells a burn spreads on in section 6. Hunger itself and the bias aren't touched.
+- **The 14 yucks** are the note's 12 (biting the ball, chewing and hitting the bed, biting the candle, the jack in both states, the doll, the lamp, the trampoline, the platform, the jambox in both states), plus two this pass made: the lamp switched on is its own class now, and the plant bitten before it flowers. **Default I set:** the flower bitten while it is well is not a yuck, though it is bitter. The same bite is the cure when it is low, and a lesson about the plant in flower would teach it to leave the cure alone too. The tummy ache isn't a yuck either, as the note says.
+- **Where:** `world.ts` (the `yuck` flag), `genome.ts` (`yuckLesson` 6; old saves get it from the defaults), `types.ts` and `sim.ts` (`chem.yuck`, 0 in a save without it), `brain.ts` (`punishOnly`, `aboutTheThing`). The info card of each thing with a yuck says "it learns to leave this thing alone". **Default:** the channel fades in `tickLearning`, after it teaches, not in `tickChemistry` as the note has it. That gives the same numbers tick by tick, and leaves `chemistry.ts` untouched for the section 16 branch.
+- **Measured** (the section 7 session's script, classic room unless it says; before is this branch without the fix):
+
+| | Before | With the fix | Section 7's estimate |
+|---|---|---|---|
+| "eat" said to a hungry pet with the apple back: ate it within 8 s | 38/90 | 53/90 (167/270 over 90 pets) | 76/90 |
+| "sleep" | 30/30 | 30/30 | 24/30 (section 4 alone) |
+| "lonely" | 20/30 | 17/30 (9 died first) | |
+| First meal, newborn alone, classic / full room | 76 s / 149 s | 36 s / 126 s | |
+| Wrong bites before the first meal, first 2 minutes, classic / full | 1.6 / 4.2 | 1.2 / 3.8 | |
+| Teaching, median of the 11 actions' medians (P4) | 10.2 s, 0 failed | 9.5 s, 0 failed | 11.6 s |
+| A thing's name in one go (P2, testkit) | 301/330 | 299/330 | |
+| Alone 20 minutes, died (section 1) | 30/30 (lonely 17, hungry 13) | 29/30 (hungry 16, lonely 13) | |
+| Light touch, died | 0/30 | 0/30 | |
+| Fed 5 minutes, then alone 20 | 29/30 | 27/30 | |
+
+"eat" is better, but short of the estimate. Most of the gap is sleep: of the 37 times it didn't eat, 18 it was asleep when told, and its first choice was to wake up. Sections 5 and 15 came after the estimate (it sleeps once a minute now), as the section 7 note expected. Counting only the times it was awake, it ate 53 of 72. "sleep" was already 30/30 on this branch before the fix. Section 4's pats and section 5's faster sleep did more than the note's estimate. The balance score doesn't move, since the lesson changes no feeling.
+
+- **Tests:** 364 (3 new in `thirteenth.test.ts`: the lesson holds back biting the ball but not eating as such, with no more upset than the bite, and fades like punishment; it is on the 14 yucks and not food, the tummy ache, the flower or the water; the card says so, and a save without it loads). `balance.test.ts` lists `world.yuckLesson` as changing no feeling. The section 7 note's seed-1 health test already passes here (section 3's change skips a pet that's eating at the click). The test "taught the usual way, all twelve right" moved off seed 2, which takes "hit" for "hungry" with the lesson on: 29 of 30 pets get all twelve, 30 of 30 without it.
 
 ## What feels off
 
@@ -933,7 +959,7 @@ P4 holds and is faster. P2's drop is section 3: a tap at a thing out of its sigh
 13. **Alone, it lies down as much as before** (10.6 s a minute, target about 5): the pointless rests are gone, but it sleeps more, because more things tire it now. _Thirteenth pass: more again. Getting about tires it (section 15), so alone it lies down 20.6 s a minute and sleeps once a minute._
 14. **The pet never learns to put music on.** It presses the jambox early on, then stops. So "it learns to put music on when low" hasn't emerged.
 15. **Saying "sleep" to a pet that is already asleep, then patting it, names the thing it sleeps on.** A pat no longer wakes it (Rob), so nothing stops the word landing on the bed or the lamp.
-16. **Hungry pets eat what they're looking at** more than before: told "eat", 52 of 90 ate the apple (was 73). Thrown and dropped things catch the eye, and a word with no thing goes to what it looks at. _Thirteenth pass: 38 of 90._
+16. **Hungry pets eat what they're looking at** more than before: told "eat", 52 of 90 ate the apple (was 73). Thrown and dropped things catch the eye, and a word with no thing goes to what it looks at. _Thirteenth pass: 38 of 90; with section 7's yuck lesson, 53 of 90. Most misses now are a pet asleep when told._
 17. **Still too harsh alone.** Left alone 20 minutes, 30 of 30 newborns die (target 2 to 6), of loneliness and hunger both. No one number fixes it (thirteenth pass, "Defaults that mattered").
 18. **Glimmers teach no habit.** Paying a little fun when it puts two things together changes nothing it does; it carries the doll to the bed and waters the plant early on, then stops, paid or not.
 19. **A tap at a thing it can't see does nothing now**, and a word said then lands on whatever it is looking at. A player who taps the far end of the room from the near end will teach the wrong word. The log says "It can't see the ... from here"; is that enough?

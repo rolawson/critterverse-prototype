@@ -183,6 +183,27 @@ export function reinforce(t: Tract, reward: number, punishment: number, learnRat
   }
 }
 
+/** Punishment that reaches only some inputs' connections (a yuck's lesson: only what is about the thing). */
+export function punishOnly(t: Tract, punishment: number, learnRate: number, aim: (input: number) => boolean): void {
+  if (!(punishment > 0)) return;
+  for (let i = 0; i < t.nIn; i++) {
+    if (!aim(i)) continue;
+    for (let o = 0; o < t.nOut; o++) {
+      const k = i * t.nOut + o;
+      const mark = t.responsible[k];
+      if (mark >= 1e-3) t.inhFast[k] += learnRate * punishment * mark * (1 - t.inhFast[k]);
+    }
+  }
+}
+
+/**
+ * Is this decision input about the thing it is looking at: seeing it, or a feeling paired with seeing it? (Only the
+ * thing it looks at is seen, so these are the same cells a burn spreads on, in `spreadPain`.)
+ */
+export function aboutTheThing(i: number): boolean {
+  return (i >= DEC.see && i < DEC.feel) || (i >= DEC.pair && i < DEC.hear);
+}
+
 /**
  * Step 4: fast weights drift back toward slow ones, and slow ones keep a share of the difference.
  * `fade` is the per-tick fraction of the gap the fast weight gives up.

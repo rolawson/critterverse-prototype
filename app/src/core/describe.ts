@@ -180,6 +180,8 @@ export function thingCard(g: Genome, kind: KindName): ThingCard {
       if (!a && VERB_DEFS[verb].needsGrabbable && GRABBABLE.includes(kind)) a = resolve(g, VERB_DEFS[verb].anywhere);
       if (!a) continue;
       let said = describeAffordance(a, def.returnsAfterSec, verb);
+      // (Thirteenth pass, section 7: a yuck teaches a lesson of its own, about this thing only.)
+      if (a.yuck && g.world.yuckLesson > 0) said = `${said ? `${said}; ` : ''}it learns to leave this thing alone (a lesson ${g.world.yuckLesson}× the upset's, about this thing only)`;
       if (isExercise(verb, kind)) said = `${said ? `${said}; ` : ''}exercise: hunger ${num(g.body.exerciseHunger)}, tiredness ${num(g.body.exerciseTire)} (not unpleasant)`;
       lines.push(`${prefix}${VERB_WORD[verb] ?? verb}: ${said || 'nothing happens to it'}`);
     }

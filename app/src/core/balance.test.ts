@@ -16,6 +16,8 @@ const NOT_FEELINGS = [
   'world.urnDrinks',
   // (How fast it gets used to the jack's pop: like the squeak's, a change in size over repeats, not a feeling of its own.)
   'world.jackGetsUsed', 'world.jackForgetHalfLifeSec',
+  // (A yuck's lesson, as a multiple of its upset's punishment: it teaches, but changes no feeling. Thirteenth pass, section 7.)
+  'world.yuckLesson',
   'chem.rewardHalfLifeSec', 'chem.punishmentHalfLifeSec', 'chem.rewardPerDriveDrop', 'chem.punishmentPerDriveRise', 'chem.patRewardFloor', 'chem.scoldPunishmentFloor',
 ];
 const notFeeling = (path: string): boolean => NOT_FEELINGS.some((p) => path === p || path.startsWith(p + '.')) || /^chem\.drives\.[a-z]+\.start$/.test(path);

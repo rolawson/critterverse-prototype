@@ -20,6 +20,8 @@ import {
   decisionInputLabels,
   remapTract,
   reinforce,
+  punishOnly,
+  aboutTheThing,
   settle,
   tractScore,
 } from './brain.ts';
@@ -169,6 +171,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
       drives: DRIVES.map((d) => g.chem.drives[d].start),
       reward: 0,
       punishment: 0,
+      yuck: 0,
       health: 1,
     },
     brain: {
@@ -654,6 +657,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     retune(s.genome, defaultGenome(), RETUNED_V12);
   }
   if (s.version !== 12) bad();
+  // (No yuck's lesson under way: thirteenth pass, section 7.)
+  if (s.chem && typeof s.chem === 'object' && typeof s.chem.yuck !== 'number') s.chem.yuck = 0;
   // (Not used to the jack's pop yet: thirteenth pass.)
   if (s.pet && typeof s.pet === 'object' && typeof s.pet.jackHabit !== 'number') s.pet.jackHabit = 0;
   // (Nothing is expected of anything yet: a newborn doesn't know the bowl ever held soup. Laid out by the saved drives.)
@@ -732,6 +737,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     numbers(s.chem.drives, DRIVES.length) &&
     whole(s.chem.reward) &&
     whole(s.chem.punishment) &&
+    whole(s.chem.yuck) &&
+    s.chem.yuck >= 0 &&
     whole(s.chem.health) &&
     s.chem.health >= 0 &&
     s.chem.health <= 1 &&
@@ -2177,6 +2184,8 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
   const painBefore = s.chem.drives[PAIN];
   const before = s.chem.drives.slice();
   const relief = applyDriveChanges(s, aff.drives, scaleBy, aff.note, ev, aff.floors);
+  // A yuck teaches its own lesson too, only about the thing (thirteenth pass, section 7): "not that", not "don't eat".
+  if (aff.yuck) s.chem.yuck = Math.min(1, s.chem.yuck + s.genome.world.yuckLesson * (aff.drives?.distress ?? 0) * s.genome.chem.punishmentPerDriveRise);
   // The soup, the water or the flower eased a feeling: it will expect that of it again (thirteenth pass).
   if (obj) expectFrom(s, CLASSES[obj.cls] as ClassName, before);
   // A touch that hurts teaches every way of touching the thing at once (thirteenth pass).
@@ -2709,6 +2718,14 @@ function tickLearning(s: SimState): void {
   }
   reinforce(attention, s.chem.reward, s.chem.punishment, g.learnRate);
   reinforce(decision, s.chem.reward, s.chem.punishment, g.learnRate);
+  // A yuck's lesson reaches only what is about the thing: looking at it, and seeing it (alone and with each feeling).
+  // It wears off like punishment. (Faded here, after it teaches, rather than in tickChemistry: the same thing a tick.)
+  if (s.chem.yuck > 0) {
+    punishOnly(attention, s.chem.yuck, g.learnRate, () => true);
+    punishOnly(decision, s.chem.yuck, g.learnRate, aboutTheThing);
+    s.chem.yuck *= fadePerTick(s.genome.chem.punishmentHalfLifeSec);
+    if (s.chem.yuck < 1e-6) s.chem.yuck = 0;
+  }
 
   const fade = fadeFraction(g.fastWeightFadeHalfLifeSec);
   settle(attention, fade, g.slowWeightKeep);

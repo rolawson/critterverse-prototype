@@ -1,6 +1,6 @@
 // Thirteenth pass (11/20, Rob): more things ease upset, pointing only at what it sees, waking up, rest that rests, the
 // burn lesson that spreads, the plant, the water urn, boredom in a bare view, glimmers, the lava lamp's switch, things
-// that let it down, the jack's fun, and getting about tires it.
+// that let it down, the jack's fun, and getting about tires it. And section 7's yuck lesson for "eat" (Rob's yes, 11/20).
 
 import { describe, expect, it } from 'vitest';
 import { ATT, DEC, attentionInputLabels, attentionInputs, decisionInputLabels, decisionInputs } from './brain.ts';
@@ -994,5 +994,60 @@ describe('getting about tires it (section 15)', () => {
     const loaded = deserialize(JSON.stringify(old));
     expect(loaded.genome.body.walkTirePerUnit).toBe(0.0002);
     expect(loaded.genome.body.exerciseTire).toBe(0.03);
+  });
+});
+
+describe('a yuck teaches "not that", not "don\'t eat" (section 7, Rob\'s yes 11/20)', () => {
+  const weight = (s: SimState, input: number, verb: string): number => s.brain.decision.inhFast[input * VERBS.length + V(verb)];
+  const biteBall = (lesson: number) => {
+    const g = defaultGenome();
+    g.world.yuckLesson = lesson;
+    const s = createSim(7, g, 'full');
+    s.chem.drives[D('hunger')] = 0.5;
+    doUntilEffect(s, 'ball', 'eat');
+    return s;
+  };
+
+  it('holds back biting the ball, and not eating as such, with no more upset than the bite', () => {
+    const on = biteBall(6);
+    const off = biteBall(0);
+    expect(on.chem.yuck).toBeGreaterThan(0);
+    expect(off.chem.yuck).toBe(0);
+    // The bite's upset is the same either way: the lesson changes no feeling.
+    expect(on.chem.drives[D('distress')]).toBeCloseTo(off.chem.drives[D('distress')], 6);
+    run(on, ticks(1));
+    run(off, ticks(1));
+    expect(weight(on, DEC.see + C('ball'), 'eat')).toBeGreaterThan(weight(off, DEC.see + C('ball'), 'eat') + 0.05);
+    expect(weight(on, DEC.pair + D('hunger') * CLASSES.length + C('ball'), 'eat')).toBeGreaterThan(weight(off, DEC.pair + D('hunger') * CLASSES.length + C('ball'), 'eat'));
+    // Hunger itself, and the bias, aren't reached: it still eats when hungry.
+    expect(weight(on, DEC.feel + D('hunger'), 'eat')).toBeCloseTo(weight(off, DEC.feel + D('hunger'), 'eat'), 6);
+    expect(weight(on, DEC.bias, 'eat')).toBeCloseTo(weight(off, DEC.bias, 'eat'), 6);
+    // And it wears off like punishment: half in one punishment half-life.
+    const peak = on.chem.yuck;
+    run(on, ticks(on.genome.chem.punishmentHalfLifeSec));
+    expect(on.chem.yuck).toBeCloseTo(peak / 2, 3);
+  });
+
+  it('is on the fourteen yucks, not on food, the tummy ache or the flower', () => {
+    const g = defaultGenome();
+    const yucks: string[] = [];
+    for (const [cls, def] of Object.entries(CLASS_DEFS)) {
+      for (const [verb, a] of Object.entries(def.affordances)) {
+        const aff = typeof a === 'function' ? a(g, cls === 'plant' ? 'leafy' : '') : a;
+        if (aff?.yuck) yucks.push(`${verb} ${cls}`);
+      }
+    }
+    expect(yucks.length).toBe(14);
+    for (const y of ['eat ball', 'eat bed', 'hit bed', 'eat glowing lamp', 'eat plant']) expect(yucks).toContain(y);
+    for (const n of ['eat food', 'eat plant in flower', 'eat water']) expect(yucks).not.toContain(n);
+  });
+
+  it('says so on the info card, and an old save loads with no lesson under way', () => {
+    expect(thingCard(defaultGenome(), 'ball').lines.some((l) => l.includes('leave this thing alone'))).toBe(true);
+    const s = biteBall(6);
+    const saved = JSON.parse(serialize(s));
+    delete saved.chem.yuck;
+    const back = deserialize(JSON.stringify(saved));
+    expect(back.chem.yuck).toBe(0);
   });
 });

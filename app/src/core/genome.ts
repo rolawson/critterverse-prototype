@@ -385,6 +385,12 @@ export interface Genome {
     tummyAche: number;
     bedChew: number;
     bedHit: number;
+    /**
+     * A yuck's lesson (thirteenth pass, NEXT-PASS section 7, Rob's yes on 11/20), as a multiple of the punishment its
+     * upset gives. It reaches only the connections about the thing (looking at it, and seeing it, alone and with each
+     * feeling), so it learns "not that", not "don't eat". It changes no feeling. 0 is the old lesson, the upset alone.
+     */
+    yuckLesson: number;
     /** The jack-in-the-box popping out raises fear this much. */
     jackFright: number;
     /**
@@ -1023,6 +1029,7 @@ export function defaultGenome(): Genome {
       tummyAche: 0.01,
       bedChew: 0.03,
       bedHit: 0.025,
+      yuckLesson: 6,
       jackFright: 0.45,
       jackFun: 0.15,
       jackCompany: 0.05,

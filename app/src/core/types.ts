@@ -309,6 +309,11 @@ export interface SimState {
     reward: number;
     punishment: number;
     /**
+     * A yuck's own lesson (thirteenth pass, section 7): a punishment that reaches only the connections about the thing it
+     * bit, and fades like punishment. It changes no drive. Saves without it load it as 0.
+     */
+    yuck: number;
+    /**
      * How much life it has left, 0 to 1 (twelfth pass). It stays at 1 until a feeling sits at its worst, then falls with
      * the death clock. (Until the eleventh pass this was a health level that fell while it went hungry or tired.)
      */
