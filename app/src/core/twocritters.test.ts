@@ -527,6 +527,22 @@ describe('C1a review: a critter added in a dead one\'s place, and the saves and 
     const it = wake('it');
     if (it) expect(it.type === 'sleep' && it.by).toBe('other');
   });
+
+  it('a squeak the critter makes itself (pushing the doll) reaches both critters, as your squeeze does', () => {
+    const s = pair(10, noDeath());
+    sideBySide(s);
+    const [a, b] = s.critters;
+    const doll = s.objects.find((o) => o.kind === 'doll')!;
+    doll.x = a.pet.x + 3;
+    a.pet.attention = CLASSES.indexOf('doll');
+    a.pet.action = VERBS.indexOf('push');
+    a.pet.phase = 'act';
+    a.pet.effectDone = false;
+    a.pet.phaseTicks = 0;
+    run(s, ticks(3));
+    expect(a.pet.squeaksHeard).toBeGreaterThan(0);
+    expect(b.pet.squeaksHeard).toBe(a.pet.squeaksHeard);
+  });
 });
 
 void VERBS;

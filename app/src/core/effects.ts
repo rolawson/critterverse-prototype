@@ -12,7 +12,7 @@ import type { Affordance } from './world.ts';
 import { PLANT_STAGES, BALL_KICK_SPEED, BALL_ROLL_SPEED, CLASS_DEFS, NO_RELIEF_BELOW, NUDGE_LIMIT, NUDGE_STEP, ROOM_MARGIN, SELF_CARE_RELIEF, TOUCH_VERBS } from './world.ts';
 import { FEAR, PAIN, TIREDNESS, USED_MAX, secToTicks, zeros } from './base.ts';
 import { spreadPain } from './cries.ts';
-import { heldByOther } from './critters.ts';
+import { eachLiving, heldByOther } from './critters.ts';
 import { mend } from './health.ts';
 import { caughtRolling, letGo } from './movement.ts';
 import { touchOther } from './pair.ts';
@@ -183,7 +183,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       }
       break;
     case 'squeak':
-      squeak(s, me, ev, 'it');
+      // (Every critter hears it, as when you squeeze the doll.)
+      eachLiving(s, ev, (hearer) => squeak(s, hearer, ev, 'it'));
       break;
     case 'empty':
       setState(obj, 'empty');
