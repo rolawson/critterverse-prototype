@@ -3,6 +3,7 @@
 // that let it down, the jack's fun, and getting about tires it.
 
 import { describe, expect, it } from 'vitest';
+import { DEC } from './brain.ts';
 import { defaultGenome } from './genome.ts';
 import { createSim, deserialize, dollBeside, restShare, run, serialize, step } from './sim.ts';
 import { runUntil, ticks } from './testkit.ts';
@@ -249,5 +250,36 @@ describe('rest and sleep rest it more (section 5)', () => {
     expect(loaded.version).toBe(12);
     expect(loaded.pet.patsAsleep).toEqual([]);
     expect(loaded.genome.world.sleepBedPerSec).toBe(defaultGenome().world.sleepBedPerSec);
+  });
+});
+
+describe('learning to leave the lit candle alone (section 6)', () => {
+  const weight = (s: SimState, input: number, verb: string): number => s.brain.decision.inhFast[input * VERBS.length + V(verb)];
+  const burn = (spread: number) => {
+    const g = defaultGenome();
+    g.brain.painSpreads = spread;
+    const s = createSim(7, g, 'full');
+    const candle = thing(s, 'candle');
+    step(s, [{ type: 'toggle', id: candle.id }]);
+    s.chem.drives[D('hunger')] = 0.5;
+    const lit = C('lit candle');
+    const before = { see: weight(s, DEC.see + lit, 'eat'), pair: weight(s, DEC.pair + D('hunger') * CLASSES.length + lit, 'grab'), ball: weight(s, DEC.see + C('ball'), 'eat'), bias: weight(s, DEC.bias, 'eat') };
+    doUntilEffect(s, 'lit candle', 'push');
+    return { s, lit, before };
+  };
+
+  it('a burn from pushing it holds back biting and grabbing it too, but not biting anything else', () => {
+    const { s, lit, before } = burn(1);
+    expect(weight(s, DEC.see + lit, 'eat')).toBeGreaterThan(before.see + 0.1);
+    expect(weight(s, DEC.pair + D('hunger') * CLASSES.length + lit, 'grab')).toBeGreaterThan(before.pair + 0.05);
+    expect(weight(s, DEC.see + C('ball'), 'eat')).toBeCloseTo(before.ball, 6);
+    expect(weight(s, DEC.bias, 'eat')).toBeCloseTo(before.bias, 1);
+    // Nor the unlit candle, which it tells apart.
+    expect(weight(s, DEC.see + C('candle'), 'eat')).toBeCloseTo(0, 6);
+  });
+
+  it('with painSpreads 0 the lesson stays with the one action, as before', () => {
+    const { s, lit, before } = burn(0);
+    expect(weight(s, DEC.see + lit, 'eat')).toBeCloseTo(before.see, 6);
   });
 });

@@ -162,6 +162,12 @@ export interface Genome {
     heardHalfLifeSec: number;
     /** Pause between hearing or being pointed at something and reacting. */
     reactionSec: number;
+    /**
+     * A touch that hurts teaches every way of touching that thing at once (thirteenth pass): the punishment for a burn
+     * reaches each touching action (push, hit, bite, grab, carry, throw) on the connections about that thing (seeing
+     * it, and each feeling paired with seeing it), at this share. Its general habits aren't touched. 0 turns it off.
+     */
+    painSpreads: number;
     instincts: InstinctGene[];
   };
 
@@ -734,6 +740,7 @@ export function defaultGenome(): Genome {
       wordPull: 2.0,
       heardHalfLifeSec: 3,
       reactionSec: 0.3,
+      painSpreads: 1,
       instincts: [
         // Listen: a word it knows calls for its object or its action.
         { tract: 'attention', input: 'hear:food', output: 'food', weight: 0.9 },

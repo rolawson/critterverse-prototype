@@ -82,6 +82,12 @@ export function isExercise(verb: VerbName, kind: string | null): boolean {
   return (verb === 'push' || verb === 'hit') && kind === 'ball';
 }
 
+/**
+ * The ways it can touch a thing (thirteenth pass). A touch that hurts teaches all of them at once, on what it knows
+ * about that thing (see `painSpreads` in the genome).
+ */
+export const TOUCH_VERBS: readonly VerbName[] = ['push', 'hit', 'eat', 'grab', 'carry', 'throw'];
+
 export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   food: {
     returnsAfterSec: 6,

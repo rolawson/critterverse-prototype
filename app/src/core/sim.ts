@@ -80,6 +80,7 @@ import {
   ROOM_MARGIN,
   SELF_CARE_RELIEF,
   STOP_SPEED,
+  TOUCH_VERBS,
   VERB_DEFS,
   YELP_SOUNDS,
 } from './world.ts';
@@ -92,6 +93,7 @@ const LONELINESS = DRIVES.indexOf('loneliness');
 const DISTRESS = DRIVES.indexOf('distress');
 const TIREDNESS = DRIVES.indexOf('tiredness');
 const FEAR = DRIVES.indexOf('fear');
+const PAIN = DRIVES.indexOf('pain');
 const LEAVE = VERBS.indexOf('leave');
 const WAIT = VERBS.indexOf('wait');
 const SLEEP = VERBS.indexOf('sleep');
@@ -1140,6 +1142,34 @@ function patWhileAsleep(s: SimState, ev: SimEvent[]): void {
   if (b.patsToWake > 0 && pats.length >= b.patsToWake) wakeUp(s, ev, 'you');
 }
 
+/**
+ * A touch that hurts teaches every way of touching that thing at once (thirteenth pass). Burned for pushing the lit
+ * candle, it learned only "don't push it", and still bit, grabbed and swatted it: six ways to touch it, six lessons.
+ * Now the burn's punishment also reaches each other touching action, on the connections about that thing only (seeing
+ * it, and each feeling paired with seeing it), so it learns "don't touch the lit candle" without "don't grab anything".
+ * The punishment fades over a second or so and teaches all the while, so it is applied here at once for its whole life,
+ * the way it reaches the action it was doing. Only the fast weights move; repeats make it last, as with any lesson.
+ */
+function spreadPain(s: SimState, cls: number, verb: VerbName, rise: number): void {
+  const share = s.genome.brain.painSpreads;
+  if (!(share > 0) || !(rise > 0) || cls < 0) return;
+  const punish = Math.min(1, rise * s.genome.chem.punishmentPerDriveRise) * share;
+  const lasts = 1 / (1 - fadePerTick(s.genome.chem.punishmentHalfLifeSec));
+  const t = s.brain.decision;
+  const x = decisionInputs(s);
+  const about = [DEC.see + cls, ...DRIVES.map((_, d) => DEC.pair + d * CLASSES.length + cls)];
+  for (const other of TOUCH_VERBS) {
+    if (other === verb) continue;
+    const o = VERBS.indexOf(other);
+    for (const i of about) {
+      const a = Math.min(1, x[i] ?? 0);
+      if (!(a > 0)) continue;
+      const k = i * t.nOut + o;
+      t.inhFast[k] = 1 - (1 - t.inhFast[k]) * Math.exp(-s.genome.brain.learnRate * punish * lasts * a);
+    }
+  }
+}
+
 /** A fright wakes it up (thirteenth pass, Rob): tiredness falls by as much as fear rose, quietly (no reward). */
 function frightWakes(s: SimState, rise: number): void {
   if (rise > 0) driftDrive(s, TIREDNESS, -rise * s.genome.world.frightWakes);
@@ -1777,7 +1807,10 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
   // Your hand counts for less while it is angry, and for more while it is traumatised (twelfth pass).
   const scaleBy = obj?.kind === 'hand' ? lowMods(s).answers : 1;
   const fearBefore = s.chem.drives[FEAR];
+  const painBefore = s.chem.drives[PAIN];
   const relief = applyDriveChanges(s, aff.drives, scaleBy, aff.note, ev, aff.floors);
+  // A touch that hurts teaches every way of touching the thing at once (thirteenth pass).
+  if (obj && TOUCH_VERBS.includes(verb)) spreadPain(s, obj.cls, verb, s.chem.drives[PAIN] - painBefore);
   // The jack's pop is a fright: it wakes it up (thirteenth pass).
   if (aff.physical === 'pop') frightWakes(s, s.chem.drives[FEAR] - fearBefore);
   // Tiring, the way walking is: no punishment.

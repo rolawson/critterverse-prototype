@@ -134,7 +134,64 @@ function alone(): void {
   deaths('fed by hand for 5 minutes, then alone 20', SEEDS.map((seed) => life(seed, 1200, { fedFirstSec: 300 })));
 }
 
-const parts: Record<string, () => void> = { alone };
+/**
+ * Section 6: the burn lesson. Touches of the candle (push, hit, bite, grab, carry, throw) a minute, a newborn alone with
+ * the jack taken out, the candle lit from the start or never lit; and its touches of other things. With the spread on
+ * (today) and off (painSpreads 0, as before this pass).
+ */
+function candle(): void {
+  console.log('\n== Section 6: learning to leave the lit candle alone (full room, jack taken out, death off, 30 pets, 10 minutes) ==');
+  const TOUCH = new Set(['push', 'hit', 'eat', 'grab', 'carry', 'throw']);
+  const MIN = 10;
+  const trial = (seed: number, lit: boolean, spread: boolean) => {
+    // (Death switched off, as there was none in the ninth pass: a dead pet touches nothing.)
+    const g = defaultGenome();
+    g.low.deathAfterSec = 0;
+    if (!spread) g.brain.painSpreads = 0;
+    const s = createSim(seed, g, 'full');
+    const c = thing(s, 'candle')!;
+    const jack = thing(s, 'jack')!;
+    jack.present = false;
+    jack.returnsAt = -1;
+    if (lit) step(s, [{ type: 'toggle', id: c.id }]);
+    const touches = new Array(MIN).fill(0);
+    const others: Record<string, number> = {};
+    const byVerb: Record<string, number> = {};
+    let burns = 0;
+    let glowSec = 0;
+    for (let t = 0; t < ticks(60 * MIN); t++) {
+      for (const e of step(s)) {
+        if (e.type !== 'effect' || !TOUCH.has(e.verb)) continue;
+        const m = Math.floor(t / ticks(60));
+        if (e.target === 'candle' || e.target === 'lit candle') {
+          touches[m]++;
+          if (m >= 7) byVerb[e.verb] = (byVerb[e.verb] ?? 0) + 1;
+          if (e.target === 'lit candle') burns++;
+        } else if (m >= 5) others[e.target] = (others[e.target] ?? 0) + 1;
+      }
+      const d = Math.abs(c.x - s.pet.x);
+      if (lit && d > s.genome.body.reach && d <= s.genome.world.candleLightRange && s.pet.perch < 0) glowSec += 1 / TICK_HZ;
+    }
+    return { touches, others, byVerb, burns, glowSec };
+  };
+  const report = (title: string, rs: ReturnType<typeof trial>[]) => {
+    const per = (from: number, to: number) => mean(rs.map((r) => r.touches.slice(from, to).reduce((a, b) => a + b, 0) / (to - from)));
+    const other = (cls: string) => mean(rs.map((r) => (r.others[cls] ?? 0) / 5));
+    const verbs: Record<string, number> = {};
+    for (const r of rs) for (const [k, v] of Object.entries(r.byVerb)) verbs[k] = (verbs[k] ?? 0) + v;
+    console.log(`${title}: ${fmt(per(0, 2), 2)}/min in minutes 1-2, ${fmt(per(7, 10), 2)}/min in minutes 8-10 (by way, minutes 8-10, all pets: ${Object.entries(verbs).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}); burns a pet ${fmt(mean(rs.map((r) => r.burns)), 1)}; in the glow ${fmt(mean(rs.map((r) => r.glowSec)), 0)} s`);
+    console.log(`  by minute: ${Array.from({ length: MIN }, (_, m) => fmt(mean(rs.map((r) => r.touches[m])), 2)).join(' ')}`);
+    console.log(`  touches of other things a minute, minutes 6-10: ${['ball', 'bed', 'food', 'doll', 'soup', 'plant', 'water'].map((k) => `${k} ${fmt(other(k), 2)}`).join(', ')}`);
+    return [per(7, 10), per(2, 10)];
+  };
+  const unlit = report('never lit', SEEDS.map((seed) => trial(seed, false, true)));
+  const before = report('lit, the lesson one action at a time (painSpreads 0)', SEEDS.map((seed) => trial(seed, true, false)));
+  const after = report('lit, the lesson spreads (today)', SEEDS.map((seed) => trial(seed, true, true)));
+  console.log(`target: lit, minutes 8-10, under a third of never lit (${fmt(unlit[0] / 3, 2)}): one at a time ${fmt(before[0], 2)}, spreading ${fmt(after[0], 2)}`);
+  console.log(`  minutes 3-10 (never lit ${fmt(unlit[1], 2)}, a third of it ${fmt(unlit[1] / 3, 2)}): one at a time ${fmt(before[1], 2)}, spreading ${fmt(after[1], 2)}`);
+}
+
+const parts: Record<string, () => void> = { alone, candle };
 const only = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 for (const [name, f] of Object.entries(parts)) if (!only || only === name) f();
 // (Unused helpers kept for the parts still to come.)
