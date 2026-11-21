@@ -1192,7 +1192,7 @@ Built-in browser, a made-up save with "eat" in doubt and "good" learned: it answ
 - Your typed spelling winning over a mic spelling; "why it thinks that" receipts for a word.
 - What feels off 23 (saying "no" after each bounce) not re-measured with a taught "no".
 
-## Senses: what each thing gives off (11/21, branch `senses`)
+## Senses: what each thing gives off (11/21, merged into main 11/21)
 
 Rob, 11/21: "systematize some of these object properties, such as glow, motion, and sound", so it is plain why a thing has the effect it does, and a new thing is easy to add. Before this, light, sound, smell and motion were rules written for one thing each (the candle, the lamp, the jambox, the soup, the flower), in six places.
 
