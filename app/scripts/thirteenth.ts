@@ -484,14 +484,16 @@ function quietSleepPart(): void {
  */
 function jumpsPart(): void {
   console.log('\n== Jumping, and scolding it (full room, 30 newborns, 20 minutes, death off) ==');
-  const trial = (seed: number, lagSec: number, fromSec: number): number[] => {
+  // (`sayNo`: instead of pressing Scold, the word "no" is said, the way a player might into the microphone.)
+  const trial = (seed: number, lagSec: number, fromSec: number, sayNo = false): number[] => {
     const g = defaultGenome();
     g.low.deathAfterSec = 0;
     const s = createSim(seed, g, 'full');
     const jumps = [0, 0, 0, 0];
     let scoldAt = -1;
     for (let t = 0; t < ticks(1200); t++) {
-      const ev = step(s, scoldAt === t ? [{ type: 'scold' }] : []);
+      const answer: Command[] = sayNo ? [{ type: 'listen' }, { type: 'say', text: 'no' }] : [{ type: 'scold' }];
+      const ev = step(s, scoldAt === t ? answer : []);
       for (const e of ev) {
         if (e.type !== 'effect' || e.verb !== 'jump') continue;
         jumps[Math.floor(t / ticks(300))]++;
@@ -500,9 +502,9 @@ function jumpsPart(): void {
     }
     return jumps;
   };
-  for (const [name, lag, from] of [['never scolded', -1, 0], ['scolded 0.3 s after each bounce', 0.3, 0], ['scolded 1 s after', 1, 0], ['scolded 2 s after', 2, 0], ['scolded 3 s after', 3, 0], ['scolded 0.3 s after, only from minute 10', 0.3, 600]] as const) {
+  for (const [name, lag, from, sayNo] of [['never scolded', -1, 0, false], ['scolded 0.3 s after each bounce', 0.3, 0, false], ['scolded 1 s after', 1, 0, false], ['scolded 2 s after', 2, 0, false], ['scolded 3 s after', 3, 0, false], ['scolded 0.3 s after, only from minute 10', 0.3, 600, false], ['scolded 1.5 s after, only from minute 10', 1.5, 600, false], ['"no" said 1.5 s after, only from minute 10', 1.5, 600, true]] as const) {
     const sum = [0, 0, 0, 0];
-    for (const seed of SEEDS) trial(seed, lag, from).forEach((v, i) => (sum[i] += v));
+    for (const seed of SEEDS) trial(seed, lag, from, sayNo).forEach((v, i) => (sum[i] += v));
     console.log(`${name}: jumps a minute, by 5 minutes: ${sum.map((v) => fmt(v / (5 * SEEDS.length), 2)).join(', ')}`);
   }
 }
