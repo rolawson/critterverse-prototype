@@ -25,12 +25,23 @@ function clamp01(v: number): number {
 /** Events smaller than this are too small to be worth telling the view about. */
 const EVENT_FLOOR = 0.02;
 
+/**
+ * For measuring only (`uses.ts`): told of every change that really raised or eased a feeling, and what did it. Off in the
+ * game. `change` is how far the feeling moved, up positive. (Quiet drifts, like walking, don't pass through here.)
+ */
+export type DriveWatcher = (tick: number, drive: number, change: number, source: string) => void;
+let watcher: DriveWatcher | null = null;
+export function watchDrives(f: DriveWatcher | null): void {
+  watcher = f;
+}
+
 /** Push a drive up. Returns the punishment released. */
 export function raiseDrive(s: SimState, drive: number, amount: number, source: string, ev?: SimEvent[]): number {
   const level = s.chem.drives[drive];
   const actual = Math.min(1 - level, Math.max(0, amount));
   if (actual <= 0) return 0;
   s.chem.drives[drive] = level + actual;
+  watcher?.(s.tick, drive, actual, source);
   const released = actual * s.genome.chem.punishmentPerDriveRise;
   s.chem.punishment = clamp01(s.chem.punishment + released);
   if (ev && released >= EVENT_FLOOR) ev.push({ type: 'punishment', tick: s.tick, amount: released, source });
@@ -43,6 +54,7 @@ export function reduceDrive(s: SimState, drive: number, amount: number, source: 
   const actual = Math.min(level, Math.max(0, amount));
   if (actual <= 0) return 0;
   s.chem.drives[drive] = level - actual;
+  watcher?.(s.tick, drive, -actual, source);
   const released = actual * s.genome.chem.rewardPerDriveDrop;
   s.chem.reward = clamp01(s.chem.reward + released);
   if (ev && released >= EVENT_FLOOR) ev.push({ type: 'reward', tick: s.tick, amount: released, source });

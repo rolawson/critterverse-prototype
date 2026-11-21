@@ -28,6 +28,9 @@ import {
   typeAndSay,
 } from '../src/core/testkit.ts';
 import { feelStrength, meaningName, meaningOf } from '../src/core/language.ts';
+import { feelingBalance, feelingEffects } from '../src/core/balance.ts';
+import { watchDrives } from '../src/core/chemistry.ts';
+import { strongestWay, UseCounter, useRates, wayKey } from '../src/core/uses.ts';
 import type { Command, KindName, SimState, VerbName } from '../src/core/types.ts';
 import { KIND_DEFS } from '../src/core/world.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS } from '../src/core/types.ts';
@@ -1713,11 +1716,13 @@ function measuredBalance(): void {
   const SEC = 1200;
   const HUNGER = DRIVES.indexOf('hunger');
   const g = defaultGenome();
-  interface Run { lowTicks: number[]; worstTicks: number[]; everLow: boolean[]; ticks: number; diedOf: string; diedAtSec: number }
+  interface Run { lowTicks: number[]; worstTicks: number[]; everLow: boolean[]; ticks: number; diedOf: string; diedAtSec: number; uses: UseCounter }
   const one = (seed: number, touch: boolean): Run => {
     const s = createSim(seed, undefined, 'full');
     const bowl = s.objects.find((o) => o.kind === 'soup')!;
-    const r: Run = { lowTicks: DRIVES.map(() => 0), worstTicks: DRIVES.map(() => 0), everLow: DRIVES.map(() => false), ticks: 0, diedOf: '', diedAtSec: -1 };
+    const r: Run = { lowTicks: DRIVES.map(() => 0), worstTicks: DRIVES.map(() => 0), everLow: DRIVES.map(() => false), ticks: 0, diedOf: '', diedAtSec: -1, uses: new UseCounter() };
+    // Every time a feeling really moved because of something (see src/core/uses.ts).
+    watchDrives((tick, drive, change, note) => r.uses.record(tick, drive, change, note));
     let emptySince = -1;
     for (let t = 0; t < ticks(SEC) && !s.pet.dead; t++) {
       const commands: Command[] = [];
@@ -1749,6 +1754,7 @@ function measuredBalance(): void {
         if (level >= s.genome.low.deathAt) r.worstTicks[d]++;
       }
     }
+    watchDrives(null);
     return r;
   };
   const cases = { alone: SEEDS.map((seed) => one(seed, false)), touch: SEEDS.map((seed) => one(seed, true)) };
@@ -1770,6 +1776,13 @@ function measuredBalance(): void {
     return row;
   });
 
+  // How often each thing really raised or eased each feeling (src/core/uses.ts), a minute of a critter's life.
+  const petMinutes = (rs: Run[]): number => lived(rs) / TICK_HZ / 60;
+  const useCase = (rs: Run[]) => ({ counters: rs.map((r) => r.uses), petMinutes: petMinutes(rs) });
+  const effects = feelingEffects(g);
+  const { rates, unmatched } = useRates({ alone: useCase(cases.alone), touch: useCase(cases.touch) }, effects);
+  const r3 = (x: number): number => Math.round(x * 1000) / 1000;
+
   console.log(`\n== The balance score, measured (full room, 30 newborns, ${SEC / 60} minutes) ==`);
   for (const [k, title] of [['alone', 'left alone'], ['touch', 'a light touch']] as const) {
     const x = deaths(cases[k]);
@@ -1777,13 +1790,25 @@ function measuredBalance(): void {
     console.log(`  share of its life each feeling was low (above ${g.low.above}) / at its worst (${g.low.deathAt}+) / deaths: ` + feelings.map((f) => `${FEELINGS[f.feeling as (typeof DRIVES)[number]]} ${f[`${k}_low_pct`]}% / ${f[`${k}_worst_pct`]}% / ${f[`${k}_died`]}`).join(', '));
   }
 
+  console.log(`\nHow often the strongest ease (and raise) of each feeling really came round, a minute (the code's guess, then left alone, then a light touch; each use moved it by):`);
+  for (const b of feelingBalance(g, effects)) {
+    for (const side of ['eases', 'raises'] as const) {
+      const e = strongestWay(effects, b.feeling, side);
+      const r = e && rates.find((x) => x.side === side && wayKey(x.feeling, x.side, x.source, x.how) === wayKey(e.feeling, side, e.source, e.how));
+      if (!e || !r) continue;
+      const play = (k: 'alone' | 'touch'): string => `${fmt(r.perMin[k], 2)}/min (${fmt(r.size[k], 2)} each)`;
+      console.log(`  ${b.label} ${side}: ${e.source}, ${e.how}: code ${fmt(e.often, 2)}/min of ${fmt(Math.abs(e.dose), 2)}; alone ${play('alone')}; touch ${play('touch')}`);
+    }
+  }
+  if (unmatched.length) console.log(`  NOT MATCHED to a source in balance.ts (map them in uses.ts): ${unmatched.map((u) => `${u.feeling} ${u.side} "${u.note}" x${u.uses}`).join('; ')}`);
+
   const git = (args: string[]): string => childProcess.spawnSync('git', args, { encoding: 'utf8' }).stdout.trim();
   const root = git(['rev-parse', '--show-toplevel']);
   const out = {
     measured: new Date().toLocaleDateString('en-CA'), // today's date where it was run, as 2026-11-20
     commit: git(['rev-parse', '--short', 'HEAD']),
     // The game's code had changes not yet committed when it was measured (then the numbers are of those, not of `commit`).
-    uncommitted_code: git(['status', '--porcelain', '--', 'app/src']) !== '',
+    uncommitted_code: git(['status', '--porcelain', '--', ':(top)app/src']) !== '', // (from the top of the repo: npm runs this from app/)
     pets: SEEDS.length,
     minutes: SEC / 60,
     low_above: g.low.above,
@@ -1794,6 +1819,17 @@ function measuredBalance(): void {
       touch: { title: 'A light touch: a pat every 30 s, the apple held out when it is hungry (0.6), the soup refilled 10 s after it empties', ...deaths(cases.touch) },
     },
     feelings,
+    // How often each way of raising or easing a feeling really came round (a minute of a critter's life), and how far
+    // one go moved it, on average. Zero is a thing it never used. `build.mjs` joins these to balance.ts's rows.
+    uses: {
+      how: `Uses a minute of a critter's life: each time a feeling really moved because of the thing (a bite that eased hunger counts; one eaten when it wasn't hungry doesn't), a stretch of music or a sleep counting once. "size" is how far one use moved it, on average. Quiet drifts (walking, the hunger a sleep builds, being low) aren't counted. src/core/uses.ts.`,
+      pet_minutes: { alone: r3(petMinutes(cases.alone)), touch: r3(petMinutes(cases.touch)) },
+      rates: rates.map((r) => ({
+        feeling: r.feeling, source: r.source, how: r.how, side: r.side,
+        alone_per_min: r3(r.perMin.alone), alone_size: r3(r.size.alone), touch_per_min: r3(r.perMin.touch), touch_size: r3(r.size.touch),
+      })),
+      unmatched,
+    },
   };
   const file = path.join(root, 'status', 'balance-measured.json');
   fs.writeFileSync(file, JSON.stringify(out, null, 1) + '\n');
