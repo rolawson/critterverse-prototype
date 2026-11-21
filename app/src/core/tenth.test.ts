@@ -7,7 +7,7 @@ import { NINTH_PASS_HOLDING, NINTH_PASS_PERCHED } from './fixtures/ninth-pass-sa
 import { defaultGenome } from './genome.ts';
 import { tokenize, tokenizeCased, unitsOf } from './language.ts';
 import { canDo, createSim, deserialize, deserializeWithNotes, roomWidth, run, serialize, step } from './sim.ts';
-import { knows, runUntil, teachName, teachNameByTap, teachNoun, teachVerbByPat, ticks, typeAndSay } from './testkit.ts';
+import { appleInstead, knows, runUntil, teachName, teachNameByTap, teachNoun, teachVerbByPat, ticks, typeAndSay } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, KINDS, VERBS } from './types.ts';
 
@@ -110,6 +110,8 @@ describe('two words for one action', () => {
     const tries = SEEDS.length * 2;
     for (const seed of SEEDS) {
       const s = createSim(seed, undefined, 'full');
+      // (H2a: the apple put back by the soup, where this test was written for it; the full room has the loaf now.)
+      appleInstead(s);
       run(s, ticks(5));
       teachNoun(s, 'doll', 'doll', { pat: true });
       teachNoun(s, 'food', 'apple', { pat: true });
@@ -225,6 +227,8 @@ describe('sleep', () => {
     let wokeAndAte = 0;
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const s = createSim(seed, undefined, 'full');
+      // (H2a: the apple put back by the soup, where this test was written for it; the full room has the loaf now.)
+      appleInstead(s);
       run(s, ticks(5));
       teachNoun(s, 'food', 'apple', { pat: true });
       teachVerbByPat(s, 'eat', 'eat');
@@ -338,7 +342,8 @@ describe('real saves from the ninth-pass build', () => {
     expect(state.version).toBe(15);
     expect(notes.removedThings).toEqual([]);
     expect(notes.forgotWords).toEqual([]);
-    expect(notes.addedThings.sort()).toEqual(['hand', 'jambox', 'plant', 'soup', 'trampoline', 'urn']);
+    // (H2a: and the bread box, the fountain and the basket.)
+    expect(notes.addedThings.sort()).toEqual(['basket', 'breadbox', 'fountain', 'hand', 'jambox', 'plant', 'soup', 'trampoline', 'urn']);
     expect(notes.respread).toBe(true);
     expect(notes.addedInstincts).toContain('hear:wake up -> wake up');
     expect(knows(state, 'spot', 'who', 'itself')).toBe(true);
@@ -368,10 +373,11 @@ describe('real saves from the ninth-pass build', () => {
         expect(state.critters[0].brain.decision.excSlow[j * VERBS.length + vn], `${label} -> ${verb}`).toBeCloseTo(before.brain.decision.excSlow[i * before.layout.verbs.length + vo], 12);
       }
     }
-    // Each thing is in its new place, inside the walls.
+    // Each thing is in its new place, inside the walls. (H2a: its apple is the loaf, by the bread box with the fountain and
+    // the basket, in the stretch R1 added.)
     for (const o of state.objects) {
       expect(o.x).toBeGreaterThanOrEqual(5);
-      expect(o.x).toBeLessThanOrEqual(225);
+      expect(o.x).toBeLessThanOrEqual(['bread', 'breadbox', 'fountain', 'basket'].includes(o.kind) ? 335 : 225);
     }
     // And it carries on for ten minutes without trouble, sleep and all, and saves and loads as itself.
     const ev = run(state, ticks(600));

@@ -35,6 +35,8 @@ export interface LoadNotes {
    * been brought down to just inside its low state, so there is time to help.
    */
   eased: boolean;
+  /** H2a: its apple became the loaf (the full room's food comes from the bread box now). Missing means no. */
+  breadForApple?: boolean;
 }
 
 /**

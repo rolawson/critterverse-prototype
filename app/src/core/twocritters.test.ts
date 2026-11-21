@@ -456,7 +456,8 @@ describe('C1a review: two critters never hold the same thing', () => {
     b.pet.holding = ball.id;
     a.pet.attention = CLASSES.indexOf('ball');
     for (const verb of ['grab', 'carry', 'throw'] as const) expect(canDo(s, a, VERBS.indexOf(verb)), verb).toBe(false);
-    const food = s.objects.find((o) => o.kind === 'food')!;
+    // (H2a: the full room's food is the loaf.)
+    const food = s.objects.find((o) => o.kind === 'bread')!;
     b.pet.holding = food.id;
     a.pet.attention = CLASSES.indexOf('food');
     expect(canDo(s, a, VERBS.indexOf('eat'))).toBe(false);

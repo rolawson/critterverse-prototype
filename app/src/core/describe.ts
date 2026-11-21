@@ -49,6 +49,11 @@ export const THING_NAMES: Record<KindName, string> = {
   plant: 'Plant',
   urn: 'Glass urn of water',
   critter: 'The other critter',
+  // H2a.
+  bread: 'Loaf of bread',
+  breadbox: 'Bread box',
+  fountain: 'Fountain',
+  basket: 'Basket',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -68,6 +73,7 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   lamp: 'off',
   'glowing lamp': 'on',
 };
+// (H2a: the loaf and the bread box each look the same to it in every state, so their cards have one look.)
 
 /** What each verb is called on the body's own card. */
 const BODY_VERB: Partial<Record<VerbName, string>> = { rest: 'lie down', grab: 'pick up' };
@@ -156,6 +162,16 @@ export function describeAffordance(a: Affordance, returnsAfterSec = 0, verb: Ver
       break;
     case 'flower':
       parts.push('see below');
+      break;
+    // H2a.
+    case 'bite':
+      parts.push('one of the loaf\'s three bites; the last finishes it');
+      break;
+    case 'dispense':
+      parts.push('a loaf comes out beside it');
+      break;
+    case 'clunk':
+      parts.push('clunk: a loaf is out already, so nothing comes out');
       break;
   }
   return parts.join('; ');

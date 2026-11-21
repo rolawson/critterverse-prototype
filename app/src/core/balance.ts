@@ -36,7 +36,7 @@
 
 import { defaultGenome, type Genome } from './genome.ts';
 import { DRIVES, FEELINGS, KINDS, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
-import { CLASS_DEFS, GRABBABLE, KIND_DEFS, VERB_DEFS, plantFlowerMin, type Affordance, type DriveChanges } from './world.ts';
+import { CLASS_DEFS, GRABBABLE, KIND_DEFS, ROOMS, VERB_DEFS, plantFlowerMin, type Affordance, type DriveChanges } from './world.ts';
 import { effortOf, exertion } from './body.ts';
 import { wears, wornAtPace } from './mind.ts';
 
@@ -70,14 +70,20 @@ export const KIND_NAMES: Record<KindName, string> = {
   plant: 'Plant',
   urn: 'Water urn',
   critter: 'The other critter',
+  // H2a.
+  bread: 'Bread',
+  breadbox: 'Bread box',
+  fountain: 'Fountain',
+  basket: 'Basket',
 };
 
 /**
  * The kinds the score counts: every thing in the room, and your hand. Not the other critter (C1a): it is there only once
  * Rob brings in a second, and the score is of one critter's room until a pass measures two together (`npm run measure --
- * c1` has the pair's numbers).
+ * c1` has the pair's numbers). (H2a: the full room's things, so not the apple: the loaf took its place there, and the
+ * apple is only in the classic room the tests use.)
  */
-const SCORED_KINDS = KINDS.filter((k) => k !== 'critter');
+const SCORED_KINDS = KINDS.filter((k) => k !== 'critter' && ROOMS.full.things.some((t) => t.kind === k));
 
 /** 'itself': what a feeling does on its own. 'body': a situation of the critter's own. 'you': the player. */
 export type Who = 'itself' | 'thing' | 'body' | 'you';
@@ -274,6 +280,12 @@ const EXTRAS: Extra[] = [
   {
     who: 'body', how: 'carrying something about', per: 'second', changes: (g) => exertion(g, g.body.carryEffortPerUnit * g.body.walkSpeed * g.body.carrySpeed),
     quiet: ['tiredness', 'hunger'], when: () => 'on top of walking',
+  },
+  // H2a: the fountain's sound makes it a little sleepy, like the candle's glow (things/fountain.ts). It gets used to it, but
+  // tiredness never wears thin by the mind's switch, so it is counted in full.
+  {
+    who: 'thing', kind: 'fountain', how: 'hearing the fountain', per: 'second', changes: (g) => ({ tiredness: g.world.fountainDrowsyPerSec }), quiet: ['tiredness'],
+    when: (g) => `within ${g.world.fountainSoundRange} steps, awake; less as it gets used to it (one more go every ${g.world.fountainUsedEverySec} s it hears it)`,
   },
   { who: 'you', how: 'seeing your hand', per: 'second', changes: (g) => ({ loneliness: -g.world.handSeePerSec, fear: -g.world.handSeePerSec }), floors: (g) => ({ loneliness: g.world.handComfortAbove }) },
   {
@@ -609,6 +621,9 @@ const EYE_EXTRAS: EyeExtra[] = [
   { who: 'thing', kind: 'doll', how: 'a squeak', pull: (g) => g.world.squeakDrawsEye, type: 'event', sense: 'sound', when: (g) => `fades by half every ${g.world.squeakHalfLifeSec} s` },
   { who: 'thing', source: 'Any thing', how: 'a glimmer: next to a thing it goes with (doll and bed, water and plant, plant under a window)', pull: (g) => g.world.glimmerCatch, type: 'event', sense: 'light', when: (g) => `the sparkle lasts ${g.world.glimmerSec} s; fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
   { who: 'thing', kind: 'lamp', how: 'switched on: the blobs start', pull: (g) => g.world.lampOnCatch, type: 'event', sense: 'light', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  // H2a: a loaf coming out of the bread box, and the fountain filling the urn.
+  { who: 'thing', kind: 'bread', how: 'comes out of the bread box', pull: (g) => g.world.fillCatch, type: 'event', sense: 'motion', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', kind: 'urn', how: 'the fountain fills it', pull: (g) => g.world.fillCatch, type: 'event', sense: 'motion', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
   { who: 'thing', kind: 'platform', how: 'up there, everything counts as near', pull: (g) => g.brain.proximityPull * g.world.platformSight, type: 'sight', sense: 'near', when: () => 'while it is up there; it sees the whole room' },
   { who: 'body', source: 'Its own eyes', how: 'nearness', pull: (g) => g.brain.proximityPull, type: 'sight', sense: 'near', when: (g) => `right beside it; nothing at ${g.brain.proximityRange} steps` },
   { who: 'body', source: 'Its own eyes', how: 'sight', pull: () => 0, type: 'sight', sense: 'near', when: (g) => `it sees ${Math.round(g.brain.sightShare * 100)}% of the room's width each way; up on the platform, all of it` },

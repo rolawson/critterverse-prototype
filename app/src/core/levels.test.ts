@@ -89,7 +89,8 @@ describe('R1: the full room is wider, with a stoop, a ladder, two shelves and tw
   it('is 340 wide; every thing is where it was, and the new stretch has the structure', () => {
     const s = full();
     expect(roomWidth(s)).toBe(340);
-    expect(Math.max(...ROOMS.full.things.map((t) => t.x))).toBeLessThanOrEqual(225);
+    // (H2a's bread box, loaf, fountain and basket went into the new stretch: everything older is where it was.)
+    expect(Math.max(...ROOMS.full.things.filter((t) => !['bread', 'breadbox', 'fountain', 'basket'].includes(t.kind)).map((t) => t.x))).toBeLessThanOrEqual(225);
     const st = s.structure!;
     for (const x of [st.stoop - PIECE_DEFS.stoop.half, st.lowShelf - PIECE_DEFS.lowShelf.half, st.highShelf - PIECE_DEFS.highShelf.half]) expect(x).toBeGreaterThan(230);
     expect(ROOMS.full.wallSpots).toHaveLength(2);

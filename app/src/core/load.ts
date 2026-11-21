@@ -12,6 +12,7 @@ import { newObject, setState, settleUp, surfaceOf } from './room.ts';
 import type { LoadNotes } from './save.ts';
 import { notASave } from './save.ts';
 import { instinctsNewSince, renameOldNames, retireOldThings, retiredName, upgradeLayout } from './upgrade.ts';
+import { afterNewThings, beforeNewThings } from './things/sources.ts';
 
 function sameLayout(a: Layout, b: Layout): boolean {
   const same = (x: string[], y: string[]): boolean => x.length === y.length && x.every((n, i) => n === y[i]);
@@ -332,6 +333,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   // (How high each critter stands follows from its place: R1.)
   for (const me of s.critters) settleUp(s, me);
 
+  // (H2a, with no new version: the full room's apple becomes the loaf, and the basket's and the fountain's numbers are
+  // checked. See things/sources.ts.)
+  const breadForApple = beforeNewThings(s, respread);
   // Anything its room has that it was saved without (a pet from before the candle) is put in the room, where a
   // newborn would find it.
   const addedThings: KindName[] = [];
@@ -341,6 +345,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     s.objects.push(newObject(nextId++, r.kind, r.x));
     addedThings.push(r.kind);
   }
+  // (H2a: the basket up on the low shelf, and the bread box following the loaf.)
+  afterNewThings(s, addedThings);
 
   // A pet born before the 5th pass has no urge to eat when hungry, so it would never feed itself however long it
   // was played with: give it that one instinct, and nothing else, so an old pet otherwise behaves as it did.
@@ -372,6 +378,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     forgotWords: retired.forgot,
     respread,
     lampOff,
+    breadForApple,
   };
   return { state: s, notes };
 }

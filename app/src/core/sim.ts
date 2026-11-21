@@ -28,6 +28,8 @@ import { tickGlimmer } from './things/glimmers.ts';
 import { tickCandle } from './things/light.ts';
 import { tickMusic } from './things/music.ts';
 import { tickCure, tickPlant } from './things/plant.ts';
+import { syncBreadBox } from './things/bread.ts';
+import { tickFountain, tickFountainSound } from './things/fountain.ts';
 
 // The sim's public API stays here: everything that used to be exported from this file still is, from the file it now lives in.
 export { canDo } from './action.ts';
@@ -53,7 +55,8 @@ export { LAYOUT_V6, upgradeLayout } from './upgrade.ts';
  * `addCritter` brings in a second (C1a).
  */
 export function createSim(seed: number, genome: Genome = defaultGenome(), room: RoomName = 'classic'): SimState {
-  const objects: WorldObject[] = ROOMS[room].things.map((r, i) => newObject(i, r.kind, r.x));
+  // (H2a: a thing can start up on a shelf, as the basket does.)
+  const objects: WorldObject[] = ROOMS[room].things.map((r, i) => (r.on === undefined ? newObject(i, r.kind, r.x) : { ...newObject(i, r.kind, r.x), on: r.on }));
   // (R1: the room's stoop, ladder and shelves where they start out; none in the classic room.)
   const structure = newStructure(room);
   return {
@@ -114,6 +117,9 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   eachLiving(s, ev, (me) => tickFading(s, me));
   tickObjects(s, ev);
   tickPlant(s, ev);
+  // (H2a: the fountain fills the urn by it; the bread box follows whether a loaf is out.)
+  tickFountain(s, ev);
+  syncBreadBox(s);
   eachLiving(s, ev, (me) => tickCure(s, me));
   tickGlimmer(s);
   // (Tilting its head over a word it is torn about, it holds still: pass 15.)
@@ -127,6 +133,7 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     tickHand(s, me, ev);
     tickSeen(s, me, ev);
     tickCandle(s, me);
+    tickFountainSound(s, me);
     tickSocial(s, me, ev);
   });
   tickMusic(s, ev);

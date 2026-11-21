@@ -108,13 +108,15 @@ describe('uses: counting how often a thing really raised or eased a feeling', ()
     };
 
     it('turns uses into a rate a minute of life, and how far each moved the feeling', () => {
-      // Three critters, 10 minutes of life in all: 4 bites that eased hunger by 0.2 each.
+      // Three critters, 10 minutes of life in all: 4 bites that eased hunger by 0.2 each. (H2a: the full room's food is the
+      // loaf, so the score counts the bread, not the apple.)
+      const BITE = 'ate a bite of the bread';
       const alone: UseCase = {
-        counters: [counterOf([10, HUNGER, -0.2, 'ate the food'], [200, HUNGER, -0.2, 'ate the food']), counterOf([50, HUNGER, -0.2, 'ate the food']), counterOf([90, HUNGER, -0.2, 'ate the food'])],
+        counters: [counterOf([10, HUNGER, -0.2, BITE], [200, HUNGER, -0.2, BITE]), counterOf([50, HUNGER, -0.2, BITE]), counterOf([90, HUNGER, -0.2, BITE])],
         petMinutes: 10,
       };
       const { rates, unmatched } = useRates({ alone, touch: { counters: [], petMinutes: 10 } }, effects, index);
-      const apple = rates.find((r) => r.feeling === 'hunger' && r.source === 'Apple' && r.how === 'ate the food' && r.side === 'eases')!;
+      const apple = rates.find((r) => r.feeling === 'hunger' && r.source === 'Bread' && r.how === BITE && r.side === 'eases')!;
       expect(apple.perMin.alone).toBeCloseTo(0.4, 9);
       expect(apple.size.alone).toBeCloseTo(0.2, 9);
       // Never used in the other case: a rate of zero, not a missing one.
@@ -182,15 +184,16 @@ describe('uses: counting how often a thing really raised or eased a feeling', ()
       expect(unmatched, 'Map these notes in uses.ts: add the thing to world.ts, or the note to SIM_NOTES').toEqual([]);
     });
 
-    it('counts the apple eased hunger, never more often than the game did the eating', () => {
+    it('counts the bread eased hunger, never more often than the game did the eating', () => {
+      // (H2a: the full room's food is the loaf, a bite a third of the apple.)
       const { rates } = useRates({ alone: played }, feelingEffects(), noteIndex());
-      const apple = rates.find((r) => r.feeling === 'hunger' && r.source === 'Apple' && r.side === 'eases')!;
-      const bites = played.events.filter((e) => e.type === 'effect' && e.note === 'ate the food').length;
+      const apple = rates.find((r) => r.feeling === 'hunger' && r.source === 'Bread' && r.side === 'eases')!;
+      const bites = played.events.filter((e) => e.type === 'effect' && e.note === 'ate a bite of the bread').length;
       const uses = apple.perMin.alone * played.petMinutes;
       expect(uses).toBeGreaterThan(0);
       expect(uses).toBeLessThanOrEqual(bites + 1e-9);
       // A bite never eases more than the code's one go.
-      expect(apple.size.alone).toBeLessThanOrEqual(0.45 + 1e-9);
+      expect(apple.size.alone).toBeLessThanOrEqual(0.15 + 1e-9);
     });
 
     it('counts a sleep, however long, once', () => {

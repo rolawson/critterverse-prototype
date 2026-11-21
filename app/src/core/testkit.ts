@@ -476,6 +476,30 @@ export function teachNameByTap(s: SimState, name: string, opts: TeachOptions = {
 // --- Ninth pass: the candle, the jack-in-the-box, and saves from before them ------------------------------------
 
 /** The candle in the room. */
+/**
+ * The full room with the apple back where it was before H2a (x 58, by the soup), in place of the loaf: for the older
+ * tests about the apple's own rules (its plate, coming back 6 s after it is eaten, "pick up apple"). The bread box is
+ * left with no loaf out. Returns the apple.
+ */
+export function appleInstead(s: SimState): WorldObject {
+  const o = s.objects.find((t) => t.kind === 'bread' || t.kind === 'food')!;
+  o.kind = 'food';
+  o.state = '';
+  o.cls = CLASSES.indexOf('food');
+  o.x = 58;
+  o.homeX = 58;
+  o.on = -1;
+  o.vx = 0;
+  o.present = true;
+  o.returnsAt = -1;
+  const box = s.objects.find((t) => t.kind === 'breadbox');
+  if (box) {
+    box.state = 'ready';
+    box.cls = CLASSES.indexOf('bread box');
+  }
+  return o;
+}
+
 export function candleOf(s: SimState): WorldObject {
   return s.objects.find((o) => o.kind === 'candle')!;
 }
@@ -540,6 +564,14 @@ export const LAYOUT_V8 = {
 export function asVersion8Save(s: SimState): string {
   const copy = JSON.parse(serialize(s)) as SimState;
   copy.objects = copy.objects.filter((o) => (LAYOUT_V8.classes as string[]).includes(CLASSES[o.cls]));
+  // (Its food was the apple: H2a's loaf, as that build had it. And no basket or fountain.)
+  for (const o of copy.objects) {
+    if (o.kind !== 'bread') continue;
+    o.kind = 'food';
+    o.state = '';
+  }
+  delete copy.basket;
+  delete copy.fountain;
   if (copy.critters[0].pet.attention >= 0 && !(LAYOUT_V8.classes as string[]).includes(CLASSES[copy.critters[0].pet.attention])) copy.critters[0].pet.attention = -1;
   upgradeLayout(copy, currentLayout(), LAYOUT_V8);
   const known = new Set<string>([...LAYOUT_V8.classes, ...LAYOUT_V8.verbs, ...LAYOUT_V8.drives, ...LAYOUT_V8.states, 'bias']);

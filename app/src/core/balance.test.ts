@@ -22,6 +22,8 @@ const NOT_FEELINGS = [
   'mind.expectLearns', 'mind.disappointShowSec',
   // (Whether a go counts as exercise: a label for cards, worked out from the effort. Rob, 11/21.)
   'body.exerciseAt',
+  // (H2a: where a loaf comes out, how fast and from how near the fountain fills the urn, how much the basket holds.)
+  'world.breadOutSide', 'world.fountainFillSec', 'world.fountainFillRange', 'world.basketHolds',
   'chem.rewardHalfLifeSec', 'chem.punishmentHalfLifeSec', 'chem.rewardPerDriveDrop', 'chem.punishmentPerDriveRise', 'chem.patRewardFloor', 'chem.scoldPunishmentFloor',
 ];
 const notFeeling = (path: string): boolean => NOT_FEELINGS.some((p) => path === p || path.startsWith(p + '.')) || /^chem\.drives\.[a-z]+\.start$/.test(path);
@@ -82,9 +84,11 @@ describe('balance: how each feeling is raised and eased', () => {
   it('reads a thing’s numbers as the game does, and lists your part without counting it', () => {
     const g = defaultGenome();
     const fx = feelingEffects(g);
-    const apple = fx.find((e) => e.feeling === 'hunger' && e.source === 'Apple' && e.per === 'go' && e.dose < 0);
-    expect(apple?.dose).toBe(-0.45);
+    // (H2a: the full room's food is the loaf, a bite a third of the apple's 0.45.)
+    const apple = fx.find((e) => e.feeling === 'hunger' && e.source === 'Bread' && e.per === 'go' && e.dose < 0);
+    expect(apple?.dose).toBe(-g.world.breadBiteFill);
     expect(apple?.counted).toBe(true);
+    expect(fx.some((e) => e.source === 'Apple')).toBe(false);
     const sleep = fx.find((e) => e.feeling === 'tiredness' && e.source === 'Bed' && e.how === 'slept on the bed');
     expect(sleep?.dose).toBeCloseTo(-g.world.sleepBedPerSec * g.body.actSeconds.sleep, 6);
     const pat = fx.find((e) => e.feeling === 'loneliness' && e.how === 'a pat');
@@ -151,10 +155,12 @@ describe('balance: how each feeling is raised and eased', () => {
     expect(eyes.find((e) => e.source === 'Jack-in-the-box' && e.how === 'pops open')?.pull).toBe(g.world.popCatch);
     const grid = effectGrid(feelingEffects(g), eyes);
     // (Not the other critter, C1a: the score is of one critter's room, SCORED_KINDS in balance.ts.)
-    for (const k of KINDS) if (k !== 'hand' && k !== 'critter') expect(grid.some((r) => r.source === KIND_NAMES[k])).toBe(true);
+    // (H2a: nor the apple, which the loaf replaced in the full room.)
+    for (const k of KINDS) if (k !== 'hand' && k !== 'critter' && k !== 'food') expect(grid.some((r) => r.source === KIND_NAMES[k])).toBe(true);
     expect(grid.some((r) => r.source === KIND_NAMES.critter)).toBe(false);
-    const apple = grid.find((r) => r.source === 'Apple');
-    expect(apple?.cells.hunger.ease).toBe(0.45);
+    expect(grid.some((r) => r.source === KIND_NAMES.food)).toBe(false);
+    const apple = grid.find((r) => r.source === 'Bread');
+    expect(apple?.cells.hunger.ease).toBe(g.world.breadBiteFill);
     const candle = grid.find((r) => r.source === 'Candle');
     expect(candle?.cells.pain.raise).toBe(g.world.candleBurn);
     expect(candle?.eye).toBe(g.world.flameDrawsEye);

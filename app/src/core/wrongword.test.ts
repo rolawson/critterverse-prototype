@@ -81,7 +81,9 @@ describe('a scolding right after it acts on a word it knows', () => {
   it('one correction per thing it did: a second scolding before it does it again leaves the word alone', () => {
     // (If it starts another jump in the same moment, that is a new go and a scolding is about it: use a pet that doesn't.)
     let checked = 0;
-    for (const seed of [4, 5, 6, 7, 8]) {
+    // (Seeds 5, 6, 8, 9, 10, was 4 to 8: with H2a's things in the room, seeds 4 and 7 are already mid-jump when told
+    // "eat", so the jump isn't the word carried out and the first scolding isn't a correction.)
+    for (const seed of [5, 6, 8, 9, 10]) {
       const s = wrongEat(seed);
       sayEatUntilItJumps(s);
       const first = step(s, [{ type: 'scold' }]);
@@ -153,7 +155,8 @@ describe('a word in doubt', () => {
   });
 
   it('wears off by itself after doubtSec', () => {
-    const s = wrongEat(7);
+    // (Seed 8, was 7: with H2a's things in the room, seed 7 is already mid-jump when told "eat"; see above.)
+    const s = wrongEat(8);
     sayEatUntilItJumps(s);
     step(s, [{ type: 'scold' }]);
     expect(inDoubt(s, word(s, 'eat'))).toBe(true);

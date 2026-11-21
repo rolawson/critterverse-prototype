@@ -24,7 +24,7 @@ import { plantAtWindow } from './things/plant.ts';
  * The player is taking this thing (to move it, or to hold it up): a critter with it in its mouth lets go, one asleep on
  * it wakes, and one in the middle of doing something to it stops (up on the platform, it rides along).
  */
-function takenFrom(s: SimState, me: Critter, o: WorldObject, ev: SimEvent[]): void {
+export function takenFrom(s: SimState, me: Critter, o: WorldObject, ev: SimEvent[]): void {
   if (me.pet.holding === o.id) letGo(s, me, ev, true);
   // Pulling the bed (or the doll) out from under a sleeping pet wakes it.
   if (me.pet.asleep && me.pet.attention === o.cls) wakeUp(s, me, ev, 'you');

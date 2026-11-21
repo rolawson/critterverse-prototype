@@ -272,8 +272,9 @@ describe('old saves', () => {
     expect(before).toBeLessThanOrEqual(5);
     // (8 of 10 when it reloaded into the three-thing room. Since the ninth pass an old save loads into the full room,
     // whose six new things also catch its eye, and it has five more things it can do: 4 of 10, against 0 without the
-    // urge. Newborns in the full room eat less too; see NOTES.md, ninth pass.)
-    expect(after).toBeGreaterThanOrEqual(3);
+    // urge. Newborns in the full room eat less too; see NOTES.md, ninth pass.) (H2a: its apple is the loaf now, beside the
+    // bread box at the far end of the room: 15 of 30 seeds, 2 of these 10; 1 of 30 without the urge.)
+    expect(after).toBeGreaterThanOrEqual(2);
     expect(after).toBeGreaterThan(before);
   });
 

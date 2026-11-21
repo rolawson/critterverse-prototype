@@ -9,7 +9,7 @@ import { defaultGenome } from './genome.ts';
 import { describeInput, inspect } from './inspect.ts';
 import { asOneCritterSave, boredomPace, canDo, createSim, quietForSleep, visibility, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
 import { feelingBalance } from './balance.ts';
-import { runUntil, ticks } from './testkit.ts';
+import { appleInstead, runUntil, ticks } from './testkit.ts';
 import type { Critter, Layout, SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, VERBS, currentLayout } from './types.ts';
 import { CLASS_DEFS, PLANT_STAGES, ROOMS, plantFlowerMin, plantStageSec, underWindow } from './world.ts';
@@ -63,6 +63,8 @@ describe('more things ease upset, a little (section 2)', () => {
       ['ball', 'hit', g.world.ballCalm],
     ] as const) {
       const s = createSim(3, undefined, 'full');
+      // (H2a: the apple put back by the soup; the full room has the loaf, whose bite calms a third as much.)
+      appleInstead(s);
       s.critters[0].chem.drives[D('distress')] = 0.5;
       s.critters[0].chem.drives[D('hunger')] = 0.6;
       const before = s.critters[0].chem.drives[D('distress')];
@@ -650,14 +652,15 @@ describe('fitting them in (sections 8, 9 and 11)', () => {
 describe('boredom builds faster in a bare view (section 10)', () => {
   it('seeing 10 things or more, its own rate; seeing none, twice as fast; a straight line between; asleep, its own rate', () => {
     const s = createSim(2, undefined, 'full');
-    // From the middle it sees the whole room: 13 things.
+    // From the middle it sees all it lives among: 12 things. (H2a: 13 when the apple was by the soup; the loaf is at the
+    // far end, by the bread box.)
     s.critters[0].pet.x = 115;
-    expect(thingsInView(s, s.critters[0])).toBe(13);
+    expect(thingsInView(s, s.critters[0])).toBe(12);
     expect(boredomPace(s, s.critters[0])).toBe(1);
-    // By the bed it sees 8 (not the far end): 1.2 times as fast.
+    // By the bed it sees 7 (not the far end): 1.3 times as fast (8 and 1.2 with the apple there).
     s.critters[0].pet.x = thing(s, 'bed').x;
-    expect(thingsInView(s, s.critters[0])).toBe(8);
-    expect(boredomPace(s, s.critters[0])).toBeCloseTo(1.2, 6);
+    expect(thingsInView(s, s.critters[0])).toBe(7);
+    expect(boredomPace(s, s.critters[0])).toBeCloseTo(1.3, 6);
     // Up on the platform, everything.
     s.critters[0].pet.perch = thing(s, 'platform').id;
     expect(boredomPace(s, s.critters[0])).toBe(1);
@@ -946,7 +949,7 @@ describe('a yuck teaches "not that", not "don\'t eat" (section 7, Rob\'s yes 11/
     expect(on.critters[0].chem.yuck).toBeCloseTo(peak / 2, 3);
   });
 
-  it('is on the fourteen yucks, not on food, the tummy ache or the flower', () => {
+  it('is on the sixteen yucks, not on food, the tummy ache or the flower', () => {
     const g = defaultGenome();
     const yucks: string[] = [];
     for (const [cls, def] of Object.entries(CLASS_DEFS)) {
@@ -955,8 +958,9 @@ describe('a yuck teaches "not that", not "don\'t eat" (section 7, Rob\'s yes 11/
         if (aff?.yuck) yucks.push(`${verb} ${cls}`);
       }
     }
-    expect(yucks.length).toBe(14);
-    for (const y of ['eat ball', 'eat bed', 'hit bed', 'eat glowing lamp', 'eat plant']) expect(yucks).toContain(y);
+    // (H2a: and the bread box and the basket, bitten.)
+    expect(yucks.length).toBe(16);
+    for (const y of ['eat ball', 'eat bed', 'hit bed', 'eat glowing lamp', 'eat plant', 'eat bread box', 'eat basket']) expect(yucks).toContain(y);
     for (const n of ['eat food', 'eat plant in flower', 'eat water']) expect(yucks).not.toContain(n);
   });
 

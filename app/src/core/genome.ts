@@ -716,6 +716,34 @@ export interface Genome {
     waterSoothe: number;
     urnDrinks: number;
     /**
+     * H2a (11/21, Rob: things come from somewhere). The bread box: pressed (by you, or it pushes or hits it) while no loaf
+     * is out, a loaf comes out `breadOutSide` steps beside it, and the press is a little fun (`breadboxFun`, so a clunk
+     * later is a let-down). Pressed while a loaf is out, even half eaten, it clunks and gives nothing. A loaf is three
+     * bites, each a third of the apple (`breadBiteFill` of hunger, a third of `appleCalm` of upset), and each eases
+     * tiredness `breadBiteRest`.
+     */
+    breadBiteFill: number;
+    breadBiteRest: number;
+    breadboxFun: number;
+    breadOutSide: number;
+    /**
+     * The fountain (H2a): it fills the urn put within `fountainFillRange` steps of it, from empty to full in
+     * `fountainFillSec`, with tepid water. Watching it eases boredom `fountainLookPerSec` a second, like the lava lamp.
+     * Within `fountainSoundRange` its sound makes it a little sleepy (`fountainDrowsyPerSec`, quiet, like the candle's
+     * glow; awake only, and its sound doesn't keep it from sleeping). Both wear thin: the look by the mind's one rule,
+     * the sound as one more go of "the fountain's sound" every `fountainUsedEverySec` it hears it. Its sound catches the
+     * eye `fountainSoundPull`.
+     */
+    fountainFillSec: number;
+    fountainFillRange: number;
+    fountainLookPerSec: number;
+    fountainSoundRange: number;
+    fountainDrowsyPerSec: number;
+    fountainUsedEverySec: number;
+    fountainSoundPull: number;
+    /** The basket (H2a): how many things it holds. */
+    basketHolds: number;
+    /**
      * Glimmers (thirteenth pass, Rob): two things that go together, put next to each other by the critter, sparkle and
      * ease boredom `glimmerPay` at once (0 turns the payoff off). The sparkle lasts `glimmerSec` and catches the eye
      * `glimmerCatch`. It gets used to a pair's glimmer by the mind's one rule (`mind` below). The doll and the bed pay once,
@@ -1047,6 +1075,11 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'feel:boredom', output: 'jump', weight: 0.2 },
         { tract: 'decision', input: 'bias', output: 'come', weight: 0.4 },
         { tract: 'decision', input: 'bias', output: 'rest', weight: -0.6 },
+        // H2a: a word for the bread box, the fountain or the basket turns its head to it. (Nothing about pressing the box
+        // when hungry: whether it learns that is B4's question, measured, not written.)
+        { tract: 'attention', input: 'hear:bread box', output: 'bread box', weight: 0.9 },
+        { tract: 'attention', input: 'hear:fountain', output: 'fountain', weight: 0.9 },
+        { tract: 'attention', input: 'hear:basket', output: 'basket', weight: 0.9 },
       ],
     },
 
@@ -1337,6 +1370,21 @@ export function defaultGenome(): Genome {
       waterCalm: 0.04,
       waterSoothe: 0.04,
       urnDrinks: 3,
+      // (H2a, 11/21: defaults, not tuned. A bite is a third of the apple's 0.45; the press is as much fun as a jump.)
+      breadBiteFill: 0.15,
+      breadBiteRest: 0.05,
+      breadboxFun: 0.08,
+      breadOutSide: 13,
+      // (The fountain fills the urn in about 10 s (Rob's default); its look is the lava lamp's, its sound the candle glow's
+      // drowsiness.)
+      fountainFillSec: 10,
+      fountainFillRange: 10,
+      fountainLookPerSec: 0.1,
+      fountainSoundRange: 30,
+      fountainDrowsyPerSec: 0.002,
+      fountainUsedEverySec: 10,
+      fountainSoundPull: 0.05,
+      basketHolds: 4,
       glimmerPay: 0.1,
       glimmerSec: 2,
       glimmerCatch: 0.4,
