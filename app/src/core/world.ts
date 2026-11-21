@@ -569,7 +569,9 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       `apart, a high affinity fades back to ${g.social.affinityStart} by half every ${g.social.apartHalfLifeSec / 60} minutes`,
       `a stranger (affinity under ${g.social.strangerBelow}) close by scares it, up to ${g.social.strangerFearPerSec} a second, to no more than ${g.social.strangerFearMax}`,
       `close by, its loneliness builds up ${Math.round(g.social.closeEasesLoneliness * 100)}% slower at full affinity (less, the lower its affinity)`,
-      `a swat or a nip shoves the other ${g.social.swatShove} steps, and makes it sore ${g.social.swatHurt} and scared ${g.social.swatScare}`,
+      g.social.swatHurt || g.social.swatScare
+        ? `a swat or a nip shoves the other ${g.social.swatShove} steps, and makes it sore ${g.social.swatHurt} and scared ${g.social.swatScare}`
+        : `a swat or a nip shoves the other ${g.social.swatShove} steps and wakes it, but doesn't hurt or scare it (for now)`,
     ],
   },
 };

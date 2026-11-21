@@ -287,19 +287,25 @@ describe('C1a: affinity (MC3)', () => {
     expect(me.social.affinity).toBeCloseTo(0.4, 9);
     coolTo(me, 2);
     expect(me.social.affinity).toBe(0);
-    // Real swats, left together: each one costs the swatted critter `hitDrop` of its affinity, and hurts and scares it.
+    // Real swats, left together: each one costs the swatted critter `hitDrop` of its affinity, and (Rob, 11/21) does it
+    // no harm: no soreness, no fright.
     let seen = 0;
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const s = pair(seed, noDeath());
       for (let t = 0; t < ticks(600) && seen < 3; t++) {
-        const before = s.critters.map((c) => ({ a: c.social.affinity, pain: c.chem.drives[DRIVES.indexOf('pain')] }));
+        const before = s.critters.map((c) => ({
+          a: c.social.affinity,
+          pain: c.chem.drives[DRIVES.indexOf('pain')],
+          fear: c.chem.drives[DRIVES.indexOf('fear')],
+        }));
         const ev = step(s);
         for (const e of ev) {
           if (e.type !== 'effect' || (e.note !== 'swatted the other critter' && e.note !== 'nipped the other critter')) continue;
           const victim = s.critters.find((c) => c.id !== e.who)!;
           const i = s.critters.indexOf(victim);
           expect(victim.social.affinity).toBeLessThan(before[i].a);
-          expect(victim.chem.drives[DRIVES.indexOf('pain')]).toBeGreaterThan(before[i].pain);
+          expect(victim.chem.drives[DRIVES.indexOf('pain')]).toBeLessThanOrEqual(before[i].pain);
+          expect(victim.chem.drives[DRIVES.indexOf('fear')]).toBeLessThanOrEqual(before[i].fear + 0.011);
           seen++;
         }
       }
