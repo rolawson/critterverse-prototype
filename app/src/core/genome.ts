@@ -86,6 +86,8 @@ export interface Genome {
     /** A pat also eases tiredness and fear this much (twelfth pass). It doesn't wake a sleeping pet. */
     patTirednessRelief: number;
     patFearRelief: number;
+    /** A pat eases upset this much too (thirteenth pass). Quiet, like the pat's tiredness and fear relief. */
+    patUpsetRelief: number;
   };
 
   /**
@@ -520,6 +522,18 @@ export interface Genome {
     jamLoudFearPerSec: number;
     jamStartFun: number;
     jamTooMuchSec: number;
+    /**
+     * Small comforts for upset (thirteenth pass, Rob): eating the apple (a bite), pushing, hitting or throwing the ball
+     * (a go), resting or sleeping on the bed (a second), watching the lava lamp (a second), nuzzling or pawing your hand.
+     * The critter's own doing, so each is a reward: it can learn to calm itself. Sitting in a lit candle's glow (within
+     * its light, beyond its reach) eases it too, a second, quietly (no reward), so the flame doesn't draw it.
+     */
+    appleCalm: number;
+    ballCalm: number;
+    bedCalmPerSec: number;
+    lampCalmPerSec: number;
+    handCalm: number;
+    candleGlowCalmPerSec: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -635,6 +649,7 @@ export function defaultGenome(): Genome {
       voiceLonelinessRelief: 0.04,
       patTirednessRelief: 0.1,
       patFearRelief: 0.15,
+      patUpsetRelief: 0.04,
     },
 
     low: {
@@ -948,6 +963,12 @@ export function defaultGenome(): Genome {
       jamLoudFearPerSec: 0.01,
       jamStartFun: 0.04,
       jamTooMuchSec: 180,
+      appleCalm: 0.04,
+      ballCalm: 0.03,
+      bedCalmPerSec: 0.002,
+      lampCalmPerSec: 0.01,
+      handCalm: 0.04,
+      candleGlowCalmPerSec: 0.001,
     },
 
     look: {

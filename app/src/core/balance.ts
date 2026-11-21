@@ -154,7 +154,10 @@ const EXTRAS: Extra[] = [
     when: () => 'the fright is less each time it hears it',
   },
   { who: 'thing', kind: 'ball', how: 'holding or carrying it', per: 'second', changes: (g) => ({ boredom: -g.world.ballHoldFunPerSec }) },
-  { who: 'thing', kind: 'candle', how: 'in the lit candle’s glow', per: 'second', changes: (g) => ({ tiredness: g.world.candleDrowsyPerSec }), quiet: ['tiredness'], when: (g) => `within ${g.world.candleLightRange} steps, beyond its reach` },
+  {
+    who: 'thing', kind: 'candle', how: 'in the lit candle’s glow', per: 'second', changes: (g) => ({ tiredness: g.world.candleDrowsyPerSec, distress: -g.world.candleGlowCalmPerSec }),
+    quiet: ['tiredness', 'distress'], when: (g) => `within ${g.world.candleLightRange} steps, beyond its reach`,
+  },
   { who: 'thing', kind: 'candle', how: 'right by the lit flame', per: 'second', changes: (g) => ({ tiredness: -g.world.candlePerkPerSec }), quiet: ['tiredness'], when: (g) => `within reach (${g.body.reach} steps)` },
   { who: 'thing', kind: 'platform', how: 'being up there', per: 'second', changes: (g) => ({ boredom: -g.world.platformFunPerSec }) },
   { who: 'thing', kind: 'platform', how: 'falling off', per: 'go', changes: (g) => ({ pain: g.world.fallHurt, fear: g.world.fallScare, distress: g.world.fallUpset }) },
@@ -174,7 +177,10 @@ const EXTRAS: Extra[] = [
     changes: (g) => ({ hunger: g.body.exerciseHunger, tiredness: g.body.exerciseTire }), quiet: ['hunger', 'tiredness'],
   },
   { who: 'you', how: 'seeing your hand', per: 'second', changes: (g) => ({ loneliness: -g.world.handSeePerSec, fear: -g.world.handSeePerSec }), floors: (g) => ({ loneliness: g.world.handComfortAbove }) },
-  { who: 'you', how: 'a pat', per: 'go', changes: (g) => ({ loneliness: -g.chem.patLonelinessRelief, tiredness: -g.chem.patTirednessRelief, fear: -g.chem.patFearRelief }), quiet: ['tiredness', 'fear'] },
+  {
+    who: 'you', how: 'a pat', per: 'go', changes: (g) => ({ loneliness: -g.chem.patLonelinessRelief, tiredness: -g.chem.patTirednessRelief, fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief }),
+    quiet: ['tiredness', 'fear', 'distress'],
+  },
   { who: 'you', how: 'a scolding', per: 'go', changes: (g) => ({ distress: g.chem.scoldDistress }) },
   { who: 'you', how: 'your voice (anything you say)', per: 'go', changes: (g) => ({ loneliness: -g.chem.voiceLonelinessRelief }) },
 ];

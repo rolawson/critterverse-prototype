@@ -921,6 +921,8 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       const fromDrive = reduceDrive(s, LONELINESS, g.chem.patLonelinessRelief * answers, 'a pat');
       driftDrive(s, TIREDNESS, -g.chem.patTirednessRelief * answers);
       driftDrive(s, FEAR, -g.chem.patFearRelief * answers);
+      // (Thirteenth pass: and upset, quietly too.)
+      driftDrive(s, DISTRESS, -g.chem.patUpsetRelief * answers);
       injectReward(s, g.chem.patRewardFloor * answers);
       s.pet.lastPattedAt = s.tick;
       ev.push({ type: 'reward', tick: s.tick, amount: fromDrive + g.chem.patRewardFloor * answers, source: 'a pat' });
@@ -1438,7 +1440,11 @@ function tickCandle(s: SimState): void {
     if (s.pet.perch >= 0) continue;
     const d = Math.abs(c.x - s.pet.x);
     if (d <= reach) driftDrive(s, TIREDNESS, -w.candlePerkPerSec / TICK_HZ);
-    else if (d <= w.candleLightRange) driftDrive(s, TIREDNESS, w.candleDrowsyPerSec / TICK_HZ);
+    else if (d <= w.candleLightRange) {
+      driftDrive(s, TIREDNESS, w.candleDrowsyPerSec / TICK_HZ);
+      // Its glow calms it a little (thirteenth pass), quietly, so it isn't drawn to the flame by it.
+      driftDrive(s, DISTRESS, -w.candleGlowCalmPerSec / TICK_HZ);
+    }
   }
 }
 

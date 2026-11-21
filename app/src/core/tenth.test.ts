@@ -89,7 +89,8 @@ describe('info cards', () => {
     }
     const apple = thingCard(g, 'food');
     expect(apple.title).toBe('Apple');
-    expect(apple.lines).toContain("eat: hunger −0.45; if it wasn't really hungry: upset +0.01 (a tummy ache); it's gone; another comes in 6 s");
+    // (Thirteenth pass: a bite eases upset a little too.)
+    expect(apple.lines).toContain("eat: hunger −0.45, upset −0.04; if it wasn't really hungry: upset +0.01 (a tummy ache); it's gone; another comes in 6 s");
   });
 
   it('numbers from the genome show as that pet has them', () => {
@@ -271,13 +272,18 @@ describe('sleep', () => {
     run(a, ticks(90));
     run(b, ticks(90));
     expect(serialize(a)).toBe(serialize(b));
-    // (Twelfth pass: two minutes, was ten. Most pets left alone now sleep within five; seed 8 within two.)
-    const one = createSim(8, undefined, 'full');
-    const two = createSim(8, undefined, 'full');
-    const ev = run(one, ticks(120));
-    run(two, ticks(120));
-    expect(serialize(one)).toBe(serialize(two));
-    expect(ev.some((e) => e.type === 'sleep' && e.asleep)).toBe(true);
+    // (Twelfth pass: two minutes, was ten. Most pets left alone now sleep within five. Thirteenth pass: rather than one
+    // seed picked for it, some of the first ten fall asleep within two minutes, and each run is the same both times.)
+    let slept = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const one = createSim(seed, undefined, 'full');
+      const two = createSim(seed, undefined, 'full');
+      const ev = run(one, ticks(120));
+      run(two, ticks(120));
+      expect(serialize(one)).toBe(serialize(two));
+      if (ev.some((e) => e.type === 'sleep' && e.asleep)) slept++;
+    }
+    expect(slept).toBeGreaterThan(0);
   });
 });
 

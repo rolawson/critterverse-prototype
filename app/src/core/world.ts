@@ -87,7 +87,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     returnsAfterSec: 6,
     affordances: {
       eat: (g) => ({
-        drives: { hunger: -0.45 },
+        // (Thirteenth pass: a bite eases upset a little too.)
+        drives: { hunger: -0.45, distress: -g.world.appleCalm },
         // Eating when it is barely hungry gives it a tummy ache, so it learns to wait until it needs to.
         ifNoRelief: { distress: g.world.tummyAche },
         worthwhileAbove: 0.2,
@@ -102,11 +103,12 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   ball: {
     returnsAfterSec: 0,
     affordances: {
-      push: { drives: { boredom: -0.25 }, ifNoRelief: { tiredness: 0.03 }, physical: 'roll', note: 'rolled the ball' },
-      hit: { drives: { boredom: -0.2 }, ifNoRelief: { tiredness: 0.04 }, physical: 'kick', note: 'whacked the ball' },
+      // (Thirteenth pass: playing with it eases upset a little.)
+      push: (g) => ({ drives: { boredom: -0.25, distress: -g.world.ballCalm }, ifNoRelief: { tiredness: 0.03 }, physical: 'roll', note: 'rolled the ball' }),
+      hit: (g) => ({ drives: { boredom: -0.2, distress: -g.world.ballCalm }, ifNoRelief: { tiredness: 0.04 }, physical: 'kick', note: 'whacked the ball' }),
       eat: (g) => ({ drives: { distress: g.world.ballBite }, note: 'bit the ball (yuck)' }),
       // Throwing it is the most fun of all, and tiring (twelfth pass).
-      throw: (g) => ({ drives: { boredom: -g.world.ballThrowFun }, tires: g.world.ballThrowTire, physical: 'throw', note: 'threw the ball' }),
+      throw: (g) => ({ drives: { boredom: -g.world.ballThrowFun, distress: -g.world.ballCalm }, tires: g.world.ballThrowTire, physical: 'throw', note: 'threw the ball' }),
     },
     extras: (g) => [`holding or carrying it: boredom −${g.world.ballHoldFunPerSec} a second`],
   },
@@ -116,7 +118,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // A short lie-down: it eases tiredness only once it is tired enough (`restPaysAbove`), and soreness slowly; it is a
       // little boring, and the bed makes it a little hungrier (twelfth pass).
       rest: (g) => ({
-        drivesPerSec: { tiredness: -g.world.bedRestPerSec, boredom: g.world.restBoredPerSec, pain: -g.world.bedRestSorePerSec },
+        drivesPerSec: { tiredness: -g.world.bedRestPerSec, boredom: g.world.restBoredPerSec, pain: -g.world.bedRestSorePerSec, distress: -g.world.bedCalmPerSec },
         floors: { tiredness: g.world.restPaysAbove },
         drifts: { hunger: g.world.bedHungryPerSec },
         note: 'rested on the bed',
@@ -124,7 +126,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // A proper sleep: the best way to ease tiredness, a second as well as in all (Rob, 11/20). It lasts (see `sleep`
       // in the genome's body numbers), calms its fears, and leaves it a little bored and hungry.
       sleep: (g) => ({
-        drivesPerSec: { tiredness: -g.world.sleepBedPerSec, fear: -g.world.sleepCalmsFearPerSec },
+        drivesPerSec: { tiredness: -g.world.sleepBedPerSec, fear: -g.world.sleepCalmsFearPerSec, distress: -g.world.bedCalmPerSec },
         drifts: { boredom: g.world.bedBoredPerSec, hunger: g.world.bedHungryPerSec },
         note: 'slept on the bed',
       }),
@@ -162,7 +164,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     // (Its light: see `visibility` in sim.ts.)
     extras: (g) => [
       `its light: things within ${g.world.candleLightRange} steps of it catch the eye up to +${g.world.candleLightPull} more, the nearer the more`,
-      `its glow: within ${g.world.candleLightRange} steps it gets drowsy (tiredness +${g.world.candleDrowsyPerSec} a second, not unpleasant); right by the flame (within ${g.body.reach} steps) it perks up (tiredness −${g.world.candlePerkPerSec} a second)`,
+      `its glow: within ${g.world.candleLightRange} steps it gets drowsy (tiredness +${g.world.candleDrowsyPerSec} a second, not unpleasant) and calmer (upset −${g.world.candleGlowCalmPerSec} a second, quietly); right by the flame (within ${g.body.reach} steps) it perks up (tiredness −${g.world.candlePerkPerSec} a second)`,
     ],
   },
   // Turning the handle (push) or whacking it (hit) makes it pop: a fright that follows what it did. Since the twelfth
@@ -219,7 +221,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   lamp: {
     returnsAfterSec: 0,
     affordances: {
-      look: (g) => ({ drivesPerSec: { boredom: -g.world.lampLookPerSec }, note: 'watched the lava lamp' }),
+      // (Thirteenth pass: and it eases upset a little.)
+      look: (g) => ({ drivesPerSec: { boredom: -g.world.lampLookPerSec, distress: -g.world.lampCalmPerSec }, note: 'watched the lava lamp' }),
       push: { physical: 'nudge', note: 'bumped the lava lamp' },
       hit: { physical: 'nudge', note: 'knocked the lava lamp' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'licked the lava lamp (yuck)' }),
@@ -248,8 +251,9 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       // (Twelfth pass: your hand calms its fears too, at any level.)
       come: (g) => ({ drives: { loneliness: -g.world.handNearRelief, fear: -g.world.handNearRelief }, floors: { loneliness: g.world.handComfortAbove }, note: 'came to your hand' }),
-      push: (g) => ({ drives: { loneliness: -g.world.handTouchRelief, fear: -g.world.handTouchRelief }, floors: { loneliness: g.world.handComfortAbove }, note: 'nuzzled your hand' }),
-      hit: (g) => ({ drives: { loneliness: -g.world.handTouchRelief, fear: -g.world.handTouchRelief }, floors: { loneliness: g.world.handComfortAbove }, note: 'pawed at your hand' }),
+      // (Thirteenth pass: touching it eases upset a little, at any level.)
+      push: (g) => ({ drives: { loneliness: -g.world.handTouchRelief, fear: -g.world.handTouchRelief, distress: -g.world.handCalm }, floors: { loneliness: g.world.handComfortAbove }, note: 'nuzzled your hand' }),
+      hit: (g) => ({ drives: { loneliness: -g.world.handTouchRelief, fear: -g.world.handTouchRelief, distress: -g.world.handCalm }, floors: { loneliness: g.world.handComfortAbove }, note: 'pawed at your hand' }),
       eat: { note: 'nibbled your fingers' },
     },
     extras: (g) => [
