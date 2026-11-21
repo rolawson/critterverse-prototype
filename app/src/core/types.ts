@@ -33,6 +33,8 @@ export const CLASSES = [
   'food', 'ball', 'bed', 'candle', 'lit candle', 'jack', 'open jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'empty bowl', 'jambox', 'playing jambox',
   // Thirteenth pass: the plant (sprout to bud, then in flower) and the glass urn (with water, or empty).
   'plant', 'plant in flower', 'water', 'empty urn',
+  // Thirteenth pass, section 12: the lava lamp switched on ('lamp' is the lamp switched off).
+  'glowing lamp',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -462,7 +464,7 @@ export type SimEvent =
   /** It picked a thing up, or let go of it. */
   | { type: 'holding'; tick: number; kind: KindName; held: boolean }
   /** The player lit or blew out the candle, or shut the jack-in-the-box. */
-  | { type: 'toggled'; tick: number; kind: KindName; state: string }
+  | { type: 'toggled'; tick: number; kind: KindName; state: string; /** Who: you, unless it says (the lamp, thirteenth pass). */ by?: 'you' | 'it' }
   /** The player held the food up to it and it took it. */
   | { type: 'handfed'; tick: number }
   /** The doll squeaked: the player squeezed it, or the pet pushed or hit it. `fright` is how much it scared the pet. */

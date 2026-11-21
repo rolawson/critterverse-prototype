@@ -388,8 +388,19 @@ export interface Genome {
     dollCuddleSleepy: number;
     /** Watching the lava lamp eases boredom this much a second. */
     lampLookPerSec: number;
-    /** The lava lamp's slow blobs catch the eye this much. */
+    /** The lava lamp's slow blobs catch the eye this much (while it is on: thirteenth pass). */
     lampDrawsEye: number;
+    /**
+     * The lava lamp turns on and off (thirteenth pass, Rob). Switched on (by you, or the critter pushing or hitting it),
+     * it catches the eye this much as the blobs start, fading. On, it lights up what is near it: things within
+     * `lampLightRange` catch the eye up to `lampLightPull` more, and within its light rest and sleep ease tiredness at
+     * `lampSleepShare` of the rate (where it and a lit candle's light overlap, the stronger counts). Unlike the candle's
+     * glow, it doesn't make it drowsy. Off, it does nothing.
+     */
+    lampOnCatch: number;
+    lampLightPull: number;
+    lampLightRange: number;
+    lampSleepShare: number;
     /**
      * Holding (or carrying) the doll eases boredom this much a second, and tires it this much (unpunished) (twelfth
      * pass; until then holding it eased loneliness, 0.06 a second).
@@ -837,6 +848,7 @@ export function defaultGenome(): Genome {
         { tract: 'attention', input: 'hear:plant in flower', output: 'plant in flower', weight: 0.9 },
         { tract: 'attention', input: 'hear:water', output: 'water', weight: 0.9 },
         { tract: 'attention', input: 'hear:empty urn', output: 'empty urn', weight: 0.9 },
+        { tract: 'attention', input: 'hear:glowing lamp', output: 'glowing lamp', weight: 0.9 },
         // It is born playful and knows to lie down when tired. When hungry it has the urge to put
         // things in its mouth, but it does NOT know which thing is food: that it finds out by
         // biting the wrong things, or sooner if you tell it.
@@ -985,6 +997,10 @@ export function defaultGenome(): Genome {
       dollCuddleSleepy: 0,
       lampLookPerSec: 0.1,
       lampDrawsEye: 0.15,
+      lampOnCatch: 0.6,
+      lampLightPull: 0.35,
+      lampLightRange: 35,
+      lampSleepShare: 0.33,
       dollHoldFunPerSec: 0.02,
       dollHoldTirePerSec: 0.002,
       dollCuddleFearPerSec: 0.03,

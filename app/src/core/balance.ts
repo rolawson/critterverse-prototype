@@ -204,6 +204,11 @@ const EXTRAS: Extra[] = [
     when: (g) => `within ${g.world.candleLightRange} steps: ${Math.round(g.world.candleSleepShare * 100)}% of the rate (here, a sleep on the bed)`,
   },
   {
+    who: 'thing', kind: 'lamp', how: 'resting or sleeping in the lava lamp’s light: tiredness eases more slowly', per: 'second', modifier: true,
+    lastsSec: (g) => g.body.actSeconds.sleep, changes: (g) => ({ tiredness: g.world.sleepBedPerSec * (1 - g.world.lampSleepShare) }),
+    when: (g) => `while it is on; within ${g.world.lampLightRange} steps: ${Math.round(g.world.lampSleepShare * 100)}% of the rate (here, a sleep on the bed, which is 31 steps from the lamp)`,
+  },
+  {
     who: 'thing', kind: 'jambox', how: 'its music, a little way off', per: 'second', lastsSec: (g) => g.world.jamSec,
     changes: (g) => ({ tiredness: -g.world.jamTiredPerSec, boredom: -g.world.jamBoredPerSec, distress: -g.world.jamUpsetPerSec }),
     when: (g) => `${g.body.reach} to ${g.world.jamNearRange} steps away; less farther off`,
@@ -534,6 +539,8 @@ const EYE_EXTRAS: EyeExtra[] = [
   { who: 'thing', kind: 'doll', how: 'a squeak', pull: (g) => g.world.squeakDrawsEye, type: 'event', when: (g) => `fades by half every ${g.world.squeakHalfLifeSec} s` },
   { who: 'thing', source: 'Any thing', how: 'a glimmer: next to a thing it goes with (doll and bed, water and plant, plant under a window)', pull: (g) => g.world.glimmerCatch, type: 'event', when: (g) => `the sparkle lasts ${g.world.glimmerSec} s; fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
   { who: 'thing', kind: 'candle', how: 'its light, on things near it', pull: (g) => g.world.candleLightPull, type: 'light', when: (g) => `while lit; within ${g.world.candleLightRange} steps, the nearer the more` },
+  { who: 'thing', kind: 'lamp', how: 'its light, on things near it', pull: (g) => g.world.lampLightPull, type: 'light', when: (g) => `while it is on; within ${g.world.lampLightRange} steps, the nearer the more (where it and the candle's overlap, the stronger)` },
+  { who: 'thing', kind: 'lamp', how: 'switched on: the blobs start', pull: (g) => g.world.lampOnCatch, type: 'event', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
   { who: 'thing', kind: 'platform', how: 'up there, everything counts as near', pull: (g) => g.brain.proximityPull * g.world.platformSight, type: 'sight', when: () => 'while it is up there; it sees the whole room' },
   { who: 'body', source: 'Its own eyes', how: 'nearness', pull: (g) => g.brain.proximityPull, type: 'sight', when: (g) => `right beside it; nothing at ${g.brain.proximityRange} steps` },
   { who: 'body', source: 'Its own eyes', how: 'sight', pull: () => 0, type: 'sight', when: (g) => `it sees ${Math.round(g.brain.sightShare * 100)}% of the room's width each way; up on the platform, all of it` },

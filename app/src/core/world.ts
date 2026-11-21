@@ -19,8 +19,8 @@ export type DriveChanges = Partial<Record<DriveName, number>>;
  */
 export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop' | 'climb' | 'descend' | 'squeak' | 'empty' | 'throw' | 'play'
   // Thirteenth pass: 'flower', the flower is eaten and the plant cut back; 'drink', a drink from the urn uses one;
-  // 'spill', the urn is knocked over and empties.
-  | 'flower' | 'drink' | 'spill';
+  // 'spill', the urn is knocked over and empties. 'switch', the lava lamp goes on or off.
+  | 'flower' | 'drink' | 'spill' | 'switch';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -247,17 +247,35 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       `a squeak (you press its button, or it pushes or hits it): scared +${g.world.squeakFright} the first time, ${Math.round(100 * g.world.squeakGetsUsed)}% of that each time after (it forgets half of that every ${g.world.squeakForgetHalfLifeSec} quiet seconds); loneliness −${g.world.squeakComfort}; upset −${g.world.squeakCalm}; tiredness −${g.world.squeakWakes}; catches its eye (+${g.world.squeakDrawsEye}, fading)`,
     ],
   },
-  // The lava lamp: slow blobs rising and falling. Watching it (the look action) eases boredom while it lasts.
+  // The lava lamp, switched off (thirteenth pass, Rob: it turns on and off). Off, it does nothing: looking at it is an
+  // ordinary look. Pushing or hitting it switches it on, as the jambox's music comes on, with no fun of its own.
   lamp: {
     returnsAfterSec: 0,
     affordances: {
-      // (Thirteenth pass: and it eases upset a little.)
+      push: { physical: 'switch', note: 'bumped the lava lamp and it came on' },
+      hit: { physical: 'switch', note: 'knocked the lava lamp and it came on' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'licked the lava lamp (yuck)' }),
+    },
+    extras: (g) => [
+      `switched on (you press its button, or it pushes or hits it): catches its eye (+${g.world.lampOnCatch}, fading)`,
+      'off: no blobs, no light, and watching it is an ordinary look',
+    ],
+  },
+  // The lava lamp switched on: slow blobs rising and falling. Watching it (the look action) eases boredom while it lasts,
+  // and upset a little. Its light spoils rest and sleep near it.
+  'glowing lamp': {
+    returnsAfterSec: 0,
+    affordances: {
       look: (g) => ({ drivesPerSec: { boredom: -g.world.lampLookPerSec, distress: -g.world.lampCalmPerSec }, note: 'watched the lava lamp' }),
-      push: { physical: 'nudge', note: 'bumped the lava lamp' },
-      hit: { physical: 'nudge', note: 'knocked the lava lamp' },
+      push: { physical: 'switch', note: 'bumped the lava lamp and it went off' },
+      hit: { physical: 'switch', note: 'knocked the lava lamp and it went off' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'licked the lava lamp (yuck)' }),
     },
     drawsEye: (g) => g.world.lampDrawsEye,
+    extras: (g) => [
+      `its light: things within ${g.world.lampLightRange} steps catch its eye up to +${g.world.lampLightPull} more, the nearer the more`,
+      `resting or sleeping within its light, tiredness eases at ${Math.round(g.world.lampSleepShare * 100)}% of the rate (it isn't drowsy-making, unlike the candle's glow)`,
+    ],
   },
   // The trampoline (tenth pass, in place of the ninth pass's platform): bouncing on it is fun and shakes off a bad
   // mood, and it is a bit rough on the body and a bit scary. The two raised drives release a little punishment.
@@ -465,7 +483,7 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   candle: { states: ['out', 'lit'], classFor: (state) => (state === 'lit' ? 'lit candle' : 'candle') },
   jack: { states: ['shut', 'open'], classFor: (state) => (state === 'open' ? 'open jack' : 'jack') },
   doll: { states: [], classFor: () => 'doll' },
-  lamp: { states: [], classFor: () => 'lamp' },
+  lamp: { states: ['off', 'on'], classFor: (state) => (state === 'on' ? 'glowing lamp' : 'lamp') },
   trampoline: { states: [], classFor: () => 'trampoline' },
   hand: { states: [], classFor: () => 'hand', away: true },
   platform: { states: [], classFor: () => 'platform' },

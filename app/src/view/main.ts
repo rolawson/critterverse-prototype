@@ -66,7 +66,7 @@ if (client.loadNotes?.gaveEatingUrge) {
     'This pet was born before pets knew to eat by themselves, so it may never have fed itself. It has that urge now. ' +
       'If it still won\'t eat, drag the food to it, or press New pet for a fresh one.',
   );
-} else if (addedThings.length > 0 || client.loadNotes?.respread || (client.loadNotes?.removedThings.length ?? 0) > 0) {
+} else if (addedThings.length > 0 || client.loadNotes?.respread || client.loadNotes?.lampOff || (client.loadNotes?.removedThings.length ?? 0) > 0) {
   // A pet from an earlier build: its room has changed, and it has never seen the new things.
   const notes = client.loadNotes!;
   const names: Record<string, string> = {
@@ -89,6 +89,7 @@ if (client.loadNotes?.gaveEatingUrge) {
   const fresh = addedThings.filter((k) => !(notes.removedThings.includes('platform') && k === 'trampoline'));
   if (fresh.length > 0) parts.push(`New in the room: ${and(fresh.map((k) => names[k] ?? k))}.`);
   if (notes.forgotWords.length > 0) parts.push(`It forgot ${and(notes.forgotWords.map((w) => `"${w}"`))}, which were about the platform.`);
+  if (notes.lampOff) parts.push('The lava lamp turns on and off now, and it is off: tap it, then its button, to switch it on. Its light makes rest and sleep near it poorer.');
   if (notes.eased) parts.push('One of its feelings was at its worst when it was saved. A feeling left at its worst too long can now kill it, so it has been eased a little: look after it soon.');
   parts.push('Otherwise it has its words and habits as before.');
   showNotice(parts.join(' '));
@@ -305,7 +306,7 @@ function thingOf(kind: string): SimState['objects'][number] | undefined {
 }
 // One icon per thing you can do something to (twelfth pass: icons, with the words in the tooltip). The same as the
 // thing's own button in the room.
-for (const kind of ['candle', 'jack', 'doll', 'soup', 'jambox', 'urn'] as const) {
+for (const kind of ['candle', 'jack', 'doll', 'soup', 'jambox', 'urn', 'lamp'] as const) {
   el(kind).addEventListener('click', () => {
     const o = thingOf(kind);
     if (o && !latest?.pet.dead) client.send({ type: 'toggle', id: o.id });
@@ -328,18 +329,24 @@ function updateRoomTools(s: SimState): void {
   const b = find('soup');
   const m = find('jambox');
   const u = find('urn');
+  const l = find('lamp');
   const candle = el<HTMLButtonElement>('candle');
   const jack = el<HTMLButtonElement>('jack');
   const doll = el<HTMLButtonElement>('doll');
   const soup = el<HTMLButtonElement>('soup');
   const jam = el<HTMLButtonElement>('jambox');
   const urn = el<HTMLButtonElement>('urn');
+  const lamp = el<HTMLButtonElement>('lamp');
   candle.hidden = !c;
   jack.hidden = !j;
   doll.hidden = !d;
   soup.hidden = !b;
   jam.hidden = !m;
   urn.hidden = !u;
+  lamp.hidden = !l;
+  const glowing = l?.state === 'on';
+  lamp.setAttribute('aria-pressed', String(glowing));
+  tip(lamp, glowing ? 'Switch the lava lamp off (its light makes rest and sleep near it poorer)' : 'Switch the lava lamp on');
   // A toggle keeps one constant accessible name with aria-pressed for its state; the tooltip says what a press will do.
   const lit = c?.state === 'lit';
   tip(candle, lit ? 'Blow the candle out' : 'Light the candle. A lit candle hurts to touch.');
@@ -774,6 +781,8 @@ function logEvents(events: SimEvent[]): void {
         else if (e.kind === 'jack') addLog('You shut the jack-in-the-box.', 'you');
         else if (e.kind === 'soup') addLog('You filled the soup bowl.', 'you');
         else if (e.kind === 'urn') addLog('You filled the water urn.', 'you');
+        // (When it switches the lamp itself, its own line says so.)
+        else if (e.kind === 'lamp' && e.by !== 'it') addLog(e.state === 'on' ? 'You switched the lava lamp on.' : 'You switched the lava lamp off.', 'you');
         break;
       case 'grew':
         // (Cut back to a sprout, it ate the flower: the meal's own line says so.)
@@ -1066,7 +1075,7 @@ function hintFor(t: Thinking): string {
 const REMEDY: Record<string, string> = {
   hunger: '*Drag the apple to it*, or give it soup.',
   tiredness: 'Let it sleep: the bed is best. A *Pat* helps a little.',
-  boredom: 'Give it something to do: the ball, the lava lamp, or *press the jambox*.',
+  boredom: 'Give it something to do: the ball, *switch the lava lamp on*, or *press the jambox*.',
   loneliness: '*Pat it*, hold your pointer by it, or *squeeze the doll*.',
   distress: 'Soup calms it, and so do a squeak of the doll, the trampoline and music.',
   pain: 'Soup is the best thing for it. Resting on the bed helps slowly.',

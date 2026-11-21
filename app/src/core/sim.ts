@@ -277,6 +277,8 @@ export interface LoadNotes {
   forgotWords: string[];
   /** The room got bigger since it was saved, and each thing is in its new place. */
   respread: boolean;
+  /** The lava lamp turns on and off now (thirteenth pass), and it came in switched off. */
+  lampOff: boolean;
   /**
    * A feeling was at its worst when it was saved (twelfth pass: a feeling at its worst too long now kills it), and has
    * been brought down to just inside its low state, so there is time to help.
@@ -683,6 +685,16 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     s.genome.body.approachTimeoutSec = Math.max(s.genome.body.approachTimeoutSec, defaultGenome().body.approachTimeoutSec);
   }
 
+  // The lava lamp turns on and off since the thirteenth pass: a lamp saved before that (always going) comes in off.
+  let lampOff = false;
+  if (Array.isArray(s.objects)) {
+    for (const o of s.objects) {
+      if (!o || o.kind !== 'lamp' || o.state === 'off' || o.state === 'on') continue;
+      setState(o, 'off');
+      lampOff = true;
+    }
+  }
+
   const numbers = (a: unknown, length: number): boolean =>
     Array.isArray(a) && a.length === length && a.every((n) => typeof n === 'number' && Number.isFinite(n));
   const tract = (t: Tract | undefined, nIn: number, nOut: number): boolean =>
@@ -903,6 +915,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     removedThings: retired.removed,
     forgotWords: retired.forgot,
     respread,
+    lampOff,
   };
   return { state: s, notes };
 }
@@ -1174,6 +1187,11 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
         pressJambox(s, o, 'you', ev);
         break;
       }
+      if (o.kind === 'lamp' && o.present) {
+        // The lava lamp's switch (thirteenth pass).
+        switchLamp(s, o, 'you', ev);
+        break;
+      }
       if (o.kind === 'urn' && o.present) {
         // Refilling the urn (thirteenth pass): back to full, whenever it isn't. Its look catches the eye, like the soup's.
         if (s.urn.drinks >= g.world.urnDrinks) break;
@@ -1242,17 +1260,31 @@ function frightWakes(s: SimState, rise: number): void {
 }
 
 /**
- * Light spoils rest and sleep (thirteenth pass, Rob): within a lit candle's light, tiredness eases at only a share of
- * the rate. (Where two lights overlap, the stronger one counts.) 1 when nothing spoils it.
+ * Light spoils rest and sleep (thirteenth pass, Rob): within a lit candle's light, or the lava lamp's while it is on,
+ * tiredness eases at only a share of the rate. (Where two lights overlap, the stronger one counts.) 1 when nothing
+ * spoils it.
  */
 export function restShare(s: SimState): number {
   const w = s.genome.world;
   let share = 1;
   for (const c of s.objects) {
-    if (!c.present || c.kind !== 'candle' || c.state !== 'lit' || s.pet.holding === c.id) continue;
-    if (Math.abs(c.x - s.pet.x) <= w.candleLightRange) share = Math.min(share, w.candleSleepShare);
+    if (!c.present || s.pet.holding === c.id) continue;
+    if (c.kind === 'candle' && c.state === 'lit' && Math.abs(c.x - s.pet.x) <= w.candleLightRange) share = Math.min(share, w.candleSleepShare);
+    if (c.kind === 'lamp' && c.state === 'on' && Math.abs(c.x - s.pet.x) <= w.lampLightRange) share = Math.min(share, w.lampSleepShare);
   }
   return share;
+}
+
+/** How much the light falling on a thing catches the eye: a lit candle's, the lava lamp's while on (the stronger counts). */
+function lightPull(s: SimState, obj: WorldObject): number {
+  const w = s.genome.world;
+  let pull = 0;
+  for (const c of s.objects) {
+    if (c === obj || !c.present) continue;
+    if (c.kind === 'candle' && c.state === 'lit' && w.candleLightRange > 0) pull = Math.max(pull, w.candleLightPull * Math.max(0, 1 - Math.abs(c.x - obj.x) / w.candleLightRange));
+    if (c.kind === 'lamp' && c.state === 'on' && w.lampLightRange > 0) pull = Math.max(pull, w.lampLightPull * Math.max(0, 1 - Math.abs(c.x - obj.x) / w.lampLightRange));
+  }
+  return pull;
 }
 
 /** A rest's or a sleep's drive changes a second, with the tiredness it eases spoiled by any light it lies in. */
@@ -1552,6 +1584,16 @@ function pressJambox(s: SimState, o: WorldObject, by: 'you' | 'it', ev: SimEvent
   ev.push({ type: 'music', tick: s.tick, on: true, by });
   // Music coming on within earshot wakes it (thirteenth pass, Rob; earshot is its sight, the music's own range).
   if (s.pet.asleep && inSight(s, o.x)) wakeUp(s, ev, 'you');
+}
+
+/**
+ * The lava lamp is switched on or off (thirteenth pass, Rob), by you or by the critter pushing or hitting it. On, its
+ * blobs start, which catches the eye (fading); no fun of its own: the fun is in watching it. Off, nothing.
+ */
+function switchLamp(s: SimState, o: WorldObject, by: 'you' | 'it', ev: SimEvent[]): void {
+  setState(o, o.state === 'on' ? 'off' : 'on');
+  if (o.state === 'on') catchEye(s, o, s.genome.world.lampOnCatch);
+  ev.push({ type: 'toggled', tick: s.tick, kind: o.kind, state: o.state, by });
 }
 
 /**
@@ -2150,6 +2192,9 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
     case 'play':
       pressJambox(s, obj, 'it', ev);
       break;
+    case 'switch':
+      switchLamp(s, obj, 'it', ev);
+      break;
     case 'drink':
       useWater(s, obj);
       break;
@@ -2377,10 +2422,8 @@ export function visibility(s: SimState, obj: WorldObject): number {
   let near = Math.max(0, 1 - Math.abs(obj.x - s.pet.x) / b.proximityRange);
   if (s.pet.perch >= 0) near = Math.max(near, w.platformSight);
   let v = b.proximityPull * near + (obj.vx !== 0 ? b.movementPull : 0) + (CLASS_DEFS[CLASSES[obj.cls] as ClassName].drawsEye?.(s.genome) ?? 0);
-  for (const c of s.objects) {
-    if (c === obj || !c.present || c.kind !== 'candle' || c.state !== 'lit' || w.candleLightRange <= 0) continue;
-    v += w.candleLightPull * Math.max(0, 1 - Math.abs(c.x - obj.x) / w.candleLightRange);
-  }
+  // (Thirteenth pass: the lava lamp's light too, while it is on; where two lights overlap, the stronger counts.)
+  v += lightPull(s, obj);
   if (obj.kind === 'doll' && s.pet.squeakAt >= 0) {
     v += w.squeakDrawsEye * Math.pow(0.5, (s.tick - s.pet.squeakAt) / TICK_HZ / Math.max(0.1, w.squeakHalfLifeSec));
   }

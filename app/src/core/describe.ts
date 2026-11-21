@@ -63,6 +63,8 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'plant in flower': 'in flower',
   water: 'with water',
   'empty urn': 'empty',
+  lamp: 'off',
+  'glowing lamp': 'on',
 };
 
 /** What each verb is called on a card (the way a player would say it). */

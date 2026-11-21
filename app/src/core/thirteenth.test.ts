@@ -7,7 +7,7 @@ import { ATT, DEC, attentionInputLabels, attentionInputs, decisionInputLabels, d
 import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { describeInput } from './inspect.ts';
-import { boredomPace, canDo, createSim, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
+import { boredomPace, canDo, createSim, visibility, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
 import { feelingBalance } from './balance.ts';
 import { runUntil, ticks } from './testkit.ts';
 import type { Layout, SimEvent, SimState } from './types.ts';
@@ -694,5 +694,103 @@ describe('boredom builds faster in a bare view (section 10)', () => {
     expect(bored.bareTimes).toBe(2);
     expect(bored.bareBusyAt).toBe(10);
     expect(feelingBalance().find((b) => b.feeling === 'hunger')!.curveBare).toBeUndefined();
+  });
+});
+
+describe('the lava lamp turns on and off (section 12)', () => {
+  it('a new room’s lamp starts off: no blobs, no catch, and looking at it is an ordinary look', () => {
+    const g = defaultGenome();
+    const s = createSim(2, undefined, 'full');
+    const lamp = thing(s, 'lamp');
+    expect(lamp.state).toBe('off');
+    expect(CLASSES[lamp.cls]).toBe('lamp');
+    expect(CLASS_DEFS.lamp.drawsEye).toBeUndefined();
+    expect(CLASS_DEFS.lamp.affordances.look).toBeUndefined();
+    expect(CLASS_DEFS['glowing lamp'].drawsEye?.(g)).toBe(g.world.lampDrawsEye);
+  });
+
+  it('its button switches it on (catching the eye as the blobs start) and off', () => {
+    const s = createSim(2, stillGenome(), 'full');
+    holdStill(s);
+    const lamp = thing(s, 'lamp');
+    const before = visibility(s, lamp);
+    const ev = step(s, [{ type: 'toggle', id: lamp.id }]);
+    expect(lamp.state).toBe('on');
+    expect(CLASSES[lamp.cls]).toBe('glowing lamp');
+    expect(ev.some((e) => e.type === 'toggled' && e.kind === 'lamp' && e.state === 'on' && e.by === 'you')).toBe(true);
+    expect(visibility(s, lamp) - before).toBeGreaterThan(s.genome.world.lampOnCatch * 0.9 + s.genome.world.lampDrawsEye * 0.9);
+    step(s, [{ type: 'toggle', id: lamp.id }]);
+    expect(lamp.state).toBe('off');
+  });
+
+  it('the critter switches it by pushing or hitting it, with no fun of its own', () => {
+    const s = createSim(2, undefined, 'full');
+    const lamp = thing(s, 'lamp');
+    s.pet.x = lamp.x + 3;
+    s.chem.drives[D('boredom')] = 0.5;
+    const on = doUntilEffect(s, 'lamp', 'push');
+    expect(lamp.state).toBe('on');
+    expect(on.some((e) => e.type === 'toggled' && e.by === 'it')).toBe(true);
+    expect(on.some((e) => e.type === 'reward' && e.source.includes('lava lamp'))).toBe(false);
+    doUntilEffect(s, 'glowing lamp', 'hit');
+    expect(lamp.state).toBe('off');
+  });
+
+  it('on, watching it eases boredom and upset as before', () => {
+    const g = defaultGenome();
+    const look = CLASS_DEFS['glowing lamp'].affordances.look;
+    const a = typeof look === 'function' ? look(g) : look;
+    expect(a?.drivesPerSec?.boredom).toBe(-g.world.lampLookPerSec);
+    expect(a?.drivesPerSec?.distress).toBe(-g.world.lampCalmPerSec);
+  });
+
+  it('its light: things near it catch the eye more, and rest and sleep within 35 steps go at a third of the rate', () => {
+    const s = createSim(2, stillGenome(), 'full');
+    holdStill(s);
+    const lamp = thing(s, 'lamp');
+    const doll = thing(s, 'doll');
+    const bed = thing(s, 'bed');
+    expect(lamp.x - bed.x).toBe(31);
+    s.pet.x = bed.x;
+    const dollBefore = visibility(s, doll);
+    expect(restShare(s)).toBe(1);
+    step(s, [{ type: 'toggle', id: lamp.id }]);
+    const near = 1 - Math.abs(lamp.x - doll.x) / s.genome.world.lampLightRange;
+    expect(visibility(s, doll) - dollBefore).toBeCloseTo(s.genome.world.lampLightPull * near, 6);
+    expect(restShare(s)).toBe(s.genome.world.lampSleepShare);
+    // Out of its light, rest is as good as ever.
+    s.pet.x = lamp.x + 40;
+    expect(restShare(s)).toBe(1);
+    // Where the candle's light and the lamp's overlap, the stronger counts (the lamp's, for rest; for the eye, the larger pull).
+    const candle = thing(s, 'candle');
+    candle.x = lamp.x + 5;
+    candle.state = 'lit';
+    candle.cls = C('lit candle');
+    s.pet.x = lamp.x + 2;
+    expect(restShare(s)).toBe(Math.min(s.genome.world.lampSleepShare, s.genome.world.candleSleepShare));
+  });
+
+  it('it doesn’t make it drowsy, unlike the candle’s glow', () => {
+    const run10 = (on: boolean): number => {
+      const s = createSim(2, stillGenome(), 'full');
+      const lamp = thing(s, 'lamp');
+      s.pet.x = lamp.x + 10;
+      holdStill(s);
+      if (on) step(s, [{ type: 'toggle', id: lamp.id }]);
+      s.chem.drives[D('tiredness')] = 0.2;
+      run(s, ticks(10));
+      return s.chem.drives[D('tiredness')];
+    };
+    expect(run10(true)).toBeCloseTo(run10(false), 6);
+  });
+
+  it('an old save’s lamp comes in off, with a notice', () => {
+    const s = createSim(4, undefined, 'full');
+    const old = JSON.parse(serialize(s));
+    for (const o of old.objects) if (o.kind === 'lamp') o.state = '';
+    const { state, notes } = deserializeWithNotes(JSON.stringify(old));
+    expect(thing(state, 'lamp').state).toBe('off');
+    expect(notes.lampOff).toBe(true);
+    expect(deserializeWithNotes(serialize(createSim(4, undefined, 'full'))).notes.lampOff).toBe(false);
   });
 });

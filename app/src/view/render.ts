@@ -288,17 +288,23 @@ function drawDoll(ctx: CanvasRenderingContext2D, x: number, cuddled: boolean): v
 }
 
 /** A lava lamp: a tapered glass on a metal base, with slow blobs rising and falling inside. */
-function drawLamp(ctx: CanvasRenderingContext2D, x: number, time: number): void {
+/**
+ * The lava lamp. On (thirteenth pass: it has a switch), it glows and its blobs rise and fall; off, the glass is pale and
+ * the blobs lie still at the bottom.
+ */
+function drawLamp(ctx: CanvasRenderingContext2D, x: number, on: boolean, time: number): void {
   ctx.fillStyle = 'rgba(0,0,0,0.1)';
   ellipse(ctx, x, FLOOR_Y + 10, 22, 5);
   ctx.fill();
-  const glowAt = FLOOR_Y - 60;
-  const glow = ctx.createRadialGradient(x, glowAt, 4, x, glowAt, 60);
-  glow.addColorStop(0, 'rgba(240,110,160,0.25)');
-  glow.addColorStop(1, 'rgba(240,110,160,0)');
-  ctx.fillStyle = glow;
-  ellipse(ctx, x, glowAt, 60, 60);
-  ctx.fill();
+  if (on) {
+    const glowAt = FLOOR_Y - 60;
+    const glow = ctx.createRadialGradient(x, glowAt, 4, x, glowAt, 60);
+    glow.addColorStop(0, 'rgba(240,110,160,0.25)');
+    glow.addColorStop(1, 'rgba(240,110,160,0)');
+    ctx.fillStyle = glow;
+    ellipse(ctx, x, glowAt, 60, 60);
+    ctx.fill();
+  }
   // Base and cap.
   ctx.fillStyle = '#9aa3ad';
   ctx.beginPath();
@@ -323,20 +329,34 @@ function drawLamp(ctx: CanvasRenderingContext2D, x: number, time: number): void 
   ctx.lineTo(x + 8, FLOOR_Y - 96);
   ctx.lineTo(x - 8, FLOOR_Y - 96);
   ctx.closePath();
-  ctx.fillStyle = '#ffd8e6';
+  ctx.fillStyle = on ? '#ffd8e6' : '#efe6ea';
   ctx.fill();
   ctx.clip();
-  ctx.fillStyle = '#ef5f93';
-  for (let i = 0; i < 4; i++) {
-    const phase = time * (0.25 + i * 0.07) + i * 1.7;
-    const by = FLOOR_Y - 26 - (0.5 - 0.5 * Math.cos(phase)) * 62;
-    const r = 5 + 2.5 * Math.sin(phase * 1.3 + i);
-    ellipse(ctx, x + 3 * Math.sin(phase * 0.8 + i), by, r, r * (1.2 + 0.2 * Math.sin(phase * 2)));
-    ctx.fill();
+  ctx.fillStyle = on ? '#ef5f93' : '#b98a9c';
+  if (on) {
+    for (let i = 0; i < 4; i++) {
+      const phase = time * (0.25 + i * 0.07) + i * 1.7;
+      const by = FLOOR_Y - 26 - (0.5 - 0.5 * Math.cos(phase)) * 62;
+      const r = 5 + 2.5 * Math.sin(phase * 1.3 + i);
+      ellipse(ctx, x + 3 * Math.sin(phase * 0.8 + i), by, r, r * (1.2 + 0.2 * Math.sin(phase * 2)));
+      ctx.fill();
+    }
   }
-  ellipse(ctx, x, FLOOR_Y - 18, 14, 6);
+  ellipse(ctx, x, FLOOR_Y - 18, 14, on ? 6 : 9);
   ctx.fill();
   ctx.restore();
+}
+
+/** The lava lamp's light while it is on (thirteenth pass): a soft pink pool, as wide as its reach. */
+function drawLampLight(ctx: CanvasRenderingContext2D, s: SimState, x: number): void {
+  const r = s.genome.world.lampLightRange * PX_PER_UNIT;
+  if (r <= 0) return;
+  const y = FLOOR_Y - 60;
+  const g = ctx.createRadialGradient(x, y, 10, x, y, r);
+  g.addColorStop(0, 'rgba(240,120,170,0.2)');
+  g.addColorStop(1, 'rgba(240,120,170,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 
 /** A small round trampoline seen from the side: a blue frame, a dark mat that dips when something lands on it, three legs. */
@@ -770,7 +790,7 @@ function drawCandleLight(ctx: CanvasRenderingContext2D, s: SimState, x: number, 
   ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 
-type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'water' | 'play' | 'stop' | 'pat';
+type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'water' | 'play' | 'stop' | 'pat' | 'power';
 
 function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: BadgeIcon, hot: boolean): void {
   ctx.save();
@@ -828,6 +848,18 @@ function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: Ba
     // A stop square: "turn the music off".
     ctx.fillStyle = '#6a58c8';
     ctx.fillRect(x - 7, y - 7, 14, 14);
+  } else if (icon === 'power') {
+    // The power symbol: "switch it on" or "switch it off" (the lava lamp).
+    ctx.strokeStyle = '#c0457a';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(x, y + 1, 8, -Math.PI / 2 + 0.7, -Math.PI / 2 - 0.7 + Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, y - 10);
+    ctx.lineTo(x, y);
+    ctx.stroke();
   } else if (icon === 'pat') {
     // A hand with a heart: "pat it".
     ctx.fillStyle = '#e2523f';
@@ -872,6 +904,7 @@ export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number
   if (o.kind === 'soup' && o.state === 'empty') return { x, y: FLOOR_Y - 60 - lift, icon: 'refill' };
   if (o.kind === 'jambox') return { x, y: FLOOR_Y - 100 - lift, icon: o.state === 'playing' ? 'stop' : 'play' };
   if (o.kind === 'urn' && s.urn.drinks < s.genome.world.urnDrinks) return { x, y: FLOOR_Y - 86 - lift, icon: 'water' };
+  if (o.kind === 'lamp') return { x, y: FLOOR_Y - 130 - lift, icon: 'power' };
   return null;
 }
 
@@ -1431,6 +1464,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   // A lit candle's warm light, under everything.
   s.objects.forEach((o, i) => {
     if (o.present && o.kind === 'candle' && o.state === 'lit') drawCandleLight(ctx, s, objPx[i], heldLift(s, o));
+    if (o.present && o.kind === 'lamp' && o.state === 'on') drawLampLight(ctx, s, objPx[i]);
   });
   // Bed, trampoline and platform first: the pet lies on the bed, bounces on both, and stands on the platform.
   s.objects.forEach((o, i) => {
@@ -1590,7 +1624,7 @@ function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['obje
   else if (name === 'candle' || name === 'lit candle') drawCandle(ctx, x, name === 'lit candle', time);
   else if (name === 'jack' || name === 'open jack') drawJack(ctx, x, name === 'open jack', time);
   else if (name === 'doll') drawDoll(ctx, x, s.pet.attention === o.cls && VERBS[s.pet.action] === 'rest' && s.pet.phase === 'act');
-  else if (name === 'lamp') drawLamp(ctx, x, time);
+  else if (name === 'lamp' || name === 'glowing lamp') drawLamp(ctx, x, name === 'glowing lamp', time);
   else if (name === 'platform') drawPlatform(ctx, x, time);
   else if (name === 'soup' || name === 'empty bowl') drawSoup(ctx, x, name === 'soup', time);
   else if (name === 'jambox' || name === 'playing jambox') drawJambox(ctx, x, name === 'playing jambox', time);
@@ -1675,7 +1709,7 @@ export function hitTest(
       (name === 'jack' && dx < 34 && y > FLOOR_Y - 55) ||
       (name === 'open jack' && dx < 34 && y > FLOOR_Y - 135) ||
       (name === 'doll' && dx < 22 && y > FLOOR_Y - 60) ||
-      (name === 'lamp' && dx < 22 && y > FLOOR_Y - 110) ||
+      ((name === 'lamp' || name === 'glowing lamp') && dx < 22 && y > FLOOR_Y - 110) ||
       (name === 'trampoline' && dx < 54 && y > FLOOR_Y - TRAMPOLINE_TOP - 12) ||
       ((name === 'soup' || name === 'empty bowl') && dx < 32 && y > FLOOR_Y - 40) ||
       ((name === 'jambox' || name === 'playing jambox') && dx < 32 && y > FLOOR_Y - 75) ||
