@@ -5,7 +5,7 @@
 import { meaningName, meaningOf, pendingLive } from './language.ts';
 import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
-import { LAYOUT_V6, run, serialize, step, upgradeLayout } from './sim.ts';
+import { LAYOUT_V6, inSight, run, serialize, step, upgradeLayout } from './sim.ts';
 import type { ClassName, Command, DriveName, MeaningKind, SimEvent, SimState, VerbName, WorldObject, YelpName } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, currentLayout } from './types.ts';
 
@@ -117,8 +117,9 @@ export function teachNoun(s: SimState, cls: ClassName, word: string, opts: Teach
   const events: SimEvent[] = [];
   const startTick = s.tick;
   for (let rep = 1; rep <= maxReps; rep++) {
-    // A person wouldn't point at an empty plate: wait for the thing to be there.
-    runUntil(s, () => s.objects.some((o) => o.cls === c && o.present), ticks(15), events);
+    // A person wouldn't point at an empty plate: wait for the thing to be there. And since the thirteenth pass a tap only
+    // points at a thing it can see: told "it can't see that from here", a person waits until it can.
+    runUntil(s, () => s.objects.some((o) => o.cls === c && o.present && inSight(s, o.x)), ticks(15), events);
     for (const e of step(s, [{ type: 'point', cls: c }])) events.push(e);
     runUntil(s, () => s.pet.attention === c, ticks(2), events);
     for (const e of typeAndSay(s, word, typingSec)) events.push(e);

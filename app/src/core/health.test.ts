@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGenome } from './genome.ts';
-import { createSim, deserialize, run, serialize, step } from './sim.ts';
+import { createSim, deserialize, inSight, run, serialize, step } from './sim.ts';
 import { careFor, oldFeelings, teachCareWords, ticks } from './testkit.ts';
 import { asVersion6Save } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
@@ -248,7 +248,10 @@ describe('health', () => {
       careFor(s, 480, WORDS);
       s.chem.drives[HUNGER] = 0.8;
       const food = CLASSES.indexOf('food');
-      for (let i = 0; i < ticks(30) && !s.objects.some((o) => o.cls === food && o.present); i++) step(s);
+      // (Thirteenth pass: a tap only points at what it can see, so the click comes once the food is in its sight, and
+      // not while it is already eating it: a meal under way before the click was its own idea.)
+      const eating = (): boolean => VERBS[s.pet.action] === 'eat' && s.pet.attention === food;
+      for (let i = 0; i < ticks(30) && !(s.objects.some((o) => o.cls === food && o.present && inSight(s, o.x)) && !eating()); i++) step(s);
       const events = step(s, [{ type: 'point', cls: food }]);
       // Only the choice it makes straight after the click is yours.
       for (let i = 0; i < ticks(1); i++) for (const e of step(s)) events.push(e);

@@ -948,8 +948,16 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       break;
     }
     case 'point': {
-      // You can only point at something that is there.
-      if (Number.isInteger(c.cls) && c.cls >= 0 && c.cls < CLASSES.length && objectOfClass(s, c.cls)) {
+      // You can only point at something that is there, and (thirteenth pass, Rob) that it can see from where it is. A tap
+      // on a thing out of its sight makes no point and takes back any earlier one; the page says it can't see that.
+      const target = Number.isInteger(c.cls) && c.cls >= 0 && c.cls < CLASSES.length ? objectOfClass(s, c.cls) : null;
+      if (target && !inSight(s, target.x)) {
+        if (pendingLive(s) && !s.lang.pending.guessing) s.lang.pending.until = -1;
+        s.brain.pointed.fill(0);
+        ev.push({ type: 'unseen', tick: s.tick, kind: target.kind });
+        break;
+      }
+      if (target) {
         // A click means this thing and nothing else. If a word was waiting for a "yes" about
         // something else, the player has moved on.
         if (pendingLive(s) && !s.lang.pending.guessing) s.lang.pending.until = -1;

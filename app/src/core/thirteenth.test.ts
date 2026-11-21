@@ -103,3 +103,29 @@ describe('more things ease upset, a little (section 2)', () => {
     expect(t.chem.drives[D('distress')]).toBeCloseTo(0.2 - 10 * g.world.candleGlowCalmPerSec, 3);
   });
 });
+
+describe('pointing only at what it can see (section 3)', () => {
+  it('a tap on a thing out of its sight points at nothing, takes back an earlier point, and says so', () => {
+    const s = createSim(2, undefined, 'full');
+    s.pet.x = thing(s, 'bed').x;
+    const near = C('doll');
+    step(s, [{ type: 'point', cls: near }]);
+    expect(s.brain.pointed[near]).toBeGreaterThan(0.9);
+    const far = thing(s, 'jambox');
+    const ev = step(s, [{ type: 'point', cls: far.cls }]);
+    expect(s.brain.pointed.every((p) => p === 0)).toBe(true);
+    expect(ev.some((e) => e.type === 'unseen' && e.kind === 'jambox')).toBe(true);
+    // Its button still works from anywhere.
+    step(s, [{ type: 'toggle', id: far.id }]);
+    expect(far.state).toBe('playing');
+  });
+
+  it('from the platform it sees the whole room, so a tap anywhere points', () => {
+    const s = createSim(2, undefined, 'full');
+    const platform = thing(s, 'platform');
+    s.pet.perch = platform.id;
+    s.pet.x = platform.x;
+    step(s, [{ type: 'point', cls: C('bed') }]);
+    expect(s.brain.pointed[C("bed")]).toBeGreaterThan(0.9);
+  });
+});

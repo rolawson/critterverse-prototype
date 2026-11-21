@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGenome } from './genome.ts';
-import { createSim, deserialize, run, serialize, step } from './sim.ts';
+import { createSim, deserialize, inSight, run, serialize, step } from './sim.ts';
 import { teachName, ticks } from './testkit.ts';
 import { asVersion6Save } from './testkit.ts';
 import type { Command, SimState } from './types.ts';
@@ -197,8 +197,9 @@ describe('the player', () => {
       const s = createSim(seed);
       run(s, ticks(8));
       const target = (s.pet.attention + 1) % s.objects.length;
-      // You can't point at an empty plate: wait for the food to come back.
-      for (let i = 0; i < 600 && !s.objects[target].present; i++) step(s);
+      // You can't point at an empty plate: wait for the food to come back. (Thirteenth pass: nor at a thing it can't see
+      // from where it is, so wait for that too, as a person told "it can't see that from here" would.)
+      for (let i = 0; i < 600 && !(s.objects[target].present && inSight(s, s.objects[target].x)); i++) step(s);
       step(s, [{ type: 'point', cls: target }]);
       run(s, ticks(1));
       if (s.pet.attention === target) looked++;

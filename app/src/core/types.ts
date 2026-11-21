@@ -411,6 +411,8 @@ export type SimEvent =
   | { type: 'music'; tick: number; on: boolean; by: 'you' | 'it' | 'itself' }
   /** The player moved a thing. */
   | { type: 'moved'; tick: number; kind: KindName; x: number; /** Put up on the platform. */ on: boolean }
+  /** The player tapped a thing it can't see from where it is (thirteenth pass): no point was made, and any earlier one is gone. */
+  | { type: 'unseen'; tick: number; kind: KindName }
   /** It picked a thing up, or let go of it. */
   | { type: 'holding'; tick: number; kind: KindName; held: boolean }
   /** The player lit or blew out the candle, or shut the jack-in-the-box. */

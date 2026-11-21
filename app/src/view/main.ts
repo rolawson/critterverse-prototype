@@ -752,7 +752,7 @@ function logEvents(events: SimEvent[]): void {
         addLog('You held the food out and it took it from your hand.', 'you');
         break;
       case 'moved': {
-        const name = e.kind === 'jack' ? 'jack-in-the-box' : e.kind === 'lamp' ? 'lava lamp' : e.kind === 'food' ? 'apple' : e.kind === 'soup' ? 'soup bowl' : e.kind;
+        const name = thingWord(e.kind);
         const up = e.on;
         addLog(up ? `You put the ${name} up on the platform.` : `You moved the ${name}.`, 'you');
         break;
@@ -776,6 +776,11 @@ function logEvents(events: SimEvent[]): void {
       case 'fell':
         addLog('It fell off the platform!', 'bad');
         break;
+      case 'unseen':
+        // A tap on a thing it can't see from where it is: no pointing (thirteenth pass). Its button still works.
+        unseenHintUntil = performance.now() + UNSEEN_HINT_MS;
+        addLog(`It can't see the ${thingWord(e.kind)} from here.`);
+        break;
       case 'reward':
         if (e.source === 'a pat') addLog('You patted it.');
         break;
@@ -786,7 +791,17 @@ function logEvents(events: SimEvent[]): void {
   }
 }
 
+/** What the log calls a thing. */
+function thingWord(kind: string): string {
+  return kind === 'jack' ? 'jack-in-the-box' : kind === 'lamp' ? 'lava lamp' : kind === 'food' ? 'apple' : kind === 'soup' ? 'soup bowl' : kind;
+}
+
 // --- Hint: the one next thing to try ---------------------------------------------------------
+
+/** A tap on a thing out of its sight: the hint says so for a few seconds (thirteenth pass). */
+const UNSEEN_HINT = "It can't see that from here. Tap something nearer, or drag it closer. (Its button still works.)";
+const UNSEEN_HINT_MS = 4000;
+let unseenHintUntil = 0;
 
 const DOING: Record<string, string> = {
   wait: 'waiting',
@@ -1145,7 +1160,7 @@ function onFrame(frame: Frame): void {
     updateRoomTools(frame.state);
     syncTune();
     updateCard();
-    const hint = hintFor(frame.thinking);
+    const hint = now < unseenHintUntil ? UNSEEN_HINT : hintFor(frame.thinking);
     if (hint !== lastHint) {
       lastHint = hint;
       showHint(hint);
