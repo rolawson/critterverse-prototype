@@ -56,6 +56,14 @@ function sameSense(a: MeaningKind, ai: number, b: MeaningKind, bi: number): bool
   return ai === bi && ((a === 'trait' && b === 'body') || (a === 'body' && b === 'trait'));
 }
 /**
+ * A thing and how it is are not rivals for a word (H1, TR2): said at the hot soup, "hot" may be about the soup or its
+ * heat, and only another hot thing can tell which. So a word that is mostly about a thing doesn't push its trait down;
+ * once the trait is what stays the same across things, it is the main meaning, and that pushes the things down.
+ */
+function spares(main: MeaningKind, kind: MeaningKind): boolean {
+  return main === 'noun' && kind === 'trait';
+}
+/**
  * A word in doubt (pass 15) was about a thing or an action, and the doubt is about which: it moves only among those. (A
  * scolded pet is plainly upset and has just cried out, and without this the word it is being corrected on drifted to
  * "upset" or to its cry.)
@@ -352,6 +360,23 @@ export function wordFor(me: Critter, kind: MeaningKind, index: number): WordEntr
       best = w;
       bestStrength = m.strength;
     }
+  }
+  return best;
+}
+
+/**
+ * Its word for its body hot or cold (H1, TR4): a known word mostly about that, or one mostly about the same trait in
+ * things that it has also learned for itself (one word, two senses: "hot").
+ */
+export function bodyWordFor(me: Critter, trait: number): WordEntry | null {
+  const own = wordFor(me, 'body', trait);
+  if (own) return own;
+  const g = me.genome.lang;
+  let best: WordEntry | null = null;
+  for (const w of me.lang.words) {
+    if (!w.known || !((w.body?.[trait] ?? 0) >= g.knownThreshold)) continue;
+    const m = meaningOf(w);
+    if (m?.kind === 'trait' && m.index === trait && (!best || w.body[trait] > best.body[trait])) best = w;
   }
   return best;
 }
@@ -697,7 +722,7 @@ function afterChange(s: SimState, me: Critter, w: WordEntry, ev: SimEvent[]): He
       const links = linksOf(w, kind);
       for (let i = 0; i < links.length; i++) {
         // (A trait's other sense, its body's feeling of it, stays: one word, two senses. H1, TR4.)
-        if (!(after.kind === kind && after.index === i) && !sameSense(after.kind, after.index, kind, i)) links[i] *= 1 - squash;
+        if (!(after.kind === kind && after.index === i) && !sameSense(after.kind, after.index, kind, i) && !spares(after.kind, kind)) links[i] *= 1 - squash;
       }
     }
   }
@@ -830,6 +855,13 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     if (cryJustNow(s, me) >= 0 && !doubted && g.cryPairShare > 0) confirmLinks(s, me, w, g.cryPairShare * plastic, PAIRED, true);
 
     const report = afterChange(s, me, w, ev);
+    // A word it knew for a thing that turns out to be about how things are (H1, TR2: "hot" said at the soup, then at the
+    // torch): it has worked something out, and says so, as when it learns a word.
+    const nowMain = meaningOf(w);
+    if (w.known && !report.justLearned && before && nowMain && (nowMain.kind === 'trait' || nowMain.kind === 'body') && (nowMain.kind !== before.kind || nowMain.index !== before.index)) {
+      report.justLearned = true;
+      ev.push({ type: 'learned', tick: s.tick, word: w.text, shown: shownOf(w), kind: nowMain.kind, name: meaningName(nowMain) });
+    }
     if (overheard) {
       heard.push(doubted ? { ...report, known: false } : report);
       continue;

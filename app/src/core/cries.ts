@@ -4,10 +4,11 @@
 import { DEC, decisionInputs } from './brain.ts';
 import { fadePerTick, injectPunishment, injectReward } from './chemistry.ts';
 import { lowMods } from './low.ts';
-import { actionInFocus, confirmPending, cryWordsIn, denyPending, doubtWord, feelStrength, pendingLive, meaningOf, shownOf, thingNamedIn, wordFor } from './language.ts';
+import { actionInFocus, bodyWordFor, confirmPending, cryWordsIn, denyPending, doubtWord, feelStrength, pendingLive, meaningOf, shownOf, thingNamedIn, wordFor } from './language.ts';
 import { nextRandom } from './rng.ts';
 import type { Critter, HeardWord, SimEvent, SimState, VerbName, WordEntry } from './types.ts';
-import { CLASSES, DRIVES, TICK_HZ, VERBS, YELPS } from './types.ts';
+import { CLASSES, DRIVES, TICK_HZ, TRAITS, VERBS, YELPS } from './types.ts';
+import { bodyStrength } from './heat.ts';
 import { HEARD_QUIET, TOUCH_VERBS, YELP_SOUNDS } from './world.ts';
 import { DELIGHTED, HURT, SELF, secToTicks } from './base.ts';
 import { say, scheduleRedecide } from './critters.ts';
@@ -250,8 +251,27 @@ export function maybeSayFeeling(s: SimState, me: Critter, ev: SimEvent[]): void 
       strongest = strength;
     }
   }
-  if (drive < 0) return;
+  // (H1, TR4: feeling hot or cold is said the same way, with its word for its body hot: "spot hot".)
+  let trait = -1;
+  for (let t = 0; t < TRAITS.length; t++) {
+    const strength = bodyStrength(me, t);
+    if (strength > strongest && bodyWordFor(me, t)) {
+      trait = t;
+      drive = -1;
+      strongest = strength;
+    }
+  }
+  if (drive < 0 && trait < 0) return;
   if (nextRandom(s) >= (g.feelTalkPerSec * strongest) / TICK_HZ) return;
+  if (trait >= 0) {
+    const hotWord = bodyWordFor(me, trait)!;
+    const name = wordFor(me, 'who', SELF);
+    say(s, me, name ? `${shownOf(name)} ${shownOf(hotWord)}` : shownOf(hotWord), ev);
+    pet.lastFeltAt = s.tick;
+    hotWord.body[trait] += g.rehearsal * (1 - hotWord.body[trait]);
+    if (name) name.who[SELF] += g.rehearsal * (1 - name.who[SELF]);
+    return;
+  }
   const feelWord = wordFor(me, 'feel', drive);
   if (!feelWord) return;
   const nameWord = wordFor(me, 'who', SELF);
