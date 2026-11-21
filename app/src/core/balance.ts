@@ -159,6 +159,11 @@ interface Extra {
   modifier?: boolean;
   /** It comes round less than once a minute on its own: once every this many minutes, and why (the flower regrowing). */
   every?: (g: Genome) => { min: number; why: string };
+  /**
+   * The most it can ease a feeling in all, where a floor stops it before it has run its length (the flower's cure: from
+   * the death line, after the bite, down to its floor). Without it a relief that stops at a floor counts in full.
+   */
+  atMost?: (g: Genome) => DriveChanges;
 }
 
 /** The flower comes round once it has grown again: by itself, sprout to flower (thirteenth pass). */
@@ -237,6 +242,8 @@ const EXTRAS: Extra[] = [
   {
     who: 'thing', kind: 'plant', how: 'ate the flower while low: the cure that follows', per: 'second', lastsSec: (g) => g.world.flowerCureSec, quiet: [...DRIVES],
     changes: (g) => ALL(-g.world.flowerCurePerSec), floors: (g) => ALL(g.world.flowerCureFloor), every: flowerEvery,
+    // (A minute of it would be 0.6, but it stops at the floor: at most from the death line, after the bite, down to it.)
+    atMost: (g) => ALL(Math.max(0, g.low.deathAt - g.world.flowerBite - g.world.flowerCureFloor)),
   },
   { who: 'thing', kind: 'plant', how: 'ate the flower while well: bitter', per: 'go', changes: (g) => ({ distress: g.world.flowerBitter }), when: () => 'only while it is in no low state', every: flowerEvery },
   // Glimmers (thirteenth pass): put down by a thing it goes with, the critter's own doing.
@@ -277,15 +284,19 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
   const out: Row[] = [];
   // `floors`: a relief that only counts while the feeling is above this (the hand, a rest), noted on that feeling only.
   // `how often`: a sleep comes round once a sleep cycle; a thing that empties for good waits for you (see the top).
-  const add = (who: Who, source: string, how: string, changes: DriveChanges | undefined, per: 'go' | 'second', lastsSec: number, quiet: readonly DriveName[] = [], when = '', floors?: DriveChanges, often: { verb?: VerbName; empties?: boolean; modifier?: boolean; every?: { min: number; why: string } } = {}): void => {
+  const add = (who: Who, source: string, how: string, changes: DriveChanges | undefined, per: 'go' | 'second', lastsSec: number, quiet: readonly DriveName[] = [], when = '', floors?: DriveChanges, often: { verb?: VerbName; empties?: boolean; modifier?: boolean; every?: { min: number; why: string }; atMost?: DriveChanges } = {}): void => {
     if (!changes) return;
     for (const d of DRIVES) {
       const amount = changes[d];
       if (typeof amount !== 'number' || amount === 0) continue;
       const length = per === 'second' ? lastsSec : 0;
       const floor = floors?.[d];
-      const note = typeof floor === 'number' ? `only while above ${floor}` : when;
-      out.push({ feeling: d, who, source, how, amount: round(amount), per, dose: round(per === 'second' ? amount * length : amount), lastsSec: length, quiet: quiet.includes(d), when: note, sleep: often.verb === 'sleep', needsYou: !!often.empties, modifier: !!often.modifier, every: often.every });
+      const cap = often.atMost?.[d];
+      const full = per === 'second' ? amount * length : amount;
+      const capped = typeof cap === 'number' && Math.abs(full) > cap;
+      const dose = capped ? Math.sign(full) * cap : full;
+      const note = (typeof floor === 'number' ? `only while above ${floor}` : when) + (capped ? `${typeof floor === 'number' || when ? ', so ' : ''}at most ${round(cap)} in all (it stops there before its ${length} s are up)` : '');
+      out.push({ feeling: d, who, source, how, amount: round(amount), per, dose: round(dose), lastsSec: length, quiet: quiet.includes(d), when: note, sleep: often.verb === 'sleep', needsYou: !!often.empties, modifier: !!often.modifier, every: often.every });
     }
   };
 
@@ -351,7 +362,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
   for (const x of EXTRAS) {
     const source = x.who === 'you' ? 'You' : x.who === 'body' ? 'Its own body' : KIND_NAMES[x.kind as KindName];
     const how = typeof x.how === 'function' ? x.how(g) : x.how;
-    add(x.who, source, how, x.changes(g), x.per, x.lastsSec ? x.lastsSec(g) : LASTS_SEC, x.quiet, x.when ? x.when(g) : '', x.floors?.(g), { verb: x.sleep ? 'sleep' : undefined, modifier: x.modifier, every: x.every?.(g) });
+    add(x.who, source, how, x.changes(g), x.per, x.lastsSec ? x.lastsSec(g) : LASTS_SEC, x.quiet, x.when ? x.when(g) : '', x.floors?.(g), { verb: x.sleep ? 'sleep' : undefined, modifier: x.modifier, every: x.every?.(g), atMost: x.atMost?.(g) });
   }
 
   // 5. Being low: each low state makes some other feelings build up (unpunished).
