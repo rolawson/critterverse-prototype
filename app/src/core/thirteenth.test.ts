@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { ATT, DEC, attentionInputLabels, attentionInputs, decisionInputLabels, decisionInputs } from './brain.ts';
 import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
-import { describeInput } from './inspect.ts';
+import { describeInput, inspect } from './inspect.ts';
 import { boredomPace, canDo, createSim, quietForSleep, letDownBy, visibility, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
 import { feelingBalance } from './balance.ts';
 import { runUntil, ticks } from './testkit.ts';
@@ -1092,6 +1092,13 @@ describe('by itself it only goes to sleep somewhere dark and quiet (Rob, 11/20)'
     expect(quietForSleep(s, (lo + hi) / 2)).toBe(false);
     expect(quietForSleep(s, hi + s.genome.body.sleepWindowNear)).toBe(false);
     expect(quietForSleep(s, hi + s.genome.body.sleepWindowNear + 1)).toBe(true);
+  });
+
+  it('tells the player what keeps it off the bed', () => {
+    const s = createSim(3, undefined, 'full');
+    expect(inspect(s).bedKeptAwakeBy).toBe(null);
+    step(s, [{ type: 'toggle', id: thing(s, 'lamp').id }]);
+    expect(inspect(s).bedKeptAwakeBy).toBe('lamp');
   });
 
   it('anywhere with sleepNeedsQuiet 0, as before; says so on the cards; old saves get the rule', () => {

@@ -1289,17 +1289,22 @@ function spreadPain(s: SimState, cls: number, verb: VerbName, rise: number): voi
  * near the jambox while it plays, and not near a window. (Told "sleep", it sleeps anywhere: see `canDo`.)
  */
 export function quietForSleep(s: SimState, x: number): boolean {
+  return whyNoSleep(s, x) === null;
+}
+
+/** What keeps it from going to sleep here by itself, if anything: a light, the music, a window. */
+export function whyNoSleep(s: SimState, x: number): 'lamp' | 'candle' | 'jambox' | 'window' | null {
   const b = s.genome.body;
   const w = s.genome.world;
-  if (!(b.sleepNeedsQuiet > 0)) return true;
+  if (!(b.sleepNeedsQuiet > 0)) return null;
   for (const o of s.objects) {
     if (!o.present || s.pet.holding === o.id) continue;
     const d = Math.abs(o.x - x);
-    if (o.kind === 'candle' && o.state === 'lit' && d <= w.candleLightRange) return false;
-    if (o.kind === 'lamp' && o.state === 'on' && d <= w.lampLightRange) return false;
-    if (o.kind === 'jambox' && o.state === 'playing' && d <= w.jamNearRange) return false;
+    if (o.kind === 'lamp' && o.state === 'on' && d <= w.lampLightRange) return 'lamp';
+    if (o.kind === 'candle' && o.state === 'lit' && d <= w.candleLightRange) return 'candle';
+    if (o.kind === 'jambox' && o.state === 'playing' && d <= w.jamNearRange) return 'jambox';
   }
-  return !ROOMS[s.room].windows.some(([lo, hi]) => x >= lo - b.sleepWindowNear && x <= hi + b.sleepWindowNear);
+  return ROOMS[s.room].windows.some(([lo, hi]) => x >= lo - b.sleepWindowNear && x <= hi + b.sleepWindowNear) ? 'window' : null;
 }
 
 /** A fright wakes it up (thirteenth pass, Rob): tiredness falls by as much as fear rose, quietly (no reward). */

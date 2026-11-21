@@ -478,7 +478,36 @@ function quietSleepPart(): void {
   }
 }
 
-const parts: Record<string, () => void> = { harsh, alone, quietsleep: quietSleepPart, candle, tiring, plant: plantPart, glimmer: glimmerPart, lamp: lampPart, letdown: letdownPart, jack: jackPart, corners: cornersPart, urn: urnPart };
+/**
+ * Jumping and scolding (Rob, 11/20: "it's constantly tired then sleeping then jumping"). A newborn alone 20 minutes,
+ * death off: jumps a minute by 5-minute block, never scolded, and scolded a little after each bounce.
+ */
+function jumpsPart(): void {
+  console.log('\n== Jumping, and scolding it (full room, 30 newborns, 20 minutes, death off) ==');
+  const trial = (seed: number, lagSec: number, fromSec: number): number[] => {
+    const g = defaultGenome();
+    g.low.deathAfterSec = 0;
+    const s = createSim(seed, g, 'full');
+    const jumps = [0, 0, 0, 0];
+    let scoldAt = -1;
+    for (let t = 0; t < ticks(1200); t++) {
+      const ev = step(s, scoldAt === t ? [{ type: 'scold' }] : []);
+      for (const e of ev) {
+        if (e.type !== 'effect' || e.verb !== 'jump') continue;
+        jumps[Math.floor(t / ticks(300))]++;
+        if (lagSec >= 0 && t >= ticks(fromSec)) scoldAt = t + Math.max(1, Math.round(lagSec * TICK_HZ));
+      }
+    }
+    return jumps;
+  };
+  for (const [name, lag, from] of [['never scolded', -1, 0], ['scolded 0.3 s after each bounce', 0.3, 0], ['scolded 1 s after', 1, 0], ['scolded 2 s after', 2, 0], ['scolded 3 s after', 3, 0], ['scolded 0.3 s after, only from minute 10', 0.3, 600]] as const) {
+    const sum = [0, 0, 0, 0];
+    for (const seed of SEEDS) trial(seed, lag, from).forEach((v, i) => (sum[i] += v));
+    console.log(`${name}: jumps a minute, by 5 minutes: ${sum.map((v) => fmt(v / (5 * SEEDS.length), 2)).join(', ')}`);
+  }
+}
+
+const parts: Record<string, () => void> = { harsh, alone, quietsleep: quietSleepPart, jumps: jumpsPart, candle, tiring, plant: plantPart, glimmer: glimmerPart, lamp: lampPart, letdown: letdownPart, jack: jackPart, corners: cornersPart, urn: urnPart };
 const only = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 for (const [name, f] of Object.entries(parts)) if (!only || only === name) f();
 // (Unused helpers kept for the parts still to come.)

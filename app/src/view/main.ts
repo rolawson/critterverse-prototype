@@ -984,7 +984,7 @@ function hintFor(t: Thinking): string {
   // Gone, or close to it: nothing else matters.
   if (t.dead) return `It has died: it was too ${t.dead.feeling} for too long. Press *Start a new pet* when you're ready.`;
   if (t.dying) {
-    return `It is as ${t.dying.feeling} as it can be, and can't take much more (about ${Math.max(1, Math.ceil(t.dying.secondsLeft))} s while you watch). ${REMEDY[t.dying.drive] ?? ''}`;
+    return `It is as ${t.dying.feeling} as it can be, and can't take much more (about ${Math.max(1, Math.ceil(t.dying.secondsLeft))} s while you watch). ${remedy(t, t.dying.drive, wordFor('verb', 'sleep'))}`;
   }
   if (t.guessing) {
     const feedTip = level('hunger') >= 0.6 && !wordFor('verb', 'eat') ? ' If you meant eating, *drag the food to it*.' : '';
@@ -1029,6 +1029,12 @@ function hintFor(t: Thinking): string {
   if (level('tiredness') >= (t.ill ? 0.5 : 0.75) && !(t.doing === 'rest' || t.doing === 'sleep')) {
     const sleep = wordFor('verb', 'sleep') ?? wordFor('verb', 'rest');
     const bed = wordFor('noun', 'bed');
+    // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet. Say what is keeping it off the bed.)
+    if (t.bedKeptAwakeBy) {
+      const [reason, fix] = KEPT_AWAKE[t.bedKeptAwakeBy];
+      const tell = sleep ? `tell it *${sleep}${bed ? ` ${bed}` : ''}*` : 'teach it a word for sleeping';
+      return `It's worn out, and it won't go to sleep on the bed by itself while ${reason}. ${capFirst(fix ? `${fix}, or ${tell}` : tell)}.`;
+    }
     if (sleep) {
       const more = plainFeeling?.drive === 'tiredness' ? ` Or teach it to say so: ${teachFeeling}.` : '';
       return `It's worn out. Tell it: *${sleep}${bed ? ` ${bed}` : ''}*.${more}`;
@@ -1037,7 +1043,7 @@ function hintFor(t: Thinking): string {
   }
   // In a low state (other than from hunger or tiredness, which have their own hints above): what helps.
   const low = t.lows.find((l) => l.drive !== 'hunger' && l.drive !== 'tiredness' && level(l.drive) > 0.6);
-  if (low) return `It's in ${low.state}: it has been ${low.feeling} too long. ${REMEDY[low.drive] ?? ''}`;
+  if (low) return `It's in ${low.state}: it has been ${low.feeling} too long. ${remedy(t, low.drive, wordFor('verb', 'sleep'))}`;
   // It just cried out and has no word for that cry: a word said now, and a pat, becomes its word for it.
   if (t.yelp && !t.yelp.wordKnown && t.yelp.recent && known.length > 0 && !t.ill) {
     const hurt = t.yelp.name === 'hurt';
@@ -1081,6 +1087,28 @@ const REMEDY: Record<string, string> = {
   pain: 'Soup is the best thing for it. Resting on the bed helps slowly.',
   fear: '*Pat it*, or hold your pointer by it. Cuddling the doll, sleep and soup help too.',
 };
+
+/**
+ * What to do about a feeling. For tiredness, when something keeps it from going to sleep on the bed by itself (Rob,
+ * 11/20: it only sleeps by itself somewhere dark and quiet), name it and say how to fix it.
+ */
+function remedy(t: Thinking, drive: string, sleepWord: string | null): string {
+  if (drive !== 'tiredness' || !t.bedKeptAwakeBy) return REMEDY[drive] ?? '';
+  const [reason, fix] = KEPT_AWAKE[t.bedKeptAwakeBy];
+  const tell = sleepWord ? `say *${sleepWord}*` : 'teach it a word for sleep';
+  return `It won't go to sleep on the bed by itself while ${reason}: ${fix ? `${fix}, or ${tell}` : tell}. By itself it only sleeps somewhere dark and quiet.`;
+}
+
+/** What keeps it from going to sleep on the bed by itself, in words, and what the player can do about it. */
+const KEPT_AWAKE: Record<NonNullable<Thinking['bedKeptAwakeBy']>, [string, string | null]> = {
+  lamp: ["the lava lamp's light is on the bed", '*switch the lava lamp off*'],
+  candle: ["the candle's light reaches the bed", '*blow the candle out*'],
+  jambox: ['the music is playing near the bed', '*turn the jambox off*'],
+  window: ['the bed is by a window', null],
+};
+
+/** "*switch it off*" → "*Switch it off*". */
+const capFirst = (text: string): string => text.replace(/^(\*?)(.)/, (_, star: string, c: string) => star + c.toUpperCase());
 
 /** Show a hint, turning *starred* parts bold without ever treating player text as HTML. */
 function showHint(text: string): void {
