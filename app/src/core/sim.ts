@@ -95,6 +95,7 @@ const HUNGER = DRIVES.indexOf('hunger');
 const LONELINESS = DRIVES.indexOf('loneliness');
 const DISTRESS = DRIVES.indexOf('distress');
 const TIREDNESS = DRIVES.indexOf('tiredness');
+const BOREDOM = DRIVES.indexOf('boredom');
 const FEAR = DRIVES.indexOf('fear');
 const PAIN = DRIVES.indexOf('pain');
 const LEAVE = VERBS.indexOf('leave');
@@ -1750,6 +1751,29 @@ function landed(s: SimState, o: WorldObject, ev: SimEvent[]): void {
   } else if (o.kind === 'doll') dollMeetsBed(s, o, 'it', ev);
 }
 
+/** How many things it can see right now: things in the room within its sight, not your hand (thirteenth pass). */
+export function thingsInView(s: SimState): number {
+  return s.objects.filter((o) => o.present && o.kind !== 'hand' && inSight(s, o.x)).length;
+}
+
+/**
+ * How many times as fast boredom builds right now (thirteenth pass, Rob: faster in a bare view). Seeing
+ * `boredomBusyAt` things or more, 1; seeing none, `boredomBareTimes`; a straight line between. Asleep (or dead), 1.
+ */
+export function boredomPace(s: SimState): number {
+  const c = s.genome.chem;
+  if (s.pet.asleep || s.pet.dead || c.boredomBusyAt <= 0) return 1;
+  const bare = Math.max(0, 1 - thingsInView(s) / c.boredomBusyAt);
+  return 1 + (c.boredomBareTimes - 1) * bare;
+}
+
+/** The bare view's extra boredom, on top of its own build-up: quiet, like the build-up itself. */
+function tickBareView(s: SimState): void {
+  const pace = boredomPace(s);
+  if (pace === 1) return;
+  driftDrive(s, BOREDOM, (s.genome.chem.drives.boredom.driftPerSec * (pace - 1)) / TICK_HZ);
+}
+
 /** A thrown urn picked up while it still rolls had already landed and spilled where it was (only a throw rolls it). */
 function caughtRolling(s: SimState, o: WorldObject, ev: SimEvent[]): void {
   if (o.kind === 'urn' && o.vx !== 0) landed(s, o, ev);
@@ -2596,6 +2620,7 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   // (Before the body's own clockwork, so a reward or a punishment is seen at its full strength.)
   tickYelp(s, ev);
   tickChemistry(s);
+  tickBareView(s);
   tickLow(s, ev);
   if (s.pet.dead) {
     s.tick++;

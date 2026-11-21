@@ -130,6 +130,14 @@ export interface FeelingBalance {
   lowAt: number;
   /** It only builds once something sets it off (upset, sore): the curve starts just above where it starts to climb. */
   climbs: boolean;
+  /**
+   * Boredom only (thirteenth pass): the same build-up in a bare view, seeing nothing, `bareTimes` as fast; it builds at
+   * its own rate once it sees `bareBusyAt` things, and between the two in a straight line.
+   */
+  curveBare?: number[];
+  lowInMinBare?: number;
+  bareTimes?: number;
+  bareBusyAt?: number;
 }
 
 interface Extra {
@@ -366,8 +374,21 @@ export function sleepCycleMin(g: Genome = defaultGenome()): number {
   return (g.body.sleepAbove - g.body.sleepWakeBelow) / perMin + (g.body.sleepMinSec + g.body.sleepMaxSec) / 2 / 60;
 }
 
-/** How a feeling builds by itself, second by second as chemistry.ts has it, over 20 minutes. */
-function buildUp(g: Genome, d: DriveName): { curve: number[]; buildFrom: number; lowInMin: number; lowAt: number; climbs: boolean } {
+/**
+ * How a feeling builds by itself, second by second as chemistry.ts has it, over 20 minutes. Boredom has a second line:
+ * in a bare view it builds faster (thirteenth pass), up to `boredomBareTimes` as fast seeing nothing.
+ */
+function buildUp(
+  g: Genome,
+  d: DriveName,
+): Pick<FeelingBalance, 'curve' | 'buildFrom' | 'lowInMin' | 'lowAt' | 'climbs' | 'curveBare' | 'lowInMinBare' | 'bareTimes' | 'bareBusyAt'> {
+  const own = buildLine(g, d, 1);
+  if (d !== 'boredom' || g.chem.boredomBareTimes === 1 || g.chem.boredomBusyAt <= 0) return own;
+  const bare = buildLine(g, d, g.chem.boredomBareTimes);
+  return { ...own, curveBare: bare.curve, lowInMinBare: bare.lowInMin, bareTimes: g.chem.boredomBareTimes, bareBusyAt: g.chem.boredomBusyAt };
+}
+
+function buildLine(g: Genome, d: DriveName, pace: number): { curve: number[]; buildFrom: number; lowInMin: number; lowAt: number; climbs: boolean } {
   const gene = g.chem.drives[d];
   const climbs = gene.climbShare > 0 && gene.driftPerSec <= 0;
   const from = climbs ? Math.min(1, gene.climbsAbove + 0.01) : gene.start;
@@ -376,7 +397,7 @@ function buildUp(g: Genome, d: DriveName): { curve: number[]; buildFrom: number;
   let low = -1;
   const curve = [round(x)];
   for (let sec = 1; sec <= 20 * 60; sec++) {
-    let next = x + gene.driftPerSec;
+    let next = x + gene.driftPerSec * pace;
     if (gene.climbShare > 0 && x > gene.climbsAbove) next += gene.climbShare * x;
     x = Math.min(1, Math.max(0, next * fade));
     if (low < 0 && x >= g.low.above) low = sec / 60;

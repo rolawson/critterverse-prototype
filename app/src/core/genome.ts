@@ -88,6 +88,12 @@ export interface Genome {
     patFearRelief: number;
     /** A pat eases upset this much too (thirteenth pass). Quiet, like the pat's tiredness and fear relief. */
     patUpsetRelief: number;
+    /**
+     * Boredom builds faster in a bare view (thirteenth pass, Rob): awake, seeing `boredomBusyAt` things or more it builds
+     * at its own rate; seeing none, `boredomBareTimes` as fast; in a straight line between. Asleep, as before.
+     */
+    boredomBareTimes: number;
+    boredomBusyAt: number;
   };
 
   /**
@@ -735,6 +741,8 @@ export function defaultGenome(): Genome {
       patTirednessRelief: 0.1,
       patFearRelief: 0.15,
       patUpsetRelief: 0.04,
+      boredomBareTimes: 2,
+      boredomBusyAt: 10,
     },
 
     low: {

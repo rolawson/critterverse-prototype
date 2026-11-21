@@ -4,6 +4,7 @@ import { inspect } from './inspect.ts';
 import { feelStrength, meaningOf } from './language.ts';
 import { createSim, deserialize, run, serialize, step } from './sim.ts';
 import {
+  handFeed,
   knows,
   oldFeelings,
   provokeYelp,
@@ -178,9 +179,14 @@ describe('feelings words', () => {
     // NOTES.md.)
     const s = hungryPet(7);
     expect(teachFeeling(s, 'hunger', 'hungry', { company: true }).learned).toBe(true);
-    // Food comes back and it eats.
+    // Food comes back and it eats. (Thirteenth pass: boredom builds faster in the small room's bare view, and seed 7
+    // found other things to do for two minutes, so if it hasn't eaten in one, you hold the apple out to it.)
     for (const o of s.objects) if (o.cls === FOOD) o.present = true;
-    runUntil(s, () => s.chem.drives[HUNGER] < 0.2, ticks(120));
+    runUntil(s, () => s.chem.drives[HUNGER] < 0.2, ticks(60));
+    for (let i = 0; i < 4 && s.chem.drives[HUNGER] >= 0.2; i++) {
+      handFeed(s);
+      runUntil(s, () => s.chem.drives[HUNGER] < 0.2, ticks(15));
+    }
     expect(s.chem.drives[HUNGER]).toBeLessThan(0.2);
     // Let any talk already in the pipeline finish, then listen.
     run(s, ticks(5));

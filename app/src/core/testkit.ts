@@ -120,7 +120,13 @@ export function teachNoun(s: SimState, cls: ClassName, word: string, opts: Teach
     // A person wouldn't point at an empty plate: wait for the thing to be there. And since the thirteenth pass a tap only
     // points at a thing it can see: told "it can't see that from here", a person waits until it can.
     runUntil(s, () => s.objects.some((o) => o.cls === c && o.present && inSight(s, o.x)), ticks(15), events);
-    for (const e of step(s, [{ type: 'point', cls: c }])) events.push(e);
+    const pointed = step(s, [{ type: 'point', cls: c }]);
+    for (const e of pointed) events.push(e);
+    // Still out of its sight: a person doesn't say the name of a thing it can't see; they wait and try again.
+    if (pointed.some((e) => e.type === 'unseen')) {
+      for (const e of run(s, ticks(gapSec))) events.push(e);
+      continue;
+    }
     runUntil(s, () => s.pet.attention === c, ticks(2), events);
     for (const e of typeAndSay(s, word, typingSec)) events.push(e);
     if (pat && !knows(s, word, 'noun', cls)) {
@@ -259,12 +265,18 @@ export function careFor(s: SimState, seconds: number, words: CareWords): CareRes
   return result;
 }
 
-/** Teach the four words a carer needs, the quick way. Returns whether all four landed. */
+/**
+ * Teach the four words a carer needs, the quick way. Returns whether all four landed. (Thirteenth pass: a word that
+ * didn't take the first time is taught once more, as a person would; with boredom building faster in the small room's
+ * bare view, one pet in ten missed one.)
+ */
 export function teachCareWords(s: SimState, words: CareWords): boolean {
-  teachNoun(s, 'food', words.food, { pat: true });
-  teachVerbByPat(s, 'eat', words.eat);
-  teachNoun(s, 'bed', words.bed, { pat: true });
-  teachVerbByPat(s, 'rest', words.rest);
+  for (let round = 0; round < 2; round++) {
+    if (!knows(s, words.food, 'noun', 'food')) teachNoun(s, 'food', words.food, { pat: true });
+    if (!knows(s, words.eat, 'verb', 'eat')) teachVerbByPat(s, 'eat', words.eat);
+    if (!knows(s, words.bed, 'noun', 'bed')) teachNoun(s, 'bed', words.bed, { pat: true });
+    if (!knows(s, words.rest, 'verb', 'rest')) teachVerbByPat(s, 'rest', words.rest);
+  }
   return (
     knows(s, words.food, 'noun', 'food') &&
     knows(s, words.eat, 'verb', 'eat') &&

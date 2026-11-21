@@ -7,7 +7,8 @@ import { ATT, DEC, attentionInputLabels, attentionInputs, decisionInputLabels, d
 import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { describeInput } from './inspect.ts';
-import { canDo, createSim, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, upgradeLayout } from './sim.ts';
+import { boredomPace, canDo, createSim, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
+import { feelingBalance } from './balance.ts';
 import { runUntil, ticks } from './testkit.ts';
 import type { Layout, SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, VERBS, currentLayout } from './types.ts';
@@ -640,5 +641,58 @@ describe('fitting them in (sections 8, 9 and 11)', () => {
     const urn = thingCard(g, 'urn');
     expect(JSON.stringify(plant)).toContain('0.015');
     expect(JSON.stringify(urn)).toContain('0.38');
+  });
+});
+
+describe('boredom builds faster in a bare view (section 10)', () => {
+  it('seeing 10 things or more, its own rate; seeing none, twice as fast; a straight line between; asleep, its own rate', () => {
+    const s = createSim(2, undefined, 'full');
+    // From the middle it sees the whole room: 13 things.
+    s.pet.x = 115;
+    expect(thingsInView(s)).toBe(13);
+    expect(boredomPace(s)).toBe(1);
+    // By the bed it sees 8 (not the far end): 1.2 times as fast.
+    s.pet.x = thing(s, 'bed').x;
+    expect(thingsInView(s)).toBe(8);
+    expect(boredomPace(s)).toBeCloseTo(1.2, 6);
+    // Up on the platform, everything.
+    s.pet.perch = thing(s, 'platform').id;
+    expect(boredomPace(s)).toBe(1);
+    s.pet.perch = -1;
+    // Asleep, as before.
+    s.pet.asleep = true;
+    expect(boredomPace(s)).toBe(1);
+    s.pet.asleep = false;
+    // The small classic room: 3 things, 1.7 times as fast. Nothing in sight: twice.
+    const c = createSim(2);
+    expect(thingsInView(c)).toBe(3);
+    expect(boredomPace(c)).toBeCloseTo(1.7, 6);
+    for (const o of c.objects) o.present = false;
+    expect(boredomPace(c)).toBe(2);
+  });
+
+  it('it really builds that much faster, quietly (no punishment)', () => {
+    const g = stillGenome();
+    const rate = (room: 'full' | 'classic', x: number): number => {
+      const s = createSim(2, g, room);
+      s.pet.x = x;
+      holdStill(s);
+      s.chem.drives[D('boredom')] = 0.2;
+      run(s, ticks(10));
+      return (s.chem.drives[D('boredom')] - 0.2) / 10;
+    };
+    const busy = rate('full', 115);
+    const bare = rate('classic', createSim(2).pet.x);
+    expect(busy).toBeCloseTo(g.chem.drives.boredom.driftPerSec, 4);
+    expect(bare / busy).toBeCloseTo(1.7, 1);
+  });
+
+  it('the balance score draws two build-up lines for Bored: a full view and a bare one', () => {
+    const bored = feelingBalance().find((b) => b.feeling === 'boredom')!;
+    expect(bored.curveBare?.length).toBe(bored.curve.length);
+    expect(bored.lowInMinBare).toBeLessThan(bored.lowInMin);
+    expect(bored.bareTimes).toBe(2);
+    expect(bored.bareBusyAt).toBe(10);
+    expect(feelingBalance().find((b) => b.feeling === 'hunger')!.curveBare).toBeUndefined();
   });
 });

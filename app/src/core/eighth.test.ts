@@ -148,6 +148,8 @@ describe('feeding it by hand', () => {
       // Biting the ball while there's no food has made it cross, and in the classic room nothing eases that
       // (twelfth pass: upset holds). An angry pet answers less, so calm it first: this is about a hungry pet.
       s.chem.drives[DRIVES.indexOf('distress')] = 0;
+      // (Thirteenth pass: boredom builds faster in the small room's bare view; bored, it would rather play.)
+      s.chem.drives[DRIVES.indexOf('boredom')] = 0;
       s.pet.low.fill(0);
       setFood(s, true);
       // (And awake: told "eat" as it wakes, it eats whatever it woke up looking at, often the bed.)
