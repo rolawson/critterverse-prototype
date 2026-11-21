@@ -3,12 +3,15 @@
 // that let it down, the jack's fun, and getting about tires it.
 
 import { describe, expect, it } from 'vitest';
-import { DEC } from './brain.ts';
+import { ATT, DEC, attentionInputLabels, attentionInputs, decisionInputLabels, decisionInputs } from './brain.ts';
+import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
-import { createSim, deserialize, dollBeside, restShare, run, serialize, step } from './sim.ts';
+import { describeInput } from './inspect.ts';
+import { canDo, createSim, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, upgradeLayout } from './sim.ts';
 import { runUntil, ticks } from './testkit.ts';
-import type { SimEvent, SimState } from './types.ts';
-import { CLASSES, DRIVES, VERBS } from './types.ts';
+import type { Layout, SimEvent, SimState } from './types.ts';
+import { CLASSES, DRIVES, VERBS, currentLayout } from './types.ts';
+import { CLASS_DEFS, PLANT_STAGES, ROOMS, plantFlowerMin, plantStageSec, underWindow } from './world.ts';
 
 const D = (n: string) => DRIVES.indexOf(n as (typeof DRIVES)[number]);
 const V = (n: string) => VERBS.indexOf(n as (typeof VERBS)[number]);
@@ -281,5 +284,361 @@ describe('learning to leave the lit candle alone (section 6)', () => {
   it('with painSpreads 0 the lesson stays with the one action, as before', () => {
     const { s, lit, before } = burn(0);
     expect(weight(s, DEC.see + lit, 'eat')).toBeCloseTo(before.see, 6);
+  });
+});
+
+/** Put the plant at a stage (the class follows: "plant in flower" only in flower). */
+function plantAt(s: SimState, stage: string): SimState['objects'][number] {
+  const p = thing(s, 'plant');
+  p.state = stage;
+  p.cls = C(stage === 'flower' ? 'plant in flower' : 'plant');
+  return p;
+}
+
+/** The critter puts down what it is holding, here, by itself (the "drop" action). */
+function critterPutsDown(s: SimState, kind: string, x: number): SimEvent[] {
+  const o = thing(s, kind);
+  s.pet.x = x;
+  s.pet.perch = -1;
+  s.pet.holding = o.id;
+  o.x = x;
+  o.on = -1;
+  return doUntilEffect(s, CLASSES[o.cls], 'drop', 5);
+}
+
+describe('a plant that grows (section 8)', () => {
+  it('five stages, each half again as long as the one before: about 16 minutes from sprout to flower', () => {
+    const g = defaultGenome();
+    expect([...PLANT_STAGES]).toEqual(['sprout', 'seedling', 'leafy', 'bud', 'flower']);
+    expect([0, 1, 2, 3].map((i) => plantStageSec(g, i) / 60)).toEqual([2, 3, 4.5, 6.75]);
+    expect(plantFlowerMin(g)).toBeCloseTo(16.25, 5);
+    const s = createSim(2, undefined, 'full');
+    expect(thing(s, 'plant').state).toBe('sprout');
+  });
+
+  it('the windows are part of the room; the plant starts a short drag from one, and grows twice as fast under one', () => {
+    expect(ROOMS.full.windows).toEqual([[42, 58], [116, 133], [191, 205]]);
+    const s = createSim(2, stillGenome(), 'full');
+    const plant = thing(s, 'plant');
+    expect(underWindow('full', plant.x)).toBe(-1);
+    const nearest = Math.min(...ROOMS.full.windows.map(([a, b]) => Math.min(Math.abs(plant.x - a), Math.abs(plant.x - b))));
+    expect(nearest).toBeLessThanOrEqual(25);
+    expect(plantGrowRate(s, plant)).toBe(1);
+    plant.x = 120;
+    expect(plantGrowRate(s, plant)).toBe(2);
+    // Under the window, the first stage (2 minutes) takes one.
+    holdStill(s);
+    run(s, ticks(58));
+    expect(plant.state).toBe('sprout');
+    const ev = run(s, ticks(4));
+    expect(plant.state).toBe('seedling');
+    expect(ev.some((e) => e.type === 'grew' && e.stage === 'seedling')).toBe(true);
+  });
+
+  it('looking at it eases upset and loneliness, more the bigger it is; in flower it catches the eye a little', () => {
+    const g = defaultGenome();
+    const look = (cls: 'plant' | 'plant in flower', stage: string) => {
+      const a = CLASS_DEFS[cls].affordances.look;
+      return (typeof a === 'function' ? a(g, stage) : a)!.drivesPerSec!;
+    };
+    const upset = ['sprout', 'seedling', 'leafy', 'bud'].map((st) => look('plant', st).distress!);
+    expect(upset.map((v) => Math.round(v * 1000) / 1000)).toEqual([-0.003, -0.006, -0.009, -0.012]);
+    expect(look('plant', 'sprout').loneliness).toBeCloseTo(-0.002, 6);
+    expect(look('plant in flower', 'flower').distress).toBeCloseTo(-0.015, 6);
+    expect(look('plant in flower', 'flower').loneliness).toBeCloseTo(-0.01, 6);
+    expect(CLASS_DEFS['plant in flower'].drawsEye?.(g)).toBe(0.08);
+    expect(CLASS_DEFS.plant.drawsEye).toBeUndefined();
+  });
+
+  it('eaten while low, the flower eases each low feeling at once (a reward), then cures it for a minute, and the plant is cut back', () => {
+    const s = createSim(2, undefined, 'full');
+    const plant = plantAt(s, 'flower');
+    s.pet.x = plant.x + 3;
+    s.chem.drives[D('distress')] = 0.95;
+    s.pet.low[D('distress')] = 1;
+    const ev = doUntilEffect(s, 'plant in flower', 'eat');
+    expect(ev.some((e) => e.type === 'effect' && e.note.includes('feels better'))).toBe(true);
+    expect(ev.some((e) => e.type === 'reward')).toBe(true);
+    expect(plant.state).toBe('sprout');
+    expect(CLASSES[plant.cls]).toBe('plant');
+    const afterBite = s.chem.drives[D('distress')];
+    expect(afterBite).toBeLessThan(0.95 - 0.04);
+    expect(s.pet.cureUntil).toBeGreaterThan(s.tick);
+    // The cure runs on quietly: about 0.01 a second, no lower than 0.6.
+    const quiet: SimEvent[] = [];
+    for (let i = 0; i < ticks(20); i++) quiet.push(...step(s));
+    expect(s.chem.drives[D('distress')]).toBeLessThan(afterBite - 0.12);
+    run(s, ticks(45));
+    expect(s.pet.cureUntil).toBe(-1);
+  });
+
+  it('eaten while well, the flower is bitter (upset +0.04), and the plant is cut back anyway', () => {
+    const s = createSim(2, undefined, 'full');
+    const plant = plantAt(s, 'flower');
+    s.pet.x = plant.x + 3;
+    s.chem.drives[D('distress')] = 0.1;
+    const ev = doUntilEffect(s, 'plant in flower', 'eat');
+    expect(ev.some((e) => e.type === 'effect' && e.note.includes('bitter'))).toBe(true);
+    expect(ev.some((e) => e.type === 'punishment')).toBe(true);
+    expect(plant.state).toBe('sprout');
+    expect(s.pet.cureUntil).toBe(-1);
+  });
+
+  it('bitten before it flowers, it is leafy and bitter, and the plant is not harmed', () => {
+    const s = createSim(2, undefined, 'full');
+    const plant = plantAt(s, 'leafy');
+    s.pet.x = plant.x + 3;
+    s.chem.drives[D('distress')] = 0.1;
+    const ev = doUntilEffect(s, 'plant', 'eat');
+    expect(ev.some((e) => e.type === 'effect' && e.note.includes('bit the plant'))).toBe(true);
+    expect(plant.state).toBe('leafy');
+  });
+
+  it('the critter can push the pot about but not pick it up', () => {
+    const s = createSim(2, undefined, 'full');
+    const plant = thing(s, 'plant');
+    s.pet.x = plant.x + 3;
+    s.pet.attention = plant.cls;
+    expect(canDo(s, V('push'))).toBe(true);
+    expect(canDo(s, V('grab'))).toBe(false);
+    expect(canDo(s, V('carry'))).toBe(false);
+    const was = plant.x;
+    doUntilEffect(s, 'plant', 'push');
+    expect(plant.x).not.toBe(was);
+  });
+});
+
+describe('a glass urn of water (section 9)', () => {
+  it('a drink eases hunger, tiredness, upset and fright, and uses one of its three drinks', () => {
+    const g = defaultGenome();
+    const s = createSim(2, undefined, 'full');
+    const urn = thing(s, 'urn');
+    expect(s.urn.drinks).toBe(3);
+    s.pet.x = urn.x + 3;
+    for (const d of ['hunger', 'tiredness', 'distress', 'fear']) s.chem.drives[D(d)] = 0.7;
+    const ev = doUntilEffect(s, 'water', 'eat');
+    expect(ev.some((e) => e.type === 'effect' && e.note === 'drank the water')).toBe(true);
+    expect(s.chem.drives[D('hunger')]).toBeLessThan(0.7 - g.world.waterFill + 0.03);
+    expect(s.chem.drives[D('tiredness')]).toBeLessThan(0.7 - g.world.waterRefresh + 0.03);
+    expect(s.urn.drinks).toBe(2);
+    // Two more drinks empty it; it is the empty urn to the brain then, and stays so.
+    for (let i = 0; i < 2; i++) {
+      s.chem.drives[D('hunger')] = 0.7;
+      doUntilEffect(s, 'water', 'eat');
+    }
+    expect(s.urn.drinks).toBe(0);
+    expect(urn.state).toBe('empty');
+    expect(CLASSES[urn.cls]).toBe('empty urn');
+    run(s, ticks(30));
+    expect(urn.state).toBe('empty');
+  });
+
+  it('refilled with its button whenever it isn’t full', () => {
+    const s = createSim(2, undefined, 'full');
+    const urn = thing(s, 'urn');
+    expect(step(s, [{ type: 'toggle', id: urn.id }]).some((e) => e.type === 'toggled')).toBe(false);
+    s.urn.drinks = 1;
+    const ev = step(s, [{ type: 'toggle', id: urn.id }]);
+    expect(ev.some((e) => e.type === 'toggled' && e.kind === 'urn')).toBe(true);
+    expect(s.urn.drinks).toBe(3);
+    expect(urn.state).toBe('full');
+  });
+
+  it('knocked over, it spills it all, with no upset', () => {
+    const s = createSim(2, undefined, 'full');
+    const urn = thing(s, 'urn');
+    s.pet.x = urn.x + 3;
+    s.chem.drives[D('distress')] = 0.1;
+    const ev = doUntilEffect(s, 'water', 'hit');
+    expect(s.urn.drinks).toBe(0);
+    expect(urn.state).toBe('empty');
+    expect(ev.some((e) => e.type === 'punishment')).toBe(false);
+  });
+
+  it('dragged by the plant, it waters it: twice as fast for 5 minutes; watering again restarts the 5 minutes', () => {
+    const s = createSim(2, stillGenome(), 'full');
+    holdStill(s);
+    const urn = thing(s, 'urn');
+    const plant = thing(s, 'plant');
+    const ev = step(s, [{ type: 'move', id: urn.id, x: plant.x + 4 }]);
+    expect(ev.some((e) => e.type === 'watered' && e.by === 'you')).toBe(true);
+    expect(ev.some((e) => e.type === 'glimmer' && e.pair === 'water and plant' && e.paid === 0)).toBe(true);
+    expect(s.urn.drinks).toBe(2);
+    expect(plantGrowRate(s, plant)).toBe(2);
+    expect(s.plant.wateredUntil - s.tick).toBe(ticks(300) - 1);
+    run(s, ticks(100));
+    step(s, [{ type: 'move', id: urn.id, x: plant.x - 4 }]);
+    expect(s.plant.wateredUntil - s.tick).toBe(ticks(300) - 1);
+    // Out of reach, it waters nothing; empty, it waters nothing.
+    const far = step(s, [{ type: 'move', id: urn.id, x: plant.x + 30 }]);
+    expect(far.some((e) => e.type === 'watered')).toBe(false);
+    s.urn.drinks = 0;
+    urn.state = 'empty';
+    urn.cls = C('empty urn');
+    expect(step(s, [{ type: 'move', id: urn.id, x: plant.x + 4 }]).some((e) => e.type === 'watered')).toBe(false);
+  });
+
+  it('it can be picked up and carried; thrown, it spills where it lands', () => {
+    const s = createSim(2, undefined, 'full');
+    const urn = thing(s, 'urn');
+    s.pet.x = urn.x + 3;
+    doUntilEffect(s, 'water', 'grab');
+    expect(s.pet.holding).toBe(urn.id);
+    const ev = doUntilEffect(s, 'water', 'throw');
+    expect(ev.some((e) => e.type === 'thrown' && e.kind === 'urn')).toBe(true);
+    expect(s.urn.drinks).toBe(3);
+    // It spills once it lands and stops rolling, or when it is picked up while it still rolls.
+    runUntil(s, () => urn.vx === 0 || s.pet.holding === urn.id, ticks(10));
+    if (urn.vx !== 0) step(s, [{ type: 'hold', id: urn.id, x: urn.x }]);
+    else step(s);
+    expect(s.urn.drinks).toBe(0);
+    expect(urn.state).toBe('empty');
+  });
+});
+
+describe('glimmers: things that go together (section 11)', () => {
+  it('the critter putting the doll by the bed pays boredom 0.1 at once; then not again until they’ve been apart 2 minutes', () => {
+    const g = defaultGenome();
+    const s = createSim(2, undefined, 'full');
+    const bed = thing(s, 'bed');
+    s.chem.drives[D('boredom')] = 0.5;
+    const ev = critterPutsDown(s, 'doll', bed.x + 4);
+    const shine = ev.find((e) => e.type === 'glimmer');
+    expect(shine).toMatchObject({ pair: 'doll and bed', by: 'it' });
+    expect(shine && shine.type === 'glimmer' && shine.paid).toBeCloseTo(g.world.glimmerPay, 5);
+    expect(ev.some((e) => e.type === 'reward' && e.source === 'a glimmer')).toBe(true);
+    expect(s.glimmer.shows.length).toBe(1);
+    // At once again: nothing.
+    const again = critterPutsDown(s, 'doll', bed.x + 2);
+    expect(again.some((e) => e.type === 'glimmer')).toBe(false);
+    // Apart for 2 minutes, it is ready again, and pays a little less (it got used to it, and forgot some).
+    thing(s, 'doll').x = bed.x + 40;
+    s.pet.holding = -1;
+    holdStill(s);
+    for (let i = 0; i < ticks(125); i++) {
+      thing(s, 'doll').x = bed.x + 40;
+      step(s);
+    }
+    expect(s.glimmer.dollBedArmed).toBe(true);
+    s.chem.drives[D('boredom')] = 0.5;
+    const later = critterPutsDown(s, 'doll', bed.x + 4).find((e) => e.type === 'glimmer');
+    const paid = later && later.type === 'glimmer' ? later.paid : 0;
+    expect(paid).toBeLessThan(g.world.glimmerPay);
+    expect(paid).toBeGreaterThan(g.world.glimmerPay * g.world.glimmerGetsUsed);
+  });
+
+  it('when you make a pair, it glimmers and catches the eye but pays nothing', () => {
+    const s = createSim(2, stillGenome(), 'full');
+    holdStill(s);
+    const bed = thing(s, 'bed');
+    const doll = thing(s, 'doll');
+    const ev = step(s, [{ type: 'move', id: doll.id, x: bed.x + 4 }]);
+    expect(ev.some((e) => e.type === 'glimmer' && e.pair === 'doll and bed' && e.by === 'you' && e.paid === 0)).toBe(true);
+    expect(ev.some((e) => e.type === 'reward')).toBe(false);
+    expect(s.glimmer.dollBedArmed).toBe(true);
+  });
+
+  it('the critter watering the plant pays only when the plant wasn’t watered already', () => {
+    const s = createSim(2, undefined, 'full');
+    const plant = thing(s, 'plant');
+    s.chem.drives[D('boredom')] = 0.5;
+    const first = critterPutsDown(s, 'urn', plant.x + 3);
+    expect(first.some((e) => e.type === 'watered' && e.by === 'it')).toBe(true);
+    expect(first.some((e) => e.type === 'glimmer' && e.pair === 'water and plant' && e.paid > 0)).toBe(true);
+    const second = critterPutsDown(s, 'urn', plant.x + 2);
+    expect(second.some((e) => e.type === 'watered')).toBe(true);
+    expect(second.some((e) => e.type === 'glimmer')).toBe(false);
+  });
+
+  it('the plant under a window glimmers there for you, and pays nothing', () => {
+    const s = createSim(2, stillGenome(), 'full');
+    holdStill(s);
+    const plant = thing(s, 'plant');
+    const ev = step(s, [{ type: 'move', id: plant.id, x: 120 }]);
+    expect(ev.some((e) => e.type === 'glimmer' && e.pair === 'plant and window' && e.paid === 0)).toBe(true);
+    expect(s.glimmer.shows.at(-1)?.window).toBe(1);
+  });
+
+  it('with the glimmer pay at 0 it still glimmers, and pays nothing', () => {
+    const g = defaultGenome();
+    g.world.glimmerPay = 0;
+    const s = createSim(2, g, 'full');
+    const ev = critterPutsDown(s, 'doll', thing(s, 'bed').x + 4);
+    expect(ev.some((e) => e.type === 'glimmer' && e.paid === 0)).toBe(true);
+    expect(ev.some((e) => e.type === 'reward' && e.source === 'a glimmer')).toBe(false);
+  });
+
+  it('both layers know what it holds: "holding: X", as strong as seeing a thing', () => {
+    const s = createSim(2, undefined, 'full');
+    const doll = thing(s, 'doll');
+    s.pet.holding = doll.id;
+    const att = attentionInputs(s);
+    const dec = decisionInputs(s);
+    expect(attentionInputLabels()[ATT.hold + C('doll')]).toBe('holding:doll');
+    expect(decisionInputLabels()[DEC.hold + C('doll')]).toBe('holding:doll');
+    expect(att[ATT.hold + C('doll')]).toBe(s.genome.brain.seeActivity);
+    expect(dec[DEC.hold + C('doll')]).toBe(s.genome.brain.seeActivity);
+    expect(att[ATT.hold + C('bed')]).toBe(0);
+    expect(describeInput('holding:doll')).toContain('holding the doll');
+  });
+});
+
+describe('fitting them in (sections 8, 9 and 11)', () => {
+  const LAYOUT_V11: Layout = {
+    ...currentLayout(),
+    classes: CLASSES.filter((c) => !['plant', 'plant in flower', 'water', 'empty urn'].includes(c)),
+    holds: undefined,
+  };
+
+  /** A save as the twelfth-pass build wrote it: no plant or urn, no glimmers, no "holding: X" inputs. */
+  function asVersion11Save(s: SimState): string {
+    const copy = JSON.parse(serialize(s)) as SimState;
+    copy.objects = copy.objects.filter((o) => o.kind !== 'plant' && o.kind !== 'urn');
+    upgradeLayout(copy, currentLayout(), LAYOUT_V11);
+    const known = new Set<string>([...LAYOUT_V11.classes, ...LAYOUT_V11.verbs, ...LAYOUT_V11.drives, ...LAYOUT_V11.states, 'bias']);
+    const names = (label: string): string[] => (label === 'bias' ? [] : label.split('+').map((p) => p.slice(p.indexOf(':') + 1)));
+    copy.genome.brain.instincts = copy.genome.brain.instincts.filter((g) => [...names(g.input), g.output].every((n) => known.has(n)));
+    const old = copy as unknown as Record<string, unknown>;
+    old.version = 11;
+    delete old.plant;
+    delete old.urn;
+    delete old.glimmer;
+    const pet = copy.pet as Partial<SimState['pet']>;
+    delete pet.patsAsleep;
+    delete pet.cureUntil;
+    delete pet.cureDrives;
+    return JSON.stringify(old);
+  }
+
+  it('an old save gets the plant (a sprout) and the urn (full), and the brain gains the four things and the holding inputs at zero', () => {
+    const s = createSim(5, undefined, 'full');
+    run(s, ticks(20));
+    const { state: loaded, notes } = deserializeWithNotes(asVersion11Save(s));
+    expect(loaded.version).toBe(12);
+    expect(notes.addedThings).toEqual(expect.arrayContaining(['plant', 'urn']));
+    expect(thing(loaded, 'plant').state).toBe('sprout');
+    expect(thing(loaded, 'urn').state).toBe('full');
+    expect(loaded.urn.drinks).toBe(3);
+    expect(loaded.glimmer.habit).toEqual([0, 0]);
+    expect(loaded.layout.holds).toBe(true);
+    const labels = decisionInputLabels();
+    for (let i = 0; i < labels.length; i++) {
+      if (!labels[i].startsWith('holding:')) continue;
+      for (let o = 0; o < VERBS.length; o++) expect(loaded.brain.decision.excSlow[i * VERBS.length + o]).toBe(0);
+    }
+    // Each new thing has the usual instinct: hear its word, look at it.
+    for (const c of ['plant', 'plant in flower', 'water', 'empty urn']) {
+      expect(loaded.genome.brain.instincts.some((g) => g.input === `hear:${c}` && g.output === c)).toBe(true);
+    }
+    // And it runs on.
+    run(loaded, ticks(30));
+  });
+
+  it('both new things have info cards with their numbers', () => {
+    const g = defaultGenome();
+    const plant = thingCard(g, 'plant');
+    const urn = thingCard(g, 'urn');
+    expect(JSON.stringify(plant)).toContain('0.015');
+    expect(JSON.stringify(urn)).toContain('0.38');
   });
 });

@@ -79,6 +79,8 @@ if (client.loadNotes?.gaveEatingUrge) {
     platform: 'a floating platform (it can climb up, and fall off)',
     soup: 'a bowl of soup (press the button on the empty bowl to refill it)',
     jambox: 'a jambox, at the far right (tap it, then its button, to turn music on for a minute, and again to turn it off)',
+    plant: 'a plant in a pot (it grows while the game is open, faster under a window and when watered, and flowers in the end)',
+    urn: 'a glass urn of water (it drinks from it; put it by the plant to water it; tap it, then its button, to refill it)',
   };
   const and = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
   const parts: string[] = [];
@@ -303,7 +305,7 @@ function thingOf(kind: string): SimState['objects'][number] | undefined {
 }
 // One icon per thing you can do something to (twelfth pass: icons, with the words in the tooltip). The same as the
 // thing's own button in the room.
-for (const kind of ['candle', 'jack', 'doll', 'soup', 'jambox'] as const) {
+for (const kind of ['candle', 'jack', 'doll', 'soup', 'jambox', 'urn'] as const) {
   el(kind).addEventListener('click', () => {
     const o = thingOf(kind);
     if (o && !latest?.pet.dead) client.send({ type: 'toggle', id: o.id });
@@ -325,16 +327,19 @@ function updateRoomTools(s: SimState): void {
   const d = find('doll');
   const b = find('soup');
   const m = find('jambox');
+  const u = find('urn');
   const candle = el<HTMLButtonElement>('candle');
   const jack = el<HTMLButtonElement>('jack');
   const doll = el<HTMLButtonElement>('doll');
   const soup = el<HTMLButtonElement>('soup');
   const jam = el<HTMLButtonElement>('jambox');
+  const urn = el<HTMLButtonElement>('urn');
   candle.hidden = !c;
   jack.hidden = !j;
   doll.hidden = !d;
   soup.hidden = !b;
   jam.hidden = !m;
+  urn.hidden = !u;
   // A toggle keeps one constant accessible name with aria-pressed for its state; the tooltip says what a press will do.
   const lit = c?.state === 'lit';
   tip(candle, lit ? 'Blow the candle out' : 'Light the candle. A lit candle hurts to touch.');
@@ -350,6 +355,9 @@ function updateRoomTools(s: SimState): void {
   const playing = m?.state === 'playing';
   jam.setAttribute('aria-pressed', String(playing));
   tip(jam, playing ? 'Turn the music off' : 'Play music for a minute');
+  const full = !u || s.urn.drinks >= s.genome.world.urnDrinks;
+  urn.disabled = full;
+  label(urn, full ? 'Refill the water urn (it is full)' : s.urn.drinks === 0 ? 'Refill the water urn (it is empty)' : 'Top up the water urn');
 }
 
 // --- Buttons in the room: a thing's button shows once you tap the thing (Rob, 11/20) ---------------------------------
@@ -765,6 +773,21 @@ function logEvents(events: SimEvent[]): void {
         if (e.kind === 'candle') addLog(e.state === 'lit' ? 'You lit the candle.' : 'You blew the candle out.', 'you');
         else if (e.kind === 'jack') addLog('You shut the jack-in-the-box.', 'you');
         else if (e.kind === 'soup') addLog('You filled the soup bowl.', 'you');
+        else if (e.kind === 'urn') addLog('You filled the water urn.', 'you');
+        break;
+      case 'grew':
+        // (Cut back to a sprout, it ate the flower: the meal's own line says so.)
+        if (e.stage === 'flower') addLog('The plant is in flower!', 'learned');
+        else if (e.stage !== 'sprout') addLog(`The plant grew: it is ${e.stage === 'leafy' ? 'leafy' : `a ${e.stage}`} now.`);
+        break;
+      case 'watered':
+        addLog(e.by === 'you' ? 'You watered the plant.' : 'It watered the plant!', e.by === 'you' ? 'you' : 'learned');
+        break;
+      case 'glimmer':
+        // Two things that go together: the log says so once it was the critter's doing, or the plant under a window.
+        if (e.pair === 'plant and window') addLog('The plant glimmers under the window: it grows faster there.');
+        else if (e.pair === 'doll and bed' && e.by === 'it') addLog('It put the doll by the bed. They glimmer.', 'learned');
+        else if (e.pair === 'doll and bed') addLog('The doll and the bed glimmer: they go together.');
         break;
       case 'squeak':
         playSqueak();
@@ -793,7 +816,7 @@ function logEvents(events: SimEvent[]): void {
 
 /** What the log calls a thing. */
 function thingWord(kind: string): string {
-  return kind === 'jack' ? 'jack-in-the-box' : kind === 'lamp' ? 'lava lamp' : kind === 'food' ? 'apple' : kind === 'soup' ? 'soup bowl' : kind;
+  return kind === 'jack' ? 'jack-in-the-box' : kind === 'lamp' ? 'lava lamp' : kind === 'food' ? 'apple' : kind === 'soup' ? 'soup bowl' : kind === 'urn' ? 'water urn' : kind;
 }
 
 // --- Hint: the one next thing to try ---------------------------------------------------------

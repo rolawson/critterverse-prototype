@@ -78,6 +78,7 @@ export function describeInput(label: string): string {
       if (kind === 'see') return name === 'hand' ? 'sees your hand' : `sees ${name}`;
       if (kind === 'hear') return `heard a word for "${name}"`;
       if (kind === 'is') return name === 'holding' ? 'holding something' : name === 'asleep' ? 'asleep' : name;
+      if (kind === 'holding') return `holding the ${name}`;
       return part;
     })
     .join(' + ');

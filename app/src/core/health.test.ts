@@ -246,12 +246,12 @@ describe('health', () => {
       run(s, ticks(8));
       teachCareWords(s, WORDS);
       careFor(s, 480, WORDS);
-      s.chem.drives[HUNGER] = 0.8;
       const food = CLASSES.indexOf('food');
       // (Thirteenth pass: a tap only points at what it can see, so the click comes once the food is in its sight, and
-      // not while it is already eating it: a meal under way before the click was its own idea.)
+      // not while it is already going for it: a meal under way before the click was its own idea. Then it is hungry.)
       const eating = (): boolean => VERBS[s.pet.action] === 'eat' && s.pet.attention === food;
-      for (let i = 0; i < ticks(30) && !(s.objects.some((o) => o.cls === food && o.present && inSight(s, o.x)) && !eating()); i++) step(s);
+      for (let i = 0; i < ticks(120) && !(s.objects.some((o) => o.cls === food && o.present && inSight(s, o.x)) && !eating()); i++) step(s);
+      s.chem.drives[HUNGER] = 0.8;
       const events = step(s, [{ type: 'point', cls: food }]);
       // Only the choice it makes straight after the click is yours.
       for (let i = 0; i < ticks(1); i++) for (const e of step(s)) events.push(e);

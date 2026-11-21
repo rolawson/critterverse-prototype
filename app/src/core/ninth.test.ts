@@ -196,7 +196,7 @@ describe('old saves in the new room', () => {
       const { state, notes } = deserializeWithNotes(json);
       expect(state.version).toBe(12);
       expect(state.room).toBe('full');
-      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox']);
+      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox', 'plant', 'urn']);
       // (Since the tenth pass the full room is wider, and its things have new places.)
       expect(notes.respread).toBe(true);
       expect(notes.gaveEatingUrge).toBe(false);
@@ -405,8 +405,8 @@ describe('grab, carry and drop', () => {
     expect(bed.homeX).toBe(40);
     expect(ev.some((e) => e.type === 'moved' && e.kind === 'bed')).toBe(true);
     step(s, [{ type: 'move', id: bed.id, x: 500 }]);
-    // (The full room is 205 wide since the twelfth pass; walls 5 in from each end.)
-    expect(bed.x).toBeLessThanOrEqual(200);
+    // (The full room is 230 wide since the thirteenth pass; walls 5 in from each end.)
+    expect(bed.x).toBeLessThanOrEqual(225);
     const ball = s.objects.find((o) => o.kind === 'ball')!;
     doIt(s, 'ball', 'grab');
     expect(s.pet.holding).toBe(ball.id);

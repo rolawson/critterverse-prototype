@@ -19,7 +19,7 @@
         </header>
 
         <div class="stage-wrap">
-          <canvas id="stage" aria-label="The room, which scrolls sideways: your pet, an apple, a bowl of soup, a ball, a bed, a candle, a jack-in-the-box, a doll, a lava lamp, a floating platform, a trampoline and a jambox. Click a thing to point at it and see what you can do with it. Drag any thing to move it and show it to your pet, or drag the food to the pet to feed it by hand. Drag the empty floor to scroll. Tap the pet to say the next word is about the pet itself: its name, or once it has one, how it feels. Use the Pat button to pat it."></canvas>
+          <canvas id="stage" aria-label="The room, which scrolls sideways: your pet, an apple, a bowl of soup, a ball, a bed, a candle, a jack-in-the-box, a doll, a lava lamp, a floating platform, a trampoline, a jambox, a plant in a pot, and a glass urn of water. Click a thing to point at it and see what you can do with it. Drag any thing to move it and show it to your pet, or drag the food to the pet to feed it by hand. Drag the empty floor to scroll. Tap the pet to say the next word is about the pet itself: its name, or once it has one, how it feels. Use the Pat button to pat it."></canvas>
         </div>
         <canvas id="minimap" class="minimap" aria-label="The whole room. Press or drag here to scroll the room to that spot."></canvas>
 
@@ -38,6 +38,9 @@
           </button>
           <button id="jambox" type="button" class="icon" title="Play music for a minute" aria-label="Jambox music" aria-pressed="false">
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="5" y="3" width="14" height="18" rx="3" fill="#4c5070" /><circle cx="12" cy="14" r="4" fill="#2a2d40" /><circle cx="12" cy="14" r="1.6" fill="#9fe0c8" /><circle cx="12" cy="7" r="1.8" fill="#2a2d40" /><g class="waves" fill="none" stroke="#e2703a" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 9a4 4 0 0 0 0 6M0.8 7a7 7 0 0 0 0 10" /><path d="M21.5 9a4 4 0 0 1 0 6M23.2 7a7 7 0 0 1 0 10" /></g></svg>
+          </button>
+          <button id="urn" type="button" class="icon" title="Refill the water urn" aria-label="Refill the water urn" disabled>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M9 3h6v3c4 1 5 3 4.5 6l-1 8a1.5 1.5 0 0 1-1.5 1H8a1.5 1.5 0 0 1-1.5-1l-1-8C5 9 6 7 9 6z" fill="none" stroke="#6f93ab" stroke-width="1.6" stroke-linejoin="round" /><path d="M6.4 13h11.2l-.9 7a1 1 0 0 1-1 .8H8.3a1 1 0 0 1-1-.8z" fill="#5f9fd2" /></svg>
           </button>
           <span id="taphint" class="toolnote" hidden>Tap a thing to see what you can do with it.</span>
           <label class="switch" title="Show what each thing does to your pet, in numbers. Click a thing to see its card.">

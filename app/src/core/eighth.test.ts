@@ -8,6 +8,7 @@ import { LAYOUT_V6, createSim, deserialize, deserializeWithNotes, run, serialize
 import {
   asVersion6Save,
   handFeed,
+  noDeath,
   knows,
   runUntil,
   teachEatByHand,
@@ -37,7 +38,9 @@ function setFood(s: SimState, there: boolean): void {
 
 /** A pet left with no food and no company until it is plainly feeling one of them, then the food comes back. */
 function plainlyFeeling(seed: number, drive: number): SimState {
-  const s = createSim(seed);
+  // (Thirteenth pass: with death switched off. Left five minutes with no food in the classic room, a pet waiting to be
+  // plainly lonely is seconds from dying of hunger by then: seed 3 died before the word was said.)
+  const s = createSim(seed, noDeath());
   run(s, ticks(5));
   setFood(s, false);
   runUntil(s, () => feelStrength(s, drive) >= 1, ticks(400));

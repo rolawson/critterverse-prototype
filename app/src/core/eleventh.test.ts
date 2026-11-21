@@ -482,7 +482,8 @@ describe('saves and cards', () => {
     expect(JSON.parse(v8).layout.classes).not.toContain('platform');
     const { state: loaded, notes } = deserializeWithNotes(v8);
     expect(loaded.version).toBe(12);
-    expect(notes.addedThings.sort()).toEqual(['jambox', 'platform', 'soup']);
+    // (Thirteenth pass: and the plant and the water urn.)
+    expect(notes.addedThings.sort()).toEqual(['jambox', 'plant', 'platform', 'soup', 'urn']);
     expect(notes.respread).toBe(true);
     expect(loaded.objects.some((o) => o.kind === 'soup' && o.state === 'full')).toBe(true);
     expect(loaded.pet.perch).toBe(-1);

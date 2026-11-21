@@ -17,7 +17,10 @@ export type DriveChanges = Partial<Record<DriveName, number>>;
  * empty now (eaten or spilled) until the player refills it. 'throw': it throws the thing (twelfth pass), which flies and
  * rolls. 'play': the jambox starts its music, or turns it off if it was playing.
  */
-export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop' | 'climb' | 'descend' | 'squeak' | 'empty' | 'throw' | 'play';
+export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop' | 'climb' | 'descend' | 'squeak' | 'empty' | 'throw' | 'play'
+  // Thirteenth pass: 'flower', the flower is eaten and the plant cut back; 'drink', a drink from the urn uses one;
+  // 'spill', the urn is knocked over and empties.
+  | 'flower' | 'drink' | 'spill';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -61,7 +64,28 @@ export interface Affordance {
  * An affordance can read its numbers from the genome (the candle's burn, the jack's fright), so every number that
  * could differ between two pets lives in the genome. Older objects keep their fixed numbers here.
  */
-export type AffordanceSource = Affordance | ((g: Genome) => Affordance);
+export type AffordanceSource = Affordance | ((g: Genome, state?: string) => Affordance);
+
+/** The plant's stages, smallest first (thirteenth pass). The last is the flower. */
+export const PLANT_STAGES = ['sprout', 'seedling', 'leafy', 'bud', 'flower'] as const;
+
+/** How big the plant is at a stage, as a share of the flower: what looking at it does scales with it. */
+export function plantShare(g: Genome, state: string | undefined): number {
+  const i = Math.max(0, (PLANT_STAGES as readonly string[]).indexOf(state ?? 'flower'));
+  return g.world.plantStageShares[i] ?? (i + 1) / PLANT_STAGES.length;
+}
+
+/** Seconds of plain growth from one stage to the next (index 0: sprout to seedling). */
+export function plantStageSec(g: Genome, i: number): number {
+  return g.world.plantFirstStageSec * Math.pow(g.world.plantStageGrows, i);
+}
+
+/** Minutes from sprout to flower, growing plainly (not under a window, not watered). */
+export function plantFlowerMin(g: Genome): number {
+  let sec = 0;
+  for (let i = 0; i < PLANT_STAGES.length - 1; i++) sec += plantStageSec(g, i);
+  return sec / 60;
+}
 
 export interface ClassDef {
   /** If the object gets used up, how long until a new one appears. */
@@ -337,7 +361,83 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'chewed the jambox (yuck)' }),
     },
   },
+  // The plant (thirteenth pass, Rob): mostly something to look at. It grows (see `tickPlant` in sim.ts), and the bigger it
+  // is, the more looking at it calms it and keeps it company. A pot is heavy: it can't pick it up; pushing nudges it.
+  plant: {
+    returnsAfterSec: 0,
+    affordances: {
+      look: (g, state) => ({
+        drivesPerSec: { distress: -g.world.plantLookCalmPerSec * plantShare(g, state ?? 'bud'), loneliness: -g.world.plantLookCompanyPerSec * plantShare(g, state ?? 'bud') },
+        note: 'looked at the plant',
+      }),
+      push: { physical: 'nudge', note: 'nudged the plant pot' },
+      hit: { physical: 'nudge', note: 'knocked the plant pot' },
+      // Bitten before it flowers: leafy and bitter, like biting a toy. The plant isn't harmed.
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, note: 'bit the plant (leafy and bitter, yuck)' }),
+    },
+    extras: plantExtras,
+  },
+  // In flower (a different sight to the brain, so it can learn to eat the flower and not bite the sprout).
+  'plant in flower': {
+    returnsAfterSec: 0,
+    affordances: {
+      look: (g) => ({
+        drivesPerSec: { distress: -g.world.plantLookCalmPerSec, loneliness: -g.world.plantLookCompanyPerSec },
+        note: 'looked at the flower',
+      }),
+      push: { physical: 'nudge', note: 'nudged the plant pot' },
+      hit: { physical: 'nudge', note: 'knocked the plant pot' },
+      // Eating the flower: medicine while it is low, bitter while it is well (see `flowerBite` in sim.ts).
+      eat: { physical: 'flower', note: 'ate the flower' },
+    },
+    drawsEye: (g) => g.world.flowerDrawsEye,
+    extras: (g) => [
+      `eat the flower while it is in a low state: each feeling it is low in −${g.world.flowerBite} at once, then −${g.world.flowerCurePerSec} a second for ${g.world.flowerCureSec} s, no lower than ${g.world.flowerCureFloor} (quietly)`,
+      `eat it while it is well: bitter, upset +${g.world.flowerBitter}`,
+      'either way the plant is cut back to a sprout and grows again',
+    ],
+  },
+  // The glass urn of water (thirteenth pass, Rob): drinking is eating it. It holds a few drinks; you refill it.
+  water: {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: (g) => ({
+        drives: { hunger: -g.world.waterFill, tiredness: -g.world.waterRefresh, distress: -g.world.waterCalm, fear: -g.world.waterSoothe },
+        ifNoRelief: { distress: g.world.soupAche },
+        worthwhileAbove: g.world.soupWorthAbove,
+        physical: 'drink',
+        note: 'drank the water',
+      }),
+      push: { physical: 'nudge', note: 'nudged the urn' },
+      // Knocked over, it spills it all, with no upset: it's only water.
+      hit: { physical: 'spill', note: 'knocked the urn over (water everywhere)' },
+    },
+    extras: (g) => [
+      `it holds ${g.world.urnDrinks} drinks; a drink or watering the plant uses one; empty, it stays empty until you refill it`,
+      'thrown, it spills where it lands',
+      `put down within reach of the plant (${g.body.reach} steps), by it or by you, it waters the plant: it grows ${g.world.plantWaterTimes} times as fast for ${g.world.plantWaterSec / 60} minutes`,
+    ],
+  },
+  'empty urn': {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: { note: 'licked the empty urn' },
+      push: { physical: 'nudge', note: 'nudged the empty urn' },
+      hit: { physical: 'nudge', note: 'knocked the empty urn' },
+    },
+  },
 };
+
+function plantExtras(g: Genome): string[] {
+  const w = g.world;
+  const steps = PLANT_STAGES.slice(1).map((st, i) => `${st} after ${Math.round((plantStageSec(g, i) / 60) * 100) / 100} min more`).join(', ');
+  return [
+    `it grows while the game is open: from a sprout, ${steps} (about ${Math.round(plantFlowerMin(g))} minutes in all)`,
+    `under a window it grows ${w.plantWindowTimes} times as fast; watered, ${w.plantWaterTimes} times as fast for ${w.plantWaterSec / 60} minutes; both, ${w.plantWindowTimes * w.plantWaterTimes} times`,
+    `looking at it, by stage (${PLANT_STAGES.join(', ')}): upset ${PLANT_STAGES.map((st) => `−${Math.round(w.plantLookCalmPerSec * plantShare(g, st) * 1000) / 1000}`).join(', ')} a second; loneliness ${PLANT_STAGES.map((st) => `−${Math.round(w.plantLookCompanyPerSec * plantShare(g, st) * 1000) / 1000}`).join(', ')}`,
+    'a pot is heavy: it can\'t pick it up, but you can drag it',
+  ];
+}
 
 function jamboxExtras(g: Genome): string[] {
   const w = g.world;
@@ -371,6 +471,8 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   platform: { states: [], classFor: () => 'platform' },
   soup: { states: ['full', 'empty'], classFor: (state) => (state === 'empty' ? 'empty bowl' : 'soup') },
   jambox: { states: ['off', 'playing'], classFor: (state) => (state === 'playing' ? 'playing jambox' : 'jambox') },
+  plant: { states: [...PLANT_STAGES], classFor: (state) => (state === 'flower' ? 'plant in flower' : 'plant') },
+  urn: { states: ['full', 'empty'], classFor: (state) => (state === 'empty' ? 'empty urn' : 'water') },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -384,6 +486,11 @@ export interface RoomDef {
   petX: number;
   /** The play mat the ball stays on (its raised edges bounce a rolling thing back). */
   mat: [number, number];
+  /**
+   * The windows, from where to where along the wall (thirteenth pass: part of the room, so the plant can grow under
+   * one). Before, the page drew them where it liked; they are at the places it drew them.
+   */
+  windows: [number, number][];
   things: { kind: KindName; x: number }[];
 }
 
@@ -400,6 +507,7 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     width: 100,
     petX: 36,
     mat: [32, 60],
+    windows: [[42, 58]],
     things: [
       { kind: 'food', x: 14 },
       { kind: 'ball', x: 50 },
@@ -407,25 +515,30 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     ],
   },
   // (Eleventh pass: 190 wide, with the soup beside the apple and the floating platform between the mat and the candle.
-  // Twelfth: 205, with the jambox in a music corner at the right end, past the trampoline.)
+  // Twelfth: 205, with the jambox in a music corner at the right end, past the trampoline. Thirteenth: 230, with the
+  // water urn beside the soup and the plant between it and the mat; everything from the mat on moved 25 to the right.
+  // The windows stay where they were drawn, so the middle one is over the mat now and the plant a short drag from it.)
   full: {
-    width: 205,
-    petX: 97,
-    mat: [84, 110],
+    width: 230,
+    petX: 122,
+    mat: [109, 135],
+    windows: [[42, 58], [116, 133], [191, 205]],
     things: [
       { kind: 'food', x: 58 },
-      { kind: 'ball', x: 97 },
+      { kind: 'ball', x: 122 },
       { kind: 'bed', x: 14 },
-      { kind: 'candle', x: 142 },
-      { kind: 'jack', x: 160 },
+      { kind: 'candle', x: 167 },
+      { kind: 'jack', x: 185 },
       { kind: 'doll', x: 32 },
       { kind: 'lamp', x: 45 },
-      { kind: 'trampoline', x: 178 },
+      { kind: 'trampoline', x: 203 },
       // The player's hand: away until the pointer is over the room.
-      { kind: 'hand', x: 97 },
-      { kind: 'platform', x: 125 },
+      { kind: 'hand', x: 122 },
+      { kind: 'platform', x: 150 },
       { kind: 'soup', x: 71 },
-      { kind: 'jambox', x: 196 },
+      { kind: 'jambox', x: 221 },
+      { kind: 'plant', x: 97 },
+      { kind: 'urn', x: 84 },
     ],
   },
 };
@@ -438,7 +551,7 @@ export const ROOMS: Record<RoomName, RoomDef> = {
 export function affordanceFor(g: Genome, verb: VerbName, obj: WorldObject | null, dollWoken = true): Affordance | null {
   const own = obj ? CLASS_DEFS[CLASSES[obj.cls] as ClassName].affordances[verb] : undefined;
   const found = own ?? VERB_DEFS[verb].anywhere ?? null;
-  const a = typeof found === 'function' ? found(g) : found;
+  const a = typeof found === 'function' ? found(g, obj?.state) : found;
   if (a && !dollWoken && obj?.kind === 'doll' && a.drivesPerSec?.loneliness) {
     const { loneliness: _, ...rest } = a.drivesPerSec;
     return { ...a, drivesPerSec: rest };
@@ -496,8 +609,13 @@ export function canGoOnPlatform(kind: KindName): boolean {
   return kind !== 'bed' && kind !== 'trampoline' && kind !== 'platform' && kind !== 'hand';
 }
 
-/** Things small enough to pick up and carry. (Not the bed or the lava lamp.) */
-export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll'];
+/** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */
+export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn'];
+
+/** Is this spot under one of the room's windows? */
+export function underWindow(room: RoomName, x: number): number {
+  return ROOMS[room].windows.findIndex(([lo, hi]) => x >= lo && x <= hi);
+}
 
 /** Speeds the ball gets, in room units per second. */
 export const BALL_ROLL_SPEED = 20;

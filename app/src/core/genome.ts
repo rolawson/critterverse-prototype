@@ -554,6 +554,55 @@ export interface Genome {
      */
     candleSleepShare: number;
     /**
+     * The plant (thirteenth pass, Rob). Five stages, sprout to flower; the first step takes `plantFirstStageSec` of game
+     * time and each one after `plantStageGrows` times as long. Under a window it grows `plantWindowTimes` as fast, and
+     * for `plantWaterSec` after it is watered `plantWaterTimes` as fast (both: their product).
+     */
+    plantFirstStageSec: number;
+    plantStageGrows: number;
+    plantWindowTimes: number;
+    plantWaterTimes: number;
+    plantWaterSec: number;
+    /**
+     * Looking at the plant eases upset and loneliness this much a second when it is in flower, and at each stage its
+     * share of that (sprout to flower: `plantStageShares`). In flower it catches the eye a little.
+     */
+    plantLookCalmPerSec: number;
+    plantLookCompanyPerSec: number;
+    plantStageShares: number[];
+    flowerDrawsEye: number;
+    /**
+     * Eating the flower while low cures it at a rate: each feeling it is low in eases `flowerBite` at once (a reward),
+     * then `flowerCurePerSec` more a second for `flowerCureSec`, but no lower than `flowerCureFloor` (quiet). Eaten
+     * while it is well, the flower is bitter (upset `flowerBitter`). Either way the plant is cut back to a sprout.
+     */
+    flowerBite: number;
+    flowerCurePerSec: number;
+    flowerCureSec: number;
+    flowerCureFloor: number;
+    flowerBitter: number;
+    /**
+     * The glass urn of water (thirteenth pass, Rob): a drink eases hunger, tiredness, upset and fear this much. It holds
+     * `urnDrinks` drinks; a drink or a watering uses one.
+     */
+    waterFill: number;
+    waterRefresh: number;
+    waterCalm: number;
+    waterSoothe: number;
+    urnDrinks: number;
+    /**
+     * Glimmers (thirteenth pass, Rob): two things that go together, put next to each other by the critter, sparkle and
+     * ease boredom `glimmerPay` at once (0 turns the payoff off). The sparkle lasts `glimmerSec` and catches the eye
+     * `glimmerCatch`. Each glimmer of a pair pays `glimmerGetsUsed` of the one before, and it forgets half of that every
+     * `glimmerForgetHalfLifeSec`. The doll and the bed pay once, then not until they've been apart `glimmerApartSec`.
+     */
+    glimmerPay: number;
+    glimmerSec: number;
+    glimmerCatch: number;
+    glimmerGetsUsed: number;
+    glimmerForgetHalfLifeSec: number;
+    glimmerApartSec: number;
+    /**
      * A fright wakes it up (thirteenth pass, Rob): tiredness falls by this share of what fear rose (the jack's pop, a
      * squeak, a fall from the platform, music too close). Quiet, so it doesn't learn to scare itself awake.
      */
@@ -776,6 +825,10 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'hear:throw', output: 'throw', weight: 0.8 },
         { tract: 'attention', input: 'hear:jambox', output: 'jambox', weight: 0.9 },
         { tract: 'attention', input: 'hear:playing jambox', output: 'playing jambox', weight: 0.9 },
+        { tract: 'attention', input: 'hear:plant', output: 'plant', weight: 0.9 },
+        { tract: 'attention', input: 'hear:plant in flower', output: 'plant in flower', weight: 0.9 },
+        { tract: 'attention', input: 'hear:water', output: 'water', weight: 0.9 },
+        { tract: 'attention', input: 'hear:empty urn', output: 'empty urn', weight: 0.9 },
         // It is born playful and knows to lie down when tired. When hungry it has the urge to put
         // things in its mouth, but it does NOT know which thing is food: that it finds out by
         // biting the wrong things, or sooner if you tell it.
@@ -1012,6 +1065,31 @@ export function defaultGenome(): Genome {
       handCalm: 0.04,
       candleGlowCalmPerSec: 0.001,
       candleSleepShare: 0.5,
+      plantFirstStageSec: 120,
+      plantStageGrows: 1.5,
+      plantWindowTimes: 2,
+      plantWaterTimes: 2,
+      plantWaterSec: 300,
+      plantLookCalmPerSec: 0.015,
+      plantLookCompanyPerSec: 0.01,
+      plantStageShares: [0.2, 0.4, 0.6, 0.8, 1],
+      flowerDrawsEye: 0.08,
+      flowerBite: 0.05,
+      flowerCurePerSec: 0.01,
+      flowerCureSec: 60,
+      flowerCureFloor: 0.6,
+      flowerBitter: 0.04,
+      waterFill: 0.38,
+      waterRefresh: 0.3,
+      waterCalm: 0.04,
+      waterSoothe: 0.04,
+      urnDrinks: 3,
+      glimmerPay: 0.1,
+      glimmerSec: 2,
+      glimmerCatch: 0.4,
+      glimmerGetsUsed: 0.7,
+      glimmerForgetHalfLifeSec: 120,
+      glimmerApartSec: 120,
       frightWakes: 1,
     },
 

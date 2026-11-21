@@ -170,6 +170,8 @@ describe('jumping on the bed', () => {
   it('it gets up on the bed to bounce; boredom goes down, tiredness up, and the tiredness is not a punishment', () => {
     const s = createSim(1, undefined, 'full');
     const bed = s.objects.find((o) => o.kind === 'bed')!;
+    // (Thirteenth pass: from a few steps away, so the boredom it builds walking over doesn't count.)
+    s.pet.x = bed.x + 20;
     s.chem.drives[BORED] = 0.5;
     s.chem.drives[TIRED] = 0.2;
     startDoing(s, 'bed', 'jump');
@@ -309,8 +311,8 @@ describe('the trampoline', () => {
 describe('the bigger room', () => {
   it('the full room is wider, with its things spread out; the classic room is as it was', () => {
     const full = createSim(1, undefined, 'full');
-    // (205 since the twelfth pass, with the jambox at the far end.)
-    expect(roomWidth(full)).toBe(205);
+    // (205 since the twelfth pass, with the jambox at the far end; 230 since the thirteenth, with the plant and the urn.)
+    expect(roomWidth(full)).toBe(230);
     // (Not the player's hand, which is wherever the pointer is, nor the floating platform, which is up in the air.)
     const xs = full.objects.filter((o) => o.kind !== 'hand' && o.kind !== 'platform').map((o) => o.x).sort((a, b) => a - b);
     for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(13);
@@ -334,7 +336,7 @@ describe('real saves from the ninth-pass build', () => {
     expect(state.version).toBe(12);
     expect(notes.removedThings).toEqual([]);
     expect(notes.forgotWords).toEqual([]);
-    expect(notes.addedThings.sort()).toEqual(['hand', 'jambox', 'soup', 'trampoline']);
+    expect(notes.addedThings.sort()).toEqual(['hand', 'jambox', 'plant', 'soup', 'trampoline', 'urn']);
     expect(notes.respread).toBe(true);
     expect(notes.addedInstincts).toContain('hear:wake up -> wake up');
     expect(knows(state, 'spot', 'who', 'itself')).toBe(true);
@@ -367,7 +369,7 @@ describe('real saves from the ninth-pass build', () => {
     // Each thing is in its new place, inside the walls.
     for (const o of state.objects) {
       expect(o.x).toBeGreaterThanOrEqual(5);
-      expect(o.x).toBeLessThanOrEqual(200);
+      expect(o.x).toBeLessThanOrEqual(225);
     }
     // And it carries on for ten minutes without trouble, sleep and all, and saves and loads as itself.
     const ev = run(state, ticks(600));

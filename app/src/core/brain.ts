@@ -9,6 +9,8 @@
 //   "feel:hunger"            as active as the drive is strong
 //   "feel:hunger+see:food"   active only when both are true
 //   "hear:push"              active when it has just heard a word it links to "push"
+//   "holding:doll"           on while it holds the doll (thirteenth pass; in both layers, so where it looks can
+//                            depend on what it carries)
 // A new situation shares the simpler cells with old ones, so experience carries over.
 //
 // Learning, in four steps:
@@ -29,8 +31,11 @@ const D = DRIVES.length;
 const V = VERBS.length;
 const S = STATES.length;
 
-/** Where each kind of input cell starts in the attention layer's input list. */
-export const ATT = { bias: 0, feel: 1, hear: 1 + D, size: 1 + D + C };
+/**
+ * Where each kind of input cell starts in the attention layer's input list. The last ones (thirteenth pass) say what it
+ * holds, one per class, so "holding the doll, look at the bed" can be learned.
+ */
+export const ATT = { bias: 0, feel: 1, hear: 1 + D, hold: 1 + D + C, size: 1 + D + C + C };
 /**
  * Where each kind of input cell starts in the decision layer's input list. The last cells are about the pet itself
  * ("is: holding something"), so a state can call for an action the way seeing a thing can.
@@ -42,7 +47,9 @@ export const DEC = {
   pair: 1 + C + D,
   hear: 1 + C + D + D * C,
   state: 1 + C + D + D * C + V,
-  size: 1 + C + D + D * C + V + S,
+  // (Thirteenth pass: what it holds, one per class, as in the attention layer. The general "is: holding" stays.)
+  hold: 1 + C + D + D * C + V + S,
+  size: 1 + C + D + D * C + V + S + C,
 };
 
 export function newTract(nIn: number, nOut: number): Tract {
@@ -54,6 +61,7 @@ export function attentionInputLabels(layout: Layout = currentLayout()): string[]
   const out: string[] = ['bias'];
   for (const d of layout.drives) out.push(`feel:${d}`);
   for (const c of layout.classes) out.push(`hear:${c}`);
+  if (layout.holds) for (const c of layout.classes) out.push(`holding:${c}`);
   return out;
 }
 
@@ -64,6 +72,7 @@ export function decisionInputLabels(layout: Layout = currentLayout()): string[] 
   for (const d of layout.drives) for (const c of layout.classes) out.push(`feel:${d}+see:${c}`);
   for (const v of layout.verbs) out.push(`hear:${v}`);
   for (const st of layout.states) out.push(`is:${st}`);
+  if (layout.holds) for (const c of layout.classes) out.push(`holding:${c}`);
   return out;
 }
 
@@ -101,7 +110,15 @@ export function attentionInputs(s: SimState): number[] {
   const feel = lowMods(s).feelInputs;
   for (let d = 0; d < D; d++) x[ATT.feel + d] = s.chem.drives[d] * feel;
   for (let c = 0; c < C; c++) x[ATT.hear + c] = s.brain.heardNoun[c] * s.genome.brain.wordPull;
+  const held = heldClass(s);
+  if (held >= 0) x[ATT.hold + held] = s.genome.brain.seeActivity;
   return x;
+}
+
+/** The class of the thing it holds right now (thirteenth pass: the water, not the empty urn), or -1. */
+export function heldClass(s: SimState): number {
+  if (s.pet.holding < 0) return -1;
+  return s.objects.find((o) => o.id === s.pet.holding && o.present)?.cls ?? -1;
 }
 
 /** Activity of each decision input cell right now. */
@@ -118,6 +135,8 @@ export function decisionInputs(s: SimState): number[] {
   }
   for (let v = 0; v < V; v++) x[DEC.hear + v] = s.brain.heardVerb[v] * s.genome.brain.wordPull;
   for (let st = 0; st < S; st++) x[DEC.state + st] = petStateActive(s, STATES[st]) ? s.genome.brain.seeActivity : 0;
+  const held = heldClass(s);
+  if (held >= 0) x[DEC.hold + held] = s.genome.brain.seeActivity;
   return x;
 }
 
