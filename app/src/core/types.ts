@@ -35,6 +35,8 @@ export const CLASSES = [
   'plant', 'plant in flower', 'water', 'empty urn',
   // Thirteenth pass, section 12: the lava lamp switched on ('lamp' is the lamp switched off).
   'glowing lamp',
+  // C1a: the other critter (at most two in a room, so "the other" is one thing it can look at, come to, nuzzle or swat).
+  'critter',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -114,7 +116,7 @@ export const RENAMED: Record<LayoutKey, Record<string, string>> = { classes: {},
  * The hand (tenth pass) is the player's: it is in the room while the pointer is over the room (on a phone, for a few
  * seconds after a touch), and gone otherwise. The pet sees it like any thing.
  */
-export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox', 'plant', 'urn'] as const;
+export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox', 'plant', 'urn', 'critter'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -418,6 +420,17 @@ export interface Critter {
     aim: { at: number; cls: number; amount: number };
   };
   pet: PetState;
+  /** How it gets on with the other critter (C1a, MC3). */
+  social: Social;
+}
+
+/**
+ * How a critter gets on with the other one (C1a, MC3). One number each way: each critter keeps its own affinity for the
+ * other, so the two can differ. The numbers that move it are the genome's `social`.
+ */
+export interface Social {
+  /** Its affinity for the other critter, 0 to 1. It starts low, rises with time close and with meeting, falls with a swat. */
+  affinity: number;
 }
 
 export interface SimState {
@@ -492,7 +505,9 @@ export type Command =
   /** The player's hand is in the room at x (the pointer is over the room), or has left it (null). */
   | { type: 'hand'; x: number | null }
   /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */
-  | { type: 'forget'; word: string; who?: number };
+  | { type: 'forget'; word: string; who?: number }
+  /** Bring another critter into the room (C1a, UI9): a newborn with no words. Never more than two. */
+  | { type: 'add' };
 
 export interface HeardWord {
   text: string;
@@ -512,7 +527,7 @@ export interface HeardWord {
 export type SimEvent = SimEventOf & { who?: number };
 
 type SimEventOf =
-  | { type: 'heard'; tick: number; words: HeardWord[] }
+  | { type: 'heard'; tick: number; words: HeardWord[]; /** It only overheard: the words were aimed at the other critter by name (C1a). */ overheard?: boolean }
   | { type: 'learned'; tick: number; word: string; /** As the player spelled it. */ shown: string; kind: MeaningKind; name: string }
   | { type: 'said'; tick: number; text: string }
   /** It cried out. `word` is the word it used instead, if it has been taught one for that cry. */
@@ -560,9 +575,11 @@ type SimEventOf =
   /** The doll squeaked: the player squeezed it, or the pet pushed or hit it. `fright` is how much it scared the pet. */
   | { type: 'squeak'; tick: number; by: 'you' | 'it'; fright: number }
   /** It fell off the floating platform. */
+  /** Another critter came into the room (C1a): `who` is it. */
+  | { type: 'arrived'; tick: number }
   | { type: 'fell'; tick: number }
   /** It fell asleep, or woke up: by itself, or because the player woke it. */
-  | { type: 'sleep'; tick: number; asleep: boolean; by: 'itself' | 'you' }
+  | { type: 'sleep'; tick: number; asleep: boolean; by: 'itself' | 'you' | 'other' }
   /** It met a need of its own without being told to. */
   | { type: 'selfcare'; tick: number; verb: VerbName; target: ClassName }
   | { type: 'reward'; tick: number; amount: number; source: string }

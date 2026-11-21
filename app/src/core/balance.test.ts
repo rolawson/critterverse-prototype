@@ -150,7 +150,9 @@ describe('balance: how each feeling is raised and eased', () => {
     expect(eyes.find((e) => e.source === 'Candle' && e.kind === 'always')?.pull).toBe(g.world.flameDrawsEye);
     expect(eyes.find((e) => e.source === 'Jack-in-the-box' && e.how === 'pops open')?.pull).toBe(g.world.popCatch);
     const grid = effectGrid(feelingEffects(g), eyes);
-    for (const k of KINDS) if (k !== 'hand') expect(grid.some((r) => r.source === KIND_NAMES[k])).toBe(true);
+    // (Not the other critter, C1a: the score is of one critter's room, SCORED_KINDS in balance.ts.)
+    for (const k of KINDS) if (k !== 'hand' && k !== 'critter') expect(grid.some((r) => r.source === KIND_NAMES[k])).toBe(true);
+    expect(grid.some((r) => r.source === KIND_NAMES.critter)).toBe(false);
     const apple = grid.find((r) => r.source === 'Apple');
     expect(apple?.cells.hunger.ease).toBe(0.45);
     const candle = grid.find((r) => r.source === 'Candle');

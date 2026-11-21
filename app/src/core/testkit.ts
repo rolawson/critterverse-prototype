@@ -28,6 +28,10 @@ export interface TeachOptions {
   patDelaySec?: number;
   /** Say this instead of the bare word, e.g. "climb platform" to teach "climb" with a known word for the thing. */
   sayText?: string;
+  /** C1a: the pat goes to this critter ('pat' with `who`); the selected one if not given. */
+  patWho?: number;
+  /** C1a: extra time to land the pat, in seconds: hitting Pat over a moving critter rather than in the bar. */
+  patAimSec?: number;
 }
 
 export interface TeachResult {
@@ -172,7 +176,7 @@ export function teachVerb(s: SimState, verb: VerbName, word: string, opts: Teach
  * and pat it the moment it does the right one. Say the word again if it gives up.
  */
 export function teachVerbByPat(s: SimState, verb: VerbName, word: string, opts: TeachOptions = {}): TeachResult {
-  const { maxReps = 8, typingSec = 1, sayText = word } = opts;
+  const { maxReps = 8, typingSec = 1, sayText = word, patWho, patAimSec = 0 } = opts;
   const v = VERBS.indexOf(verb);
   const events: SimEvent[] = [];
   const startTick = s.tick;
@@ -186,10 +190,10 @@ export function teachVerbByPat(s: SimState, verb: VerbName, word: string, opts: 
     while (s.tick <= giveUpAt) {
       const doingIt = runUntil(s, () => s.critters[0].pet.action === v && s.critters[0].pet.phase === 'act', giveUpAt - s.tick, events);
       if (!doingIt) break;
-      for (const e of run(s, ticks(NOTICE_SEC))) events.push(e);
+      for (const e of run(s, ticks(NOTICE_SEC + patAimSec))) events.push(e);
       // A person only pats if it is still at it when they get there.
       if (s.critters[0].pet.action !== v) continue;
-      for (const e of step(s, [{ type: 'pat' }])) events.push(e);
+      for (const e of step(s, [patWho === undefined ? { type: 'pat' } : { type: 'pat', who: patWho }])) events.push(e);
       if (knows(s, word, 'verb', verb)) {
         return { learned: true, reps: rep, seconds: (s.tick - startTick) / TICK_HZ, events };
       }

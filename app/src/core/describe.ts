@@ -48,6 +48,7 @@ export const THING_NAMES: Record<KindName, string> = {
   jambox: 'Jambox',
   plant: 'Plant',
   urn: 'Glass urn of water',
+  critter: 'The other critter',
 };
 
 /** The name of each look of a thing, when it has more than one. */

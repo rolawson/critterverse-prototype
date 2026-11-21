@@ -131,6 +131,8 @@ export const SIM_NOTES: ({ note: string } & SourceWay)[] = [
   { note: 'had the plant in sight', source: 'Plant', how: 'had the plant in sight (leafy)' },
   { note: 'ate the flower (it feels better)', source: 'Plant', how: 'ate the flower while low: a bite' },
   { note: 'ate the flower (bitter)', source: 'Plant', how: 'ate the flower while well: bitter' },
+  // (C1a: 'nuzzled by the other critter' and 'swatted by the other critter' happen only with two critters in the room,
+  // which the score doesn't count yet: SCORED_KINDS in balance.ts.)
 ];
 
 /**

@@ -5,6 +5,7 @@ export { TICK_HZ, DRIVES, CLASSES, VERBS, WHO, YELPS, FEELINGS, KINDS, STATES } 
 export type {
   ActionPhase,
   ClassName,
+  Critter,
   KindName,
   RoomName,
   Command,
@@ -22,7 +23,8 @@ export type {
 } from './types.ts';
 export { defaultGenome } from './genome.ts';
 export type { Genome, InstinctGene, DriveGene } from './genome.ts';
-export { createSim, step, run, serialize, deserialize, deserializeWithNotes, letDownBy, objectOfClass, roomWidth, visibility } from './sim.ts';
+export { createSim, step, run, serialize, deserialize, deserializeWithNotes, letDownBy, objectOfClass, roomWidth, visibility, addCritter, living, critterById, selectedCritter, MAX_CRITTERS } from './sim.ts';
+export { otherOf, closeTo } from './others.ts';
 export type { LoadNotes } from './sim.ts';
 export { inspect, describeInput } from './inspect.ts';
 export type { Thinking, ThinkingWord } from './inspect.ts';

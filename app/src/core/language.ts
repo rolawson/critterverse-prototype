@@ -31,6 +31,7 @@
 import type { Critter, HeardWord, MeaningKind, SimEvent, SimState, WordEntry, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, WHO, YELPS } from './types.ts';
 import { affordanceFor } from './world.ts';
+import { thingOfClass } from './others.ts';
 
 export const MAX_WORDS_PER_UTTERANCE = 5;
 export const MAX_WORD_LENGTH = 14;
@@ -415,7 +416,7 @@ function easedByWhatItDoes(s: SimState, me: Critter, drive: number): boolean {
   const pet = me.pet;
   if (pet.attention < 0) return false;
   const verb = VERBS[pet.action];
-  const obj = s.objects.find((o) => o.cls === pet.attention && o.present) ?? null;
+  const obj = thingOfClass(s, me, pet.attention);
   const aff = affordanceFor(me.genome, verb, obj, me.pet.squeaksHeard > 0);
   const name = DRIVES[drive];
   const change = aff?.drives?.[name] ?? aff?.drivesPerSec?.[name];
@@ -705,8 +706,11 @@ function updateLinks(s: SimState, me: Critter, w: WordEntry, kind: MeaningKind, 
  * The pet hears something the player typed.
  * Updates the word links, tells the brain what the words call for, and reports what happened.
  * Returns the strongest link among the words heard (0 if none meant anything yet).
+ *
+ * `overheard` (C1a, MC9): the words were aimed at the other critter by name ("mo eat", and Mo is the other). It still
+ * hears them and they still teach it, but they call for nothing, leave nothing on its mind and don't make it tilt its head.
  */
-export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[]): number {
+export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], overheard = false): number {
   const g = me.genome.lang;
   const heard: HeardWord[] = [];
   const unsure: string[] = [];
@@ -719,7 +723,7 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[]): nu
 
   // A word was waiting for a "yes" about the thing the player singled out, and the player has
   // moved on to saying something else: let go of that thing, or this would be taken as its name too.
-  if (pendingLive(s, me) && me.lang.pending.texts.length > 0 && !me.lang.pending.guessing && !units.some((u) => me.lang.pending.texts.includes(u))) {
+  if (!overheard && pendingLive(s, me) && me.lang.pending.texts.length > 0 && !me.lang.pending.guessing && !units.some((u) => me.lang.pending.texts.includes(u))) {
     me.brain.pointed.fill(0);
     me.brain.shown.fill(0);
     me.brain.called = 0;
@@ -734,7 +738,7 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[]): nu
   let onlyCryWords = true;
   for (const { unit, shown } of cased) {
     // One sound off a word it knows (and not itself a word it knows): it takes it for that word, unsure, and asks.
-    const guess: WordEntry | null = near ? null : nearWordOf(me, unit);
+    const guess: WordEntry | null = near || overheard ? null : nearWordOf(me, unit);
     if (guess) {
       near = { heard: unit, word: guess.text };
       const m = meaningOf(guess);
@@ -768,6 +772,10 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[]): nu
     if (cryJustNow(s, me) >= 0 && !doubted && g.cryPairShare > 0) confirmLinks(s, me, w, g.cryPairShare * plastic, PAIRED, true);
 
     const report = afterChange(s, me, w, ev);
+    if (overheard) {
+      heard.push(doubted ? { ...report, known: false } : report);
+      continue;
+    }
     nameLanded(me, w);
     const called = callBrain(me, w, doubted ? g.doubtStrength : 1);
     if (called > nameCall) nameCall = called;
@@ -785,6 +793,12 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[]): nu
     const strength = doubted ? report.strength * g.doubtStrength : isCryWord ? 0 : report.strength;
     if (strength > loudest) loudest = strength;
     heard.push(doubted ? { ...report, known: false } : report);
+  }
+
+  if (overheard) {
+    me.lang.listening.tick = -1;
+    if (heard.length > 0) ev.push({ type: 'heard', tick: s.tick, words: heard, overheard: true });
+    return 0;
   }
 
   // Hearing its name: it stops and looks at you, unless you went on to ask for something. With your hand in the room
@@ -863,6 +877,18 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[]): nu
   me.lang.listening.tick = -1;
   if (heard.length > 0) ev.push({ type: 'heard', tick: s.tick, words: heard });
   return loudest;
+}
+
+/**
+ * Do these words start with its name for the other critter (C1a, MC9: "mo eat", and Mo is the other)? Then they are aimed
+ * at the other, and it only overhears them. A name it doesn't know yet aims nothing.
+ */
+export function aimedAtOther(me: Critter, text: string, otherCls: number): boolean {
+  const first = unitsOf(me, text)[0];
+  const w = first === undefined ? null : findWord(me, first);
+  if (!w || !w.known || cryOf(w) >= 0) return false;
+  const m = meaningOf(w);
+  return !!m && m.kind === 'noun' && m.index === otherCls;
 }
 
 /** The thing your hand is on or right by (within `nameNearRange`), if any: the nearest one. Never the hand itself. */

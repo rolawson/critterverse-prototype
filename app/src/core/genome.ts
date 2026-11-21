@@ -754,6 +754,41 @@ export interface Genome {
     disappointShowSec: number;
   };
 
+  /**
+   * Getting on with the other critter (C1a, MC3; Rob, 11/21). Each has an affinity for the other, 0 to 1, starting at
+   * `affinityStart`. Close (within `closeRange` steps), it rises `closePerSec` a second, a share of what is left to 1, and
+   * each meeting (coming to it, nuzzling it, being nuzzled) adds `meetRise` of what is left. A swat or a nip from the
+   * other takes `hitDrop` off, as a fright it caused. Apart, it fades back to `affinityStart` by half every
+   * `apartHalfLifeSec` (only down: a grudge is kept until they spend time together).
+   *
+   * Below `strangerBelow`, the other close by is a stranger: fear rises up to `strangerFearPerSec` a second (less the
+   * nearer its affinity is to `strangerBelow`), to no more than `strangerFearMax`: a little scared. Close by, its
+   * loneliness builds up slower by `closeEasesLoneliness` times its affinity (a share of the build-up, quiet).
+   *
+   * Coming to the other eases loneliness `comeRelief`, nuzzling it `nuzzleRelief` (for both of them), only while lonely
+   * above `comfortAbove`, like your hand. A swat (hit) or a nip (eat) shoves the other `swatShove` steps and makes it
+   * `swatHurt` sore and `swatScare` scared. The other's voice catches its eye `voiceCatch`, fading like any eye-catch.
+   */
+  social: {
+    affinityStart: number;
+    closeRange: number;
+    closePerSec: number;
+    meetRise: number;
+    hitDrop: number;
+    apartHalfLifeSec: number;
+    strangerBelow: number;
+    strangerFearPerSec: number;
+    strangerFearMax: number;
+    closeEasesLoneliness: number;
+    comeRelief: number;
+    nuzzleRelief: number;
+    comfortAbove: number;
+    swatShove: number;
+    swatHurt: number;
+    swatScare: number;
+    voiceCatch: number;
+  };
+
   /** Appearance. Only the view reads these. */
   look: {
     body: string;
@@ -980,6 +1015,8 @@ export function defaultGenome(): Genome {
         { tract: 'attention', input: 'hear:water', output: 'water', weight: 0.9 },
         { tract: 'attention', input: 'hear:empty urn', output: 'empty urn', weight: 0.9 },
         { tract: 'attention', input: 'hear:glowing lamp', output: 'glowing lamp', weight: 0.9 },
+        // C1a: the other critter's name turns its head to it.
+        { tract: 'attention', input: 'hear:critter', output: 'critter', weight: 0.9 },
         // It is born playful and knows to lie down when tired. When hungry it has the urge to put
         // things in its mouth, but it does NOT know which thing is food: that it finds out by
         // biting the wrong things, or sooner if you tell it.
@@ -1305,6 +1342,27 @@ export function defaultGenome(): Genome {
       expectLearns: 0.5,
       disappointUpset: 0,
       disappointShowSec: 3,
+    },
+
+    // (C1a, 11/21: defaults, not tuned. Company numbers as your hand's; close is a little over three reaches.)
+    social: {
+      affinityStart: 0.1,
+      closeRange: 30,
+      closePerSec: 0.003,
+      meetRise: 0.05,
+      hitDrop: 0.15,
+      apartHalfLifeSec: 600,
+      strangerBelow: 0.3,
+      strangerFearPerSec: 0.01,
+      strangerFearMax: 0.25,
+      closeEasesLoneliness: 0.6,
+      comeRelief: 0.05,
+      nuzzleRelief: 0.12,
+      comfortAbove: 0.4,
+      swatShove: 6,
+      swatHurt: 0.1,
+      swatScare: 0.15,
+      voiceCatch: 0.5,
     },
 
     look: {

@@ -4,10 +4,11 @@
 // Everything here uses the scripted player in src/core/testkit.ts, which only does
 // what a person could do: point, wait, type, pat.
 
-import { createSim, deserializeWithNotes, run, step, visibility } from '../src/core/sim.ts';
+import { addCritter, createSim, deserializeWithNotes, inSight, run, step, visibility } from '../src/core/sim.ts';
+import { closeTo } from '../src/core/others.ts';
 import { defaultGenome } from '../src/core/genome.ts';
 import type { Genome } from '../src/core/genome.ts';
-import { asVersion6Save, candleOf, jackOf, removeThing } from '../src/core/testkit.ts';
+import { asVersion6Save, candleOf, jackOf, noDeath, removeThing } from '../src/core/testkit.ts';
 import {
   careFor,
   handFeed,
@@ -1838,7 +1839,223 @@ function measuredBalance(): void {
   console.log(`wrote ${file} (at ${out.commit}${out.uncommitted_code ? ', with uncommitted changes in app/src' : ''})`);
 }
 
-/** `npm run measure -- ninth` (or `-- comfort`, `-- teach`, `-- tenth`, `-- hand`, `-- balance`) runs only that section. */
+/**
+ * C1a: two critters in one room (11/21). `npm run measure -- c1`. Not part of the full run, so the one-critter numbers
+ * above it stay exactly as they were. Each run: the full room, the second critter brought in 5 s after the first is born.
+ */
+function c1Pass(): void {
+  const ADD_AT_SEC = 5;
+  const pair = (seed: number, g?: Genome): SimState => {
+    const s = createSim(seed, g, 'full');
+    run(s, ticks(ADD_AT_SEC));
+    addCritter(s);
+    return s;
+  };
+  const SOCIAL_EFFECTS = ['came to the other critter', 'nuzzled the other critter', 'swatted the other critter', 'nipped the other critter'];
+
+  console.log(`\n== C1a: two critters in one room (full room, 30 pairs, the second brought in at ${ADD_AT_SEC} s) ==`);
+  const sg = defaultGenome().social;
+  console.log(
+    `defaults: affinity starts ${sg.affinityStart}; close is within ${sg.closeRange} steps; close, it rises ${sg.closePerSec} a second of what is left; ` +
+      `a meeting or a nuzzle adds ${sg.meetRise} of what is left; a swat or a nip takes ${sg.hitDrop} off; apart it fades back by half every ${sg.apartHalfLifeSec / 60} min`,
+  );
+
+  // 1. Affinity over time together, each way, left alone with death off (so every pair counts all 20 minutes).
+  {
+    const marks = [0, 1, 2, 5, 10, 15, 20];
+    const firstToSecond: number[][] = marks.map(() => []);
+    const secondToFirst: number[][] = marks.map(() => []);
+    const closeShare: number[] = [];
+    const meetings: Record<string, number> = {};
+    for (const seed of SEEDS) {
+      const s = pair(seed, noDeath());
+      let close = 0;
+      let total = 0;
+      for (let m = 0; m < marks.length; m++) {
+        const until = s.tick + ticks((marks[m] - (m === 0 ? 0 : marks[m - 1])) * 60);
+        while (s.tick < until) {
+          for (const e of step(s)) if (e.type === 'effect' && SOCIAL_EFFECTS.includes(e.note)) meetings[e.note] = (meetings[e.note] ?? 0) + 1;
+          total++;
+          if (closeTo(s.critters[0], s.critters[1])) close++;
+        }
+        firstToSecond[m].push(s.critters[0].social.affinity);
+        secondToFirst[m].push(s.critters[1].social.affinity);
+      }
+      closeShare.push(close / Math.max(1, total));
+    }
+    console.log('affinity, left alone together 20 minutes (death off), mean of 30 [lowest-highest]:');
+    console.log(`  first for the second:  ${marks.map((m, i) => `${m} min ${fmt(mean(firstToSecond[i]), 2)} [${fmt(Math.min(...firstToSecond[i]), 2)}-${fmt(Math.max(...firstToSecond[i]), 2)}]`).join(', ')}`);
+    console.log(`  second for the first:  ${marks.map((m, i) => `${m} min ${fmt(mean(secondToFirst[i]), 2)} [${fmt(Math.min(...secondToFirst[i]), 2)}-${fmt(Math.max(...secondToFirst[i]), 2)}]`).join(', ')}`);
+    console.log(`  close (within ${sg.closeRange}) ${fmt(100 * mean(closeShare), 0)}% of the time; to each other, all 30 pairs, a minute: ${Object.entries(meetings).map(([k, v]) => `${k.replace(' the other critter', '')} ${fmt(v / 30 / 20, 2)}`).join(', ')}`);
+  }
+
+  // 2. A stranger close by scares it a little at first; later, close to one it likes, it gets lonely more slowly.
+  {
+    const FEAR = DRIVES.indexOf('fear');
+    const LONELY = DRIVES.indexOf('loneliness');
+    type Track = { fearEarly: number[]; fearCloseEarly: number[]; lonelyRiseClose: number[]; lonelyRiseApart: number[]; lonelyAt: number[][] };
+    const lonelyMarks = [2, 5, 10, 15, 20];
+    const track = (withOther: boolean): Track => {
+      const t: Track = { fearEarly: [], fearCloseEarly: [], lonelyRiseClose: [], lonelyRiseApart: [], lonelyAt: lonelyMarks.map(() => []) };
+      for (const seed of SEEDS) {
+        const s = withOther ? pair(seed, noDeath()) : createSim(seed, noDeath(), 'full');
+        if (!withOther) run(s, ticks(ADD_AT_SEC));
+        const me = s.critters[0];
+        let fearSum = 0;
+        let fearN = 0;
+        let fearCloseSum = 0;
+        let fearCloseN = 0;
+        let riseClose = 0;
+        let riseCloseN = 0;
+        let riseApart = 0;
+        let riseApartN = 0;
+        const start = s.tick;
+        let mark = 0;
+        while (s.tick - start < ticks(20 * 60)) {
+          const lonelyBefore = me.chem.drives[LONELY];
+          const close = withOther && closeTo(me, s.critters[1]);
+          const liked = withOther && me.social.affinity >= 0.5;
+          step(s);
+          const sec = (s.tick - start) / TICK_HZ;
+          if (sec <= 120) {
+            fearSum += me.chem.drives[FEAR];
+            fearN++;
+            if (close) {
+              fearCloseSum += me.chem.drives[FEAR];
+              fearCloseN++;
+            }
+          }
+          // How loneliness climbs a tick when nothing eased it (a rise, not a fall): close to one it likes, or not.
+          const rise = me.chem.drives[LONELY] - lonelyBefore;
+          if (rise > 0 && sec > 300) {
+            if (close && liked) {
+              riseClose += rise;
+              riseCloseN++;
+            } else if (!close) {
+              riseApart += rise;
+              riseApartN++;
+            }
+          }
+          if (mark < lonelyMarks.length && sec >= lonelyMarks[mark] * 60) t.lonelyAt[mark++].push(me.chem.drives[LONELY]);
+        }
+        t.fearEarly.push(fearSum / Math.max(1, fearN));
+        if (fearCloseN > 0) t.fearCloseEarly.push(fearCloseSum / fearCloseN);
+        if (riseCloseN > 0) t.lonelyRiseClose.push((riseClose / riseCloseN) * TICK_HZ * 60);
+        if (riseApartN > 0) t.lonelyRiseApart.push((riseApart / riseApartN) * TICK_HZ * 60);
+      }
+      return t;
+    };
+    const alone = track(false);
+    const two = track(true);
+    console.log('the first critter, alone and with a second (death off, 30 each):');
+    console.log(`  mean fear, its first 2 minutes: alone ${fmt(mean(alone.fearEarly), 3)}; with a stranger in the room ${fmt(mean(two.fearEarly), 3)}, while close to it ${fmt(mean(two.fearCloseEarly), 3)} (${two.fearCloseEarly.length} pets were ever close)`);
+    console.log(`  loneliness climbing, a minute (ticks it rose, after minute 5): alone ${fmt(mean(alone.lonelyRiseApart), 4)}; with a second, apart ${fmt(mean(two.lonelyRiseApart), 4)}, close to it at affinity 0.5 or more ${fmt(mean(two.lonelyRiseClose), 4)} (${two.lonelyRiseClose.length} pets)`);
+    console.log(`  mean loneliness at ${lonelyMarks.map((m) => `${m}`).join(', ')} min: alone ${alone.lonelyAt.map((xs) => fmt(mean(xs), 2)).join(', ')}; with a second ${two.lonelyAt.map((xs) => fmt(mean(xs), 2)).join(', ')}`);
+  }
+
+  // 3. Names for each other, in one go: tap the second, say a name, pat it. Both learn it, each its own way.
+  {
+    let itself = 0;
+    let other = 0;
+    let both = 0;
+    let couldSee = 0;
+    for (const seed of SEEDS) {
+      const s = pair(seed);
+      run(s, ticks(2));
+      const sees = inSight(s, s.critters[0], s.critters[1].pet.x);
+      if (sees) couldSee++;
+      step(s, [{ type: 'select', who: 1 }]);
+      typeAndSay(s, 'pip');
+      run(s, ticks(1));
+      step(s, [{ type: 'pat', who: 1 }]);
+      const w0 = s.critters[0].lang.words.find((w) => w.text === 'pip');
+      const w1 = s.critters[1].lang.words.find((w) => w.text === 'pip');
+      const m0 = w0?.known ? meaningOf(w0) : null;
+      const m1 = w1?.known ? meaningOf(w1) : null;
+      const a = !!m1 && m1.kind === 'who';
+      const b = !!m0 && m0.kind === 'noun' && CLASSES[m0.index] === 'critter';
+      if (a) itself++;
+      if (b) other++;
+      if (a && b) both++;
+    }
+    console.log(`a name in one go (tap the second, say "pip", pat it): it knows its name ${itself}/30, the first knows it for the other ${other}/30 (it could see the second when tapped ${couldSee}/30), both ${both}/30`);
+  }
+
+  // 4. Rob's teaching time with a second critter in the room: Pat in the bar, and Pat over the moving critter.
+  {
+    const verbs = VERBS.filter((v) => !['wait', 'sleep', 'wake up', 'climb', 'descend', 'throw'].includes(v)) as VerbName[];
+    const teach = (label: string, opts: { two: boolean; patWho?: number; patAimSec?: number }): void => {
+      const medians: number[] = [];
+      let failed = 0;
+      const per: string[] = [];
+      for (const verb of verbs) {
+        const secs: number[] = [];
+        for (const seed of SEEDS) {
+          const s = opts.two ? pair(seed) : createSim(seed, undefined, 'full');
+          if (!opts.two) run(s, ticks(ADD_AT_SEC));
+          const r = teachVerbByPat(s, verb, `${verb}word`, { patWho: opts.patWho, patAimSec: opts.patAimSec });
+          if (r.learned) secs.push(r.seconds);
+          else failed++;
+        }
+        medians.push(median(secs));
+        per.push(`${verb} ${fmt(median(secs))}`);
+      }
+      console.log(`  ${label}: median of the 11 actions' medians ${fmt(median(medians))} s, failed ${failed}/330 (${per.join(', ')})`);
+    };
+    console.log(`teaching the first critter its 11 actions (say, then pat when it does it; P4), 30 pets each:`);
+    teach('alone (as P4, but started at 5 s)', { two: false });
+    teach('a second critter in the room, Pat in the bar ("Pat <name>")', { two: true });
+    // (The Pat over a critter shows while a word is on its mind, so no tap first: only the aim at a moving button.)
+    teach('a second critter in the room, Pat over the moving critter (0.2 s more to land it)', { two: true, patWho: 0, patAimSec: 0.2 });
+    teach('a second critter in the room, Pat over the moving critter (0.5 s more to land it)', { two: true, patWho: 0, patAimSec: 0.5 });
+    teach('for comparison, alone, the pat 0.5 s later than P4', { two: false, patAimSec: 0.5 });
+  }
+
+  // 5. The pair left alone 20 minutes, death on (the harshness call: not tuned, measured).
+  {
+    const report = (label: string, g: Genome): void => {
+      let deaths = 0;
+      let pairsWithDeath = 0;
+      let bothDied = 0;
+      const of: Record<string, number> = {};
+      const at: number[] = [];
+      let swats = 0;
+      for (const seed of SEEDS) {
+        const s = pair(seed, g);
+        let died = 0;
+        for (let t = 0; t < ticks(20 * 60); t++) {
+          for (const e of step(s)) {
+            if (e.type === 'died') {
+              died++;
+              of[e.drive] = (of[e.drive] ?? 0) + 1;
+              at.push((s.tick / TICK_HZ - ADD_AT_SEC) / 60);
+            }
+            if (e.type === 'effect' && (e.note === 'swatted the other critter' || e.note === 'nipped the other critter')) swats++;
+          }
+        }
+        deaths += died;
+        if (died > 0) pairsWithDeath++;
+        if (died === 2) bothDied++;
+      }
+      console.log(
+        `  ${label}: ${deaths} of 60 critters died (${pairsWithDeath}/30 pairs lost one or both, ${bothDied} both)` +
+          (deaths ? `, median at ${fmt(median(at), 1)} min, earliest ${fmt(Math.min(...at), 1)} min; of ${Object.entries(of).map(([k, v]) => `${FEELINGS[k as (typeof DRIVES)[number]]} ${v}`).join(', ')}` : '') +
+          `; swats and nips ${fmt(swats / 30 / 20, 2)} a minute a pair`,
+      );
+    };
+    console.log('the pair left alone 20 minutes (death on; a newborn alone 20 minutes is in section 12):');
+    report('today', defaultGenome());
+    const soft = defaultGenome();
+    soft.social.swatHurt = 0;
+    soft.social.swatScare = 0;
+    report('for comparison, swats and nips hurting and scaring nothing', soft);
+    const noStranger = defaultGenome();
+    noStranger.social.strangerFearPerSec = 0;
+    report('for comparison, no stranger fear', noStranger);
+  }
+}
+
+/** `npm run measure -- ninth` (or `-- comfort`, `-- teach`, `-- tenth`, `-- hand`, `-- balance`, `-- c1`) runs only that section. */
 const onlySection = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 if (onlySection === 'comfort') comfort();
 else if (onlySection === 'teach') teachingInFullRoom();
@@ -1847,6 +2064,7 @@ else if (onlySection === 'hand') hand();
 else if (onlySection === 'eleventh') eleventhPass();
 else if (onlySection === 'twelfth') twelfthPass((globalThis as { process?: { argv?: string[] } }).process?.argv?.[3]);
 else if (onlySection === 'balance') measuredBalance();
+else if (onlySection === 'c1') c1Pass();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();

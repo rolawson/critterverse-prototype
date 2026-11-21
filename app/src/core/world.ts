@@ -20,7 +20,9 @@ export type DriveChanges = Partial<Record<DriveName, number>>;
 export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'pop' | 'grab' | 'drop' | 'climb' | 'descend' | 'squeak' | 'empty' | 'throw' | 'play'
   // Thirteenth pass: 'flower', the flower is eaten and the plant cut back; 'drink', a drink from the urn uses one;
   // 'spill', the urn is knocked over and empties. 'switch', the lava lamp goes on or off.
-  | 'flower' | 'drink' | 'spill' | 'switch';
+  | 'flower' | 'drink' | 'spill' | 'switch'
+  // C1a: 'meet', it came to the other critter; 'nuzzle', it nuzzled it; 'swat', it swatted or nipped it (see sim.ts).
+  | 'meet' | 'nuzzle' | 'swat';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -550,6 +552,26 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: { physical: 'nudge', note: 'knocked the empty urn' },
     },
   },
+  // The other critter (C1a, MC2): one thing it can look at, come to, nuzzle or swat, and follow (coming to it while it
+  // moves). Meeting it is company, like your hand, only while lonely, for both of them; it also raises each one's affinity
+  // for the other (see `social` in sim.ts). A swat or a nip shoves it and hurts and frightens it, and it likes the one
+  // that did it less. It can't be picked up.
+  critter: {
+    returnsAfterSec: 0,
+    affordances: {
+      come: (g) => ({ drives: { loneliness: -g.social.comeRelief }, floors: { loneliness: g.social.comfortAbove }, physical: 'meet', note: 'came to the other critter' }),
+      push: (g) => ({ drives: { loneliness: -g.social.nuzzleRelief }, floors: { loneliness: g.social.comfortAbove }, physical: 'nuzzle', note: 'nuzzled the other critter' }),
+      hit: { physical: 'swat', note: 'swatted the other critter' },
+      eat: { physical: 'swat', note: 'nipped the other critter' },
+    },
+    extras: (g) => [
+      `close by (within ${g.social.closeRange} steps) its affinity for the other rises ${g.social.closePerSec} a second, of what is left to 1; each meeting adds ${g.social.meetRise} of what is left; a swat or nip from the other takes ${g.social.hitDrop} off`,
+      `apart, a high affinity fades back to ${g.social.affinityStart} by half every ${g.social.apartHalfLifeSec / 60} minutes`,
+      `a stranger (affinity under ${g.social.strangerBelow}) close by scares it, up to ${g.social.strangerFearPerSec} a second, to no more than ${g.social.strangerFearMax}`,
+      `close by, its loneliness builds up ${Math.round(g.social.closeEasesLoneliness * 100)}% slower at full affinity (less, the lower its affinity)`,
+      `a swat or a nip shoves the other ${g.social.swatShove} steps, and makes it sore ${g.social.swatHurt} and scared ${g.social.swatScare}`,
+    ],
+  },
 };
 
 /** Every way of popping the jack is the one pop, to get used to. */
@@ -607,6 +629,8 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   jambox: { states: ['off', 'playing'], classFor: (state) => (state === 'playing' ? 'playing jambox' : 'jambox') },
   plant: { states: [...PLANT_STAGES], classFor: (state) => (state === 'flower' ? 'plant in flower' : 'plant') },
   urn: { states: ['full', 'empty'], classFor: (state) => (state === 'empty' ? 'empty urn' : 'water') },
+  // (C1a: the other critter, as each critter sees it. Never one of the room's things: see others.ts.)
+  critter: { states: [], classFor: () => 'critter', away: true },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -743,7 +767,7 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
  */
 export const PLATFORM_HALF_WIDTH = 14;
 export function canGoOnPlatform(kind: KindName): boolean {
-  return kind !== 'bed' && kind !== 'trampoline' && kind !== 'platform' && kind !== 'hand';
+  return kind !== 'bed' && kind !== 'trampoline' && kind !== 'platform' && kind !== 'hand' && kind !== 'critter';
 }
 
 /** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */

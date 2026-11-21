@@ -40,8 +40,10 @@ import { RETUNED_V11, RETUNED_V12, completeGenome, defaultGenome, retune } from 
 import { effortOf, exertion, walkEffort } from './body.ts';
 import { felt, freshness, sourceOf, wears } from './mind.ts';
 import { inLow, lowMods, lowName } from './low.ts';
+import { CRITTER, closeTo, coolTo, critterOfBody, otherOf, thingOfClass, tickAffinity, warmTo } from './others.ts';
 import {
   actionInFocus,
+  aimedAtOther,
   confirmPending,
   cryWordsIn,
   denyPending,
@@ -277,6 +279,7 @@ function newborn(id: number, genome: Genome, x: number): Critter {
       letDown: { kind: '', drive: -1, until: -1 },
       tiltUntil: -1,
     },
+    social: { affinity: g.social.affinityStart },
   };
 }
 
@@ -563,7 +566,7 @@ export function deserialize(json: string): SimState {
  * A save from before C1a (version 13 and older): one pet, whose genes, body and mind were kept on the room itself. Since
  * version 14 they are the room's first critter.
  */
-type OneCritterSave = Omit<SimState, 'version' | 'critters' | 'selected'> & Omit<Critter, 'id'> & { version: number };
+type OneCritterSave = Omit<SimState, 'version' | 'critters' | 'selected'> & Omit<Critter, 'id' | 'social'> & { version: number };
 
 function notASave(): never {
   throw new Error('Not a Critters save this version can read');
@@ -613,6 +616,7 @@ export function asOneCritterSave(s: SimState): ReturnType<typeof JSON.parse> {
   const copy = JSON.parse(JSON.stringify(s)) as Record<string, unknown> & SimState;
   const first = copy.critters[0] as unknown as Record<string, unknown>;
   delete first.id;
+  delete first.social;
   delete (copy as Partial<SimState>).critters;
   delete (copy as Partial<SimState>).selected;
   return { ...copy, ...first, version: 13 };
@@ -621,7 +625,7 @@ export function asOneCritterSave(s: SimState): ReturnType<typeof JSON.parse> {
 /** A version 13 save, up to date, as a room whose first (and only) critter is its pet. */
 function oneCritterRoom(flat: OneCritterSave): SimState {
   const { genome, chem, brain, lang, pet, ...room } = flat;
-  return { ...room, version: 14, critters: [{ id: 0, genome, chem, brain, lang, pet }], selected: 0 };
+  return { ...room, version: 14, critters: [{ id: 0, genome, chem, brain, lang, pet, social: { affinity: genome.social.affinityStart } }], selected: 0 };
 }
 
 /**
@@ -778,6 +782,8 @@ function upgradeOneCritterSave(flat: OneCritterSave): { respread: boolean; cappe
  * critter): what it acted on, its doubts and aim (pass 15), a yuck's lesson, what it is used to and expects (11/21).
  */
 function fillCritter(s: SimState, me: Critter): void {
+  // (C1a: it has only ever known itself, so it starts out liking another critter as little as a newborn does.)
+  if (!me.social || typeof me.social !== 'object') me.social = { affinity: me.genome?.social?.affinityStart ?? 0.1 };
   // (Pass 15: nothing it acted on yet, no word in doubt, no "no candle" on its way, not tilting its head. Filled for a
   // version 12 save, and for a version 13 one from before the praise and scold words.)
   if (me.lang && typeof me.lang === 'object') {
@@ -1066,7 +1072,12 @@ function loadRoom(s: SimState, savedVersion: number, respread: boolean, capped: 
     int(me.pet.letDown.drive) &&
     me.pet.letDown.drive >= -1 &&
     me.pet.letDown.drive < D &&
-    int(me.pet.letDown.until);
+    int(me.pet.letDown.until) &&
+    // (How much it likes the other critter: C1a. A save from before has it filled in.)
+    !!me.social &&
+    whole(me.social.affinity) &&
+    me.social.affinity >= 0 &&
+    me.social.affinity <= 1;
   const ok =
     whole(s.tick) &&
     whole(s.rng) &&
@@ -1093,7 +1104,10 @@ function loadRoom(s: SimState, savedVersion: number, respread: boolean, capped: 
         o.cls === classIndexFor(o.kind, o.state) &&
         int(o.on) &&
         int(o.catchAt) &&
-        whole(o.catchPull),
+        whole(o.catchPull) &&
+        // (The other critter is never one of the room's things: C1a.)
+        o.kind !== 'critter' &&
+        (o.movedBy === undefined || int(o.movedBy)),
     ) &&
     new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
     !!s.plant &&
@@ -1113,7 +1127,9 @@ function loadRoom(s: SimState, savedVersion: number, respread: boolean, capped: 
     s.glimmer.shows.length <= 10 &&
     s.glimmer.shows.every((g) => !!g && Array.isArray(g.ids) && g.ids.every((id) => int(id)) && int(g.window) && int(g.until)) &&
     sameLayout(s.layout, currentLayout()) &&
-    s.critters.every(critterOk);
+    s.critters.every(critterOk) &&
+    // (Two critters never hold the same thing.)
+    new Set(s.critters.map((c) => c.pet.holding).filter((h) => h >= 0)).size === s.critters.filter((c) => c.pet.holding >= 0).length;
   if (!ok) bad();
 
   // Anything its room has that it was saved without (a pet from before the candle) is put in the room, where a
@@ -1160,10 +1176,9 @@ function loadRoom(s: SimState, savedVersion: number, respread: boolean, capped: 
   return { state: s, notes };
 }
 
-/** The object of a class that the pet can currently perceive, if any. */
-export function objectOfClass(s: SimState, cls: number): WorldObject | null {
-  for (const o of s.objects) if (o.cls === cls && o.present) return o;
-  return null;
+/** The thing of a class this critter can perceive right now, if any: one of the room's things, or the other critter (C1a). */
+export function objectOfClass(s: SimState, me: Critter, cls: number): WorldObject | null {
+  return thingOfClass(s, me, cls);
 }
 
 function affordanceFor(s: SimState, me: Critter, verb: VerbName, obj: WorldObject | null): Affordance | null {
@@ -1273,6 +1288,7 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     case 'pat': {
       const me = targetOf(s, c.who);
       forCritter(me, ev, () => patted(s, me, ev));
+      if (!me.pet.dead) for (const other of living(s)) if (other !== me) forCritter(other, ev, () => sawPatted(s, other, me, ev));
       break;
     }
     case 'scold': {
@@ -1288,6 +1304,10 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       if (me.pet.dead) break;
       s.selected = me.id;
       forCritter(me, ev, () => tapped(s, me));
+      // The other one, if it can see it, takes the tap as a point at this critter: what you say next is its name (MC2).
+      for (const other of living(s)) {
+        if (other !== me && inSight(s, other, me.pet.x)) forCritter(other, ev, () => pointedAt(s, other, CRITTER, ev));
+      }
       break;
     }
     case 'call': {
@@ -1334,12 +1354,65 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       if (typeof c.word === 'string') forgetWord(me, c.word);
       break;
     }
+    case 'add':
+      addCritter(s, ev);
+      break;
   }
+}
+
+/**
+ * Another critter comes into the room (C1a, UI9): a newborn with no words, with the first one's genes, a little smaller
+ * and with a different number of ear petals, so the two are told apart by shape (and a bluer coat besides). It arrives a
+ * little way off from the first, facing it. Never more than two: a dead one's place can be taken, an empty room can't.
+ */
+export function addCritter(s: SimState, ev: SimEvent[] = []): Critter | null {
+  const alive = living(s);
+  if (alive.length === 0 || alive.length >= MAX_CRITTERS) return null;
+  const dead = s.critters.find((c) => c.pet.dead);
+  if (!dead && s.critters.length >= MAX_CRITTERS) return null;
+  const id = dead ? dead.id : [0, 1, 2].find((n) => !s.critters.some((c) => c.id === n))!;
+  const first = alive[0];
+  const middle = roomWidth(s) / 2;
+  const x = clampRoom(s, first.pet.x + (first.pet.x <= middle ? 1 : -1) * NEWCOMER_APART);
+  const me = newborn(id, worldGenome(s), x);
+  const look = me.genome.look;
+  look.earPetals = first.genome.look.earPetals === 5 ? 3 : 5;
+  look.size = first.genome.look.size * 0.85;
+  look.body = '#8fb8e8';
+  look.spots = '#5f87b8';
+  me.pet.facing = first.pet.x >= x ? 1 : -1;
+  me.brain.redecideAt = s.tick;
+  if (dead) s.critters[s.critters.indexOf(dead)] = me;
+  else s.critters.push(me);
+  s.critters.sort((a, b) => a.id - b.id);
+  ev.push({ type: 'arrived', tick: s.tick, who: me.id });
+  return me;
+}
+
+/** How far from the first critter a new one arrives: close enough to notice it, a little over its close range. */
+const NEWCOMER_APART = 25;
+
+/**
+ * It saw the player pat the other critter (C1a, MC2). If it was taking the tap on the other as "this is about it" and
+ * a word is on its mind for it, the pat is a "yes" to it as well: that word is the other's name, in one go. Nothing
+ * else: the pat itself is the other's.
+ */
+function sawPatted(s: SimState, me: Critter, other: Critter, ev: SimEvent[]): void {
+  if (!pendingLive(s, me) || me.lang.pending.guessing || !(me.brain.pointed[CRITTER] > 0) || !inSight(s, me, other.pet.x)) return;
+  const confirmed = confirmPending(s, me, ev);
+  say(s, me, echoFor(confirmed), ev);
 }
 
 /** It hears what the player said. */
 function heardSaid(s: SimState, me: Critter, text: string, ev: SimEvent[]): void {
   const g = me.genome;
+  // Words aimed at the other critter by name ("mo eat", and Mo is the other): it only overhears them (MC9). They
+  // still teach it, and your voice is still company.
+  if (otherOf(s, me) && aimedAtOther(me, text, CRITTER)) {
+    hear(s, me, text, ev, true);
+    reduceDrive(s, me, LONELINESS, g.chem.voiceLonelinessRelief, 'your voice');
+    return;
+  }
   // Its word for a cry ("good", "no"): a little of that feeling, and an answer to a word already on its mind, before it
   // hears the rest (pass 15). "jump good" doesn't answer "jump" from the same sentence.
   const answered = cryWordsSaid(s, me, text, ev);
@@ -1423,7 +1496,7 @@ function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void 
   const g = me.genome;
   // You can only point at something that is there, and (thirteenth pass, Rob) that it can see from where it is. A tap
   // on a thing out of its sight makes no point and takes back any earlier one; the page says it can't see that.
-  const target = Number.isInteger(cls) && cls >= 0 && cls < CLASSES.length ? objectOfClass(s, cls) : null;
+  const target = Number.isInteger(cls) && cls >= 0 && cls < CLASSES.length ? objectOfClass(s, me, cls) : null;
   if (target && !inSight(s, me, target.x)) {
     if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
     me.brain.pointed.fill(0);
@@ -1858,7 +1931,7 @@ function spoiled(s: SimState, me: Critter, perSec: NonNullable<Affordance['drive
  * The pet chews from the hand for longer than a meal it takes itself, so there is time to say the word.
  */
 function handFeed(s: SimState, me: Critter, ev: SimEvent[]): void {
-  const food = objectOfClass(s, FOOD);
+  const food = objectOfClass(s, me, FOOD);
   if (!food) return;
   // Picking the food up was about getting it, not naming it: nothing is singled out any more.
   if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
@@ -2369,7 +2442,9 @@ function landed(s: SimState, thrower: Critter, o: WorldObject, ev: SimEvent[]): 
 
 /** How many things it can see right now: things in the room within its sight, not your hand (thirteenth pass). */
 export function thingsInView(s: SimState, me: Critter): number {
-  return s.objects.filter((o) => o.present && o.kind !== 'hand' && inSight(s, me, o.x)).length;
+  const other = otherOf(s, me);
+  // (The other critter, in sight, is one more thing to look at: C1a.)
+  return s.objects.filter((o) => o.present && o.kind !== 'hand' && inSight(s, me, o.x)).length + (other && inSight(s, me, other.pet.x) ? 1 : 0);
 }
 
 /**
@@ -2709,7 +2784,9 @@ function tickHolding(s: SimState, me: Critter, ev: SimEvent[]): void {
 export function canDo(s: SimState, me: Critter, v: number): boolean {
   const verb = VERBS[v] as VerbName;
   const pet = me.pet;
-  const obj = objectOfClass(s, pet.attention);
+  const obj = objectOfClass(s, me, pet.attention);
+  // (The other critter can't be picked up, carried or thrown: C1a.)
+  if (obj?.kind === 'critter' && VERB_DEFS[verb].needsGrabbable) return false;
   // Asleep, all it can do is sleep on, or wake up. Awake, it can't wake up, and it only sleeps when tired enough.
   if (pet.asleep) return verb === 'sleep' || verb === 'wake up';
   if (verb === 'wake up') return false;
@@ -2748,7 +2825,7 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
  * It wakes up: by itself, once it has slept enough, or because the player woke it (stirred it and it chose to get up,
  * or fed it, or pulled the bed from under it). Getting up is the "wake up" action, a stretch the player can name.
  */
-function wakeUp(s: SimState, me: Critter, ev: SimEvent[], by: 'itself' | 'you'): void {
+function wakeUp(s: SimState, me: Critter, ev: SimEvent[], by: 'itself' | 'you' | 'other'): void {
   const pet = me.pet;
   if (!pet.asleep) return;
   pet.asleep = false;
@@ -2759,6 +2836,55 @@ function wakeUp(s: SimState, me: Critter, ev: SimEvent[], by: 'itself' | 'you'):
   pet.action = WAKE_UP;
   me.brain.redecideAt = -1;
   beginAction(s, me, ev);
+}
+
+// --- The other critter (C1a: MC2, MC3; affinity itself is in others.ts) ---------------------------------------------
+
+/**
+ * A second of company, by tenths: close to the other critter its affinity rises, apart it fades. Close to one it hardly
+ * knows (affinity under `strangerBelow`) it gets a little scared, the less it knows it the more, up to `strangerFearMax`;
+ * close to one it likes, its loneliness builds up slower (`closeEasesLoneliness` of the build-up, at full affinity).
+ * Both quietly, the way a drift is: being near the other is not something it did. Alone in the room, nothing happens.
+ */
+export function tickSocial(s: SimState, me: Critter, _ev: SimEvent[]): void {
+  const other = otherOf(s, me);
+  if (!other) return;
+  const g = me.genome.social;
+  const close = closeTo(me, other);
+  tickAffinity(me, close, fadePerTick(g.apartHalfLifeSec), TICK_HZ);
+  if (!close) return;
+  const a = me.social.affinity;
+  if (a < g.strangerBelow && !me.pet.asleep && me.chem.drives[FEAR] < g.strangerFearMax) {
+    const rise = (g.strangerFearPerSec * (1 - a / g.strangerBelow)) / TICK_HZ;
+    driftDrive(me, FEAR, Math.min(rise, g.strangerFearMax - me.chem.drives[FEAR]));
+  }
+  const buildUp = me.genome.chem.drives.loneliness.driftPerSec / TICK_HZ;
+  if (buildUp > 0 && a > 0) driftDrive(me, LONELINESS, -buildUp * g.closeEasesLoneliness * a);
+}
+
+/**
+ * It came to the other critter, nuzzled it, or swatted or nipped it (the class's affordances, world.ts: what it feels
+ * itself is applied there). A meeting or a nuzzle warms each to the other; a nuzzle is company for the other too. A swat
+ * shoves the other away, hurts and frightens it, wakes it, and it likes the one that did it less.
+ */
+function touchOther(s: SimState, me: Critter, other: Critter, how: 'meet' | 'nuzzle' | 'swat', away: number, ev: SimEvent[]): void {
+  const g = other.genome.social;
+  if (how !== 'swat') {
+    warmTo(me, me.genome.social.meetRise);
+    warmTo(other, g.meetRise);
+    if (how === 'nuzzle') {
+      forCritter(other, ev, () => {
+        applyDriveChanges(s, other, { loneliness: -g.nuzzleRelief }, 1, 'nuzzled by the other critter', ev, { loneliness: g.comfortAbove });
+      });
+    }
+    return;
+  }
+  coolTo(other, g.hitDrop);
+  forCritter(other, ev, () => {
+    if (other.pet.perch < 0) other.pet.x = clampRoom(s, other.pet.x + away * me.genome.social.swatShove);
+    applyDriveChanges(s, other, { pain: g.swatHurt, fear: g.swatScare }, 1, 'swatted by the other critter', ev);
+    if (other.pet.asleep) wakeUp(s, other, ev, 'other');
+  });
 }
 
 // --- Getting used to things (Rob, 11/21: the mind's one rule; see mind.ts) -----------------------------------------
@@ -2874,6 +3000,13 @@ function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: WorldObject 
   if (!obj || !aff.physical || aff.physical === 'none') return;
   const away = obj.x >= me.pet.x ? 1 : -1;
   switch (aff.physical) {
+    case 'meet':
+    case 'nuzzle':
+    case 'swat': {
+      const other = critterOfBody(s, obj);
+      if (other && other !== me) touchOther(s, me, other, aff.physical, away, ev);
+      break;
+    }
     case 'climb':
       if (obj.kind === 'platform' && me.pet.perch < 0) {
         me.pet.perch = obj.id;
@@ -3005,7 +3138,7 @@ function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   if (pet.attention < 0) return;
   const g = me.genome.body;
   const verb = VERBS[pet.action] as VerbName;
-  const obj = objectOfClass(s, pet.attention);
+  const obj = objectOfClass(s, me, pet.attention);
   pet.phaseTicks++;
 
   if (pet.phase === 'approach') {
@@ -3185,7 +3318,7 @@ export function visibility(s: SimState, me: Critter, obj: WorldObject): number {
 function tickHand(s: SimState, me: Critter, ev: SimEvent[]): void {
   const pet = me.pet;
   if (pet.attention < 0 || CLASSES[pet.attention] !== 'hand' || pet.asleep) return;
-  if (!objectOfClass(s, pet.attention)) return;
+  if (!objectOfClass(s, me, pet.attention)) return;
   const w = me.genome.world;
   // (And its fears, at any level, since the twelfth pass. Less while it is angry, more while it is traumatised.)
   applyDriveChanges(s, me, { loneliness: -w.handSeePerSec, fear: -w.handSeePerSec }, lowMods(me).answers / TICK_HZ, 'seeing your hand', ev, { loneliness: w.handComfortAbove });
@@ -3202,7 +3335,7 @@ function tickSeen(s: SimState, me: Critter, ev: SimEvent[]): void {
   const share = me.genome.brain.seenShare;
   if (!(share > 0) || pet.asleep || pet.attention < 0) return;
   if (VERBS[pet.action] === 'look' && pet.phase === 'act') return;
-  const obj = objectOfClass(s, pet.attention);
+  const obj = objectOfClass(s, me, pet.attention);
   if (!obj) return;
   const aff = affordanceFor(s, me, 'look', obj);
   if (!aff?.drivesPerSec) return;
@@ -3244,7 +3377,7 @@ function maybeSpeak(s: SimState, me: Critter, ev: SimEvent[]): void {
 function beginAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   const pet = me.pet;
   const verb = VERBS[pet.action] as VerbName;
-  const obj = objectOfClass(s, pet.attention);
+  const obj = objectOfClass(s, me, pet.attention);
   pet.phaseTicks = 0;
   pet.effectDone = false;
   pet.actionStartedAt = s.tick;
@@ -3308,7 +3441,7 @@ function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
   let seen = -1;
   let seenScore = -Infinity;
   for (let c = 0; c < CLASSES.length && !pet.asleep; c++) {
-    const obj = objectOfClass(s, c);
+    const obj = objectOfClass(s, me, c);
     if (!obj) {
       me.brain.attentionScores[c] = HIDDEN_SCORE;
       continue;
@@ -3472,6 +3605,7 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     tickHand(s, me, ev);
     tickSeen(s, me, ev);
     tickCandle(s, me);
+    tickSocial(s, me, ev);
   });
   tickMusic(s, ev);
   eachLiving(s, ev, (me) => {
