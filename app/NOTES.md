@@ -963,7 +963,7 @@ Rob: "pet can always just sleep when tired." Now, by itself, it won't go to slee
 | Light touch: sleeps a minute; lying down | 0.48; 9.7 s | 0.34; 7.6 s |
 | Light touch: in the tired low state (pets ever; mean s over all 30) | 5; 4 s | 18; 82 s |
 
-Tiredness is a real need now: a light touch (pats, the apple, the soup and the urn refilled) no longer covers it, and 18 of 30 cared-for pets fall into languor in 20 minutes, for a little over 2 minutes each on average (82 s a pet over all 30). Saying "sleep", or switching the lamp off, is the player's part. Nobody dies of it.
+Tiredness is a real need now: a light touch (pats, the apple, the soup and the urn refilled) no longer covers it, and 18 of 30 cared-for pets fall into languor in 20 minutes, for a little over 2 minutes each on average (82 s a pet over all 30). Saying "sleep", or switching the lamp off, is the player's part. With the urn refilled (a drink eases tiredness 0.3), nobody died of it. **But `npm run measure -- balance`'s light touch (pats, the apple held out, the soup refilled; no urn refills, nobody says "sleep") now loses 2 of 30 to tiredness in 20 minutes**, and 24 of 30 fall into languor, 9.6% of the time (before: 7 of 30, 0.2% of the time, none died). Alone, tiredness kills none: hunger and loneliness get there first.
 
 Classic room (section 7's script and the health tests): "sleep" taught by pat still 30 of 30, median 8.0 s (was 5.9). "eat" told to a hungry pet: 45 of 90 (was 53); more of them are asleep on the bed when told. "lonely": 23 of 30 (was 17; fewer die first). A pet told to eat and "sleep" (a rest, in that test) when it needs to: 15 of 30 slip into languor, for 8 to 171 s (1 of 30 before); none into a stupor. Teaching (P4) is unchanged: 9.5 s, none of 330 failed. Alone 10 minutes, 15 of 30 die (was 13), the first at 4.4 minutes (was 5.8).
 
@@ -991,7 +991,7 @@ Classic room (section 7's script and the health tests): "sleep" taught by pat st
 18. **Glimmers teach no habit.** Paying a little fun when it puts two things together changes nothing it does; it carries the doll to the bed and waters the plant early on, then stops, paid or not.
 19. **A tap at a thing it can't see does nothing now**, and a word said then lands on whatever it is looking at. A player who taps the far end of the room from the near end will teach the wrong word. The log says "It can't see the ... from here"; is that enough?
 20. **It switches the lamp on and leaves it on**, and the light spoils its sleep.
-21. **Tired is a need you have to see to now** (Rob's dark-and-quiet sleep, 11/20). With a light touch, 18 of 30 pets fall into languor in 20 minutes, about 2 minutes each. While the lamp is on, its bed and the doll are out. Nothing tells the player that the lamp is what keeps it from sleeping, apart from the cards.
+21. **Tired is a need you have to see to now** (Rob's dark-and-quiet sleep, 11/20). With a light touch, 18 to 24 of 30 pets fall into languor in 20 minutes, and without the urn refilled 2 of 30 die of it. One way to soften it, not built: worn out (at its worst, 0.95), it drops off wherever it is. While the lamp is on, its bed and the doll are out. Nothing tells the player that the lamp is what keeps it from sleeping, apart from the cards.
 
 
 ## Next
