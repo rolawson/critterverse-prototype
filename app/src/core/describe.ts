@@ -253,6 +253,11 @@ export function wordsCard(g: Genome): ThingCard {
     lines.push(`then it is in doubt about the word for ${l.doubtSec} s: hearing it, it asks ("eat?"), acts on it at ${pct(l.doubtStrength)} strength, and a pat when it does the right thing moves the meaning over`);
   }
   if (l.tiltSec > 0) lines.push(`torn between two meanings (the second at least ${pct(l.tornAt)} of the first) or in doubt, it holds still and tilts its head for ${l.tiltSec} s`);
+  // Praise and scold words: its words for its two cries.
+  if (l.cryPairShare > 0) lines.push(`a word said within ${l.yelpWordWindowSec} s of one of its cries, with no pat, counts as ${pct(l.cryPairShare)} of a pat's yes toward that cry: about three times and it is its word for it (a pat straight after still does it in one or two)`);
+  lines.push(`hearing its word for being delighted ("good") brings back reward ${num(l.praiseWordReward)}; its word for being hurt ("no"), punishment ${num(l.scoldWordPunishment)} (no feeling changes); each answers a word on its mind like Pat or Scold`);
+  lines.push(`it wears off: heard with no pat or scolding within ${l.cryBackedSec} s, the word brings back ${pct(l.cryWears)} less each time; backed, it gets back ${pct(l.cryRecovers)} of what it lost`);
+  if (l.scoldAimSpreads > 0) lines.push(`"no" with a thing ("no candle"): it lands ${l.scoldAimSec} s later and ${pct(l.scoldAimSpreads)} of it reaches every way of touching that thing, as a burn's does`);
   return { title: 'How it learns words', lines };
 }
 

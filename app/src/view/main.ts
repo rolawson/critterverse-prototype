@@ -725,6 +725,9 @@ function addLog(text: string, cls = ''): void {
   while (log.children.length > 7) log.lastElementChild!.remove();
 }
 
+/** The last pull seen of each of its cry words, so the log says once when one has worn thin. */
+const cryPull = new Map<string, number>();
+
 function logEvents(events: SimEvent[]): void {
   for (const e of events) {
     switch (e.type) {
@@ -747,10 +750,14 @@ function logEvents(events: SimEvent[]): void {
       case 'tilt':
         addLog(`It tilted its head: it isn't sure what "${e.shown}" means.`, 'pet');
         break;
-      case 'cryword':
+      case 'cryword': {
         // Its word for a cry ("good", "no"), heard: a little of the feeling, fading if you never back it with Pat or Scold.
-        if (e.pull < 0.5) addLog(`"${e.shown}" means less to it now: back it up with ${e.kind === 'hurt' ? 'Scold' : 'Pat'} now and then.`);
+        // Said once, the first time it has worn below half.
+        const was = cryPull.get(e.word) ?? 1;
+        cryPull.set(e.word, e.pull);
+        if (e.pull < 0.5 && was >= 0.5) addLog(`"${e.shown}" means less to it now: back it up with ${e.kind === 'hurt' ? 'Scold' : 'Pat'} now and then.`);
         break;
+      }
       case 'yelped':
         // (With a word for the cry, the "It said: ouch!" line already says it.)
         if (!e.word) addLog(e.kind === 'hurt' ? 'It yelped: that hurt.' : 'It squealed with delight.', e.kind === 'hurt' ? 'bad' : 'learned');
@@ -1081,7 +1088,9 @@ function hintFor(t: Thinking): string {
   // It just cried out and has no word for that cry: a word said now, and a pat, becomes its word for it.
   if (t.yelp && !t.yelp.wordKnown && t.yelp.recent && known.length > 0 && !t.ill) {
     const hurt = t.yelp.name === 'hurt';
-    return `It just ${hurt ? 'yelped' : 'squealed'}. *Say a word for that right now* (like *${hurt ? 'ouch' : 'yay'}*), then *pat it*.`;
+    // (Pass 15: no pat needed. Said straight after the cry a few times, the word becomes its word for it, and then saying
+    // it works a little like the button. A word it doesn't know yet, since one it uses has to lose its meaning first.)
+    return `It just ${hurt ? 'yelped' : 'squealed'}. *Say a word it doesn't know right now* (like *${hurt ? 'no' : 'good'}*). Do it each time it ${hurt ? 'yelps' : 'squeals'}: after about three, saying it works a little like *${hurt ? 'Scold' : 'Pat'}*.`;
   }
   if (level('loneliness') >= 0.6 && name && !t.ill && t.lookingAt !== 'hand') {
     return `It's lonely. Hold your pointer over the room (on a phone, touch the floor) and say *${name.shown}*: it comes to your hand. A pat helps too.`;

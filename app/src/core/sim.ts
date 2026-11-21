@@ -43,6 +43,7 @@ import { inLow, lowMods, lowName } from './low.ts';
 import {
   actionInFocus,
   confirmPending,
+  cryWordsIn,
   denyPending,
   doubtWord,
   echoFor,
@@ -57,10 +58,11 @@ import {
   shownOf,
   shownText,
   startListening,
+  thingNamedIn,
   wordFor,
 } from './language.ts';
 import { nextNoise, nextRandom, seedRng } from './rng.ts';
-import type { ClassName, Command, DriveName, GlimmerPair, KindName, Layout, LayoutKey, RoomName, SimEvent, SimState, Tract, VerbName, WorldObject } from './types.ts';
+import type { ClassName, Command, DriveName, GlimmerPair, HeardWord, KindName, Layout, LayoutKey, RoomName, SimEvent, SimState, Tract, VerbName, WordEntry, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, KINDS, RENAMED, RETIRED, RETIRED_KINDS, TICK_HZ, VERBS, WHO, YELPS, currentLayout } from './types.ts';
 import type { Affordance } from './world.ts';
 import {
@@ -1092,9 +1094,17 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       break;
     case 'say': {
       if (typeof c.text !== 'string') break;
+      // Its word for a cry ("good", "no"): a little of that feeling, and an answer to a word already on its mind, before it
+      // hears the rest (pass 15). "jump good" doesn't answer "jump" from the same sentence.
+      const answered = cryWordsSaid(s, c.text, ev);
+      // "no candle" is not "go to the candle": the thing's name doesn't call it over (measured, the call drew it back to
+      // the candle and it touched it more). The lesson is aimed at the thing anyway (tickAim).
+      const notThat = s.lang.aim.at > s.tick ? s.lang.aim.cls : -1;
+      const calledBefore = notThat >= 0 ? s.brain.heardNoun[notThat] : 0;
       const before = ev.length;
       // It hears the words first, then enjoys the company (so "lonely" is heard while it is still lonely).
       const loudest = hear(s, c.text, ev);
+      if (notThat >= 0) s.brain.heardNoun[notThat] = calledBefore;
       reduceDrive(s, LONELINESS, g.chem.voiceLonelinessRelief, 'your voice');
       // Asleep, a command it knows (its name included) is a call to get up first: "Spot, eat!" wakes it, and the
       // command is still ringing when it is up.
@@ -1104,7 +1114,7 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
         if (call > s.brain.heardVerb[WAKE_UP]) s.brain.heardVerb[WAKE_UP] = call;
       }
       const heardEvent = ev.slice(before).find((e) => e.type === 'heard');
-      if (heardEvent && heardEvent.type === 'heard' && !s.pet.asleep) say(s, echoFor(heardEvent.words), ev);
+      if (heardEvent && heardEvent.type === 'heard' && !s.pet.asleep) say(s, echoFor([...answered, ...heardEvent.words]), ev);
       // If any of it meant something, stop and think again. Asleep, anything said stirs it.
       if (loudest >= g.lang.reactAbove || s.pet.asleep) scheduleRedecide(s, g.brain.reactionSec);
       // Torn about a word (pass 15): it holds still with its head tilted, and acts when that's over.
@@ -1129,6 +1139,8 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       driftDrive(s, DISTRESS, -g.chem.patUpsetRelief * answers);
       injectReward(s, g.chem.patRewardFloor * answers);
       s.pet.lastPattedAt = s.tick;
+      // (A pat backs its praise word, if it was said a moment ago: pass 15.)
+      backCryWords(s, DELIGHTED);
       ev.push({ type: 'reward', tick: s.tick, amount: fromDrive + g.chem.patRewardFloor * answers, source: 'a pat' });
       if (answering) say(s, echoFor(confirmed), ev);
       // (One pat doesn't stir a sleeping pet: Rob, 11/20. It sleeps on, a little less tired. A few in quick succession
@@ -1142,6 +1154,7 @@ function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       const fromDrive = raiseDrive(s, DISTRESS, g.chem.scoldDistress * answers, 'a scolding');
       injectPunishment(s, g.chem.scoldPunishmentFloor * answers);
       s.pet.lastScoldedAt = s.tick;
+      backCryWords(s, HURT);
       ev.push({ type: 'punishment', tick: s.tick, amount: fromDrive + g.chem.scoldPunishmentFloor * answers, source: 'a scolding' });
       // If a word is still on its mind, the scolding also means "no, that's not what it means",
       // and it won't try the same thing again for a while.
@@ -1370,6 +1383,113 @@ function noteActedOn(s: SimState): void {
   if (texts.length > 0) s.lang.actedOn = { texts, tick: s.tick, action: pet.action, cls: pet.attention };
 }
 
+// --- Praise and scold words (pass 15) ---------------------------------------------------------
+
+/**
+ * Its words for its two cries (Rob, 11/21: "good" and "no", or any word the player likes). Heard, one brings back a little
+ * of that cry's feeling: its praise word a share of a pat's reward, its scold word a share of a scolding's punishment, at
+ * its pull (which wears off if you never back it). No feeling changes: company, calm and rest still come from your hand.
+ * It answers a word already on its mind like the Pat or Scold button, and its scold word corrects a word it just carried
+ * out, as a scolding does. "no" with a thing ("no candle") lands a moment later, once it has looked, and spreads over every
+ * touching action on that thing. Returns the words a "yes" settled, for the echo.
+ */
+function cryWordsSaid(s: SimState, text: string, ev: SimEvent[]): HeardWord[] {
+  const g = s.genome;
+  const said = cryWordsIn(s, text);
+  if (said.length === 0) return [];
+  const { word, cry } = said[0];
+  const answers = lowMods(s).answers;
+  // Only a word already on its mind: one from something said before, not from this sentence.
+  const answering = pendingLive(s) && s.lang.pending.since < s.tick;
+  let settled: HeardWord[] = [];
+  // Heard again before the last one was backed: that one went unbacked.
+  if (typeof word.cryHeardAt === 'number' && word.cryHeardAt >= 0) wearCryWord(word, g.lang.cryWears);
+  const pull = word.pull ?? 1;
+  // (Spoken, an answer comes later than a click: it is about what it was doing when you started saying it.)
+  const note = s.lang.listening;
+  const from = note.tick >= 0 && s.tick - note.tick <= secToTicks(g.lang.listenWindowSec) ? note.tick : -1;
+  if (cry === DELIGHTED) {
+    if (answering) {
+      settled = confirmPending(s, ev, from);
+      quietYelps(s);
+    }
+    const amount = g.lang.praiseWordReward * pull * answers;
+    injectReward(s, amount);
+    if (amount > 0) ev.push({ type: 'reward', tick: s.tick, amount, source: `"${shownOf(word)}"` });
+  } else {
+    if (answering) {
+      quietYelps(s);
+      denyPending(s);
+      s.brain.tried[actionInFocus(s, from)] += g.lang.triedStep;
+    }
+    correctWord(s, ev);
+    const amount = Math.min(1, g.lang.scoldWordPunishment * pull * answers);
+    const thing = thingNamedIn(s, text);
+    if (thing >= 0 && g.lang.scoldAimSec > 0) s.lang.aim = { at: s.tick + Math.max(1, secToTicks(g.lang.scoldAimSec)), cls: thing, amount };
+    else {
+      injectPunishment(s, amount);
+      if (amount > 0) ev.push({ type: 'punishment', tick: s.tick, amount, source: `"${shownOf(word)}"` });
+    }
+    // It stops in its tracks, as for a scolding.
+    scheduleRedecide(s, g.brain.reactionSec);
+  }
+  // Backed already: you patted or scolded it (or it cried out) a moment before you said it.
+  const window = secToTicks(g.lang.cryBackedSec);
+  const backedAt = cry === DELIGHTED ? s.pet.lastPattedAt : s.pet.lastScoldedAt;
+  const cried = s.pet.lastYelp.kind === cry && s.pet.lastYelp.tick >= 0 && s.tick - s.pet.lastYelp.tick <= window;
+  if ((backedAt >= 0 && s.tick - backedAt <= window) || cried) backCryWord(s, word);
+  else word.cryHeardAt = s.tick;
+  ev.push({ type: 'cryword', tick: s.tick, word: word.text, shown: shownOf(word), kind: YELPS[cry], pull: word.pull ?? 1, answered: answering });
+  return settled;
+}
+
+/** Its word for a cry, backed by a real pat or scolding (or that cry): it gets back part of the pull it had lost. */
+function backCryWord(s: SimState, w: WordEntry): void {
+  const p = w.pull ?? 1;
+  w.pull = p + s.genome.lang.cryRecovers * (1 - p);
+  w.cryHeardAt = -1;
+}
+
+/** A pat backs a praise word said a moment ago; a scolding, a scold word; a cry, its own. */
+function backCryWords(s: SimState, cry: number): void {
+  const window = secToTicks(s.genome.lang.cryBackedSec);
+  for (const w of s.lang.words) {
+    if (typeof w.cryHeardAt !== 'number' || w.cryHeardAt < 0 || s.tick - w.cryHeardAt > window) continue;
+    const m = meaningOf(w);
+    if (m && m.kind === 'yelp' && m.index === cry) backCryWord(s, w);
+  }
+}
+
+function wearCryWord(w: WordEntry, by: number): void {
+  w.pull = (w.pull ?? 1) * (1 - by);
+  w.cryHeardAt = -1;
+}
+
+/** A cry word said and never backed within `cryBackedSec` wears a little thinner. */
+function tickCryWords(s: SimState): void {
+  const window = secToTicks(s.genome.lang.cryBackedSec);
+  for (const w of s.lang.words) {
+    if (typeof w.cryHeardAt === 'number' && w.cryHeardAt >= 0 && s.tick - w.cryHeardAt > window) wearCryWord(w, s.genome.lang.cryWears);
+  }
+}
+
+/**
+ * "no candle" lands (pass 15): the scold word's punishment, a moment after the sentence, and this share of it spread over
+ * every touching action on that thing, as a burn's is (section 6), without raising soreness, as if it were looking at the
+ * thing. So "no candle" teaches "leave the candle alone" without a burn. (The plan had the thing's name call it over first,
+ * so the punishment would find it looking; measured, that drew it back to the candle, so the name doesn't call it now.)
+ */
+function tickAim(s: SimState, ev: SimEvent[]): void {
+  const aim = s.lang.aim;
+  if (aim.at < 0 || s.tick < aim.at) return;
+  injectPunishment(s, aim.amount);
+  if (aim.amount > 0) ev.push({ type: 'punishment', tick: s.tick, amount: aim.amount, source: `"no" and the ${CLASSES[aim.cls]}` });
+  const verb = VERBS[s.pet.action] as VerbName;
+  const touching = s.pet.attention === aim.cls && TOUCH_VERBS.includes(verb) ? verb : null;
+  spreadPunishment(s, aim.cls, touching, aim.amount * s.genome.lang.scoldAimSpreads, true);
+  s.lang.aim = { at: -1, cls: -1, amount: 0 };
+}
+
 /** A pat while it sleeps: one doesn't wake it, a few in quick succession do (thirteenth pass, Rob). */
 function patWhileAsleep(s: SimState, ev: SimEvent[]): void {
   const b = s.genome.body;
@@ -1390,13 +1510,27 @@ function patWhileAsleep(s: SimState, ev: SimEvent[]): void {
 function spreadPain(s: SimState, cls: number, verb: VerbName, rise: number): void {
   const share = s.genome.brain.painSpreads;
   if (!(share > 0) || !(rise > 0) || cls < 0) return;
-  const punish = Math.min(1, rise * s.genome.chem.punishmentPerDriveRise) * share;
+  spreadPunishment(s, cls, verb, Math.min(1, rise * s.genome.chem.punishmentPerDriveRise) * share, false);
+}
+
+/**
+ * Punishment spread over every touching action on one thing (but `except`, which the punishment itself reaches), on the
+ * connections about that thing only. `asIfSeen`: as if it were looking at it (for "no candle", which is about the candle
+ * whether or not it has turned to it yet).
+ */
+function spreadPunishment(s: SimState, cls: number, except: VerbName | null, punish: number, asIfSeen: boolean): void {
+  if (!(punish > 0) || cls < 0) return;
   const lasts = 1 / (1 - fadePerTick(s.genome.chem.punishmentHalfLifeSec));
   const t = s.brain.decision;
   const x = decisionInputs(s);
   const about = [DEC.see + cls, ...DRIVES.map((_, d) => DEC.pair + d * CLASSES.length + cls)];
+  if (asIfSeen) {
+    const feel = lowMods(s).feelInputs;
+    x[DEC.see + cls] = s.genome.brain.seeActivity;
+    DRIVES.forEach((_, d) => (x[DEC.pair + d * CLASSES.length + cls] = s.chem.drives[d] * feel));
+  }
   for (const other of TOUCH_VERBS) {
-    if (other === verb) continue;
+    if (other === except) continue;
     const o = VERBS.indexOf(other);
     for (const i of about) {
       const a = Math.min(1, x[i] ?? 0);
@@ -1539,6 +1673,8 @@ function tickYelp(s: SimState, ev: SimEvent[]): void {
   s.pet.yelpReadyAt = s.tick + secToTicks(g.yelpCooldownSec);
   s.pet.lastYelp = { kind, tick: s.tick };
   s.lang.yelpTrace[kind] = 1;
+  // (The cry itself backs its word, if it was said a moment ago: pass 15.)
+  backCryWords(s, kind);
   const word = wordFor(s, 'yelp', kind);
   if (word) {
     say(s, `${shownOf(word)}!`, ev);
@@ -2995,6 +3131,9 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     return ev;
   }
   for (const c of commands) applyCommand(s, c, ev);
+  // ("no candle", landing a moment after it was said; and cry words never backed wearing thin: pass 15.)
+  tickAim(s, ev);
+  tickCryWords(s);
   // (Before the body's own clockwork, so a reward or a punishment is seen at its full strength.)
   tickYelp(s, ev);
   tickChemistry(s);

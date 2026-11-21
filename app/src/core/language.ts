@@ -23,6 +23,10 @@
 // A word it knows can be wrong ("eat" learned for jumping). A scolding right after it acts on it weakens the word's link to
 // what it did, less than for an unsure word, and puts the word in doubt: heard again, it tilts its head, asks ("eat?") and
 // waits for a yes or a no, so a pat for the right thing moves the meaning over (pass 15).
+//
+// A word said straight after one of its cries, again and again, becomes its word for that cry: its praise word ("good")
+// or its scold word ("no"). Any word works; nothing here knows English. Heard later, a cry word is a marker, not a name:
+// it isn't relearned against whatever is going on (sim.ts gives it its effect: a little of the feeling, and an answer).
 
 import type { HeardWord, MeaningKind, SimEvent, SimState, WordEntry, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, WHO, YELPS } from './types.ts';
@@ -38,6 +42,8 @@ const KINDS: readonly MeaningKind[] = ['noun', 'verb', 'who', 'feel', 'yelp'];
  * "upset" or to its cry.)
  */
 const OUTSIDE: readonly MeaningKind[] = ['noun', 'verb'];
+/** What a word said straight after a cry is paired with: the cries, and the things and actions it pushes down. */
+const PAIRED: readonly MeaningKind[] = ['noun', 'verb', 'yelp'];
 const SELF = WHO.indexOf('self');
 const WAIT = VERBS.indexOf('wait');
 const COME = VERBS.indexOf('come');
@@ -266,6 +272,41 @@ export function torn(s: SimState, w: WordEntry): boolean {
     }
   }
   return second > s.genome.lang.quietBelow && second >= s.genome.lang.tornAt * first;
+}
+
+/** Which of its cries a word is its word for (index into YELPS): a known word whose main meaning is the cry. -1 if none. */
+export function cryOf(w: WordEntry): number {
+  if (!w.known) return -1;
+  const m = meaningOf(w);
+  return m && m.kind === 'yelp' ? m.index : -1;
+}
+
+/** Its words for its cries in what the player said, in order, before it hears it (pass 15: praise and scold words). */
+export function cryWordsIn(s: SimState, text: string): { word: WordEntry; cry: number }[] {
+  const out: { word: WordEntry; cry: number }[] = [];
+  for (const unit of unitsOf(s, text)) {
+    const w = findWord(s, unit);
+    const cry = w ? cryOf(w) : -1;
+    if (w && cry >= 0) out.push({ word: w, cry });
+  }
+  return out;
+}
+
+/** The thing a sentence names, if it has a word it knows for one ("no candle"): its class, or -1. */
+export function thingNamedIn(s: SimState, text: string): number {
+  for (const unit of unitsOf(s, text)) {
+    const w = findWord(s, unit);
+    const m = w?.known ? meaningOf(w) : null;
+    if (m && m.kind === 'noun') return m.index;
+  }
+  return -1;
+}
+
+/** The cry whose word a word said now would be about: one it made within `yelpWordWindowSec`, or -1. */
+function cryJustNow(s: SimState): number {
+  const y = s.pet.lastYelp;
+  if (y.kind < 0 || y.tick < 0 || s.tick - y.tick > s.genome.lang.yelpWordWindowSec * TICK_HZ) return -1;
+  return y.kind;
 }
 
 /** The word the pet would use for a class, an action, itself, a feeling or a cry: a known word whose main meaning is that. */
@@ -502,9 +543,10 @@ export function startListening(s: SimState): void {
  * The action a pat or a scolding is about: what it is doing, or what it only just stopped doing.
  * A bite the player is feeding it by hand is the player's own doing, so a pat is about it from the first moment.
  */
-export function actionInFocus(s: SimState): number {
+export function actionInFocus(s: SimState, from = -1): number {
   if (s.pet.handFed) return s.pet.action;
-  const late = s.tick - s.pet.actionStartedAt < s.genome.lang.patLagSec * TICK_HZ;
+  // (A spoken answer, "good", is about what it was doing when you started saying it: pass 15.)
+  const late = s.tick - s.pet.actionStartedAt < s.genome.lang.patLagSec * TICK_HZ || (from >= 0 && s.pet.actionStartedAt > from);
   return late ? s.pet.previousAction : s.pet.action;
 }
 
@@ -520,17 +562,35 @@ function holding(s: SimState): boolean {
  * the action it happens to be doing counts for little. A pat that comes after it has gone off guessing
  * is about the action, as it always was, and the feeling counts for little.
  */
-function answerPresence(s: SimState, kind: MeaningKind, index: number): number {
+function answerPresence(s: SimState, kind: MeaningKind, index: number, held = holding(s), from = -1): number {
   const g = s.genome.lang;
   if (kind === 'feel' || kind === 'yelp') {
     const full = innerOf(s, kind, index) * muteInner(s);
     // Tapped (once it has a name), or a pat straight after the word: it is about how it feels.
-    return holding(s) || (selectedNow(s) > 0 && !tappedForName(s)) ? full : full * g.confirmSpill;
+    return held || (selectedNow(s) > 0 && !tappedForName(s)) ? full : full * g.confirmSpill;
   }
   const here = presenceNow(s, kind, index);
   if (kind !== 'verb') return here;
-  if (holding(s)) return here * g.confirmSpill;
-  return index === actionInFocus(s) ? here : here * g.confirmSpill;
+  if (held) return here * g.confirmSpill;
+  return index === actionInFocus(s, from) ? here : here * g.confirmSpill;
+}
+
+/**
+ * "Yes, that", at `share` of a pat's strength: each link moves up by what is present and down by what is absent. A pat
+ * is share 1; a word said straight after a cry (pass 15) is `cryPairShare` of one, as if the pat came straight away.
+ */
+function confirmLinks(s: SimState, w: WordEntry, share: number, kinds: readonly MeaningKind[], held?: boolean, from = -1): void {
+  const g = s.genome.lang;
+  for (const kind of kinds) {
+    const links = linksOf(w, kind);
+    for (let i = 0; i < links.length; i++) {
+      const a = links[i];
+      const here = answerPresence(s, kind, i, held ?? holding(s), from);
+      const claimed = claimedByOthers(s, w, kind, i);
+      const next = a + share * g.confirmUp * here * (1 - g.mutualExclusivity * claimed) * (1 - a) - share * g.confirmDown * (1 - here) * a;
+      links[i] = !(next > 0) ? 0 : next > 1 ? 1 : next;
+    }
+  }
 }
 
 /** Once a name has landed, the pointing or calling that went with it has done its job. */
@@ -670,6 +730,8 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   let near: { heard: string; word: string } | null = null;
   const knownNow: string[] = [];
   let tilt: WordEntry | null = null;
+  /** Everything heard was its words for its cries ("good"): an answer, which leaves a word still being learned on its mind. */
+  let onlyCryWords = true;
   for (const { unit, shown } of cased) {
     // One sound off a word it knows (and not itself a word it knows): it takes it for that word, unsure, and asks.
     const guess: WordEntry | null = near ? null : nearWordOf(s, unit);
@@ -695,7 +757,15 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
     const before = meaningOf(w);
     // A word it knows well changes slowly, so using it as a command doesn't unteach it.
     const plastic = 1 - g.stability * (before?.strength ?? 0);
-    for (const kind of doubted ? OUTSIDE : KINDS) updateLinks(s, w, kind, before, plastic);
+    // Its word for a cry, heard other than straight after that cry, is a marker ("good!"), not a name for what is going on:
+    // it isn't relearned against the moment, or using it would unteach it (pass 15).
+    const cry = cryOf(w);
+    const marker = cry >= 0 && cryJustNow(s) !== cry;
+    if (!marker) for (const kind of doubted ? OUTSIDE : KINDS) updateLinks(s, w, kind, before, plastic);
+    // Said straight after one of its cries, a word counts as part of a pat's "yes" straight away, with no pat: a few
+    // pairings make it its word for the cry (pass 15). (Its cries, the things and the actions only: how it happens to
+    // feel is left to the hearing, or a scolded pet's word for "no" would go to its upset.)
+    if (cryJustNow(s) >= 0 && !doubted && g.cryPairShare > 0) confirmLinks(s, w, g.cryPairShare * plastic, PAIRED, true);
 
     const report = afterChange(s, w, ev);
     nameLanded(s, w);
@@ -706,10 +776,13 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
       if (report.meaning.kind !== 'who') otherCall = true;
     }
     if (!w.known || doubted) unsure.push(w.text);
-    if (w.known) knownNow.push(w.text);
+    // (Its cry words aren't commands: they are answered in sim.ts, and don't make it stop and think again.)
+    const isCryWord = cryOf(w) >= 0;
+    if (!isCryWord) onlyCryWords = false;
+    if (w.known && !isCryWord) knownNow.push(w.text);
     // Torn between two meanings, or in doubt: it holds still a moment and tilts its head.
-    if (!tilt && (doubted || (w.known && torn(s, w)))) tilt = w;
-    const strength = doubted ? report.strength * g.doubtStrength : report.strength;
+    if (!tilt && (doubted || (w.known && !isCryWord && torn(s, w)))) tilt = w;
+    const strength = doubted ? report.strength * g.doubtStrength : isCryWord ? 0 : report.strength;
     if (strength > loudest) loudest = strength;
     heard.push(doubted ? { ...report, known: false } : report);
   }
@@ -740,22 +813,33 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   // Words it isn't sure of stay on its mind for a while. If nothing told it what they are about,
   // it starts trying things to find out.
   if (unsure.length > 0) {
-    const guessing = !naming && !heardKnownVerb;
+    // Said straight after one of its cries, a new word is about the cry (pass 15): nothing to work out by trying things,
+    // and it waits only a moment for a pat, so the next cry can come and the next pairing with it.
+    // (Only a word now mostly about the cry: one being taught as an action, say after a pat made it squeal, still guesses.)
+    const afterCry =
+      cryJustNow(s) >= 0 &&
+      !naming &&
+      unsure.every((t) => {
+        const w = findWord(s, t);
+        const m = w ? meaningOf(w) : null;
+        return !!m && m.kind === 'yelp';
+      });
+    const guessing = !naming && !heardKnownVerb && !afterCry;
     // Plainly feeling something (or just cried out)? Then wait a moment for a pat before going off guessing. (Not for a
     // word in doubt: that one is about a thing or an action.)
     const onlyDoubted = unsure.every((t) => {
       const w = findWord(s, t);
       return !!w && inDoubt(s, w);
     });
-    const feelingOn = guessing && !handFedNow(s) && plainInside(s) && !onlyDoubted;
+    const feelingOn = (guessing || afterCry) && !handFedNow(s) && plainInside(s) && !onlyDoubted;
     s.lang.pending = {
       texts: unsure,
       since: s.tick,
-      until: s.tick + Math.round((guessing ? g.guessSec : g.confirmWindowSec) * TICK_HZ),
+      until: s.tick + Math.round((guessing ? g.guessSec : afterCry ? g.feelHoldSec : g.confirmWindowSec) * TICK_HZ),
       guessing,
       holdUntil: feelingOn ? s.tick + Math.round(g.feelHoldSec * TICK_HZ) : -1,
     };
-  } else if (heard.length > 0) {
+  } else if (heard.length > 0 && !onlyCryWords) {
     clearPending(s);
   }
   // A near-word waits for its own pat or scolding, within the usual window.
@@ -832,8 +916,7 @@ function settleNear(s: SimState, yes: boolean): HeardWord | null {
  * "Yes, that." A pat while a word is still on its mind pins the word on what is present right now.
  * Returns what it now makes of each word, for the echo.
  */
-export function confirmPending(s: SimState, ev: SimEvent[]): HeardWord[] {
-  const g = s.genome.lang;
+export function confirmPending(s: SimState, ev: SimEvent[], from = -1): HeardWord[] {
   const out: HeardWord[] = [];
   if (!pendingLive(s)) return out;
   const near = settleNear(s, true);
@@ -842,16 +925,7 @@ export function confirmPending(s: SimState, ev: SimEvent[]): HeardWord[] {
   for (const text of s.lang.pending.texts) {
     const w = findWord(s, text);
     if (!w) continue;
-    for (const kind of inDoubt(s, w) ? OUTSIDE : KINDS) {
-      const links = linksOf(w, kind);
-      for (let i = 0; i < links.length; i++) {
-        const a = links[i];
-        const here = answerPresence(s, kind, i);
-        const claimed = claimedByOthers(s, w, kind, i);
-        const next = a + g.confirmUp * here * (1 - g.mutualExclusivity * claimed) * (1 - a) - g.confirmDown * (1 - here) * a;
-        links[i] = !(next > 0) ? 0 : next > 1 ? 1 : next;
-      }
-    }
+    confirmLinks(s, w, 1, inDoubt(s, w) ? OUTSIDE : KINDS, undefined, from);
     const wasDoubted = inDoubt(s, w);
     const report = afterChange(s, w, ev);
     nameLanded(s, w);

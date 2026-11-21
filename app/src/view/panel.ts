@@ -33,7 +33,8 @@ export function describeMeaning(kind: MeaningKind, name: string, known: boolean)
     case 'feel':
       return `feeling ${name}`;
     default:
-      return `its cry when ${name}`;
+      // (Pass 15: its word for a cry works a little like the button.)
+      return known ? `its cry when ${name} (said, it works a little like ${name === 'hurt' ? 'Scold' : 'Pat'})` : `its cry when ${name}`;
   }
 }
 

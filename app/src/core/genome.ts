@@ -261,7 +261,10 @@ export interface Genome {
     tiltSec: number;
     /**
      * Praise and scold words (pass 15, Rob: they are its words for its two cries). A word said within `yelpWordWindowSec`
-     * of a cry, with no pat, counts as this share of a pat's "yes" toward that cry, so a few pairings teach it.
+     * of a cry, with no pat, counts as this share of a pat's "yes" straight away, so a few pairings teach it. (The plan's
+     * default was a third. Measured, a third left 5 to 7 pets in 30 never learning it in 8 goes: the pats reward what it
+     * is doing, so it does it again and the word goes to that; and a pet scolded four times is too upset to yelp. At 0.47,
+     * 60 of 60 learn "no" and 59 of 60 "good", in 3 pairings; at 0.49 "no" takes 2.)
      */
     cryPairShare: number;
     /**
@@ -1028,7 +1031,7 @@ export function defaultGenome(): Genome {
       doubtStrength: 0.5,
       tornAt: 0.6,
       tiltSec: 1,
-      cryPairShare: 0.33,
+      cryPairShare: 0.47,
       praiseWordReward: 0.2,
       scoldWordPunishment: 0.25,
       cryBackedSec: 3,
