@@ -98,6 +98,15 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   const unitNumbers = (a: unknown, length: number): boolean => numbers(a, length) && (a as number[]).every((n) => n >= 0 && n <= 1);
   const int = (n: unknown): boolean => Number.isInteger(n);
 
+  // Two states the game itself could once reach are put right rather than refused (R1 review, 11/21): holding a thing
+  // that can't be carried (it lets go), and asleep off the floor (it wakes). A refused save loses the critters.
+  for (const me of s.critters) {
+    if (!me?.pet || !Array.isArray(s.objects)) continue;
+    const held = Number.isInteger(me.pet.holding) && me.pet.holding >= 0 ? s.objects.find((o) => o?.id === me.pet.holding) : undefined;
+    if (held && !GRABBABLE.includes(held.kind)) me.pet.holding = -1;
+    if (me.pet.asleep === true && me.pet.perch !== FLOOR) me.pet.asleep = false;
+  }
+
   /** Everything about one critter checks out, and what it holds or stands on is in the room. */
   const critterOk = (me: Critter): boolean =>
     numbers(me.chem.drives, DRIVES.length) &&

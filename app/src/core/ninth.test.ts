@@ -252,8 +252,6 @@ describe('old saves in the new room', () => {
       (o) => (o.layout = { ...o.layout, states: [...o.layout.states, 'flying'] }),
       (o) => (o.layout = { ...o.layout, verbs: [...o.layout.verbs.slice(0, -1), 'fly'] }),
       (o) => (o.layout = { ...o.layout, classes: [...o.layout.classes.slice(0, -1), 'food'] }),
-      // Holding something it can't hold.
-      (o) => (o.critters[0].pet.holding = o.objects.find((x: { kind: string }) => x.kind === 'bed').id),
       // Asleep while doing something other than sleeping (tenth pass).
       (o) => (o.critters[0].pet.asleep = true),
     ];
@@ -262,6 +260,11 @@ describe('old saves in the new room', () => {
       breakIt(o);
       expect(() => deserialize(JSON.stringify(o)), breakIt.toString()).toThrow();
     }
+    // Holding something it can't hold is put right, not refused (R1 review, 11/21: the game itself could reach it, and a
+    // refused save loses the critters). It lets go.
+    const o = fresh();
+    o.critters[0].pet.holding = o.objects.find((x: { kind: string }) => x.kind === 'bed').id;
+    expect(deserialize(JSON.stringify(o)).critters[0].pet.holding).toBe(-1);
   });
 
   it('a classic-room pet stays in the classic room when it is saved and loaded', () => {

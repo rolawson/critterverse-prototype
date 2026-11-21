@@ -619,7 +619,20 @@ let panning: { startClientX: number; startCam: number } | null = null;
  * A thing, from the moment it is pressed until the pointer lets go. It only counts as a drag once it has moved. (R1: or a
  * piece of the room's structure, `piece`, which a drag moves about and a click leaves be.)
  */
-let press: { startX: number; startY: number; cls: number; id: number; food: boolean; dragging: boolean; piece?: PieceName } | null = null;
+let press: {
+  startX: number;
+  startY: number;
+  cls: number;
+  id: number;
+  food: boolean;
+  dragging: boolean;
+  piece?: PieceName;
+  /** For a piece pressed by touch: when, and where on the page (a quick swipe scrolls the room instead). */
+  touchAt?: number;
+  startClientX?: number;
+} | null = null;
+/** On a touch screen, hold a piece this long before dragging it; a quicker swipe over it scrolls the room (R1 review). */
+const PIECE_HOLD_MS = 300;
 let dragging: { id: number; x: number; y: number } | null = null;
 const DRAG_PX = 14;
 
@@ -695,7 +708,17 @@ canvas.addEventListener('pointerdown', (e) => {
   // A piece of the room's structure (R1, RL4): drag it along the room. A click on it does nothing.
   if (hit?.kind === 'piece') {
     closeBadges();
-    press = { startX: p.x, startY: p.y, cls: -1, id: -1, food: false, dragging: false, piece: hit.piece };
+    press = {
+      startX: p.x,
+      startY: p.y,
+      cls: -1,
+      id: -1,
+      food: false,
+      dragging: false,
+      piece: hit.piece,
+      touchAt: e.pointerType === 'mouse' ? undefined : performance.now(),
+      startClientX: e.clientX,
+    };
     canvas.setPointerCapture(e.pointerId);
     return;
   }
@@ -749,6 +772,19 @@ canvas.addEventListener('pointermove', (e) => {
   // (A piece of the room's structure shows it can be dragged: R1.)
   canvas.classList.toggle('onpiece', !press && !!latest && hitTest(latest, p.x, p.y)?.kind === 'piece');
   if (!press) return;
+  if (
+    press.piece &&
+    press.touchAt !== undefined &&
+    !press.dragging &&
+    Math.hypot(p.x - press.startX, p.y - press.startY) > DRAG_PX &&
+    performance.now() - press.touchAt < PIECE_HOLD_MS
+  ) {
+    // A quick swipe over the stoop, a shelf or the ladder scrolls the room, as on the empty floor; hold first to move it.
+    panning = { startClientX: press.startClientX ?? e.clientX, startCam: camX };
+    press = null;
+    canvas.classList.add('panning');
+    return;
+  }
   if (!press.dragging && Math.hypot(p.x - press.startX, p.y - press.startY) > DRAG_PX) {
     press.dragging = true;
     closeBadges();

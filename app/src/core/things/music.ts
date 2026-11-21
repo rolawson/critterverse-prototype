@@ -6,7 +6,7 @@ import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import { FEAR, JAM_MINUTES, secToTicks } from '../base.ts';
 import { eachLiving } from '../critters.ts';
-import { livedSpan, setState, upHigh, worldGenome } from '../room.ts';
+import { livedSpan, roomWidth, setState, upHigh, worldGenome } from '../room.ts';
 import { catchEye, inSight } from '../sight.ts';
 import { frightWakes, wakeUp } from '../sleep.ts';
 
@@ -88,7 +88,8 @@ function hearMusic(s: SimState, me: Critter, box: WorldObject, ev: SimEvent[]): 
     return;
   }
   // (Reckoned on the stretch it lives in, as before R1 widened the room.)
-  const edge = upHigh(me) ? livedSpan(s) : me.genome.brain.sightShare * livedSpan(s);
+  // (Up high it hears from the whole room, as it sees the whole room: R1 review, 11/21.)
+  const edge = upHigh(me) ? roomWidth(s) : me.genome.brain.sightShare * livedSpan(s);
   const share = d <= w.jamNearRange ? 1 : edge > w.jamNearRange ? Math.max(0, 1 - (d - w.jamNearRange) / (edge - w.jamNearRange)) : 0;
   if (share <= 0) return;
   if (tooMuchMusic(s)) {
