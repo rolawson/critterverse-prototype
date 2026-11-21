@@ -139,6 +139,15 @@ describe('disappointment (Rob, 11/21)', () => {
     expect(dipOf(oneGo(t, 'food', 'push').ev)).toBe(0);
   });
 
+  it('a look that pays a second (the plant) isn\'t "nothing at all", whatever looking has paid elsewhere', () => {
+    const s = createSim(4, stillGenome(), 'full');
+    s.chem.drives[D('boredom')] = 0.6;
+    oneGo(s, 'food', 'look');
+    expect(s.pet.expects['look (anything)']?.[D('boredom')] ?? 0).toBeGreaterThan(0);
+    s.chem.drives.fill(0);
+    expect(dipOf(oneGo(s, 'plant', 'look').ev)).toBe(0);
+  });
+
   it('it doesn\'t expect comfort it doesn\'t need (your hand, below its level), and a tummy ache is the food\'s own let-down', () => {
     const g = stillGenome();
     const s = createSim(5, g, 'full');

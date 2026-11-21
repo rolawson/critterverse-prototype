@@ -2346,7 +2346,8 @@ function applyEffect(s: SimState, verb: VerbName, obj: WorldObject | null, given
   if (aff.catches && obj) catchEye(s, obj, aff.catches);
   if (aff.ifNoRelief && relief < (aff.worthwhileAbove ?? NO_RELIEF_BELOW)) applyDriveChanges(s, aff.ifNoRelief, 1, `${aff.note}, for nothing`, ev);
   // An action that paid before and pays nothing now is a disappointment (Rob, 11/21: the mind's).
-  expectAndJudge(s, verb, obj, aff, count, before, got, relief, !moved && (!aff.physical || aff.physical === 'none'), ev);
+  // ("Nothing at all": no feeling moved, nothing moved, and nothing to come while it lasts: watching the plant pays a second.)
+  expectAndJudge(s, verb, obj, aff, count, before, got, relief, !moved && (!aff.physical || aff.physical === 'none') && !aff.drivesPerSec, ev);
   const target = CLASSES[s.pet.attention] as ClassName;
   ev.push({ type: 'effect', tick: s.tick, verb, target, note: aff.note });
   // It met a real need and nobody had just told it to: it is looking after itself.
