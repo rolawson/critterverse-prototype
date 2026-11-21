@@ -1017,6 +1017,30 @@ The plan is `research/effort-habits-disappointment.md` (Rob, 11/21: "perfect. th
 - **The tired deaths with a light touch are the thirteenth pass's**: pets in languor that never choose to sleep. Before, 2 of 30; the steps give 0, 4, 3 (noise around the same problem). One pattern was new and is fixed by step 3: with step 1 alone, pushing the bed was no longer punished, and a worn-out pet could push it 25 times instead of lying on it; now that is a disappointment ("push bed", 0.12 a minute).
 - **Saying "no"** still makes things worse than nothing (12.3 a minute by minutes 15 to 20 against 5.7 never scolded): the reward of your voice. Unchanged by this build.
 - **Tests:** 387, was 368: new `effort.test.ts` (the converter, one charge for the bed bounce, the multipliers, the guard that no thing charges a cost the body charges, exercise as a label, cards), `habits.test.ts` (the rule; the guard that every fun or fright effect of every thing wears thin and recovers, 21 actions; company doesn't; the squeak and glimmers; old saves carry their habits over) and `disappointment.test.ts` (the empty bowl, upset, bouncing worn thin, a heavy push, comfort it doesn't need, the ache instead, no "for nothing" anywhere, and a v12 save with every replaced field and gene). Older tests moved with it: the platform-lingering test uses 60 pets (with 30 it swung either way from one build to the next; with 60 every build has things up there keep it up longer), and "says so once when it falls ill" takes effort out of tiring so the illness is hunger's.
+**Step 4: deaths of a pet left alone, toward section 1's target** (ad8260c; Rob, 11/21: "the hunger/loneliness levers make sense to me").
+- **A hungry pet wakes up:** `body.hungerWakesAbove` 0.8. Asleep, a pet hungrier than that wakes itself, and it won't go to sleep by itself that hungry (told "sleep", it still does; 0 turns the rule off). On the body card.
+- **A little company it can find alone:** lying down with the doll eases loneliness `world.dollCuddleCompanyPerSec` 0.02 a second, once it has heard the doll squeak (as the doll's company already was in sleep); the grown plant's look keeps it company more, `plantLookCompanyPerSec` 0.01 → 0.08 a second (a sprout a fifth of that). On the doll's and the plant's cards.
+- **Chosen by sweeping** the three numbers (wake 0.6 to 0.95, cuddle 0 to 0.2, plant 0.01 to 0.2; 30 newborns, 20 minutes, `thirteenth.ts alone`). 0.8, 0.02, 0.08 gave alone 23/30, light touch 2/30; the strongest tried (0.7, 0.2, 0.2) gave 21/30, light touch 2/30, at ten times the company. The small numbers keep nearly all of the gain.
+- **Measured at ad8260c**, against step 3:
+
+| | Step 3 | Step 4 |
+|---|---|---|
+| Alone 20 minutes: died | 29/30 (lonely 18, hungry 8, bored 3) | 23/30 (lonely 10, hungry 6, scared 3, bored 3, tired 1) |
+| Fed by hand 5 minutes, then alone 20: died | | 22/30 (lonely 16, tired 4, bored 1, sore 1) |
+| Light touch (no urn refill): died | 3/30 (tired 3) | 2/30 (tired 2) |
+| Light touch with the urn refilled (`tiring`): died | 0/30 | 1/30 (tired 1) |
+| Alone 10 minutes (`measure -- twelfth`): died | 8/30 | 11/30 (hungry 6, scared 3, bored 1, tired 1) |
+| Alone: lying down; sleeps a minute | 12.9 s; 0.59 | 9.5 s; 0.41 |
+| Bouncing, never scolded: jumps a minute by 5-minute block; tiredness share | 4.31, 5.37, 5.62, 5.71; 32% | 4.37, 5.01, 4.99, 5.54; 33% |
+| P4; words "eat", "lonely", "sleep" | 9.5 s; 65/90, 20/30, 30/30 7.2 s | 9.5 s; 65/90, 20/30, 30/30 7.2 s |
+| Balance score | 58, 16, 32, 39, 70, 6, 25 | 58, 16, 32, 39, 70, 6, 25 |
+
+- **The target (2 to 6 of 30 alone) is out of reach with these two levers.** Deaths are spread over five feelings, and each lever moves one at the cost of another: waking hungry trades hunger deaths for fright deaths (sleep is what calms its fear: alone, it sleeps 0.41 a minute, was 0.59). Company found alone helps little because it finds it seldom: alone, a pet cuddles the doll about once in 20 minutes, and the squeak gate wasn't the cause (with it off, the same). Loneliness is still the first killer (10 of 23). What would reach it: more company a pet finds without being taught (a thing that comes to it), or a slower loneliness rise alone; both are Rob's to choose.
+- **Fed by hand, then alone: no more than alone from birth** (22 against 23), section 1's third target, met.
+- **Not met: a light touch, none.** 2 of 30 still die tired, the thirteenth pass's languor (pets that never choose to sleep), unchanged by these levers.
+- Alone 10 minutes rose 8 → 11 (within the noise of 30 pets at 10 minutes; at 20 minutes, 29 → 23).
+- Tests: 390, was 387: `alone.test.ts` (it wakes past the line and not before; it won't sleep by itself that hungry, does when told, 0 turns it off; a cuddle eases loneliness once it has heard the squeak; the cards).
+
 - **Not done here:** `scripts/measure.ts` (another session's) reads `world.squeakGetsUsed` at line 1358, in its eleventh-pass section, so `npm run typecheck` fails on that one line and the line prints NaN. The fix is `g.mind.getsUsed` there. Not checked in the browser beyond the new card (it renders under the thing's card, folded).
 
 ## What feels off
