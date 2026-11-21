@@ -128,6 +128,7 @@ export const SIM_NOTES: ({ note: string } & SourceWay)[] = [
   // The plant's look is one note at every stage, where balance.ts has a row a stage; its uses go on the middle stage's
   // row (the size a use is measured, so it shows what the looks really eased). The flower has its own note.
   { note: 'looked at the plant', source: 'Plant', how: 'looked at the plant (leafy)' },
+  { note: 'had the plant in sight', source: 'Plant', how: 'had the plant in sight (leafy)' },
   { note: 'ate the flower (it feels better)', source: 'Plant', how: 'ate the flower while low: a bite' },
   { note: 'ate the flower (bitter)', source: 'Plant', how: 'ate the flower while well: bitter' },
 ];
@@ -165,6 +166,8 @@ export function noteIndex(g: Genome = defaultGenome()): Map<string, SourceWay> {
         const a: Affordance = typeof found === 'function' ? found(g) : found;
         // The game names the thing by what it looks like (its class: "open jack"), balance.ts by what it is.
         putAffordance(a, source, a.note.replace('{thing}', cls), a.note.replace('{thing}', KIND_NAMES[kind].toLowerCase()));
+        // Having it in its eyes, not looking (11/21): see `tickSeen` in sim.ts.
+        if (verb === 'look' && a.drivesPerSec && g.brain.seenShare > 0) put(`had the ${cls} in sight`, { source, how: `had the ${KIND_NAMES[kind].toLowerCase()} in sight` });
       }
     }
   }

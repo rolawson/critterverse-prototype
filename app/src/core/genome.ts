@@ -147,6 +147,12 @@ export interface Genome {
     proximityRange: number;
     /** Moving things draw the eye. */
     movementPull: number;
+    /**
+     * A thing whose comfort is in looking at it (its look eases a feeling a second: the plant, the lava lamp) helps a
+     * little just by being in its eyes (Rob, 11/21): while its eyes are on it and it isn't stopping to look, this share
+     * of what a look gives a second. A proper look still gives all of it. 0 turns it off.
+     */
+    seenShare: number;
     /** The player pointing at something draws the eye. */
     pointPull: number;
     pointHalfLifeSec: number;
@@ -923,6 +929,7 @@ export function defaultGenome(): Genome {
       proximityPull: 0.25,
       proximityRange: 100,
       movementPull: 0.3,
+      seenShare: 0.5,
       pointPull: 2.0,
       pointHalfLifeSec: 3,
       showPull: 2.0,

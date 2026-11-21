@@ -373,8 +373,9 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: { physical: 'switch', note: 'knocked the lava lamp and it went off' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'licked the lava lamp (yuck)' }),
     },
-    // (Its light isn't drowsy-making, unlike the candle's glow.)
+    // (Its light isn't drowsy-making, unlike the candle's glow. Its blobs count as moving: Rob, 11/21.)
     senses: {
+      moves: 'its blobs rise and fall',
       light: (g) => ({ glow: g.world.lampDrawsEye, range: g.world.lampLightRange, lights: g.world.lampLightPull, restShare: g.world.lampSleepShare }),
     },
   },

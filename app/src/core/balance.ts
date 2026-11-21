@@ -341,6 +341,12 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
         const often = { verb, empties: (a.physical === 'empty' || a.physical === 'drink') && def.returnsAfterSec === 0 };
         add(who, source, how, a.drives, 'go', 0, [], '', a.floors, { ...often, worn: true });
         add(who, source, how, a.drivesPerSec, 'second', length, [], '', a.floors, { ...often, worn: true });
+        // Having it in its eyes without stopping to look (11/21: `tickSeen` in sim.ts), a glance as long as a look.
+        if (verb === 'look' && a.drivesPerSec && g.brain.seenShare > 0) {
+          const seen = Object.fromEntries(Object.entries(a.drivesPerSec).map(([d, v]) => [d, (v as number) * g.brain.seenShare])) as DriveChanges;
+          const seenHow = `had the ${KIND_NAMES[kind].toLowerCase()} in sight` + (kind === 'plant' && state !== 'flower' ? ` (${state})` : '');
+          add(who, source, seenHow, seen, 'second', length, [], `while its eyes are on it and it isn't looking: ${Math.round(g.brain.seenShare * 100)}% of a look's`, a.floors, { ...often, worn: true });
+        }
         add(who, source, `${how}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease', undefined, often);
         if (a.sleepy) add(who, source, how, { tiredness: a.sleepy }, 'go', 0, ['tiredness'], '', undefined, often);
         add(who, source, how, a.drifts, 'second', length, DRIVES, '', undefined, often);
@@ -608,7 +614,7 @@ export function eyeEffects(g: Genome = defaultGenome()): EyeEffect[] {
     const states = KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : [''];
     for (const state of states) {
       const def = CLASS_DEFS[KIND_DEFS[kind].classFor(state)];
-      const now = state ? `while ${state}` : '';
+      const now = state ? `while ${state === 'flower' ? 'in flower' : state}` : '';
       // What it gives off (its `senses`): every thing's the same way.
       const sn = def.senses ?? {};
       if (sn.moves) out.push({ who, source, how: `moving by itself (${sn.moves})`, pull: round(g.brain.movementPull), kind: 'always', sense: 'motion', when: now });

@@ -2916,6 +2916,25 @@ function tickHand(s: SimState, ev: SimEvent[]): void {
   applyDriveChanges(s, { loneliness: -w.handSeePerSec, fear: -w.handSeePerSec }, lowMods(s).answers / TICK_HZ, 'seeing your hand', ev, { loneliness: w.handComfortAbove });
 }
 
+/**
+ * Having in its eyes a thing whose comfort is in looking at it (the plant, the lava lamp: its look eases a feeling a
+ * second) helps a little even when it isn't stopping to look (Rob, 11/21): while its eyes are on it, awake, doing
+ * something else, it gets `brain.seenShare` of what a look gives a second, worn thin the same way. A proper look still
+ * gives all of it. (The hand has its own rule, above.) Like any relief it is a reward, so it learns where to look.
+ */
+function tickSeen(s: SimState, ev: SimEvent[]): void {
+  const pet = s.pet;
+  const share = s.genome.brain.seenShare;
+  if (!(share > 0) || pet.asleep || pet.attention < 0) return;
+  if (VERBS[pet.action] === 'look' && pet.phase === 'act') return;
+  const obj = objectOfClass(s, pet.attention);
+  if (!obj) return;
+  const aff = affordanceFor(s, 'look', obj);
+  if (!aff?.drivesPerSec) return;
+  const perSec = felt(s.genome, aff.drivesPerSec, usedTo(s, sourceOf('look', CLASSES[obj.cls], aff)));
+  if (perSec) applyDriveChanges(s, perSec, share / TICK_HZ, `had the ${CLASSES[obj.cls]} in sight`, ev, aff.floors);
+}
+
 // --- Deciding -----------------------------------------------------------------------------
 
 function maybeSpeak(s: SimState, ev: SimEvent[]): void {
@@ -3162,6 +3181,7 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   tickHolding(s, ev);
   tickPerch(s, ev);
   tickHand(s, ev);
+  tickSeen(s, ev);
   tickCandle(s);
   tickMusic(s, ev);
   if (s.brain.redecideAt >= 0 && s.tick >= s.brain.redecideAt && !tilting) {
