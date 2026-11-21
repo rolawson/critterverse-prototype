@@ -221,6 +221,25 @@ minimap.addEventListener('pointermove', (e) => {
 // --- Player input ------------------------------------------------------------------------
 
 const input = el<HTMLInputElement>('say');
+
+// On a phone (Rob, 11/21): the keyboard comes up whenever the box gets the cursor (a tap on a thing puts it there), and
+// the phone scrolls the box into view. The box sits just under the map strip there (style.css), so scroll the room back
+// to the top of what is visible, with the box below it.
+const narrowScreen = window.matchMedia('(max-width: 880px)');
+const stageWrap = document.querySelector<HTMLElement>('.stage-wrap');
+function keepRoomInView(): void {
+  if (!narrowScreen.matches || !stageWrap) return;
+  const top = stageWrap.getBoundingClientRect().top + window.scrollY - 6;
+  window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+}
+input.addEventListener('focus', () => {
+  keepRoomInView();
+  window.setTimeout(keepRoomInView, 350); // again once the keyboard is up and the phone has done its own scroll
+});
+window.visualViewport?.addEventListener('resize', () => {
+  if (document.activeElement === input) keepRoomInView();
+});
+
 let typing = false;
 let lastKeyAt = 0;
 let playerSaid: { text: string; at: number } | null = null;

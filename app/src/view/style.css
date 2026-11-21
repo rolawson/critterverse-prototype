@@ -650,6 +650,20 @@ summary {
   .talk > button {
     flex: 1 1 0;
   }
+  /* On a phone (Rob, 11/21): the text box, Pat and Scold sit just under the map strip, so the room stays in view
+     above them when the keyboard comes up. The room's buttons, the thing's card and the log follow. */
+  .stage-col {
+    display: flex;
+    flex-direction: column;
+  }
+  .stage-col > .top { order: 0; }
+  .stage-col > .stage-wrap { order: 1; }
+  .stage-col > .minimap { order: 2; }
+  .stage-col > .talk { order: 3; margin-top: 8px; }
+  .stage-col > .hint { order: 4; }
+  .stage-col > .roomtools { order: 5; }
+  .stage-col > .card { order: 6; }
+  .stage-col > .log { order: 7; }
 }
 
 /* The debug switch beside the words heading (pass 15): small, so it doesn't compete with the words. */
