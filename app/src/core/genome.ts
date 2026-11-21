@@ -223,6 +223,8 @@ export interface Genome {
     guessSec: number;
     /** A guess that ends without a pat counts as a quiet "no": the word's link to that action drops by this share. */
     guessMiss: number;
+    /** A near-word it takes for a word it knows acts on that word at this share of full strength, until a pat or scolding settles it. */
+    nearStrength: number;
     /** While guessing, just standing there is this much less appealing. */
     guessWaitPenalty: number;
     /** How firmly the player must be singling something out for a new word to count as its name, not a thing to guess. */
@@ -780,6 +782,7 @@ export function defaultGenome(): Genome {
       confirmWindowSec: 10,
       guessSec: 20,
       guessMiss: 0.3,
+      nearStrength: 0.5,
       guessWaitPenalty: 1,
       namingAbove: 0.25,
       triedStep: 1.0,

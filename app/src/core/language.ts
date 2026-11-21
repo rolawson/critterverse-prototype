@@ -13,6 +13,9 @@
 // Heard across different moments, a word ends up attached to the one thing that was
 // always there when it was said. Nothing here knows any English.
 //
+// A word it doesn't know that is one sound off a word it does ("bad" for "bed") is taken for that word, unsure: it says
+// "bed?" and acts on it at half strength. A pat means yes (the spelling joins the word); a scolding keeps the two apart.
+//
 // The player can answer the pet's guesses, the way you would with a dog:
 //   - a pat just after an unsure word means "yes, that" and pins the word on what is present;
 //   - a scolding means "no, not that" and unpins it.
@@ -97,9 +100,63 @@ export function unitsOf(s: SimState, text: string): string[] {
   return unitsOfCased(s, text).map((u) => u.unit);
 }
 
+/** A spelling the player has confirmed ("bad" for "bed") is heard plainly as the word it joined. */
+function heardAs(s: SimState, tokens: { word: string; shown: string }[]): { word: string; shown: string }[] {
+  const out: { word: string; shown: string }[] = [];
+  for (const t of tokens) {
+    const owner = s.lang.words.find((w) => w.alsoSpelled?.includes(t.word));
+    const next = owner ? { word: owner.text, shown: shownOf(owner) } : t;
+    if (!out.some((o) => o.word === next.word)) out.push(next);
+  }
+  return out;
+}
+
+const VOWELS = 'aeiou';
+/** Words of this many letters or more may be one letter more or less off. */
+const NEAR_LONG = 7;
+
+/** Is `a` one sound off `b`: one vowel swapped for another, same length, or (long words) one letter more or less? */
+export function oneSoundOff(a: string, b: string): boolean {
+  if (a === b || a.includes(' ') || b.includes(' ')) return false;
+  // "baddie" and "beddy" end the same way ("-ie" and "-y" sound alike), so they differ by the one vowel.
+  const ending = (w: string): string => (w.length >= 5 && w.endsWith('ie') ? `${w.slice(0, -2)}y` : w);
+  const x = Array.from(ending(a));
+  const y = Array.from(ending(b));
+  if (x.length === y.length) {
+    let swaps = 0;
+    for (let i = 0; i < x.length; i++) {
+      if (x[i] === y[i]) continue;
+      if (!VOWELS.includes(x[i]) || !VOWELS.includes(y[i])) return false;
+      swaps++;
+    }
+    return swaps === 1;
+  }
+  if (Math.abs(x.length - y.length) !== 1 || Math.max(x.length, y.length) < NEAR_LONG) return false;
+  const [short, long] = x.length < y.length ? [x, y] : [y, x];
+  let i = 0;
+  while (i < short.length && short[i] === long[i]) i++;
+  for (let j = i; j < short.length; j++) if (short[j] !== long[j + 1]) return false;
+  return true;
+}
+
+/**
+ * The one word it knows that this unknown spelling is one sound off, if there is exactly one. None if the spelling is
+ * itself a word it knows (two known words are never mixed up), was scolded as that word, or two known words fit.
+ */
+function nearWordOf(s: SimState, unit: string): WordEntry | null {
+  if (findWord(s, unit)?.known) return null;
+  let found: WordEntry | null = null;
+  for (const w of s.lang.words) {
+    if (!w.known || w.keptApart?.includes(unit) || !oneSoundOff(unit, w.text)) continue;
+    if (found) return null;
+    found = w;
+  }
+  return found;
+}
+
 /** Like unitsOf, with each unit as the player spelled it. */
 export function unitsOfCased(s: SimState, text: string): { unit: string; shown: string }[] {
-  const cased = tokenizeCased(text);
+  const cased = heardAs(s, tokenizeCased(text));
   const tokens = cased.map((t) => t.word);
   const maxLen = Math.max(1, Math.round(s.genome.lang.maxPhraseWords));
   const knownSingle = (i: number): boolean => findWord(s, tokens[i])?.known === true;
@@ -461,7 +518,7 @@ function nameLanded(s: SimState, w: WordEntry): void {
 
 /** Is the pet still waiting to find out what a word means? */
 export function pendingLive(s: SimState): boolean {
-  return s.lang.pending.texts.length > 0 && s.tick <= s.lang.pending.until;
+  return (s.lang.pending.texts.length > 0 || !!s.lang.pending.near) && s.tick <= s.lang.pending.until;
 }
 
 /** Is it actively trying things to find out? */
@@ -526,17 +583,17 @@ function afterChange(s: SimState, w: WordEntry, ev: SimEvent[]): HeardWord {
  * unlucky moment doesn't steer the pet); a word at the "known" threshold calls at full volume.
  * Returns how loudly the word called the pet by name.
  */
-function callBrain(s: SimState, w: WordEntry): number {
+function callBrain(s: SimState, w: WordEntry, share = 1): number {
   const g = s.genome.lang;
   for (let c = 0; c < w.noun.length; c++) {
-    const call = callVolume(w.noun[c], g.quietBelow, g.knownThreshold);
+    const call = callVolume(w.noun[c], g.quietBelow, g.knownThreshold) * share;
     if (call > s.brain.heardNoun[c]) s.brain.heardNoun[c] = call;
   }
   for (let v = 0; v < w.verb.length; v++) {
-    const call = callVolume(w.verb[v], g.quietBelow, g.knownThreshold);
+    const call = callVolume(w.verb[v], g.quietBelow, g.knownThreshold) * share;
     if (call > s.brain.heardVerb[v]) s.brain.heardVerb[v] = call;
   }
-  return callVolume(w.who[SELF], g.quietBelow, g.knownThreshold);
+  return callVolume(w.who[SELF], g.quietBelow, g.knownThreshold) * share;
 }
 
 function updateLinks(s: SimState, w: WordEntry, kind: MeaningKind, before: Meaning | null, plastic: number): void {
@@ -572,7 +629,7 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
 
   // A word was waiting for a "yes" about the thing the player singled out, and the player has
   // moved on to saying something else: let go of that thing, or this would be taken as its name too.
-  if (pendingLive(s) && !s.lang.pending.guessing && !units.some((u) => s.lang.pending.texts.includes(u))) {
+  if (pendingLive(s) && s.lang.pending.texts.length > 0 && !s.lang.pending.guessing && !units.some((u) => s.lang.pending.texts.includes(u))) {
     s.brain.pointed.fill(0);
     s.brain.shown.fill(0);
     s.brain.called = 0;
@@ -580,7 +637,22 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   }
   const naming = singledOut(s) > g.namingAbove;
 
+  let near: { heard: string; word: string } | null = null;
   for (const { unit, shown } of cased) {
+    // One sound off a word it knows (and not itself a word it knows): it takes it for that word, unsure, and asks.
+    const guess: WordEntry | null = near ? null : nearWordOf(s, unit);
+    if (guess) {
+      near = { heard: unit, word: guess.text };
+      const m = meaningOf(guess);
+      const called = callBrain(s, guess, g.nearStrength);
+      if (called > nameCall) nameCall = called;
+      if (m && m.kind === 'verb') heardKnownVerb = true;
+      if (m && m.kind !== 'who') otherCall = true;
+      const strength = m?.strength ?? 0;
+      if (strength * g.nearStrength > loudest) loudest = strength * g.nearStrength;
+      heard.push({ text: guess.text, shown: shownOf(guess), strength, known: false, justLearned: false, meaning: m ? { kind: m.kind, name: meaningName(m) } : null });
+      continue;
+    }
     const w = findOrAddWord(s, unit, units);
     if (!w) continue;
     w.timesHeard++;
@@ -643,6 +715,15 @@ export function hear(s: SimState, text: string, ev: SimEvent[]): number {
   } else if (heard.length > 0) {
     clearPending(s);
   }
+  // A near-word waits for its own pat or scolding, within the usual window.
+  if (near) {
+    const p = s.lang.pending;
+    if (p.texts.length === 0) {
+      p.since = s.tick;
+      p.until = s.tick + Math.round(g.confirmWindowSec * TICK_HZ);
+    }
+    p.near = near;
+  }
 
   // The note about when the player started typing has been used up.
   s.lang.listening.tick = -1;
@@ -677,6 +758,27 @@ export function recallPending(s: SimState): void {
 }
 
 /**
+ * The answer to "bed?": a pat makes the heard spelling another way to say the word (and drops the heard word's own
+ * half-learned entry); a scolding keeps the two apart for good. Returns the word, for the echo, on a yes.
+ */
+function settleNear(s: SimState, yes: boolean): HeardWord | null {
+  const near = s.lang.pending.near;
+  if (!near) return null;
+  delete s.lang.pending.near;
+  const k = findWord(s, near.word);
+  if (!k) return null;
+  if (!yes) {
+    k.keptApart = [...(k.keptApart ?? []).filter((x) => x !== near.heard), near.heard];
+    return null;
+  }
+  k.alsoSpelled = [...(k.alsoSpelled ?? []).filter((x) => x !== near.heard), near.heard];
+  s.lang.words = s.lang.words.filter((w) => w.known || w.text !== near.heard);
+  s.lang.pending.texts = s.lang.pending.texts.filter((t) => findWord(s, t) !== null);
+  const m = meaningOf(k);
+  return { text: k.text, shown: shownOf(k), strength: m?.strength ?? 0, known: true, justLearned: false, meaning: m ? { kind: m.kind, name: meaningName(m) } : null };
+}
+
+/**
  * "Yes, that." A pat while a word is still on its mind pins the word on what is present right now.
  * Returns what it now makes of each word, for the echo.
  */
@@ -684,6 +786,8 @@ export function confirmPending(s: SimState, ev: SimEvent[]): HeardWord[] {
   const g = s.genome.lang;
   const out: HeardWord[] = [];
   if (!pendingLive(s)) return out;
+  const near = settleNear(s, true);
+  if (near) out.push(near);
   const still: string[] = [];
   for (const text of s.lang.pending.texts) {
     const w = findWord(s, text);
@@ -712,6 +816,7 @@ export function confirmPending(s: SimState, ev: SimEvent[]): HeardWord[] {
 export function denyPending(s: SimState): void {
   const g = s.genome.lang;
   if (!pendingLive(s)) return;
+  settleNear(s, false);
   for (const text of s.lang.pending.texts) {
     const w = findWord(s, text);
     if (!w) continue;

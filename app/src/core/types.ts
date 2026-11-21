@@ -245,6 +245,10 @@ export interface WordEntry {
    * from before the tenth pass, and for words never typed with capitals.
    */
   spelling?: string;
+  /** Other spellings the player confirmed mean this word ("bad" for "bed"), heard plainly as it. Near-words, 11/21. */
+  alsoSpelled?: string[];
+  /** Near-words the player scolded: spellings kept apart from this word for good. */
+  keptApart?: string[];
   /** Link strength to each object class, 0 to 1. Same order as CLASSES. */
   noun: number[];
   /** Link strength to each action, 0 to 1. Same order as VERBS. */
@@ -331,7 +335,15 @@ export interface SimState {
      * Until `holdUntil` it is still just listening: it was plainly feeling something when it heard the word,
      * so a pat straight away is about the feeling. -1 for no such moment.
      */
-    pending: { texts: string[]; since: number; until: number; guessing: boolean; holdUntil: number };
+    pending: {
+      texts: string[];
+      since: number;
+      until: number;
+      guessing: boolean;
+      holdUntil: number;
+      /** A near-word it is asking about: the spelling heard, and the known word it took it for. A pat or scolding settles it. */
+      near?: { heard: string; word: string };
+    };
   };
   pet: PetState;
   objects: WorldObject[];
