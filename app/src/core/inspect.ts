@@ -22,6 +22,10 @@ export interface ThinkingWord {
   otherGuess: { kind: MeaningKind; name: string; strength: number } | null;
   /** Scolded right after it acted on it, and not settled since (pass 15): it isn't sure of this word. */
   inDoubt: boolean;
+  /** Where it learned the word (C1b, UI8): the id of the critter it heard it from, or null for the player. */
+  from: number | null;
+  /** The other critter in the room knows this word too (UI8). */
+  both: boolean;
 }
 
 export interface Thinking {
@@ -92,6 +96,21 @@ export function describeInput(label: string): string {
     .join(' + ');
 }
 
+/**
+ * The feeling it plainly has right now (the strongest, 0 to 1), or null for none: the one the card over a critter shows
+ * and the face it wears (C1b). The same reading as the thinking panel's `feeling`, without building the rest of it.
+ */
+export function strongestFeeling(s: SimState, me: Critter): { drive: DriveName; strength: number } | null {
+  let best: { drive: DriveName; strength: number; level: number } | null = null;
+  for (let d = 0; d < DRIVES.length; d++) {
+    const strength = feelStrength(s, me, d);
+    const level = me.chem.drives[d];
+    // (Two at full strength: the one that is higher.)
+    if (strength > 0 && (!best || strength > best.strength || (strength === best.strength && level > best.level))) best = { drive: DRIVES[d], strength, level };
+  }
+  return best ? { drive: best.drive, strength: best.strength } : null;
+}
+
 export function inspect(s: SimState, me: Critter): Thinking {
   const pet = me.pet;
   const V = VERBS.length;
@@ -121,6 +140,8 @@ export function inspect(s: SimState, me: Critter): Thinking {
   credit.sort((a, b) => b.share - a.share);
   credit.length = Math.min(credit.length, 3);
 
+  // (The other critters alive, to say which words both know.)
+  const sharers = s.critters.filter((c) => c !== me && !c.pet.dead);
   const words: ThinkingWord[] = me.lang.words.map((w) => {
     const m = meaningOf(w);
     let other: { kind: MeaningKind; name: string; strength: number } | null = null;
@@ -142,6 +163,8 @@ export function inspect(s: SimState, me: Critter): Thinking {
       meaning: m ? { kind: m.kind, name: meaningName(m) } : null,
       otherGuess: other,
       inDoubt: inDoubt(s, w),
+      from: typeof w.from === 'number' ? w.from : null,
+      both: w.known && sharers.some((c) => c.lang.words.some((x) => x.known && x.text === w.text)),
     };
   });
   words.sort((a, b) => b.strength - a.strength);

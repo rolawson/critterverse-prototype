@@ -290,6 +290,12 @@ export interface WordEntry {
    * from before the tenth pass, and for words never typed with capitals.
    */
   spelling?: string;
+  /**
+   * Where it learned this word (C1b, UI8): the id of the critter it heard it from, or missing for the player (Rob). Until
+   * critters talk to each other (C2) every word is the player's, so nothing sets it yet; it is carried so a save, the
+   * panel and the lists already have the place for it. Optional, so no save version changes.
+   */
+  from?: number;
   /** Other spellings the player confirmed mean this word ("bad" for "bed"), heard plainly as it. Near-words, 11/21. */
   alsoSpelled?: string[];
   /** Near-words the player scolded: spellings kept apart from this word for good. */

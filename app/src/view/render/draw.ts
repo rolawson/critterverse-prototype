@@ -3,7 +3,7 @@
 
 import type { SimState } from '../../core/index.ts';
 import { CLASSES, DRIVES, ROOMS, TICK_HZ, living } from '../../core/index.ts';
-import { drawNameTag, drawPet, drawSelectedRing, drawSparkles, poseFor, selectedOf } from './critter.ts';
+import { drawCard, drawPet, drawSelectedRing, drawSparkles, layoutCards, poseFor, selectedOf } from './critter.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawGlimmer, glimmerHeight } from './garden.ts';
 import { BADGE_R, badgeSpot, controlAt, drawBadge, patBadgeSpot } from './overlays.ts';
@@ -158,12 +158,11 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     const hot = !!opt.hover && controlAt(s, opt.hover.x, opt.hover.y, opt.openBadge) === o.id;
     drawBadge(ctx, b.x, b.y, b.icon, hot);
   });
-  // The selected critter's name over it, with two in the room (C1a, UI2). Then the Pat and Scold buttons over the critter
-  // you tapped (UI3).
-  if (two && !sel.pet.dead) {
-    const i = s.critters.indexOf(sel);
-    const name = opt.names?.[sel.id];
-    if (name) drawNameTag(ctx, s, petPxs[i], poses[i], sel, name);
+  // With two in the room, a small card over each critter: its name and its strongest feeling, as a printed mark and a
+  // word (C1b, UI6 layout c). The selected one's is dark, and it has the ring at its feet as well (C1a, UI2). Then the Pat
+  // and Scold buttons over the critter you tapped (UI3).
+  if (two) {
+    for (const card of layoutCards(ctx, s, poses, opt.names ?? {})) drawCard(ctx, card, opt.time);
   }
   const badged = typeof opt.patBadge === 'number' ? s.critters.find((c) => c.id === opt.patBadge && !c.pet.dead) : undefined;
   if (badged) {
@@ -208,20 +207,30 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     ctx.roundRect(x - 34 - lw, y - 9, w + 46 + lw, 30, 15);
     ctx.fill();
     if (label) {
-      ctx.fillStyle = sel.pet.dead ? '#6b6b78' : '#a8432f';
+      ctx.fillStyle = '#2f2a25';
       ctx.fillText(label, x - 28 - lw, y + 11);
     }
+    // Life: an outlined track (empty looks empty) and a fill exactly as long as its health. Blue while all is well and
+    // orange once it is below full, never red against green (Rob is red-green colour blind); the label says why.
     ctx.font = '18px system-ui, sans-serif';
-    ctx.fillStyle = sel.pet.dead ? '#9a9aa8' : sel.pet.ill ? '#8a9a78' : '#e2523f';
-    ctx.fillText('♥', x - 26, y + 12);
-    ctx.fillStyle = '#eadfce';
+    ctx.fillStyle = '#3a2a22';
+    ctx.fillText(sel.pet.dead ? '♡' : '♥', x - 26, y + 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
     ctx.beginPath();
     ctx.roundRect(x, y, w, 12, 6);
     ctx.fill();
-    ctx.fillStyle = sel.chem.health < 0.999 ? '#c7493a' : sel.pet.ill ? '#d99a3c' : '#4fa36b';
+    const life = sel.pet.dead ? 0 : Math.max(0, Math.min(1, sel.chem.health));
+    if (life > 0) {
+      ctx.fillStyle = sel.chem.health < 0.999 || sel.pet.ill ? '#e0791a' : '#2f6fb5';
+      ctx.beginPath();
+      ctx.roundRect(x, y, w * life, 12, Math.min(6, (w * life) / 2));
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#3a2a22';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.roundRect(x, y, Math.max(6, w * (sel.pet.dead ? 0 : sel.chem.health)), 12, 6);
-    ctx.fill();
+    ctx.roundRect(x, y, w, 12, 6);
+    ctx.stroke();
   }
 
   if (opt.playerSaid && opt.playerSaid.age < 2.5) {

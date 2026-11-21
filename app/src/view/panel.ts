@@ -89,7 +89,45 @@ export class Panel {
     this.debugOn = debugOn;
   }
 
-  update(t: Thinking): void {
+  /** What the page calls a critter, by id, for "from Mo" in the word list (C1b, UI8). */
+  private nameOf: (id: number) => string = (id) => `Critter ${id + 1}`;
+  private affinityKey = '';
+
+  /**
+   * How much each critter likes the other, each way (C1b, UI7): one outlined bar a way, its length the number, with the
+   * words for it. Hidden with one critter in the room.
+   */
+  setAffinity(rows: { label: string; value: number; words: string }[]): void {
+    const box = el('affinity');
+    box.hidden = rows.length === 0;
+    const key = rows.map((r) => `${r.label}|${r.value.toFixed(2)}|${r.words}`).join(';');
+    if (key === this.affinityKey) return;
+    this.affinityKey = key;
+    box.textContent = '';
+    for (const r of rows) {
+      const row = document.createElement('div');
+      row.className = 'aff-row';
+      const label = document.createElement('span');
+      label.className = 'aff-label';
+      label.textContent = r.label;
+      const track = document.createElement('span');
+      track.className = 'track';
+      track.setAttribute('role', 'img');
+      track.setAttribute('aria-label', `${r.label}: ${r.value.toFixed(2)} of 1, ${r.words}`);
+      const fill = document.createElement('i');
+      fill.className = 'fill pick';
+      fill.style.width = `${Math.round(Math.max(0, Math.min(1, r.value)) * 100)}%`;
+      track.append(fill);
+      const num = document.createElement('span');
+      num.className = 'aff-num';
+      num.textContent = `${r.value.toFixed(2)} ${r.words}`;
+      row.append(label, track, num);
+      box.append(row);
+    }
+  }
+
+  update(t: Thinking, nameOf?: (id: number) => string): void {
+    if (nameOf) this.nameOf = nameOf;
     const mins = Math.floor(t.seconds / 60);
     const secs = Math.floor(t.seconds % 60);
     el('age').textContent = `· age ${mins}:${String(secs).padStart(2, '0')}`;
@@ -174,8 +212,8 @@ export class Panel {
     // Rebuild only when something visible changed.
     const debug = this.debugOn();
     const key = `${debug};${t.words
-      .map((w) => `${w.shown}|${w.known}|${w.meaning?.name}|${w.strength.toFixed(2)}|${w.otherGuess?.name}|${w.inDoubt}`)
-      .join(';')}`;
+      .map((w) => `${w.shown}|${w.known}|${w.meaning?.name}|${w.strength.toFixed(2)}|${w.otherGuess?.name}|${w.inDoubt}|${w.from}|${w.both}`)
+      .join(';')}|${t.words.map((w) => (w.from === null ? '' : this.nameOf(w.from))).join(',')}`;
     if (key === this.wordsKey) return;
     this.wordsKey = key;
 
@@ -190,7 +228,7 @@ export class Panel {
     }
     for (const w of t.words) {
       const card = document.createElement('div');
-      card.className = w.known ? 'word known' : 'word';
+      card.className = (w.known ? 'word known' : 'word') + (w.both ? ' both' : '');
 
       const line = document.createElement('div');
       const text = document.createElement('span');
@@ -209,6 +247,17 @@ export class Panel {
         means.textContent = ` · maybe ${describeMeaning(w.meaning.kind, w.meaning.name, false)}${also}?`;
       }
       line.append(text, means);
+      // Where it learned it, and (UI8) a mark on the words both critters know: a double border and a printed "both know".
+      const origin = document.createElement('span');
+      origin.className = 'origin';
+      origin.textContent = ` · from ${w.from === null ? 'you' : this.nameOf(w.from)}`;
+      line.append(origin);
+      if (w.both) {
+        const both = document.createElement('span');
+        both.className = 'bothtag';
+        both.textContent = ' ⇄ both know';
+        line.append(both);
+      }
 
       const forget = document.createElement('button');
       forget.type = 'button';

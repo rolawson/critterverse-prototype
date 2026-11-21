@@ -78,14 +78,14 @@ describe('C1a: two critters live in one room, and the same seed gives the same r
     expect(t.critters.length).toBe(2);
   });
 
-  it('the second arrives a newborn with no words, told apart by shape (ear petals and size), not only colour', () => {
+  it('the second arrives a newborn with no words, told apart by shape (ear shape and tail), not only colour', () => {
     const s = createSim(2, undefined, 'full');
     typeAndSay(s, 'hello');
     const second = addCritter(s)!;
     expect(second.lang.words).toEqual([]);
     expect(s.critters[0].lang.words.length).toBeGreaterThan(0);
-    expect(second.genome.look.earPetals).not.toBe(s.critters[0].genome.look.earPetals);
-    expect(second.genome.look.size).toBeLessThan(s.critters[0].genome.look.size);
+    expect(second.genome.look.earShape).not.toBe(s.critters[0].genome.look.earShape);
+    expect(second.genome.look.tailShape).not.toBe(s.critters[0].genome.look.tailShape);
     // Its own genes are a copy: changing one changes nothing in the other.
     second.genome.social.meetRise = 0.9;
     expect(s.critters[0].genome.social.meetRise).toBe(defaultGenome().social.meetRise);
@@ -468,7 +468,7 @@ describe('C1a review: two critters never hold the same thing', () => {
 });
 
 describe('C1a review: a critter added in a dead one\'s place, and the saves and sounds around it', () => {
-  it('the newcomer is a stranger to the survivor, which forgets the dead one\'s name; replacements keep their size, coats stay apart', () => {
+  it('the newcomer is a stranger to the survivor, which forgets the dead one\'s name; a replacement is rolled to differ from the survivor', () => {
     const s = pair(7, noDeath());
     sideBySide(s);
     step(s, [{ type: 'select', who: 1 }]);
@@ -478,24 +478,20 @@ describe('C1a review: a critter added in a dead one\'s place, and the saves and 
     const first = s.critters[0];
     expect(knowsAs(first, 'pip', 'noun', 'critter')).toBe(true);
     first.social.affinity = 0.9;
-    const big = first.genome.look.size;
-    const blue = s.critters[1].genome.look.body;
     // The second dies and a new one comes in its place: a stranger, and its name is not "pip".
     s.critters[1].pet.dead = true;
     s.critters[1].pet.diedOf = 0;
     const third = addCritter(s)!;
     expect(first.social.affinity).toBe(first.genome.social.affinityStart);
     expect(first.lang.words.some((w) => w.text === 'pip' && meaningOf(w)?.kind === 'noun' && meaningOf(w)?.index === CRITTER)).toBe(false);
-    expect(third.genome.look.size).toBeCloseTo(big * 0.85, 9);
-    expect(third.genome.look.body).toBe(blue);
-    // Now the first dies and a fourth takes its place, beside the blue one: the default size and coat, a different shape.
+    expect(third.genome.look.earShape).not.toBe(first.genome.look.earShape);
+    expect(third.genome.look.tailShape).not.toBe(first.genome.look.tailShape);
+    // Now the first dies and a fourth takes its place, beside the third: a different shape from it again.
     s.critters[0].pet.dead = true;
     s.critters[0].pet.diedOf = 0;
     const fourth = addCritter(s)!;
-    expect(fourth.genome.look.size).toBe(defaultGenome().look.size);
-    expect(fourth.genome.look.body).toBe(defaultGenome().look.body);
-    expect(fourth.genome.look.body).not.toBe(third.genome.look.body);
-    expect(fourth.genome.look.earPetals).not.toBe(third.genome.look.earPetals);
+    expect(fourth.genome.look.earShape).not.toBe(third.genome.look.earShape);
+    expect(fourth.genome.look.tailShape).not.toBe(third.genome.look.tailShape);
   });
 
   it('a version 14 save whose critter ids do not go up is refused', () => {

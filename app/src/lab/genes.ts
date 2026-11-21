@@ -1,6 +1,7 @@
 // Lab only: which gene has which control, and how a critter is rolled from random gene values (LK1, LK2, LK3).
 // Nothing here touches the game's genome or its random stream.
 
+import { makeRng, rollLook } from '../core/look.ts';
 import {
   BLUSH_SHAPES,
   EAR_SHAPES,
@@ -14,16 +15,7 @@ import {
   type LookGenes,
 } from '../view/puppet.ts';
 
-/** A small seeded generator (mulberry32), so a roll number always gives the same twelve critters. */
-export function makeRng(seed: number): () => number {
-  let a = seed | 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), a | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { makeRng, rollLook };
 
 export type GeneKey = keyof LookGenes;
 
@@ -58,50 +50,6 @@ export const GENES: readonly GeneDef[] = [
   { key: 'blushShape', label: 'Blush', group: 'new', kind: 'options', options: BLUSH_SHAPES, hint: 'The shape of the cheek mark.' },
   { key: 'padShape', label: 'Paw pad', group: 'new', kind: 'options', options: PAD_SHAPES, hint: 'The shape on the sole of each foot.' },
 ];
-
-function hsl(h: number, s: number, l: number): string {
-  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
-  const k = (n: number): number => {
-    const q = (n + h / 30) % 12;
-    const v = l / 100 - a * Math.max(-1, Math.min(q - 3, 9 - q, 1));
-    return Math.round(v * 255);
-  };
-  return `#${[k(0), k(8), k(4)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-}
-
-function pick<T>(rng: () => number, list: readonly T[]): T {
-  return list[Math.floor(rng() * list.length)] as T;
-}
-
-/**
- * Roll one critter. The four colours are set by lightness as well as hue (belly lightest, pattern darkest), so the
- * parts stay apart in grayscale and for a red-green colour-blind eye.
- */
-export function rollLook(rng: () => number, ear?: string, tail?: string): LookGenes {
-  // Only game-set parts are ever rolled: the later parts (fins, leaves, sprout) are for the lab's switch alone.
-  const h = rng() * 360;
-  const out: LookGenes = {
-    body: hsl(h, 45 + rng() * 30, 64 + rng() * 12),
-    belly: hsl(h + (rng() - 0.5) * 40, 50 + rng() * 40, 91 + rng() * 5),
-    spots: hsl(h + (rng() - 0.5) * 60, 35 + rng() * 30, 34 + rng() * 14),
-    earUnderside: hsl(h + 100 + rng() * 140, 50 + rng() * 35, 76 + rng() * 10),
-    size: round2(0.8 + rng() * 0.45),
-    roundness: round2(0.8 + rng() * 0.3),
-    earPetals: 1 + Math.floor(rng() * 3),
-    eyeSize: round2(0.8 + rng() * 0.6),
-    earShape: (ear as LookGenes['earShape']) ?? pick(rng, EAR_SHAPES),
-    tailShape: (tail as LookGenes['tailShape']) ?? pick(rng, TAIL_SHAPES),
-    topShape: pick(rng, TOP_SHAPES),
-    pattern: pick(rng, PATTERNS),
-    blushShape: pick(rng, BLUSH_SHAPES),
-    padShape: pick(rng, PAD_SHAPES),
-  };
-  return out;
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
 
 /**
  * Twelve critters for one roll number. Each gets a different pairing of ear shape and tail, so two of them can always

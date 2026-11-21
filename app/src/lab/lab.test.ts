@@ -6,6 +6,7 @@ import {
   LATER_EAR_SHAPES,
   LATER_TAIL_SHAPES,
   LATER_TOP_SHAPES,
+  LOW_STATES,
   STATES,
   TAIL_SHAPES,
   TOP_SHAPES,
@@ -122,12 +123,12 @@ describe('the puppet', () => {
   it('draws every state and action over several bodies without a bad number', () => {
     const looks = [DEFAULT_LOOK, MO_LOOK, PIP_LOOK, ...rollSet(5), ...rollSet(6)];
     for (const look of looks) {
-      for (const state of STATES) {
+      for (const state of [...STATES, ...LOW_STATES]) {
         for (const action of [null, ...ACTIONS]) {
           for (const time of [0, 0.37, 2.1, 9.9]) {
             for (const facing of [1, -1] as const) {
               const { ctx, stats } = fakeContext();
-              drawPuppet(ctx, look, { state, action, time, facing, talking: time > 5 }, 100, 200, 1.2);
+              drawPuppet(ctx, look, { state, action, time, facing, talking: time > 5, progress: time > 2 ? (time % 1) : undefined }, 100, 200, 1.2);
               expect(stats.calls).toBeGreaterThan(20);
               expect(stats.bad).toBe(0);
             }
