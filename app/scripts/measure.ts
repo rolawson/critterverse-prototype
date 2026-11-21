@@ -33,7 +33,7 @@ import { feelingBalance, feelingEffects } from '../src/core/balance.ts';
 import { watchDrives } from '../src/core/chemistry.ts';
 import { strongestWay, UseCounter, useRates, wayKey } from '../src/core/uses.ts';
 import type { Command, KindName, SimState, VerbName } from '../src/core/types.ts';
-import { KIND_DEFS } from '../src/core/world.ts';
+import { HIGH_SHELF, KIND_DEFS, LADDER, PIECE_DEFS } from '../src/core/world.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS } from '../src/core/types.ts';
 import { childProcess, fs, path } from './naturalist/node.ts';
 
@@ -2069,7 +2069,79 @@ function c1Pass(): void {
   }
 }
 
-/** `npm run measure -- ninth` (or `-- comfort`, `-- teach`, `-- tenth`, `-- hand`, `-- balance`, `-- c1`) runs only that section. */
+/**
+ * R1: a bigger room with levels (11/21). `npm run measure -- r1` (about a minute). Not part of the full run. Newborns in
+ * the full room, death off so all 10 minutes count, with a thing put up on the high shelf at the start (or not).
+ */
+function r1Pass(): void {
+  const TOUCH = ['push', 'hit', 'eat', 'grab', 'carry', 'throw'];
+  const MIN = 10;
+  interface Up {
+    touched: boolean;
+    touches: number;
+    firstTouchSec: number;
+    climbs: number;
+    upTicks: number;
+    ladderTicks: number;
+    knocks: number;
+    platformFalls: number;
+    stoopTicks: number;
+    newStretchTicks: number;
+  }
+  const runOne = (seed: number, kind: KindName | null, opts: { ladderAway?: boolean; lit?: boolean } = {}): Up => {
+    const s = createSim(seed, noDeath(), 'full');
+    const me = s.critters[0];
+    const cmds: Command[] = [];
+    const o = kind ? s.objects.find((t) => t.kind === kind)! : null;
+    if (o) cmds.push({ type: 'move', id: o.id, x: s.structure!.highShelf, onto: HIGH_SHELF });
+    if (opts.ladderAway) cmds.push({ type: 'piece', piece: 'ladder', x: 240 });
+    if (o && opts.lit) cmds.push({ type: 'toggle', id: o.id });
+    step(s, cmds);
+    const r: Up = { touched: false, touches: 0, firstTouchSec: -1, climbs: 0, upTicks: 0, ladderTicks: 0, knocks: 0, platformFalls: 0, stoopTicks: 0, newStretchTicks: 0 };
+    for (let t = 0; t < ticks(MIN * 60); t++) {
+      // (A touch to it while it was up there: what it looked like, and where it was, before the tick.)
+      const wasUp = !!o && o.on === HIGH_SHELF;
+      const looked = o ? CLASSES[o.cls] : '';
+      for (const e of step(s)) {
+        if (wasUp && e.type === 'effect' && TOUCH.includes(e.verb) && e.target === looked) {
+          r.touches++;
+          if (!r.touched) r.firstTouchSec = t / TICK_HZ;
+          r.touched = true;
+        }
+        if (e.type === 'climbed' && e.up) r.climbs++;
+        if (e.type === 'fell') {
+          if (e.from) r.knocks++;
+          else r.platformFalls++;
+        }
+      }
+      if (me.pet.perch === HIGH_SHELF) r.upTicks++;
+      if (me.pet.perch === LADDER) r.ladderTicks++;
+      if (me.pet.perch === -1 && me.pet.up > 0) r.stoopTicks++;
+      if (me.pet.x > 230) r.newStretchTicks++;
+    }
+    return r;
+  };
+  const report = (label: string, rs: Up[]): void => {
+    const all = ticks(MIN * 60) * rs.length;
+    const firsts = rs.filter((r) => r.touched).map((r) => r.firstTouchSec);
+    console.log(
+      `${label}: touched it up there ${rs.filter((r) => r.touched).length}/30 (${rs.reduce((a, r) => a + r.touches, 0)} touches; first, median ${fmt(median(firsts) / 60)} min); ` +
+        `up the ladder ${fmt(rs.reduce((a, r) => a + r.climbs, 0) / rs.length / MIN, 2)} a minute (${rs.filter((r) => r.climbs > 0).length}/30 ever); on the high shelf ${fmt((100 * rs.reduce((a, r) => a + r.upTicks, 0)) / all)}% of the time, on the ladder ${fmt((100 * rs.reduce((a, r) => a + r.ladderTicks, 0)) / all, 2)}%; ` +
+        `knocks ${fmt(rs.reduce((a, r) => a + r.knocks, 0) / rs.length / MIN, 3)} a minute; on the stoop ${fmt((100 * rs.reduce((a, r) => a + r.stoopTicks, 0)) / all)}%; past the old wall (x > 230) ${fmt((100 * rs.reduce((a, r) => a + r.newStretchTicks, 0)) / all)}%`,
+    );
+  };
+  console.log(`\n== R1: a bigger room with levels (full room, 30 newborns alone ${MIN} min, death off) ==`);
+  const st = createSim(1, undefined, 'full').structure!;
+  console.log(`room 340 wide (was 230); stoop at ${st.stoop}, low shelf at ${st.lowShelf}, ladder at ${st.ladder}, high shelf at ${st.highShelf} (its top ${PIECE_DEFS.highShelf.height} up, climbed at ${defaultGenome().body.climbSpeed} a second); knock: sore +${defaultGenome().world.knockHurt}, scared +${defaultGenome().world.knockScare}`);
+  report('the candle on the high shelf, the ladder moved away (done when: never touched)', SEEDS.map((seed) => runOne(seed, 'candle', { ladderAway: true })));
+  report('the lit candle up there, the ladder moved away', SEEDS.map((seed) => runOne(seed, 'candle', { ladderAway: true, lit: true })));
+  report('the candle on the high shelf, the ladder in place', SEEDS.map((seed) => runOne(seed, 'candle')));
+  report('the soup on the high shelf, the ladder in place', SEEDS.map((seed) => runOne(seed, 'soup')));
+  report('the ball on the high shelf, the ladder in place', SEEDS.map((seed) => runOne(seed, 'ball')));
+  report('nothing up there (the room as it is)', SEEDS.map((seed) => runOne(seed, null)));
+}
+
+/** `npm run measure -- ninth` (or `-- comfort`, `-- teach`, `-- tenth`, `-- hand`, `-- balance`, `-- c1`, `-- r1`) runs only that section. */
 const onlySection = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 if (onlySection === 'comfort') comfort();
 else if (onlySection === 'teach') teachingInFullRoom();
@@ -2079,6 +2151,7 @@ else if (onlySection === 'eleventh') eleventhPass();
 else if (onlySection === 'twelfth') twelfthPass((globalThis as { process?: { argv?: string[] } }).process?.argv?.[3]);
 else if (onlySection === 'balance') measuredBalance();
 else if (onlySection === 'c1') c1Pass();
+else if (onlySection === 'r1') r1Pass();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();
