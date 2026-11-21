@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Critterverse look and screen lab</title>
+    <link rel="stylesheet" href="/src/lab/lab.css" />
+  </head>
+  <body>
+    <!-- For the "red-green colour-blind" view: the standard deuteranopia matrix. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <filter id="deutan" color-interpolation-filters="linearRGB">
+        <feColorMatrix type="matrix" values="0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0" />
+      </filter>
+    </svg>
+
+    <header class="bar">
+      <div class="title">
+        <h1>Look and screen lab <span class="tag">made-up critters, no simulation</span></h1>
+        <a class="back" href="./index.html">Back to the game</a>
+      </div>
+      <nav class="tabs" aria-label="Lab pages">
+        <button type="button" class="tab" data-tab="looks" aria-pressed="true">Looks</button>
+        <button type="button" class="tab" data-tab="states" aria-pressed="false">Faces and poses</button>
+        <button type="button" class="tab" data-tab="screen" aria-pressed="false">Two-critter screen</button>
+      </nav>
+      <div class="tools">
+        <label>View
+          <select id="view">
+            <option value="normal">Normal</option>
+            <option value="gray">Grayscale</option>
+            <option value="deutan">Red-green colour blind</option>
+          </select>
+        </label>
+        <label class="check"><input id="pause" type="checkbox" /> Hold still</label>
+      </div>
+    </header>
+
+    <main id="stage" class="stage">
+      <!-- LOOKS -->
+      <section id="tab-looks" class="page">
+        <div class="toolbar">
+          <button type="button" id="reroll" class="primary">Re-roll all twelve</button>
+          <span class="roll">Roll <strong id="rollno">1</strong></span>
+          <label>Show all as
+            <select id="cardstate"></select>
+          </label>
+          <span class="muted">Click a critter to open it big, with a control for every gene.</span>
+        </div>
+        <ol id="grid" class="grid" aria-label="Twelve critters from random gene values"></ol>
+      </section>
+
+      <!-- FACES AND POSES -->
+      <section id="tab-states" class="page" hidden>
+        <div class="toolbar">
+          <label>Critter
+            <select id="statecritter"></select>
+          </label>
+          <label class="check"><input id="faceleft" type="checkbox" /> Face left</label>
+          <label class="check"><input id="talking" type="checkbox" /> Talking</label>
+          <span class="muted">Pick a state or an action. Every one shows by shape, pose or motion; try the Grayscale view.</span>
+        </div>
+        <div class="statesplit">
+          <div class="bigbox">
+            <canvas id="statebig" aria-label="The chosen critter in the chosen state"></canvas>
+            <h2 id="statename"></h2>
+            <p id="statenote" class="note"></p>
+          </div>
+          <div id="statepick" class="pick" role="group" aria-label="State or action"></div>
+        </div>
+        <h3 class="sub">All of them at once</h3>
+        <ol id="sheet" class="sheet"></ol>
+      </section>
+
+      <!-- TWO-CRITTER SCREEN -->
+      <section id="tab-screen" class="page" hidden></section>
+    </main>
+
+    <!-- The big view of one critter, with its sliders -->
+    <div id="detail" class="detail" role="dialog" aria-modal="true" aria-labelledby="detailtitle" hidden>
+      <div class="detailbox">
+        <div class="detailtop">
+          <h2 id="detailtitle">Critter</h2>
+          <button type="button" id="detailclose" class="close" aria-label="Close">Close</button>
+        </div>
+        <div class="detailbody">
+          <div class="detailview">
+            <canvas id="detailcanvas" aria-label="The critter, big"></canvas>
+            <label>Show it as <select id="detailstate"></select></label>
+            <div class="row">
+              <button type="button" id="detailroll">Re-roll this one</button>
+              <button type="button" id="detailcopy">Copy its genes</button>
+            </div>
+            <p id="detailcopied" class="muted" role="status"></p>
+          </div>
+          <form id="genes" class="genes" onsubmit="return false"></form>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/lab/lab.ts"></script>
+  </body>
+</html>

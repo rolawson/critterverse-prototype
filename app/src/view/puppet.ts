@@ -1,0 +1,1712 @@
+// The critter as a puppet drawn from parts (L1, 11/21; DESIGN.md "Art direction").
+//
+// One soft blob for head and body, stubby arms, flat feet, and swappable parts: ears, a tail, a top, a skin pattern,
+// a blush and paw pads. Every part is a shape the genome can set, so breeding shows.
+//
+// This module knows nothing about the simulation or the lab. It takes a plain object of look genes and a state (how
+// it feels) and an action (what it is doing), and draws to a canvas context. The next pass (C1b) brings it into the
+// game.
+//
+// Rule X2 (shape before colour): every state shows by shape, pose or motion. Nothing here tells two states apart by
+// colour alone, and no state pairs red with green. Ink outlines and a printed mark (a thermometer, a snowflake, a
+// bandage, z's) carry the meaning, so each state reads in grayscale and for a red-green colour-blind eye.
+
+export const EAR_SHAPES = ['petal', 'leaf', 'fin', 'horn'] as const;
+export const TAIL_SHAPES = ['curl', 'puff', 'leaf', 'none'] as const;
+export const TOP_SHAPES = ['tuft', 'sprout', 'crest', 'bare'] as const;
+export const PATTERNS = ['spots', 'patches', 'stripes', 'none'] as const;
+export const BLUSH_SHAPES = ['oval', 'heart', 'dots', 'lines'] as const;
+export const PAD_SHAPES = ['star', 'heart', 'round', 'diamond'] as const;
+
+export type EarShape = (typeof EAR_SHAPES)[number];
+export type TailShape = (typeof TAIL_SHAPES)[number];
+export type TopShape = (typeof TOP_SHAPES)[number];
+export type Pattern = (typeof PATTERNS)[number];
+export type BlushShape = (typeof BLUSH_SHAPES)[number];
+export type PadShape = (typeof PAD_SHAPES)[number];
+
+/** Every look gene. The first eight are today's (`genome.look`); the last six are LK2's new slots. */
+export interface LookGenes {
+  body: string;
+  belly: string;
+  /** The pattern colour (and the feet). */
+  spots: string;
+  earUnderside: string;
+  size: number;
+  roundness: number;
+  /** How many petals, leaves, fin rays or horn nubs on each side. */
+  earPetals: number;
+  eyeSize: number;
+  earShape: EarShape;
+  tailShape: TailShape;
+  topShape: TopShape;
+  pattern: Pattern;
+  blushShape: BlushShape;
+  padShape: PadShape;
+}
+
+/** Today's pet: the eight genes it has now, with the new slots set to what the game draws today. */
+export const DEFAULT_LOOK: LookGenes = {
+  body: '#f4a57a',
+  belly: '#fff0dc',
+  spots: '#c97a4f',
+  earUnderside: '#c8b6ff',
+  size: 1,
+  roundness: 0.92,
+  earPetals: 3,
+  eyeSize: 1,
+  earShape: 'petal',
+  tailShape: 'curl',
+  topShape: 'bare',
+  pattern: 'spots',
+  blushShape: 'oval',
+  padShape: 'round',
+};
+
+/** Fill in any gene a saved or older look is missing (the game's look has only the first eight). */
+export function completeLook(given: Partial<LookGenes> | null | undefined): LookGenes {
+  const out: LookGenes = { ...DEFAULT_LOOK };
+  if (!given) return out;
+  for (const key of Object.keys(DEFAULT_LOOK) as (keyof LookGenes)[]) {
+    const v = given[key];
+    if (typeof v === typeof DEFAULT_LOOK[key] && v !== undefined && !(typeof v === 'number' && !Number.isFinite(v))) {
+      (out as unknown as Record<string, unknown>)[key] = v;
+    }
+  }
+  return out;
+}
+
+/** How it feels (MC10). */
+export const STATES = [
+  'content',
+  'hungry',
+  'tired',
+  'asleep',
+  'bored',
+  'lonely',
+  'upset',
+  'angry',
+  'sore',
+  'scared',
+  'hot',
+  'cold',
+  'feverish',
+] as const;
+export type PuppetState = (typeof STATES)[number];
+
+/** What it is doing. */
+export const ACTIONS = ['jumping', 'eating'] as const;
+export type PuppetAction = (typeof ACTIONS)[number];
+
+export interface PuppetPose {
+  state: PuppetState;
+  /** An action takes over the face and body while it lasts. */
+  action?: PuppetAction | null;
+  /** Seconds. All motion (breathing, shivers, tears, chewing) runs from this, so a frozen time is a still picture. */
+  time: number;
+  /** Which way it faces (3/4 view). Default 1, to the right. */
+  facing?: 1 | -1;
+  /** Its mouth moves, as when it speaks. */
+  talking?: boolean;
+}
+
+/**
+ * Draw one critter. `x` is the middle of its feet and `floorY` the ground under it, in canvas pixels; `scale` scales
+ * the whole drawing about that point. At scale 1 and size 1 the body is about 100 px wide and the ears and top add
+ * about 60 px above it.
+ */
+export function drawPuppet(
+  ctx: CanvasRenderingContext2D,
+  look: LookGenes,
+  pose: PuppetPose,
+  x: number,
+  floorY: number,
+  scale = 1,
+): void {
+  const f = pose.facing ?? 1;
+  const rig = rigFor(pose, f);
+  const u = look.size;
+  const R = 50 * u;
+  const rx = R * rig.sx;
+  const ry = R * look.roundness * rig.sy;
+  const lift = rig.lift * u;
+  const cy = -ry - lift;
+  const faceX = rig.front ? 0 : f * rx * 0.2;
+  const er = 9.5 * look.eyeSize * u * rig.eyeScale;
+  const g: G = {
+    c: ctx,
+    l: look,
+    u,
+    cx: 0,
+    cy,
+    rx,
+    ry,
+    f,
+    t: pose.time,
+    rig,
+    line: shade(look.body, -0.42),
+    faceX,
+    eyeY: cy - ry * 0.08,
+    er,
+    gap: rx * 0.36,
+    lift,
+  };
+  g.my = g.eyeY + er * 1.7;
+
+  ctx.save();
+  ctx.translate(x + rig.dx * u * scale, floorY);
+  ctx.scale(scale, scale);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Shadow: it shrinks as the critter leaves the floor.
+  const sh = Math.max(0.35, 1 - lift / (260 * u));
+  ctx.fillStyle = 'rgba(0,0,0,0.14)';
+  ell(ctx, 0, 4, rx * sh, 9 * u * sh);
+  ctx.fill();
+
+  // Tilting turns the whole critter about its feet.
+  if (rig.tilt !== 0) {
+    ctx.translate(0, -lift);
+    ctx.rotate(rig.tilt);
+    ctx.translate(0, lift);
+  }
+
+  drawTail(g);
+  drawEars(g);
+  drawFeet(g);
+  drawBody(g);
+  drawTop(g);
+  drawFace(g);
+  drawArms(g);
+  drawExtras(g, pose);
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Rig: what each state does to the body, the face and the arms
+
+type EyeKind = 'open' | 'closed' | 'squeeze' | 'wide' | 'spiral' | 'wince';
+type BrowKind = 'none' | 'worried' | 'angry' | 'high';
+type MouthKind =
+  | 'smile'
+  | 'grin'
+  | 'flat'
+  | 'frown'
+  | 'o'
+  | 'wail'
+  | 'grit'
+  | 'chatter'
+  | 'squiggle'
+  | 'yawn'
+  | 'pant'
+  | 'therm'
+  | 'chomp'
+  | 'tiny';
+type HandTo = 'belly' | 'tummy' | 'mouth' | 'cheek' | 'eyes';
+interface Arm {
+  /** Angle from hanging straight down (0) to straight out (pi/2) to straight up (pi). */
+  a: number;
+  to?: HandTo;
+}
+
+interface Rig {
+  sx: number;
+  sy: number;
+  lift: number;
+  tilt: number;
+  dx: number;
+  /** -1 flopped, 0 relaxed, 1 perked up. */
+  ears: number;
+  /** One ear (the one on the facing side) flops. */
+  earSplit: boolean;
+  eyes: EyeKind;
+  lid: number;
+  lidTilt: number;
+  look: [number, number];
+  eyeScale: number;
+  wet: boolean;
+  bags: boolean;
+  brow: BrowKind;
+  mouth: MouthKind;
+  open: number;
+  armL: Arm;
+  armR: Arm;
+  footL: number;
+  footR: number;
+  front: boolean;
+  wag: number;
+  blush: number;
+}
+
+function rigFor(pose: PuppetPose, f: 1 | -1): Rig {
+  const t = pose.time;
+  const breath = Math.sin(t * 2.2) * 0.015;
+  const r: Rig = {
+    sx: 1 + breath,
+    sy: 1 - breath,
+    lift: 0,
+    tilt: 0,
+    dx: 0,
+    ears: 0.4,
+    earSplit: false,
+    eyes: 'open',
+    lid: 0,
+    lidTilt: 0,
+    look: [Math.sin(t * 0.7) * 0.6, 0],
+    eyeScale: 1,
+    wet: false,
+    bags: false,
+    brow: 'none',
+    mouth: 'smile',
+    open: 0,
+    armL: { a: 0.4 },
+    armR: { a: 0.4 },
+    footL: 0,
+    footR: 0,
+    front: false,
+    wag: Math.sin(t * 5) * 0.12,
+    blush: 0.35,
+  };
+  const talk = pose.talking ? 0.5 + 0.5 * Math.sin(t * 15) : 0;
+
+  switch (pose.action) {
+    case 'jumping': {
+      const p = (t * 1.35) % 1;
+      const air = Math.sin(p * Math.PI);
+      const crouch = Math.max(0, 1 - Math.min(p, 1 - p) / 0.12);
+      r.lift = air * 58;
+      r.sy = 1 - 0.22 * crouch + 0.1 * air;
+      r.sx = 1 + 0.14 * crouch - 0.06 * air;
+      r.ears = air > 0.2 ? 1 : 0.1;
+      r.eyeScale = 1.12;
+      r.look = [0, -0.8];
+      r.mouth = 'grin';
+      r.open = 0.8;
+      r.armL = { a: 2.7 };
+      r.armR = { a: 2.7 };
+      r.footL = 7 * air;
+      r.footR = 7 * air;
+      r.front = true;
+      r.blush = 0.6;
+      return r;
+    }
+    case 'eating': {
+      const chew = 0.5 + 0.5 * Math.sin(t * 13);
+      r.sy = 1 - breath - 0.015 * chew;
+      r.tilt = 0.05 * f;
+      r.ears = 0.6;
+      r.mouth = 'chomp';
+      r.open = chew;
+      r.look = [f * 0.8, 1.2];
+      r.armL = { a: 0.6, to: 'mouth' };
+      r.armR = { a: 0.6, to: 'mouth' };
+      r.blush = 0.6;
+      return r;
+    }
+    default:
+      break;
+  }
+
+  switch (pose.state) {
+    case 'content': {
+      r.ears = 0.55;
+      r.mouth = 'smile';
+      r.blush = 0.45;
+      if (t % 3.7 < 0.13) r.eyes = 'closed';
+      break;
+    }
+    case 'hungry': {
+      // Narrow and a little hollow: a hand on its tummy, a wobbly mouth, eyes up at the thought of food.
+      r.sx = 0.97;
+      r.sy = 0.98;
+      r.tilt = 0.05 * f;
+      r.ears = -0.1;
+      r.look = [f * 0.5, -0.8];
+      r.brow = 'worried';
+      r.mouth = 'squiggle';
+      r.armL = { a: 0.3, to: 'tummy' };
+      r.armR = { a: 0.4 };
+      r.blush = 0.2;
+      break;
+    }
+    case 'tired': {
+      // Heavy lids, bags under the eyes, a slow nod, and a yawn.
+      r.sx = 1.05;
+      r.sy = 0.9;
+      r.tilt = Math.sin(t * 0.9) * 0.07;
+      r.ears = -0.7;
+      r.lid = 0.55;
+      r.bags = true;
+      const cyc = (t % 5) / 5;
+      if (cyc < 0.45) {
+        r.mouth = 'yawn';
+        r.open = Math.sin((cyc / 0.45) * Math.PI);
+        r.lid = 0.8;
+      } else r.mouth = 'flat';
+      r.armL = { a: 0.15 };
+      r.armR = { a: 0.15 };
+      r.blush = 0.25;
+      break;
+    }
+    case 'asleep': {
+      // Lying flat, eyes shut, z's drifting up.
+      r.sx = 1.26;
+      r.sy = 0.66 + Math.sin(t * 1.6) * 0.03;
+      r.ears = -1;
+      r.eyes = 'closed';
+      r.mouth = 'tiny';
+      r.armL = { a: 0.15 };
+      r.armR = { a: 0.15 };
+      r.wag = 0;
+      r.blush = 0.4;
+      break;
+    }
+    case 'bored': {
+      // Leaning on one side, one ear flopped, eyes wandering up and away, a flat mouth.
+      r.sy = 0.97;
+      r.tilt = 0.12 * f + Math.sin(t * 0.6) * 0.03;
+      r.ears = 0.1;
+      r.earSplit = true;
+      r.lid = 0.3;
+      r.look = [Math.sin(t * 0.9) * 1.8, -0.9];
+      r.mouth = 'flat';
+      r.armL = { a: 0.15 };
+      r.armR = { a: 0.3 };
+      r.footR = Math.max(0, Math.sin(t * 1.4)) * 4;
+      r.blush = 0.2;
+      break;
+    }
+    case 'lonely': {
+      // Small and hunched, eyes drifting to where the other should be, a frown and one slow tear.
+      r.sx = 0.95;
+      r.sy = 0.94;
+      r.tilt = -0.04 * f;
+      r.ears = -0.8;
+      r.lid = 0.15;
+      r.lidTilt = -0.4;
+      r.look = [f * 1.8, 0.6];
+      r.wet = true;
+      r.brow = 'worried';
+      r.mouth = 'frown';
+      r.armL = { a: 0.1 };
+      r.armR = { a: 0.1 };
+      r.blush = 0.15;
+      break;
+    }
+    case 'upset': {
+      // Wailing: a big open mouth, streaming tears, hands at its eyes, a sobbing shudder.
+      r.sy = 0.95 + Math.sin(t * 9) * 0.02;
+      r.dx = Math.sin(t * 28) * 0.7;
+      r.ears = -0.9;
+      r.lid = 0.1;
+      r.wet = true;
+      r.brow = 'worried';
+      r.mouth = 'wail';
+      r.open = 0.7 + 0.3 * Math.sin(t * 9);
+      r.armL = { a: 0.5, to: 'eyes' };
+      r.armR = { a: 0.5, to: 'eyes' };
+      r.blush = 0.55;
+      break;
+    }
+    case 'angry': {
+      // Puffed up and pulsing, glaring, teeth gritted, stamping, steam from its head.
+      const pulse = Math.sin(t * 7) * 0.025;
+      r.sx = 1.1 + pulse;
+      r.sy = 1.03 + pulse;
+      r.tilt = 0.05 * f;
+      r.ears = 0.9;
+      r.lid = 0.3;
+      r.lidTilt = 0.7;
+      r.brow = 'angry';
+      r.mouth = 'grit';
+      r.armL = { a: 0.55 + Math.sin(t * 8) * 0.1 };
+      r.armR = { a: 0.55 - Math.sin(t * 8) * 0.1 };
+      r.footL = Math.max(0, Math.sin(t * 8)) * 6;
+      r.footR = Math.max(0, -Math.sin(t * 8)) * 6;
+      r.look = [f * 0.6, 0];
+      r.front = true;
+      r.blush = 0.1;
+      break;
+    }
+    case 'sore': {
+      // Leaning off a sore side, one eye screwed shut, a bandage and a pain burst, one foot held up.
+      r.sy = 0.96;
+      r.tilt = -0.14 * f;
+      r.ears = -0.4;
+      r.eyes = 'wince';
+      r.lid = 0.25;
+      r.brow = 'worried';
+      r.mouth = 'squiggle';
+      r.open = 0.5;
+      r.lift = Math.abs(Math.sin(t * 3)) * 2;
+      r.armL = { a: 0.3, to: 'tummy' };
+      r.armR = { a: 0.3 };
+      r.footL = 8;
+      r.blush = 0.2;
+      break;
+    }
+    case 'scared': {
+      // Shrunk back and trembling, huge ringed eyes with tiny pupils, hands at its cheeks, a "!" over its head.
+      r.sx = 0.94;
+      r.sy = 0.93;
+      r.dx = Math.sin(t * 47) * 1.6;
+      r.tilt = -0.08 * f;
+      r.ears = -0.9;
+      r.eyes = 'wide';
+      r.eyeScale = 1.25;
+      r.look = [Math.sin(t * 3) * 1.8, 0];
+      r.brow = 'high';
+      r.mouth = 'o';
+      r.open = 0.6 + 0.2 * Math.sin(t * 20);
+      r.armL = { a: 0.5, to: 'cheek' };
+      r.armR = { a: 0.5, to: 'cheek' };
+      r.front = true;
+      r.blush = 0.1;
+      break;
+    }
+    case 'hot': {
+      // Flat and spread out, ears flopped, a panting tongue, sweat flying off, heat rising, arms held away.
+      r.sx = 1.1;
+      r.sy = 0.9 + Math.sin(t * 8) * 0.012;
+      r.ears = -1;
+      r.lid = 0.45;
+      r.lidTilt = -0.25;
+      r.mouth = 'pant';
+      r.open = 0.6 + 0.4 * Math.sin(t * 8);
+      r.armL = { a: 1.25 + Math.sin(t * 6) * 0.2 };
+      r.armR = { a: 1.25 - Math.sin(t * 6) * 0.2 };
+      r.blush = 0.7;
+      break;
+    }
+    case 'cold': {
+      // Hunched narrow and shivering, hugging itself, eyes squeezed shut, teeth chattering, a snowflake by it.
+      r.sx = 0.9;
+      r.sy = 0.95;
+      r.dx = Math.sin(t * 55) * 1.7;
+      r.ears = -0.9;
+      r.eyes = 'squeeze';
+      r.mouth = 'chatter';
+      r.armL = { a: 0.5, to: 'belly' };
+      r.armR = { a: 0.5, to: 'belly' };
+      r.front = true;
+      r.blush = 0.2;
+      break;
+    }
+    case 'feverish': {
+      // Swaying, swirly eyes, a thermometer in its mouth, a drop of sweat.
+      r.sx = 1.04;
+      r.sy = 0.96;
+      r.tilt = Math.sin(t * 1.8) * 0.13;
+      r.ears = -0.5;
+      r.eyes = 'spiral';
+      r.mouth = 'therm';
+      r.armL = { a: 0.2 };
+      r.armR = { a: 0.2 };
+      r.blush = 0.9;
+      break;
+    }
+  }
+  if (talk > 0) {
+    // Speaking opens the mouth, over whatever it was doing with it (not asleep or hot).
+    if (pose.state !== 'asleep' && pose.state !== 'hot') {
+      r.mouth = 'o';
+      r.open = Math.max(r.open, talk);
+    }
+  }
+  return r;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Drawing helpers
+
+interface G {
+  c: CanvasRenderingContext2D;
+  l: LookGenes;
+  u: number;
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  f: 1 | -1;
+  t: number;
+  rig: Rig;
+  line: string;
+  faceX: number;
+  eyeY: number;
+  er: number;
+  gap: number;
+  lift: number;
+  my?: number;
+}
+
+const INK = '#3a2a22';
+
+function ell(c: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rot = 0): void {
+  c.beginPath();
+  c.ellipse(x, y, Math.max(0.01, rx), Math.max(0.01, ry), rot, 0, Math.PI * 2);
+}
+
+function hex(c: string): [number, number, number] {
+  const m = /^#?([0-9a-f]{6})$/i.exec(c);
+  const n = m && m[1] ? parseInt(m[1], 16) : 0x888888;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+export function mixColour(a: string, b: string, t: number): string {
+  const [ar, ag, ab] = hex(a);
+  const [br, bg, bb] = hex(b);
+  const k = (p: number, q: number): string =>
+    Math.round(p + (q - p) * t)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${k(ar, br)}${k(ag, bg)}${k(ab, bb)}`;
+}
+
+/** Lighter (t > 0) or darker (t < 0). */
+function shade(c: string, t: number): string {
+  return t < 0 ? mixColour(c, '#000000', -t) : mixColour(c, '#ffffff', t);
+}
+
+/** Fill the current path, then outline it. */
+function paint(g: G, fill: string, outline = g.line, width = 2.4): void {
+  g.c.fillStyle = fill;
+  g.c.fill();
+  g.c.strokeStyle = outline;
+  g.c.lineWidth = width * g.u;
+  g.c.stroke();
+}
+
+function inkLine(g: G, width = 2.6): void {
+  g.c.strokeStyle = INK;
+  g.c.lineWidth = width * g.u;
+  g.c.stroke();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Parts
+
+function drawTail(g: G): void {
+  const { c, l, u, cx, cy, rx, ry, f, rig } = g;
+  if (l.tailShape === 'none') return;
+  const tx = cx - f * (rx - 4 * u);
+  const ty = cy + ry * 0.45;
+  const wag = rig.wag;
+  c.save();
+  c.translate(tx, ty);
+  c.rotate(wag);
+  const b = -f; // direction away from the face
+  switch (l.tailShape) {
+    case 'curl': {
+      const path = (): void => {
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.bezierCurveTo(b * 26 * u, 4 * u, b * 32 * u, -26 * u, b * 12 * u, -24 * u);
+      };
+      c.lineWidth = 15 * u;
+      c.strokeStyle = g.line;
+      path();
+      c.stroke();
+      c.lineWidth = 10.5 * u;
+      c.strokeStyle = l.body;
+      path();
+      c.stroke();
+      // A spot at the tip of the curl.
+      c.fillStyle = l.spots;
+      ell(c, b * 13 * u, -23 * u, 4.5 * u, 4.5 * u);
+      c.fill();
+      break;
+    }
+    case 'puff': {
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(b * 12 * u, -2 * u);
+      c.lineWidth = 7 * u;
+      c.strokeStyle = g.line;
+      c.stroke();
+      const px = b * 26 * u;
+      const py = -5 * u;
+      c.beginPath();
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        c.moveTo(px + Math.cos(a) * 11 * u + 9 * u, py + Math.sin(a) * 11 * u);
+        c.arc(px + Math.cos(a) * 11 * u, py + Math.sin(a) * 11 * u, 9 * u, 0, Math.PI * 2);
+      }
+      paint(g, l.belly);
+      ell(c, px, py, 12 * u, 12 * u);
+      c.fillStyle = l.belly;
+      c.fill();
+      break;
+    }
+    case 'leaf': {
+      c.rotate(b * 0.1);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(b * 20 * u, -4 * u, b * 40 * u, -34 * u);
+      c.quadraticCurveTo(b * 8 * u, -30 * u, 0, 0);
+      paint(g, l.earUnderside);
+      c.beginPath();
+      c.moveTo(b * 3 * u, -2 * u);
+      c.quadraticCurveTo(b * 20 * u, -10 * u, b * 34 * u, -29 * u);
+      c.strokeStyle = g.line;
+      c.lineWidth = 1.6 * u;
+      c.stroke();
+      break;
+    }
+  }
+  c.restore();
+}
+
+function earBase(g: G, side: number, lift: number): { bx: number; by: number; th: number } {
+  const { cx, cy, rx, ry } = g;
+  const droop = Math.max(0, -lift);
+  const th = side * (0.72 - 0.3 * Math.min(1, lift) + 0.9 * droop);
+  const a = side * (0.72 - 0.1 * lift);
+  return { bx: cx + Math.sin(a) * rx * 0.9, by: cy - Math.cos(a) * ry * 0.92, th };
+}
+
+function drawEars(g: G): void {
+  const { c, l, u, rig } = g;
+  const n = Math.max(1, Math.round(l.earPetals));
+  for (const side of [-1, 1]) {
+    const lift = rig.earSplit && side === g.f ? -1 : rig.ears;
+    const { bx, by, th } = earBase(g, side, lift);
+    c.save();
+    c.translate(bx, by);
+    switch (l.earShape) {
+      case 'petal': {
+        for (let i = 0; i < n; i++) {
+          const spread = (i - (n - 1) / 2) * 0.42;
+          const a = th + spread;
+          c.save();
+          c.rotate(a);
+          ell(c, 0, -10 * u, 11 * u, 25 * u);
+          paint(g, i % 2 === 0 ? l.body : l.earUnderside);
+          c.restore();
+        }
+        break;
+      }
+      case 'leaf': {
+        for (let i = 0; i < n; i++) {
+          const spread = (i - (n - 1) / 2) * 0.5;
+          c.save();
+          c.rotate(th + spread);
+          const w = 15 * u;
+          const len = 46 * u;
+          c.beginPath();
+          c.moveTo(0, 4 * u);
+          c.quadraticCurveTo(-w * 1.5, -len * 0.5, 0, -len);
+          c.quadraticCurveTo(w * 1.5, -len * 0.5, 0, 4 * u);
+          paint(g, l.body);
+          c.beginPath();
+          c.moveTo(0, -4 * u);
+          c.quadraticCurveTo(-w * 0.75, -len * 0.5, 0, -len * 0.82);
+          c.quadraticCurveTo(w * 0.75, -len * 0.5, 0, -4 * u);
+          c.fillStyle = l.earUnderside;
+          c.fill();
+          c.restore();
+        }
+        break;
+      }
+      case 'fin': {
+        // One broad fan with n + 1 rays and a scalloped edge.
+        const rays = n + 1;
+        const len = 50 * u;
+        c.save();
+        c.rotate(th);
+        const half = Math.min(0.95, 0.3 + rays * 0.13);
+        const pts: [number, number][] = [];
+        for (let k = 0; k < rays; k++) {
+          const phi = (k / (rays - 1) - 0.5) * 2 * half;
+          const rl = len * (1 - 0.14 * Math.abs(k - (rays - 1) / 2) / Math.max(1, (rays - 1) / 2));
+          pts.push([Math.sin(phi) * rl, -Math.cos(phi) * rl]);
+        }
+        c.beginPath();
+        c.moveTo(-8 * u, 4 * u);
+        const first = pts[0];
+        if (first) c.lineTo(first[0], first[1]);
+        for (let k = 1; k < pts.length; k++) {
+          const p = pts[k];
+          const q = pts[k - 1];
+          if (!p || !q) continue;
+          const mx = (p[0] + q[0]) / 2;
+          const my = (p[1] + q[1]) / 2;
+          c.quadraticCurveTo(mx * 0.78, my * 0.78, p[0], p[1]);
+        }
+        c.lineTo(8 * u, 4 * u);
+        c.closePath();
+        paint(g, l.earUnderside);
+        c.strokeStyle = g.line;
+        c.lineWidth = 1.6 * u;
+        for (const p of pts) {
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.lineTo(p[0] * 0.96, p[1] * 0.96);
+          c.stroke();
+        }
+        ell(c, 0, 2 * u, 10 * u, 8 * u);
+        c.fillStyle = l.body;
+        c.fill();
+        c.restore();
+        break;
+      }
+      case 'horn': {
+        for (let i = 0; i < n; i++) {
+          const spread = (i - (n - 1) / 2) * 0.5;
+          c.save();
+          c.rotate(th * 0.55 + spread);
+          const len = 25 * u;
+          c.beginPath();
+          c.moveTo(-9 * u, 3 * u);
+          c.quadraticCurveTo(-7 * u, -len * 0.7, 0, -len);
+          c.quadraticCurveTo(7 * u, -len * 0.7, 9 * u, 3 * u);
+          c.closePath();
+          paint(g, l.earUnderside);
+          c.restore();
+        }
+        break;
+      }
+    }
+    c.restore();
+  }
+}
+
+function drawFeet(g: G): void {
+  const { c, l, u, cx, rx, rig, lift } = g;
+  for (const side of [-1, 1]) {
+    const up = side === -1 ? rig.footL : rig.footR;
+    const fx = cx + side * rx * 0.42;
+    const fy = -4 * u - lift * 0.9 - up * u;
+    ell(c, fx, fy, 19 * u, 10 * u);
+    paint(g, l.spots, shade(l.spots, -0.4), 2 * u);
+    // The paw pad on the sole.
+    c.save();
+    c.translate(fx, fy + 1 * u);
+    padShape(g, l.padShape, 5.5 * u);
+    c.fillStyle = l.belly;
+    c.fill();
+    c.restore();
+  }
+}
+
+function padShape(g: G, shape: PadShape, r: number): void {
+  const c = g.c;
+  c.beginPath();
+  switch (shape) {
+    case 'star': {
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const rr = i % 2 === 0 ? r * 1.15 : r * 0.5;
+        const px = Math.cos(a) * rr;
+        const py = Math.sin(a) * rr;
+        if (i === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      c.closePath();
+      break;
+    }
+    case 'heart': {
+      c.moveTo(0, r * 0.9);
+      c.bezierCurveTo(-r * 1.6, -r * 0.1, -r * 0.8, -r * 1.2, 0, -r * 0.35);
+      c.bezierCurveTo(r * 0.8, -r * 1.2, r * 1.6, -r * 0.1, 0, r * 0.9);
+      break;
+    }
+    case 'round': {
+      // One big pad and three toe beans.
+      c.ellipse(0, r * 0.3, r * 0.85, r * 0.7, 0, 0, Math.PI * 2);
+      c.moveTo(-r * 0.9 + r * 0.3, -r * 0.6);
+      c.arc(-r * 0.9, -r * 0.6, r * 0.3, 0, Math.PI * 2);
+      c.moveTo(r * 0.3, -r * 0.95);
+      c.arc(0, -r * 0.95, r * 0.3, 0, Math.PI * 2);
+      c.moveTo(r * 0.9 + r * 0.3, -r * 0.6);
+      c.arc(r * 0.9, -r * 0.6, r * 0.3, 0, Math.PI * 2);
+      break;
+    }
+    case 'diamond': {
+      c.moveTo(0, -r * 1.15);
+      c.lineTo(r * 0.8, 0);
+      c.lineTo(0, r * 1.15);
+      c.lineTo(-r * 0.8, 0);
+      c.closePath();
+      break;
+    }
+  }
+}
+
+function drawBody(g: G): void {
+  const { c, l, u, cx, cy, rx, ry, f } = g;
+  ell(c, cx, cy, rx, ry);
+  paint(g, l.body, g.line, 2.6);
+
+  c.save();
+  ell(c, cx, cy, rx - 1, ry - 1);
+  c.clip();
+  c.fillStyle = l.spots;
+  c.strokeStyle = l.spots;
+  switch (l.pattern) {
+    case 'spots': {
+      const sp: [number, number, number][] = [
+        [-0.62, -0.45, 13],
+        [-0.8, 0.05, 9],
+        [-0.3, -0.78, 8],
+        [-0.5, 0.52, 10],
+        [0.55, -0.72, 7],
+      ];
+      for (const [px, py, r] of sp) {
+        ell(c, cx + f * px * rx, cy + py * ry, r * u, r * 0.85 * u);
+        c.fill();
+      }
+      break;
+    }
+    case 'patches': {
+      const pa: [number, number, number, number, number][] = [
+        [-0.72, -0.15, 0.42, 0.5, 0.4],
+        [0.05, -0.92, 0.46, 0.26, -0.2],
+        [-0.38, 0.72, 0.3, 0.3, 0.6],
+        [0.78, 0.3, 0.2, 0.34, -0.3],
+      ];
+      for (const [px, py, qx, qy, rot] of pa) {
+        ell(c, cx + f * px * rx, cy + py * ry, qx * rx, qy * ry, rot * f);
+        c.fill();
+      }
+      break;
+    }
+    case 'stripes': {
+      c.lineWidth = 7 * u;
+      c.lineCap = 'butt';
+      for (let i = 0; i < 4; i++) {
+        const sx = cx - f * rx * (0.92 - i * 0.24);
+        c.beginPath();
+        c.moveTo(sx - f * rx * 0.05, cy - ry * 1.1);
+        c.quadraticCurveTo(sx + f * rx * 0.2, cy, sx - f * rx * 0.05, cy + ry * 1.1);
+        c.stroke();
+      }
+      c.lineCap = 'round';
+      break;
+    }
+    case 'none':
+      break;
+  }
+  c.fillStyle = l.belly;
+  ell(c, cx + f * rx * 0.12, cy + ry * 0.48, rx * 0.66, ry * 0.6);
+  c.fill();
+  c.restore();
+}
+
+function drawTop(g: G): void {
+  const { c, l, u, cx, cy, ry, rx, f } = g;
+  if (l.topShape === 'bare') return;
+  const tx = cx + f * rx * 0.08;
+  const ty = cy - ry + 2 * u;
+  c.save();
+  c.translate(tx, ty);
+  switch (l.topShape) {
+    case 'tuft': {
+      // Three curled wisps.
+      for (let i = -1; i <= 1; i++) {
+        c.beginPath();
+        c.moveTo(i * 5 * u, 2 * u);
+        c.quadraticCurveTo(i * 9 * u, -16 * u, i * 9 * u + f * 7 * u, -19 * u + Math.abs(i) * 5 * u);
+        c.lineWidth = 7 * u;
+        c.strokeStyle = g.line;
+        c.stroke();
+        c.lineWidth = 4 * u;
+        c.strokeStyle = shade(l.body, -0.12);
+        c.stroke();
+      }
+      break;
+    }
+    case 'sprout': {
+      c.beginPath();
+      c.moveTo(0, 3 * u);
+      c.quadraticCurveTo(-2 * u, -12 * u, 2 * u, -22 * u);
+      c.lineWidth = 5 * u;
+      c.strokeStyle = g.line;
+      c.stroke();
+      c.lineWidth = 2.6 * u;
+      c.strokeStyle = shade(l.body, -0.1);
+      c.stroke();
+      for (const s of [-1, 1]) {
+        c.beginPath();
+        c.moveTo(2 * u, -21 * u);
+        c.quadraticCurveTo(s * 14 * u, -34 * u, s * 24 * u, -22 * u);
+        c.quadraticCurveTo(s * 12 * u, -16 * u, 2 * u, -21 * u);
+        paint(g, l.earUnderside);
+      }
+      break;
+    }
+    case 'crest': {
+      // A row of rounded fins along the top of the head.
+      const n = 5;
+      for (let i = 0; i < n; i++) {
+        const k = i - (n - 1) / 2;
+        const px = k * 10 * u;
+        const h = (20 - Math.abs(k) * 4) * u;
+        c.beginPath();
+        c.moveTo(px - 6 * u, 3 * u);
+        c.quadraticCurveTo(px - 5 * u, -h * 0.8, px, -h);
+        c.quadraticCurveTo(px + 5 * u, -h * 0.8, px + 6 * u, 3 * u);
+        c.closePath();
+        paint(g, l.spots, shade(l.spots, -0.4), 2 * u);
+      }
+      break;
+    }
+  }
+  c.restore();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Face
+
+function drawFace(g: G): void {
+  const { u, rig, faceX, eyeY, gap } = g;
+  const my = g.my ?? eyeY;
+  for (const side of [-1, 1]) {
+    const ex = faceX + side * gap;
+    const lx = rig.look[0] * 2.5 * u;
+    const ly = rig.look[1] * 2.5 * u;
+    drawEye(g, side, ex, lx, ly);
+    drawBrow(g, side, ex);
+    drawBlush(g, side, ex, rig.blush);
+  }
+  drawMouth(g, faceX, my);
+}
+
+function drawEye(g: G, side: number, ex: number, lx: number, ly: number): void {
+  const { c, u, rig, eyeY, er } = g;
+  const ey = eyeY;
+  switch (rig.eyes) {
+    case 'closed': {
+      c.beginPath();
+      c.arc(ex, ey - er * 0.2, er * 0.85, 0.15 * Math.PI, 0.85 * Math.PI);
+      inkLine(g, 3);
+      return;
+    }
+    case 'squeeze': {
+      // > on the left eye and < on the right: screwed shut.
+      c.beginPath();
+      c.moveTo(ex - side * er * 0.9, ey - er * 0.9);
+      c.lineTo(ex + side * er * 0.7, ey);
+      c.lineTo(ex - side * er * 0.9, ey + er * 0.9);
+      inkLine(g, 3.2);
+      return;
+    }
+    case 'wince': {
+      // The eye on the side it leans off is screwed shut, the other is open and heavy.
+      if (side === g.f) {
+        c.beginPath();
+        c.moveTo(ex - side * er * 0.9, ey - er * 0.9);
+        c.lineTo(ex + side * er * 0.7, ey);
+        c.lineTo(ex - side * er * 0.9, ey + er * 0.9);
+        inkLine(g, 3.2);
+        return;
+      }
+      break;
+    }
+    case 'wide': {
+      // A white eye ringed in ink with a tiny pupil.
+      ell(c, ex, ey, er * 1.35, er * 1.5);
+      c.fillStyle = '#ffffff';
+      c.fill();
+      inkLine(g, 2.6);
+      ell(c, ex + lx, ey + ly, er * 0.32, er * 0.38);
+      c.fillStyle = INK;
+      c.fill();
+      return;
+    }
+    case 'spiral': {
+      c.beginPath();
+      const turns = 2.2;
+      const steps = 28;
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * turns * Math.PI * 2 * side + g.t * 3 * side;
+        const rr = (i / steps) * er * 1.25;
+        const px = ex + Math.cos(a) * rr;
+        const py = ey + Math.sin(a) * rr;
+        if (i === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      inkLine(g, 2.4);
+      return;
+    }
+    default:
+      break;
+  }
+  // Open: a glossy dark eye, cut flat on top by a lid when it is heavy, slanted when it is glaring.
+  const lid = rig.lid;
+  c.save();
+  if (lid > 0.02) {
+    const lidY = ey - er * 1.25 + er * 2.5 * lid;
+    const tilt = rig.lidTilt * er;
+    const outer = lidY - tilt;
+    const inner = lidY + tilt;
+    c.beginPath();
+    c.moveTo(ex + side * er * 2, outer);
+    c.lineTo(ex - side * er * 2, inner);
+    c.lineTo(ex - side * er * 2, ey + er * 3);
+    c.lineTo(ex + side * er * 2, ey + er * 3);
+    c.closePath();
+    c.clip();
+  }
+  ell(c, ex + lx, ey + ly, er, er * 1.25);
+  c.fillStyle = INK;
+  c.fill();
+  c.fillStyle = '#ffffff';
+  ell(c, ex + lx + 3 * u, ey + ly - 4 * u, er * 0.35, er * 0.4);
+  c.fill();
+  if (rig.wet) {
+    ell(c, ex + lx - 3.5 * u, ey + ly + 4 * u, er * 0.2, er * 0.22);
+    c.fill();
+  }
+  c.restore();
+  if (rig.bags) {
+    c.beginPath();
+    c.arc(ex, ey + er * 0.7, er * 1.0, 0.2 * Math.PI, 0.8 * Math.PI);
+    c.strokeStyle = g.line;
+    c.lineWidth = 2 * u;
+    c.stroke();
+  }
+}
+
+function drawBrow(g: G, side: number, ex: number): void {
+  const { c, u, rig, eyeY, er } = g;
+  c.beginPath();
+  switch (rig.brow) {
+    case 'angry':
+      // Slanting down to the middle.
+      c.moveTo(ex + side * 12 * u, eyeY - er * 2.3);
+      c.lineTo(ex - side * 7 * u, eyeY - er * 1.35);
+      inkLine(g, 4);
+      return;
+    case 'worried': {
+      // Raised in the middle.
+      c.moveTo(ex + side * 11 * u, eyeY - er * 1.75);
+      c.lineTo(ex - side * 8 * u, eyeY - er * 2.35);
+      // (sides are mirrored so the inner end is the high one)
+      inkLine(g, 2.8);
+      return;
+    }
+    case 'high':
+      c.moveTo(ex - side * 8 * u, eyeY - er * 2.6);
+      c.quadraticCurveTo(ex, eyeY - er * 3.3, ex + side * 9 * u, eyeY - er * 2.6);
+      inkLine(g, 2.6);
+      return;
+    default:
+      return;
+  }
+}
+
+function drawBlush(g: G, side: number, ex: number, strength: number): void {
+  const { c, l, u, eyeY, er } = g;
+  const bx = ex + side * 11 * u;
+  const by = eyeY + er * 1.95;
+  const a = Math.max(0.15, Math.min(0.85, strength));
+  c.save();
+  c.fillStyle = `rgba(238,110,125,${a})`;
+  c.strokeStyle = `rgba(238,110,125,${Math.min(1, a + 0.1)})`;
+  c.lineWidth = 2 * u;
+  switch (l.blushShape) {
+    case 'oval':
+      ell(c, bx, by, 9 * u, 5 * u);
+      c.fill();
+      break;
+    case 'heart': {
+      c.translate(bx, by);
+      c.beginPath();
+      c.moveTo(0, 5 * u);
+      c.bezierCurveTo(-9 * u, -1 * u, -4.5 * u, -7 * u, 0, -2.5 * u);
+      c.bezierCurveTo(4.5 * u, -7 * u, 9 * u, -1 * u, 0, 5 * u);
+      c.fill();
+      break;
+    }
+    case 'dots': {
+      for (const [dx, dy] of [
+        [-5, 1],
+        [1, -2],
+        [6, 2],
+      ] as const) {
+        ell(c, bx + dx * u, by + dy * u, 2.6 * u, 2.6 * u);
+        c.fill();
+      }
+      break;
+    }
+    case 'lines': {
+      for (let i = -1; i <= 1; i++) {
+        c.beginPath();
+        c.moveTo(bx + i * 5 * u - 2 * u, by + 4 * u);
+        c.lineTo(bx + i * 5 * u + 2 * u, by - 4 * u);
+        c.stroke();
+      }
+      break;
+    }
+  }
+  c.restore();
+}
+
+function drawMouth(g: G, mx: number, my: number): void {
+  const { c, u, rig, t } = g;
+  const o = rig.open;
+  const tongue = (x: number, y: number, rx: number, ry: number): void => {
+    ell(c, x, y, rx, ry);
+    c.fillStyle = '#f08a96';
+    c.fill();
+  };
+  switch (rig.mouth) {
+    case 'smile':
+      c.beginPath();
+      c.arc(mx, my - 1 * u, 6 * u, 0.15 * Math.PI, 0.85 * Math.PI);
+      inkLine(g);
+      break;
+    case 'tiny':
+      c.beginPath();
+      c.arc(mx, my, 3.5 * u, 0.15 * Math.PI, 0.85 * Math.PI);
+      inkLine(g, 2.2);
+      break;
+    case 'flat':
+      c.beginPath();
+      c.moveTo(mx - 6 * u, my + 3 * u);
+      c.lineTo(mx + 6 * u, my + 3 * u);
+      inkLine(g);
+      break;
+    case 'frown':
+      c.beginPath();
+      c.arc(mx, my + 8 * u, 6 * u, 1.15 * Math.PI, 1.85 * Math.PI);
+      inkLine(g);
+      break;
+    case 'o':
+      ell(c, mx, my + 3 * u, (3.5 + 2 * o) * u, (4 + 4 * o) * u);
+      c.fillStyle = '#7a2f35';
+      c.fill();
+      inkLine(g, 2);
+      break;
+    case 'grin': {
+      // An open smile: a half moon with a tongue.
+      c.beginPath();
+      c.moveTo(mx - 9 * u, my - 1 * u);
+      c.quadraticCurveTo(mx, my + (14 + 4 * o) * u, mx + 9 * u, my - 1 * u);
+      c.closePath();
+      c.fillStyle = '#7a2f35';
+      c.fill();
+      inkLine(g, 2.4);
+      c.save();
+      c.clip();
+      tongue(mx, my + 9 * u, 6 * u, 4 * u);
+      c.restore();
+      break;
+    }
+    case 'chomp': {
+      ell(c, mx, my + 3 * u, 5.5 * u, (1.5 + 6.5 * o) * u);
+      c.fillStyle = '#7a2f35';
+      c.fill();
+      inkLine(g, 2.2);
+      break;
+    }
+    case 'yawn': {
+      const h = 3 + 11 * o;
+      ell(c, mx, my + 4 * u, (5 + 3 * o) * u, h * u);
+      c.fillStyle = '#7a2f35';
+      c.fill();
+      inkLine(g, 2.2);
+      if (o > 0.4) tongue(mx, my + (4 + h * 0.5) * u, 4 * u, 3 * u);
+      break;
+    }
+    case 'wail': {
+      // A wide open mouth with the corners pulled down, bigger and smaller with each sob.
+      const w = 11 * u;
+      const h = (9 + 8 * o) * u;
+      c.beginPath();
+      c.moveTo(mx - w, my + 7 * u);
+      c.quadraticCurveTo(mx, my - 9 * u, mx + w, my + 7 * u);
+      c.quadraticCurveTo(mx + w * 0.7, my + h + 3 * u, mx, my + h + 3 * u);
+      c.quadraticCurveTo(mx - w * 0.7, my + h + 3 * u, mx - w, my + 7 * u);
+      c.closePath();
+      c.fillStyle = '#7a2f35';
+      c.fill();
+      inkLine(g, 2.4);
+      tongue(mx, my + h - 1 * u, 5.5 * u, 3.2 * u);
+      break;
+    }
+    case 'grit': {
+      // Teeth gritted: a white bar with tooth lines.
+      c.beginPath();
+      c.roundRect(mx - 9 * u, my, 18 * u, 9 * u, 2.5 * u);
+      c.fillStyle = '#ffffff';
+      c.fill();
+      inkLine(g, 2.4);
+      c.beginPath();
+      for (let i = 1; i < 4; i++) {
+        c.moveTo(mx - 9 * u + i * 4.5 * u, my);
+        c.lineTo(mx - 9 * u + i * 4.5 * u, my + 9 * u);
+      }
+      c.moveTo(mx - 9 * u, my + 4.5 * u);
+      c.lineTo(mx + 9 * u, my + 4.5 * u);
+      inkLine(g, 1.4);
+      break;
+    }
+    case 'chatter': {
+      // A zigzag of chattering teeth.
+      c.beginPath();
+      const n = 7;
+      for (let i = 0; i <= n; i++) {
+        const px = mx - 10 * u + (i / n) * 20 * u;
+        const py = my + 4 * u + (i % 2 === 0 ? -3 : 3) * u;
+        if (i === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      inkLine(g, 2.8);
+      break;
+    }
+    case 'squiggle': {
+      c.beginPath();
+      const amp = (2 + 1.5 * o) * u;
+      for (let i = 0; i <= 16; i++) {
+        const px = mx - 9 * u + (i / 16) * 18 * u;
+        const py = my + 3 * u + Math.sin(i * 0.9 + t * 8) * amp;
+        if (i === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      inkLine(g, 2.4);
+      break;
+    }
+    case 'pant': {
+      // Open, with a long tongue hanging out.
+      const h = (6 + 5 * o) * u;
+      c.beginPath();
+      c.moveTo(mx - 8 * u, my + 1 * u);
+      c.quadraticCurveTo(mx, my + h * 2.1, mx + 8 * u, my + 1 * u);
+      c.closePath();
+      c.fillStyle = '#7a2f35';
+      c.fill();
+      inkLine(g, 2.2);
+      c.beginPath();
+      c.roundRect(mx - 3.5 * u, my + 3 * u, 7 * u, h * 1.4 + 3 * u, 3.5 * u);
+      c.fillStyle = '#f08a96';
+      c.fill();
+      inkLine(g, 1.8);
+      break;
+    }
+    case 'therm':
+      // The mouth closes round a thermometer (drawn with the extras).
+      c.beginPath();
+      c.moveTo(mx - 6 * u, my + 3 * u);
+      c.lineTo(mx + 3 * u, my + 3 * u);
+      inkLine(g);
+      break;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Arms
+
+function handTarget(g: G, to: HandTo, side: number): [number, number] {
+  const { cx, cy, rx, ry, faceX, eyeY, er, gap, u } = g;
+  const my = g.my ?? eyeY;
+  switch (to) {
+    case 'belly':
+      return [cx - side * rx * 0.2, cy + ry * 0.42];
+    case 'tummy':
+      return [cx + side * rx * 0.12, cy + ry * 0.4];
+    case 'mouth':
+      return [faceX + side * 4 * u, my + 6 * u];
+    case 'cheek':
+      return [faceX + side * (gap + 15 * u), eyeY + er * 1.5];
+    case 'eyes':
+      return [faceX + side * gap * 0.95, eyeY + er * 0.9];
+  }
+}
+
+function drawArms(g: G): void {
+  const { c, l, u, cx, cy, rx, ry, rig } = g;
+  const L = 17 * u;
+  for (const side of [-1, 1]) {
+    const arm = side === -1 ? rig.armL : rig.armR;
+    const sx = cx + side * rx * 0.9;
+    const sy = cy + ry * 0.15;
+    let hx = sx + side * Math.sin(arm.a) * L;
+    let hy = sy + Math.cos(arm.a) * L;
+    if (arm.to) {
+      [hx, hy] = handTarget(g, arm.to, side);
+      const d = Math.hypot(hx - sx, hy - sy);
+      const max = L * 2.6;
+      if (d > max) {
+        hx = sx + ((hx - sx) * max) / d;
+        hy = sy + ((hy - sy) * max) / d;
+      }
+    }
+    c.beginPath();
+    c.moveTo(sx, sy);
+    c.lineTo(hx, hy);
+    c.lineWidth = 13 * u;
+    c.strokeStyle = g.line;
+    c.stroke();
+    c.lineWidth = 9.5 * u;
+    c.strokeStyle = l.body;
+    c.stroke();
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Extras: the printed marks that carry each state
+
+function drop(g: G, x: number, y: number, s: number, alpha = 1): void {
+  const { c, u } = g;
+  c.save();
+  c.globalAlpha = alpha;
+  c.beginPath();
+  c.moveTo(x, y - 8 * s * u);
+  c.quadraticCurveTo(x + 6 * s * u, y + 1 * s * u, x, y + 4 * s * u);
+  c.quadraticCurveTo(x - 6 * s * u, y + 1 * s * u, x, y - 8 * s * u);
+  c.fillStyle = '#dff0fb';
+  c.fill();
+  c.strokeStyle = INK;
+  c.lineWidth = 1.7 * u;
+  c.stroke();
+  c.restore();
+}
+
+function zShape(g: G, x: number, y: number, s: number): void {
+  const { c, u } = g;
+  c.beginPath();
+  c.moveTo(x - s * u, y - s * u);
+  c.lineTo(x + s * u, y - s * u);
+  c.lineTo(x - s * u, y + s * u);
+  c.lineTo(x + s * u, y + s * u);
+  inkLine(g, 3.2);
+}
+
+function bang(g: G, x: number, y: number, s: number): void {
+  const { c, u } = g;
+  c.beginPath();
+  c.moveTo(x, y - 12 * s * u);
+  c.lineTo(x, y + 3 * s * u);
+  inkLine(g, 5.5 * s);
+  ell(c, x, y + 10 * s * u, 3.2 * s * u, 3.2 * s * u);
+  c.fillStyle = INK;
+  c.fill();
+}
+
+function burst(g: G, x: number, y: number, r: number, spikes: number, fill = '#ffffff'): void {
+  const { c, u } = g;
+  c.beginPath();
+  for (let i = 0; i < spikes * 2; i++) {
+    const a = (i / (spikes * 2)) * Math.PI * 2;
+    const rr = (i % 2 === 0 ? r : r * 0.5) * u;
+    const px = x + Math.cos(a) * rr;
+    const py = y + Math.sin(a) * rr;
+    if (i === 0) c.moveTo(px, py);
+    else c.lineTo(px, py);
+  }
+  c.closePath();
+  c.fillStyle = fill;
+  c.fill();
+  c.strokeStyle = INK;
+  c.lineWidth = 2 * u;
+  c.stroke();
+}
+
+function snowflake(g: G, x: number, y: number, r: number): void {
+  const { c, u } = g;
+  c.beginPath();
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI;
+    c.moveTo(x - Math.cos(a) * r * u, y - Math.sin(a) * r * u);
+    c.lineTo(x + Math.cos(a) * r * u, y + Math.sin(a) * r * u);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const bx = x + Math.cos(a) * r * 0.62 * u;
+    const by = y + Math.sin(a) * r * 0.62 * u;
+    c.moveTo(bx, by);
+    c.lineTo(bx + Math.cos(a + 0.9) * r * 0.32 * u, by + Math.sin(a + 0.9) * r * 0.32 * u);
+    c.moveTo(bx, by);
+    c.lineTo(bx + Math.cos(a - 0.9) * r * 0.32 * u, by + Math.sin(a - 0.9) * r * 0.32 * u);
+  }
+  inkLine(g, 2.2);
+}
+
+function food(g: G, x: number, y: number, bite: number): void {
+  // A round fruit with a stem and a leaf, bitten away as it goes.
+  const { c, u } = g;
+  const r = 11 * u * (1 - 0.5 * bite);
+  c.save();
+  c.translate(x, y);
+  ell(c, 0, 0, r, r * 0.95);
+  c.fillStyle = '#f4d58a';
+  c.fill();
+  c.strokeStyle = INK;
+  c.lineWidth = 2 * u;
+  c.stroke();
+  if (bite > 0.15) {
+    // A bite taken out of the far side.
+    c.fillStyle = 'rgba(0,0,0,0)';
+    c.save();
+    c.globalCompositeOperation = 'destination-out';
+    ell(c, r * 0.85, -r * 0.2, r * 0.5, r * 0.5);
+    c.fill();
+    c.restore();
+  }
+  c.beginPath();
+  c.moveTo(0, -r * 0.9);
+  c.lineTo(1 * u, -r * 1.6);
+  c.strokeStyle = INK;
+  c.lineWidth = 2 * u;
+  c.stroke();
+  c.restore();
+}
+
+function drawExtras(g: G, pose: PuppetPose): void {
+  const { c, u, cx, cy, rx, ry, f, t, faceX, eyeY, er, lift } = g;
+  const top = cy - ry - 24 * u;
+  c.save();
+  if (pose.action === 'jumping') {
+    // Motion lines under it while it is in the air.
+    if (lift > 6) {
+      c.beginPath();
+      for (let i = -1; i <= 1; i++) {
+        c.moveTo(cx + i * rx * 0.45, -lift + 14 * u);
+        c.lineTo(cx + i * rx * 0.45, -lift + 14 * u + 14 * u);
+      }
+      inkLine(g, 2.6);
+    }
+    // Little stars either side at the top of the jump.
+    const p = (t * 1.35) % 1;
+    if (p > 0.35 && p < 0.65) {
+      burst(g, cx - rx - 14 * u, cy - ry * 0.4, 7, 4, '#fff4c2');
+      burst(g, cx + rx + 14 * u, cy - ry * 0.7, 6, 4, '#fff4c2');
+    }
+    c.restore();
+    return;
+  }
+  if (pose.action === 'eating') {
+    const bite = ((t * 0.18) % 1) * 0.9;
+    const mx = faceX + f * 6 * u;
+    food(g, mx + f * 8 * u, (g.my ?? eyeY) + 10 * u, bite);
+    // Crumbs fly out.
+    c.fillStyle = '#d9b268';
+    for (let i = 0; i < 3; i++) {
+      const k = (t * 2.2 + i / 3) % 1;
+      ell(c, mx + f * (14 + k * 16) * u, (g.my ?? eyeY) + (6 + k * 18 + i * 3) * u, 2.2 * u, 2.2 * u);
+      c.globalAlpha = 1 - k;
+      c.fill();
+    }
+    c.globalAlpha = 1;
+    c.restore();
+    return;
+  }
+  switch (pose.state) {
+    case 'content':
+      break;
+    case 'hungry': {
+      // Rumbling lines by its tummy and a thought of food.
+      c.beginPath();
+      const wob = Math.sin(t * 14) * 2;
+      for (let i = 0; i < 3; i++) {
+        const gx = cx - f * (rx + 9 * u + i * 8 * u);
+        const gy = cy + ry * 0.35 + (i - 1) * 10 * u;
+        c.moveTo(gx, gy - 4 * u + wob);
+        c.quadraticCurveTo(gx - f * 6 * u, gy - wob, gx, gy + 4 * u - wob);
+      }
+      inkLine(g, 2.4);
+      // Thought cloud.
+      const tx = cx + f * (rx * 0.55 + 22 * u);
+      const ty = top - 8 * u;
+      for (const [dx, dy, r] of [
+        [-16, 34, 3.2],
+        [-10, 24, 4.5],
+      ] as const) {
+        ell(c, tx + f * dx * u, ty + dy * u, r * u, r * u);
+        c.fillStyle = '#ffffff';
+        c.fill();
+        c.strokeStyle = INK;
+        c.lineWidth = 1.8 * u;
+        c.stroke();
+      }
+      c.beginPath();
+      c.ellipse(tx, ty, 17 * u, 14 * u, 0, 0, Math.PI * 2);
+      c.fillStyle = '#ffffff';
+      c.fill();
+      c.strokeStyle = INK;
+      c.lineWidth = 2 * u;
+      c.stroke();
+      food(g, tx, ty + 1 * u, 0);
+      break;
+    }
+    case 'tired':
+      break;
+    case 'asleep': {
+      for (let i = 0; i < 3; i++) {
+        const k = (t * 0.55 + i / 3) % 1;
+        c.globalAlpha = Math.sin(k * Math.PI);
+        zShape(g, cx + f * rx * 0.5 + 18 * u * k, cy - ry - 6 * u - 44 * u * k, (4 + 5 * k));
+      }
+      c.globalAlpha = 1;
+      break;
+    }
+    case 'bored': {
+      // "..." over its head, one dot after another.
+      const n = Math.floor((t * 1.6) % 4);
+      for (let i = 0; i < 3; i++) {
+        ell(c, cx + (i - 1) * 11 * u, top - 4 * u, 3.4 * u, 3.4 * u);
+        if (i < n) {
+          c.fillStyle = INK;
+          c.fill();
+        } else {
+          c.strokeStyle = INK;
+          c.lineWidth = 1.8 * u;
+          c.stroke();
+        }
+      }
+      break;
+    }
+    case 'lonely': {
+      // A slow tear and an empty heart outline over its head.
+      const k = (t * 0.5) % 1;
+      drop(g, faceX + (g.gap + 4 * u) * (f === 1 ? 1 : -1), eyeY + er * 1.4 + k * 22 * u, 0.8, 1 - k * 0.6);
+      const hx = cx + f * rx * 0.2;
+      const hy = top - 2 * u + Math.sin(t * 1.5) * 2 * u;
+      c.beginPath();
+      c.moveTo(hx, hy + 9 * u);
+      c.bezierCurveTo(hx - 20 * u, hy - 3 * u, hx - 9 * u, hy - 15 * u, hx, hy - 6 * u);
+      c.bezierCurveTo(hx + 9 * u, hy - 15 * u, hx + 20 * u, hy - 3 * u, hx, hy + 9 * u);
+      c.strokeStyle = INK;
+      c.lineWidth = 2.4 * u;
+      c.stroke();
+      break;
+    }
+    case 'upset': {
+      // Tears streaming from both eyes.
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 3; i++) {
+          const k = (t * 1.8 + i / 3 + (side > 0 ? 0.17 : 0)) % 1;
+          drop(g, faceX + side * (g.gap + 5 * u), eyeY + er * 1.3 + k * 34 * u, 0.85, 1 - k * 0.8);
+        }
+      }
+      break;
+    }
+    case 'angry': {
+      // Steam puffs from each side of its head, and a cross-popped "anger" mark.
+      c.fillStyle = '#ffffff';
+      c.strokeStyle = INK;
+      c.lineWidth = 1.8 * u;
+      for (let i = 0; i < 2; i++) {
+        const k = (t * 0.9 + i / 2) % 1;
+        c.globalAlpha = 1 - k;
+        for (const side of [-1, 1]) {
+          ell(c, cx + side * (rx * 0.55 + k * 16 * u), cy - ry - 6 * u - k * 30 * u, (6 + k * 6) * u, (5 + k * 5) * u);
+          c.fill();
+          c.stroke();
+        }
+      }
+      c.globalAlpha = 1;
+      const ax = cx + f * (rx * 0.62);
+      const ay = cy - ry * 0.95;
+      const wob = 1 + Math.sin(t * 12) * 0.08;
+      c.beginPath();
+      for (const s of [-1, 1]) {
+        c.moveTo(ax + s * 3 * u * wob, ay - 10 * u * wob);
+        c.quadraticCurveTo(ax + s * 3 * u * wob, ay - 3 * u, ax + s * 10 * u * wob, ay - 3 * u);
+        c.moveTo(ax + s * 3 * u * wob, ay + 10 * u * wob);
+        c.quadraticCurveTo(ax + s * 3 * u * wob, ay + 3 * u, ax + s * 10 * u * wob, ay + 3 * u);
+      }
+      inkLine(g, 3);
+      break;
+    }
+    case 'sore': {
+      // A bandage on its back and a spiky pain burst beside it.
+      const bx = cx - f * rx * 0.55;
+      const by = cy + ry * 0.12;
+      c.save();
+      c.translate(bx, by);
+      c.rotate(-0.5 * f);
+      c.beginPath();
+      c.roundRect(-16 * u, -6 * u, 32 * u, 12 * u, 4 * u);
+      c.fillStyle = '#f2d7a9';
+      c.fill();
+      c.strokeStyle = INK;
+      c.lineWidth = 2 * u;
+      c.stroke();
+      c.fillStyle = '#e0bb88';
+      c.fillRect(-5 * u, -6 * u, 10 * u, 12 * u);
+      c.strokeRect(-5 * u, -6 * u, 10 * u, 12 * u);
+      c.restore();
+      if (Math.sin(t * 9) > -0.4) burst(g, cx - f * (rx + 12 * u), cy - ry * 0.25, 11, 6, '#fff4c2');
+      break;
+    }
+    case 'scared': {
+      bang(g, cx + f * 6 * u, top - 2 * u, 1.1);
+      // Shake lines at its sides.
+      c.beginPath();
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 2; i++) {
+          const sx = cx + side * (rx + 8 * u + i * 6 * u);
+          c.moveTo(sx, cy - 12 * u + i * 8 * u);
+          c.lineTo(sx + side * 4 * u, cy - 4 * u + i * 8 * u);
+        }
+      }
+      inkLine(g, 2.2);
+      break;
+    }
+    case 'hot': {
+      // Sweat flying off and heat rising in wavy lines.
+      for (let i = 0; i < 3; i++) {
+        const k = (t * 1.1 + i / 3) % 1;
+        const side = i % 2 === 0 ? 1 : -1;
+        drop(g, cx + side * (rx * 0.5 + k * 38 * u), cy - ry * 0.85 - Math.sin(k * Math.PI) * 24 * u + k * 22 * u, 1, 1 - k * 0.5);
+      }
+      c.beginPath();
+      for (let i = -1; i <= 1; i++) {
+        const base = top - 2 * u - ((t * 14) % 14) * 0.2;
+        for (let j = 0; j <= 10; j++) {
+          const px = cx + i * 17 * u + Math.sin(j * 0.9 + t * 4 + i) * 3.5 * u;
+          const py = base - j * 2.4 * u;
+          if (j === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+      }
+      inkLine(g, 2.2);
+      break;
+    }
+    case 'cold': {
+      snowflake(g, cx + f * rx * 0.7, top - 4 * u + Math.sin(t * 2) * 2 * u, 11);
+      snowflake(g, cx - f * rx * 0.55, top + 10 * u + Math.sin(t * 2 + 2) * 2 * u, 6);
+      // Shiver marks beside it.
+      c.beginPath();
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 2; i++) {
+          const sx = cx + side * (rx + 7 * u + i * 6 * u);
+          c.moveTo(sx, cy - 10 * u + i * 9 * u);
+          c.quadraticCurveTo(sx + side * 4 * u, cy - 5 * u + i * 9 * u, sx, cy + i * 9 * u);
+        }
+      }
+      inkLine(g, 2.2);
+      break;
+    }
+    case 'feverish': {
+      // A thermometer from its mouth, and a drop of sweat on its brow.
+      const mx = faceX - 1 * u;
+      const my = (g.my ?? eyeY) + 3 * u;
+      c.save();
+      c.translate(mx, my);
+      c.rotate(0.55 * f);
+      c.beginPath();
+      c.roundRect(f > 0 ? 0 : -34 * u, -3.4 * u, 34 * u, 6.8 * u, 3.4 * u);
+      c.fillStyle = '#ffffff';
+      c.fill();
+      c.strokeStyle = INK;
+      c.lineWidth = 2 * u;
+      c.stroke();
+      // The bar inside, tall, and the bulb at the end.
+      const sx = f > 0 ? 3 * u : -31 * u;
+      c.fillStyle = INK;
+      c.fillRect(f > 0 ? sx : sx, -1.4 * u, 26 * u, 2.8 * u);
+      ell(c, f > 0 ? 34 * u : -34 * u, 0, 5 * u, 5 * u);
+      c.fillStyle = INK;
+      c.fill();
+      c.restore();
+      const k = (t * 0.7) % 1;
+      drop(g, cx - f * rx * 0.5, cy - ry * 0.55 + k * 18 * u, 0.9, 1 - k * 0.6);
+      break;
+    }
+  }
+  c.restore();
+}
