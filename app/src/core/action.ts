@@ -8,6 +8,7 @@ import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import { GRABBABLE, HEARD_QUIET, VERB_DEFS } from './world.ts';
 import { SLEEP, TIREDNESS, secToTicks } from './base.ts';
 import { noteActedOn } from './cries.ts';
+import { heldByOther } from './critters.ts';
 import { maybeSpeak } from './decide.ts';
 import { applyDrifts, applyEffect, finishAction } from './effects.ts';
 import { letGo, standSpot, walkToward } from './movement.ts';
@@ -30,6 +31,8 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
   const obj = objectOfClass(s, me, pet.attention);
   // (The other critter can't be picked up, carried or thrown: C1a.)
   if (obj?.kind === 'critter' && VERB_DEFS[verb].needsGrabbable) return false;
+  // (A thing the other critter holds is not to be taken, carried, thrown or eaten out of its mouth.)
+  if (obj && (verb === 'grab' || verb === 'carry' || verb === 'throw' || verb === 'eat') && heldByOther(s, me, obj)) return false;
   // Asleep, all it can do is sleep on, or wake up. Awake, it can't wake up, and it only sleeps when tired enough.
   if (pet.asleep) return verb === 'sleep' || verb === 'wake up';
   if (verb === 'wake up') return false;

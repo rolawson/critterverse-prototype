@@ -8,6 +8,7 @@ import { closeTo, coolTo, otherOf, warmTo } from './others.ts';
 import {
   MAX_CRITTERS,
   addCritter,
+  canDo,
   asOneCritterSave,
   createSim,
   deserialize,
@@ -418,6 +419,45 @@ describe('C1a: saves', () => {
     bad((o) => o.objects.push({ ...o.objects[0], id: 99, kind: 'critter', cls: CLASSES.indexOf('critter') }));
     // (And a good one still loads.)
     expect(() => deserialize(JSON.stringify(good))).not.toThrow();
+  });
+});
+
+// Fixes after the review of C1a (11/21).
+describe('C1a review: two critters never hold the same thing', () => {
+  it('a pair left alone for 10 minutes in the full room never holds one thing twice, and every second\'s save loads', () => {
+    // (Before the fix 24 of 40 seeds had both holding one thing within 10 minutes, and the save was then refused.)
+    const seeds = Array.from({ length: 12 }, (_, i) => i + 1);
+    for (const seed of seeds) {
+      const s = createSim(seed, noDeath(), 'full');
+      run(s, ticks(3));
+      addCritter(s);
+      for (let sec = 0; sec < 600; sec++) {
+        run(s, ticks(1));
+        const held = s.critters.map((c) => c.pet.holding).filter((h) => h >= 0);
+        expect(new Set(held).size, `seed ${seed}, second ${sec}`).toBe(held.length);
+        expect(() => deserialize(serialize(s)), `seed ${seed}, second ${sec}`).not.toThrow();
+      }
+    }
+  }, 120_000);
+
+  it('it will not grab, carry, throw or eat what the other critter holds; your hand takes it from the other\'s mouth', () => {
+    const s = pair(3, noDeath());
+    sideBySide(s);
+    const [a, b] = s.critters;
+    const ball = s.objects.find((o) => o.kind === 'ball')!;
+    ball.x = a.pet.x + 3;
+    b.pet.holding = ball.id;
+    a.pet.attention = CLASSES.indexOf('ball');
+    for (const verb of ['grab', 'carry', 'throw'] as const) expect(canDo(s, a, VERBS.indexOf(verb)), verb).toBe(false);
+    const food = s.objects.find((o) => o.kind === 'food')!;
+    b.pet.holding = food.id;
+    a.pet.attention = CLASSES.indexOf('food');
+    expect(canDo(s, a, VERBS.indexOf('eat'))).toBe(false);
+    // Rob's hand feeds the first: the other lets go of it.
+    const ev = step(s, [{ type: 'feed', who: 0 }]);
+    expect(b.pet.holding).toBe(-1);
+    expect(a.pet.holding === food.id && b.pet.holding === food.id).toBe(false);
+    expect(ev.some((e) => e.type === 'holding' && !e.held && e.who === 1)).toBe(true);
   });
 });
 

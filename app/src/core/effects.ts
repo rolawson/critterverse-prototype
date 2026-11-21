@@ -12,6 +12,7 @@ import type { Affordance } from './world.ts';
 import { PLANT_STAGES, BALL_KICK_SPEED, BALL_ROLL_SPEED, CLASS_DEFS, NO_RELIEF_BELOW, NUDGE_LIMIT, NUDGE_STEP, ROOM_MARGIN, SELF_CARE_RELIEF, TOUCH_VERBS } from './world.ts';
 import { FEAR, PAIN, TIREDNESS, USED_MAX, secToTicks, zeros } from './base.ts';
 import { spreadPain } from './cries.ts';
+import { heldByOther } from './critters.ts';
 import { mend } from './health.ts';
 import { caughtRolling, letGo } from './movement.ts';
 import { touchOther } from './pair.ts';
@@ -211,7 +212,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       break;
     }
     case 'grab':
-      if (me.pet.holding < 0) {
+      // (Not what the other critter took a moment ago: two never hold the same thing.)
+      if (me.pet.holding < 0 && !heldByOther(s, me, obj)) {
         caughtRolling(s, obj, ev);
         // (Picking it up is effort: the body's grab and carry rows, charged with the action above.)
         me.pet.holding = obj.id;
@@ -260,6 +262,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       break;
     }
     case 'throw': {
+      if (heldByOther(s, me, obj)) break;
       // Picked up if it wasn't already, and thrown the way it is facing: it flies, lands on the floor, and rolls.
       const pet = me.pet;
       if (pet.holding >= 0 && pet.holding !== obj.id) letGo(s, me, ev);

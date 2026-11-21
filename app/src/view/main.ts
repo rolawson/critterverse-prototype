@@ -36,13 +36,23 @@ function freshSeed(): number {
   return seedParam !== null ? Number(seedParam) | 0 : (Date.now() % 1_000_000) | 0;
 }
 
+/** A saved pet this build refused to load: kept under another key, and the page says so (see below). */
+let saveRefused = false;
+const REFUSED_KEY = 'critters.save.v2.refused';
+
 function makeClient(): LocalSimClient {
   const save = loadSave();
   if (save) {
     try {
       return new LocalSimClient(save);
     } catch {
-      // An old or broken save: start again.
+      // An old or broken save: start again, but keep the save where the autosave can't overwrite it.
+      saveRefused = true;
+      try {
+        localStorage.setItem(REFUSED_KEY, save);
+      } catch {
+        // No room to keep it: the notice still says it could not be loaded.
+      }
     }
   }
   return new LocalSimClient(freshSeed());
@@ -60,7 +70,12 @@ el('noticeclose').addEventListener('click', () => {
   el('notice').hidden = true;
 });
 const addedThings = client.loadNotes?.addedThings ?? [];
-if (client.loadNotes?.gaveEatingUrge) {
+if (saveRefused) {
+  showNotice(
+    "Your saved pet couldn't be loaded, so this is a newborn. The old save is kept (in this browser, under the key " +
+      `"${REFUSED_KEY}"); it is not lost, but it won't come back by itself.`,
+  );
+} else if (client.loadNotes?.gaveEatingUrge) {
   // A pet saved before the 5th pass was born with no urge to eat when hungry, and would never feed itself.
   showNotice(
     'This pet was born before pets knew to eat by themselves, so it may never have fed itself. It has that urge now. ' +

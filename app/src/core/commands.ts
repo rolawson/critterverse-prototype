@@ -338,6 +338,8 @@ function handFeed(s: SimState, me: Critter, ev: SimEvent[]): void {
   // The food ends up right in front of it. If it is not finished, it stays there on the floor.
   const pet = me.pet;
   // (Held out to it while it has the food in its mouth: it lets go, and eats from your hand.)
+  // (And held by the other critter: your hand takes it from its mouth first, so two never hold the same thing.)
+  for (const other of living(s)) if (other !== me && other.pet.holding === food.id) forCritter(other, ev, () => letGo(s, other, ev, true));
   if (pet.holding === food.id) letGo(s, me, ev, true);
   food.vx = 0;
   food.x = clampRoom(s, pet.x + pet.facing * me.genome.body.reach * 0.5);

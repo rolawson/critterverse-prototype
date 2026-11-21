@@ -3,7 +3,7 @@
 
 import { ATT, DEC, applyInstincts, newTract } from './brain.ts';
 import type { Genome } from './genome.ts';
-import type { Critter, SimEvent, SimState } from './types.ts';
+import type { Critter, SimEvent, SimState, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ, VERBS, WHO, YELPS } from './types.ts';
 import { zeros } from './base.ts';
 
@@ -119,6 +119,11 @@ export function scheduleRedecide(s: SimState, me: Critter, delaySec: number): vo
 /** The critters still alive, first to last. */
 export function living(s: SimState): Critter[] {
   return s.critters.filter((me) => !me.pet.dead);
+}
+
+/** Does the other critter hold this thing? Two critters never hold the same one (a save like that is refused). */
+export function heldByOther(s: SimState, me: Critter, o: WorldObject): boolean {
+  return s.critters.some((c) => c !== me && c.pet.holding === o.id);
 }
 
 /** The critter with this id, if it is in the room. */
