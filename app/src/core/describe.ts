@@ -68,11 +68,16 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'glowing lamp': 'on',
 };
 
+/** What each verb is called on the body's own card. */
+const BODY_VERB: Partial<Record<VerbName, string>> = { rest: 'lie down', grab: 'pick up' };
+
 /** What each verb is called on a card (the way a player would say it). */
 const VERB_WORD: Partial<Record<VerbName, string>> = { rest: 'lie down', grab: 'pick up', jump: 'jump on it' };
 
 function num(n: number): string {
-  const r = Math.round(n * 1000) / 1000;
+  // (Tiny numbers keep a fourth place, so walking's hunger a second doesn't read +0.)
+  const places = Math.abs(n) > 0 && Math.abs(n) < 0.001 ? 10000 : 1000;
+  const r = Math.round(n * places) / places;
   return `${r < 0 ? '−' : '+'}${Math.abs(r)}`;
 }
 
@@ -212,11 +217,11 @@ export function bodyCard(g: Genome): ThingCard {
   lines.push(`effort turns into tiredness ${num(b.tirePerEffort)} and hunger ${num(b.hungerPerEffort)} a unit, unpunished (1 is a jump); ${b.exerciseAt} or more a go is exercise`);
   for (const verb of VERBS) {
     const e = effortOf(g, verb);
-    if (e > 0) lines.push(`${VERB_WORD[verb] ?? verb}: effort ${Math.round(e * 100) / 100} a go, ${effortLine(g, e)}`);
+    if (e > 0) lines.push(`${BODY_VERB[verb] ?? verb}: effort ${Math.round(e * 100) / 100} a go, ${effortLine(g, e)}`);
   }
   const step = (carrying: boolean) => changes(exertion(g, walkEffort(g, carrying) * b.walkSpeed * (carrying ? b.carrySpeed : 1)), ' a second').join(', ');
   lines.push(`walking: ${step(false)}; carrying something: ${step(true)}`);
-  const none = VERBS.filter((v) => !(effortOf(g, v) > 0)).map((v) => VERB_WORD[v] ?? v);
+  const none = VERBS.filter((v) => !(effortOf(g, v) > 0)).map((v) => BODY_VERB[v] ?? v);
   if (none.length) lines.push(`no effort: ${none.join(', ')}`);
   // The mind's rules (Rob, 11/21).
   const m = g.mind;
