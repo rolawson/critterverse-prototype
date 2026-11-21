@@ -3,8 +3,9 @@
 
 import type { Genome } from './genome.ts';
 import { thingOfClass } from './others.ts';
-import type { Critter, KindName, SimState, WorldObject } from './types.ts';
-import { KIND_DEFS, PLATFORM_HALF_WIDTH, ROOMS, classIndexFor, ROOM_MARGIN } from './world.ts';
+import type { Critter, KindName, RoomName, SimState, WorldObject } from './types.ts';
+import type { PieceName, Structure } from './world.ts';
+import { FLOOR, HIGH_SHELF, KIND_DEFS, LADDER, LADDER_LEAN, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, classIndexFor, ROOM_MARGIN } from './world.ts';
 
 /** How wide its room is, in room units. */
 export function roomWidth(s: SimState): number {
@@ -15,14 +16,105 @@ export function clampRoom(s: SimState, x: number): number {
   return Math.min(roomWidth(s) - ROOM_MARGIN, Math.max(ROOM_MARGIN, x));
 }
 
+/**
+ * A surface above the floor that a thing (or a critter) can be on (R1): the floating platform, which is a thing in the
+ * room, or a shelf, which is part of the room's structure. Its id is what a thing's `on` (and a critter's `perch`) says.
+ */
+export interface Surface {
+  id: number;
+  /** Its middle along the room, and how far it goes each side of it. */
+  mid: number;
+  half: number;
+  /** How high its top is above the floor, in room units. */
+  height: number;
+}
+
+/** The surface with this id, if the room has it: a platform that is there, or one of the room's shelves. */
+export function surfaceOf(s: SimState, id: number): Surface | undefined {
+  if (id >= 0) {
+    const p = s.objects.find((o) => o.id === id && o.kind === 'platform' && o.present);
+    return p ? { id, mid: p.x, half: PLATFORM_HALF_WIDTH, height: PLATFORM_HEIGHT } : undefined;
+  }
+  const piece = shelfPiece(id);
+  if (!piece || !s.structure) return undefined;
+  const x = s.structure[piece];
+  const d = PIECE_DEFS[piece];
+  return { id, mid: x, half: d.half, height: d.height };
+}
+
+/** The piece of structure a shelf's id stands for. */
+export function shelfPiece(id: number): PieceName | null {
+  return id === HIGH_SHELF ? 'highShelf' : id === LOW_SHELF ? 'lowShelf' : null;
+}
+
+/** Where on a surface something can be: along its top, inside the room's walls. */
+export function onSurfaceX(s: SimState, surface: Surface, x: number): number {
+  return clampRoom(s, Math.min(surface.mid + surface.half, Math.max(surface.mid - surface.half, x)));
+}
+
+/** Has a thing rolled off the end of this surface? */
+export function offSurface(surface: Surface, x: number): boolean {
+  return Math.abs(x - surface.mid) > surface.half;
+}
+
 /** Where on a floating platform something can be: along its top, inside the room's walls. */
 export function onPlatformX(s: SimState, platform: WorldObject, x: number): number {
   return clampRoom(s, Math.min(platform.x + PLATFORM_HALF_WIDTH, Math.max(platform.x - PLATFORM_HALF_WIDTH, x)));
 }
 
-/** The platform the pet is up on, if it is. */
-export function perchOf(s: SimState, me: Critter): WorldObject | undefined {
-  return me.pet.perch >= 0 ? s.objects.find((o) => o.id === me.pet.perch && o.present) : undefined;
+/** The high surface the critter is up on, if it is: the platform, or the high shelf. (Not the ladder: see `onLadder`.) */
+export function perchOf(s: SimState, me: Critter): Surface | undefined {
+  return me.pet.perch === FLOOR || me.pet.perch === LADDER ? undefined : surfaceOf(s, me.pet.perch);
+}
+
+/** Up off the floor: on the platform, on the high shelf or on the ladder (R1). Up there it sees the whole room. */
+export function upHigh(me: Critter): boolean {
+  return me.pet.perch !== FLOOR;
+}
+
+export function onLadder(me: Critter): boolean {
+  return me.pet.perch === LADDER;
+}
+
+/** How high the floor is here: the stoop's height on the stoop (R1), else 0. */
+export function groundAt(s: SimState, x: number): number {
+  if (!s.structure) return 0;
+  const d = PIECE_DEFS.stoop;
+  return Math.abs(x - s.structure.stoop) <= d.half ? d.height : 0;
+}
+
+/** How high a thing sits above the floor (R1): its surface's top, or the floor (the stoop) where it is. Not held. */
+export function heightOf(s: SimState, o: WorldObject): number {
+  if (o.on === FLOOR) return groundAt(s, o.x);
+  return surfaceOf(s, o.on)?.height ?? 0;
+}
+
+/** Does the ladder reach the high shelf? It does standing under it, or up to `LADDER_LEAN` beyond either end. */
+export function ladderReaches(s: SimState): boolean {
+  const shelf = surfaceOf(s, HIGH_SHELF);
+  if (!shelf || !s.structure) return false;
+  const x = s.structure.ladder;
+  return Math.abs(x - shelf.mid) <= shelf.half + LADDER_LEAN;
+}
+
+/** Where on the high shelf the ladder comes out: the nearest spot along it to the ladder. */
+export function ladderTopX(s: SimState): number {
+  const shelf = surfaceOf(s, HIGH_SHELF);
+  return shelf && s.structure ? onSurfaceX(s, shelf, s.structure.ladder) : 0;
+}
+
+/**
+ * How high it stands right now, from its place (R1): the floor (the stoop) where it is, or the top of what it is up on.
+ * On the ladder it is however far it has climbed, which the ladder keeps.
+ */
+export function settleUp(s: SimState, me: Critter): void {
+  if (me.pet.perch === LADDER) return;
+  me.pet.up = me.pet.perch === FLOOR ? groundAt(s, me.pet.x) : (surfaceOf(s, me.pet.perch)?.height ?? 0);
+}
+
+/** The stretch of the room it lives in (its width before R1: see `livedSpan`). */
+export function livedSpan(s: SimState): number {
+  return ROOMS[s.room].livedSpan;
 }
 
 /** A thing in the room as it is when the room is new. */
@@ -38,6 +130,12 @@ export function newObject(id: number, kind: KindName, x: number): WorldObject {
  */
 export function worldGenome(s: SimState): Genome {
   return s.critters[0].genome;
+}
+
+/** The room's structure as it is when the room is new (R1); none for a room without (the classic room). */
+export function newStructure(room: RoomName): Structure | undefined {
+  const st = ROOMS[room].structure;
+  return st ? { ...st } : undefined;
 }
 
 /** No glimmers yet: the doll and the bed ready to pay. */

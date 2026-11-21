@@ -10,7 +10,7 @@ import type { Critter, SimEvent, SimState, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import { givesOffPull, sensesOf } from './world.ts';
 import { BOREDOM } from './base.ts';
-import { objectOfClass, roomWidth, worldGenome } from './room.ts';
+import { livedSpan, objectOfClass, upHigh, worldGenome } from './room.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { lightPull } from './things/light.ts';
 import { usedTo } from './used.ts';
@@ -31,12 +31,13 @@ function catchLeft(s: SimState, g: Genome, o: WorldObject): number {
 }
 
 /**
- * Can it see this spot? From the floor, within a share of the room's width on each side; from the floating platform, the
- * whole room. (One rule for showing a thing and hearing the jambox. Attention itself still just dims far things.)
+ * Can it see this spot? From the floor, within a share of the room's width on each side; from up high (the floating
+ * platform, the high shelf, the ladder: R1), the whole room. (One rule for showing a thing and hearing the jambox. Attention itself still just dims far things.)
  */
 export function inSight(s: SimState, me: Critter, x: number): boolean {
-  if (me.pet.perch >= 0) return true;
-  return Math.abs(x - me.pet.x) <= me.genome.brain.sightShare * roomWidth(s);
+  if (upHigh(me)) return true;
+  // (A share of the stretch it lives in, not of the whole room: R1's wider room didn't make it see further.)
+  return Math.abs(x - me.pet.x) <= me.genome.brain.sightShare * livedSpan(s);
 }
 
 /** The player is showing it this thing: it counts like pointing at it (see `shown` in types.ts). */
@@ -83,7 +84,7 @@ export function visibility(s: SimState, me: Critter, obj: WorldObject): number {
   const b = me.genome.brain;
   const w = me.genome.world;
   let near = Math.max(0, 1 - Math.abs(obj.x - me.pet.x) / b.proximityRange);
-  if (me.pet.perch >= 0) near = Math.max(near, w.platformSight);
+  if (upHigh(me)) near = Math.max(near, w.platformSight);
   const senses = sensesOf(obj.cls);
   let v = b.proximityPull * near + (obj.vx !== 0 || senses.moves ? b.movementPull : 0) + givesOffPull(me.genome, senses);
   v += lightPull(s, me, obj);

@@ -3,16 +3,16 @@
 
 import { applyDriveChanges } from './chemistry.ts';
 import { felt, sourceOf } from './mind.ts';
-import type { Critter, ClassName, SimEvent, SimState, VerbName } from './types.ts';
+import type { Critter, ClassName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
-import { GRABBABLE, HEARD_QUIET, VERB_DEFS } from './world.ts';
+import { FLOOR, GRABBABLE, HEARD_QUIET, HIGH_SHELF, LADDER, LOW_SHELF, VERB_DEFS } from './world.ts';
 import { SLEEP, TIREDNESS, secToTicks } from './base.ts';
 import { noteActedOn } from './cries.ts';
 import { heldByOther } from './critters.ts';
 import { maybeSpeak } from './decide.ts';
 import { applyDrifts, applyEffect, finishAction } from './effects.ts';
-import { letGo, standSpot, walkToward } from './movement.ts';
-import { clampRoom, objectOfClass, roomWidth } from './room.ts';
+import { letGo, needsLadder, standSpot, startClimb, walkToward } from './movement.ts';
+import { clampRoom, ladderReaches, ladderTopX, objectOfClass, roomWidth } from './room.ts';
 import { fallAsleep, quietForSleep, tooHungryToSleep, wakeUp } from './sleep.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { spoiled } from './things/light.ts';
@@ -38,10 +38,11 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
   if (verb === 'wake up') return false;
   // A thing in the player's hand can be looked at, not touched.
   if (obj && obj.id === s.youHold && (VERB_DEFS[verb].needsContact || affordanceFor(s, me, verb, obj)?.onIt)) return false;
-  // Up onto the floating platform from the floor; down again from up there.
-  if (verb === 'descend') return pet.perch >= 0;
-  if (verb === 'climb') return pet.perch < 0 && !!obj && obj.kind === 'platform';
-  if (pet.perch >= 0) {
+  // Up onto the floating platform from the floor; down again from up there (or from the high shelf: R1).
+  if (verb === 'descend') return pet.perch >= 0 || pet.perch === HIGH_SHELF;
+  if (verb === 'climb') return pet.perch === FLOOR && !!obj && obj.kind === 'platform';
+  // (Up high: on the platform, the high shelf or the ladder. R1.)
+  if (pet.perch !== FLOOR) {
     // Up there it can't walk anywhere, or go to sleep (it would fall): only what it can do where it is (to the
     // platform, or to what it holds), or with no thing at all (wait, jump, look, drop, lie down).
     // (Things put up there with it it can go to, pick up and carry about on top.)
@@ -53,8 +54,9 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
     // (Nor bounce on the bed or the trampoline down below.)
     if (affordanceFor(s, me, verb, obj)?.onIt && !upHere) return false;
     if (VERB_DEFS[verb].needsContact) return !!obj && (obj.id === pet.perch || obj.id === pet.holding || upHere);
-  } else if (obj && obj.on >= 0 && VERB_DEFS[verb].needsContact) {
-    // A thing up on the platform is out of reach from the floor: it has to climb up first.
+  } else if (obj && VERB_DEFS[verb].needsContact && !reachableFromFloor(s, obj, verb)) {
+    // A thing up on the platform is out of reach from the floor: it has to climb up first. (R1: so is one on the high
+    // shelf, unless the ladder stands there; then it climbs the ladder to it.)
     return false;
   }
   // (By itself it only goes to sleep somewhere dark and quiet; told "sleep", anywhere. Rob, 11/20.)
@@ -67,17 +69,49 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
   return verb === 'grab' ? pet.holding !== obj.id : true;
 }
 
+/**
+ * Can it touch this from the floor (R1)? A thing on the floor (the stoop is part of it) or on the low shelf, yes. One on
+ * the high shelf only by the ladder, and not to sleep on (it never sleeps up there). One on the platform, or the other
+ * critter on the ladder, no.
+ */
+export function reachableFromFloor(s: SimState, obj: WorldObject, verb: VerbName): boolean {
+  if (obj.on === FLOOR || obj.on === LOW_SHELF) return true;
+  if (obj.on === HIGH_SHELF) return verb !== 'sleep' && ladderReaches(s);
+  return false;
+}
+
+/**
+ * Can it still do it from here, now it has got there (R1)? Things change while it climbs: a thing up on the high shelf
+ * may have been taken down, or the ladder moved. Only the high shelf is asked about, so the platform is as it was.
+ */
+function stillInReach(me: Critter, obj: WorldObject, verb: VerbName): boolean {
+  if (!VERB_DEFS[verb].needsContact || obj.id === me.pet.holding) return true;
+  if (me.pet.perch === HIGH_SHELF) return obj.on === HIGH_SHELF;
+  if (me.pet.perch === FLOOR && obj.on === HIGH_SHELF) return false;
+  return true;
+}
+
 export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   const pet = me.pet;
   if (pet.attention < 0) return;
+  // On the ladder, what it is doing waits: the ladder moves it (R1).
+  if (pet.perch === LADDER) return;
   const g = me.genome.body;
   const verb = VERBS[pet.action] as VerbName;
   const obj = objectOfClass(s, me, pet.attention);
+  // Down from the high shelf by the ladder: first it walks along the shelf to the ladder (R1).
+  if (verb === 'descend' && pet.perch === HIGH_SHELF && !pet.effectDone && ladderReaches(s) && !walkToward(s, me, ladderTopX(s))) return;
   pet.phaseTicks++;
 
   if (pet.phase === 'approach') {
     if (!obj) return finishAction(s, me);
     if (walkToward(s, me, standSpot(s, me, obj, verb))) {
+      // To a thing up on the high shelf: at the foot of the ladder, up it goes (R1).
+      if (needsLadder(s, me, obj, verb)) {
+        if (!startClimb(s, me)) finishAction(s, me);
+        return;
+      }
+      if (!stillInReach(me, obj, verb)) return finishAction(s, me);
       pet.phase = 'act';
       pet.phaseTicks = 0;
       if (obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
@@ -180,7 +214,7 @@ export function beginAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   // (Sleeping on after being stirred: it stays where it is, curled up.)
   if (obj && !pet.asleep) {
     const goesOnto = affordanceFor(s, me, verb, obj)?.onIt === true;
-    if ((VERB_DEFS[verb].needsContact || goesOnto) && Math.abs(standSpot(s, me, obj, verb) - pet.x) > 0.5) pet.phase = 'approach';
+    if ((VERB_DEFS[verb].needsContact || goesOnto) && (Math.abs(standSpot(s, me, obj, verb) - pet.x) > 0.5 || needsLadder(s, me, obj, verb))) pet.phase = 'approach';
     else if (verb !== 'leave' && obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
   }
   ev.push({ type: 'decided', tick: s.tick, verb, target: CLASSES[pet.attention] as ClassName });

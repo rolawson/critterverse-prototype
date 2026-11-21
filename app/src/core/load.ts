@@ -6,9 +6,9 @@ import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
 import type { Critter, KindName, Layout, LayoutKey, SimState, Tract } from './types.ts';
 import { CLASSES, DRIVES, KINDS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
-import { GRABBABLE, KIND_DEFS, canGoOnPlatform, ROOMS, classIndexFor } from './world.ts';
+import { FLOOR, GRABBABLE, KIND_DEFS, LADDER, LOW_SHELF, PIECES, canGoOnPlatform, ROOMS, classIndexFor } from './world.ts';
 import { JAM_MINUTES, USED_MAX, USED_NAME_MAX } from './base.ts';
-import { newObject, setState } from './room.ts';
+import { newObject, setState, settleUp, surfaceOf } from './room.ts';
 import type { LoadNotes } from './save.ts';
 import { notASave } from './save.ts';
 import { instinctsNewSince, renameOldNames, retireOldThings, retiredName, upgradeLayout } from './upgrade.ts';
@@ -234,8 +234,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     typeof me.pet.startled === 'boolean' &&
     // The thing in the player's hand is one that is there, and not in the pet's mouth.
     (s.youHold === -1 || s.objects.some((o) => o.id === s.youHold && o.present && o.kind !== 'hand' && o.id !== me.pet.holding)) &&
-    // A thing up on a platform is on one that is there, and is a thing that can go up.
-    s.objects.every((o) => o.on === -1 || (canGoOnPlatform(o.kind) && o.id !== me.pet.holding && s.objects.some((p) => p.id === o.on && p.kind === 'platform' && p.present))) &&
+    // A thing up on a platform (or a shelf: R1) is on one that is there, and is a thing that can go up.
+    s.objects.every((o) => o.on === FLOOR || (canGoOnPlatform(o.kind) && o.id !== me.pet.holding && !!surfaceOf(s, o.on))) &&
     int(me.pet.holding) &&
     (me.pet.holding === -1 || s.objects.some((o) => o.id === me.pet.holding && o.present && GRABBABLE.includes(o.kind))) &&
     typeof me.pet.asleep === 'boolean' &&
@@ -243,9 +243,15 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     // Asleep, it is doing "sleep" (or still walking over to its bed to do it).
     (!me.pet.asleep || VERBS[me.pet.action] === 'sleep') &&
     int(me.pet.perch) &&
-    (me.pet.perch === -1 || s.objects.some((o) => o.id === me.pet.perch && o.kind === 'platform' && o.present)) &&
+    // (On the floor, the platform, the high shelf or the ladder: R1.)
+    (me.pet.perch === FLOOR || (me.pet.perch === LADDER ? !!s.structure : !!surfaceOf(s, me.pet.perch) && me.pet.perch !== LOW_SHELF)) &&
     // (Never asleep up there: it would fall.)
-    (me.pet.perch === -1 || !me.pet.asleep) &&
+    (me.pet.perch === FLOOR || !me.pet.asleep) &&
+    whole(me.pet.up) &&
+    me.pet.up >= 0 &&
+    me.pet.up <= 100 &&
+    (me.pet.ladder === 0 || me.pet.ladder === 1 || me.pet.ladder === -1) &&
+    (me.pet.ladder !== 0) === (me.pet.perch === LADDER) &&
     int(me.pet.squeaksHeard) &&
     me.pet.squeaksHeard >= 0 &&
     int(me.pet.squeakAt) &&
@@ -298,6 +304,10 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (o.movedBy === undefined || int(o.movedBy)),
     ) &&
     new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
+    // (The room's structure, R1: where each piece is, inside the walls; the room has it exactly when its kind of room does.)
+    (s.structure === undefined
+      ? !ROOMS[s.room].structure
+      : !!ROOMS[s.room].structure && !!s.structure && typeof s.structure === 'object' && PIECES.every((k) => whole(s.structure![k]) && s.structure![k] >= 0 && s.structure![k] <= ROOMS[s.room].width)) &&
     !!s.plant &&
     whole(s.plant.grownSec) &&
     s.plant.grownSec >= 0 &&
@@ -319,6 +329,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     // (Two critters never hold the same thing.)
     new Set(s.critters.map((c) => c.pet.holding).filter((h) => h >= 0)).size === s.critters.filter((c) => c.pet.holding >= 0).length;
   if (!ok) bad();
+  // (How high each critter stands follows from its place: R1.)
+  for (const me of s.critters) settleUp(s, me);
 
   // Anything its room has that it was saved without (a pet from before the candle) is put in the room, where a
   // newborn would find it.

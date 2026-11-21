@@ -305,7 +305,8 @@ describe('C1a: affinity (MC3)', () => {
           const victim = s.critters.find((c) => c.id !== e.who)!;
           const i = s.critters.indexOf(victim);
           expect(victim.social.affinity).toBeLessThan(before[i].a);
-          expect(victim.chem.drives[DRIVES.indexOf('pain')]).toBeLessThanOrEqual(before[i].pain);
+          // (Give or take soreness climbing by itself in that tick, once it is set off.)
+          expect(victim.chem.drives[DRIVES.indexOf('pain')]).toBeLessThanOrEqual(before[i].pain + 0.001);
           expect(victim.chem.drives[DRIVES.indexOf('fear')]).toBeLessThanOrEqual(before[i].fear + 0.011);
           seen++;
         }
@@ -386,7 +387,7 @@ describe('C1a: saves', () => {
     expect(old.version).toBe(13);
     expect(old.critters).toBeUndefined();
     const back = deserialize(JSON.stringify(old));
-    expect(back.version).toBe(14);
+    expect(back.version).toBe(15);
     expect(back.critters.length).toBe(1);
     expect(back.selected).toBe(0);
     expect(back.critters[0].social.affinity).toBe(defaultGenome().social.affinityStart);

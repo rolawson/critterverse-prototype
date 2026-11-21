@@ -5,7 +5,7 @@ import { completeGenome } from './genome.ts';
 import type { Critter, KindName, SimState } from './types.ts';
 import { MAX_CRITTERS } from './base.ts';
 import { loadRoom } from './load.ts';
-import { fillCritter, upgradeOneCritterSave } from './upgrade.ts';
+import { fillCritter, upgradeOneCritterSave, upgradeToLevels } from './upgrade.ts';
 
 export function serialize(s: SimState): string {
   return JSON.stringify(s);
@@ -65,7 +65,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   let respread = false;
   let capped = false;
   let s: SimState;
-  if (savedVersion === 14) {
+  if (savedVersion === 14 || savedVersion === 15) {
     s = raw as SimState;
     const ids = Array.isArray(s.critters) ? s.critters.map((c) => (c && typeof c === 'object' ? c.id : NaN)) : [];
     if (
@@ -88,6 +88,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
     s = oneCritterRoom(flat);
   }
   for (const me of s.critters) fillCritter(s, me);
+  // (Version 14, before R1: no structure and no levels yet. Everything stays where it was.)
+  if ((s.version as number) === 14) upgradeToLevels(s);
   if (s.glimmer && typeof s.glimmer === 'object') delete (s.glimmer as { habit?: unknown }).habit;
   return loadRoom(s, savedVersion, respread, capped);
 }
@@ -110,5 +112,6 @@ export function asOneCritterSave(s: SimState): ReturnType<typeof JSON.parse> {
 /** A version 13 save, up to date, as a room whose first (and only) critter is its pet. */
 function oneCritterRoom(flat: OneCritterSave): SimState {
   const { genome, chem, brain, lang, pet, ...room } = flat;
-  return { ...room, version: 14, critters: [{ id: 0, genome, chem, brain, lang, pet, social: { affinity: genome.social.affinityStart } }], selected: 0 };
+  // (Version 14, the first with critters; brought up to 15 with every other version 14 save.)
+  return { ...room, version: 14 as unknown as SimState['version'], critters: [{ id: 0, genome, chem, brain, lang, pet, social: { affinity: genome.social.affinityStart } }], selected: 0 };
 }

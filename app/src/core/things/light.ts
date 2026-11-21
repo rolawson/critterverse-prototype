@@ -7,7 +7,7 @@ import { TICK_HZ } from '../types.ts';
 import type { Affordance } from '../world.ts';
 import { sensesOf } from '../world.ts';
 import { DISTRESS, TIREDNESS } from '../base.ts';
-import { setState, worldGenome } from '../room.ts';
+import { setState, upHigh, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
 
 /**
@@ -64,8 +64,8 @@ export function tickCandle(s: SimState, me: Critter): void {
   const reach = me.genome.body.reach;
   for (const c of s.objects) {
     if (!c.present || c.kind !== 'candle' || c.state !== 'lit' || me.pet.holding === c.id) continue;
-    // (Up on the platform it is above the glow.)
-    if (me.pet.perch >= 0) continue;
+    // (Up on the platform, the high shelf or the ladder it is above the glow.)
+    if (upHigh(me)) continue;
     const d = Math.abs(c.x - me.pet.x);
     if (d <= reach) driftDrive(me, TIREDNESS, -w.candlePerkPerSec / TICK_HZ);
     else if (d <= w.candleLightRange) {

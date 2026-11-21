@@ -3,6 +3,7 @@
 // so the whole pet can be saved with JSON.stringify and loaded with JSON.parse.
 
 import type { Genome } from './genome.ts';
+import type { PieceName, Structure } from './world.ts';
 
 /** The rooms a pet can be born into. "classic" is the first three things; "full" is the room the page uses. */
 export type RoomName = 'classic' | 'full';
@@ -165,7 +166,10 @@ export interface WorldObject {
   present: boolean;
   /** Tick at which an absent object returns. -1 when not waiting. */
   returnsAt: number;
-  /** The id of the floating platform it sits on, or -1 on the floor (or held). Since version 10. */
+  /**
+   * The level it is at (R1): the surface it sits on. -1 the floor (or held), the id of the floating platform it sits on
+   * (since version 10), or a shelf (`HIGH_SHELF`, `LOW_SHELF` in world.ts, since version 15). With `x`, its place.
+   */
   on: number;
   /**
    * Something just made it catch the eye (dropped, thrown, popped, filled, bounced on, music started): how strongly, and
@@ -249,8 +253,18 @@ export interface PetState {
   asleep: boolean;
   /** The tick it will wake by itself, while asleep. -1 otherwise. */
   wakeAt: number;
-  /** The id of the floating platform it is up on, or -1 on the floor (eleventh pass). */
+  /**
+   * The level it is at (R1): -1 the floor (the stoop is part of it), the id of the floating platform it is up on
+   * (eleventh pass), the high shelf (`HIGH_SHELF`) or the ladder (`LADDER`, in world.ts). With `x`, its place.
+   */
   perch: number;
+  /**
+   * How high it stands above the floor, in room units (R1): its level's height (on the stoop a little), and on the
+   * ladder how far up it has climbed. Kept by the sim every tick, from its place; the page draws it there.
+   */
+  up: number;
+  /** On the ladder (R1): 1 going up, -1 coming down. 0 when it is not on it. */
+  ladder: number;
   /** How many times it has heard the doll squeak. Each squeak frightens it less, and the first makes the doll a comfort. */
   squeaksHeard: number;
   /** The tick the doll last squeaked, or -1. A squeak catches the eye for a little while. */
@@ -434,7 +448,7 @@ export interface Social {
 }
 
 export interface SimState {
-  version: 14;
+  version: 15;
   /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
   layout: Layout;
   /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
@@ -450,6 +464,11 @@ export interface SimState {
   /** The id of the critter that is selected: a pat or a scolding goes to it (MC9). One is always selected. */
   selected: number;
   objects: WorldObject[];
+  /**
+   * The room's structure (R1, since version 15): where the stoop, the ladder and the two shelves are now (Rob can drag
+   * them). Missing in a room without (the classic room).
+   */
+  structure?: Structure;
   /** Is the game in view (the page visible)? The death clock only counts while it is. Headless runs are always in view. */
   seen: boolean;
   /** The thing the player is holding up by hand (dragging), or -1. It moves with the hand; the pet can't touch it. */
@@ -501,7 +520,9 @@ export type Command =
   /** The game has come into view, or gone out of it (another tab, a minimised window). */
   | { type: 'seen'; on: boolean }
   /** Pick a thing up and put it down somewhere else in the room. */
-  | { type: 'move'; id: number; x: number; onto?: number }
+  | { type: 'move'; id: number; x: number; /** Put up on a surface: the platform's id, or a shelf (R1). */ onto?: number }
+  /** Move a piece of the room's structure (R1, RL4): the stoop, the ladder or a shelf, its middle to x. */
+  | { type: 'piece'; piece: PieceName; x: number }
   /** The player's hand is in the room at x (the pointer is over the room), or has left it (null). */
   | { type: 'hand'; x: number | null }
   /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */
@@ -549,7 +570,9 @@ type SimEventOf =
   /** The jambox started playing (or started again), or stopped. */
   | { type: 'music'; tick: number; on: boolean; by: 'you' | 'it' | 'itself' }
   /** The player moved a thing. */
-  | { type: 'moved'; tick: number; kind: KindName; x: number; /** Put up on the platform. */ on: boolean }
+  | { type: 'moved'; tick: number; kind: KindName; x: number; /** Put up on the platform. */ on: boolean; /** Put on a shelf (R1). */ shelf?: 'high' | 'low' }
+  /** The player moved a piece of the room's structure (R1). */
+  | { type: 'pieceMoved'; tick: number; piece: PieceName; x: number }
   /** The player tapped a thing it can't see from where it is (thirteenth pass): no point was made, and any earlier one is gone. */
   | { type: 'unseen'; tick: number; kind: KindName }
   /** The plant grew to its next stage, or was cut back to a sprout. */
@@ -577,7 +600,10 @@ type SimEventOf =
   /** It fell off the floating platform. */
   /** Another critter came into the room (C1a): `who` is it. */
   | { type: 'arrived'; tick: number }
-  | { type: 'fell'; tick: number }
+  /** It fell (R1: from the ladder or the high shelf too, or it hopped down with no ladder there: a small knock). */
+  | { type: 'fell'; tick: number; from?: 'platform' | 'ladder' | 'high shelf' }
+  /** It went up the ladder onto the high shelf, or down it to the floor (R1). */
+  | { type: 'climbed'; tick: number; up: boolean }
   /** It fell asleep, or woke up: by itself, or because the player woke it. */
   | { type: 'sleep'; tick: number; asleep: boolean; by: 'itself' | 'you' | 'other' }
   /** It met a need of its own without being told to. */

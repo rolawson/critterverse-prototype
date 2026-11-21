@@ -6,16 +6,16 @@ import { felt } from '../mind.ts';
 import { pendingLive } from '../language.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
 import { VERBS } from '../types.ts';
-import { DOLL_SQUEAK } from '../world.ts';
+import { DOLL_SQUEAK, HIGH_SHELF } from '../world.ts';
 import { beginAction } from '../action.ts';
 import { FEAR, secToTicks } from '../base.ts';
 import { scheduleRedecide } from '../critters.ts';
 import { frightWakes, wakeUp } from '../sleep.ts';
 import { getUsedTo, usedTo } from '../used.ts';
 
-/** Is the doll within its reach (on the floor, or in its paws)? */
+/** Is the doll within its reach (on the floor or the low shelf, or in its paws: not up on the platform or the high shelf)? */
 export function dollBeside(s: SimState, me: Critter): boolean {
-  return s.objects.some((o) => o.kind === 'doll' && o.present && o.on < 0 && Math.abs(o.x - me.pet.x) <= me.genome.body.reach);
+  return s.objects.some((o) => o.kind === 'doll' && o.present && o.on < 0 && o.on !== HIGH_SHELF && Math.abs(o.x - me.pet.x) <= me.genome.body.reach);
 }
 
 /**

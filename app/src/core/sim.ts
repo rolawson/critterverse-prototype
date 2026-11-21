@@ -22,7 +22,7 @@ import { tickLow } from './health.ts';
 import { tickFading, tickLearning, tickTraces } from './learning.ts';
 import { tickHolding, tickObjects, tickPerch } from './movement.ts';
 import { tickSocial } from './pair.ts';
-import { newGlimmer, newObject } from './room.ts';
+import { newGlimmer, newObject, newStructure } from './room.ts';
 import { tickBareView, tickHand, tickSeen } from './sight.ts';
 import { tickGlimmer } from './things/glimmers.ts';
 import { tickCandle } from './things/light.ts';
@@ -54,8 +54,10 @@ export { LAYOUT_V6, upgradeLayout } from './upgrade.ts';
  */
 export function createSim(seed: number, genome: Genome = defaultGenome(), room: RoomName = 'classic'): SimState {
   const objects: WorldObject[] = ROOMS[room].things.map((r, i) => newObject(i, r.kind, r.x));
+  // (R1: the room's stoop, ladder and shelves where they start out; none in the classic room.)
+  const structure = newStructure(room);
   return {
-    version: 14,
+    version: 15,
     layout: currentLayout(),
     room,
     tick: 0,
@@ -70,6 +72,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
     // (The world's numbers are the first critter's genes: see `worldGenome`.)
     urn: { drinks: genome.world.urnDrinks },
     glimmer: newGlimmer(),
+    ...(structure ? { structure } : {}),
   };
 }
 

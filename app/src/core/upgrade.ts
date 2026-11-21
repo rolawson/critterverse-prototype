@@ -6,9 +6,9 @@ import type { Genome } from './genome.ts';
 import { RETUNED_V11, RETUNED_V12, completeGenome, defaultGenome, retune } from './genome.ts';
 import type { Critter, ClassName, KindName, Layout, LayoutKey, SimState, Tract, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, RENAMED, RETIRED, RETIRED_KINDS, YELPS, currentLayout } from './types.ts';
-import { KIND_DEFS, affordanceFor as affordanceFrom, DOLL_SQUEAK, JACK_POP, MAT_LEFT, MAT_RIGHT } from './world.ts';
+import { KIND_DEFS, affordanceFor as affordanceFrom, DOLL_SQUEAK, JACK_POP, MAT_LEFT, MAT_RIGHT, PLATFORM_HEIGHT } from './world.ts';
 import { HIDDEN_SCORE, JAM_MINUTES, zeros } from './base.ts';
-import { newGlimmer } from './room.ts';
+import { newGlimmer, newStructure } from './room.ts';
 import type { OneCritterSave } from './save.ts';
 import { notASave } from './save.ts';
 import { GLIMMER_PAIRS, glimmerSource } from './things/glimmers.ts';
@@ -430,5 +430,23 @@ export function fillCritter(s: SimState, me: Critter): void {
       p.expects = fresh;
     }
     if (!p.letDown || typeof p.letDown !== 'object') p.letDown = { kind: '', drive: -1, until: -1 };
+  }
+}
+
+/**
+ * A version 14 save (C1a, before R1) up to version 15: the room gets its structure where a new room has it (the stoop,
+ * the ladder and the shelves are all in the full room's new stretch, so nothing saved stands on or under them), and each
+ * critter its level: where it was, on the floor or up on the platform. Nothing moves.
+ */
+export function upgradeToLevels(s: SimState): void {
+  (s as { version: number }).version = 15;
+  if (s.structure === undefined && (s.room === 'classic' || s.room === 'full')) {
+    const st = newStructure(s.room);
+    if (st) s.structure = st;
+  }
+  for (const me of s.critters) {
+    if (!me?.pet || typeof me.pet !== 'object') continue;
+    if (me.pet.up === undefined) me.pet.up = Number.isInteger(me.pet.perch) && me.pet.perch >= 0 ? PLATFORM_HEIGHT : 0;
+    if (me.pet.ladder === undefined) me.pet.ladder = 0;
   }
 }

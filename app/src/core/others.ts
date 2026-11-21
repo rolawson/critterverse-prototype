@@ -48,6 +48,7 @@ export function bodyOf(other: Critter): WorldObject {
     homeX: p.x,
     present: !p.dead,
     returnsAt: -1,
+    // (Its level: on the ladder it is on no surface, out of reach of a touch.)
     on: p.perch,
     catchAt: p.lastSpokeAt,
     catchPull: p.lastSpokeAt >= 0 ? other.genome.social.voiceCatch : 0,

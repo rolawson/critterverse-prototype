@@ -207,6 +207,10 @@ const EXTRAS: Extra[] = [
   { who: 'thing', kind: 'platform', how: 'falling off', per: 'go', changes: (g) => ({ pain: g.world.fallHurt, fear: g.world.fallScare, distress: g.world.fallUpset }) },
   // A fright wakes it up (thirteenth pass): tiredness falls by as much as fear rises, quietly.
   { who: 'thing', kind: 'platform', how: 'falling off: the fright wakes it up', per: 'go', changes: (g) => ({ tiredness: -g.world.fallScare * g.world.frightWakes }), quiet: ['tiredness'] },
+  // R1: a small knock, off the ladder or the high shelf (or a hop down from the shelf with no ladder there). Counted as the
+  // platform's fall is: once a minute.
+  { who: 'body', how: 'a knock: fell off the ladder or the high shelf, or hopped down from it', per: 'go', changes: (g) => ({ pain: g.world.knockHurt, fear: g.world.knockScare }) },
+  { who: 'body', how: 'a knock: the fright wakes it up', per: 'go', changes: (g) => ({ tiredness: -g.world.knockScare * g.world.frightWakes }), quiet: ['tiredness'] },
   { who: 'thing', kind: 'jack', how: 'the pop’s fright wakes it up', per: 'go', changes: (g) => ({ tiredness: -g.world.jackFright * g.world.frightWakes }), quiet: ['tiredness'], when: () => 'less as it gets used to the pop' },
   { who: 'thing', kind: 'doll', how: 'a squeak’s fright wakes it up', per: 'go', changes: (g) => ({ tiredness: -g.world.squeakFright * g.world.frightWakes }), quiet: ['tiredness'], when: () => 'less each time it hears it' },
   // Asleep on the bed with the doll beside it: the best sleep (thirteenth pass).

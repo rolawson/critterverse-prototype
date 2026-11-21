@@ -1,5 +1,6 @@
 // Movement and placement: where it stands to act on something, walking, holding and putting down, the player taking or
-// holding up a thing, the platform and the fall, and things rolling about the room.
+// holding up a thing, the platform and the fall, things rolling about the room, and (R1) the ladder, the high shelf and
+// the player moving the room's structure.
 
 import { applyDriveChanges, driftDrive } from './chemistry.ts';
 import { walkEffort } from './body.ts';
@@ -7,11 +8,12 @@ import { lowMods } from './low.ts';
 import { nextRandom } from './rng.ts';
 import type { Critter, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
-import { PLATFORM_HALF_WIDTH, canGoOnPlatform, ROOMS, BALL_FRICTION_PER_SEC, BOUNCE_KEEP, ROOM_MARGIN, STOP_SPEED } from './world.ts';
+import type { PieceName } from './world.ts';
+import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, VERB_DEFS, canGoOnPlatform, ROOMS, BALL_FRICTION_PER_SEC, BOUNCE_KEEP, ROOM_MARGIN, STOP_SPEED } from './world.ts';
 import { FEAR, TIREDNESS } from './base.ts';
 import { critterById, eachLiving, living, scheduleRedecide, tag } from './critters.ts';
 import { exert, finishAction } from './effects.ts';
-import { clampRoom, onPlatformX, perchOf, roomWidth, worldGenome } from './room.ts';
+import { clampRoom, ladderReaches, ladderTopX, offSurface, onSurfaceX, perchOf, roomWidth, settleUp, surfaceOf, worldGenome } from './room.ts';
 import { catchEye, inSight, showThing } from './sight.ts';
 import { frightWakes, wakeUp } from './sleep.ts';
 import { affordanceFor } from './things/affordance.ts';
@@ -35,12 +37,14 @@ function takenFrom(s: SimState, me: Critter, o: WorldObject, ev: SimEvent[]): vo
   }
 }
 
-/** Moving the platform takes every critter up on it, and everything on it, along. */
-function platformMoved(s: SimState, o: WorldObject, dx: number, homes: boolean): void {
-  for (const me of s.critters) if (me.pet.perch === o.id) me.pet.x = onPlatformX(s, o, me.pet.x + dx);
+/** Moving a surface (the platform, or a shelf: R1) takes every critter up on it, and everything on it, along. */
+function surfaceMoved(s: SimState, id: number, dx: number, homes: boolean): void {
+  const surface = surfaceOf(s, id);
+  if (!surface) return;
+  for (const me of s.critters) if (me.pet.perch === id) me.pet.x = onSurfaceX(s, surface, me.pet.x + dx);
   for (const t of s.objects) {
-    if (t.on !== o.id) continue;
-    t.x = onPlatformX(s, o, t.x + dx);
+    if (t.on !== id) continue;
+    t.x = onSurfaceX(s, surface, t.x + dx);
     if (homes && t.kind !== 'food') t.homeX = t.x;
   }
 }
@@ -50,21 +54,22 @@ export function moveThing(s: SimState, id: number, x: number, ontoId: number | u
   const g = worldGenome(s);
   const o = s.objects.find((t) => t.id === id);
   if (!o || !o.present || o.kind === 'hand' || typeof x !== 'number' || !Number.isFinite(x)) return;
-  // Put up on the floating platform? Only a thing that can go up, onto a platform that is there.
-  const onto = typeof ontoId === 'number' && canGoOnPlatform(o.kind) ? s.objects.find((p) => p.id === ontoId && p.kind === 'platform' && p.present) : undefined;
+  // Put up on the floating platform, or a shelf (R1)? Only a thing that can go up, onto a surface that is there.
+  const onto = typeof ontoId === 'number' && ontoId !== FLOOR && canGoOnPlatform(o.kind) ? surfaceOf(s, ontoId) : undefined;
   eachLiving(s, ev, (me) => takenFrom(s, me, o, ev));
   if (s.youHold === o.id) s.youHold = -1;
   caughtRolling(s, o, ev);
   const was = o.x;
-  o.x = onto ? onPlatformX(s, onto, x) : clampRoom(s, x);
-  o.on = onto ? onto.id : -1;
+  o.x = onto ? onSurfaceX(s, onto, x) : clampRoom(s, x);
+  o.on = onto ? onto.id : FLOOR;
   // Put down in front of it, a thing catches its eye (twelfth pass; before, a thing you moved landed unseen).
   catchEye(s, o, g.world.dropCatch);
   // (The apple's plate stays on the floor: an apple put up there comes back on its plate once eaten.)
   if (!(onto && o.kind === 'food')) o.homeX = o.x;
   o.vx = 0;
-  if (o.kind === 'platform') platformMoved(s, o, o.x - was, true);
-  ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x, on: o.on >= 0 });
+  if (o.kind === 'platform') surfaceMoved(s, o.id, o.x - was, true);
+  const shelf = o.on === HIGH_SHELF ? 'high' : o.on === LOW_SHELF ? 'low' : undefined;
+  ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x, on: o.on >= 0, ...(shelf ? { shelf } : {}) });
   // Shown: put down where it can see it, it still counts as shown for a few seconds (fading, like pointing).
   eachLiving(s, ev, (me) => {
     if (inSight(s, me, o.x)) showThing(me, o.cls);
@@ -99,7 +104,7 @@ export function holdByHand(s: SimState, id: number, x: number | undefined, ev: S
   const was = o.x;
   o.x = clampRoom(s, x);
   o.vx = 0;
-  if (o.kind === 'platform') platformMoved(s, o, o.x - was, false);
+  if (o.kind === 'platform') surfaceMoved(s, o.id, o.x - was, false);
   // Moving in your hand, it catches the eye the way a moving thing does.
   if (Math.abs(o.x - was) > 0.3) catchEye(s, o, worldGenome(s).brain.movementPull);
   eachLiving(s, ev, (me) => {
@@ -128,19 +133,19 @@ export function tickObjects(s: SimState, ev: SimEvent[]): void {
     if (!o.present && o.returnsAt >= 0 && s.tick >= o.returnsAt) {
       o.present = true;
       o.x = o.homeX;
-      o.on = -1;
+      o.on = FLOOR;
       o.vx = 0;
       o.returnsAt = -1;
     }
     // (In the player's hand, it goes where the hand goes.)
     if (o.id === s.youHold) continue;
     const rolling = o.vx !== 0;
-    if (o.vx !== 0 && o.on >= 0) {
-      // Rolling along the platform: off the end, it falls to the floor and rolls on from there.
+    if (o.vx !== 0 && o.on !== FLOOR) {
+      // Rolling along the platform (or a shelf: R1): off the end, it falls to the floor and rolls on from there.
       o.x += o.vx / TICK_HZ;
-      const p = s.objects.find((x) => x.id === o.on);
-      if (!p || Math.abs(o.x - p.x) > PLATFORM_HALF_WIDTH) {
-        o.on = -1;
+      const p = surfaceOf(s, o.on);
+      if (!p || offSurface(p, o.x)) {
+        o.on = FLOOR;
         o.homeX = o.x;
       }
       o.x = clampRoom(s, o.x);
@@ -186,14 +191,19 @@ export function tickObjects(s: SimState, ev: SimEvent[]): void {
 /** Where the pet wants to stand to act on an object. */
 export function standSpot(s: SimState, me: Critter, obj: WorldObject, verb: VerbName): number {
   // Up on the platform: to a thing up there it walks along the top; anything else it does from where it is.
+  // (The same up on the high shelf: R1.)
   const perch = perchOf(s, me);
   if (perch) {
     if (obj.on !== perch.id) return me.pet.x;
     const d = obj.x - me.pet.x;
     if (verb !== 'come' && Math.abs(d) <= me.genome.body.reach) return me.pet.x;
     const reachBy = me.genome.body.reach * (verb === 'come' ? me.genome.body.comeStandOff : me.genome.body.standOff);
-    return onPlatformX(s, perch, obj.x - (d >= 0 ? 1 : -1) * reachBy);
+    return onSurfaceX(s, perch, obj.x - (d >= 0 ? 1 : -1) * reachBy);
   }
+  // (On the ladder it goes where the ladder takes it.)
+  if (me.pet.perch === LADDER) return me.pet.x;
+  // To a thing up on the high shelf: to the foot of the ladder, to climb it (R1).
+  if (needsLadder(s, me, obj, verb)) return clampRoom(s, s.structure!.ladder);
   // To climb up, it goes right underneath.
   if (verb === 'climb') return obj.x;
   // Lying or sleeping on the bed, or curled up with the doll: right where it is.
@@ -214,8 +224,10 @@ export function standSpot(s: SimState, me: Critter, obj: WorldObject, verb: Verb
 export function walkToward(s: SimState, me: Critter, x: number): boolean {
   const pet = me.pet;
   // Up on the platform it walks along the top, never off it.
+  // (On the ladder it doesn't walk at all: the ladder moves it. R1.)
+  if (pet.perch === LADDER) return false;
   const perch = perchOf(s, me);
-  if (perch) x = onPlatformX(s, perch, x);
+  if (perch) x = onSurfaceX(s, perch, x);
   // (Slower in some low states: hungry, tired or sore.)
   const stepSize = (me.genome.body.walkSpeed * lowMods(me).walk * (pet.holding >= 0 ? me.genome.body.carrySpeed : 1)) / TICK_HZ;
   const dx = x - pet.x;
@@ -240,10 +252,10 @@ export function letGo(s: SimState, me: Critter, ev: SimEvent[], byYou = false): 
   if (!o) return;
   o.vx = 0;
   if (!byYou) catchEye(s, o, me.genome.world.dropCatch);
-  // Up on the platform, it puts it down up there.
+  // Up on the platform (or the high shelf), it puts it down up there.
   const perch = perchOf(s, me);
-  o.on = perch && canGoOnPlatform(o.kind) ? perch.id : -1;
-  if (perch && o.on >= 0) o.x = onPlatformX(s, perch, o.x);
+  o.on = perch && canGoOnPlatform(o.kind) ? perch.id : FLOOR;
+  if (perch && o.on !== FLOOR) o.x = onSurfaceX(s, perch, o.x);
   if (o.kind !== 'food') o.homeX = o.x;
   ev.push({ type: 'holding', tick: s.tick, kind: o.kind, held: false });
   // Put down by a thing it goes with, it glimmers, and pays (thirteenth pass).
@@ -280,19 +292,29 @@ export function tickHolding(s: SimState, me: Critter, ev: SimEvent[]): void {
 }
 
 /**
- * Up on the floating platform it may fall: a small chance each tick, more while it bounces about, pushes or hits.
- * A fall makes it sore, scared and upset, and those rises punish whatever it was doing up there.
+ * Up high (R1: the platform, the high shelf or the ladder) for a tick, then how high it stands now, from its place.
+ *
+ * Up on the floating platform or the high shelf it may fall: a small chance each tick, more while it bounces about,
+ * pushes or hits. A fall from the platform makes it sore, scared and upset; from the high shelf (or the ladder) it is a
+ * small knock. Either way the rises punish whatever it was doing up there.
  */
 export function tickPerch(s: SimState, me: Critter, ev: SimEvent[]): void {
+  if (me.pet.perch === LADDER) tickLadder(s, me, ev);
+  else if (me.pet.perch !== FLOOR) tickUpHigh(s, me, ev);
+  settleUp(s, me);
+}
+
+function tickUpHigh(s: SimState, me: Critter, ev: SimEvent[]): void {
   const pet = me.pet;
-  if (pet.perch < 0) return;
   const w = me.genome.world;
-  // Being up there is fun in itself, for as long as it stays: so it lingers (Rob, 11/20).
-  applyDriveChanges(s, me, { boredom: -w.platformFunPerSec }, 1 / TICK_HZ, 'up on the platform', ev);
+  const shelf = pet.perch === HIGH_SHELF;
+  // Being up there is fun in itself, for as long as it stays: so it lingers (Rob, 11/20). (Up on the high shelf too.)
+  applyDriveChanges(s, me, { boredom: -w.platformFunPerSec }, 1 / TICK_HZ, shelf ? 'up on the high shelf' : 'up on the platform', ev);
   const verb = VERBS[pet.action] as VerbName;
   const busy = pet.phase === 'act' && (verb === 'jump' || verb === 'push' || verb === 'hit');
   const chance = (w.fallChancePerSec * (busy ? w.fallBusyTimes : 1)) / TICK_HZ;
   if (nextRandom(s) >= chance) return;
+  if (shelf) return knock(s, me, ev, 'high shelf');
   pet.perch = -1;
   pet.x = clampRoom(s, pet.x + pet.facing * me.genome.body.reach * me.genome.body.standOff);
   const fear = me.chem.drives[FEAR];
@@ -301,4 +323,96 @@ export function tickPerch(s: SimState, me: Critter, ev: SimEvent[]): void {
   ev.push({ type: 'fell', tick: s.tick });
   // Whatever it was doing up there is over.
   finishAction(s, me);
+}
+
+/**
+ * Does it have to climb the ladder to do this to that (R1)? From the floor, to touch a thing up on the high shelf, with
+ * the ladder standing at the shelf.
+ */
+export function needsLadder(s: SimState, me: Critter, obj: WorldObject, verb: VerbName): boolean {
+  return me.pet.perch === FLOOR && obj.on === HIGH_SHELF && VERB_DEFS[verb].needsContact && ladderReaches(s);
+}
+
+/** At the foot of the ladder, it starts up it (R1). False if the ladder doesn't reach the high shelf now. */
+export function startClimb(s: SimState, me: Critter): boolean {
+  if (!s.structure || !ladderReaches(s)) return false;
+  me.pet.perch = LADDER;
+  me.pet.ladder = 1;
+  me.pet.x = clampRoom(s, s.structure.ladder);
+  return true;
+}
+
+/** Down from the high shelf (R1): by the ladder if it stands there, or it hops down, and that is a knock. */
+export function downFromShelf(s: SimState, me: Critter, ev: SimEvent[]): void {
+  if (!s.structure || !ladderReaches(s)) return knock(s, me, ev, 'hop');
+  me.pet.perch = LADDER;
+  me.pet.ladder = -1;
+  me.pet.up = PIECE_DEFS.highShelf.height;
+  me.pet.x = clampRoom(s, s.structure.ladder);
+}
+
+/**
+ * A tick on the ladder (R1): it climbs on up (or down) at its climbing speed, which tires it as walking does. It may
+ * slip, the same chance a second as falling off the platform. Going up, if the ladder no longer reaches the shelf (you
+ * moved the shelf), it comes back down. At the top it steps onto the high shelf; at the bottom, onto the floor. Whatever
+ * it set out to do carries on from there (its action waits while it climbs).
+ */
+function tickLadder(s: SimState, me: Critter, ev: SimEvent[]): void {
+  const pet = me.pet;
+  const g = me.genome;
+  if (pet.ladder > 0 && !ladderReaches(s)) pet.ladder = -1;
+  if (nextRandom(s) < g.world.fallChancePerSec / TICK_HZ) return knock(s, me, ev, 'ladder');
+  const step = (g.body.climbSpeed * lowMods(me).walk) / TICK_HZ;
+  exert(me, step * walkEffort(g, pet.holding >= 0));
+  const top = PIECE_DEFS.highShelf.height;
+  pet.up = Math.min(top, Math.max(0, pet.up + (pet.ladder > 0 ? 1 : -1) * step));
+  if (pet.ladder > 0 && pet.up >= top) {
+    pet.perch = HIGH_SHELF;
+    pet.ladder = 0;
+    pet.x = ladderTopX(s);
+    ev.push({ type: 'climbed', tick: s.tick, up: true });
+  } else if (pet.ladder < 0 && pet.up <= 0) {
+    pet.perch = FLOOR;
+    pet.ladder = 0;
+    ev.push({ type: 'climbed', tick: s.tick, up: false });
+  }
+}
+
+/**
+ * A knock (R1): it fell off the ladder or the high shelf, or hopped down from the shelf with no ladder there. It lands on
+ * the floor below, a little sore and a little scared (punished, as any rise is), and whatever it was doing is over.
+ */
+export function knock(s: SimState, me: Critter, ev: SimEvent[], from: 'ladder' | 'high shelf' | 'hop'): void {
+  const pet = me.pet;
+  const w = me.genome.world;
+  pet.perch = FLOOR;
+  pet.ladder = 0;
+  settleUp(s, me);
+  const fear = me.chem.drives[FEAR];
+  const note = from === 'hop' ? 'hopped down from the high shelf (ow!)' : `fell off the ${from} (ow!)`;
+  applyDriveChanges(s, me, { pain: w.knockHurt, fear: w.knockScare }, 1, note, ev);
+  frightWakes(me, me.chem.drives[FEAR] - fear);
+  ev.push({ type: 'fell', tick: s.tick, from: from === 'hop' ? 'high shelf' : from });
+  finishAction(s, me);
+}
+
+/**
+ * The player moves a piece of the room's structure (R1, RL4): its middle to x, inside the walls. What is on a shelf goes
+ * with it, a critter up on the high shelf included. Taking the ladder away while a critter is on it, it falls (a knock).
+ * The stoop takes nothing along: what stands where it is now stands on it.
+ */
+export function movePiece(s: SimState, piece: PieceName, x: number, ev: SimEvent[]): void {
+  if (!s.structure || !PIECES.includes(piece) || typeof x !== 'number' || !Number.isFinite(x)) return;
+  const half = PIECE_DEFS[piece].half;
+  const to = Math.min(roomWidth(s) - ROOM_MARGIN - half, Math.max(ROOM_MARGIN + half, x));
+  const was = s.structure[piece];
+  if (to === was) return;
+  s.structure[piece] = to;
+  if (piece === 'ladder') eachLiving(s, ev, (me) => {
+    if (me.pet.perch === LADDER) knock(s, me, ev, 'ladder');
+  });
+  if (piece === 'highShelf') surfaceMoved(s, HIGH_SHELF, to - was, true);
+  if (piece === 'lowShelf') surfaceMoved(s, LOW_SHELF, to - was, true);
+  for (const me of s.critters) if (!me.pet.dead) settleUp(s, me);
+  ev.push({ type: 'pieceMoved', tick: s.tick, piece, x: to });
 }

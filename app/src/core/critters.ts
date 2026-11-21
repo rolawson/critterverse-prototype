@@ -91,6 +91,8 @@ export function newborn(id: number, genome: Genome, x: number): Critter {
       asleep: false,
       wakeAt: -1,
       perch: -1,
+      up: 0,
+      ladder: 0,
       squeaksHeard: 0,
       squeakAt: -1,
       patsAsleep: [],
