@@ -204,7 +204,7 @@ const EXTRAS: Extra[] = [
   // Asleep on the bed with the doll beside it: the best sleep (thirteenth pass).
   {
     who: 'thing', kind: 'bed', how: 'slept on the bed with the doll beside it', per: 'second', lastsSec: (g) => g.body.actSeconds.sleep, sleep: true,
-    changes: (g) => ({ tiredness: -g.world.sleepBedDollPerSec }), when: (g) => `the doll within its reach (${g.body.reach} steps)`,
+    changes: (g) => ({ tiredness: -g.world.sleepBedDollPerSec }), when: (g) => `the doll within its reach (${g.body.reach} steps)${g.body.hungerWakesAbove > 0 ? `; it wakes if hunger passes ${g.body.hungerWakesAbove}` : ''}`,
   },
   // A light spoils rest and sleep (thirteenth pass): what it loses, on the bed.
   {

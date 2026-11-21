@@ -2231,7 +2231,8 @@ export function canDo(s: SimState, v: number): boolean {
     return false;
   }
   // (By itself it only goes to sleep somewhere dark and quiet; told "sleep", anywhere. Rob, 11/20.)
-  if (verb === 'sleep') return s.chem.drives[TIREDNESS] >= s.genome.body.sleepAbove && (s.brain.heardVerb[SLEEP] >= HEARD_QUIET || quietForSleep(s, obj ? standSpot(s, obj, 'sleep') : pet.x));
+  // (Nor that hungry, unless told: Rob, 11/21.)
+  if (verb === 'sleep') return s.chem.drives[TIREDNESS] >= s.genome.body.sleepAbove && (s.brain.heardVerb[SLEEP] >= HEARD_QUIET || (quietForSleep(s, obj ? standSpot(s, obj, 'sleep') : pet.x) && !tooHungryToSleep(s)));
   if (verb === 'drop') return pet.holding >= 0;
   if (!VERB_DEFS[verb].needsGrabbable) return true;
   if (!obj || !GRABBABLE.includes(obj.kind)) return false;
@@ -2292,6 +2293,12 @@ function usedCounts(u: unknown): boolean {
   if (!u || typeof u !== 'object' || Array.isArray(u)) return false;
   const entries = Object.entries(u as Record<string, unknown>);
   return entries.length <= USED_MAX && entries.every(([k, v]) => k.length <= USED_NAME_MAX && typeof v === 'number' && Number.isFinite(v) && v >= 0);
+}
+
+/** Too hungry to sleep: asleep, it wakes; awake, it won't go to sleep by itself (Rob, 11/21). */
+function tooHungryToSleep(s: SimState): boolean {
+  const above = s.genome.body.hungerWakesAbove;
+  return above > 0 && s.chem.drives[DRIVES.indexOf('hunger')] > above;
 }
 
 /** Effort turned into what it costs (body.ts, `exertion`), applied the way a drift is: unpunished. */
@@ -2512,7 +2519,8 @@ function tickAction(s: SimState, ev: SimEvent[]): void {
     // (A light it lies in spoils the sleep: it eases tiredness more slowly, but the sleep lasts no longer for it.)
     if (sleeping?.drivesPerSec) applyDriveChanges(s, spoiled(s, sleeping.drivesPerSec), 1 / TICK_HZ, sleeping.note, ev);
     if (sleeping?.drifts) applyDrifts(s, sleeping.drifts);
-    if (s.tick >= pet.wakeAt) wakeUp(s, ev, 'itself');
+    // (A hungry pet wakes up: Rob, 11/21.)
+    if (s.tick >= pet.wakeAt || tooHungryToSleep(s)) wakeUp(s, ev, 'itself');
     return;
   }
 

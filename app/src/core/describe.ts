@@ -223,6 +223,7 @@ export function bodyCard(g: Genome): ThingCard {
   lines.push(`walking: ${step(false)}; carrying something: ${step(true)}`);
   const none = VERBS.filter((v) => !(effortOf(g, v) > 0)).map((v) => BODY_VERB[v] ?? v);
   if (none.length) lines.push(`no effort: ${none.join(', ')}`);
+  if (b.hungerWakesAbove > 0) lines.push(`hungrier than ${b.hungerWakesAbove}, it wakes up, and won't go to sleep by itself (told "sleep", it does)`);
   // The mind's rules (Rob, 11/21).
   const m = g.mind;
   const thin = (sign: number) => DRIVES.filter((d) => Math.sign(m.wearsThin[d]) === sign).map((d) => DRIVE_WORD[d]);

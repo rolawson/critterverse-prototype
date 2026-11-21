@@ -356,6 +356,11 @@ export interface Genome {
     sleepWindowNear: number;
     /** A sleep lasts until it has slept off its tiredness down to this level, but at least and at most these long. */
     sleepWakeBelow: number;
+    /**
+     * A hungry pet wakes up (Rob, 11/21, for NEXT-PASS section 1): asleep, it wakes once hunger is above this, and by
+     * itself it won't go to sleep that hungry (told "sleep", it does, and wakes). 0 turns it off.
+     */
+    hungerWakesAbove: number;
     sleepMinSec: number;
     sleepMaxSec: number;
     /** A thrown thing leaves its paws this fast (room units a second), then rolls to a stop. */
@@ -410,6 +415,11 @@ export interface Genome {
      */
     dollCuddleCalmPerSec: number;
     dollCuddleFunPerSec: number;
+    /**
+     * ...and since 11/21 (Rob, for NEXT-PASS section 1: company it can find alone) a little loneliness a second, once it
+     * has heard the doll squeak, like sleeping with it.
+     */
+    dollCuddleCompanyPerSec: number;
     dollCuddleSleepy: number;
     /** Watching the lava lamp eases boredom this much a second. */
     lampLookPerSec: number;
@@ -1060,6 +1070,7 @@ export function defaultGenome(): Genome {
       sleepNeedsQuiet: 1,
       sleepWindowNear: 5,
       sleepWakeBelow: 0.06,
+      hungerWakesAbove: 0.8,
       sleepMinSec: 20,
       sleepMaxSec: 60,
       throwSpeed: 25,
@@ -1083,6 +1094,7 @@ export function defaultGenome(): Genome {
       jackBoingCompany: 0.03,
       dollCuddleCalmPerSec: 0.03,
       dollCuddleFunPerSec: 0.03,
+      dollCuddleCompanyPerSec: 0.02,
       // (0.04 in the eleventh pass: Rob, 11/20, "cuddling with the doll doesn't make it sleepy".)
       dollCuddleSleepy: 0,
       lampLookPerSec: 0.1,
@@ -1183,7 +1195,8 @@ export function defaultGenome(): Genome {
       plantWaterTimes: 2,
       plantWaterSec: 300,
       plantLookCalmPerSec: 0.015,
-      plantLookCompanyPerSec: 0.01,
+      // (0.01 until 11/21: Rob, company it can find alone, NEXT-PASS section 1.)
+      plantLookCompanyPerSec: 0.08,
       plantStageShares: [0.2, 0.4, 0.6, 0.8, 1],
       flowerDrawsEye: 0.08,
       flowerBite: 0.05,

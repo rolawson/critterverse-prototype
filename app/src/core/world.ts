@@ -251,7 +251,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       // A cuddle calms it, eases its fears and passes the time. It no longer makes it sleepy (Rob, 11/20).
       rest: (g) => ({
-        drivesPerSec: { distress: -g.world.dollCuddleCalmPerSec, boredom: -g.world.dollCuddleFunPerSec, fear: -g.world.dollCuddleFearPerSec },
+        drivesPerSec: { distress: -g.world.dollCuddleCalmPerSec, boredom: -g.world.dollCuddleFunPerSec, fear: -g.world.dollCuddleFearPerSec, loneliness: -g.world.dollCuddleCompanyPerSec },
         sleepy: g.world.dollCuddleSleepy,
         note: 'cuddled the doll',
       }),
@@ -268,7 +268,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     extras: (g) => [
       `holding or carrying it: boredom −${g.world.dollHoldFunPerSec} a second, and tiring (tiredness +${g.world.dollHoldTirePerSec} a second, not unpleasant)`,
-      'sleeping with it is company only once it has heard the doll squeak',
+      'sleeping with it, or a cuddle, is company only once it has heard the doll squeak',
       `a squeak (you press its button, or it pushes or hits it): scared +${g.world.squeakFright} the first time; loneliness −${g.world.squeakComfort}; upset −${g.world.squeakCalm}; tiredness −${g.world.squeakWakes}; catches its eye (+${g.world.squeakDrawsEye}, fading); it gets used to the squeak: ${usedLine(g)}`,
     ],
   },

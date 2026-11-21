@@ -344,9 +344,11 @@ describe('a plant that grows (section 8)', () => {
     };
     const upset = ['sprout', 'seedling', 'leafy', 'bud'].map((st) => look('plant', st).distress!);
     expect(upset.map((v) => Math.round(v * 1000) / 1000)).toEqual([-0.003, -0.006, -0.009, -0.012]);
-    expect(look('plant', 'sprout').loneliness).toBeCloseTo(-0.002, 6);
+    // (Company: 0.08 a second in flower since 11/21, was 0.01. Rob: company it can find alone.)
+    const company = defaultGenome().world.plantLookCompanyPerSec;
+    expect(look('plant', 'sprout').loneliness).toBeCloseTo(-company * 0.2, 6);
     expect(look('plant in flower', 'flower').distress).toBeCloseTo(-0.015, 6);
-    expect(look('plant in flower', 'flower').loneliness).toBeCloseTo(-0.01, 6);
+    expect(look('plant in flower', 'flower').loneliness).toBeCloseTo(-company, 6);
     expect(CLASS_DEFS['plant in flower'].drawsEye?.(g)).toBe(0.08);
     expect(CLASS_DEFS.plant.drawsEye).toBeUndefined();
   });
