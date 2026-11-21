@@ -1,0 +1,360 @@
+// What the player does (C1a, MC9): words, a pat, a scolding, a tap, pointing, calling, feeding by hand, lighting and
+// pressing things. `applyCommand` is the one door; the rest are what each command does to a critter or a thing.
+// (Moving a thing, and holding one up, are in movement.ts.)
+
+import { driftDrive, injectPunishment, injectReward, raiseDrive, reduceDrive } from './chemistry.ts';
+import { lowMods } from './low.ts';
+import { CRITTER, otherOf } from './others.ts';
+import { actionInFocus, aimedAtOther, confirmPending, denyPending, echoFor, forgetWord, hear, pendingLive, startListening } from './language.ts';
+import type { Critter, Command, SimEvent, SimState } from './types.ts';
+import { CLASSES, TICK_HZ, VERBS } from './types.ts';
+import { beginAction } from './action.ts';
+import { DELIGHTED, DISTRESS, EAT, FEAR, FOOD, HURT, LONELINESS, SLEEP, TIREDNESS, WAIT, WAKE_UP, secToTicks } from './base.ts';
+import { backCryWords, correctWord, cryWordsSaid, quietYelps } from './cries.ts';
+import { eachLiving, forCritter, living, say, scheduleRedecide, targetOf } from './critters.ts';
+import { holdByHand, letGo, moveThing } from './movement.ts';
+import { addCritter, sawPatted } from './pair.ts';
+import { clampRoom, objectOfClass, onPlatformX, perchOf, setState, worldGenome } from './room.ts';
+import { catchEye, inSight } from './sight.ts';
+import { patWhileAsleep } from './sleep.ts';
+import { squeak } from './things/doll.ts';
+import { switchLamp } from './things/light.ts';
+import { pressJambox } from './things/music.ts';
+
+/**
+ * What the player did, for every critter it reaches (C1a, MC9): words reach every critter, and so does anything done to
+ * the room (a thing moved, lit, squeezed, pointed at). A pat, a scolding, a tap, "Name it" and feeding by hand go to one:
+ * the one the command names, or the selected one.
+ */
+export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
+  switch (c.type) {
+    case 'listen':
+      eachLiving(s, ev, (me) => startListening(s, me));
+      break;
+    case 'say':
+      if (typeof c.text !== 'string') break;
+      eachLiving(s, ev, (me) => heardSaid(s, me, c.text, ev));
+      break;
+    case 'pat': {
+      const me = targetOf(s, c.who);
+      forCritter(me, ev, () => patted(s, me, ev));
+      if (!me.pet.dead) for (const other of living(s)) if (other !== me) forCritter(other, ev, () => sawPatted(s, other, me, ev));
+      break;
+    }
+    case 'scold': {
+      const me = targetOf(s, c.who);
+      forCritter(me, ev, () => scolded(s, me, ev));
+      break;
+    }
+    case 'point':
+      eachLiving(s, ev, (me) => pointedAt(s, me, c.cls, ev));
+      break;
+    case 'select': {
+      const me = targetOf(s, c.who);
+      if (me.pet.dead) break;
+      s.selected = me.id;
+      forCritter(me, ev, () => tapped(s, me));
+      // The other one, if it can see it, takes the tap as a point at this critter: what you say next is its name (MC2).
+      for (const other of living(s)) {
+        if (other !== me && inSight(s, other, me.pet.x)) forCritter(other, ev, () => pointedAt(s, other, CRITTER, ev));
+      }
+      break;
+    }
+    case 'call': {
+      const me = targetOf(s, c.who);
+      forCritter(me, ev, () => called(s, me));
+      break;
+    }
+    case 'feed': {
+      const me = targetOf(s, c.who);
+      forCritter(me, ev, () => handFeed(s, me, ev));
+      break;
+    }
+    case 'unpoint':
+      eachLiving(s, ev, (me) => unpointed(s, me));
+      break;
+    case 'seen':
+      if (typeof c.on === 'boolean') s.seen = c.on;
+      break;
+    case 'hold':
+      holdByHand(s, c.id, c.x, ev);
+      break;
+    case 'hand': {
+      // The player's hand comes into the room (the pointer is over it), moves about in it, or leaves.
+      const hand = s.objects.find((o) => o.kind === 'hand');
+      if (!hand) break;
+      if (c.x === null) {
+        hand.present = false;
+      } else if (typeof c.x === 'number' && Number.isFinite(c.x)) {
+        hand.present = true;
+        hand.x = clampRoom(s, c.x);
+        hand.homeX = hand.x;
+        hand.vx = 0;
+      }
+      break;
+    }
+    case 'move':
+      moveThing(s, c.id, c.x, c.onto, ev);
+      break;
+    case 'toggle':
+      toggleThing(s, c.id, ev);
+      break;
+    case 'forget': {
+      const me = targetOf(s, c.who);
+      if (typeof c.word === 'string') forgetWord(me, c.word);
+      break;
+    }
+    case 'add':
+      addCritter(s, ev);
+      break;
+  }
+}
+
+/** It hears what the player said. */
+function heardSaid(s: SimState, me: Critter, text: string, ev: SimEvent[]): void {
+  const g = me.genome;
+  // Words aimed at the other critter by name ("mo eat", and Mo is the other): it only overhears them (MC9). They
+  // still teach it, and your voice is still company.
+  if (otherOf(s, me) && aimedAtOther(me, text, CRITTER)) {
+    hear(s, me, text, ev, true);
+    reduceDrive(s, me, LONELINESS, g.chem.voiceLonelinessRelief, 'your voice');
+    return;
+  }
+  // Its word for a cry ("good", "no"): a little of that feeling, and an answer to a word already on its mind, before it
+  // hears the rest (pass 15). "jump good" doesn't answer "jump" from the same sentence.
+  const answered = cryWordsSaid(s, me, text, ev);
+  // "no candle" is not "go to the candle": the thing's name doesn't call it over (measured, the call drew it back to
+  // the candle and it touched it more). The lesson is aimed at the thing anyway (tickAim).
+  const notThat = me.lang.aim.at > s.tick ? me.lang.aim.cls : -1;
+  const calledBefore = notThat >= 0 ? me.brain.heardNoun[notThat] : 0;
+  const before = ev.length;
+  // It hears the words first, then enjoys the company (so "lonely" is heard while it is still lonely).
+  const loudest = hear(s, me, text, ev);
+  if (notThat >= 0) me.brain.heardNoun[notThat] = calledBefore;
+  reduceDrive(s, me, LONELINESS, g.chem.voiceLonelinessRelief, 'your voice');
+  // Asleep, a command it knows (its name included) is a call to get up first: "Spot, eat!" wakes it, and the
+  // command is still ringing when it is up.
+  if (me.pet.asleep) {
+    let call = 0;
+    for (let v = 0; v < VERBS.length; v++) if (v !== SLEEP && v !== WAKE_UP) call = Math.max(call, me.brain.heardVerb[v]);
+    if (call > me.brain.heardVerb[WAKE_UP]) me.brain.heardVerb[WAKE_UP] = call;
+  }
+  const heardEvent = ev.slice(before).find((e) => e.type === 'heard');
+  if (heardEvent && heardEvent.type === 'heard' && !me.pet.asleep) say(s, me, echoFor([...answered, ...heardEvent.words]), ev);
+  // If any of it meant something, stop and think again. Asleep, anything said stirs it.
+  if (loudest >= g.lang.reactAbove || me.pet.asleep) scheduleRedecide(s, me, g.brain.reactionSec);
+  // Torn about a word (pass 15): it holds still with its head tilted, and acts when that's over.
+  if (me.pet.tiltUntil > s.tick) scheduleRedecide(s, me, (me.pet.tiltUntil - s.tick) / TICK_HZ);
+}
+
+/** The player pats it. */
+function patted(s: SimState, me: Critter, ev: SimEvent[]): void {
+  const g = me.genome;
+  // A pat that answers a word ("yes, that") is not a surprise: it won't make the pet cry out.
+  // The answer is worked out before the pat eases its loneliness, so "lonely" can still be confirmed.
+  const answering = pendingLive(s, me);
+  const confirmed = answering ? confirmPending(s, me, ev) : [];
+  if (answering) quietYelps(s, me);
+  // Mostly a drive reducer (company eases loneliness), plus a small reward that is always there so teaching feels
+  // fair even when the pet isn't lonely. In some low states it counts for less (anger) or more (trauma).
+  // Since the twelfth pass a pat also eases tiredness and fear. That part is quiet: no reward of its own, so a pat
+  // teaches as strongly as before and a calm pat still doesn't make it squeal.
+  const answers = lowMods(me).answers;
+  const fromDrive = reduceDrive(s, me, LONELINESS, g.chem.patLonelinessRelief * answers, 'a pat');
+  driftDrive(me, TIREDNESS, -g.chem.patTirednessRelief * answers);
+  driftDrive(me, FEAR, -g.chem.patFearRelief * answers);
+  // (Thirteenth pass: and upset, quietly too.)
+  driftDrive(me, DISTRESS, -g.chem.patUpsetRelief * answers);
+  injectReward(me, g.chem.patRewardFloor * answers);
+  me.pet.lastPattedAt = s.tick;
+  // (A pat backs its praise word, if it was said a moment ago: pass 15.)
+  backCryWords(s, me, DELIGHTED);
+  ev.push({ type: 'reward', tick: s.tick, amount: fromDrive + g.chem.patRewardFloor * answers, source: 'a pat' });
+  if (answering) say(s, me, echoFor(confirmed), ev);
+  // (One pat doesn't stir a sleeping pet: Rob, 11/20. It sleeps on, a little less tired. A few in quick succession
+  // do wake it: thirteenth pass, Rob.)
+  if (me.pet.asleep) patWhileAsleep(s, me, ev);
+}
+
+/** The player scolds it. */
+function scolded(s: SimState, me: Critter, ev: SimEvent[]): void {
+  const g = me.genome;
+  if (pendingLive(s, me)) quietYelps(s, me);
+  const answers = lowMods(me).answers;
+  const fromDrive = raiseDrive(s, me, DISTRESS, g.chem.scoldDistress * answers, 'a scolding');
+  injectPunishment(me, g.chem.scoldPunishmentFloor * answers);
+  me.pet.lastScoldedAt = s.tick;
+  backCryWords(s, me, HURT);
+  ev.push({ type: 'punishment', tick: s.tick, amount: fromDrive + g.chem.scoldPunishmentFloor * answers, source: 'a scolding' });
+  // If a word is still on its mind, the scolding also means "no, that's not what it means",
+  // and it won't try the same thing again for a while.
+  if (pendingLive(s, me)) {
+    denyPending(s, me);
+    me.brain.tried[actionInFocus(s, me)] += g.lang.triedStep;
+  }
+  // Right after it carried out a word it knows, the scolding is about the word too (pass 15).
+  correctWord(s, me, ev);
+  // A scolding stops it in its tracks.
+  scheduleRedecide(s, me, g.brain.reactionSec);
+}
+
+/** The player tapped a thing in the room: for this critter, a point at it, if it can see it. */
+function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void {
+  const g = me.genome;
+  // You can only point at something that is there, and (thirteenth pass, Rob) that it can see from where it is. A tap
+  // on a thing out of its sight makes no point and takes back any earlier one; the page says it can't see that.
+  const target = Number.isInteger(cls) && cls >= 0 && cls < CLASSES.length ? objectOfClass(s, me, cls) : null;
+  if (target && !inSight(s, me, target.x)) {
+    if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
+    me.brain.pointed.fill(0);
+    ev.push({ type: 'unseen', tick: s.tick, kind: target.kind });
+    return;
+  }
+  if (!target) return;
+  // A click means this thing and nothing else. If a word was waiting for a "yes" about
+  // something else, the player has moved on.
+  if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
+  me.brain.pointed.fill(0);
+  me.brain.shown.fill(0);
+  me.brain.pointed[cls] = 1;
+  me.brain.called = 0;
+  me.brain.selected = 0;
+  // If the player had already started typing, the point changes what the word is about:
+  // take the note again so it includes the pointing.
+  const note = me.lang.listening;
+  if (note.tick >= 0 && s.tick - note.tick <= g.lang.listenWindowSec * TICK_HZ) startListening(s, me);
+  scheduleRedecide(s, me, g.brain.reactionSec);
+}
+
+/** The player tapped this critter: "this is about you". It stops and looks at the player; the next word is about its inside. */
+function tapped(s: SimState, me: Critter): void {
+  const g = me.genome;
+  if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
+  me.brain.selected = 1;
+  me.brain.called = 0;
+  me.brain.pointed.fill(0);
+  me.brain.shown.fill(0);
+  me.pet.calledAt = s.tick;
+  if (me.brain.heardVerb[WAIT] < 1) me.brain.heardVerb[WAIT] = 1;
+  const note = me.lang.listening;
+  if (note.tick >= 0 && s.tick - note.tick <= g.lang.listenWindowSec * TICK_HZ) startListening(s, me);
+  scheduleRedecide(s, me, g.brain.reactionSec);
+}
+
+/** "Hey, you." It stops and looks at the player, and the next word is about the pet itself. */
+export function called(s: SimState, me: Critter): void {
+  const g = me.genome;
+  if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
+  me.brain.called = 1;
+  me.brain.selected = 0;
+  me.brain.pointed.fill(0);
+  me.brain.shown.fill(0);
+  me.pet.calledAt = s.tick;
+  if (me.brain.heardVerb[WAIT] < 1) me.brain.heardVerb[WAIT] = 1;
+  const note = me.lang.listening;
+  if (note.tick >= 0 && s.tick - note.tick <= g.lang.listenWindowSec * TICK_HZ) startListening(s, me);
+  scheduleRedecide(s, me, g.brain.reactionSec);
+}
+
+/** The tap opened a thing's button; pressing the button means the tap was about the button, not about naming it. */
+function unpointed(s: SimState, me: Critter): void {
+  if (!me.brain.pointed.some((p) => p > 0)) return;
+  me.brain.pointed.fill(0);
+  const note = me.lang.listening;
+  if (note.tick >= 0 && s.tick - note.tick <= me.genome.lang.listenWindowSec * TICK_HZ) startListening(s, me);
+}
+
+/**
+ * The player lights the candle or blows it out, shuts the jack-in-the-box once it has popped, squeezes the doll, presses
+ * the jambox, switches the lamp, or fills the soup or the urn. (Opening the jack is the pet's doing, never the player's:
+ * the fright has to follow something the pet did.)
+ */
+function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
+  const g = worldGenome(s);
+  const o = s.objects.find((t) => t.id === id);
+  if (!o) return;
+  // Lighting a candle the pet holds: the player takes it and puts it down first. A burn the pet didn't cause would
+  // punish whatever it happened to be doing.
+  if (o.kind === 'candle') {
+    eachLiving(s, ev, (me) => {
+      if (me.pet.holding === o.id) letGo(s, me, ev, true);
+    });
+  }
+  if (o.kind === 'doll' && o.present) {
+    // Squeezing the doll: it squeaks, and every critter hears it.
+    eachLiving(s, ev, (me) => squeak(s, me, ev, 'you'));
+    return;
+  }
+  if (o.kind === 'jambox' && o.present) {
+    // Pressing the jambox: music on, or off while it plays (Rob, 11/20).
+    pressJambox(s, o, 'you', ev);
+    return;
+  }
+  if (o.kind === 'lamp' && o.present) {
+    // The lava lamp's switch (thirteenth pass).
+    switchLamp(s, o, 'you', ev);
+    return;
+  }
+  if (o.kind === 'urn' && o.present) {
+    // Refilling the urn (thirteenth pass): back to full, whenever it isn't. Its look catches the eye, like the soup's.
+    if (s.urn.drinks >= g.world.urnDrinks) return;
+    s.urn.drinks = g.world.urnDrinks;
+    setState(o, 'full');
+    catchEye(s, o, g.world.fillCatch);
+    ev.push({ type: 'toggled', tick: s.tick, kind: o.kind, state: o.state });
+    return;
+  }
+  if (o.kind === 'candle') setState(o, o.state === 'lit' ? 'out' : 'lit');
+  else if (o.kind === 'jack' && o.state === 'open') setState(o, 'shut');
+  else if (o.kind === 'soup' && o.state === 'empty') {
+    setState(o, 'full');
+    // A fresh bowl's smell: it catches the eye, strongly at first.
+    catchEye(s, o, g.world.fillCatch);
+  } else return;
+  ev.push({ type: 'toggled', tick: s.tick, kind: o.kind, state: o.state });
+}
+
+/**
+ * The player holds the food up to its mouth, and it takes it: luring, as you would with a puppy. It needs no words,
+ * so it is the way to get a bite out of a pet that doesn't know "eat" yet, and the bite is an "eat" the player can
+ * say the word over and pat. It is a real meal: a hungry pet feels the relief, and that teaches it food is good.
+ * The pet chews from the hand for longer than a meal it takes itself, so there is time to say the word.
+ */
+function handFeed(s: SimState, me: Critter, ev: SimEvent[]): void {
+  const food = objectOfClass(s, me, FOOD);
+  if (!food) return;
+  // Picking the food up was about getting it, not naming it: nothing is singled out any more.
+  if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
+  // If it was guessing what a word means, the guessing is set aside while it eats from your hand: the clock stops for
+  // the bite, and the bite is not one of its guesses (an unpatted one does not count as "not eat", see decide()).
+  if (pendingLive(s, me) && me.lang.pending.guessing) me.lang.pending.until += secToTicks(me.genome.body.handFedSec);
+  // A word said just before is about this bite, not about how it was feeling: stop waiting for a pat about that.
+  me.lang.pending.holdUntil = -1;
+  me.brain.pointed.fill(0);
+  me.brain.shown.fill(0);
+  me.brain.called = 0;
+  me.brain.selected = 0;
+  if (s.youHold === food.id) s.youHold = -1;
+  // The food ends up right in front of it. If it is not finished, it stays there on the floor.
+  const pet = me.pet;
+  // (Held out to it while it has the food in its mouth: it lets go, and eats from your hand.)
+  if (pet.holding === food.id) letGo(s, me, ev, true);
+  food.vx = 0;
+  food.x = clampRoom(s, pet.x + pet.facing * me.genome.body.reach * 0.5);
+  if (Math.abs(food.x - pet.x) < 1) food.x = clampRoom(s, pet.x - pet.facing * me.genome.body.reach * 0.5);
+  // (Up on the platform, what it doesn't finish is left up there.)
+  const perch = perchOf(s, me);
+  food.on = perch ? perch.id : -1;
+  if (perch) food.x = onPlatformX(s, perch, food.x);
+  pet.previousAction = pet.action;
+  pet.attention = FOOD;
+  pet.action = EAT;
+  me.brain.redecideAt = -1;
+  beginAction(s, me, ev);
+  pet.handFed = true;
+  pet.prompted = true;
+  // It is on its mind at once, so a word said in the same moment is pinned on the bite.
+  me.lang.nounTrace[FOOD] = 1;
+  me.lang.verbTrace[EAT] = me.genome.lang.verbSalienceActing;
+  ev.push({ type: 'handfed', tick: s.tick });
+}

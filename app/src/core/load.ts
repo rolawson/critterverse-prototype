@@ -1,0 +1,379 @@
+// The rest of loading, for a save of any version once it is a room of critters: names brought up to date, anything taken out
+// dropped, arrays laid out for this build, every number checked, and anything new put in.
+
+import { ATT, DEC, addMissingInstincts } from './brain.ts';
+import type { Genome } from './genome.ts';
+import { defaultGenome } from './genome.ts';
+import type { Critter, KindName, Layout, LayoutKey, SimState, Tract } from './types.ts';
+import { CLASSES, DRIVES, KINDS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
+import { GRABBABLE, KIND_DEFS, canGoOnPlatform, ROOMS, classIndexFor } from './world.ts';
+import { JAM_MINUTES, USED_MAX, USED_NAME_MAX } from './base.ts';
+import { newObject, setState } from './room.ts';
+import type { LoadNotes } from './save.ts';
+import { notASave } from './save.ts';
+import { instinctsNewSince, renameOldNames, retireOldThings, retiredName, upgradeLayout } from './upgrade.ts';
+
+function sameLayout(a: Layout, b: Layout): boolean {
+  const same = (x: string[], y: string[]): boolean => x.length === y.length && x.every((n, i) => n === y[i]);
+  return same(a.classes, b.classes) && same(a.verbs, b.verbs) && same(a.drives, b.drives) && same(a.states, b.states) && !!a.holds === !!b.holds;
+}
+
+function isLayout(l: unknown): l is Layout {
+  const names = (a: unknown): boolean => Array.isArray(a) && a.every((n) => typeof n === 'string');
+  const o = l as Layout;
+  return !!o && typeof o === 'object' && names(o.classes) && names(o.verbs) && names(o.drives) && names(o.states) && (o.holds === undefined || typeof o.holds === 'boolean');
+}
+
+/**
+ * The rest of loading, for a save of any version once it is a room of critters: names brought up to date, anything
+ * taken out dropped, arrays laid out for this build, every number checked, and anything new put in.
+ */
+export function loadRoom(s: SimState, savedVersion: number, respread: boolean, capped: boolean): { state: SimState; notes: LoadNotes } {
+  const bad = notASave;
+  for (const me of s.critters) renameOldNames(s, me);
+  if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full')) bad();
+  /** The layout it was saved with, before it is brought up to date. */
+  const savedLayout = s.layout;
+  // Only ever upgraded, never cut down: a save naming anything this build doesn't have (made by a newer build, or
+  // broken) is refused, rather than loaded with what it learned about that thing thrown away. Names must be unique.
+  // The one exception is what was taken out on purpose (RETIRED): that is dropped, and the page says so.
+  {
+    const now = currentLayout();
+    const fits = (from: string[], to: string[], kind: LayoutKey): boolean =>
+      new Set(from).size === from.length && from.every((n) => to.includes(n) || retiredName(kind, n));
+    if (
+      !fits(savedLayout.classes, now.classes, 'classes') ||
+      !fits(savedLayout.verbs, now.verbs, 'verbs') ||
+      !fits(savedLayout.drives, now.drives, 'drives') ||
+      !fits(savedLayout.states, now.states, 'states')
+    )
+      bad();
+  }
+  const retired = retireOldThings(s, savedLayout);
+  if (!sameLayout(s.layout, currentLayout())) upgradeLayout(s, s.layout);
+  // The full room is twice as wide since the tenth pass: each thing goes to its new place (a thing the pet holds stays
+  // in its paws), and the pet to the middle. Walking across it takes longer, so it gives up walking over later.
+  if (respread && Array.isArray(s.objects)) {
+    const room = ROOMS[s.room];
+    for (const o of s.objects) {
+      const home = room.things.find((r) => r && o && r.kind === o.kind);
+      if (!home) continue;
+      o.x = home.x;
+      o.homeX = home.x;
+      o.vx = 0;
+    }
+    for (const me of s.critters) {
+      me.pet.x = room.petX;
+      // (A pet saved asleep wakes up where it went to sleep: on its bed, or by the doll.)
+      const bed = me.pet.asleep ? s.objects.find((o) => o.cls === me.pet.attention && o.present) : undefined;
+      if (bed) me.pet.x = bed.x;
+      me.genome.body.approachTimeoutSec = Math.max(me.genome.body.approachTimeoutSec, defaultGenome().body.approachTimeoutSec);
+    }
+  }
+
+  // The lava lamp turns on and off since the thirteenth pass: a lamp saved before that (always going) comes in off.
+  let lampOff = false;
+  if (Array.isArray(s.objects)) {
+    for (const o of s.objects) {
+      if (!o || o.kind !== 'lamp' || o.state === 'off' || o.state === 'on') continue;
+      setState(o, 'off');
+      lampOff = true;
+    }
+  }
+
+  const numbers = (a: unknown, length: number): boolean =>
+    Array.isArray(a) && a.length === length && a.every((n) => typeof n === 'number' && Number.isFinite(n));
+  const tract = (t: Tract | undefined, nIn: number, nOut: number): boolean =>
+    !!t &&
+    t.nIn === nIn &&
+    t.nOut === nOut &&
+    [t.excFast, t.excSlow, t.inhFast, t.inhSlow, t.responsible].every((a) => numbers(a, nIn * nOut));
+  const C = CLASSES.length;
+  const V = VERBS.length;
+  const W = WHO.length;
+  const Y = YELPS.length;
+  const D = DRIVES.length;
+  const whole = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n);
+  const spellings = (a: unknown): boolean => a === undefined || (Array.isArray(a) && a.length <= 200 && a.every((x) => typeof x === 'string' && x.length <= 80));
+  const unitNumbers = (a: unknown, length: number): boolean => numbers(a, length) && (a as number[]).every((n) => n >= 0 && n <= 1);
+  const int = (n: unknown): boolean => Number.isInteger(n);
+
+  /** Everything about one critter checks out, and what it holds or stands on is in the room. */
+  const critterOk = (me: Critter): boolean =>
+    numbers(me.chem.drives, DRIVES.length) &&
+    whole(me.chem.reward) &&
+    whole(me.chem.punishment) &&
+    whole(me.chem.yuck) &&
+    me.chem.yuck >= 0 &&
+    whole(me.chem.health) &&
+    me.chem.health >= 0 &&
+    me.chem.health <= 1 &&
+    typeof me.pet.prompted === 'boolean' &&
+    typeof me.pet.ill === 'boolean' &&
+    unitNumbers(me.pet.low, D) &&
+    numbers(me.pet.deathClock, D) &&
+    me.pet.deathClock.every((n) => n >= 0) &&
+    typeof me.pet.dead === 'boolean' &&
+    int(me.pet.diedOf) &&
+    me.pet.diedOf >= -1 &&
+    me.pet.diedOf < D &&
+    (!me.pet.dead || me.pet.diedOf >= 0) &&
+    int(me.pet.diedAt) &&
+    int(me.pet.lastSobAt) &&
+    usedCounts(me.pet.used) &&
+    tract(me.brain.attention, ATT.size, C) &&
+    tract(me.brain.decision, DEC.size, V) &&
+    numbers(me.brain.attentionFatigue, C) &&
+    numbers(me.brain.actionFatigue, V) &&
+    numbers(me.brain.heardNoun, C) &&
+    numbers(me.brain.heardVerb, V) &&
+    numbers(me.brain.pointed, C) &&
+    numbers(me.brain.shown, C) &&
+    whole(me.brain.called) &&
+    whole(me.brain.selected) &&
+    numbers(me.brain.tried, V) &&
+    numbers(me.brain.attentionScores, C) &&
+    numbers(me.brain.actionScores, V) &&
+    whole(me.brain.redecideAt) &&
+    numbers(me.lang.nounTrace, C) &&
+    numbers(me.lang.verbTrace, V) &&
+    unitNumbers(me.lang.yelpTrace, Y) &&
+    !!me.lang.listening &&
+    whole(me.lang.listening.tick) &&
+    numbers(me.lang.listening.noun, C) &&
+    numbers(me.lang.listening.verb, V) &&
+    numbers(me.lang.listening.who, W) &&
+    unitNumbers(me.lang.listening.feel, D) &&
+    unitNumbers(me.lang.listening.yelp, Y) &&
+    !!me.lang.pending &&
+    Array.isArray(me.lang.pending.texts) &&
+    me.lang.pending.texts.every((t) => typeof t === 'string') &&
+    whole(me.lang.pending.since) &&
+    whole(me.lang.pending.until) &&
+    whole(me.lang.pending.holdUntil) &&
+    typeof me.lang.pending.guessing === 'boolean' &&
+    Array.isArray(me.lang.words) &&
+    me.lang.words.every(
+      (w) =>
+        !!w &&
+        typeof w.text === 'string' &&
+        numbers(w.noun, C) &&
+        numbers(w.verb, V) &&
+        numbers(w.who, W) &&
+        unitNumbers(w.feel, D) &&
+        unitNumbers(w.yelp, Y) &&
+        whole(w.timesHeard) &&
+        typeof w.known === 'boolean' &&
+        // How the player spelled it (tenth pass). Older saves have none.
+        (w.spelling === undefined || (typeof w.spelling === 'string' && w.spelling.length <= 80)) &&
+        // Near-words (11/21): optional lists of spellings. Older saves have none.
+        spellings(w.alsoSpelled) &&
+        spellings(w.keptApart) &&
+        // Pass 15: optional doubt, and a cry word's pull and the hearing it waits to see backed.
+        (w.doubtUntil === undefined || int(w.doubtUntil)) &&
+        (w.pull === undefined || (whole(w.pull) && w.pull >= 0 && w.pull <= 1)) &&
+        (w.cryHeardAt === undefined || int(w.cryHeardAt)),
+    ) &&
+    !!me.lang.lastKnown &&
+    Array.isArray(me.lang.lastKnown.texts) &&
+    me.lang.lastKnown.texts.length <= 20 &&
+    me.lang.lastKnown.texts.every((x) => typeof x === 'string') &&
+    int(me.lang.lastKnown.tick) &&
+    !!me.lang.actedOn &&
+    Array.isArray(me.lang.actedOn.texts) &&
+    me.lang.actedOn.texts.length <= 20 &&
+    me.lang.actedOn.texts.every((x) => typeof x === 'string') &&
+    int(me.lang.actedOn.tick) &&
+    int(me.lang.actedOn.action) &&
+    me.lang.actedOn.action >= 0 &&
+    me.lang.actedOn.action < V &&
+    int(me.lang.actedOn.cls) &&
+    me.lang.actedOn.cls >= -1 &&
+    me.lang.actedOn.cls < C &&
+    !!me.lang.aim &&
+    int(me.lang.aim.at) &&
+    int(me.lang.aim.cls) &&
+    me.lang.aim.cls >= -1 &&
+    me.lang.aim.cls < C &&
+    whole(me.lang.aim.amount) &&
+    me.lang.aim.amount >= 0 &&
+    me.lang.aim.amount <= 1 &&
+    int(me.pet.tiltUntil) &&
+    (me.lang.pending.near === undefined ||
+      (!!me.lang.pending.near && typeof me.lang.pending.near.heard === 'string' && typeof me.lang.pending.near.word === 'string')) &&
+    whole(me.pet.x) &&
+    whole(me.pet.facing) &&
+    int(me.pet.attention) &&
+    me.pet.attention >= -1 &&
+    me.pet.attention < C &&
+    int(me.pet.action) &&
+    me.pet.action >= 0 &&
+    me.pet.action < V &&
+    (me.pet.phase === 'approach' || me.pet.phase === 'act') &&
+    int(me.pet.phaseTicks) &&
+    typeof me.pet.effectDone === 'boolean' &&
+    int(me.pet.actionStartedAt) &&
+    whole(me.pet.said.tick) &&
+    int(me.pet.lastSpokeAt) &&
+    int(me.pet.lastPattedAt) &&
+    int(me.pet.lastScoldedAt) &&
+    int(me.pet.previousAction) &&
+    me.pet.previousAction >= 0 &&
+    me.pet.previousAction < V &&
+    !!me.pet.said &&
+    typeof me.pet.said.text === 'string' &&
+    whole(me.pet.calledAt) &&
+    !!me.pet.lastYelp &&
+    int(me.pet.lastYelp.kind) &&
+    me.pet.lastYelp.kind >= -1 &&
+    me.pet.lastYelp.kind < Y &&
+    whole(me.pet.lastYelp.tick) &&
+    int(me.pet.yelpReadyAt) &&
+    int(me.pet.lastFeltAt) &&
+    typeof me.pet.handFed === 'boolean' &&
+    typeof me.pet.startled === 'boolean' &&
+    // The thing in the player's hand is one that is there, and not in the pet's mouth.
+    (s.youHold === -1 || s.objects.some((o) => o.id === s.youHold && o.present && o.kind !== 'hand' && o.id !== me.pet.holding)) &&
+    // A thing up on a platform is on one that is there, and is a thing that can go up.
+    s.objects.every((o) => o.on === -1 || (canGoOnPlatform(o.kind) && o.id !== me.pet.holding && s.objects.some((p) => p.id === o.on && p.kind === 'platform' && p.present))) &&
+    int(me.pet.holding) &&
+    (me.pet.holding === -1 || s.objects.some((o) => o.id === me.pet.holding && o.present && GRABBABLE.includes(o.kind))) &&
+    typeof me.pet.asleep === 'boolean' &&
+    int(me.pet.wakeAt) &&
+    // Asleep, it is doing "sleep" (or still walking over to its bed to do it).
+    (!me.pet.asleep || VERBS[me.pet.action] === 'sleep') &&
+    int(me.pet.perch) &&
+    (me.pet.perch === -1 || s.objects.some((o) => o.id === me.pet.perch && o.kind === 'platform' && o.present)) &&
+    // (Never asleep up there: it would fall.)
+    (me.pet.perch === -1 || !me.pet.asleep) &&
+    int(me.pet.squeaksHeard) &&
+    me.pet.squeaksHeard >= 0 &&
+    int(me.pet.squeakAt) &&
+    Array.isArray(me.pet.patsAsleep) &&
+    me.pet.patsAsleep.length <= 20 &&
+    me.pet.patsAsleep.every((t) => Number.isInteger(t)) &&
+    int(me.pet.cureUntil) &&
+    numbers(me.pet.cureDrives, D) &&
+    expectations(me.pet.expects, D) &&
+    !!me.pet.letDown &&
+    (me.pet.letDown.kind === '' || (KINDS as readonly string[]).includes(me.pet.letDown.kind)) &&
+    int(me.pet.letDown.drive) &&
+    me.pet.letDown.drive >= -1 &&
+    me.pet.letDown.drive < D &&
+    int(me.pet.letDown.until) &&
+    // (How much it likes the other critter: C1a. A save from before has it filled in.)
+    !!me.social &&
+    whole(me.social.affinity) &&
+    me.social.affinity >= 0 &&
+    me.social.affinity <= 1;
+  const ok =
+    whole(s.tick) &&
+    whole(s.rng) &&
+    typeof s.seen === 'boolean' &&
+    int(s.youHold) &&
+    !!s.jam &&
+    int(s.jam.until) &&
+    numbers(s.jam.log, JAM_MINUTES) &&
+    int(s.jam.minute) &&
+    Array.isArray(s.objects) &&
+    s.objects.every(
+      (o) =>
+        !!o &&
+        whole(o.x) &&
+        whole(o.vx) &&
+        whole(o.homeX) &&
+        whole(o.returnsAt) &&
+        typeof o.present === 'boolean' &&
+        (KINDS as readonly string[]).includes(o.kind) &&
+        typeof o.state === 'string' &&
+        (KIND_DEFS[o.kind].states.length === 0 ? o.state === '' : KIND_DEFS[o.kind].states.includes(o.state)) &&
+        int(o.id) &&
+        int(o.cls) &&
+        o.cls === classIndexFor(o.kind, o.state) &&
+        int(o.on) &&
+        int(o.catchAt) &&
+        whole(o.catchPull) &&
+        // (The other critter is never one of the room's things: C1a.)
+        o.kind !== 'critter' &&
+        (o.movedBy === undefined || int(o.movedBy)),
+    ) &&
+    new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
+    !!s.plant &&
+    whole(s.plant.grownSec) &&
+    s.plant.grownSec >= 0 &&
+    int(s.plant.wateredUntil) &&
+    !!s.urn &&
+    int(s.urn.drinks) &&
+    s.urn.drinks >= 0 &&
+    s.urn.drinks <= 100 &&
+    // (The urn looks empty exactly when it has no drinks left.)
+    s.objects.every((o) => o.kind !== 'urn' || (o.state === 'empty') === (s.urn.drinks === 0)) &&
+    !!s.glimmer &&
+    typeof s.glimmer.dollBedArmed === 'boolean' &&
+    int(s.glimmer.dollBedApartSince) &&
+    Array.isArray(s.glimmer.shows) &&
+    s.glimmer.shows.length <= 10 &&
+    s.glimmer.shows.every((g) => !!g && Array.isArray(g.ids) && g.ids.every((id) => int(id)) && int(g.window) && int(g.until)) &&
+    sameLayout(s.layout, currentLayout()) &&
+    s.critters.every(critterOk) &&
+    // (Two critters never hold the same thing.)
+    new Set(s.critters.map((c) => c.pet.holding).filter((h) => h >= 0)).size === s.critters.filter((c) => c.pet.holding >= 0).length;
+  if (!ok) bad();
+
+  // Anything its room has that it was saved without (a pet from before the candle) is put in the room, where a
+  // newborn would find it.
+  const addedThings: KindName[] = [];
+  let nextId = s.objects.reduce((m, o) => Math.max(m, o.id), -1) + 1;
+  for (const r of ROOMS[s.room].things) {
+    if (s.objects.some((o) => o.kind === r.kind)) continue;
+    s.objects.push(newObject(nextId++, r.kind, r.x));
+    addedThings.push(r.kind);
+  }
+
+  // A pet born before the 5th pass has no urge to eat when hungry, so it would never feed itself however long it
+  // was played with: give it that one instinct, and nothing else, so an old pet otherwise behaves as it did.
+  // Only for a save made before this build (version 6). The eating fix did not change the save version, and later
+  // builds re-saved old pets as version 4 or 5 with their old genome, so the version alone can't tell a pet born
+  // before the fix; but a pet saved by this build or later is never changed on load, so a replay stays exact.
+  const eatingUrge = defaultGenome().brain.instincts.filter((g) => g.tract === 'decision' && g.input === 'feel:hunger' && g.output === 'eat');
+  const added: Genome['brain']['instincts'] = [];
+  for (const me of s.critters) {
+    if (savedVersion < 6) added.push(...addMissingInstincts(me.genome, me.brain.attention, me.brain.decision, eatingUrge));
+    // Listening for words about anything new since it was saved: a newborn is born with these, and without them a word
+    // for the candle could never turn its head. Only for what is new, so nothing it already had is touched.
+    if (!sameLayout(savedLayout, currentLayout())) {
+      for (const g of addMissingInstincts(me.genome, me.brain.attention, me.brain.decision, instinctsNewSince(savedLayout), true)) added.push(g);
+    }
+  }
+  // The player's hand is wherever the pointer is now, not where it was when the pet was saved: it starts away.
+  for (const o of s.objects) if (o.kind === 'hand') o.present = false;
+  // Nothing is in the player's hand when the page opens.
+  s.youHold = -1;
+  // The page says when it is in view; until it does, it is.
+  s.seen = true;
+  const notes: LoadNotes = {
+    gaveEatingUrge: added.some((g) => g.tract === 'decision' && g.input === 'feel:hunger' && g.output === 'eat' && g.weight > 0),
+    eased: capped,
+    addedInstincts: added.map((g) => `${g.input} -> ${g.output}`),
+    addedThings,
+    removedThings: retired.removed,
+    forgotWords: retired.forgot,
+    respread,
+    lampOff,
+  };
+  return { state: s, notes };
+}
+
+/** A save's expectations: by name, a number a feeling, finite and not negative, and not too many. */
+function expectations(x: unknown, n: number): boolean {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
+  const entries = Object.entries(x as Record<string, unknown>);
+  return entries.length <= USED_MAX && entries.every(([k, v]) => k.length <= USED_NAME_MAX && Array.isArray(v) && v.length === n && v.every((y) => typeof y === 'number' && Number.isFinite(y) && y >= 0));
+}
+
+/** A save's counts: names to how used it is, finite and not negative, and not too many. */
+function usedCounts(u: unknown): boolean {
+  if (!u || typeof u !== 'object' || Array.isArray(u)) return false;
+  const entries = Object.entries(u as Record<string, unknown>);
+  return entries.length <= USED_MAX && entries.every(([k, v]) => k.length <= USED_NAME_MAX && typeof v === 'number' && Number.isFinite(v) && v >= 0);
+}

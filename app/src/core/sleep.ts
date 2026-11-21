@@ -1,0 +1,96 @@
+// Going to sleep and waking up: what keeps it from sleeping by itself, a fright or a pat waking it, falling asleep and getting
+// up.
+
+import { driftDrive } from './chemistry.ts';
+import { lowMods } from './low.ts';
+import type { Critter, KindName, SimEvent, SimState, WorldObject } from './types.ts';
+import { DRIVES } from './types.ts';
+import { ROOMS, sensesOf } from './world.ts';
+import { beginAction } from './action.ts';
+import { TIREDNESS, WAKE_UP, secToTicks } from './base.ts';
+import { letGo } from './movement.ts';
+import { affordanceFor } from './things/affordance.ts';
+
+/** A pat while it sleeps: one doesn't wake it, a few in quick succession do (thirteenth pass, Rob). */
+export function patWhileAsleep(s: SimState, me: Critter, ev: SimEvent[]): void {
+  const b = me.genome.body;
+  const since = s.tick - secToTicks(b.patWakeWindowSec);
+  const pats = [...me.pet.patsAsleep.filter((t) => t > since), s.tick].slice(-10);
+  me.pet.patsAsleep = pats;
+  if (b.patsToWake > 0 && pats.length >= b.patsToWake) wakeUp(s, me, ev, 'you');
+}
+
+/**
+ * Would it go to sleep here by itself (Rob, 11/20)? Not within a lit candle's light or the lava lamp's while it is on, not
+ * near the jambox while it plays, and not near a window. (Told "sleep", it sleeps anywhere: see `canDo`.)
+ */
+export function quietForSleep(s: SimState, me: Critter, x: number): boolean {
+  return whyNoSleep(s, me, x) === null;
+}
+
+/**
+ * What keeps it from going to sleep here by itself, if anything: a thing's light or sound reaching here (its `senses`),
+ * or a window.
+ */
+export function whyNoSleep(s: SimState, me: Critter, x: number): KindName | 'window' | null {
+  const b = me.genome.body;
+  if (!(b.sleepNeedsQuiet > 0)) return null;
+  for (const o of s.objects) {
+    if (!o.present || me.pet.holding === o.id) continue;
+    const d = Math.abs(o.x - x);
+    const senses = sensesOf(o.cls);
+    const light = senses.light?.(me.genome);
+    if (light && d <= light.range) return o.kind;
+    const sound = senses.sound?.(me.genome);
+    if (sound && d <= sound.keepsAwake) return o.kind;
+  }
+  return ROOMS[s.room].windows.some(([lo, hi]) => x >= lo - b.sleepWindowNear && x <= hi + b.sleepWindowNear) ? 'window' : null;
+}
+
+/** A fright wakes it up (thirteenth pass, Rob): tiredness falls by as much as fear rose, quietly (no reward). */
+export function frightWakes(me: Critter, rise: number): void {
+  if (rise > 0) driftDrive(me, TIREDNESS, -rise * me.genome.world.frightWakes);
+}
+
+/**
+ * It wakes up: by itself, once it has slept enough, or because the player woke it (stirred it and it chose to get up,
+ * or fed it, or pulled the bed from under it). Getting up is the "wake up" action, a stretch the player can name.
+ */
+export function wakeUp(s: SimState, me: Critter, ev: SimEvent[], by: 'itself' | 'you' | 'other'): void {
+  const pet = me.pet;
+  if (!pet.asleep) return;
+  pet.asleep = false;
+  pet.wakeAt = -1;
+  pet.patsAsleep = [];
+  ev.push({ type: 'sleep', tick: s.tick, asleep: false, by });
+  pet.previousAction = pet.action;
+  pet.action = WAKE_UP;
+  me.brain.redecideAt = -1;
+  beginAction(s, me, ev);
+}
+
+/** Too hungry to sleep: asleep, it wakes; awake, it won't go to sleep by itself (Rob, 11/21). */
+export function tooHungryToSleep(me: Critter): boolean {
+  const above = me.genome.body.hungerWakesAbove;
+  return above > 0 && me.chem.drives[DRIVES.indexOf('hunger')] > above;
+}
+
+/**
+ * It drops off. How long it sleeps depends on how tired it is: long enough to sleep its tiredness off, at the rate this
+ * spot allows (the bed is best), but never shorter or longer than the genome's limits.
+ */
+export function fallAsleep(s: SimState, me: Critter, obj: WorldObject | null, ev: SimEvent[]): void {
+  const g = me.genome.body;
+  const rate = -(affordanceFor(s, me, 'sleep', obj)?.drivesPerSec?.tiredness ?? 0);
+  const toSleepOff = me.chem.drives[TIREDNESS] - g.sleepWakeBelow;
+  // (Worn out and low, it sleeps longer.)
+  const longer = lowMods(me).sleepLonger;
+  const lo = Math.min(g.sleepMinSec, g.sleepMaxSec) * longer;
+  const hi = Math.max(g.sleepMinSec, g.sleepMaxSec) * longer;
+  const sec = rate > 0 ? Math.min(hi, Math.max(lo, toSleepOff / rate)) : hi;
+  // Nothing in its mouth while it sleeps (the doll's comfort is for holding it awake).
+  if (me.pet.holding >= 0) letGo(s, me, ev);
+  me.pet.asleep = true;
+  me.pet.wakeAt = s.tick + secToTicks(sec);
+  ev.push({ type: 'sleep', tick: s.tick, asleep: true, by: 'itself' });
+}
