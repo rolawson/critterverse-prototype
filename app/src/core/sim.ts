@@ -2699,6 +2699,8 @@ function standSpot(s: SimState, me: Critter, obj: WorldObject, verb: VerbName): 
   if (affordanceFor(s, me, verb, obj)?.onIt) return obj.x;
   const dx = obj.x - me.pet.x;
   const side = dx >= 0 ? 1 : -1;
+  // The other critter: beside it, never on top of it (C1a), whatever it does to it.
+  if (obj.kind === 'critter') return clampRoom(s, obj.x - side * me.genome.social.meetApart);
   // "Come" means right up close, even if it was already within reach.
   if (verb === 'come') return clampRoom(s, obj.x - side * me.genome.body.reach * me.genome.body.comeStandOff);
   if (Math.abs(dx) <= me.genome.body.reach) return me.pet.x;

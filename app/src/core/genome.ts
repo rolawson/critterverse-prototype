@@ -768,10 +768,12 @@ export interface Genome {
    * Coming to the other eases loneliness `comeRelief`, nuzzling it `nuzzleRelief` (for both of them), only while lonely
    * above `comfortAbove`, like your hand. A swat (hit) or a nip (eat) shoves the other `swatShove` steps and makes it
    * `swatHurt` sore and `swatScare` scared. The other's voice catches its eye `voiceCatch`, fading like any eye-catch.
+   * Whatever it does to the other, it stands `meetApart` steps from it (within reach), beside it, not on top of it.
    */
   social: {
     affinityStart: number;
     closeRange: number;
+    meetApart: number;
     closePerSec: number;
     meetRise: number;
     hitDrop: number;
@@ -1348,6 +1350,7 @@ export function defaultGenome(): Genome {
     social: {
       affinityStart: 0.1,
       closeRange: 30,
+      meetApart: 8,
       closePerSec: 0.003,
       meetRise: 0.05,
       hitDrop: 0.15,
