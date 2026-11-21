@@ -1,6 +1,8 @@
 # Critters: the thirteenth pass, from Rob's answers (11/20)
 
-Source: Rob's answers in chat on 11/20 to the calls the twelfth pass left open. Where Rob answered, it says **Rob**. Where HQ filled a gap, it says **default**: check those with Rob if they matter.
+Source: Rob's answers in chat on 11/20 to the calls the twelfth pass left open, and four things he added later the same day (sections 8 to 11: a plant, a water urn, boredom in a bare view, and glimmers between things that go together). Where Rob answered, it says **Rob**. Where HQ filled a gap, it says **default**: check those with Rob if they matter.
+
+**Order. default:** build sections 2 to 7 first, then 8 to 11, then measure section 1's target with everything in. The new things pull both ways: the boredom rule makes it harsher, the water and the flower make it gentler.
 
 **Not built yet.** When the pass is done, move what was built into `DESIGN.md` and `app/NOTES.md` as usual, and update `status/status.json` by the steps in `status/README.md`. The twelfth pass's plan is in git (`git show 29526ef:NEXT-PASS.md`); what it built is in `app/NOTES.md`, "Twelfth pass".
 
@@ -91,21 +93,137 @@ The twelfth pass measured three drops, and `app/NOTES.md` gives first guesses. T
 
 - **Loneliness. Rob:** a pat or naming something should make it less lonely. It already does: a pat eases loneliness a lot (−0.25) and anything you say eases it a little (−0.04). **No change. default:** raising them would make "lonely" harder to teach, since the word can only be taught while it feels lonely.
 
+## 8. A plant that grows (Rob, added 11/20)
+
+**Why. Rob:** to test a mostly passive decor object whose effects change as it changes over time.
+
+- **Five stages. Rob:** from a little sprout to a beautiful flower, each stage longer than the one before. **default:** sprout, seedling, leafy, in bud, in flower. Each step takes half again as long as the one before: 2, 3, 4.5 and 6.75 minutes of game time. On its own that's about 16 minutes from sprout to flower. It stays in flower until the flower is eaten.
+- **By a window it grows faster. Rob.** **default:** twice as fast. "By a window" means under one. Today the windows are only drawn (`render.ts`). They become part of the room in `world.ts`, at today's places (about steps 42 to 58, 116 to 133 and 191 to 205), and the view draws them from there.
+- **Watered, it grows faster:** section 9.
+- **Moving it. default:** you drag it, like anything else. The critter can't pick it up (a pot is heavy, like the lava lamp). Pushing or hitting it nudges the pot.
+- **It never wilts. default.** Left alone, it just grows slowly. Wilting is a later choice.
+- **Game time only. default:** it grows while the game is open. Whether time passes while the game is closed is still an open question in `status.json`.
+
+**Looking at it eases upset and loneliness. Rob:** the bigger the plant, the stronger. **default** (a second, while it watches):
+
+| Stage | Share | Upset | Loneliness |
+|---|---|---|---|
+| Sprout | 0.2 | −0.003 | −0.002 |
+| Seedling | 0.4 | −0.006 | −0.004 |
+| Leafy | 0.6 | −0.009 | −0.006 |
+| In bud | 0.8 | −0.012 | −0.008 |
+| In flower | 1 | −0.015 | −0.01 |
+
+- For scale: section 2 gives the lava lamp −0.01 upset a second, and loneliness drifts up 0.0015 a second.
+- Looking is its own action, so by section 2's rule it counts as relief. A bigger plant should earn more looks as it grows. **Measure** looks a minute, by stage.
+- **In flower it catches the eye a little. default:** half the lava lamp's pull (0.08).
+
+**Eating the flower cures it and cuts the plant back to a sprout. Rob.**
+
+- **It cures at a rate, not at once. Rob.** **default:** a bite eases each feeling it's low in by 0.05 straight away. Then, for a minute, each one eases 0.01 a second more, down to 0.6 at the lowest (where low states start to end). A feeling at its worst (0.95) gets back to 0.6 in about 30 seconds. Low states then end the usual way.
+- **Why the first part lands at once. default:** the brain learns only from what happens within a few seconds. The bite's 0.05 is a reward, so a low critter can learn that the flower helps. The rest of the cure is quiet (no reward); otherwise it would reward whatever the critter happened to be doing during that minute.
+- **The death clock** isn't cleared. It runs back down, as usual, once the feeling is under 0.95. So the flower saves a dying critter only if it eats it in time.
+- **Soup stays the other medicine:** it only speeds recovery once the feeling has eased. The two can work together.
+- **Eaten while it's well (in no low state). default:** bitter (upset +0.04, the soup's ache), and the plant is cut back anyway. So it should learn to save the flower for when it's low. **Measure:** of the flowers eaten, how many were eaten while it was low.
+- **Bitten before it flowers. default:** leafy and bitter, like biting a toy (upset +0.025). The plant isn't harmed.
+- **Two things to the brain. default:** "plant" (sprout to bud) and "plant in flower", the way the brain tells the lit candle from the unlit one. So it can learn to eat the flower without learning to bite the sprout.
+
+## 9. A glass urn of water (Rob, added 11/20)
+
+**Why. Rob:** to test nurturing an object to make it more effective. Could a critter learn to look after an object on its own? (The answer is at the end of this section.)
+
+**Drinking. default:** it's the eat action on the urn, so there's no new verb and teaching stays as fast (the caution in `ACTIONS.md`). The log says "drank the water".
+
+| Feeling | Rob | A drink (**default**) | For scale |
+|---|---|---|---|
+| Hunger | better than soup | −0.38 | soup −0.3, the apple −0.45 |
+| Tiredness | very effective | −0.3 | a pat −0.1 |
+| Upset | a bit | −0.04 | section 2's small comforts |
+| Scared | a bit | −0.04 | |
+
+- **How much water. default:** the urn holds 3 drinks. A drink or a watering uses one. Empty, it stays empty until you refill it with its round button, like the soup. The view shows the level.
+- **Drinking when there's nothing to ease. default:** like the soup, a small ache (`soupWorthAbove`, `soupAche`).
+- **Handling. default:** it can be picked up and carried. Knocking it over (hit) spills it all, with no upset: it's only water. Throwing it spills it where it lands. Nothing breaks.
+- **Two things to the brain. default:** "water" and "empty urn", like the soup and the empty bowl.
+
+**Dropped by the plant, it waters the plant. Rob.**
+
+- **"By" the plant. default:** within reach (9 steps) when the critter lets go of it, or when you drag the urn there. An empty urn waters nothing.
+- **What water does. default:** a watered plant grows twice as fast for the next 5 minutes. Watering again in that time restarts the 5 minutes; it doesn't add up. By a window and watered, it grows four times as fast, so it can flower in about 4 minutes.
+- **The payoff at the time** is the glimmer (section 11).
+
+**Could it learn to look after the plant by itself? HQ's answer: not for the plant's sake, not with today's brain.** It's the same need as bringing the doll to bed (below). The real payoff, a bigger plant that comforts it more, comes minutes later, from a different action (looking). The brain's credit for an action fades within seconds. What this pass can show:
+
+- **By chance, then by habit, with the glimmer.** Section 11 pays it at the moment it puts the urn down by the plant, and lets it know what it's holding, so "holding the water, go to the plant" can form. **Measure** it there.
+- **Taught.** A pat right after it drops the urn by the plant is a reward, like any habit you teach. **Measure:** how long it takes to teach it to water the plant.
+- **For the plant's sake: rung B4.** Once the brain can learn a step whose payoff comes later from another thing, watering for the plant's sake comes with it, along with harvest-then-eat and the doll to bed.
+
+## 10. Boredom builds faster in a bare view (Rob, added 11/20)
+
+- **Rob:** boredom builds faster when there are fewer things in view.
+- **"In view". default:** things within its sight (`inSight`) that are in the room, not counting your hand. Up on the platform, that's everything.
+- **How much faster. default:** today's rate (0.006 a second) when it sees 10 things or more, up to twice that when it sees none, in a straight line between. With the plant and the urn the full room has 13 things. From the middle or the platform it sees all of them, so nothing changes there. By the bed or the jambox it sees about 6 to 8, so boredom builds 1.2 to 1.4 times as fast.
+- **Asleep. default:** the rule is for when it's awake. Asleep, boredom builds as it does today.
+- **The small classic room. default:** the rule holds there too (3 things, 1.7 times as fast). Fix the older tests that use it rather than exempting the room.
+- **What it should do:** in a corner it gets bored sooner, so it should drift back to the middle more often. Boredom has a low state (depression) and can kill, so check section 1.
+- Both numbers go in the genome (**default** names: `boredomBareTimes` 2, `boredomBusyAt` 10).
+
+## 11. Glimmers: things that go together (Rob, added 11/20)
+
+- **Rob:** some things glimmer when they're next to a thing they go with. The glimmer pays the critter at once, so it can link the two.
+- **The pairs. Rob:** the doll with the bed, the water with the plant, the plant with a window.
+- **"Next to". default:** within reach (9 steps); for the plant, under a window.
+- **The look. default:** a soft sparkle over both things for about 2 seconds. It catches the critter's eye, the way a drop does (`dropCatch`).
+- **The payoff. default:** boredom eases 0.1 at once, the same as throwing the apple. Watering's payoff is this glimmer.
+
+**Guards. default** (without them it goes wrong):
+
+1. **It pays only when the critter made the pair**, by putting the thing down or throwing it so it lands there. When you make a pair, it glimmers and catches the critter's eye, but pays nothing. Otherwise it would reward whatever the critter happened to be doing.
+2. **It pays only when the pair does something.** The water pays only when it really waters the plant (the urn has water, and the plant isn't already watered). The doll and the bed pay once, then not again until they've been apart for 2 minutes.
+3. **It wears off with repeats**, like the squeak. Each glimmer of a pair pays 70% of the one before, and it forgets half of that every 2 minutes. So it can't farm glimmers by picking a thing up and putting it down again.
+4. **The plant and the window are a hint for you.** The critter can't move the pot, so this pair only glimmers when you put the plant under a window, and pays nothing.
+
+- Every number goes in the genome. Glimmer pay set to 0 turns the payoff off, for testing rung B4 later without it.
+
+**Knowing what it holds. default** (the brain change that makes the glimmer link the two things):
+
+- **Today:** the decision layer has one input, "holding something", and doesn't know what. The attention layer has none: it hears only feelings and words. So a glimmer alone would teach "holding something and looking at the bed, put it down". Nothing would send it to the bed because of what it carries.
+- **Change:** both layers get a "holding: X" input for each thing, as strong as seeing a thing (`seeActivity`). The general "holding something" input stays.
+- **What it can then learn:** where it looked when the glimmer came gets credit, so "holding the doll, look at the bed" grows. The decision layer learns "holding the doll and seeing the bed, put it down".
+- **The credit has to reach back.** It walks 24 steps a second, and credit for an action halves every 3 seconds. The doll starts 18 steps from the bed, so the grab, the look and the drop all fit. Keep the urn within about 40 steps of the plant (under 2 seconds' walk).
+- **Measure:** of 30 untaught critters over 20 minutes, how many bring the doll to the bed, how many water the plant, and whether they do it more in the second 10 minutes than in the first. Then the same with the glimmer pay at 0, to compare.
+- **Check:** teaching time (requirement P4) with the new inputs, and whether it carries things about much more than before.
+- This is one piece of rung B4. The other piece, a payoff that comes minutes later, is still for later.
+
+## Fitting them in (sections 8, 9 and 11)
+
+- **The room. default:** add the two things to the full room. Widen it if they don't fit (about 25 steps), and show Rob a screenshot. The plant starts on the floor away from a window, a short drag from one. The urn starts with the apple and the soup, within about 40 steps of the plant.
+- **Words.** Each new thing gets the usual instinct: hear its word, look at it.
+- **Old saves.** The new things join the room (the plant as a sprout, the urn full), with a notice, as in the ninth pass. The brain gains four things (plant, plant in flower, water, empty urn) and the "holding: X" inputs, all starting at zero.
+- **Info cards and the graph.** Both things get their info cards ("show the numbers"), and every number goes in the genome.
+
 ## The object-effects graph
 
-HQ refreshes the claude.ai graph after this pass. Keep every object's effects in `world.ts`, `genome.ts` and `sim.ts`, as now, so the graph can be rebuilt from the code.
+HQ refreshes the claude.ai graph after this pass. Keep every object's effects in `world.ts`, `genome.ts` and `sim.ts`, as now, so the graph can be rebuilt from the code. That includes the plant (by stage) and the water.
 
 ## Watch for
 
 - The new comforts near the candle (its glow eases upset) may keep the critter by the flame more. The burn lesson (section 6) should hold the touches down. Measure them.
 - Shorter sleeps mean more of them. Measure the total time lying down, not the length of a sleep.
 - A fright that clears tiredness: check a critter can't be kept going on frights alone. Fear and upset rise with each one, so it should cost.
+- The flower can save a dying critter if it eats it in time. With the plant in the room, a critter left alone may eat the flower when low and live. The plant starts as a sprout and flowers at about 16 minutes on its own, inside the 20-minute test. Measure section 1 with the plant as a newborn's room has it.
+- Glimmers: watch for a critter that keeps picking things up and putting them down. Guard 3 should stop it; measure drops a minute before and after.
+- The water eases tiredness a lot, so it may lie down less. That's section 5's direction, but measure lying-down time with and without the urn so the two aren't confused.
+- Boredom in corners: the bed is in one. Measure time spent in each corner before and after section 10.
 - Old saves have to load.
-- Teaching time (requirement P4) must hold.
+- Teaching time (requirement P4) must hold. Four more things in the room give the attention layer more to choose from.
+- **The balance score.** The dashboard now scores how balanced each feeling is, read from the code (`app/src/core/balance.ts`; how it's worked out is on the dashboard). Before this pass (out of 100, 100 is even): hungry 37, tired 16, bored 30, lonely 30 (all lean easy), upset 78 (leans easy), sore 36 (leans hard), scared 93 (about even). Report the after scores beside these. The plant, the water and the glimmer add effects, so `balance.test.ts` will fail until `balance.ts` reads them; that's on purpose.
 
 ## Later, not this pass: bringing the doll to bed (Rob, 11/20)
 
-Rob asked whether the critter should learn to bring the doll to the bed, and called it a structural question rather than a task. HQ agrees. The brain learns "this action on this thing, right now, felt good or bad", and the credit fades within seconds. Where it looks can't depend on what it holds: the attention layer only hears feelings and words. So carrying the doll to the bed gives it nothing it can feel at the time; the payoff comes later, from a different thing. That's the same need as "harvest, then eat" in rung B4 (`DESIGN.md`, Roadmap). Build it once there, for every two-step chain, and bringing the doll to bed comes with it.
+Rob asked whether the critter should learn to bring the doll to the bed, and called it a structural question rather than a task. HQ agrees. The brain learns "this action on this thing, right now, felt good or bad", and the credit fades within seconds. Where it looks can't depend on what it holds: the attention layer only hears feelings and words. So carrying the doll to the bed gives it nothing it can feel at the time; the payoff comes later, from a different thing. That's the same need as "harvest, then eat" in rung B4 (`DESIGN.md`, Roadmap). Build it once there, for every two-step chain, and bringing the doll to bed comes with it. So does watering the plant for the plant's sake (section 9).
+
+**Update (Rob, 11/20):** this pass tries a short cut for two pairs. The glimmer (section 11) pays at the moment the doll lands by the bed, and the brain learns what it holds. That can teach the habit without B4. B4 is still what lets a later payoff teach any chain, with no pair picked by hand.
 
 ## Later, not this pass: when a critter learns the wrong word (Rob, 11/20)
 
