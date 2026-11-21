@@ -119,12 +119,11 @@ export const SIM_NOTES: ({ note: string } & SourceWay)[] = [
   { note: 'your voice', source: 'You', how: 'your voice (anything you say)' },
   { note: 'a pat', source: 'You', how: 'a pat' },
   { note: 'a scolding', source: 'You', how: 'a scolding' },
+  // (The thirteenth pass's let-downs became the effort build's disappointment: a lesson, with no upset unless
+  // `mind.disappointUpset` is set, so no note today.)
   // Thirteenth pass. A glimmer's note doesn't say which pair it was, so every glimmer counts as the doll's by the bed,
   // the one a critter left alone can make; the urn by the plant is rarer. Naming the pair in sim.ts would split them.
   { note: 'a glimmer', source: 'Doll', how: 'put down by the bed: a glimmer' },
-  { note: 'let down by the empty bowl', source: 'Soup', how: 'looking at the empty bowl, hungry: let down' },
-  { note: 'let down by the empty urn', source: 'Water urn', how: 'looking at the empty urn, hungry or tired: let down' },
-  { note: 'let down by the plant, not in flower', source: 'Plant', how: 'looking at the plant out of flower, low: let down' },
   { note: 'slept on the bed with the doll', source: 'Bed', how: 'slept on the bed with the doll beside it', elseHow: 'slept on the bed' },
   // The plant's look is one note at every stage, where balance.ts has a row a stage; its uses go on the middle stage's
   // row (the size a use is measured, so it shows what the looks really eased). The flower has its own note.

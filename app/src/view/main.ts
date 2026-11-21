@@ -1,6 +1,6 @@
 // The thin browser layer: wires the page to the simulation and draws what it reports.
 
-import { KINDS, TICK_HZ, thingCard } from '../core/index.ts';
+import { KINDS, TICK_HZ, bodyCard, thingCard } from '../core/index.ts';
 import type { KindName } from '../core/index.ts';
 import type { SimEvent, SimState, Thinking } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
@@ -436,17 +436,24 @@ function updateCard(): void {
   const kind = cardKind ?? looking ?? 'food';
   if (!(KINDS as readonly string[]).includes(kind)) return;
   const card = thingCard(latest.genome, kind);
-  const key = `${card.title}|${card.lines.join('|')}`;
+  // (And the critter's own card, folded up under it: what its actions take out of it. Rob, 11/21.)
+  const body = bodyCard(latest.genome);
+  const key = `${card.title}|${card.lines.join('|')}|${body.lines.join('|')}`;
   if (key === cardKey) return;
   cardKey = key;
   el('cardtitle').textContent = cardKind ? card.title : `${card.title} (what it is looking at)`;
-  const list = el('cardlines');
-  list.textContent = '';
-  for (const line of card.lines) {
-    const li = document.createElement('li');
-    li.textContent = line;
-    list.append(li);
-  }
+  const fill = (id: string, lines: string[]): void => {
+    const list = el(id);
+    list.textContent = '';
+    for (const line of lines) {
+      const li = document.createElement('li');
+      li.textContent = line;
+      list.append(li);
+    }
+  };
+  fill('cardlines', card.lines);
+  el('bodytitle').textContent = body.title;
+  fill('bodylines', body.lines);
 }
 
 // --- The room: click a thing to point at it, tap the pet, drag the food to the pet ---------------

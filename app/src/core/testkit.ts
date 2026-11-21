@@ -94,11 +94,12 @@ export function oldFeelings(g: Genome = defaultGenome()): Genome {
   g.low.deathAfterSec = 0;
   // (And exercise costs nothing extra, as before Rob's rule of 11/20; nor does getting about tire it more than before the
   // thirteenth pass: walking at its old rate, picking up and carrying for nothing.)
-  g.body.exerciseHunger = 0;
-  g.body.exerciseTire = 0;
-  g.body.walkTirePerUnit = 0.0001;
-  g.body.grabTire = 0;
-  g.body.carryTirePerUnit = 0;
+  // (Since 11/21 that is the body's effort rows: no action takes any effort, walking 0.0001 tiredness a unit, carrying
+  // nothing on top, and effort costs no hunger, as walking didn't.)
+  for (const v of Object.keys(g.body.effort) as (keyof typeof g.body.effort)[]) g.body.effort[v] = 0;
+  g.body.walkEffortPerUnit = 0.0001 / g.body.tirePerEffort;
+  g.body.carryEffortPerUnit = 0;
+  g.body.hungerPerEffort = 0;
   return g;
 }
 

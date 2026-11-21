@@ -180,7 +180,8 @@ describe('jumping on the bed', () => {
     expect(s.pet.x).toBe(bed.x);
     // (Boredom creeps up a little while it walks over.)
     expect(s.chem.drives[BORED]).toBeLessThan(0.5 - defaultGenome().world.bedJumpFun + 0.03);
-    expect(s.chem.drives[TIRED]).toBeGreaterThan(0.2 + defaultGenome().world.bedJumpTire - 0.01);
+    // (Tiring as a jump is, the body's: Rob, 11/21.)
+    expect(s.chem.drives[TIRED]).toBeGreaterThan(0.2 + defaultGenome().body.effort.jump * defaultGenome().body.tirePerEffort - 0.01);
     expect(events.some((e) => e.type === 'punishment' && e.source.includes('bed'))).toBe(false);
     expect(events.find((e) => e.type === 'effect')).toMatchObject({ note: 'bounced on the bed' });
   });

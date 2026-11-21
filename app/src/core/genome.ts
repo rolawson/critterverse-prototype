@@ -318,16 +318,22 @@ export interface Genome {
     /** Where it stands when told to come: closer than for acting. */
     comeStandOff: number;
     /**
-     * Tiredness gained per room unit walked. (0.0002 until the tenth pass made the room wider; 0.0001 until the
-     * thirteenth, when Rob asked that getting about tire it more.) Unpunished.
+     * Effort (Rob, 11/21: one home for what an action costs): how hard each action is on the body, a go. 1 is a jump, a
+     * short burst of hard effort. A thing that makes an action harder or easier gives a multiplier on the row
+     * (`effortTimes` in world.ts); it never charges a cost of its own. See body.ts.
      */
-    walkTirePerUnit: number;
+    effort: Record<VerbName, number>;
+    /** Effort a room unit walked, and a room unit carried on top of walking. */
+    walkEffortPerUnit: number;
+    carryEffortPerUnit: number;
     /**
-     * Getting about tires it (thirteenth pass, Rob): picking something up (grab or carry) costs `grabTire` a go, and
-     * carrying it costs `carryTirePerUnit` a room unit on top of walking. Unpunished, like walking.
+     * The converter (body.ts, `exertion`): tiredness and hunger a unit of effort costs, unpunished, like walking's tiring.
+     * Plain multiplication for now; a real exertion model would replace it.
      */
-    grabTire: number;
-    carryTirePerUnit: number;
+    tirePerEffort: number;
+    hungerPerEffort: number;
+    /** Effort a go at least this much is exercise: a label worked out from the effort, for cards and the dashboard. */
+    exerciseAt: number;
     actSeconds: Record<VerbName, number>;
     /** Coming over always takes at least this long, so the player can see it happen. */
     comeMinSec: number;
@@ -352,22 +358,15 @@ export interface Genome {
     sleepWindowNear: number;
     /** A sleep lasts until it has slept off its tiredness down to this level, but at least and at most these long. */
     sleepWakeBelow: number;
+    /**
+     * A hungry pet wakes up (Rob, 11/21, for NEXT-PASS section 1): asleep, it wakes once hunger is above this, and by
+     * itself it won't go to sleep that hungry (told "sleep", it does, and wakes). 0 turns it off.
+     */
+    hungerWakesAbove: number;
     sleepMinSec: number;
     sleepMaxSec: number;
     /** A thrown thing leaves its paws this fast (room units a second), then rolls to a stop. */
     throwSpeed: number;
-    /**
-     * Exercise (Rob, 11/20): every jump (on the bed, the trampoline or the spot), every throw, every climb onto the
-     * platform, and pushing or hitting the ball cost this much hunger and tiredness a go. Unpunished, like walking's
-     * tiring, so it doesn't learn to stop playing; it adds up over lots of play. On top of any cost the action had already.
-     */
-    exerciseHunger: number;
-    exerciseTire: number;
-    /**
-     * Throwing something with nothing to be got from it (it isn't bored) tires it this much instead, the cost of pointless
-     * effort (the throw verb's `ifNoRelief`). It used to be a number written into world.ts.
-     */
-    throwTire: number;
     /** Asleep, one pat doesn't wake it; this many within this many seconds do (thirteenth pass, Rob). */
     patsToWake: number;
     patWakeWindowSec: number;
@@ -405,15 +404,12 @@ export interface Genome {
     /**
      * The jack-in-the-box is scary and fun, and a little company (thirteenth pass, Rob). Its pop eases boredom
      * `jackFun` and loneliness `jackCompany`; boinging the open jack eases boredom `jackBoingFun` and loneliness
-     * `jackBoingCompany`. Each pop frightens it `jackGetsUsed` as much as the one before; it forgets half of that every
-     * `jackForgetHalfLifeSec` quiet seconds (like the doll's squeak).
+     * `jackBoingCompany`. (It gets used to the pop, its fright and its fun, by the mind's one rule: `mind` below.)
      */
     jackFun: number;
     jackCompany: number;
     jackBoingFun: number;
     jackBoingCompany: number;
-    jackGetsUsed: number;
-    jackForgetHalfLifeSec: number;
     /**
      * Lying down with the doll (cuddling it) eases upset and boredom this much a second, and makes it sleepy (tiredness
      * up once, unpunished, like walking). Rob, 11/20 (eleventh pass). Until then a cuddle eased loneliness (0.08, then
@@ -421,6 +417,11 @@ export interface Genome {
      */
     dollCuddleCalmPerSec: number;
     dollCuddleFunPerSec: number;
+    /**
+     * ...and since 11/21 (Rob, for NEXT-PASS section 1: company it can find alone) a little loneliness a second, once it
+     * has heard the doll squeak, like sleeping with it.
+     */
+    dollCuddleCompanyPerSec: number;
     dollCuddleSleepy: number;
     /** Watching the lava lamp eases boredom this much a second. */
     lampLookPerSec: number;
@@ -477,18 +478,23 @@ export interface Genome {
     sleepFloorPerSec: number;
     /** Asleep with the doll, loneliness eased per second too. */
     dollSleepPerSec: number;
-    /** Jumping on the bed: boredom it eases... */
+    /** Jumping on the bed: boredom it eases. (Its effort is the body's: `body.effort.jump`.) */
     bedJumpFun: number;
-    /** ...and tiredness it adds, without punishment, like walking. */
-    bedJumpTire: number;
     /** Bouncing on the trampoline eases boredom and upset (distress)... */
     trampolineFun: number;
     trampolineCalm: number;
     /** ...and makes it a little sore (pain) and a little scared (fear). Those rises are punished, as any rise is. */
     trampolineSore: number;
     trampolineScare: number;
-    /** Pushing something heavy that doesn't move (the trampoline): tiredness it costs. */
-    heavyPushTire: number;
+    /**
+     * Things that make an action harder (Rob, 11/21: a multiplier on the body's row, never a cost of their own). Jumping on
+     * the trampoline goes higher: `trampolineJumpEffort` times a jump. Rolling or kicking the ball about is a game of ball,
+     * running after it: `ballPlayEffort` times a push or a hit. Pushing something heavy that doesn't move (the bed, the
+     * trampoline, the platform) is straining: `heavyPushEffort` times a push.
+     */
+    trampolineJumpEffort: number;
+    ballPlayEffort: number;
+    heavyPushEffort: number;
     /**
      * The player's hand is a comfort only while the pet is lonelier than this: below it, seeing or touching the hand
      * eases nothing, and so teaches it nothing (the way food only pays when it is hungry).
@@ -533,10 +539,9 @@ export interface Genome {
     soupWorthAbove: number;
     /**
      * The doll squeaks when the player squeezes it or the pet pushes or hits it. A squeak frightens it this much the
-     * first time, times `squeakGetsUsed` for each squeak it has heard since (it gets used to it)...
+     * first time; it gets used to it by the mind's one rule (`mind` below)...
      */
     squeakFright: number;
-    squeakGetsUsed: number;
     /** ...eases loneliness and wakes it up a little (tiredness down) (and from the first squeak on, holding the doll is a comfort)... */
     squeakComfort: number;
     squeakWakes: number;
@@ -554,19 +559,17 @@ export interface Genome {
     candlePerkPerSec: number;
     /** The jack-in-the-box popping also upsets it this much (twelfth pass). */
     jackUpset: number;
-    /** A squeak eases upset this much (twelfth pass). Its fright creeps back: what it got used to halves every so many quiet seconds. */
+    /** A squeak eases upset this much (twelfth pass). */
     squeakCalm: number;
-    squeakForgetHalfLifeSec: number;
     /** The soup eases soreness (the best way) and fear, and speeds recovery from a low state: each one this much nearer its end. */
     soupHeal: number;
     soupSoothe: number;
     soupMends: number;
     /** The soup's smell catches the eye this much while it is full. */
     soupSmellDrawsEye: number;
-    /** Throwing: boredom it eases for the apple, the ball and anything else; the ball also tires it. */
+    /** Throwing: boredom it eases for the apple, the ball and anything else. (Its effort is the body's.) */
     appleThrowFun: number;
     ballThrowFun: number;
-    ballThrowTire: number;
     throwFun: number;
     /** How strongly each of these catches the eye, at first: dropping a thing, throwing it, the jack popping, a bounce on the bed, filling the soup, starting the jambox. */
     dropCatch: number;
@@ -646,26 +649,50 @@ export interface Genome {
     /**
      * Glimmers (thirteenth pass, Rob): two things that go together, put next to each other by the critter, sparkle and
      * ease boredom `glimmerPay` at once (0 turns the payoff off). The sparkle lasts `glimmerSec` and catches the eye
-     * `glimmerCatch`. Each glimmer of a pair pays `glimmerGetsUsed` of the one before, and it forgets half of that every
-     * `glimmerForgetHalfLifeSec`. The doll and the bed pay once, then not until they've been apart `glimmerApartSec`.
+     * `glimmerCatch`. It gets used to a pair's glimmer by the mind's one rule (`mind` below). The doll and the bed pay once,
+     * then not until they've been apart `glimmerApartSec`.
      */
     glimmerPay: number;
     glimmerSec: number;
     glimmerCatch: number;
-    glimmerGetsUsed: number;
-    glimmerForgetHalfLifeSec: number;
     glimmerApartSec: number;
-    /**
-     * A thing that lets it down (thirteenth pass, Rob): while it looks at the empty bowl, the empty urn or the plant out
-     * of flower, needing what that thing gave it before (soup for hunger; water for hunger or tiredness; the flower in
-     * any low state), and feeling it strongly enough to show, upset rises this much a second (punished).
-     */
-    letDownPerSec: number;
+    // (The let-down, `letDownPerSec`, was here: upset a second while it looked at the empty bowl, the empty urn or the
+    // plant out of flower, needing what it gave before. Since 11/21 that is the mind's disappointment: `mind` below.)
     /**
      * A fright wakes it up (thirteenth pass, Rob): tiredness falls by this share of what fear rose (the jack's pop, a
      * squeak, a fall from the platform, music too close). Quiet, so it doesn't learn to scare itself awake.
      */
     frightWakes: number;
+  };
+
+  /** Rules about experience in general (Rob, 11/21: the mind's home). */
+  mind: {
+    /**
+     * Getting used to things: it keeps a count for each thing it does to each thing (bouncing on the bed, popping the
+     * jack, hearing the squeak, a pair's glimmer). Each repeat counts `getsUsed` as much as the one before, and the count
+     * is forgotten by half every `forgetHalfLifeSec`, whatever it does meanwhile. Which feelings wear thin is one switch
+     * each in `wearsThin`: -1, the easing of it wears thin (fun: boredom eased); +1, the rise of it (frights: fear
+     * raised); 0, never (needs: hunger, rest, soreness; company; upset).
+     */
+    getsUsed: number;
+    forgetHalfLifeSec: number;
+    wearsThin: Record<DriveName, number>;
+    /**
+     * Disappointment (Rob, 11/21: in place of "tired for nothing" and the let-down). It expects of each thing what doing
+     * that to it gave it before, feeling by feeling, worn thin as it is used to it, and only what it feels now where the
+     * thing only pays above a level (your hand, a rest). A go that pays nothing (less than the thing's worthwhile amount)
+     * when it expected at least `disappointAbove` is a dip of `disappointment` times what it expected. A go that does
+     * nothing at all (no feeling, nothing moves: pushing the bed) is judged against what that action has paid on
+     * anything. A thing with its own when-nothing-to-ease effect (a tummy ache) has that instead. Each go moves its
+     * expectation `expectLearns` of the way to what it got, so a let-down fades the habit and a payoff brings it back.
+     * `disappointUpset` 0: the dip is a lesson that changes no feeling, like a yuck's (a punishment with no upset kept);
+     * 1: it is upset, a rise in upset (which lasts). Its frown shows for `disappointShowSec`.
+     */
+    disappointment: number;
+    disappointAbove: number;
+    expectLearns: number;
+    disappointUpset: number;
+    disappointShowSec: number;
   };
 
   /** Appearance. Only the view reads these. */
@@ -747,9 +774,8 @@ export const RETUNED_V12: readonly string[] = [
   'world.sleepDollPerSec',
   'world.sleepBedPerSec',
   'world.sleepFloorPerSec',
-  // Getting about tires it more (section 15).
-  'body.walkTirePerUnit',
-  'body.exerciseTire',
+  // (Getting about tiring it more, section 15, was 'body.walkTirePerUnit' and 'body.exerciseTire' here. Since 11/21 those
+  // are the body's effort rows, which an older save doesn't have, so it gets today's.)
 ];
 
 /** Set each of these genome paths to its value in `from`. */
@@ -989,9 +1015,34 @@ export function defaultGenome(): Genome {
       reach: 9,
       standOff: 0.8,
       comeStandOff: 0.4,
-      walkTirePerUnit: 0.0002,
-      grabTire: 0.01,
-      carryTirePerUnit: 0.0001,
+      // (Rob, 11/21: one row each, folding in the thirteenth pass's tiring numbers. With the converter at 0.03 tiredness
+      // and 0.005 hunger a unit, a jump, a climb, and pushing or hitting the ball cost what exercise did, 0.03 and 0.005;
+      // a throw 0.05, as it did with its own +0.02 on top; a pick-up 0.01; walking 0.0002 a unit and carrying 0.0001 on
+      // top. Pushing or hitting anything else is light, 0.006; eating, looking and lying down cost nothing.)
+      effort: {
+        wait: 0,
+        come: 0,
+        leave: 0,
+        push: 0.2,
+        hit: 0.2,
+        eat: 0,
+        rest: 0,
+        jump: 1,
+        look: 0,
+        grab: 1 / 3,
+        carry: 1 / 3,
+        drop: 0,
+        sleep: 0,
+        'wake up': 0,
+        climb: 1,
+        descend: 0,
+        throw: 5 / 3,
+      },
+      walkEffortPerUnit: 0.0002 / 0.03,
+      carryEffortPerUnit: 0.0001 / 0.03,
+      tirePerEffort: 0.03,
+      hungerPerEffort: 0.003,
+      exerciseAt: 1,
       actSeconds: {
         wait: 1.2,
         come: 4,
@@ -1022,13 +1073,10 @@ export function defaultGenome(): Genome {
       sleepNeedsQuiet: 1,
       sleepWindowNear: 5,
       sleepWakeBelow: 0.06,
+      hungerWakesAbove: 0.8,
       sleepMinSec: 20,
       sleepMaxSec: 60,
       throwSpeed: 25,
-      exerciseHunger: 0.005,
-      // (0.005 until the thirteenth pass: Rob, "especially jumping and climbing".)
-      exerciseTire: 0.03,
-      throwTire: 0.02,
       patsToWake: 3,
       patWakeWindowSec: 5,
     },
@@ -1047,10 +1095,9 @@ export function defaultGenome(): Genome {
       jackCompany: 0.05,
       jackBoingFun: 0.05,
       jackBoingCompany: 0.03,
-      jackGetsUsed: 0.8,
-      jackForgetHalfLifeSec: 90,
       dollCuddleCalmPerSec: 0.03,
       dollCuddleFunPerSec: 0.03,
+      dollCuddleCompanyPerSec: 0.02,
       // (0.04 in the eleventh pass: Rob, 11/20, "cuddling with the doll doesn't make it sleepy".)
       dollCuddleSleepy: 0,
       lampLookPerSec: 0.1,
@@ -1079,12 +1126,13 @@ export function defaultGenome(): Genome {
       sleepFloorPerSec: 0.03,
       dollSleepPerSec: 0.01,
       bedJumpFun: 0.08,
-      bedJumpTire: 0.03,
       trampolineFun: 0.15,
       trampolineCalm: 0.15,
       trampolineSore: 0.03,
       trampolineScare: 0.03,
-      heavyPushTire: 0.03,
+      trampolineJumpEffort: 1.5,
+      ballPlayEffort: 5,
+      heavyPushEffort: 5,
       handComfortAbove: 0.4,
       handSeePerSec: 0.01,
       handNearRelief: 0.05,
@@ -1106,7 +1154,6 @@ export function defaultGenome(): Genome {
       soupAche: 0.04,
       soupWorthAbove: 0.2,
       squeakFright: 0.3,
-      squeakGetsUsed: 0.8,
       squeakComfort: 0.06,
       squeakWakes: 0.04,
       squeakDrawsEye: 0.6,
@@ -1117,14 +1164,12 @@ export function defaultGenome(): Genome {
       candlePerkPerSec: 0.004,
       jackUpset: 0.1,
       squeakCalm: 0.05,
-      squeakForgetHalfLifeSec: 90,
       soupHeal: 0.25,
       soupSoothe: 0.15,
       soupMends: 0.5,
       soupSmellDrawsEye: 0.1,
       appleThrowFun: 0.1,
       ballThrowFun: 0.3,
-      ballThrowTire: 0.04,
       throwFun: 0.05,
       dropCatch: 0.4,
       throwCatch: 0.4,
@@ -1153,7 +1198,8 @@ export function defaultGenome(): Genome {
       plantWaterTimes: 2,
       plantWaterSec: 300,
       plantLookCalmPerSec: 0.015,
-      plantLookCompanyPerSec: 0.01,
+      // (0.01 until 11/21: Rob, company it can find alone, NEXT-PASS section 1.)
+      plantLookCompanyPerSec: 0.08,
       plantStageShares: [0.2, 0.4, 0.6, 0.8, 1],
       flowerDrawsEye: 0.08,
       flowerBite: 0.05,
@@ -1169,11 +1215,21 @@ export function defaultGenome(): Genome {
       glimmerPay: 0.1,
       glimmerSec: 2,
       glimmerCatch: 0.4,
-      glimmerGetsUsed: 0.7,
-      glimmerForgetHalfLifeSec: 120,
       glimmerApartSec: 120,
-      letDownPerSec: 0.01,
       frightWakes: 1,
+    },
+
+    // (Rob, 11/21. It replaces the jack's, the squeak's and the glimmer's own: 0.8, 0.8 and 0.7 a repeat, forgotten by half
+    // every 90, 90 and 120 s.)
+    mind: {
+      getsUsed: 0.75,
+      forgetHalfLifeSec: 90,
+      wearsThin: { hunger: 0, tiredness: 0, boredom: -1, loneliness: 0, distress: 0, pain: 0, fear: 1 },
+      disappointment: 0.15,
+      disappointAbove: 0.02,
+      expectLearns: 0.5,
+      disappointUpset: 0,
+      disappointShowSec: 3,
     },
 
     look: {

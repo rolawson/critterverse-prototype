@@ -9,17 +9,19 @@ import { DRIVES, KINDS } from './types.ts';
  * that adds an effect can't leave the dashboard's balance score and grid behind without this test saying so.
  */
 const NOT_FEELINGS = [
-  'world.fallChancePerSec', 'world.fallBusyTimes', 'world.squeakGetsUsed', 'world.squeakForgetHalfLifeSec',
+  'world.fallChancePerSec', 'world.fallBusyTimes',
   'body.standOff', 'body.comeStandOff', 'body.actSeconds', 'body.comeMinSec', 'body.handFedSec', 'body.carrySpeed', 'body.holdAhead',
   'body.carryTurnFromWall', 'body.approachTimeoutSec', 'body.throwSpeed', 'body.patsToWake', 'body.patWakeWindowSec',
   // (How many drinks the urn holds: how often it can come round, which needs you to refill it anyway.)
   'world.urnDrinks',
-  // (How fast it gets used to the jack's pop: like the squeak's, a change in size over repeats, not a feeling of its own.)
-  'world.jackGetsUsed', 'world.jackForgetHalfLifeSec',
   // (A yuck's lesson, as a multiple of its upset's punishment: it teaches, but changes no feeling. Thirteenth pass, section 7.)
   'world.yuckLesson',
   // (Where it goes to sleep by itself, not how much a sleep eases: Rob, 11/20.)
   'body.sleepNeedsQuiet', 'body.sleepWindowNear',
+  // (Disappointment's when and how fast, and how long its frown shows: not how much. Rob, 11/21.)
+  'mind.expectLearns', 'mind.disappointShowSec',
+  // (Whether a go counts as exercise: a label for cards, worked out from the effort. Rob, 11/21.)
+  'body.exerciseAt',
   'chem.rewardHalfLifeSec', 'chem.punishmentHalfLifeSec', 'chem.rewardPerDriveDrop', 'chem.punishmentPerDriveRise', 'chem.patRewardFloor', 'chem.scoldPunishmentFloor',
 ];
 const notFeeling = (path: string): boolean => NOT_FEELINGS.some((p) => path === p || path.startsWith(p + '.')) || /^chem\.drives\.[a-z]+\.start$/.test(path);
@@ -52,7 +54,8 @@ describe('balance: how each feeling is raised and eased', () => {
     const rec = recording(g, '', seen) as Genome;
     feelingBalance(rec);
     eyeEffects(rec);
-    const all = ['world', 'body', 'chem'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem'], part));
+    // (And the mind's rules since 11/21: getting used to things changes how much fun and frights count.)
+    const all = ['world', 'body', 'chem', 'mind'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem' | 'mind'], part));
     // (Where a feeling doesn't climb by itself, the level it would climb from means nothing.)
     const idle = (p: string): boolean => /^chem\.drives\.([a-z]+)\.climbsAbove$/.test(p) && g.chem.drives[p.split('.')[2] as keyof Genome['chem']['drives']].climbShare === 0;
     expect(all.filter((p) => !notFeeling(p) && !idle(p) && !seen.has(p))).toEqual([]);
@@ -60,7 +63,8 @@ describe('balance: how each feeling is raised and eased', () => {
 
   it('lists only real numbers as not changing a feeling', () => {
     const g = defaultGenome();
-    const all = ['world', 'body', 'chem'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem'], part));
+    // (And the mind's rules since 11/21: getting used to things changes how much fun and frights count.)
+    const all = ['world', 'body', 'chem', 'mind'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem' | 'mind'], part));
     for (const p of NOT_FEELINGS) expect(all.some((x) => x === p || x.startsWith(p + '.')), p).toBe(true);
   });
 
@@ -107,7 +111,8 @@ describe('balance: how each feeling is raised and eased', () => {
     const fx = feelingEffects(g);
     const cycle = sleepCycleMin(g);
     // (Thirteenth pass: tired the way a busy critter gets, by itself plus walking half the time and a jump a minute.)
-    const busy = g.chem.drives.tiredness.driftPerSec * 60 + g.body.walkTirePerUnit * g.body.walkSpeed * 30 + g.body.exerciseTire;
+    // (Since 11/21 through the body's effort rows and converter: walking half the time, and a jump.)
+    const busy = g.chem.drives.tiredness.driftPerSec * 60 + (g.body.walkEffortPerUnit * g.body.walkSpeed * 30 + g.body.effort.jump) * g.body.tirePerEffort;
     expect(cycle).toBeCloseTo((g.body.sleepAbove - g.body.sleepWakeBelow) / busy + (g.body.sleepMinSec + g.body.sleepMaxSec) / 120, 6);
     const doll = fx.find((e) => e.feeling === 'loneliness' && e.how === 'slept with the doll');
     expect(doll?.often).toBeCloseTo(1 / cycle, 6);

@@ -231,12 +231,13 @@ describe('saves from the eleventh pass', () => {
   });
 
   it('a doll squeezed before keeps how used to the squeak it was, and forgets it in quiet spells', () => {
+    // (Since 11/21 its count for the squeak is one of the mind's, `pet.used`, under the squeak's name.)
     const { state } = deserializeWithNotes(ELEVENTH_PASS_SQUEAKED);
-    expect(state.pet.squeakHabit).toBe(state.pet.squeaksHeard);
+    expect(state.pet.used['the doll squeaking']).toBe(state.pet.squeaksHeard);
     expect(state.pet.squeaksHeard).toBeGreaterThan(0);
-    const before = state.pet.squeakHabit;
-    run(state, ticks(defaultGenome().world.squeakForgetHalfLifeSec));
-    expect(state.pet.squeakHabit).toBeCloseTo(before / 2, 1);
+    const before = state.pet.used['the doll squeaking'];
+    run(state, ticks(defaultGenome().mind.forgetHalfLifeSec));
+    expect(state.pet.used['the doll squeaking']).toBeCloseTo(before / 2, 1);
   });
 
   it('a loaded pet carries on identically after another save and load', () => {
@@ -441,8 +442,10 @@ describe('exercise (section 10, Rob)', () => {
       const effect = ev.find((e) => e.type === 'effect' && e.verb === verb);
       expect(effect, `${verb} ${cls}`).toBeDefined();
       const hungerUp = s.chem.drives[D('hunger')] - before[0];
-      if (exercise) expect(hungerUp, `${verb} ${cls}`).toBeGreaterThan(g.body.exerciseHunger * 0.9);
-      else expect(hungerUp, `${verb} ${cls}`).toBeLessThan(g.body.exerciseHunger * 0.5);
+      // (Since 11/21 through the body's effort rows: exercise is effort of a jump or more.)
+      const jumpHunger = g.body.effort.jump * g.body.hungerPerEffort;
+      if (exercise) expect(hungerUp, `${verb} ${cls}`).toBeGreaterThan(jumpHunger * 0.9);
+      else expect(hungerUp, `${verb} ${cls}`).toBeLessThan(jumpHunger * 0.5);
       // Not a punishment: no punishment event names the exercise.
       expect(ev.some((e) => e.type === 'punishment' && e.source.includes('exercise'))).toBe(false);
     };
@@ -458,8 +461,8 @@ describe('exercise (section 10, Rob)', () => {
 
   it('the genome can switch it off', () => {
     const g = defaultGenome();
-    g.body.exerciseHunger = 0;
-    g.body.exerciseTire = 0;
+    g.body.hungerPerEffort = 0;
+    g.body.tirePerEffort = 0;
     const s = createSim(2, g, 'full');
     s.chem.drives[D('hunger')] = 0.3;
     startDoing(s, 'ball', 'push');

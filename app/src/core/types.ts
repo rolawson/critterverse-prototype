@@ -223,12 +223,12 @@ export interface PetState {
   /** The tick it last sobbed (lonely and low), or -1. */
   lastSobAt: number;
   /**
-   * How used it is to the doll's squeak right now: one more for each squeak, slowly forgotten during quiet spells, so the
-   * fright creeps back (twelfth pass). `squeaksHeard` still counts every squeak ever, for the doll's comfort.
+   * How used it is to each source right now (Rob, 11/21: getting used to things, one rule; see mind.ts): one more for
+   * each repeat of what it did to what ("jump bed", "the jack popping", "the doll squeaking", "a glimmer: doll and bed"),
+   * forgotten by half every so often. It replaces the squeak's and the jack's own counts (`squeakHabit`, `jackHabit`)
+   * and the glimmer's. `squeaksHeard` still counts every squeak ever, for the doll's comfort.
    */
-  squeakHabit: number;
-  /** How used it is to the jack's pop (thirteenth pass): the same, for the jack-in-the-box. */
-  jackHabit: number;
+  used: Record<string, number>;
   /** Its last cry (index into YELPS) and when. Kind -1 means it has never cried out. */
   lastYelp: { kind: number; tick: number };
   /** It will not cry out again before this tick. */
@@ -263,11 +263,14 @@ export interface PetState {
   cureUntil: number;
   cureDrives: number[];
   /**
-   * What it has come to expect (thirteenth pass, section 13): for the soup, the water and the flower, each feeling that
-   * thing has eased for it before (1), by drive. Seeing the empty bowl, the empty urn or the plant out of flower while it
-   * feels that way lets it down.
+   * What it has come to expect (Rob, 11/21: disappointment; see `mind` in the genome): for each thing it has done
+   * something to ("eat soup", "jump bed"), how much that eased each feeling, by drive, before it got used to it; and for
+   * each action on anything ("push (anything)"), the same. Until 11/21 it was the let-down's: for the soup, the water and
+   * the flower, each feeling that thing had eased (1).
    */
-  expects: { soup: number[]; water: number[]; flower: number[] };
+  expects: Record<string, number[]>;
+  /** The frown of its last disappointment: what let it down ('' for an action on nothing), the feeling, until when. */
+  letDown: { kind: KindName | ''; drive: number; until: number };
 }
 
 export interface WordEntry {
@@ -402,12 +405,12 @@ export interface SimState {
   /** The glass urn: how many drinks of water are left in it (0 is empty: the urn's state is "empty"). */
   urn: { drinks: number };
   /**
-   * Glimmers (thirteenth pass): things that go together sparkle when they're next to each other. How used it is to each
-   * pair's payoff (doll and bed, water and plant), forgotten slowly; whether the doll and the bed will pay again (they
+   * Glimmers (thirteenth pass): things that go together sparkle when they're next to each other. (How used it is to each
+   * pair's payoff is in `pet.used` since 11/21.) Whether the doll and the bed will pay again (they
    * pay once, then not until they've been apart a while), and since when they've been apart (-1 while together); and the
    * sparkles showing now, over which things (and which window, -1 for none), until when.
    */
-  glimmer: { habit: number[]; dollBedArmed: boolean; dollBedApartSince: number; shows: { ids: number[]; window: number; until: number }[] };
+  glimmer: { dollBedArmed: boolean; dollBedApartSince: number; shows: { ids: number[]; window: number; until: number }[] };
 }
 
 /** The pairs of things that glimmer when they're together (thirteenth pass, Rob). */
@@ -486,6 +489,8 @@ export type SimEvent =
   | { type: 'watered'; tick: number; by: 'it' | 'you' }
   /** Two things that go together glimmered. `paid` is how much it eased boredom (0 when you made the pair). */
   | { type: 'glimmer'; tick: number; pair: GlimmerPair; by: 'it' | 'you'; paid: number }
+  /** An action that paid before paid nothing (Rob, 11/21): how much it expected, and the dip it felt. */
+  | { type: 'disappointed'; tick: number; verb: VerbName; target: ClassName | null; expected: number; dip: number }
   /** It picked a thing up, or let go of it. */
   | { type: 'holding'; tick: number; kind: KindName; held: boolean }
   /** The player lit or blew out the candle, or shut the jack-in-the-box. */

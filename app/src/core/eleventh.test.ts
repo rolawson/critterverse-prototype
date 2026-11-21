@@ -270,12 +270,14 @@ describe('things on the platform (eleventh pass, second round)', () => {
   });
 
   it('it lingers up there, longer with things on it; the same commands give the same run, and it saves and loads', () => {
-    const stay = (withThings: boolean): number => {
+    const stay = (withThings: boolean): { perClimb: number; total: number } => {
       let climbs = 0;
       let up = 0;
       // (Thirteenth pass: 30 pets, was 10. With 10 the two came out within the noise, 13 climbs each: 12.1 s up there
       // without things and 11.0 with. With 30, 11.5 s without (26 climbs) and 15.7 with (34).)
-      for (const seed of Array.from({ length: 30 }, (_, i) => i + 1)) {
+      // (11/21: 60, was 30. With 30 it swung either way from one build to the next, 16 to 23 climbs; with 60 every build
+      // since the thirteenth pass has things on it keep it up there longer, a go and in all.)
+      for (const seed of Array.from({ length: 60 }, (_, i) => i + 1)) {
         const s = createSim(seed, undefined, 'full');
         if (withThings) for (const k of ['ball', 'doll', 'soup']) putUp(s, k, thing(s, 'platform').x - 8 + 8 * ['ball', 'doll', 'soup'].indexOf(k));
         for (let t = 0; t < ticks(600); t++) {
@@ -283,11 +285,13 @@ describe('things on the platform (eleventh pass, second round)', () => {
           if (s.pet.perch >= 0) up++;
         }
       }
-      return up / TICK_HZ / Math.max(1, climbs);
+      return { perClimb: up / TICK_HZ / Math.max(1, climbs), total: up / TICK_HZ };
     };
     const bare = stay(false);
-    expect(bare).toBeGreaterThan(5);
-    expect(stay(true)).toBeGreaterThan(bare);
+    expect(bare.perClimb).toBeGreaterThan(5);
+    const things = stay(true);
+    expect(things.perClimb).toBeGreaterThan(bare.perClimb);
+    expect(things.total).toBeGreaterThan(bare.total);
     const play = (): SimState => {
       const s = createSim(5, undefined, 'full');
       putUp(s, 'ball');
@@ -298,7 +302,7 @@ describe('things on the platform (eleventh pass, second round)', () => {
     const a = play();
     expect(serialize(a)).toBe(serialize(play()));
     expect(serialize(deserialize(serialize(a)))).toBe(serialize(a));
-  }, 90_000);
+  }, 180_000);
 
   it('a version 9 save (nothing could go up) loads with everything on the floor', () => {
     const s = createSim(6, undefined, 'full');

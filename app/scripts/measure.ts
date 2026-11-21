@@ -1357,8 +1357,10 @@ function eleventhPass(): void {
     `the doll, squeezed by you every 30 s: pushes or hits of the doll ${per(squeezed.map((r) => r.dollTouchEarly * 5))}/min in minutes 1-2, ${per(squeezed.map((r) => r.dollTouchLate * 5))}/min in 9-10; mean loneliness ${fmt(mean(squeezed.map((r) => r.lonely)), 2)} (not squeezed ${fmt(mean(alone.map((r) => r.lonely)), 2)})`,
   );
   // The fright of each squeak, for a pet squeezed at every 30 s: how fast it gets used to it.
+  // (Getting used to things is one rule since the effort build: `mind.getsUsed` for every source.)
   const g = defaultGenome().world;
-  console.log(`a squeak's fright, the 1st to the 6th: ${[0, 1, 2, 3, 4, 5].map((n) => fmt(g.squeakFright * Math.pow(g.squeakGetsUsed, n), 2)).join(', ')} (the jack-in-the-box: ${g.jackFright})`);
+  const used = defaultGenome().mind.getsUsed;
+  console.log(`a squeak's fright, the 1st to the 6th: ${[0, 1, 2, 3, 4, 5].map((n) => fmt(g.squeakFright * Math.pow(used, n), 2)).join(', ')} (the jack-in-the-box: ${g.jackFright})`);
   // Candle light: share of decisions on the things near the candle (the platform, the jack), unlit vs lit.
   const lit = SEEDS.map((seed) => trial(seed, { candleLit: true }));
   const share = (rs: R[], names: string[]): string => {

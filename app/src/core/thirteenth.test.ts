@@ -7,7 +7,7 @@ import { ATT, DEC, attentionInputLabels, attentionInputs, decisionInputLabels, d
 import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { describeInput, inspect } from './inspect.ts';
-import { boredomPace, canDo, createSim, quietForSleep, letDownBy, visibility, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
+import { boredomPace, canDo, createSim, quietForSleep, visibility, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
 import { feelingBalance } from './balance.ts';
 import { runUntil, ticks } from './testkit.ts';
 import type { Layout, SimEvent, SimState } from './types.ts';
@@ -344,9 +344,11 @@ describe('a plant that grows (section 8)', () => {
     };
     const upset = ['sprout', 'seedling', 'leafy', 'bud'].map((st) => look('plant', st).distress!);
     expect(upset.map((v) => Math.round(v * 1000) / 1000)).toEqual([-0.003, -0.006, -0.009, -0.012]);
-    expect(look('plant', 'sprout').loneliness).toBeCloseTo(-0.002, 6);
+    // (Company: 0.08 a second in flower since 11/21, was 0.01. Rob: company it can find alone.)
+    const company = defaultGenome().world.plantLookCompanyPerSec;
+    expect(look('plant', 'sprout').loneliness).toBeCloseTo(-company * 0.2, 6);
     expect(look('plant in flower', 'flower').distress).toBeCloseTo(-0.015, 6);
-    expect(look('plant in flower', 'flower').loneliness).toBeCloseTo(-0.01, 6);
+    expect(look('plant in flower', 'flower').loneliness).toBeCloseTo(-company, 6);
     expect(CLASS_DEFS['plant in flower'].drawsEye?.(g)).toBe(0.08);
     expect(CLASS_DEFS.plant.drawsEye).toBeUndefined();
   });
@@ -525,7 +527,7 @@ describe('glimmers: things that go together (section 11)', () => {
     const later = critterPutsDown(s, 'doll', bed.x + 4).find((e) => e.type === 'glimmer');
     const paid = later && later.type === 'glimmer' ? later.paid : 0;
     expect(paid).toBeLessThan(g.world.glimmerPay);
-    expect(paid).toBeGreaterThan(g.world.glimmerPay * g.world.glimmerGetsUsed);
+    expect(paid).toBeGreaterThan(g.world.glimmerPay * g.mind.getsUsed);
   });
 
   it('when you make a pair, it glimmers and catches the eye but pays nothing', () => {
@@ -620,7 +622,7 @@ describe('fitting them in (sections 8, 9 and 11)', () => {
     expect(thing(loaded, 'plant').state).toBe('sprout');
     expect(thing(loaded, 'urn').state).toBe('full');
     expect(loaded.urn.drinks).toBe(3);
-    expect(loaded.glimmer.habit).toEqual([0, 0]);
+    expect(Object.keys(loaded.pet.used).filter((k) => k.startsWith('a glimmer'))).toEqual([]);
     expect(loaded.layout.holds).toBe(true);
     const labels = decisionInputLabels();
     for (let i = 0; i < labels.length; i++) {
@@ -795,104 +797,7 @@ describe('the lava lamp turns on and off (section 12)', () => {
   });
 });
 
-describe('a thing that lets it down (section 13)', () => {
-  /** The pet, awake, looking at a thing (by class) from beside it, doing nothing else. */
-  function lookingAt(s: SimState, cls: string): void {
-    const o = s.objects.find((t) => t.cls === C(cls))!;
-    s.pet.x = o.x + 4;
-    s.pet.attention = C(cls);
-    s.pet.action = V('wait');
-    s.pet.phase = 'act';
-    s.pet.phaseTicks = 0;
-    s.pet.effectDone = true;
-    s.brain.redecideAt = s.tick + ticks(60);
-  }
-  const emptyBowl = (s: SimState) => {
-    const b = thing(s, 'soup');
-    b.state = 'empty';
-    b.cls = C('empty bowl');
-  };
-
-  it('a newborn doesn’t know the bowl ever held soup: the empty bowl doesn’t let it down', () => {
-    const s = createSim(2, stillGenome(), 'full');
-    emptyBowl(s);
-    lookingAt(s, 'empty bowl');
-    s.chem.drives[D('hunger')] = 0.8;
-    expect(letDownBy(s)).toBeNull();
-  });
-
-  it('once soup has fed it, the empty bowl lets it down while it is hungry: upset +0.01 a second, punished', () => {
-    const s = createSim(2, stillGenome(), 'full');
-    s.chem.drives[D('hunger')] = 0.7;
-    s.pet.x = thing(s, 'soup').x + 3;
-    doUntilEffect(s, 'soup', 'eat');
-    expect(s.pet.expects.soup[D('hunger')]).toBe(1);
-    emptyBowl(s);
-    lookingAt(s, 'empty bowl');
-    s.chem.drives[D('hunger')] = 0.7;
-    s.chem.drives[D('distress')] = 0.1;
-    expect(letDownBy(s)).toEqual({ kind: 'soup', drive: 'hunger' });
-    s.chem.punishment = 0;
-    run(s, ticks(10));
-    expect(s.chem.drives[D('distress')]).toBeGreaterThan(0.1 + 0.08);
-    // (A second's worth is too small to be listed as an event, like any per-second effect, but it is punishment.)
-    expect(s.chem.punishment).toBeGreaterThan(0);
-    // Not hungry enough to show: nothing.
-    s.chem.drives[D('hunger')] = 0.2;
-    expect(letDownBy(s)).toBeNull();
-  });
-
-  it('the empty urn, once water eased hunger or tiredness; the plant out of flower, once the flower eased a low state', () => {
-    const s = createSim(2, stillGenome(), 'full');
-    s.chem.drives[D('tiredness')] = 0.7;
-    s.chem.drives[D('hunger')] = 0.1;
-    s.pet.x = thing(s, 'urn').x + 3;
-    doUntilEffect(s, 'water', 'eat');
-    expect(s.pet.expects.water[D('tiredness')]).toBe(1);
-    const urn = thing(s, 'urn');
-    s.urn.drinks = 0;
-    urn.state = 'empty';
-    urn.cls = C('empty urn');
-    lookingAt(s, 'empty urn');
-    s.chem.drives[D('tiredness')] = 0.7;
-    expect(letDownBy(s)?.drive).toBe('tiredness');
-
-    const p = createSim(3, stillGenome(), 'full');
-    plantAt(p, 'flower');
-    p.pet.x = thing(p, 'plant').x + 3;
-    p.chem.drives[D('loneliness')] = 0.9;
-    p.pet.low[D('loneliness')] = 1;
-    doUntilEffect(p, 'plant in flower', 'eat');
-    expect(p.pet.expects.flower[D('loneliness')]).toBe(1);
-    lookingAt(p, 'plant');
-    p.chem.drives[D('loneliness')] = 0.9;
-    expect(letDownBy(p)).toEqual({ kind: 'plant', drive: 'loneliness' });
-    // In no low state, the plant is just a plant.
-    p.pet.low.fill(0);
-    expect(letDownBy(p)).toBeNull();
-  });
-
-  it('not the jambox or the lamp when off: it can switch those on itself', () => {
-    const s = createSim(2, stillGenome(), 'full');
-    s.pet.expects.soup.fill(1);
-    s.pet.expects.water.fill(1);
-    s.pet.expects.flower.fill(1);
-    s.chem.drives.fill(0.9);
-    s.pet.low.fill(1);
-    for (const cls of ['jambox', 'lamp']) {
-      lookingAt(s, cls);
-      expect(letDownBy(s), cls).toBeNull();
-    }
-  });
-
-  it('an old save expects nothing yet', () => {
-    const s = createSim(4, undefined, 'full');
-    const old = JSON.parse(serialize(s));
-    delete old.pet.expects;
-    const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.pet.expects.soup.every((v: number) => v === 0)).toBe(true);
-  });
-});
+// (Section 13's let-down is a disappointment since 11/21, Rob: its tests are in disappointment.test.ts.)
 
 describe('the jack-in-the-box is scary and fun, and a little company (section 14)', () => {
   function pop(s: SimState): SimEvent[] {
@@ -915,22 +820,23 @@ describe('the jack-in-the-box is scary and fun, and a little company (section 14
     expect(s.chem.drives[D('distress')]).toBeCloseTo(g.world.jackUpset, 2);
     expect(s.chem.drives[D('boredom')]).toBeLessThan(0.6 - g.world.jackFun + 0.02);
     expect(s.chem.drives[D('loneliness')]).toBeLessThan(0.6 - g.world.jackCompany + 0.01);
-    expect(s.pet.jackHabit).toBe(1);
+    expect(s.pet.used['the jack popping']).toBe(1);
   });
 
-  it('it gets used to the fright: each pop 80% of the one before, half of that forgotten every 90 quiet seconds', () => {
+  // (Since 11/21 by the mind's one rule: 75% a repeat, forgotten by half every 90 s. It was 80% for the jack.)
+  it('it gets used to the fright and the fun: each pop 75% of the one before, half of that forgotten every 90 s', () => {
     const g = defaultGenome();
     const s = createSim(2, undefined, 'full');
     s.chem.drives[D('fear')] = 0;
     pop(s);
     s.chem.drives[D('fear')] = 0;
     pop(s);
-    expect(s.chem.drives[D('fear')]).toBeCloseTo(g.world.jackFright * g.world.jackGetsUsed, 2);
-    expect(s.pet.jackHabit).toBeCloseTo(2, 1);
-    // 90 quiet seconds: half of it forgotten.
-    const before = s.pet.jackHabit;
+    expect(s.chem.drives[D('fear')]).toBeCloseTo(g.world.jackFright * g.mind.getsUsed, 2);
+    expect(s.pet.used['the jack popping']).toBeCloseTo(2, 1);
+    // 90 seconds: half of it forgotten.
+    const before = s.pet.used['the jack popping'];
     run(s, ticks(90));
-    expect(s.pet.jackHabit).toBeCloseTo(before / 2, 1);
+    expect(s.pet.used['the jack popping']).toBeCloseTo(before / 2, 1);
   });
 
   it('boinging the open jack eases boredom 0.05 and loneliness 0.03', () => {
@@ -948,20 +854,25 @@ describe('the jack-in-the-box is scary and fun, and a little company (section 14
     expect(s.chem.drives[D('loneliness')]).toBeLessThan(0.6 - g.world.jackBoingCompany + 0.01);
   });
 
-  it('an old save isn’t used to it yet', () => {
+  it('an old save isn’t used to it yet, or carries over what it was used to', () => {
     const old = JSON.parse(serialize(createSim(4, undefined, 'full')));
-    delete old.pet.jackHabit;
-    expect(deserialize(JSON.stringify(old)).pet.jackHabit).toBe(0);
+    delete old.pet.used;
+    expect(deserialize(JSON.stringify(old)).pet.used['the jack popping']).toBeUndefined();
+    old.pet.jackHabit = 1.5;
+    expect(deserialize(JSON.stringify(old)).pet.used['the jack popping']).toBe(1.5);
   });
 });
 
 describe('getting about tires it (section 15)', () => {
   it('walking twice as tiring; carrying a little more on top; picking up +0.01; each jump and climb +0.03', () => {
     const g = defaultGenome();
-    expect(g.body.walkTirePerUnit).toBe(0.0002);
-    expect(g.body.exerciseTire).toBe(0.03);
-    expect(g.body.grabTire).toBe(0.01);
-    expect(g.body.carryTirePerUnit).toBe(0.0001);
+    // (Since 11/21 the body's effort rows, through its converter: the same amounts.)
+    const tire = (effort: number): number => effort * g.body.tirePerEffort;
+    expect(tire(g.body.walkEffortPerUnit)).toBeCloseTo(0.0002, 10);
+    expect(tire(g.body.effort.jump)).toBeCloseTo(0.03, 10);
+    expect(tire(g.body.effort.climb)).toBeCloseTo(0.03, 10);
+    expect(tire(g.body.effort.grab)).toBeCloseTo(0.01, 10);
+    expect(tire(g.body.carryEffortPerUnit)).toBeCloseTo(0.0001, 10);
     // Walking 20 steps, empty-pawed and then carrying.
     const walk = (holding: boolean): number => {
       const s = createSim(2, stillGenome(), 'full');
@@ -975,25 +886,31 @@ describe('getting about tires it (section 15)', () => {
       const walked = Math.abs(s.pet.x - from);
       return (s.chem.drives[D('tiredness')] - 0.2 - g.chem.drives.tiredness.driftPerSec * 2) / walked;
     };
-    expect(walk(false)).toBeCloseTo(g.body.walkTirePerUnit, 5);
-    expect(walk(true)).toBeCloseTo(g.body.walkTirePerUnit + g.body.carryTirePerUnit, 5);
+    expect(walk(false)).toBeCloseTo(tire(g.body.walkEffortPerUnit), 5);
+    expect(walk(true)).toBeCloseTo(tire(g.body.walkEffortPerUnit + g.body.carryEffortPerUnit), 5);
     // Picking the ball up.
     const s = createSim(2, undefined, 'full');
     s.pet.x = thing(s, 'ball').x + 3;
     s.chem.drives[D('tiredness')] = 0.2;
     doUntilEffect(s, 'ball', 'grab');
-    expect(s.chem.drives[D('tiredness')]).toBeGreaterThan(0.2 + g.body.grabTire - 0.001);
+    expect(s.chem.drives[D('tiredness')]).toBeGreaterThan(0.2 + tire(g.body.effort.grab) - 0.001);
   });
 
-  it('a pet saved before gets today’s walking and exercise numbers', () => {
+  it('a pet saved before gets today’s walking and exercise numbers (the body\'s effort rows since 11/21)', () => {
     const old = JSON.parse(serialize(createSim(4, undefined, 'full')));
     old.version = 11;
+    delete old.genome.body.effort;
+    delete old.genome.body.walkEffortPerUnit;
+    delete old.genome.body.tirePerEffort;
     old.genome.body.walkTirePerUnit = 0.0001;
     old.genome.body.exerciseTire = 0.005;
     delete old.pet.patsAsleep;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.genome.body.walkTirePerUnit).toBe(0.0002);
-    expect(loaded.genome.body.exerciseTire).toBe(0.03);
+    const g = defaultGenome();
+    expect(loaded.genome.body.effort).toEqual(g.body.effort);
+    expect(loaded.genome.body.walkEffortPerUnit).toBe(g.body.walkEffortPerUnit);
+    expect(loaded.genome.body.tirePerEffort).toBe(g.body.tirePerEffort);
+    expect('walkTirePerUnit' in loaded.genome.body).toBe(false);
   });
 });
 
