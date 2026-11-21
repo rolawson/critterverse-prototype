@@ -26,7 +26,7 @@ export type { Genome, InstinctGene, DriveGene } from './genome.ts';
 export { createSim, step, run, serialize, deserialize, deserializeWithNotes, letDownBy, objectOfClass, roomWidth, visibility, addCritter, living, critterById, selectedCritter, MAX_CRITTERS } from './sim.ts';
 export { otherOf, closeTo } from './others.ts';
 export type { LoadNotes } from './sim.ts';
-export { inspect, describeInput } from './inspect.ts';
+export { inspect, describeInput, strongestFeeling } from './inspect.ts';
 export type { Thinking, ThinkingWord } from './inspect.ts';
 export { tokenize, unitsOf, meaningOf, wordFor } from './language.ts';
 export { MAT_LEFT, MAT_RIGHT, ROOMS, KIND_DEFS, PLANT_STAGES, PLATFORM_HALF_WIDTH, canGoOnPlatform } from './world.ts';

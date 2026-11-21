@@ -248,8 +248,16 @@ export function lookApart(first: LookGenes, h: number): LookGenes {
   // A blue or violet coat, a clear step lighter or darker than the first's.
   const hue = 205 + rng() * 75;
   const darker = lightness(first.body) > 0.55;
-  const bodyL = darker ? 44 + rng() * 6 : 78 + rng() * 5;
-  look.body = hsl(hue, 48 + rng() * 22, bodyL);
+  const sat = 45 + rng() * 20;
+  // The smallest step that shows in grayscale (0.17), so the face (dark ink) stays readable on a darker coat and the
+  // pattern on a lighter one.
+  const target = darker ? lightness(first.body) - 0.17 : lightness(first.body) + 0.17;
+  let bodyL = darker ? 74 : 72;
+  look.body = hsl(hue, sat, bodyL);
+  while (darker ? lightness(look.body) > target && bodyL > 30 : lightness(look.body) < target && bodyL < 94) {
+    bodyL += darker ? -2 : 2;
+    look.body = hsl(hue, sat, bodyL);
+  }
   // The pattern is darker than the body by a clear step in grayscale too (the hue shifts how light a colour looks, so
   // step it down until it shows).
   const spotHue = hue + (rng() - 0.5) * 30;

@@ -6,10 +6,11 @@ import type { Critter, SimEvent, SimState, Thinking } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
 import type { Frame } from './client.ts';
 import { Panel, describeMeaning } from './panel.ts';
+import { drawPuppet } from './puppet.ts';
 import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
-import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, platformAt, pxToRoom, roomToPx, snapshotPositions, worldWidthPx } from './render.ts';
+import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, stateOf, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, platformAt, pxToRoom, roomToPx, snapshotPositions, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
 
 const SAVE_KEY = 'critters.save.v2';
@@ -120,12 +121,18 @@ function ownName(c: Critter): string | null {
   return w ? (w.spelling ?? w.text) : null;
 }
 
+/** More than one critter is alive in the room (a dead one's record stays, and does not count). */
+function twoAlive(s: SimState | null): boolean {
+  return !!s && living(s).length > 1;
+}
+
 /**
  * What the page calls a critter: its name, once it has one. Until then "It" while it is alone in the room, and
- * "Critter 1" or "Critter 2" with two (the first, the bigger one with three ear petals; the second smaller, with five).
+ * "Critter 1" or "Critter 2" with two alive (the first, today's orange; the second, a different shape and a blue coat).
+ * `ever` is for a critter that has just died: it was one of two, so it keeps its number.
  */
-function nameOf(s: SimState, c: Critter): string {
-  return ownName(c) ?? (s.critters.length > 1 ? `Critter ${c.id + 1}` : 'It');
+function nameOf(s: SimState, c: Critter, ever = false): string {
+  return ownName(c) ?? (twoAlive(s) || (ever && s.critters.length > 1) ? `Critter ${c.id + 1}` : 'It');
 }
 
 /** Every critter's name, by id, for the drawing. */
@@ -444,19 +451,21 @@ function updateWhoTools(s: SimState): void {
   const heading = two ? `What ${name} is thinking` : "What it's thinking";
   const h = el('thinkingname');
   if (h.textContent !== heading) h.textContent = heading;
-  const box = el('affinity');
-  box.hidden = !two;
+  // Each critter's liking for the other, each way, as an outlined bar and words (UI7). The selected one's is first.
+  const rows: { label: string; value: number; words: string }[] = [];
   if (two) {
-    const lines = s.critters
-      .filter((c) => !c.pet.dead)
-      .map((c) => {
-        const other = s.critters.find((x) => x !== c);
-        return other ? `${nameOf(s, c)} → ${nameOf(s, other)}: ${affinityWords(c.social.affinity)} (${c.social.affinity.toFixed(2)})` : '';
-      })
-      .filter((x) => x);
-    const text = lines.join('\n');
-    if (box.textContent !== text) box.textContent = text;
+    const first = sel;
+    const second = s.critters.find((x) => x !== sel && !x.pet.dead);
+    for (const [a, b] of second ? [[first, second], [second, first]] : []) {
+      rows.push({ label: `${nameOf(s, a)} → ${nameOf(s, b)}`, value: a.social.affinity, words: affinityWords(a.social.affinity) });
+    }
   }
+  panelAffinity(rows);
+}
+
+/** The panel is made after the functions above, so they reach it through this. */
+function panelAffinity(rows: { label: string; value: number; words: string }[]): void {
+  panel.setAffinity(rows);
 }
 
 /** How much it likes the other critter, in words. */
@@ -464,6 +473,18 @@ function affinityWords(a: number): string {
   return a < 0.2 ? 'a stranger to it' : a < 0.4 ? 'getting to know it' : a < 0.6 ? 'likes it' : a < 0.8 ? 'likes it a lot' : 'its best friend';
 }
 el('addcritter').addEventListener('click', () => client.send({ type: 'add' }));
+
+/** The selected critter's small portrait at the head of its panel, with two in the room (C1b): its look and its face now. */
+const portrait = el<HTMLCanvasElement>('portrait');
+const pctx = portrait.getContext('2d')!;
+function drawPortrait(s: SimState, time: number): void {
+  const show = twoAlive(s);
+  portrait.hidden = !show;
+  if (!show) return;
+  const me = selectedCritter(s);
+  pctx.clearRect(0, 0, portrait.width, portrait.height);
+  drawPuppet(pctx, me.genome.look, { state: stateOf(s, me), time, facing: 1 }, 32, 58, 0.36);
+}
 
 // --- Buttons in the room: a thing's button shows once you tap the thing (Rob, 11/20) ---------------------------------
 
@@ -815,7 +836,7 @@ function newPet(): void {
   }
 }
 el('newpet').addEventListener('click', () => {
-  if (latest && living(latest).length > 0 && !confirm(`Start again with a newborn? ${latest.critters.length > 1 ? 'Both critters' : 'This pet'} and ${latest.critters.length > 1 ? 'their' : 'its'} words will be gone.`)) return;
+  if (latest && living(latest).length > 0 && !confirm(`Start again with a newborn? ${twoAlive(latest) ? 'Both critters' : 'This pet'} and ${twoAlive(latest) ? 'their' : 'its'} words will be gone.`)) return;
   newPet();
 });
 // After it has died: a new pet when you are ready (it knows no words).
@@ -849,12 +870,12 @@ const cryPull = new Map<string, number>();
  * A log line about a critter, starting with its name (C1a, UI5): "It ..." becomes "Mo ...", and "the other critter" the
  * other's name. Alone and unnamed, it stays "It".
  */
-function about(e: SimEvent, text: string): string {
+function about(e: SimEvent, text: string, ever = false): string {
   const s = latest;
   const me = s && typeof e.who === 'number' ? s.critters.find((c) => c.id === e.who) : undefined;
   if (!s || !me) return text;
   const other = s.critters.find((c) => c !== me);
-  let out = text.replace(/^It\b/, nameOf(s, me));
+  let out = text.replace(/^It\b/, nameOf(s, me, ever));
   if (other) out = out.replace(/the other critter/g, nameOf(s, other));
   return out;
 }
@@ -872,7 +893,7 @@ function logEvents(events: SimEvent[]): void {
       case 'said': {
         // "Mo: no candle" (UI5). Alone and unnamed, as before.
         const me = critterOf(e);
-        addLog(me && latest && (latest.critters.length > 1 || ownName(me)) ? `${nameOf(latest, me)}: ${e.text}` : `It said: ${e.text}`, 'pet');
+        addLog(me && latest && (twoAlive(latest) || ownName(me)) ? `${nameOf(latest, me)}: ${e.text}` : `It said: ${e.text}`, 'pet');
         break;
       }
       case 'arrived':
@@ -924,7 +945,7 @@ function logEvents(events: SimEvent[]): void {
         addLog(about(e, `It can't take much more: it is as ${FEELING_WORDS[e.drive] ?? e.drive} as it can be.`), 'bad');
         break;
       case 'died':
-        addLog(about(e, 'It has died.'), 'bad');
+        addLog(about(e, 'It has died.', true), 'bad');
         // (With two, the notice waits until the last has gone: C1a.)
         if (latest && living(latest).length === 0) {
           stopTune();
@@ -953,11 +974,11 @@ function logEvents(events: SimEvent[]): void {
         break;
       case 'sleep':
         if (e.asleep) addLog(about(e, 'It fell asleep.'), 'pet');
-        else if (e.by === 'you') addLog(latest && latest.critters.length > 1 ? `You woke ${nameOf(latest, critterOf(e) ?? latest.critters[0])} up.` : 'You woke it up.', 'you');
+        else if (e.by === 'you') addLog(latest && twoAlive(latest) ? `You woke ${nameOf(latest, critterOf(e) ?? latest.critters[0])} up.` : 'You woke it up.', 'you');
         else if (e.by === 'other') addLog(about(e, 'It was woken by the other critter.'), 'bad');
         break;
       case 'handfed':
-        addLog(latest && latest.critters.length > 1 ? `You held the food out and ${nameOf(latest, critterOf(e) ?? latest.critters[0])} took it from your hand.` : 'You held the food out and it took it from your hand.', 'you');
+        addLog(latest && twoAlive(latest) ? `You held the food out and ${nameOf(latest, critterOf(e) ?? latest.critters[0])} took it from your hand.` : 'You held the food out and it took it from your hand.', 'you');
         break;
       case 'moved': {
         const name = thingWord(e.kind);
@@ -1012,10 +1033,10 @@ function logEvents(events: SimEvent[]): void {
         addLog(about(e, `It can't see the ${thingWord(e.kind)} from here.`));
         break;
       case 'reward':
-        if (e.source === 'a pat') addLog(latest && latest.critters.length > 1 ? `You patted ${nameOf(latest, critterOf(e) ?? latest.critters[0])}.` : 'You patted it.');
+        if (e.source === 'a pat') addLog(latest && twoAlive(latest) ? `You patted ${nameOf(latest, critterOf(e) ?? latest.critters[0])}.` : 'You patted it.');
         break;
       case 'punishment':
-        if (e.source === 'a scolding') addLog(latest && latest.critters.length > 1 ? `You scolded ${nameOf(latest, critterOf(e) ?? latest.critters[0])}.` : 'You scolded it.', 'bad');
+        if (e.source === 'a scolding') addLog(latest && twoAlive(latest) ? `You scolded ${nameOf(latest, critterOf(e) ?? latest.critters[0])}.` : 'You scolded it.', 'bad');
         break;
     }
   }
@@ -1434,11 +1455,12 @@ function onFrame(frame: Frame): void {
     thrown: thrownSeconds(now),
   });
   drawMinimap(mctx, frame.state, camX, viewW, minimap.clientWidth, minimap.clientHeight);
+  drawPortrait(frame.state, now / 1000);
 
   // The panel is text and bars: five updates a second is plenty.
   if (now - lastPanelAt > 200) {
     lastPanelAt = now;
-    panel.update(frame.thinking);
+    panel.update(frame.thinking, (id) => nameOf(frame.state, frame.state.critters.find((c) => c.id === id) ?? frame.state.critters[0]));
     updateRoomTools(frame.state);
     syncTune();
     updateCard();

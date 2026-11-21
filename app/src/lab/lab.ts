@@ -5,6 +5,7 @@
 import {
   ACTIONS,
   DEFAULT_LOOK,
+  LOW_STATES,
   STATES,
   LATER_NOTES,
   completeLook,
@@ -81,6 +82,21 @@ const POSES: { key: PoseKey; label: string; note: string }[] = [
   { key: 'hot', label: 'Hot', note: 'Flat and spread out, ears flopped, a panting tongue, sweat drops flying off, heat rising in wavy lines.' },
   { key: 'cold', label: 'Cold', note: 'Hunched narrow and shivering, hugging itself, eyes screwed shut, chattering teeth, snowflakes by it.' },
   { key: 'feverish', label: 'Feverish', note: 'Swaying, swirly eyes, a thermometer in its mouth, a drop of sweat, wide flushed cheeks.' },
+  { key: 'stupor', label: 'Stupor (low hunger)', note: 'Sagging, glazed eyes with a heavy lid and a pupil drifting on its own, a slack mouth with the tongue out and a long drip of drool, an empty bowl outline over its head.' },
+  { key: 'languor', label: 'Languor (low tiredness)', note: 'Flat and limp, lids almost shut, bags, a mouth left open, a slow sway as if about to topple, down chevrons sinking over its head.' },
+  { key: 'depression', label: 'Depression (low bored or lonely)', note: 'Head hanging forward and to one side, eyes cast down under a sad slant, a long frown, a rain cloud over its head.' },
+  { key: 'handicapped', label: 'Handicapped (low sore)', note: 'A limp that stays: one foot held up in a white cast, a crutch under the arm, worried brows, a pinched flat mouth.' },
+  { key: 'trauma', label: 'Trauma (low scared)', note: 'Curled small and shuddering, both hands clamped over its head, eyes screwed shut, a wobbly frown, a jagged bolt over its head.' },
+  { key: 'walking', label: 'Walking', note: 'A bounce in the step, feet taking turns, arms swinging. The face stays the state’s.' },
+  { key: 'nuzzling', label: 'Nuzzling (push)', note: 'Leaning its head and arms in against what it is looking at, the near arm out ahead.' },
+  { key: 'swatting', label: 'Swatting (hit)', note: 'The near arm winds up high and swings down and across, an impact star where it lands.' },
+  { key: 'grabbing', label: 'Grabbing', note: 'Both arms reach out ahead and down, then close.' },
+  { key: 'carrying', label: 'Carrying', note: 'Both hands hold a thing out at its chest and chin.' },
+  { key: 'throwing', label: 'Throwing', note: 'An overarm throw: the near arm goes back and up, then over and forward as it lets go.' },
+  { key: 'climbing', label: 'Climbing', note: 'Reaching up hand over hand, feet taking turns, eyes on the top.' },
+  { key: 'looking', label: 'Looking', note: 'Stretching toward the thing with wide eyes and ears up.' },
+  { key: 'resting', label: 'Resting', note: 'Lying down for a short rest: low and wide, eyes half open, arms down, no z’s (so it does not read as asleep).' },
+  { key: 'waking', label: 'Waking up', note: 'A big stretch upward with both arms, a yawn, the eyes opening halfway through.' },
   { key: 'jumping', label: 'Jumping', note: 'Springs off the floor with both arms up and feet tucked, a squash before and after, a grin, motion lines and stars.' },
   { key: 'eating', label: 'Eating', note: 'Both hands hold a fruit to its mouth, the mouth chews, crumbs fly, and the fruit is bitten smaller.' },
 ];
@@ -375,6 +391,7 @@ function buildStates(): void {
     pick.append(wrap);
   };
   list('How it feels', STATES as unknown as PoseKey[]);
+  list('Low states (what a feeling left high turns into; anger is “Angry”)', LOW_STATES as unknown as PoseKey[]);
   list('What it is doing', ACTIONS as unknown as PoseKey[]);
 
   const big = $<HTMLCanvasElement>('statebig');
