@@ -1,8 +1,8 @@
 # Critters: the thirteenth pass, from Rob's answers (11/20)
 
-Source: Rob's answers in chat on 11/20 to the calls the twelfth pass left open, and four things he added later the same day (sections 8 to 11: a plant, a water urn, boredom in a bare view, and glimmers between things that go together). Where Rob answered, it says **Rob**. Where HQ filled a gap, it says **default**: check those with Rob if they matter.
+Source: Rob's answers in chat on 11/20 to the calls the twelfth pass left open, and seven things he added later the same day (sections 8 to 14: a plant, a water urn, boredom in a bare view, glimmers between things that go together, a lava lamp that switches on and off, a thing that lets it down, and a jack-in-the-box that's fun as well as scary). Where Rob answered, it says **Rob**. Where HQ filled a gap, it says **default**: check those with Rob if they matter.
 
-**Order. default:** build sections 2 to 7 first, then 8 to 11, then measure section 1's target with everything in. The new things pull both ways: the boredom rule makes it harsher, the water and the flower make it gentler.
+**Order. default:** build sections 2 to 7 first, then 8 to 14, then measure section 1's target with everything in. The new things pull both ways: the boredom rule makes it harsher, the water and the flower make it gentler.
 
 **Not built yet.** When the pass is done, move what was built into `DESIGN.md` and `app/NOTES.md` as usual, and update `status/status.json` by the steps in `status/README.md`. The twelfth pass's plan is in git (`git show 29526ef:NEXT-PASS.md`); what it built is in `app/NOTES.md`, "Twelfth pass".
 
@@ -195,6 +195,45 @@ The twelfth pass measured three drops, and `app/NOTES.md` gives first guesses. T
 - **Check:** teaching time (requirement P4) with the new inputs, and whether it carries things about much more than before.
 - This is one piece of rung B4. The other piece, a payoff that comes minutes later, is still for later.
 
+## 12. The lava lamp turns on and off (Rob, added 11/20)
+
+- **Rob:** it has to be turned on and off. Its blobs only move while it's on. On, it gives off a lot of light, so it's hard to rest or sleep near it. Off, it does nothing.
+- **States. default:** off and on, two things to the brain, like the candle and the jambox. It starts off in a new room; an old save's lamp comes in off too, with a notice.
+- **Switching it. default:** its round button, like the jambox's. The critter can switch it too by pushing or hitting it (the jambox's rule). Switching it on catches its eye as the blobs start (the music's catch, 0.6), with no fun of its own; the fun is in watching it.
+- **On:** watching it eases boredom as today (`lampLookPerSec`), and upset by section 2's amount. It catches the eye as today (`lampDrawsEye`).
+- **Its light. default:** like the candle's light, but more. Things within 35 steps catch the eye up to +0.35 more, the nearer the more (the candle: 30 steps, +0.25). Within that light, rest and sleep ease tiredness at a third of the rate (section 4 gives the lit candle half). Where the two lights overlap, the stronger one counts. Unlike the candle's glow, the lamp's light doesn't make it drowsy.
+- **The bed is in its light.** The lamp stands 31 steps from the bed, so a lamp left on spoils sleep in bed. Turning it off at bedtime is your job. That's the point (**default**); say if the lamp should move.
+- **Off:** no blobs, no light, no catch, and watching it is an ordinary look.
+- **Harshness:** a lamp that starts off takes away a comfort a critter left alone had. Measure it in section 1.
+- **Measure:** does a bored critter learn to switch the lamp on and watch it?
+
+## 13. A thing that lets it down (Rob, added 11/20)
+
+- **Rob:** when a thing isn't doing what the critter wants from it, that upsets it a little. Seeing the empty bowl while hungry for the soup is upsetting.
+- **The rule. default:** while it looks at a thing that can't give it what it needs right now, upset rises 0.01 a second. It's a punishment, so it learns to look elsewhere rather than stare at the empty bowl.
+- **Only when it expects it. default:** only once that thing has eased that feeling for it before (the way the doll is only company once it has squeaked), and only while the feeling is strong enough to show (`feelAbove`). A newborn doesn't know the bowl ever held soup.
+- **The cases. default** (things it can't fix itself):
+
+| Thing, as it is | It wanted | While it feels |
+|---|---|---|
+| Empty bowl | soup | hungry |
+| Empty urn (section 9) | water | hungry or tired |
+| Plant not in flower (section 8) | the flower | in any low state |
+
+- **Not things it can switch on itself. default:** the jambox and the lava lamp when off. It can press them, so a let-down would only teach it to look away. Say if they should count too.
+- **The look:** a small frown while it looks at the thing, so you can see what it's missing and refill the bowl.
+- **Measure:** seconds spent looking at the empty bowl while hungry, before and after; and that it doesn't add deaths in section 1.
+
+## 14. The jack-in-the-box is scary and fun, and a little company (Rob, added 11/20)
+
+- **Today:** the pop is a fright (scared +0.45) and upsets it (+0.1). The open jack does nothing when boinged.
+- **Fun. Rob.** **default:** the pop also eases boredom 0.15 (the trampoline's amount). Boinging the open jack eases boredom 0.05.
+- **Company. Rob:** it's a doll of sorts. **default:** the pop eases loneliness 0.05, and boinging the open jack eases it 0.03.
+- **It gets used to the fright. default:** like the squeak, each pop scares it 80% as much as the one before, and it forgets half of that every 90 quiet seconds. So it starts out scary, and the fun wins once it's used to it.
+- **Kept:** the pop's upset (+0.1, twelfth pass) and section 5's fright that clears tiredness, which shrinks along with the fright.
+- **Every number goes in the genome**, with names of its own (`jackFun`, `jackCompany`, `jackGetsUsed`, and so on).
+- **Measure:** pops per 10 minutes for a critter left alone, before and after, and whether it comes back to the jack once it's used to it. The ninth pass's lesson (it pops the jack a third as often after a fright) will weaken on purpose; report by how much.
+
 ## Fitting them in (sections 8, 9 and 11)
 
 - **The room. default:** add the two things to the full room. Widen it if they don't fit (about 25 steps), and show Rob a screenshot. The plant starts on the floor away from a window, a short drag from one. The urn starts with the apple and the soup, within about 40 steps of the plant.
@@ -217,7 +256,7 @@ HQ refreshes the claude.ai graph after this pass. Keep every object's effects in
 - Boredom in corners: the bed is in one. Measure time spent in each corner before and after section 10.
 - Old saves have to load.
 - Teaching time (requirement P4) must hold. Four more things in the room give the attention layer more to choose from.
-- **The balance score.** The dashboard now scores how balanced each feeling is, read from the code (`app/src/core/balance.ts`; how it's worked out is on the dashboard). Before this pass (out of 100, 100 is even): hungry 37, tired 16, bored 30, lonely 30 (all lean easy), upset 78 (leans easy), sore 36 (leans hard), scared 93 (about even). Report the after scores beside these. The plant, the water and the glimmer add effects, so `balance.test.ts` will fail until `balance.ts` reads them; that's on purpose.
+- **The balance score.** The dashboard now scores how balanced each feeling is, read from the code (`app/src/core/balance.ts`; how it's worked out is on the dashboard). Before this pass (out of 100, 100 is even): hungry 37, tired 16, bored 30, lonely 30 (all lean easy), upset 78 (leans easy), sore 36 (leans hard), scared 93 (about even). Report the after scores beside these. The plant, the water, the glimmer, the lamp's light, the let-down and the jack's fun add effects, so `balance.test.ts` will fail until `balance.ts` reads them; that's on purpose.
 
 ## Later, not this pass: bringing the doll to bed (Rob, 11/20)
 

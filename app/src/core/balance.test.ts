@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { feelingBalance, feelingEffects, KIND_NAMES } from './balance.ts';
+import { effectGrid, eyeEffects, feelingBalance, feelingEffects, KIND_NAMES } from './balance.ts';
 import { defaultGenome, type Genome } from './genome.ts';
 import { DRIVES, KINDS } from './types.ts';
 
 /**
- * Genome numbers that change no feeling: how far, how long, how likely, how much something catches the eye. Every other
+ * Genome numbers that change no feeling and don't make anything catch its eye: how far, how long, how likely. Every other
  * number under world, body and chem has to be read by balance.ts (directly, or through world.ts's things), so a pass
- * that adds an effect can't leave the dashboard's balance score behind without this test saying so.
+ * that adds an effect can't leave the dashboard's balance score and grid behind without this test saying so.
  */
 const NOT_FEELINGS = [
-  'world.flameDrawsEye', 'world.lampDrawsEye', 'world.platformSight', 'world.fallChancePerSec', 'world.fallBusyTimes',
-  'world.squeakGetsUsed', 'world.squeakDrawsEye', 'world.squeakHalfLifeSec', 'world.candleLightPull', 'world.squeakForgetHalfLifeSec',
-  'world.soupSmellDrawsEye', 'world.dropCatch', 'world.throwCatch', 'world.popCatch', 'world.bounceCatch', 'world.fillCatch', 'world.musicCatch',
+  'world.fallChancePerSec', 'world.fallBusyTimes', 'world.squeakGetsUsed', 'world.squeakForgetHalfLifeSec',
   'body.standOff', 'body.comeStandOff', 'body.actSeconds', 'body.comeMinSec', 'body.handFedSec', 'body.carrySpeed', 'body.holdAhead',
   'body.carryTurnFromWall', 'body.approachTimeoutSec', 'body.sleepAbove', 'body.sleepWakeBelow', 'body.sleepMinSec', 'body.sleepMaxSec', 'body.throwSpeed',
   'chem.rewardHalfLifeSec', 'chem.punishmentHalfLifeSec', 'chem.rewardPerDriveDrop', 'chem.punishmentPerDriveRise', 'chem.patRewardFloor', 'chem.scoldPunishmentFloor',
@@ -40,10 +38,12 @@ function recording<T extends object>(obj: T, path: string, seen: Set<string>): T
 }
 
 describe('balance: how each feeling is raised and eased', () => {
-  it('counts every genome number that changes a feeling', () => {
+  it('reads every genome number that changes a feeling or catches its eye', () => {
     const g = defaultGenome();
     const seen = new Set<string>();
-    feelingBalance(recording(g, '', seen) as Genome);
+    const rec = recording(g, '', seen) as Genome;
+    feelingBalance(rec);
+    eyeEffects(rec);
     const all = ['world', 'body', 'chem'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem'], part));
     // (Where a feeling doesn't climb by itself, the level it would climb from means nothing.)
     const idle = (p: string): boolean => /^chem\.drives\.([a-z]+)\.climbsAbove$/.test(p) && g.chem.drives[p.split('.')[2] as keyof Genome['chem']['drives']].climbShare === 0;
@@ -92,5 +92,19 @@ describe('balance: how each feeling is raised and eased', () => {
       expect(b.raised).toBeGreaterThanOrEqual(0);
       expect(b.eased).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it('shows what catches its eye, and one grid row per thing', () => {
+    const g = defaultGenome();
+    const eyes = eyeEffects(g);
+    expect(eyes.find((e) => e.source === 'Candle' && e.kind === 'always')?.pull).toBe(g.world.flameDrawsEye);
+    expect(eyes.find((e) => e.source === 'Jack-in-the-box' && e.how === 'pops open')?.pull).toBe(g.world.popCatch);
+    const grid = effectGrid(feelingEffects(g), eyes);
+    for (const k of KINDS) if (k !== 'hand') expect(grid.some((r) => r.source === KIND_NAMES[k])).toBe(true);
+    const apple = grid.find((r) => r.source === 'Apple');
+    expect(apple?.cells.hunger.ease).toBe(0.45);
+    const candle = grid.find((r) => r.source === 'Candle');
+    expect(candle?.cells.pain.raise).toBe(g.world.candleBurn);
+    expect(candle?.eye).toBe(g.world.flameDrawsEye);
   });
 });

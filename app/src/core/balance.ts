@@ -271,3 +271,122 @@ export function feelingBalance(g: Genome = defaultGenome(), effects: FeelingEffe
     };
   });
 }
+
+// --- What catches its eye (Rob, 11/20: the dashboard should show visibility too) --------------------------------
+//
+// Where it looks is chosen from what it feels and hears, plus how much each thing catches its eye right now
+// (`visibility` in sim.ts): nearness, moving, a thing's own pull (a flame), a light near it, and something that just
+// happened to it (dropped, popped, filled). These are those numbers, read from the same places.
+
+export interface EyeEffect {
+  who: Who;
+  /** The thing, or "Any thing", "Its own eyes", "You". */
+  source: string;
+  how: string;
+  /** How much more it catches the eye (attention's pull, the same scale as a word or a pointing). */
+  pull: number;
+  /** 'always': while it's there (in that state). 'event': when it happens, fading. 'light': on things near it. */
+  kind: 'always' | 'event' | 'light' | 'sight';
+  when: string;
+}
+
+interface EyeExtra {
+  who: Who;
+  kind?: KindName;
+  source?: string;
+  how: string;
+  pull: (g: Genome) => number;
+  type: EyeEffect['kind'];
+  when?: (g: Genome) => string;
+}
+
+/** The eye-catches sim.ts applies itself. Like EXTRAS: add one here when a pass adds one there. */
+const EYE_EXTRAS: EyeExtra[] = [
+  { who: 'thing', source: 'Any thing', how: 'put down in front of it (by you, or it drops it)', pull: (g) => g.world.dropCatch, type: 'event', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', source: 'Any thing', how: 'thrown', pull: (g) => g.world.throwCatch, type: 'event', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', source: 'Any thing', how: 'moving (rolling, flying, nudged)', pull: (g) => g.brain.movementPull, type: 'event', when: () => 'while it moves' },
+  { who: 'thing', kind: 'jack', how: 'pops open', pull: (g) => g.world.popCatch, type: 'event', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', kind: 'soup', how: 'you fill it', pull: (g) => g.world.fillCatch, type: 'event', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', kind: 'jambox', how: 'its music starts', pull: (g) => g.world.musicCatch, type: 'event', when: (g) => `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` },
+  { who: 'thing', kind: 'doll', how: 'a squeak', pull: (g) => g.world.squeakDrawsEye, type: 'event', when: (g) => `fades by half every ${g.world.squeakHalfLifeSec} s` },
+  { who: 'thing', kind: 'candle', how: 'its light, on things near it', pull: (g) => g.world.candleLightPull, type: 'light', when: (g) => `while lit; within ${g.world.candleLightRange} steps, the nearer the more` },
+  { who: 'thing', kind: 'platform', how: 'up there, everything counts as near', pull: (g) => g.brain.proximityPull * g.world.platformSight, type: 'sight', when: () => 'while it is up there; it sees the whole room' },
+  { who: 'body', source: 'Its own eyes', how: 'nearness', pull: (g) => g.brain.proximityPull, type: 'sight', when: (g) => `right beside it; nothing at ${g.brain.proximityRange} steps` },
+  { who: 'body', source: 'Its own eyes', how: 'sight', pull: () => 0, type: 'sight', when: (g) => `it sees ${Math.round(g.brain.sightShare * 100)}% of the room's width each way; up on the platform, all of it` },
+  { who: 'you', source: 'You', how: 'you tap a thing (pointing)', pull: (g) => g.brain.pointPull, type: 'event', when: (g) => `only within its sight from the thirteenth pass; fades by half every ${g.brain.pointHalfLifeSec} s` },
+  { who: 'you', source: 'You', how: 'you hold a thing up', pull: (g) => g.brain.showPull, type: 'event', when: (g) => `fades by half every ${g.brain.showHalfLifeSec} s` },
+  { who: 'you', source: 'You', how: 'you say a word it knows for a thing', pull: (g) => g.brain.wordPull, type: 'event', when: (g) => `fades by half every ${g.brain.heardHalfLifeSec} s` },
+];
+
+/** Everything that makes a thing catch its eye, with how much. */
+export function eyeEffects(g: Genome = defaultGenome()): EyeEffect[] {
+  const out: EyeEffect[] = [];
+  for (const kind of KINDS) {
+    const who: Who = kind === 'hand' ? 'you' : 'thing';
+    const source = who === 'you' ? 'You' : KIND_NAMES[kind];
+    const states = KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : [''];
+    for (const state of states) {
+      const def = CLASS_DEFS[KIND_DEFS[kind].classFor(state)];
+      const pull = def.drawsEye?.(g) ?? 0;
+      if (pull) out.push({ who, source, how: 'just by being there', pull, kind: 'always', when: state ? `while ${state}` : '' });
+      for (const verb of VERBS) {
+        const found = def.affordances[verb];
+        if (!found) continue;
+        const a: Affordance = typeof found === 'function' ? found(g) : found;
+        if (a.catches) out.push({ who, source, how: a.note.replace('{thing}', KIND_NAMES[kind].toLowerCase()), pull: a.catches, kind: 'event', when: `fades by half every ${g.brain.eyeCatchHalfLifeSec} s` });
+      }
+    }
+  }
+  for (const x of EYE_EXTRAS) {
+    const source = x.source ?? KIND_NAMES[x.kind as KindName];
+    out.push({ who: x.who, source, how: x.how, pull: round(x.pull(g)), kind: x.type, when: x.when ? x.when(g) : '' });
+  }
+  return out;
+}
+
+// --- The grid: each source against each feeling, at a glance ------------------------------------------------------
+
+export interface GridCell {
+  /** The strongest way it eases the feeling, one go, as a positive number. 0 if it doesn't. */
+  ease: number;
+  /** The strongest way it raises the feeling, one go. 0 if it doesn't. */
+  raise: number;
+  /** How many ways it changes the feeling. */
+  ways: number;
+}
+
+export interface GridRow {
+  source: string;
+  who: Who;
+  cells: Record<DriveName, GridCell>;
+  /** The most it catches the eye in any one way, and how. */
+  eye: number;
+  eyeHow: string;
+}
+
+/** One row per source (each thing, then its own body, the feelings by themselves, and you), one cell per feeling. */
+export function effectGrid(effects: FeelingEffect[] = feelingEffects(), eyes: EyeEffect[] = eyeEffects()): GridRow[] {
+  const things = KINDS.filter((k) => k !== 'hand').map((k) => KIND_NAMES[k]);
+  const sources: { source: string; who: Who }[] = [
+    ...things.map((source) => ({ source, who: 'thing' as Who })),
+    { source: 'Any thing', who: 'thing' },
+    { source: 'Its own body', who: 'body' },
+    { source: 'By itself', who: 'itself' },
+    { source: 'You', who: 'you' },
+  ];
+  return sources
+    .map(({ source, who }) => {
+      const mine = effects.filter((e) => e.source === source);
+      const cells = Object.fromEntries(
+        DRIVES.map((d) => {
+          const f = mine.filter((e) => e.feeling === d);
+          const ease = Math.max(0, ...f.filter((e) => e.dose < 0).map((e) => -e.dose));
+          const raise = Math.max(0, ...f.filter((e) => e.dose > 0).map((e) => e.dose));
+          return [d, { ease: round(ease), raise: round(raise), ways: f.length }];
+        }),
+      ) as Record<DriveName, GridCell>;
+      const seen = eyes.filter((e) => e.source === (source === 'Its own body' ? 'Its own eyes' : source)).sort((a, b) => b.pull - a.pull)[0];
+      return { source, who, cells, eye: seen ? seen.pull : 0, eyeHow: seen ? seen.how : '' };
+    })
+    .filter((r) => r.eye > 0 || DRIVES.some((d) => r.cells[d].ways > 0));
+}
