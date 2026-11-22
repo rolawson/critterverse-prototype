@@ -439,6 +439,8 @@ function updateRoomTools(s: SimState): void {
   jack.hidden = !j;
   doll.hidden = !d;
   soup.hidden = !b || !debug;
+  // (The icon buttons' own display outranks [hidden] in style.css, so say it here too.)
+  soup.style.display = soup.hidden ? 'none' : '';
   jam.hidden = !m;
   urn.hidden = !u;
   lamp.hidden = !l;
