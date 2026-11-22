@@ -1582,6 +1582,20 @@ Port 5187, `?seed=7`, in my own tab: the room tools show the bread box's icon an
 - **Water temperature** (TE18): the fountain's water is tepid; the urn has no temperature yet. H1's heat sense can warm or cool it beside the torch or the ice box.
 - The loaf, the bread box and the fountain are in `KINDS`/`CLASSES` after the urn; the basket's contents are `s.basket` (ids), the fountain's fill clock `s.fountain`.
 
+### Where H1 and H2a met (11/21)
+
+The two passes were built side by side; merged, typecheck passed and 7 of 563 tests failed. None was a bug in the game or the save: six were seed-picked runs or counts that moved because the full room now has both passes' things, and one was a test written before H1 existed. No game number or rule changed. Each count below is seeds 1 to 30.
+
+- **The save** (`crywords.test.ts`, "carries on identically after a reload"). It failed before the reload: seed 18's candle is out of sight when "no candle" is said, so nothing was aimed. The save is sound: all 30 seeds carry on identically, and so do 10 seeds reloaded 12 times each over 3 minutes, two critters in the even ones. Back on seed 16 (27 of 30 aim). New `core/meet.test.ts`: one full-room save with the torch lit, the cauldron filling the bowl, a half-eaten loaf, the urn filling at the fountain and the ball in the basket, one critter and two, reloaded three times and checked event for event. It fails if load drops the bowl's fill time or the fountain's progress.
+- **An R1 save** (`h2a.test.ts`): expected version 15 because H2a had no H1. The helper now makes a real version 15 save (no torch, cauldron, wall spots or temperatures either), which loads through H1's upgrade to 16 and gets all five new things, the torch on its wall spot and the soup in the middle.
+- **An old pet feeds itself** (`eighth.test.ts`): H1's soup at 232 sits beside the bread box (258) and the loaf (271), and the old pet often eats the soup first. Eating the loaf: 5 of 30 (15 on H2a alone). Eating the loaf or the soup: 19 of 30, against 1 of 30 without the urge. The test counts both now.
+- **The soup by the lit cauldron** (`heat.test.ts`): seed 1's critter had just eaten from the bowl at the 3-minute mark. It is hot every tick it is full in 30 of 30, on main and on H1 alone, and the test checks every tick now.
+- **"hot" settles on the trait** (`heat.test.ts`): 22 of 30 settle on the second hot thing and 29 within 7 goes, the same 29 as on H1 alone. Seed 1 takes 11 goes: it cried, burnt, just before the first "hot", and a word said straight after a cry is paired with the thing and the cry but not the trait (pass 15), so "hot" sticks to the soup. All 6 slow seeds had cried. Seeds 2 to 4 now. TR2's target (two or three hot things) holds in 22 of 30.
+- **Boredom from the bed** (`thirteenth.test.ts`): it sees 6 things, not 7. H1 counted the apple at 58; the loaf is at the far end. 1.4 times as fast there, not 1.3.
+- **One correction per thing it did** (`wrongword.test.ts`): seed 10's jump after "eat" isn't noted as the word carried out, so the first scolding isn't a correction. 28 of 30 pass (10 and 15 don't), and none fails the second scolding. Seed 11 for 10.
+
+`npm test` 584, `npm run typecheck` and `npm run build` pass. Nothing measured by `npm run measure` was rerun; H2a's measures were already taken on main's code after the merge.
+
 ## What feels off
 
 1. ~~**The health loop has gone quiet.**~~ _Twelfth pass: not any more. A newborn left alone dies about half the time in 10 minutes; a light touch saves nearly all. It may now be too harsh: see 12._ (Was: since the eating fix the pet fed itself inside a minute, so it almost never fell ill.)
