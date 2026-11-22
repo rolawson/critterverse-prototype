@@ -28,6 +28,7 @@ import {
   ticks,
   typeAndSay,
   NOTICE_SEC,
+  untilFood,
 } from '../src/core/testkit.ts';
 import { feelStrength, meaningName, meaningOf } from '../src/core/language.ts';
 import { feelingBalance, feelingEffects } from '../src/core/balance.ts';
@@ -1616,9 +1617,11 @@ function namingTest(): void {
   const front = (s: SimState): number => s.critters[0].pet.x + s.critters[0].pet.facing * 6;
   /** Show one thing the way `way` says, then say its word and pat. True if the word is now known as that thing. */
   const lesson = (s: SimState, way: Way, kind: string, word: string): boolean => {
-    const o = s.objects.find((x) => x.kind === kind)!;
-    // (A person waits for the apple to come back before showing it.)
-    runUntil(s, () => o.present, ticks(15));
+    // (H2a: in the full room the food is the loaf.)
+    const o = s.objects.find((x) => x.kind === kind || (kind === 'food' && x.kind === 'bread'))!;
+    // (A person waits for the apple to come back before showing it; since H2a, presses the bread box if the loaf is gone.)
+    if (o.kind === 'bread') untilFood(s, ticks(15));
+    else runUntil(s, () => o.present, ticks(15));
     if (way === 'tap') {
       step(s, [{ type: 'point', cls: o.cls }]);
       runUntil(s, () => s.critters[0].pet.attention === o.cls, ticks(2));
