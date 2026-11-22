@@ -739,3 +739,9 @@ summary {
 canvas#stage.onpiece {
   cursor: grab;
 }
+
+/* (H2a) A room-tool icon that is hidden stays hidden: `.roomtools button.icon` sets display, which outranked
+   `button[hidden]`, so hidden icons (the urn's, now debug-only; things the classic room lacks) still showed. */
+.roomtools button.icon[hidden] {
+  display: none;
+}
