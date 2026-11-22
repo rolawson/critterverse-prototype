@@ -88,7 +88,10 @@ export function visibility(s: SimState, me: Critter, obj: WorldObject): number {
   let near = Math.max(0, 1 - Math.abs(obj.x - me.pet.x) / b.proximityRange);
   if (upHigh(me)) near = Math.max(near, w.platformSight);
   const senses = sensesOf(obj.cls);
-  let v = b.proximityPull * near + (obj.vx !== 0 || senses.moves ? b.movementPull : 0) + givesOffPull(me.genome, senses);
+  // (H2a: a thing whose moving and sound carry only so far, the fountain, gives off nothing beyond that. Being moved
+  // still catches the eye.)
+  const gives = !senses.within || Math.abs(obj.x - me.pet.x) <= senses.within(me.genome);
+  let v = b.proximityPull * near + (obj.vx !== 0 || (senses.moves && gives) ? b.movementPull : 0) + (gives ? givesOffPull(me.genome, senses) : 0);
   v += lightPull(s, me, obj);
   if (obj.kind === 'doll' && me.pet.squeakAt >= 0) {
     v += w.squeakDrawsEye * Math.pow(0.5, (s.tick - me.pet.squeakAt) / TICK_HZ / Math.max(0.1, w.squeakHalfLifeSec));

@@ -455,6 +455,27 @@ export function teachEatByHand(s: SimState, word: string, order: 'sayFirst' | 'f
   return { learned: false, reps: maxReps, seconds: (s.tick - startTick) / TICK_HZ, events };
 }
 
+/**
+ * (H2a) A person holding food out to it, in a room where food comes from somewhere: the apple or the loaf, if one is out
+ * (a 'feed'); if none is and the room has a bread box, they press the box first (the loaf comes out beside it, and is
+ * held out next time). In the classic room, the same as before: 'feed' while the apple is there, nothing otherwise.
+ */
+export function feedOrPress(s: SimState): Command[] {
+  const food = CLASSES.indexOf('food');
+  if (s.objects.some((o) => o.cls === food && o.present)) return [{ type: 'feed' }];
+  const box = s.objects.find((o) => o.kind === 'breadbox' && o.present);
+  return box ? [{ type: 'toggle', id: box.id }] : [];
+}
+
+/** (H2a) Wait for food to be out (at most `maxTicks`), pressing the bread box first if the room has one and none is. */
+export function untilFood(s: SimState, maxTicks: number, events: SimEvent[] = []): void {
+  const food = CLASSES.indexOf('food');
+  const out = (): boolean => s.objects.some((o) => o.cls === food && o.present);
+  const box = s.objects.find((o) => o.kind === 'breadbox' && o.present);
+  if (!out() && box) for (const e of step(s, [{ type: 'toggle', id: box.id }])) events.push(e);
+  runUntil(s, out, maxTicks, events);
+}
+
 /** Teach the pet its name by tapping it: tap, type the name, pat. Repeat. */
 export function teachNameByTap(s: SimState, name: string, opts: TeachOptions = {}): TeachResult {
   const { maxReps = 6, typingSec = 1, gapSec = 2, patDelaySec = 1 } = opts;
@@ -476,6 +497,30 @@ export function teachNameByTap(s: SimState, name: string, opts: TeachOptions = {
 // --- Ninth pass: the candle, the jack-in-the-box, and saves from before them ------------------------------------
 
 /** The candle in the room. */
+/**
+ * The full room with the apple back where it was before H2a (x 58, by the soup), in place of the loaf: for the older
+ * tests about the apple's own rules (its plate, coming back 6 s after it is eaten, "pick up apple"). The bread box is
+ * left with no loaf out. Returns the apple.
+ */
+export function appleInstead(s: SimState): WorldObject {
+  const o = s.objects.find((t) => t.kind === 'bread' || t.kind === 'food')!;
+  o.kind = 'food';
+  o.state = '';
+  o.cls = CLASSES.indexOf('food');
+  o.x = 58;
+  o.homeX = 58;
+  o.on = -1;
+  o.vx = 0;
+  o.present = true;
+  o.returnsAt = -1;
+  const box = s.objects.find((t) => t.kind === 'breadbox');
+  if (box) {
+    box.state = 'ready';
+    box.cls = CLASSES.indexOf('bread box');
+  }
+  return o;
+}
+
 export function candleOf(s: SimState): WorldObject {
   return s.objects.find((o) => o.kind === 'candle')!;
 }
@@ -540,6 +585,14 @@ export const LAYOUT_V8 = {
 export function asVersion8Save(s: SimState): string {
   const copy = JSON.parse(serialize(s)) as SimState;
   copy.objects = copy.objects.filter((o) => (LAYOUT_V8.classes as string[]).includes(CLASSES[o.cls]));
+  // (Its food was the apple: H2a's loaf, as that build had it. And no basket or fountain.)
+  for (const o of copy.objects) {
+    if (o.kind !== 'bread') continue;
+    o.kind = 'food';
+    o.state = '';
+  }
+  delete copy.basket;
+  delete copy.fountain;
   if (copy.critters[0].pet.attention >= 0 && !(LAYOUT_V8.classes as string[]).includes(CLASSES[copy.critters[0].pet.attention])) copy.critters[0].pet.attention = -1;
   upgradeLayout(copy, currentLayout(), LAYOUT_V8);
   const known = new Set<string>([...LAYOUT_V8.classes, ...LAYOUT_V8.verbs, ...LAYOUT_V8.drives, ...LAYOUT_V8.states, 'bias']);

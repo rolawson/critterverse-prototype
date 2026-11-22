@@ -171,7 +171,8 @@ export function noteIndex(g: Genome = defaultGenome()): Map<string, SourceWay> {
         const fallback = !own && VERB_DEFS[verb].needsGrabbable && GRABBABLE.includes(kind) ? VERB_DEFS[verb].anywhere : undefined;
         const found = own ?? fallback;
         if (!found) continue;
-        const a: Affordance = typeof found === 'function' ? found(g) : found;
+        // (In its state, as balance.ts reads it: H2a's loaf is the apple's class with notes of its own.)
+        const a: Affordance = typeof found === 'function' ? found(g, state) : found;
         // The game names the thing by what it looks like (its class: "open jack"), balance.ts by what it is.
         putAffordance(a, source, a.note.replace('{thing}', cls), a.note.replace('{thing}', KIND_NAMES[kind].toLowerCase()));
         // Having it in its eyes, not looking (11/21): see `tickSeen` in sim.ts.

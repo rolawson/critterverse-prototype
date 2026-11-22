@@ -236,6 +236,16 @@ describe('saves from the eleventh pass', () => {
     expect(state.critters[0].pet.used['the doll squeaking']).toBe(state.critters[0].pet.squeaksHeard);
     expect(state.critters[0].pet.squeaksHeard).toBeGreaterThan(0);
     const before = state.critters[0].pet.used['the doll squeaking'];
+    // (Standing still meanwhile, so it can't squeeze the doll again: since H2a's things came into the room, this pet's
+    // run goes another way, and it did.)
+    const pet = state.critters[0].pet;
+    state.critters[0].genome.body.actSeconds.wait = 600;
+    pet.action = VERBS.indexOf('wait');
+    pet.phase = 'act';
+    pet.phaseTicks = 0;
+    pet.effectDone = true;
+    pet.asleep = false;
+    state.critters[0].brain.redecideAt = -1;
     run(state, ticks(defaultGenome().mind.forgetHalfLifeSec));
     expect(state.critters[0].pet.used['the doll squeaking']).toBeCloseTo(before / 2, 1);
   });

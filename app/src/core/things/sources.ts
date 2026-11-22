@@ -1,0 +1,77 @@
+// Saves from before H2a (11/21): where food and drink come from now, filled in on load with no change to the save's
+// version (H1 has version 16). In the full room the apple becomes the loaf (the same thing in the room, so a critter
+// holding the apple holds the loaf, and its word for the apple is its word for the bread: both are 'food' to it); the
+// bread box, the fountain and the basket are put in like any new thing; the basket goes up on the low shelf.
+
+import type { KindName, SimState } from '../types.ts';
+import { FLOOR, GRABBABLE, LOW_SHELF, ROOMS } from '../world.ts';
+import { setState, worldGenome } from '../room.ts';
+import { notASave } from '../save.ts';
+import { syncBreadBox } from './bread.ts';
+
+/**
+ * Before anything new is put in the room: the full room's apple becomes the loaf, whole (out if the apple was out; if it
+ * was eaten and waiting to come back, no loaf is out), where the apple was (or, in a save spread out into the wider room,
+ * where a new room has its loaf). What it came to expect of the apple it expects of the loaf. Then
+ * the basket's and the fountain's own numbers are checked. Returns whether an apple became a loaf.
+ */
+export function beforeNewThings(s: SimState, respread: boolean): boolean {
+  let became = false;
+  if (s.room === 'full' && !s.objects.some((o) => o.kind === 'bread')) {
+    for (const o of s.objects) {
+      if (o.kind !== 'food') continue;
+      o.kind = 'bread';
+      setState(o, 'whole');
+      if (!o.present) o.returnsAt = -1;
+      // (A save brought into the wider room has every thing at its new place: the loaf's is beside the bread box.)
+      const home = ROOMS.full.things.find((r) => r.kind === 'bread');
+      if (respread && home && s.critters.every((c) => c.pet.holding !== o.id)) {
+        o.x = home.x;
+        o.homeX = home.x;
+        o.on = FLOOR;
+        o.vx = 0;
+      }
+      became = true;
+      for (const me of s.critters) {
+        for (const key of Object.keys(me.pet.expects)) {
+          if (!key.endsWith(' food')) continue;
+          const to = `${key.slice(0, -' food'.length)} bread`;
+          if (!me.pet.expects[to]) me.pet.expects[to] = me.pet.expects[key];
+          delete me.pet.expects[key];
+        }
+        if (me.pet.letDown.kind === 'food') me.pet.letDown.kind = 'bread';
+      }
+    }
+  }
+  // (What is in the basket: things of the room, small enough, out of the room, in nobody's paws, each once, no more than
+  // it holds, and only in a room that has a basket.)
+  if (s.basket !== undefined) {
+    const inside = s.basket;
+    const ok =
+      Array.isArray(inside) &&
+      inside.every((id) => Number.isInteger(id)) &&
+      new Set(inside).size === inside.length &&
+      inside.length <= worldGenome(s).world.basketHolds &&
+      (inside.length === 0 || s.objects.some((o) => o.kind === 'basket')) &&
+      inside.every((id) => {
+        const o = s.objects.find((t) => t.id === id);
+        return !!o && GRABBABLE.includes(o.kind) && !o.present && o.returnsAt < 0 && s.critters.every((c) => c.pet.holding !== id);
+      });
+    if (!ok) notASave();
+  }
+  if (s.fountain !== undefined && !(s.fountain && typeof s.fountain === 'object' && typeof s.fountain.fillSec === 'number' && Number.isFinite(s.fountain.fillSec) && s.fountain.fillSec >= 0)) notASave();
+  return became;
+}
+
+/** After the new things are in: the basket starts on the low shelf (where the room has one), and the box follows the loaf. */
+export function afterNewThings(s: SimState, added: readonly KindName[]): void {
+  if (added.includes('basket') && s.structure) {
+    const basket = s.objects.find((o) => o.kind === 'basket');
+    if (basket) {
+      basket.on = LOW_SHELF;
+      basket.x = s.structure.lowShelf;
+      basket.homeX = basket.x;
+    }
+  }
+  syncBreadBox(s);
+}

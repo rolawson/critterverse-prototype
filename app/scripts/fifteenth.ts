@@ -12,7 +12,7 @@ import { createSim, deserialize, serialize, step, run } from '../src/core/sim.ts
 import { defaultGenome } from '../src/core/genome.ts';
 import type { Genome } from '../src/core/genome.ts';
 import { meaningName, meaningOf } from '../src/core/language.ts';
-import { NOTICE_SEC, handFeed, knows, provokeYelp, runUntil, teachNoun, teachVerbByPat, ticks, typeAndSay } from '../src/core/testkit.ts';
+import { NOTICE_SEC, handFeed, knows, provokeYelp, runUntil, teachNoun, teachVerbByPat, ticks, typeAndSay, untilFood } from '../src/core/testkit.ts';
 import type { ClassName, Command, SimEvent, SimState, VerbName, YelpName } from '../src/core/types.ts';
 import { CLASSES, DRIVES, TICK_HZ, VERBS } from '../src/core/types.ts';
 
@@ -93,7 +93,7 @@ function fixEat(s: SimState, show: boolean, maxCorrections = 8): Fix {
   while (r.corrections < maxCorrections && !done() && s.tick - start < ticks(300)) {
     if (show && scoldedLast) {
       // Show it: the apple to its mouth, "eat" while it chews, pat.
-      runUntil(s, () => s.objects.some((o) => o.kind === 'food' && o.present), ticks(15), events);
+      untilFood(s, ticks(15), events); // (H2a: pressing the bread box if no loaf is out)
       if (handFeed(s, events)) {
         for (const e of typeAndSay(s, 'eat')) events.push(e);
         r.says++;
@@ -138,7 +138,7 @@ function obeysEat(s: SimState): number {
   let ate = 0;
   for (let i = 0; i < 3; i++) {
     run(s, ticks(20));
-    runUntil(s, () => s.objects.some((o) => o.kind === 'food' && o.present), ticks(15));
+    untilFood(s, ticks(15)); // (H2a: pressing the bread box if no loaf is out)
     typeAndSay(s, 'eat');
     const ev: SimEvent[] = [];
     runUntil(s, () => ev.some((e) => e.type === 'decided' && e.verb === 'eat'), ticks(8), ev);

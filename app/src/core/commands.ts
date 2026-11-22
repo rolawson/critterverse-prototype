@@ -22,6 +22,8 @@ import { squeak } from './things/doll.ts';
 import { switchLamp } from './things/light.ts';
 import { pressJambox } from './things/music.ts';
 import { toggleTorch } from './things/fire.ts';
+import { pressBreadBox } from './things/bread.ts';
+import { putInBasket, takeFromBasket } from './things/basket.ts';
 
 /**
  * What the player did, for every critter it reaches (C1a, MC9): words reach every critter, and so does anything done to
@@ -111,6 +113,13 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     }
     case 'add':
       addCritter(s, ev);
+      break;
+    case 'basket':
+      // (H2a: you put a thing in the basket, or take one out.)
+      if (Number.isInteger(c.id)) {
+        if (c.put) putInBasket(s, c.id, ev);
+        else takeFromBasket(s, c.id, ev);
+      }
       break;
   }
 }
@@ -300,6 +309,11 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
   if (o.kind === 'torch' && o.present) {
     // The torch (H1, TE7): Rob lights it, or puts it out. Lit, it lights a candle close by, and the cauldron.
     toggleTorch(s, o, ev);
+    return;
+  }
+  if (o.kind === 'breadbox' && o.present) {
+    // Pressing the bread box (H2a): a loaf comes out, or it clunks.
+    pressBreadBox(s, o, 'you', ev);
     return;
   }
   if (o.kind === 'lamp' && o.present) {

@@ -23,6 +23,7 @@ import { squeak } from './things/doll.ts';
 import { switchLamp } from './things/light.ts';
 import { pressJambox } from './things/music.ts';
 import { useWater } from './things/plant.ts';
+import { biteLoaf, pressBreadBox } from './things/bread.ts';
 import { getUsedTo, usedTo } from './used.ts';
 import { foodHeat, warmBy } from './heat.ts';
 
@@ -253,6 +254,14 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
         s.urn.drinks = 0;
         setState(obj, 'empty');
       }
+      break;
+    // H2a: a bite of the loaf; the bread box pressed (a loaf comes out, or it clunks: things/bread.ts).
+    case 'bite':
+      biteLoaf(s, me, obj);
+      break;
+    case 'dispense':
+    case 'clunk':
+      if (obj.kind === 'breadbox') pressBreadBox(s, obj, 'it', ev);
       break;
     case 'flower': {
       // The flower is eaten. Low, it is cured at a rate for a minute (the bite itself was the first part); either way

@@ -14,7 +14,13 @@ export const BADGE_R = 17;
  */
 export const badgeRules = { debug: false };
 
-type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'water' | 'play' | 'stop' | 'pat' | 'scold' | 'power';
+type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'water' | 'play' | 'stop' | 'pat' | 'scold' | 'power' | 'bread';
+
+/**
+ * (H2a) The debug switch, as the page has it: the urn's refill button shows only with it on, since the fountain fills the
+ * jar now.
+ */
+export const badgeOptions = { debug: false };
 
 export function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: BadgeIcon, hot: boolean): void {
   ctx.save();
@@ -106,6 +112,23 @@ export function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, i
     ctx.lineTo(x + 4, y - 6);
     ctx.lineTo(x + 9, y + 4);
     ctx.stroke();
+  } else if (icon === 'bread') {
+    // A finger pressing a button down: "press the bread box".
+    ctx.fillStyle = '#9c6b3f';
+    ctx.fillRect(x - 9, y + 3, 18, 6);
+    ctx.fillStyle = '#2f6fb5';
+    ellipse(ctx, x, y + 2, 7, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#3a2a22';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 11);
+    ctx.lineTo(x, y - 3);
+    ctx.moveTo(x - 4, y - 7);
+    ctx.lineTo(x, y - 3);
+    ctx.lineTo(x + 4, y - 7);
+    ctx.stroke();
   } else if (icon === 'refill' || icon === 'water') {
     // A drop of soup, or of water: "fill it up".
     ctx.fillStyle = icon === 'water' ? '#5f9fd2' : '#e8a24a';
@@ -142,8 +165,10 @@ export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number
   if (o.kind === 'doll') return { x: x + 26, y: FLOOR_Y - 66 - lift, icon: 'squeak' };
   if (o.kind === 'soup' && o.state === 'empty' && badgeRules.debug) return { x, y: FLOOR_Y - 60 - lift, icon: 'refill' };
   if (o.kind === 'jambox') return { x, y: FLOOR_Y - 100 - lift, icon: o.state === 'playing' ? 'stop' : 'play' };
-  if (o.kind === 'urn' && s.urn.drinks < s.critters[0].genome.world.urnDrinks) return { x, y: FLOOR_Y - 86 - lift, icon: 'water' };
+  if (o.kind === 'urn' && badgeOptions.debug && s.urn.drinks < s.critters[0].genome.world.urnDrinks) return { x, y: FLOOR_Y - 86 - lift, icon: 'water' };
   if (o.kind === 'lamp') return { x, y: FLOOR_Y - 130 - lift, icon: 'power' };
+  // (H2a: press the bread box, whether or not a loaf is out; with one out it clunks.)
+  if (o.kind === 'breadbox') return { x: x + 44, y: FLOOR_Y - 70 - lift, icon: 'bread' };
   return null;
 }
 

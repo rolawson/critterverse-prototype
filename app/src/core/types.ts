@@ -40,6 +40,9 @@ export const CLASSES = [
   'critter',
   // H1: the torch (on a wall spot, or anywhere Rob puts it) and the cauldron, each unlit or lit.
   'torch', 'lit torch', 'cauldron', 'lit cauldron',
+  // H2a: the bread box (one class whether a loaf is out or not: it can't see inside), the fountain and the basket. The
+  // loaf is 'food' to it, as the apple is, so a word for the apple carries over to the bread.
+  'bread box', 'fountain', 'basket',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -122,7 +125,9 @@ export const RENAMED: Record<LayoutKey, Record<string, string>> = { classes: {},
 export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox', 'plant', 'urn', 'critter',
   // H1: the torch and the cauldron.
   'torch', 'cauldron',
-] as const;
+  // H2a (11/21): the loaf of bread (it replaces the apple in the full room; 'food' to the critter), the bread box it comes
+  // from, the fountain that fills the urn, and the basket that keeps things out of sight.
+  'bread', 'breadbox', 'fountain', 'basket'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -536,6 +541,13 @@ export interface SimState {
    * sparkles showing now, over which things (and which window, -1 for none), until when.
    */
   glimmer: { dollBedArmed: boolean; dollBedApartSince: number; shows: { ids: number[]; window: number; until: number }[] };
+  /**
+   * The basket (H2a): the ids of the things in it, first put in first. A thing in it is out of sight and out of reach
+   * (`present` false) until you take it out. Missing in a room without one, and in saves from before it (then empty).
+   */
+  basket?: number[];
+  /** The fountain (H2a): seconds the urn has stood by it toward its next drink. Missing until it first fills (0). */
+  fountain?: { fillSec: number };
 }
 
 /** The pairs of things that glimmer when they're together (thirteenth pass, Rob). */
@@ -576,7 +588,9 @@ export type Command =
   /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */
   | { type: 'forget'; word: string; who?: number }
   /** Bring another critter into the room (C1a, UI9): a newborn with no words. Never more than two. */
-  | { type: 'add' };
+  | { type: 'add' }
+  /** Put a thing in the basket (H2a), or take it out (put false: it comes out at the basket, in your hand if you then hold it). */
+  | { type: 'basket'; id: number; put: boolean };
 
 export interface HeardWord {
   text: string;
@@ -661,4 +675,10 @@ type SimEventOf =
   /** It met a need of its own without being told to. */
   | { type: 'selfcare'; tick: number; verb: VerbName; target: ClassName }
   | { type: 'reward'; tick: number; amount: number; source: string }
-  | { type: 'punishment'; tick: number; amount: number; source: string };
+  | { type: 'punishment'; tick: number; amount: number; source: string }
+  /** The bread box was pressed (H2a): a loaf came out (`gave`), or it clunked, a loaf being out already. */
+  | { type: 'pressed'; tick: number; by: 'you' | 'it'; gave: boolean }
+  /** The fountain filled the urn standing by it (H2a). */
+  | { type: 'urnFilled'; tick: number }
+  /** You put a thing in the basket, or took one out (H2a). */
+  | { type: 'basket'; tick: number; kind: KindName; put: boolean };

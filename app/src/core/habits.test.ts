@@ -35,6 +35,8 @@ function roomWith(kind: string, state: string): SimState {
     o.state = state;
     o.cls = classIndexFor(o.kind, state);
   }
+  // (H2a: the bread box is ready only while no loaf is out; it follows the loaf every tick.)
+  if (kind === 'breadbox' && state === 'ready') s.objects.find((x) => x.kind === 'bread')!.present = false;
   s.critters[0].chem.drives.fill(0);
   s.critters[0].chem.drives[D('boredom')] = 0.9;
   s.critters[0].chem.drives[D('loneliness')] = 0.9;

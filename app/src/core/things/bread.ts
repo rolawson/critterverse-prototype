@@ -1,0 +1,87 @@
+// The bread box and the loaf (H2a, 11/21; Rob's W2 and TE13: things come from somewhere). In the full room the loaf takes
+// the apple's place: there is one loaf, always the same thing in the room, and it is either out (present) or not. Pressed
+// while no loaf is out, the box puts it out beside itself, whole; pressed while it is out (even half eaten, or in the
+// basket), the box clunks and gives nothing. A loaf is three bites; the last bite finishes it, and the box is ready again.
+//
+// The critter sees the box as one thing whether a loaf is out or not (it can't see inside): what tells it a press will
+// pay is whether it can see a loaf. Whether a hungry critter learns to press the box and then eat is B4's question,
+// measured in `npm run measure -- h2`, not written here.
+
+import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
+import { FLOOR, ROOM_MARGIN } from '../world.ts';
+import { clampRoom, onSurfaceX, roomWidth, setState, surfaceOf, worldGenome } from '../room.ts';
+import { catchEye } from '../sight.ts';
+import { inBasket } from './basket.ts';
+
+/** The room's loaf, if it has one (the full room, H2a). Out or not. */
+export function loafOf(s: SimState): WorldObject | undefined {
+  return s.objects.find((o) => o.kind === 'bread');
+}
+
+/** The room's bread box, if it has one. */
+export function breadBoxOf(s: SimState): WorldObject | undefined {
+  return s.objects.find((o) => o.kind === 'breadbox');
+}
+
+/** Does a loaf exist right now: out in the room (held, on a shelf, half eaten), or in the basket? Only one ever does. */
+export function loafExists(s: SimState): boolean {
+  const loaf = loafOf(s);
+  return !!loaf && (loaf.present || inBasket(s, loaf.id));
+}
+
+/** Where a loaf comes out: beside the box, on whatever it stands on, toward the room's wider side if a wall is in the way. */
+function besideBox(s: SimState, box: WorldObject): number {
+  const side = worldGenome(s).world.breadOutSide;
+  const right = box.x + side;
+  return right <= roomWidth(s) - ROOM_MARGIN ? right : box.x - side;
+}
+
+/**
+ * The bread box is pressed, by you or a critter (`by`). With no loaf out, the loaf comes out beside it, whole, and
+ * catches the eye; with one out, nothing (a clunk). The event says which. Returns whether a loaf came out.
+ */
+export function pressBreadBox(s: SimState, box: WorldObject, by: 'you' | 'it', ev: SimEvent[]): boolean {
+  const loaf = loafOf(s);
+  if (!loaf || loafExists(s)) {
+    syncBreadBox(s);
+    ev.push({ type: 'pressed', tick: s.tick, by, gave: false });
+    return false;
+  }
+  const surface = box.on !== FLOOR ? surfaceOf(s, box.on) : undefined;
+  const x = besideBox(s, box);
+  loaf.x = surface ? onSurfaceX(s, surface, x) : clampRoom(s, x);
+  loaf.on = surface ? surface.id : FLOOR;
+  loaf.homeX = loaf.x;
+  loaf.vx = 0;
+  loaf.present = true;
+  loaf.returnsAt = -1;
+  setState(loaf, 'whole');
+  catchEye(s, loaf, worldGenome(s).world.fillCatch);
+  syncBreadBox(s);
+  ev.push({ type: 'pressed', tick: s.tick, by, gave: true });
+  return true;
+}
+
+/** A bite of the loaf: whole, bitten, its last bite, then gone (and the box is ready again). */
+export function biteLoaf(s: SimState, me: Critter, loaf: WorldObject): void {
+  if (loaf.state === 'whole') setState(loaf, 'bitten');
+  else if (loaf.state === 'bitten') setState(loaf, 'last bite');
+  else {
+    if (me.pet.holding === loaf.id) me.pet.holding = -1;
+    if (s.youHold === loaf.id) s.youHold = -1;
+    loaf.present = false;
+    loaf.vx = 0;
+    loaf.on = FLOOR;
+    loaf.returnsAt = -1;
+    setState(loaf, 'whole');
+  }
+  syncBreadBox(s);
+}
+
+/** The box's state follows the loaf: 'given' while one exists, 'ready' when none does. */
+export function syncBreadBox(s: SimState): void {
+  const box = breadBoxOf(s);
+  if (!box) return;
+  const want = loafExists(s) ? 'given' : 'ready';
+  if (box.state !== want) setState(box, want);
+}

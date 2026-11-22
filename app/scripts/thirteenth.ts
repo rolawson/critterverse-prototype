@@ -9,7 +9,7 @@
 import { createSim, step, run, inSight, letDownBy } from '../src/core/sim.ts';
 import { defaultGenome } from '../src/core/genome.ts';
 import type { Genome } from '../src/core/genome.ts';
-import { teachNoun, teachVerbByPat, ticks } from '../src/core/testkit.ts';
+import { feedOrPress, teachNoun, teachVerbByPat, ticks } from '../src/core/testkit.ts';
 import type { Command, SimEvent, SimState, VerbName } from '../src/core/types.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS } from '../src/core/types.ts';
 
@@ -62,8 +62,8 @@ export function life(seed: number, sec: number, care: Care = {}, genome?: Genome
   const s = createSim(seed, genome, 'full');
   if (care.fedFirstSec) {
     for (let t = 0; t < ticks(care.fedFirstSec); t++) {
-      const feed = t % ticks(5) === 0 && s.critters[0].chem.drives[D('hunger')] >= 0.5 && s.objects.some((o) => o.kind === 'food' && o.present) && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act');
-      step(s, feed ? [{ type: 'feed' }] : t % ticks(30) === 0 ? [{ type: 'pat' }] : []);
+      const feed = t % ticks(5) === 0 && s.critters[0].chem.drives[D('hunger')] >= 0.5 && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act');
+      step(s, feed && feedOrPress(s).length > 0 ? feedOrPress(s) : t % ticks(30) === 0 ? [{ type: 'pat' }] : []); // (H2a: or press the bread box)
     }
   }
   const r: Life = { died: false, diedAtSec: -1, diedOf: '', lowSec: DRIVES.map(() => 0), restTicks: 0, sleepTicks: 0, sleeps: 0, lastSec: sec, events: [], where: [], final: s };
@@ -78,7 +78,7 @@ export function life(seed: number, sec: number, care: Care = {}, genome?: Genome
   for (let t = 0; t < ticks(sec) && !s.critters[0].pet.dead; t++) {
     const commands: Command[] = [];
     if (care.patEverySec && t > 0 && t % ticks(care.patEverySec) === 0) commands.push({ type: 'pat' });
-    if (care.feedAbove !== undefined && t % ticks(5) === 0 && s.critters[0].chem.drives[D('hunger')] >= care.feedAbove && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act') && s.objects.some((o) => o.kind === 'food' && o.present)) commands.push({ type: 'feed' });
+    if (care.feedAbove !== undefined && t % ticks(5) === 0 && s.critters[0].chem.drives[D('hunger')] >= care.feedAbove && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act')) commands.push(...feedOrPress(s)); // (H2a: or press the bread box)
     if (care.refillAfterSec !== undefined && bowl && bowl.state === 'empty') {
       if (bowlEmptySince < 0) bowlEmptySince = t;
       if (t - bowlEmptySince >= ticks(care.refillAfterSec)) {

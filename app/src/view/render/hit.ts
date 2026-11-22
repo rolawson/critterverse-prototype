@@ -6,6 +6,7 @@ import { CLASSES, HIGH_SHELF, LOW_SHELF, PIECE_DEFS, WALL_SPOT, canGoOnPlatform,
 import { WALL_SPOT_HEIGHT } from '../../core/index.ts';
 import { PLANT_STEM, plantStage } from './garden.ts';
 import { FLOOR_Y, PLATFORM_HALF_PX, PLATFORM_TOP, PX_PER_UNIT, TRAMPOLINE_TOP, levelPx, roomToPx, standPx } from './stage.ts';
+import { onSourceThing } from './sources.ts';
 import { TORCH_HANG, heldLift } from './things.ts';
 
 /**
@@ -90,6 +91,8 @@ export function hitTest(
     if (!o.present || o.kind === 'hand') continue;
     const y = py + lift;
     const onIt =
+      // (H2a: the loaf, the bread box, the fountain and the basket.)
+      onSourceThing(o.kind, dx, y) === true ||
       (name === 'ball' && dx < 30 && y > FLOOR_Y - 50) ||
       (name === 'food' && dx < 46 && y > FLOOR_Y - 55) ||
       (name === 'bed' && dx < 66 && y > FLOOR_Y - 45) ||
@@ -155,6 +158,17 @@ function critterAt(s: SimState, px: number, py: number, half: number, above: num
     }
   }
   return best;
+}
+
+/**
+ * (H2a) Is this point over the basket, where a thing dragged there would be put in it? Its id, or null. (A little wider
+ * than the basket, and above it as high as a thing held over it.)
+ */
+export function basketAt(s: SimState, px: number, py: number): number | null {
+  const basket = s.objects.find((o) => o.kind === 'basket' && o.present);
+  if (!basket) return null;
+  const y = py + heldLift(s, basket);
+  return Math.abs(px - roomToPx(basket.x)) < 40 && y > FLOOR_Y - 100 && y < FLOOR_Y + 16 ? basket.id : null;
 }
 
 /** Is this point on the fruit (not just its plate), so it can be picked up? */

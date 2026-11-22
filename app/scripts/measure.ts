@@ -8,7 +8,7 @@ import { addCritter, createSim, deserializeWithNotes, inSight, run, step, visibi
 import { closeTo } from '../src/core/others.ts';
 import { defaultGenome } from '../src/core/genome.ts';
 import type { Genome } from '../src/core/genome.ts';
-import { asVersion6Save, candleOf, jackOf, noDeath, removeThing } from '../src/core/testkit.ts';
+import { asVersion6Save, candleOf, feedOrPress, jackOf, noDeath, removeThing } from '../src/core/testkit.ts';
 import {
   careFor,
   handFeed,
@@ -27,12 +27,14 @@ import {
   teachYelp,
   ticks,
   typeAndSay,
+  NOTICE_SEC,
+  untilFood,
 } from '../src/core/testkit.ts';
 import { feelStrength, meaningName, meaningOf } from '../src/core/language.ts';
 import { feelingBalance, feelingEffects } from '../src/core/balance.ts';
 import { watchDrives } from '../src/core/chemistry.ts';
 import { strongestWay, UseCounter, useRates, wayKey } from '../src/core/uses.ts';
-import type { Command, KindName, SimState, VerbName } from '../src/core/types.ts';
+import type { Command, KindName, SimEvent, SimState, VerbName } from '../src/core/types.ts';
 import { HIGH_SHELF, KIND_DEFS, LADDER, PIECE_DEFS } from '../src/core/world.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS } from '../src/core/types.ts';
 import { childProcess, fs, path } from './naturalist/node.ts';
@@ -1459,8 +1461,8 @@ function twelfthPass(only?: string): void {
     // First a few minutes of being fed by hand whenever it is a little hungry (0.5), so it finds out what food is.
     if (opts.fedFirstSec) {
       for (let t = 0; t < ticks(opts.fedFirstSec); t++) {
-        const feed = t % ticks(5) === 0 && s.critters[0].chem.drives[DRIVES.indexOf('hunger')] >= 0.5 && s.objects.some((o) => o.kind === 'food' && o.present) && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act');
-        step(s, feed ? [{ type: 'feed' }] : t % ticks(30) === 0 ? [{ type: 'pat' }] : []);
+        const feed = t % ticks(5) === 0 && s.critters[0].chem.drives[DRIVES.indexOf('hunger')] >= 0.5 && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act');
+        step(s, feed && feedOrPress(s).length > 0 ? feedOrPress(s) : t % ticks(30) === 0 ? [{ type: 'pat' }] : []); // (H2a: or press the bread box)
       }
     }
     const r: Alone = { died: false, diedAtSec: -1, diedOf: '', lowSec: DRIVES.map(() => 0), restTicks: 0, sleepTicks: 0, rests: 0, cuddles: 0, sleeps: 0, restTiredness: [], jamPresses: 0, jamEarly: 0, jamLate: 0, jamHeardSec: 0, throws: 0, thrownKinds: {}, finalDrives: [], restSpots: {}, lastSec: opts.sec ?? 600 };
@@ -1472,7 +1474,7 @@ function twelfthPass(only?: string): void {
       const commands: Command[] = [];
       if (opts.patEverySec && t > 0 && t % ticks(opts.patEverySec) === 0) commands.push({ type: 'pat' });
       // A person keeping an eye on it holds the apple out to it once it is plainly hungry (and not eating already).
-      if (opts.feedAbove !== undefined && t % ticks(5) === 0 && s.critters[0].chem.drives[DRIVES.indexOf('hunger')] >= opts.feedAbove && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act') && s.objects.some((o) => o.kind === 'food' && o.present)) commands.push({ type: 'feed' });
+      if (opts.feedAbove !== undefined && t % ticks(5) === 0 && s.critters[0].chem.drives[DRIVES.indexOf('hunger')] >= opts.feedAbove && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act')) commands.push(...feedOrPress(s)); // (H2a: or press the bread box)
       if (opts.refillAfterSec !== undefined && bowl.state === 'empty') {
         if (emptySince < 0) emptySince = t;
         if (t - emptySince >= ticks(opts.refillAfterSec)) {
@@ -1618,9 +1620,11 @@ function namingTest(): void {
   const front = (s: SimState): number => s.critters[0].pet.x + s.critters[0].pet.facing * 6;
   /** Show one thing the way `way` says, then say its word and pat. True if the word is now known as that thing. */
   const lesson = (s: SimState, way: Way, kind: string, word: string): boolean => {
-    const o = s.objects.find((x) => x.kind === kind)!;
-    // (A person waits for the apple to come back before showing it.)
-    runUntil(s, () => o.present, ticks(15));
+    // (H2a: in the full room the food is the loaf.)
+    const o = s.objects.find((x) => x.kind === kind || (kind === 'food' && x.kind === 'bread'))!;
+    // (A person waits for the apple to come back before showing it; since H2a, presses the bread box if the loaf is gone.)
+    if (o.kind === 'bread') untilFood(s, ticks(15));
+    else runUntil(s, () => o.present, ticks(15));
     if (way === 'tap') {
       step(s, [{ type: 'point', cls: o.cls }]);
       runUntil(s, () => s.critters[0].pet.attention === o.cls, ticks(2));
@@ -1735,7 +1739,7 @@ function measuredBalance(): void {
       // The light touch, as in the twelfth pass's measures (twelfthPass, `alone`).
       if (touch) {
         if (t > 0 && t % ticks(30) === 0) commands.push({ type: 'pat' });
-        if (t % ticks(5) === 0 && s.critters[0].chem.drives[HUNGER] >= 0.6 && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act') && s.objects.some((o) => o.kind === 'food' && o.present)) commands.push({ type: 'feed' });
+        if (t % ticks(5) === 0 && s.critters[0].chem.drives[HUNGER] >= 0.6 && !(VERBS[s.critters[0].pet.action] === 'eat' && s.critters[0].pet.phase === 'act')) commands.push(...feedOrPress(s)); // (H2a: or press the bread box)
         if (bowl.state === 'empty') {
           if (emptySince < 0) emptySince = t;
           if (t - emptySince >= ticks(10)) {
@@ -2375,6 +2379,7 @@ else if (onlySection === 'balance') measuredBalance();
 else if (onlySection === 'c1') c1Pass();
 else if (onlySection === 'r1') r1Pass();
 else if (onlySection === 'h1') h1Pass();
+else if (onlySection === 'h2') h2Pass();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();
@@ -2408,3 +2413,305 @@ twelfthPass();
 void strengthOf;
 void typeAndSay;
 void knows;
+
+/**
+ * H2a: food and water from somewhere (11/21). `npm run measure -- h2` (a few minutes). Not part of the full run. Newborns
+ * in the full room: B4's question (does a hungry one learn to press the bread box and then eat, alone, and when taught
+ * "push box" then "eat bread"?), one loaf and two critters, the fountain watched and filling the urn, teaching time (P4),
+ * and the harshness call (left alone 20 minutes, one and a pair). Reported, not tuned.
+ */
+function h2Pass(): void {
+  const HUNGER = DRIVES.indexOf('hunger');
+  const BOX = CLASSES.indexOf('bread box');
+  const FOOD = CLASSES.indexOf('food');
+  const FOUNTAIN = CLASSES.indexOf('fountain');
+  /** The loaf eaten up (none out), so the box is ready: a press gives one. */
+  const noLoaf = (s: SimState): void => {
+    const loaf = s.objects.find((o) => o.kind === 'bread')!;
+    for (const c of s.critters) if (c.pet.holding === loaf.id) c.pet.holding = -1;
+    loaf.present = false;
+    loaf.state = 'whole';
+    step(s);
+  };
+  const hungry = (s: SimState, level = 0.6): void => {
+    for (const c of s.critters) c.chem.drives[HUNGER] = level;
+  };
+  console.log('\n== H2a: food and water from somewhere (full room, 30 pets) ==');
+  const w = defaultGenome().world;
+  console.log(
+    `defaults: a loaf is 3 bites of ${w.breadBiteFill} hunger (the apple was 0.45), each easing tiredness ${w.breadBiteRest}; ` +
+      `the box's press pays ${w.breadboxFun} boredom; the fountain fills the urn within ${w.fountainFillRange} steps in ${w.fountainFillSec} s, ` +
+      `its look eases boredom ${w.fountainLookPerSec}, its sound (within ${w.fountainSoundRange}) tires ${w.fountainDrowsyPerSec} a second; the basket holds ${w.basketHolds}`,
+  );
+
+  // 1. B4's question, without you: a hungry newborn, no loaf out, 10 minutes alone (death off).
+  interface Presses {
+    gave: number;
+    clunks: number;
+    /** Presses that gave a loaf and were followed by its first bite within 30 s. */
+    thenAte: number;
+    early: number;
+    late: number;
+    /** Presses made while hunger was 0.5 or more. */
+    whenHungry: number;
+    bites: number;
+    disappointed: number;
+    firstGaveSec: number;
+    /** Share of the time its hunger was low (above `low.above`). */
+    hungryShare: number;
+  }
+  const watchPresses = (s: SimState, sec: number, who = 0): Presses => {
+    const r: Presses = { gave: 0, clunks: 0, thenAte: 0, early: 0, late: 0, whenHungry: 0, bites: 0, disappointed: 0, firstGaveSec: -1, hungryShare: 0 };
+    const start = s.tick;
+    let gaveAt = -1;
+    for (let t = 0; t < ticks(sec); t++) {
+      for (const e of step(s)) {
+        if (e.who !== undefined && e.who !== s.critters[who].id) continue;
+        if (e.type === 'pressed' && e.by === 'it') {
+          if (e.gave) {
+            r.gave++;
+            gaveAt = s.tick;
+            if (r.firstGaveSec < 0) r.firstGaveSec = (s.tick - start) / TICK_HZ;
+          } else r.clunks++;
+          if (s.tick - start < ticks(sec / 2)) r.early++;
+          else r.late++;
+          if (s.critters[who].chem.drives[HUNGER] >= 0.5) r.whenHungry++;
+        }
+        if (e.type === 'effect' && e.verb === 'eat' && e.target === 'food') {
+          r.bites++;
+          if (gaveAt >= 0 && s.tick - gaveAt <= ticks(30)) r.thenAte++;
+          gaveAt = -1;
+        }
+        if (e.type === 'disappointed' && e.target === 'bread box') r.disappointed++;
+      }
+      if (s.critters[who].chem.drives[HUNGER] > s.critters[who].genome.low.above) r.hungryShare += 1 / ticks(sec);
+    }
+    return r;
+  };
+  const pressReport = (label: string, rs: Presses[], sec: number): void => {
+    const sum = (f: (r: Presses) => number): number => rs.reduce((a, r) => a + f(r), 0);
+    const pressed = rs.filter((r) => r.gave > 0).length;
+    const firsts = rs.filter((r) => r.firstGaveSec >= 0).map((r) => r.firstGaveSec);
+    console.log(
+      `  ${label}: ${pressed}/30 pressed the box and got a loaf (first at median ${fmt(median(firsts))} s); loaves got ${fmt(sum((r) => r.gave) / 30, 2)} a pet, clunks ${fmt(sum((r) => r.clunks) / 30, 2)}; ` +
+        `presses a minute ${fmt(sum((r) => r.early) / 30 / (sec / 120), 2)} in the first half, ${fmt(sum((r) => r.late) / 30 / (sec / 120), 2)} in the second; ` +
+        `${fmt((100 * sum((r) => r.whenHungry)) / Math.max(1, sum((r) => r.early + r.late)), 0)}% of presses while hungry (0.5 or more); ` +
+        `a loaf it got out, then eaten within 30 s: ${sum((r) => r.thenAte)} of ${sum((r) => r.gave)}; bites ${fmt(sum((r) => r.bites) / 30, 2)} a pet; disappointed by the box ${fmt(sum((r) => r.disappointed) / 30, 2)} a pet; hungry (low) ${fmt((100 * sum((r) => r.hungryShare)) / 30, 0)}% of the time`,
+    );
+  };
+  console.log("B4's question: does a hungry newborn learn to press the bread box and then eat? (death off, no loaf out at the start)");
+  const untaught: Presses[] = [];
+  const untaughtLate: Presses[] = [];
+  for (const seed of SEEDS) {
+    const s = createSim(seed, noDeath(), 'full');
+    run(s, ticks(5));
+    noLoaf(s);
+    hungry(s);
+    untaught.push(watchPresses(s, 300));
+    untaughtLate.push(watchPresses(s, 300));
+  }
+  pressReport('alone, minutes 0 to 5', untaught, 300);
+  pressReport('alone, minutes 5 to 10', untaughtLate, 300);
+
+  // 1b. Taught: "bread", "eat", "box" and "push", then five rounds of "push box" (pat when the loaf comes out) and "eat
+  // bread" (pat at the first bite), each time hungry with no loaf out. Then left alone 5 minutes, hungry, no loaf out.
+  const rounds: { pushed: number; ate: number }[] = Array.from({ length: 5 }, () => ({ pushed: 0, ate: 0 }));
+  let wordsKnown = 0;
+  const taughtAfter: Presses[] = [];
+  for (const seed of SEEDS) {
+    const s = createSim(seed, noDeath(), 'full');
+    run(s, ticks(5));
+    teachNoun(s, 'food', 'bread', { pat: true });
+    hungry(s, 0.5);
+    teachVerbByPat(s, 'eat', 'eat');
+    noLoaf(s);
+    teachNoun(s, 'bread box', 'box', { pat: true });
+    teachVerbByPat(s, 'push', 'push');
+    if (knows(s, 'bread', 'noun', 'food') && knows(s, 'eat', 'verb', 'eat') && knows(s, 'box', 'noun', 'bread box') && knows(s, 'push', 'verb', 'push')) wordsKnown++;
+    for (let i = 0; i < 5; i++) {
+      noLoaf(s);
+      hungry(s);
+      const ev = typeAndSay(s, 'push box');
+      const out = runUntil(s, () => ev.some((e) => e.type === 'pressed' && e.by === 'it' && e.gave) || s.objects.some((o) => o.kind === 'bread' && o.present), ticks(15), ev);
+      if (out && ev.some((e) => e.type === 'pressed' && e.by === 'it' && e.gave)) {
+        rounds[i].pushed++;
+        run(s, ticks(NOTICE_SEC));
+        step(s, [{ type: 'pat' }]);
+        const ev2 = typeAndSay(s, 'eat bread');
+        if (runUntil(s, () => ev2.some((e) => e.type === 'effect' && e.verb === 'eat' && e.target === 'food'), ticks(15), ev2)) {
+          rounds[i].ate++;
+          step(s, [{ type: 'pat' }]);
+        }
+      }
+      run(s, ticks(10));
+    }
+    noLoaf(s);
+    hungry(s);
+    taughtAfter.push(watchPresses(s, 300));
+  }
+  console.log(`  taught (all four words known in ${wordsKnown}/30), then "push box" and "eat bread", five rounds: ` + rounds.map((r, i) => `round ${i + 1}: pressed ${r.pushed}/30, ate ${r.ate}/30`).join('; '));
+  pressReport('taught, then alone 5 minutes, hungry, no loaf out', taughtAfter, 300);
+
+  // 2. One loaf and two critters: both hungry, no loaf out; you press the box once; then 10 minutes alone together.
+  {
+    let bothAte = 0;
+    let oneAte = 0;
+    let noneAte = 0;
+    let clunks = 0;
+    let presses = 0;
+    let disappointed = 0;
+    let swats = 0;
+    const firstShare: number[] = [];
+    for (const seed of SEEDS) {
+      const s = createSim(seed, noDeath(), 'full');
+      run(s, ticks(5));
+      addCritter(s);
+      noLoaf(s);
+      hungry(s);
+      const box = s.objects.find((o) => o.kind === 'breadbox')!;
+      step(s, [{ type: 'toggle', id: box.id }]);
+      const bites = [0, 0];
+      for (let t = 0; t < ticks(600); t++) {
+        for (const e of step(s)) {
+          const i = s.critters.findIndex((c) => c.id === e.who);
+          if (e.type === 'effect' && e.verb === 'eat' && e.target === 'food' && i >= 0) bites[i]++;
+          if (e.type === 'pressed' && e.by === 'it') {
+            presses++;
+            if (!e.gave) clunks++;
+          }
+          if (e.type === 'disappointed' && e.target === 'bread box') disappointed++;
+          if (e.type === 'effect' && (e.note === 'swatted the other critter' || e.note === 'nipped the other critter')) swats++;
+        }
+      }
+      if (bites[0] > 0 && bites[1] > 0) bothAte++;
+      else if (bites[0] + bites[1] > 0) oneAte++;
+      else noneAte++;
+      if (bites[0] + bites[1] > 0) firstShare.push(Math.max(...bites) / (bites[0] + bites[1]));
+    }
+    console.log(
+      `one loaf, two critters (both hungry, no loaf out, you press the box once, then 10 minutes alone together, death off): both ate ${bothAte}/30 pairs, one only ${oneAte}, neither ${noneAte}; ` +
+        `the one that ate more had ${fmt(100 * mean(firstShare), 0)}% of the bites; presses by them ${fmt(presses / 30, 2)} a pair (${fmt(clunks / 30, 2)} clunks), disappointed by the box ${fmt(disappointed / 30, 2)} a pair, swats and nips ${fmt(swats / 30 / 10, 2)} a minute a pair`,
+    );
+  }
+
+  // 3. The fountain: how much it is watched, alone 10 minutes (death off), and the urn filling by it.
+  {
+    const share: number[] = [];
+    const looksEarly: number[] = [];
+    const looksLate: number[] = [];
+    const nearShare: number[] = [];
+    for (const seed of SEEDS) {
+      const s = createSim(seed, noDeath(), 'full');
+      const fountain = s.objects.find((o) => o.kind === 'fountain')!;
+      let on = 0;
+      let near = 0;
+      let early = 0;
+      let late = 0;
+      for (let t = 0; t < ticks(600); t++) {
+        for (const e of step(s)) {
+          if (e.type === 'decided' && e.verb === 'look' && e.target === 'fountain') {
+            if (t < ticks(120)) early++;
+            else if (t >= ticks(480)) late++;
+          }
+        }
+        if (s.critters[0].pet.attention === FOUNTAIN) on++;
+        if (Math.abs(s.critters[0].pet.x - fountain.x) <= w.fountainSoundRange) near++;
+      }
+      share.push(on / ticks(600));
+      nearShare.push(near / ticks(600));
+      looksEarly.push(early / 2);
+      looksLate.push(late / 2);
+    }
+    console.log(
+      `the fountain, alone 10 minutes: its eyes on it ${fmt(100 * mean(share), 1)}% of the time (range ${range(share.map((x) => Math.round(100 * x)))}%), within earshot ${fmt(100 * mean(nearShare), 0)}%; ` +
+        `it looks at it ${fmt(mean(looksEarly), 2)} times a minute in minutes 0-2, ${fmt(mean(looksLate), 2)} in minutes 8-10`,
+    );
+    const fillSec: number[] = [];
+    let notFull = 0;
+    for (const seed of SEEDS) {
+      const s = createSim(seed, noDeath(), 'full');
+      run(s, ticks(5));
+      const urn = s.objects.find((o) => o.kind === 'urn')!;
+      const fountain = s.objects.find((o) => o.kind === 'fountain')!;
+      s.urn.drinks = 0;
+      urn.state = 'empty';
+      step(s, [{ type: 'move', id: urn.id, x: fountain.x - 8 }]);
+      const start = s.tick;
+      const ev: SimEvent[] = [];
+      if (runUntil(s, () => ev.some((e) => e.type === 'urnFilled'), ticks(60), ev)) fillSec.push((s.tick - start) / TICK_HZ);
+      else notFull++;
+    }
+    console.log(`the empty urn put by the fountain: full in median ${fmt(median(fillSec))} s (range ${range(fillSec)}), not full within 60 s ${notFull}/30 (it was carried off)`);
+  }
+
+  // 4. Teaching time, P4 (as the ninth pass's "teaching actions in the full room"): the target is 9.5 s.
+  {
+    // (The same 11 as C1a's "alone (as P4, but started at 5 s)", 9.5 s before H2a.)
+    const verbs = VERBS.filter((v) => !['wait', 'sleep', 'wake up', 'climb', 'descend', 'throw'].includes(v)) as VerbName[];
+    const medians: number[] = [];
+    let failed = 0;
+    const per: string[] = [];
+    for (const verb of verbs) {
+      const secs: number[] = [];
+      for (const seed of SEEDS) {
+        const s = createSim(seed, undefined, 'full');
+        run(s, ticks(5));
+        const r = teachVerbByPat(s, verb, `${verb}word`);
+        if (r.learned) secs.push(r.seconds);
+        else failed++;
+      }
+      medians.push(median(secs));
+      per.push(`${verb} ${fmt(median(secs))}`);
+    }
+    console.log(`teaching time (P4: say, then pat when it does it; 11 actions, 30 pets each): median of the medians ${fmt(median(medians))} s, failed ${failed}/330 (${per.join(', ')})`);
+  }
+
+  // 5. The harshness call: left alone 20 minutes, death on. Reported, not tuned. (Before H2a, the same loop: one alone
+  // 22/30, of lonely 6, scared 3, bored 7, hungry 2, tired 4; a pair 42 of 60, of hungry 23.)
+  const alone20 = (label: string, pressBox: boolean): void => {
+    const of: Record<string, number> = {};
+    const at: number[] = [];
+    let deaths = 0;
+    for (const seed of SEEDS) {
+      const s = createSim(seed, undefined, 'full');
+      const box = s.objects.find((o) => o.kind === 'breadbox')!;
+      for (let t = 0; t < ticks(1200) && !s.critters[0].pet.dead; t++) {
+        // (For comparison: you press the bread box whenever no loaf is out, and nothing else.)
+        const out = pressBox && box.state === 'ready' && t % ticks(5) === 0 ? [{ type: 'toggle', id: box.id } as Command] : [];
+        for (const e of step(s, out)) {
+          if (e.type === 'died') {
+            deaths++;
+            of[e.drive] = (of[e.drive] ?? 0) + 1;
+            at.push(s.tick / TICK_HZ / 60);
+          }
+        }
+      }
+    }
+    console.log(`harshness: ${label}: died ${deaths}/30` + (deaths ? ` (median at ${fmt(median(at))} min, earliest ${fmt(Math.min(...at))} min; of ${causes(of)})` : ''));
+  };
+  const causes = (o: Record<string, number>): string => Object.entries(o).map(([k, v]) => `${FEELINGS[k as (typeof DRIVES)[number]]} ${v}`).join(', ');
+  alone20('a newborn alone 20 minutes', false);
+  alone20('for comparison, alone but for you pressing the bread box whenever no loaf is out (within 5 s)', true);
+  {
+    const of2: Record<string, number> = {};
+    const at2: number[] = [];
+    let deaths2 = 0;
+    for (const seed of SEEDS) {
+      const s = createSim(seed, undefined, 'full');
+      run(s, ticks(5));
+      addCritter(s);
+      for (let t = 0; t < ticks(1200); t++) {
+        for (const e of step(s)) {
+          if (e.type === 'died') {
+            deaths2++;
+            of2[e.drive] = (of2[e.drive] ?? 0) + 1;
+            at2.push((s.tick / TICK_HZ - 5) / 60);
+          }
+        }
+      }
+    }
+    console.log(`harshness: a pair alone 20 minutes: ${deaths2} of 60 died` + (deaths2 ? ` (median at ${fmt(median(at2))} min, earliest ${fmt(Math.min(...at2))} min; of ${causes(of2)})` : ''));
+  }
+  void BOX;
+  void FOOD;
+}

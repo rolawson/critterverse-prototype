@@ -1,0 +1,61 @@
+// The fountain (H2a, 11/21; Rob's W3, on its defaults). Water that spills and splashes, always on (it can't be switched
+// off for now). It fills the water urn put by it with tepid water, from empty to full in about `fountainFillSec`. It is
+// something to watch and hear too: in senses terms it moves by itself and makes a sound. Watching it eases boredom, like
+// the lava lamp (its `look`, in world.ts); its sound makes it a little sleepy, like the candle's glow (here). Both wear
+// thin as it gets used to them: the look by the mind's one rule, as every look does, and the sound as one more go of
+// "the fountain's sound" for every `fountainUsedEverySec` it hears it. Its sound doesn't keep it from sleeping.
+
+import { driftDrive } from '../chemistry.ts';
+import { freshness } from '../mind.ts';
+import type { Critter, SimEvent, SimState } from '../types.ts';
+import { TICK_HZ } from '../types.ts';
+import { TIREDNESS, secToTicks } from '../base.ts';
+import { setState, worldGenome } from '../room.ts';
+import { catchEye } from '../sight.ts';
+import { getUsedTo, usedTo } from '../used.ts';
+
+/** What it gets used to, hearing the fountain: one source, however near. */
+export const FOUNTAIN_SOUND = 'the fountain\'s sound';
+
+/**
+ * The fountain fills the urn standing by it (within `fountainFillRange` steps, on the same level, not in anyone's paws or
+ * your hand): a drink every `fountainFillSec / urnDrinks` seconds until it is full. Full, it catches the eye.
+ */
+export function tickFountain(s: SimState, ev: SimEvent[]): void {
+  const w = worldGenome(s).world;
+  const urn = s.objects.find((o) => o.kind === 'urn');
+  if (!urn) return;
+  const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && Math.abs(o.x - urn.x) <= w.fountainFillRange);
+  const held = s.youHold === urn.id || s.critters.some((c) => !c.pet.dead && c.pet.holding === urn.id);
+  if (!fountain || !urn.present || held || urn.vx !== 0 || s.urn.drinks >= w.urnDrinks) {
+    if (s.fountain && s.fountain.fillSec !== 0) s.fountain.fillSec = 0;
+    return;
+  }
+  s.fountain ??= { fillSec: 0 };
+  s.fountain.fillSec += 1 / TICK_HZ;
+  const perDrink = w.fountainFillSec / Math.max(1, w.urnDrinks);
+  // (Whole ticks, so a drink lands on the same tick every run.)
+  if (s.fountain.fillSec + 1e-9 < perDrink) return;
+  s.fountain.fillSec = 0;
+  s.urn.drinks = Math.min(w.urnDrinks, s.urn.drinks + 1);
+  if (urn.state === 'empty') setState(urn, 'full');
+  if (s.urn.drinks >= w.urnDrinks) {
+    catchEye(s, urn, w.fillCatch);
+    ev.push({ type: 'urnFilled', tick: s.tick });
+  }
+}
+
+/**
+ * Its sound, for one critter: within `fountainSoundRange` steps and awake, a little sleepy (quiet, like the candle's glow),
+ * less as it gets used to it.
+ */
+export function tickFountainSound(s: SimState, me: Critter): void {
+  if (me.pet.asleep || me.pet.dead) return;
+  const w = me.genome.world;
+  const near = s.objects.some((o) => o.kind === 'fountain' && o.present && Math.abs(o.x - me.pet.x) <= w.fountainSoundRange);
+  if (!near) return;
+  const f = freshness(me.genome, usedTo(me, FOUNTAIN_SOUND));
+  driftDrive(me, TIREDNESS, (w.fountainDrowsyPerSec * f) / TICK_HZ);
+  const every = Math.max(1, secToTicks(w.fountainUsedEverySec));
+  if (s.tick % every === 0) getUsedTo(me, FOUNTAIN_SOUND);
+}

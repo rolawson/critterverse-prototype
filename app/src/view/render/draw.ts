@@ -126,7 +126,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   // The plate stays where it belongs; food held out to the pet, or dropped by it, can be elsewhere.
   // A thing the pet holds is lifted to its mouth.
   s.objects.forEach((o, i) => {
-    if (CLASSES[o.cls] === 'food') {
+    // (H2a: the loaf has no plate; it comes from the bread box.)
+    if (CLASSES[o.cls] === 'food' && o.kind !== 'bread') {
       // (The plate is always on the floor.)
       drawPlate(ctx, roomToPx(o.homeX));
     }

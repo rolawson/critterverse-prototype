@@ -22,7 +22,10 @@ export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'p
   // 'spill', the urn is knocked over and empties. 'switch', the lava lamp goes on or off.
   | 'flower' | 'drink' | 'spill' | 'switch'
   // C1a: 'meet', it came to the other critter; 'nuzzle', it nuzzled it; 'swat', it swatted or nipped it (see sim.ts).
-  | 'meet' | 'nuzzle' | 'swat';
+  | 'meet' | 'nuzzle' | 'swat'
+  // H2a: 'bite', a bite of the loaf (the last one finishes it); 'dispense', the bread box gives a loaf; 'clunk', it gives
+  // nothing (a loaf is out already). See things/bread.ts.
+  | 'bite' | 'dispense' | 'clunk';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -141,6 +144,12 @@ export interface Senses {
   smell?: (g: Genome) => number;
   colour?: (g: Genome) => number;
   /**
+   * (H2a) Its motion, sound, smell and colour catch the eye only within this many steps: a small thing whose moving and
+   * noise don't carry across the room (the fountain's splashing). Without it, from anywhere, as before. (Its light has
+   * its own range.)
+   */
+  within?: (g: Genome) => number;
+  /**
    * `heat` (H1, TE5): it gives off heat, warming the air around it by `strength` (a negative strength would be cold: the
    * fan and the ice box, H3), less the further away, along the room and in height, to nothing at `range` steps. Its body
    * drifts toward that air (heat.ts). Heat catches no eye by itself: what shows is the thing's trait (steam, a flame).
@@ -186,6 +195,7 @@ export function sensesLines(g: Genome, senses: Senses): string[] {
   const lines: string[] = [];
   const quiet = g.body.sleepNeedsQuiet > 0;
   if (senses.moves) lines.push(`moves by itself (${senses.moves}): catches its eye like anything moving (+${g.brain.movementPull})`);
+  const within = senses.within?.(g);
   const light = senses.light?.(g);
   if (light) {
     lines.push(
@@ -208,6 +218,7 @@ export function sensesLines(g: Genome, senses: Senses): string[] {
       `gives off ${heat.strength >= 0 ? 'heat' : 'cold'}: the air ${heat.strength >= 0 ? '+' : '−'}${Math.abs(heat.strength)} right by it, less further away (along the room and in height), nothing past ${heat.range} steps; its body drifts toward the air where it stands`,
     );
   }
+  if (within !== undefined) lines.push(`its moving and its sound catch its eye only within ${within} steps`);
   return lines;
 }
 
@@ -221,10 +232,12 @@ export function sensesLines(g: Genome, senses: Senses): string[] {
 export const TOUCH_VERBS: readonly VerbName[] = ['push', 'hit', 'eat', 'grab', 'carry', 'throw'];
 
 export const CLASS_DEFS: Record<ClassName, ClassDef> = {
+  // (H2a: the loaf of bread is 'food' to it too, so a word for the apple carries over. A loaf has a state, its bites left,
+  // and the apple none: `isLoaf` tells them apart, and the loaf's own numbers are `loafAffordance` below.)
   food: {
     returnsAfterSec: 6,
     affordances: {
-      eat: (g) => ({
+      eat: (g, state) => isLoaf(state) ? loafAffordance(g, 'eat') : ({
         // (Thirteenth pass: a bite eases upset a little too.)
         drives: { hunger: -0.45, distress: -g.world.appleCalm },
         // Eating when it is barely hungry gives it a tummy ache, so it learns to wait until it needs to.
@@ -233,9 +246,12 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
         physical: 'consume',
         note: 'ate the food',
       }),
-      push: { physical: 'nudge', note: 'nudged the food' },
-      hit: { physical: 'nudge', note: 'knocked the food' },
-      throw: (g) => ({ drives: { boredom: -g.world.appleThrowFun }, physical: 'throw', note: 'threw the apple' }),
+      push: (g, state) => isLoaf(state) ? loafAffordance(g, 'push') : { physical: 'nudge', note: 'nudged the food' },
+      hit: (g, state) => isLoaf(state) ? loafAffordance(g, 'hit') : { physical: 'nudge', note: 'knocked the food' },
+      throw: (g, state) => isLoaf(state) ? loafAffordance(g, 'throw') : ({ drives: { boredom: -g.world.appleThrowFun }, physical: 'throw', note: 'threw the apple' }),
+      // (Picking it up is what it is anywhere; the loaf only says so in its own words, so the two are counted apart.)
+      grab: (_g, state) => isLoaf(state) ? { physical: 'grab', note: 'picked up the bread' } : (VERB_DEFS.grab.anywhere as Affordance),
+      carry: (_g, state) => isLoaf(state) ? { physical: 'grab', note: 'carried the bread about' } : (VERB_DEFS.carry.anywhere as Affordance),
     },
   },
   ball: {
@@ -657,7 +673,91 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     senses: { heat: (g) => ({ strength: g.heat.cauldronHeat, range: g.heat.cauldronRange }) },
   },
+  // H2a (11/21, Rob: things come from somewhere). The bread box: pressed (pushed or hit) while no loaf is out, a loaf
+  // comes out beside it, and the press is a little fun; pressed while one is out, even half eaten, it clunks and gives
+  // nothing, and a press that paid before and pays nothing now is a let-down (the mind's disappointment). It looks the
+  // same either way: it can't see inside, only whether a loaf is out. See things/bread.ts.
+  'bread box': {
+    returnsAfterSec: 0,
+    affordances: {
+      push: (g, state) => (state === 'given' ? { physical: 'clunk', note: 'pressed the bread box (clunk: nothing came out)' } : { drives: { boredom: -g.world.breadboxFun }, physical: 'dispense', note: 'pressed the bread box and a loaf came out' }),
+      hit: (g, state) => (state === 'given' ? { physical: 'clunk', note: 'whacked the bread box (clunk: nothing came out)' } : { drives: { boredom: -g.world.breadboxFun }, physical: 'dispense', note: 'whacked the bread box and a loaf came out' }),
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the bread box (yuck)' }),
+    },
+    extras: (g) => [
+      `a press (you press its button, or it pushes or hits it) while no loaf is out: a loaf comes out ${g.world.breadOutSide} steps beside it and catches its eye (+${g.world.fillCatch}, fading)`,
+      'only one loaf at a time, even a half-eaten one, or one in the basket: pressed while a loaf is out, it clunks and gives nothing',
+      'a loaf is three bites; the last bite finishes it, and the box is ready again',
+    ],
+  },
+  // The fountain (H2a, Rob's W3): water that spills and splashes, always on. It fills the urn put by it. Watching it eases
+  // boredom, like the lava lamp; its sound makes it a little sleepy, like the candle's glow (things/fountain.ts). It is
+  // heavy: pushing it does nothing, and it can't drink from it (the urn is for that).
+  fountain: {
+    returnsAfterSec: 0,
+    affordances: {
+      look: (g) => ({ drivesPerSec: { boredom: -g.world.fountainLookPerSec }, note: 'watched the fountain' }),
+      push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the fountain (it did not move)' }),
+      hit: { physical: 'none', note: 'splashed the fountain' },
+      eat: { note: 'lapped at the fountain (too splashy to drink)' },
+    },
+    senses: {
+      moves: 'its water spills and splashes',
+      // (Its sound keeps it awake nowhere: Rob's default, it doesn't stop sleep.)
+      sound: (g) => ({ pull: g.world.fountainSoundPull, keepsAwake: 0 }),
+      // (Its splashing and its sound are small: they catch the eye as far as its sound reaches. From anywhere, an always
+      // moving thing pulled its eyes across the whole room, and teaching took 13.3 s, 45 of 330 lessons failing.)
+      within: (g) => g.world.fountainSoundRange,
+    },
+    extras: (g) => [
+      `put the water urn within ${g.world.fountainFillRange} steps of it (you, or it puts it down there): it fills with tepid water, from empty to full in about ${g.world.fountainFillSec} s`,
+      `within ${g.world.fountainSoundRange} steps, awake, its sound makes it a little sleepy: tiredness +${g.world.fountainDrowsyPerSec} a second (not unpleasant), less as it gets used to it (one more go every ${g.world.fountainUsedEverySec} s it hears it)`,
+      'it can\'t be switched off (for now)',
+    ],
+  },
+  // The basket (H2a, Rob's TE12): a box that keeps things. What is in it can't be seen or smelled, and the critter can't
+  // open it (yet): only you put things in and take them out, by dragging (things/basket.ts).
+  basket: {
+    returnsAfterSec: 0,
+    affordances: {
+      push: { physical: 'nudge', note: 'nudged the basket' },
+      hit: { physical: 'nudge', note: 'knocked the basket' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the basket (wicker, yuck)' }),
+    },
+    extras: (g) => [
+      `it holds ${g.world.basketHolds} things: drag a small thing onto it to put it in, and drag from the basket to take the last one out`,
+      'what is in it is out of its sight and out of reach, and can\'t be smelled; it can\'t open it (for now)',
+    ],
+  },
 };
+
+/** The loaf's states, whole to its last bite (H2a). The apple has none. */
+export const LOAF_STATES = ['whole', 'bitten', 'last bite'] as const;
+
+/** Is this food a loaf of bread (H2a)? The loaf has its bites left as its state; the apple has no state. */
+export function isLoaf(state: string | undefined): boolean {
+  return !!state && (LOAF_STATES as readonly string[]).includes(state);
+}
+
+/**
+ * What a verb does to the loaf (H2a, Rob's TE13): a bite is a third of the apple (hunger, and the apple's small calm), and
+ * eases tiredness too; eaten when it isn't hungry, the apple's tummy ache. Its notes are its own, so the dashboard can
+ * count the bread and the apple apart.
+ */
+function loafAffordance(g: Genome, verb: 'eat' | 'push' | 'hit' | 'throw'): Affordance {
+  if (verb === 'eat') {
+    return {
+      drives: { hunger: -g.world.breadBiteFill, tiredness: -g.world.breadBiteRest, distress: -g.world.appleCalm / 3 },
+      ifNoRelief: { distress: g.world.tummyAche },
+      // (The apple's "really hungry" line, a third of it for a third of the meal.)
+      worthwhileAbove: 0.2 / 3,
+      physical: 'bite',
+      note: 'ate a bite of the bread',
+    };
+  }
+  if (verb === 'throw') return { drives: { boredom: -g.world.appleThrowFun }, physical: 'throw', note: 'threw the bread' };
+  return { physical: 'nudge', note: verb === 'push' ? 'nudged the bread' : 'knocked the bread' };
+}
 
 /** Every way of popping the jack is the one pop, to get used to. */
 export const JACK_POP = 'the jack popping';
@@ -719,6 +819,13 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   // (H1.)
   torch: { states: ['out', 'lit'], classFor: (state) => (state === 'lit' ? 'lit torch' : 'torch') },
   cauldron: { states: ['out', 'lit'], classFor: (state) => (state === 'lit' ? 'lit cauldron' : 'cauldron') },
+  // H2a. The loaf, by its bites left ('food' to the critter in every state); the bread box, 'ready' with no loaf out and
+  // 'given' while one is (it looks the same both ways; 'given' first, since a new room has a loaf out, and 'ready' last, so
+  // its card shows a press that pays); the fountain; the basket.
+  bread: { states: [...LOAF_STATES], classFor: () => 'food' },
+  breadbox: { states: ['given', 'ready'], classFor: () => 'bread box' },
+  fountain: { states: [], classFor: () => 'fountain' },
+  basket: { states: [], classFor: () => 'basket' },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -737,7 +844,7 @@ export interface RoomDef {
    * one). Before, the page drew them where it liked; they are at the places it drew them.
    */
   windows: [number, number][];
-  /** `on`: the level it starts on, when it isn't the floor (H1: the torch on the first wall spot). */
+  /** `on`: the level it starts on, when it isn't the floor (H1: the torch on the first wall spot; H2a: the basket on the low shelf). */
   things: { kind: KindName; x: number; on?: number }[];
   /**
    * The stretch of the room it lives in: its width before R1. What was reckoned as a share of the room's width still is
@@ -848,7 +955,9 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     structure: { stoop: 258, lowShelf: 292, ladder: 309, highShelf: 322 },
     wallSpots: [176, 244],
     things: [
-      { kind: 'food', x: 58 },
+      // (H2a, Rob's TE13: the loaf in place of the apple, which came back by itself 6 s after it was eaten. It starts out
+      // beside the bread box; after that the box is where a loaf comes from.)
+      { kind: 'bread', x: 271 },
       { kind: 'ball', x: 122 },
       { kind: 'bed', x: 14 },
       { kind: 'candle', x: 167 },
@@ -867,6 +976,11 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       // H1: the torch on the first wall spot, unlit, where it can light the candle; the cauldron under the second.
       { kind: 'torch', x: 176, on: -5 },
       { kind: 'cauldron', x: 244 },
+      // H2a (X3, things come from somewhere): the bread box on the stoop, the fountain on the floor under the high shelf,
+      // the basket on the low shelf. (Clear of 235 to 255, the cauldron's floor under the second wall spot: H1.)
+      { kind: 'breadbox', x: 258 },
+      { kind: 'fountain', x: 322 },
+      { kind: 'basket', x: 292, on: LOW_SHELF },
     ],
   },
 };
@@ -941,7 +1055,7 @@ export function canGoOnPlatform(kind: KindName): boolean {
 }
 
 /** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */
-export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn'];
+export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn', 'bread'];
 
 /** Is this spot under one of the room's windows? */
 export function underWindow(room: RoomName, x: number): number {
