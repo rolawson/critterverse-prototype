@@ -396,6 +396,9 @@ export function fillCritter(s: SimState, me: Critter): void {
   // (H2b: no fever, and no word yet for feeling sick: the body's links are laid out by BODY_FEELS.)
   if (me.pet && typeof me.pet === 'object' && me.pet.fever === undefined) me.pet.fever = 0;
   if (me.pet && typeof me.pet === 'object' && me.pet.feverWarmth === undefined) me.pet.feverWarmth = 0;
+  // (11/22, the teaching report: no command heard yet, and none counted.)
+  if (me.pet && typeof me.pet === 'object' && me.pet.told === undefined) me.pet.told = { verb: -1, at: -1 };
+  if (me.pet && typeof me.pet === 'object' && me.pet.obeyed === undefined) me.pet.obeyed = [];
   if (me.lang && typeof me.lang === 'object') {
     const pad = (a: unknown, n: number = TRAITS.length): number[] => (Array.isArray(a) ? a : []).concat(new Array<number>(n).fill(0)).slice(0, n);
     if (Array.isArray(me.lang.words)) {
@@ -452,6 +455,21 @@ export function fillCritter(s: SimState, me: Critter): void {
       p.expects = fresh;
     }
     if (!p.letDown || typeof p.letDown !== 'object') p.letDown = { kind: '', drive: -1, until: -1 };
+  }
+}
+
+/**
+ * A version 17 save (H2b) up to version 18 (11/22, warmth, light and the teaching report): the cauldron is as warm as its
+ * fire was (lit, full; out, cold), and the loaf as warm as the room. Each critter has no command counted yet
+ * (`fillCritter`); the words it knew have no count of how they were learned (the report says so).
+ */
+export function upgradeToWarmth(s: SimState): void {
+  (s as { version: number }).version = 18;
+  if (!Array.isArray(s.objects)) return;
+  for (const o of s.objects) {
+    if (!o || typeof o !== 'object') continue;
+    if (o.kind === 'cauldron' && o.warmth === undefined) o.warmth = o.state === 'lit' ? 1 : 0;
+    if (o.kind === 'bread' && o.temp === undefined) o.temp = 0.5;
   }
 }
 

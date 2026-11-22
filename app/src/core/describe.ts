@@ -80,13 +80,25 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   // (H1.)
   torch: 'unlit',
   'lit torch': 'lit',
-  cauldron: 'unlit (cold soup in it)',
-  'lit cauldron': 'lit (hot soup in it)',
+  cauldron: 'unlit (its soup as warm as the pot: cold once it has cooled)',
+  'lit cauldron': 'lit (heating: hot soup in it once hot)',
   // (H2b.)
   fruit: 'ripe',
   'overripe fruit': 'overripe (wrinkled, with flies over it)',
 };
 // (H2a: the loaf and the bread box each look the same to it in every state, so their cards have one look.)
+
+/**
+ * Lines a kind adds to its card that its class can't say (11/22): the loaf is 'food' to the critter, like the classic
+ * room's apple, but only the loaf has a temperature.
+ */
+const KIND_EXTRAS: Partial<Record<KindName, (g: Genome) => string[]>> = {
+  bread: (g) => [
+    `how warm it is: a fresh loaf is as warm as the room; by the lit torch or the cauldron it warms (a wisp of steam over it), and away from them it cools again, the gap to the air halving every ${g.heat.foodHalfLifeSec} s`,
+    `a bite of warm bread: upset −${g.heat.warmBreadCalm} and boredom −${g.heat.warmBreadFun} more (warm and cosy), and it warms its body by ${g.heat.foodWarms} of how far past the middle the loaf is; tepid, it just fills`,
+    'a warm loaf is hot to it: "hot" said at it counts as one more hot thing',
+  ],
+};
 
 /** What each verb is called on the body's own card. */
 const BODY_VERB: Partial<Record<VerbName, string>> = { rest: 'lie down', grab: 'pick up' };
@@ -225,6 +237,7 @@ export function thingCard(g: Genome, kind: KindName): ThingCard {
       lines.push(`${prefix}${VERB_WORD[verb] ?? verb}: ${said || 'nothing happens to it'}`);
     }
     for (const extra of def.extras?.(g) ?? []) lines.push(`${prefix}${extra}`);
+    for (const extra of KIND_EXTRAS[kind]?.(g) ?? []) lines.push(`${prefix}${extra}`);
     // What it gives off to its senses (light, sound, smell, colour, moving by itself): one rule for every thing.
     for (const line of def.senses ? sensesLines(g, def.senses) : []) lines.push(`${prefix}${line}`);
   }

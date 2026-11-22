@@ -41,6 +41,8 @@ import { childProcess, fs, path } from './naturalist/node.ts';
 // (H1.)
 import { airAt, climbTimes } from '../src/core/heat.ts';
 import { lightEverything, meaningNow, sayAt } from '../src/core/testkit.ts';
+// (Warmth, light and teaching, 11/22.)
+import { wlPass } from './wl.ts';
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
 /** The three things of the classic room, the one createSim(seed) makes. (The older sections all use it.) */
@@ -2381,6 +2383,7 @@ else if (onlySection === 'r1') r1Pass();
 else if (onlySection === 'h1') h1Pass();
 else if (onlySection === 'h2') h2Pass();
 else if (onlySection === 'h2b') h2bPass();
+else if (onlySection === 'wl') await wlPass();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();

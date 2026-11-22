@@ -199,6 +199,11 @@ export interface Light {
   range: number;
   lights: number;
   restShare: number;
+  /**
+   * (11/22, Rob: lights make the room more visible.) While it is on, every critter sees further from the floor: this
+   * share of the lived span more each way (`brain.sightShare` is the dark room's), up to the whole room.
+   */
+  widens: number;
 }
 
 /** A thing's sound: see `Senses`. */
@@ -231,7 +236,8 @@ export function sensesLines(g: Genome, senses: Senses): string[] {
     lines.push(
       `gives off light: catches its eye (+${light.glow}); things within ${light.range} steps catch its eye up to +${light.lights} more, the nearer the more; ` +
         `resting or sleeping there, tiredness eases at ${Math.round(light.restShare * 100)}% of the rate` +
-        (quiet ? `, and it won't go to sleep there by itself (told "sleep", it will)` : ''),
+        (quiet ? `, and it won't go to sleep there by itself (told "sleep", it will)` : '') +
+        (light.widens > 0 ? `; while it is on, every critter sees ${Math.round(light.widens * 100)}% of the room further each way from the floor (all the lights on: the whole room)` : ''),
     );
   }
   const sound = senses.sound?.(g);
@@ -245,7 +251,8 @@ export function sensesLines(g: Genome, senses: Senses): string[] {
   const heat = senses.heat?.(g);
   if (heat) {
     lines.push(
-      `gives off ${heat.strength >= 0 ? 'heat' : 'cold'}: the air ${heat.strength >= 0 ? '+' : '−'}${Math.abs(heat.strength)} right by it, less further away (along the room and in height), nothing past ${heat.range} steps; its body drifts toward the air where it stands`,
+      `gives off ${heat.strength >= 0 ? 'heat' : 'cold'}: the air ${heat.strength >= 0 ? '+' : '−'}${Math.abs(heat.strength)} right by it, less further away (along the room and in height), nothing past ${heat.range} steps; its body drifts toward the air where it stands` +
+        (heat.strength > 0 ? `, and a cold body in its heat warms up to ${Math.round((g.heat.warmPerSec / g.heat.bodyPerSec) * 10) / 10 + 1} times as fast, up to the middle` : ''),
     );
   }
   if (within !== undefined) lines.push(`its moving and its sound catch its eye only within ${within} steps`);
@@ -357,7 +364,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     // The flame's light (its flicker is in its glow: say if it should count as moving too).
     senses: {
-      light: (g) => ({ glow: g.world.flameDrawsEye, range: g.world.candleLightRange, lights: g.world.candleLightPull, restShare: g.world.candleSleepShare }),
+      light: (g) => ({ glow: g.world.flameDrawsEye, range: g.world.candleLightRange, lights: g.world.candleLightPull, restShare: g.world.candleSleepShare, widens: g.world.candleSight }),
       // (H1, TE15: a little heat.)
       heat: (g) => ({ strength: g.heat.candleHeat, range: g.heat.candleRange }),
     },
@@ -446,7 +453,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     // (Its light isn't drowsy-making, unlike the candle's glow. Its blobs count as moving: Rob, 11/21.)
     senses: {
       moves: 'its blobs rise and fall',
-      light: (g) => ({ glow: g.world.lampDrawsEye, range: g.world.lampLightRange, lights: g.world.lampLightPull, restShare: g.world.lampSleepShare }),
+      light: (g) => ({ glow: g.world.lampDrawsEye, range: g.world.lampLightRange, lights: g.world.lampLightPull, restShare: g.world.lampSleepShare, widens: g.world.lampSight }),
     },
   },
   // The trampoline (tenth pass, in place of the ninth pass's platform): bouncing on it is fun and shakes off a bad
@@ -680,7 +687,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       eat: (g) => ({ drives: { pain: g.heat.torchBurn }, note: 'bit the lit torch (ow, hot!)' }),
     },
     senses: {
-      light: (g) => ({ glow: g.heat.torchGlow, range: g.heat.torchLightRange, lights: g.heat.torchLightPull, restShare: g.heat.torchSleepShare }),
+      light: (g) => ({ glow: g.heat.torchGlow, range: g.heat.torchLightRange, lights: g.heat.torchLightPull, restShare: g.heat.torchSleepShare, widens: g.heat.torchSight }),
       heat: (g) => ({ strength: g.heat.torchHeat, range: g.heat.torchRange }),
     },
   },
@@ -691,11 +698,12 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the cauldron (it did not move)' }),
       hit: { physical: 'none', note: 'thumped the cauldron (bong)' },
-      eat: { note: 'licked the cold rim of the cauldron (it can\'t reach the soup)' },
+      eat: { note: 'licked the rim of the cauldron (it can\'t reach the soup)' },
     },
     extras: (g) => [
-      `it fills an empty soup bowl within ${g.heat.fillRange} steps of it ${g.heat.fillSec} s after the bowl gets there, and never runs out: hot soup while it is lit, cold soup while it is not`,
+      `it fills an empty soup bowl within ${g.heat.fillRange} steps of it ${g.heat.fillSec} s after the bowl gets there, and never runs out: the soup is as warm as the pot (hot from a hot pot, tepid as it cools, cold from a cold one)`,
       `it is lit while the lit torch is within ${g.heat.lightsWithin} steps of it along the room (on the wall spot above it, say), and goes out when the torch goes`,
+      `the pot heats to full in ${g.heat.cauldronHeatSec} s while lit, and once its fire is out it cools slowly (by half every ${g.heat.cauldronCoolHalfSec} s: cold after about ${Math.round((Math.log2(1 / ((1 / 3 - g.heat.coldSoup) / Math.max(1e-6, g.heat.hotSoup - g.heat.coldSoup))) * g.heat.cauldronCoolHalfSec) / 60 * 10) / 10} minutes); its heat in the air (up to +${g.heat.cauldronHeat} within ${g.heat.cauldronRange} steps) follows its warmth, and a cooling pot shows glowing embers under it and less steam`,
     ],
   },
   // Lit: less heat than the torch, and it burns more than the candle or the torch.

@@ -8,6 +8,7 @@ import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import { FLOOR, GRABBABLE, HEARD_QUIET, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, VERB_DEFS, classIndexFor } from './world.ts';
 import { SLEEP, TIREDNESS, secToTicks } from './base.ts';
 import { noteActedOn } from './cries.ts';
+import { startedAction } from './teaching.ts';
 import { heldByOther } from './critters.ts';
 import { CRITTER } from './others.ts';
 import { maybeSpeak } from './decide.ts';
@@ -259,5 +260,7 @@ export function beginAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   }
   ev.push({ type: 'decided', tick: s.tick, verb, target: CLASSES[pet.attention] as ClassName });
   noteActedOn(s, me);
+  // (11/22: and, for the teaching report, whether this carries out what it was told.)
+  startedAction(s, me);
   maybeSpeak(s, me, ev);
 }

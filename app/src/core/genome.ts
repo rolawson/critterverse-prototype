@@ -165,8 +165,10 @@ export interface Genome {
     showPull: number;
     showHalfLifeSec: number;
     /**
-     * What it can see from the floor, as a share of the room's width on each side of it: showing a thing and hearing the
-     * jambox only count within it. From the floating platform it sees the whole room.
+     * What it can see from the floor, as a share of the room's width on each side of it: showing a thing, pointing at it
+     * and hearing the jambox only count within it. From the floating platform it sees the whole room. Since 11/22 each
+     * light that is on widens it (its `light.widens` in world.ts: the lit torch, the lava lamp, the lit candle), up to the
+     * whole room; hearing stays at this share.
      */
     sightShare: number;
     /** A thing that has just caught its eye (dropped, thrown, popped, filled) fades from it by half every so many seconds. */
@@ -254,6 +256,13 @@ export interface Genome {
      */
     wrongWordDown: number;
     wrongWordSec: number;
+    /**
+     * Its teaching report (11/22, Rob: "can my teaching be assessed?"): a word for an action it knows, heard as a command,
+     * counts as done if it starts that action within `obeyWithinSec`, and as not done otherwise. The latest `obeyKeep`
+     * count as "recently".
+     */
+    obeyWithinSec: number;
+    obeyKeep: number;
     /**
      * ...and the word is in doubt for `doubtSec`: heard, it waits for a yes or a no, as for a word it is still learning, and
      * acts on it at `doubtStrength` of full strength. A pat for the right thing then moves the meaning over; a scolding
@@ -496,6 +505,8 @@ export interface Genome {
     lampLightPull: number;
     lampLightRange: number;
     lampSleepShare: number;
+    /** On, its light widens how far every critter sees from the floor by this share of the lived span each way (11/22). */
+    lampSight: number;
     /**
      * Holding (or carrying) the doll eases boredom this much a second, and tires it this much (unpunished) (twelfth
      * pass; until then holding it eased loneliness, 0.06 a second).
@@ -678,6 +689,8 @@ export interface Genome {
      * rest or a sleep eases tiredness at this share of the rate. The sleep is no longer for it, so it wakes less rested.
      */
     candleSleepShare: number;
+    /** Lit, its light widens how far every critter sees from the floor by this share of the lived span each way (11/22). */
+    candleSight: number;
     /**
      * The plant (thirteenth pass, Rob). Five stages, sprout to flower; the first step takes `plantFirstStageSec` of game
      * time and each one after `plantStageGrows` times as long. Under a window it grows `plantWindowTimes` as fast, and
@@ -910,6 +923,8 @@ export interface Genome {
     torchLightRange: number;
     torchLightPull: number;
     torchSleepShare: number;
+    /** Lit, its light widens how far every critter sees from the floor by this share of the lived span each way (11/22). */
+    torchSight: number;
     lightsWithin: number;
     fillRange: number;
     fillSec: number;
@@ -922,6 +937,32 @@ export interface Genome {
      */
     waterWarmTires: number;
     fountainWater: number;
+    /**
+     * Warm things warm it (Rob, 11/22: "it would be nice to have warming elements"). Beside the plain drift toward the air,
+     * a critter in a warm thing's heat (the heat its things add to the air where it stands, past the room's own) warms
+     * `warmPerSec` a second faster at full warmth (`warmFull` of heat or more; less, the less), but only up to `warmUpTo`
+     * (the middle): a warm thing takes the chill off quickly, and staying by it still makes it hot only at the plain pace.
+     * Resting or asleep on the bed is a blanket: `bedBlanket` more of that warmth.
+     */
+    warmPerSec: number;
+    warmFull: number;
+    warmUpTo: number;
+    bedBlanket: number;
+    /**
+     * The cauldron has a temperature of its own (Rob, 11/22: "the cauldron should stay warm for quite a while"): its
+     * warmth, 0 cold to 1 at its hottest. While the lit torch is near (its fire lit) it heats to full in `cauldronHeatSec`;
+     * once the torch goes, it cools by half every `cauldronCoolHalfSec`. Its heat in the air, the soup it fills (from
+     * `coldSoup` to `hotSoup`) and how it looks all follow its warmth.
+     */
+    cauldronHeatSec: number;
+    cauldronCoolHalfSec: number;
+    /**
+     * Warm bread (Rob, 11/22). The loaf carries a temperature like the soup (a fresh one from the box is the room's air) and
+     * warms by the torch or the cauldron. A bite of warm bread (past the band) is a small comfort, like hot soup but less:
+     * upset −`warmBreadCalm` and boredom −`warmBreadFun`; and, like all food, it warms the body. Tepid or cold, it just fills.
+     */
+    warmBreadCalm: number;
+    warmBreadFun: number;
   };
 
   /**
@@ -1240,6 +1281,9 @@ export function defaultGenome(): Genome {
       nearStrength: 0.5,
       wrongWordDown: 0.35,
       wrongWordSec: 3,
+      // (11/22: the teaching report's "did what it was told". 10 s is the guess window's half; the last 20 commands.)
+      obeyWithinSec: 10,
+      obeyKeep: 20,
       doubtSec: 120,
       doubtStrength: 0.5,
       tornAt: 0.6,
@@ -1383,6 +1427,9 @@ export function defaultGenome(): Genome {
       lampLightPull: 0.35,
       lampLightRange: 35,
       lampSleepShare: 0.33,
+      // (11/22, Rob: lights make the room more visible. The torch the most, the lamp next, the candle least; all three on
+      // and it sees the whole room: 0.5 + 0.3 + 0.2 + 0.1.)
+      lampSight: 0.2,
       dollHoldFunPerSec: 0.02,
       dollHoldTirePerSec: 0.002,
       dollCuddleFearPerSec: 0.03,
@@ -1473,6 +1520,7 @@ export function defaultGenome(): Genome {
       handCalm: 0.04,
       candleGlowCalmPerSec: 0.001,
       candleSleepShare: 0.5,
+      candleSight: 0.1,
       plantFirstStageSec: 120,
       plantStageGrows: 1.5,
       plantWindowTimes: 2,
@@ -1580,12 +1628,15 @@ export function defaultGenome(): Genome {
       soupHotFun: 0.08,
       soupColdBored: 0.05,
       soupColdRefresh: 0.08,
-      torchHeat: 0.6,
-      torchRange: 40,
+      // (11/22: was 0.6 to 40; on its wall spot it warmed the floor only 26 steps either side, to 0.69 under it. Now about
+      // 46 either side, 0.73 under it.)
+      torchHeat: 0.55,
+      torchRange: 55,
       cauldronHeat: 0.45,
       cauldronRange: 25,
-      candleHeat: 0.15,
-      candleRange: 12,
+      // (11/22: was 0.15 to 12.)
+      candleHeat: 0.2,
+      candleRange: 20,
       bedHeat: 0.12,
       bedRange: 8,
       torchBurn: 0.75,
@@ -1594,6 +1645,7 @@ export function defaultGenome(): Genome {
       torchLightRange: 32,
       torchLightPull: 0.3,
       torchSleepShare: 0.4,
+      torchSight: 0.3,
       lightsWithin: 12,
       fillRange: 14,
       fillSec: 8,
@@ -1601,6 +1653,17 @@ export function defaultGenome(): Genome {
       // (H2b: warm water tires it a little, as hot soup's sleepiness does; the fountain's water is the room's air.)
       waterWarmTires: 0.05,
       fountainWater: 0.5,
+      // (11/22, Rob's warming things: a cold critter (0.2) is back in the band in about 1.5 minutes by the lit torch or
+      // asleep on the bed; away from every warm thing, at the plain pace, about 5 to 9 minutes.)
+      warmPerSec: 0.0012,
+      warmFull: 0.25,
+      warmUpTo: 0.5,
+      bedBlanket: 0.3,
+      // (Full in 30 s by the torch; cold (its soup under the band) about 3 minutes after the torch goes.)
+      cauldronHeatSec: 30,
+      cauldronCoolHalfSec: 100,
+      warmBreadCalm: 0.02,
+      warmBreadFun: 0.03,
     },
 
     // (H2b, 11/21: HQ's defaults from SK3, not tuned: about 3 minutes, sore and tired 1.5 times as fast, half way to hot.)

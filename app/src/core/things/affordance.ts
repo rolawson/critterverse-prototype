@@ -28,7 +28,20 @@ export function affordanceFor(s: SimState, me: Critter, verb: VerbName, obj: Wor
   if (a && verb === 'eat' && obj?.kind === 'soup' && a.physical === 'empty') return soupByWarmth(me, obj, a);
   // Water by how warm it is (H2b, TE18): tepid only fills (the row as it is); cold eases tiredness too, warm tires it.
   if (a && verb === 'eat' && obj?.kind === 'urn' && a.physical === 'drink') return waterByWarmth(me, obj, a);
+  // Bread by how warm it is (11/22, Rob: "let's add warm bread"): warm, a small comfort; otherwise it just fills.
+  if (a && verb === 'eat' && obj?.kind === 'bread' && a.physical === 'bite') return breadByWarmth(me, obj, a);
   return a;
+}
+
+/** The note a bite of warm bread reports under (11/22). Tepid or cold it is the row's own, "ate a bite of the bread". */
+export const BREAD_WARM = 'ate a bite of the warm bread (warm and cosy)';
+
+/** What a bite of the loaf does at its warmth (11/22): warm, like hot soup but less (upset and boredom ease a little). */
+export function breadByWarmth(me: Critter, obj: WorldObject, a: Affordance): Affordance {
+  const h = me.genome.heat;
+  if (!(typeof obj.temp === 'number' && obj.temp > h.bandHigh)) return a;
+  const d = a.drives ?? {};
+  return { ...a, drives: { ...d, distress: (d.distress ?? 0) - h.warmBreadCalm, boredom: (d.boredom ?? 0) - h.warmBreadFun }, note: BREAD_WARM };
 }
 
 /** The notes the urn's cold and warm water report under (H2b). Tepid is the row's own, "drank the water". */

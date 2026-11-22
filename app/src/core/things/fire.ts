@@ -4,9 +4,13 @@
 // `lightsWithin` steps of it along the room (once, as it comes close: blown out with the torch still there, the candle
 // stays out until the torch goes and comes back), and keeps the cauldron lit while it stays that close. The cauldron
 // fills an empty soup bowl standing beside it, and never runs out: hot soup while it is lit, cold while it is not.
+// Since 11/22 (Rob: "the cauldron should stay warm for quite a while") it has a warmth of its own: it heats while lit and
+// cools slowly once the torch goes, and its soup, its heat and its look follow that warmth, not the fire.
 
 import type { SimEvent, SimState, WorldObject } from '../types.ts';
+import { TICK_HZ } from '../types.ts';
 import { secToTicks } from '../base.ts';
+import { cauldronSoup, cauldronWarmth } from '../heat.ts';
 import { setState, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
 
@@ -45,6 +49,14 @@ export function tickFire(s: SimState, ev: SimEvent[]): void {
         setState(o, lit ? 'lit' : 'out');
         ev.push({ type: 'fire', tick: s.tick, kind: o.kind, lit });
       }
+      // (11/22: its own warmth. Lit, it heats to full in `cauldronHeatSec`; out, it cools by half every
+      // `cauldronCoolHalfSec`, and a sliver is cold.)
+      const w = cauldronWarmth(o);
+      if (lit) o.warmth = Math.min(1, w + 1 / (Math.max(0.1, h.cauldronHeatSec) * TICK_HZ));
+      else {
+        const cooled = w * Math.pow(0.5, 1 / (Math.max(0.1, h.cauldronCoolHalfSec) * TICK_HZ));
+        o.warmth = cooled < 1e-3 ? 0 : cooled;
+      }
     }
   }
   // The cauldron fills a bowl beside it (on the floor, not in anybody's paws or hand).
@@ -60,11 +72,12 @@ export function tickFire(s: SimState, ev: SimEvent[]): void {
     if (typeof bowl.fillsAt !== 'number') bowl.fillsAt = s.tick + secToTicks(h.fillSec);
     if (s.tick < bowl.fillsAt) continue;
     delete bowl.fillsAt;
-    const hot = pot.state === 'lit';
+    // (11/22: as warm as the cauldron is: hot from a hot pot, tepid from a cooling one, cold from a cold one.)
     setState(bowl, 'full');
-    bowl.temp = hot ? h.hotSoup : h.coldSoup;
+    bowl.temp = cauldronSoup(s, pot);
+    const hot = bowl.temp > h.bandHigh;
     // A fresh bowl's smell: it catches the eye, strongly at first (as when you filled it).
     catchEye(s, bowl, worldGenome(s).world.fillCatch);
-    ev.push({ type: 'filled', tick: s.tick, kind: bowl.kind, hot });
+    ev.push({ type: 'filled', tick: s.tick, kind: bowl.kind, hot, temp: bowl.temp });
   }
 }

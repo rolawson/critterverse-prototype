@@ -387,7 +387,7 @@ describe('C1a: saves', () => {
     expect(old.version).toBe(13);
     expect(old.critters).toBeUndefined();
     const back = deserialize(JSON.stringify(old));
-    expect(back.version).toBe(17);
+    expect(back.version).toBe(18);
     expect(back.critters.length).toBe(1);
     expect(back.selected).toBe(0);
     expect(back.critters[0].social.affinity).toBe(defaultGenome().social.affinityStart);

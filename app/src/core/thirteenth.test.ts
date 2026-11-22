@@ -9,7 +9,7 @@ import { defaultGenome } from './genome.ts';
 import { describeInput, inspect } from './inspect.ts';
 import { asOneCritterSave, boredomPace, canDo, createSim, quietForSleep, visibility, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
 import { feelingBalance } from './balance.ts';
-import { appleInstead, runUntil, ticks } from './testkit.ts';
+import { appleInstead, noWidening, runUntil, ticks } from './testkit.ts';
 import type { Critter, Layout, SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, VERBS, currentLayout } from './types.ts';
 import { CLASS_DEFS, PLANT_STAGES, ROOMS, plantFlowerMin, plantStageSec, underWindow } from './world.ts';
@@ -253,7 +253,7 @@ describe('rest and sleep rest it more (section 5)', () => {
     delete old.pet.patsAsleep;
     old.genome.world.sleepBedPerSec = 0.03;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(17);
+    expect(loaded.version).toBe(18);
     expect(loaded.critters[0].pet.patsAsleep).toEqual([]);
     expect(loaded.critters[0].genome.world.sleepBedPerSec).toBe(defaultGenome().world.sleepBedPerSec);
   });
@@ -632,7 +632,7 @@ describe('fitting them in (sections 8, 9 and 11)', () => {
     const s = createSim(5, undefined, 'full');
     run(s, ticks(20));
     const { state: loaded, notes } = deserializeWithNotes(asVersion11Save(s));
-    expect(loaded.version).toBe(17);
+    expect(loaded.version).toBe(18);
     expect(notes.addedThings).toEqual(expect.arrayContaining(['plant', 'urn']));
     expect(thing(loaded, 'plant').state).toBe('sprout');
     expect(thing(loaded, 'urn').state).toBe('full');
@@ -764,7 +764,8 @@ describe('the lava lamp turns on and off (section 12)', () => {
   });
 
   it('its light: things near it catch the eye more, and rest and sleep within 35 steps go at a third of the rate', () => {
-    const s = createSim(2, stillGenome(), 'full');
+    // (11/22: the lamp also widens its sight, and the eye's reach with it: set aside here, as wl.test.ts tests it.)
+    const s = createSim(2, noWidening(stillGenome()), 'full');
     holdStill(s);
     const lamp = thing(s, 'lamp');
     const doll = thing(s, 'doll');

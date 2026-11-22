@@ -132,7 +132,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   // Your hand counts for less while it is angry, and for more while it is traumatised (twelfth pass).
   const scaleBy = obj?.kind === 'hand' ? lowMods(me).answers : 1;
   // Food and drink carry their temperature (H1, TE6): eaten, a hot bowl warms it and a cold one cools it.
-  if (verb === 'eat' && obj && typeof obj.temp === 'number' && (aff.physical === 'empty' || aff.physical === 'consume' || aff.physical === 'drink')) warmBy(me, foodHeat(me.genome, obj.temp));
+  // (11/22: and a bite of the loaf, now that it carries one: warm bread warms it.)
+  if (verb === 'eat' && obj && typeof obj.temp === 'number' && (aff.physical === 'empty' || aff.physical === 'consume' || aff.physical === 'drink' || aff.physical === 'bite')) warmBy(me, foodHeat(me.genome, obj.temp));
   const fearBefore = me.chem.drives[FEAR];
   const painBefore = me.chem.drives[PAIN];
   const before = me.chem.drives.slice();

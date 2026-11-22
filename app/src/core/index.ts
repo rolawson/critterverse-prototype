@@ -28,6 +28,9 @@ export { otherOf, closeTo } from './others.ts';
 export type { LoadNotes } from './sim.ts';
 export { inspect, describeInput, strongestFeeling } from './inspect.ts';
 export type { Thinking, ThinkingWord } from './inspect.ts';
+// (11/22: how well it is taught.)
+export { teachingReport, NORMS, OBEY_NORM } from './teaching.ts';
+export type { TeachingReport, TaughtWord, UnsureWord, Pace } from './teaching.ts';
 export { tokenize, unitsOf, meaningOf, wordFor } from './language.ts';
 export { MAT_LEFT, MAT_RIGHT, ROOMS, KIND_DEFS, PLANT_STAGES, PLATFORM_HALF_WIDTH, canGoOnPlatform } from './world.ts';
 // (R1: places are a spot and a level; the room's structure.)
@@ -43,7 +46,7 @@ export type { ThingCard } from './describe.ts';
 export { TRAITS } from './types.ts';
 export type { TraitName } from './types.ts';
 export { WALL_SPOT, wallSpotIndex, canGoOnWall } from './world.ts';
-export { HOT, COLD, airFor, bodyTrait, bodyStrength, traitOf } from './heat.ts';
+export { HOT, COLD, airFor, bodyTrait, bodyStrength, traitOf, cauldronWarmth } from './heat.ts';
 export { feverish, feverPace, sickStrength, SICK } from './fever.ts';
 export { BODY_FEELS } from './types.ts';
 export { inFlower, fruitOnPlant } from './world.ts';

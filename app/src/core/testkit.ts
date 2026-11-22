@@ -609,6 +609,17 @@ export function asVersion8Save(s: SimState): string {
   return JSON.stringify(old);
 }
 
+/**
+ * A genome whose lights don't widen what it sees (11/22): for a test of something else about a light (the eye it
+ * catches, the light on things near it), so only that differs when it comes on.
+ */
+export function noWidening(g: Genome = defaultGenome()): Genome {
+  g.world.candleSight = 0;
+  g.world.lampSight = 0;
+  g.heat.torchSight = 0;
+  return g;
+}
+
 // --- H1: hot and cold -----------------------------------------------------------------------------------------------
 
 /**
@@ -624,6 +635,10 @@ export function lightEverything(s: SimState, x = 205): void {
   const bowl = s.objects.find((o) => o.kind === 'soup')!;
   if (bowl.state === 'empty') step(s, [{ type: 'toggle', id: bowl.id }]);
   bowl.temp = s.critters[0].genome.heat.hotSoup;
+  // (11/22: the pot has a warmth of its own and takes 30 s to heat; here it has been lit a while, as the bowl's hot soup
+  // says, so it is as hot as a lit cauldron always was before.)
+  const pot = s.objects.find((o) => o.kind === 'cauldron');
+  if (pot && pot.state === 'lit') pot.warmth = 1;
   s.critters[0].pet.x = x;
 }
 

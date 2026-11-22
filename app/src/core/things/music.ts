@@ -7,7 +7,7 @@ import { TICK_HZ } from '../types.ts';
 import { FEAR, JAM_MINUTES, secToTicks } from '../base.ts';
 import { eachLiving } from '../critters.ts';
 import { livedSpan, roomWidth, setState, upHigh, worldGenome } from '../room.ts';
-import { catchEye, inSight } from '../sight.ts';
+import { catchEye, inEarshot } from '../sight.ts';
 import { frightWakes, wakeUp } from '../sleep.ts';
 
 /** Seconds the jambox has played in the last ten minutes. */
@@ -38,7 +38,7 @@ export function pressJambox(s: SimState, o: WorldObject, by: 'you' | 'it', ev: S
   ev.push({ type: 'music', tick: s.tick, on: true, by });
   // Music coming on within earshot wakes it (thirteenth pass, Rob; earshot is its sight, the music's own range).
   eachLiving(s, ev, (me) => {
-    if (me.pet.asleep && inSight(s, me, o.x)) wakeUp(s, me, ev, by === 'it' ? 'other' : 'you');
+    if (me.pet.asleep && inEarshot(s, me, o.x)) wakeUp(s, me, ev, by === 'it' ? 'other' : 'you');
   });
 }
 
@@ -77,7 +77,7 @@ export function tickMusic(s: SimState, ev: SimEvent[]): void {
  * it bores and upsets it instead.
  */
 function hearMusic(s: SimState, me: Critter, box: WorldObject, ev: SimEvent[]): void {
-  if (me.pet.dead || !inSight(s, me, box.x)) return;
+  if (me.pet.dead || !inEarshot(s, me, box.x)) return;
   const w = me.genome.world;
   const reach = me.genome.body.reach;
   const d = Math.abs(box.x - me.pet.x);

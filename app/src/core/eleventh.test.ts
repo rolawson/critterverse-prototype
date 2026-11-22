@@ -6,7 +6,7 @@ import { attentionInputLabels, decisionInputLabels, decisionInputs } from './bra
 import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { canDo, createSim, deserialize, deserializeWithNotes, run, serialize, step, visibility, asOneCritterSave } from './sim.ts';
-import { appleInstead, asVersion6Save, asVersion8Save, runUntil, teachNoun, teachVerbByPat, ticks, typeAndSay } from './testkit.ts';
+import { appleInstead, asVersion6Save, asVersion8Save, noWidening, runUntil, teachNoun, teachVerbByPat, ticks, typeAndSay } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ, VERBS } from './types.ts';
 
@@ -318,7 +318,7 @@ describe('things on the platform (eleventh pass, second round)', () => {
     v9.version = 9;
     for (const o of v9.objects) delete o.on;
     const loaded = deserialize(JSON.stringify(v9));
-    expect(loaded.version).toBe(17);
+    expect(loaded.version).toBe(18);
     expect(loaded.objects.every((o) => o.on === -1)).toBe(true);
   });
 });
@@ -477,7 +477,8 @@ describe('the doll', () => {
 
 describe('candle light', () => {
   it('a lit candle makes things near it catch the eye more; far things, no', () => {
-    const s = createSim(1, undefined, 'full');
+    // (11/22: the lit candle also widens its sight, and the eye's reach with it: set aside here, as wl.test.ts tests it.)
+    const s = createSim(1, noWidening(), 'full');
     const candle = thing(s, 'candle');
     const jack = thing(s, 'jack');
     const bed = thing(s, 'bed');
@@ -497,7 +498,7 @@ describe('saves and cards', () => {
     const v8 = asVersion8Save(s);
     expect(JSON.parse(v8).layout.classes).not.toContain('platform');
     const { state: loaded, notes } = deserializeWithNotes(v8);
-    expect(loaded.version).toBe(17);
+    expect(loaded.version).toBe(18);
     // (Thirteenth pass: and the plant and the water urn. H1: the torch and the cauldron. H2a: and the bread box, the
     // fountain and the basket; its apple is the loaf now. H2b: the plant's fruit.)
     expect(notes.addedThings.sort()).toEqual(['basket', 'breadbox', 'cauldron', 'fountain', 'fruit', 'jambox', 'plant', 'platform', 'soup', 'torch', 'urn']);
@@ -526,7 +527,7 @@ describe('saves and cards', () => {
   it('an eighth-pass save (version 6) still loads', () => {
     const s = createSim(2);
     run(s, ticks(20));
-    expect(deserialize(asVersion6Save(s)).version).toBe(17);
+    expect(deserialize(asVersion6Save(s)).version).toBe(18);
   });
 
   it('the new things have cards', () => {

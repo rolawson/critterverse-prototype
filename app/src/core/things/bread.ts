@@ -56,6 +56,8 @@ export function pressBreadBox(s: SimState, box: WorldObject, by: 'you' | 'it', e
   loaf.present = true;
   loaf.returnsAt = -1;
   setState(loaf, 'whole');
+  // (11/22: a fresh loaf is as warm as the room.)
+  loaf.temp = worldGenome(s).heat.roomAir;
   catchEye(s, loaf, worldGenome(s).world.fillCatch);
   syncBreadBox(s);
   ev.push({ type: 'pressed', tick: s.tick, by, gave: true });

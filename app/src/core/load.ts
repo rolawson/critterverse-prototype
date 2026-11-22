@@ -192,8 +192,22 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         // Pass 15: optional doubt, and a cry word's pull and the hearing it waits to see backed.
         (w.doubtUntil === undefined || int(w.doubtUntil)) &&
         (w.pull === undefined || (whole(w.pull) && w.pull >= 0 && w.pull <= 1)) &&
-        (w.cryHeardAt === undefined || int(w.cryHeardAt)),
+        (w.cryHeardAt === undefined || int(w.cryHeardAt)) &&
+        // (11/22, the teaching report: when it first heard it, and how it was learned. Older saves have neither.)
+        (w.heardAt === undefined || int(w.heardAt)) &&
+        (w.learnedIn === undefined ||
+          (!!w.learnedIn && typeof w.learnedIn === 'object' && int(w.learnedIn.goes) && w.learnedIn.goes >= 0 && whole(w.learnedIn.sec) && w.learnedIn.sec >= 0)),
     ) &&
+    // (11/22, the teaching report: the command it is carrying out, if any, and how the latest went.)
+    !!me.pet.told &&
+    typeof me.pet.told === 'object' &&
+    int(me.pet.told.verb) &&
+    me.pet.told.verb >= -1 &&
+    me.pet.told.verb < V &&
+    int(me.pet.told.at) &&
+    Array.isArray(me.pet.obeyed) &&
+    me.pet.obeyed.length <= 200 &&
+    me.pet.obeyed.every((n) => n === 0 || n === 1) &&
     !!me.lang.lastKnown &&
     Array.isArray(me.lang.lastKnown.texts) &&
     me.lang.lastKnown.texts.length <= 20 &&
@@ -339,6 +353,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (o.movedBy === undefined || int(o.movedBy)) &&
         // (H1: food's temperature, 0 to 1; a candle by the torch; a bowl waiting at the cauldron.)
         (o.temp === undefined || (whole(o.temp) && o.temp >= 0 && o.temp <= 1)) &&
+        // (11/22: the cauldron's own warmth, 0 to 1. Only the cauldron has one.)
+        (o.warmth === undefined || (o.kind === 'cauldron' && whole(o.warmth) && o.warmth >= 0 && o.warmth <= 1)) &&
         (o.byFire === undefined || typeof o.byFire === 'boolean') &&
         (o.fillsAt === undefined || int(o.fillsAt)) &&
         // (H2b: a fruit off the plant has the tick it fell, no later than now; one on the plant is away. Only fruit fall.)

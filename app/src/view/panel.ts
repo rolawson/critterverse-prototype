@@ -196,6 +196,87 @@ export class Panel {
     // (An action it can't do right now, like dropping with nothing held, isn't shown.)
     this.scoreRows(el('actions'), this.actionRows, t.actions.filter((a) => a.score > -90));
     this.words(t);
+    this.taught(t);
+  }
+
+  private taughtKey = 'not drawn yet';
+
+  /**
+   * How well it is taught (11/22): each word it knows, what it means and how sure it is, how fast it learned it against
+   * the test critters; the words it has wrong or is unsure of; and how often lately it did what it was told. Printed
+   * words and shapes, never colour alone.
+   */
+  private taught(t: Thinking): void {
+    const r = t.teaching;
+    const key = JSON.stringify(r);
+    if (key === this.taughtKey) return;
+    this.taughtKey = key;
+    const kinds: [string, string, string][] = [
+      ['noun', 'thing', 'things'],
+      ['verb', 'action', 'actions'],
+      ['who', 'name', 'names'],
+      ['feel', 'feeling', 'feelings'],
+      ['yelp', 'cry word', 'cry words'],
+      ['trait', 'word for how things are', 'words for how things are'],
+      ['body', 'word for how it feels', 'words for how it feels'],
+    ];
+    const parts = kinds
+      .map(([k, one, many]) => {
+        const n = r.words.filter((w) => w.kind === k).length;
+        return n === 0 ? '' : k === 'who' ? 'its name' : `${n} ${n === 1 ? one : many}`;
+      })
+      .filter(Boolean);
+    el('taughtsum').textContent = r.words.length
+      ? `Knows ${r.words.length} word${r.words.length === 1 ? '' : 's'}: ${parts.join(', ')}. ` +
+        (r.counted ? `Learned as fast as the test critters: ${r.asFast} of the ${r.counted} it was timed on.` : 'None was timed (learned before the report kept count).')
+      : 'Knows no words yet.';
+
+    // Did as told: an outlined bar, its fill the share; a printed tick where the test critters are.
+    const share = r.obeyed.told ? r.obeyed.did / r.obeyed.told : 0;
+    el('obeyfill').style.width = `${Math.round(share * 100)}%`;
+    el('obeynorm').style.left = `${Math.round(r.obeyed.norm * 100)}%`;
+    el('obeynum').textContent = r.obeyed.told ? `${r.obeyed.did} of ${r.obeyed.told}` : 'none yet';
+    el('obeytrack').setAttribute('aria-label', r.obeyed.told ? `Did as told ${r.obeyed.did} of the last ${r.obeyed.told} times; test critters about ${Math.round(r.obeyed.norm * 100)}%` : 'Not told anything yet');
+    el('obeynote').textContent = r.obeyed.told
+      ? `${Math.round(share * 100)}% of the last ${r.obeyed.told} commands (the line: test critters, about ${Math.round(r.obeyed.norm * 100)}%). ${share >= r.obeyed.norm - 0.05 ? 'As good as them.' : 'Below them: say the word, and Pat the moment it does it.'}`
+      : 'Say a word it knows for an action, and this counts whether it does it.';
+
+    const MARK: Record<string, string> = { faster: '▲ faster', 'as fast': '= as fast', 'a little slower': '▽ a little slower', slower: '▼ slower', 'not counted': '· not timed' };
+    const list = el('taughtwords');
+    list.textContent = '';
+    for (const w of r.words) {
+      const li = document.createElement('li');
+      const text = document.createElement('span');
+      text.className = 'text';
+      text.textContent = w.shown;
+      const how = w.goes === null ? 'learned before the count' : w.kind === 'verb' ? `${w.sec} s of teaching, ${w.goes} ${w.goes === 1 ? 'say' : 'says'}` : `${w.goes} ${w.goes === 1 ? 'go' : 'goes'}`;
+      const means = ` = ${describeMeaning(w.kind, w.name, true)}${w.alsoBody ? ', and feeling it' : ''} · sure ${w.sure.toFixed(2)} · ${how} · `;
+      const pace = document.createElement('span');
+      pace.className = 'pace';
+      pace.textContent = MARK[w.pace] ?? w.pace;
+      pace.title = `Test critters: ${w.norm}`;
+      li.append(text, document.createTextNode(means), pace);
+      list.append(li);
+    }
+
+    const WHY: Record<string, string> = { corrected: 'you corrected it: not sure now', torn: 'torn between two meanings', learning: 'still learning' };
+    el('unsurehead').hidden = r.unsure.length === 0;
+    const unsure = el('unsurewords');
+    unsure.textContent = '';
+    for (const w of r.unsure) {
+      const li = document.createElement('li');
+      const text = document.createElement('span');
+      text.className = 'text';
+      text.textContent = w.shown;
+      const guess = w.guess ? `, maybe ${describeMeaning(w.guess.kind, w.guess.name, false)}` : ', no idea yet';
+      li.append(text, document.createTextNode(` · ${WHY[w.why]}${guess} (sure ${w.sure.toFixed(2)}, heard ${w.timesHeard}×)`));
+      unsure.append(li);
+    }
+
+    const seen = new Set(r.words.map((w) => w.kind));
+    el('taughtnorms').textContent = seen.size
+      ? `The test critters: ${[...seen].map((k) => r.words.find((w) => w.kind === k)!.norm).join('; ')}.`
+      : '';
   }
 
   /**
@@ -216,13 +297,15 @@ export class Panel {
     const fever = h.fever
       ? `fever, about ${Math.ceil(h.fever.secLeft / Math.max(0.1, h.fever.pace))} s left${h.fever.pace > 1.01 ? ' (resting helps)' : h.fever.pace < 0.99 ? ' (the heat here makes it last)' : ''}`
       : '';
+    // (11/22: a cold body by a warm thing, or lying on the bed, warms up fast to the middle.)
+    const warming = h.value < 0.5 && h.warming > 0.02 ? (h.onBed ? 'warming up under the bed\'s blanket' : 'a warm thing is warming it up') : '';
     if (!h.trait && !fever) {
-      el('tempnote').textContent = `${where} · ${air}`;
+      el('tempnote').textContent = [`${where} · ${air}`, warming].filter(Boolean).join(' · ');
       return;
     }
     const faster = h.climbs.filter((c) => c.times > 1.005).map((c) => `${FEELING[c.drive] ?? c.drive} ×${c.times.toFixed(2)}`);
     const slower = h.climbs.filter((c) => c.times < 0.995).map((c) => `${FEELING[c.drive] ?? c.drive} ×${c.times.toFixed(2)}`);
-    const parts = [fever, `${where} · ${air}`].filter(Boolean);
+    const parts = [fever, `${where} · ${air}`, warming].filter(Boolean);
     if (faster.length) parts.push(`climbing faster: ${faster.join(', ')}`);
     if (slower.length) parts.push(`slower: ${slower.join(', ')}`);
     el('tempnote').textContent = parts.join(' · ');

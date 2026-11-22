@@ -108,6 +108,9 @@ export function newborn(id: number, genome: Genome, x: number): Critter {
       expects: {},
       letDown: { kind: '', drive: -1, until: -1 },
       tiltUntil: -1,
+      // (11/22: the teaching report. No command yet.)
+      told: { verb: -1, at: -1 },
+      obeyed: [],
     },
     social: { affinity: g.social.affinityStart },
   };
