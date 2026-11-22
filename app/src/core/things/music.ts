@@ -2,6 +2,7 @@
 // the music.
 
 import { applyDriveChanges } from '../chemistry.ts';
+import { nearRangeOf, nearbyChanges } from '../overrides.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import { FEAR, JAM_MINUTES, secToTicks } from '../base.ts';
@@ -83,18 +84,19 @@ function hearMusic(s: SimState, me: Critter, box: WorldObject, ev: SimEvent[]): 
   const d = Math.abs(box.x - me.pet.x);
   if (d <= reach && !upHigh(me)) {
     const fear = me.chem.drives[FEAR];
-    applyDriveChanges(s, me, { fear: w.jamLoudFearPerSec }, 1 / TICK_HZ, 'the music, too loud', ev);
+    applyDriveChanges(s, me, nearbyChanges('musicClose', { fear: w.jamLoudFearPerSec }), 1 / TICK_HZ, 'the music, too loud', ev);
     frightWakes(me, me.chem.drives[FEAR] - fear);
     return;
   }
   // (Reckoned on the stretch it lives in, as before R1 widened the room.)
   // (Up high it hears from the whole room, as it sees the whole room: R1 review, 11/21.)
   const edge = upHigh(me) ? roomWidth(s) : me.genome.brain.sightShare * livedSpan(s);
-  const share = d <= w.jamNearRange ? 1 : edge > w.jamNearRange ? Math.max(0, 1 - (d - w.jamNearRange) / (edge - w.jamNearRange)) : 0;
+  const near = nearRangeOf('jambox', w.jamNearRange);
+  const share = d <= near ? 1 : edge > near ? Math.max(0, 1 - (d - near) / (edge - near)) : 0;
   if (share <= 0) return;
   if (tooMuchMusic(s)) {
-    applyDriveChanges(s, me, { boredom: w.jamBoredPerSec * share, distress: w.jamUpsetPerSec * share }, 1 / TICK_HZ, 'the music, again', ev);
+    applyDriveChanges(s, me, nearbyChanges('musicMuch', { boredom: w.jamBoredPerSec, distress: w.jamUpsetPerSec }), share / TICK_HZ, 'the music, again', ev);
   } else {
-    applyDriveChanges(s, me, { tiredness: -w.jamTiredPerSec * share, boredom: -w.jamBoredPerSec * share, distress: -w.jamUpsetPerSec * share }, 1 / TICK_HZ, 'the music', ev);
+    applyDriveChanges(s, me, nearbyChanges('musicFar', { tiredness: -w.jamTiredPerSec, boredom: -w.jamBoredPerSec, distress: -w.jamUpsetPerSec }), share / TICK_HZ, 'the music', ev);
   }
 }

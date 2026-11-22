@@ -36,6 +36,8 @@
 // there within that, it says so and gives the nearest.
 
 import { defaultGenome, type Genome } from './genome.ts';
+import { KIND_NAMES } from './kindnames.ts';
+import { effectKey, howOf, isNearby, type EffectField } from './overrides.ts';
 import { DRIVES, FEELINGS, KINDS, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
 import { CLASS_DEFS, GRABBABLE, KIND_DEFS, ROOMS, VERB_DEFS, fruitCycleMin, plantFlowerMin, type Affordance, type DriveChanges } from './world.ts';
 import { effortOf, exertion } from './body.ts';
@@ -54,34 +56,8 @@ export const FIX_MOST = 3;
 
 export type Lean = 'about even' | 'a little easy' | 'a little hard' | 'too easy' | 'too hard';
 
-/** What the player calls each kind of thing. */
-export const KIND_NAMES: Record<KindName, string> = {
-  food: 'Apple',
-  ball: 'Ball',
-  bed: 'Bed',
-  candle: 'Candle',
-  jack: 'Jack-in-the-box',
-  doll: 'Doll',
-  lamp: 'Lava lamp',
-  trampoline: 'Trampoline',
-  hand: 'Your hand',
-  platform: 'Floating platform',
-  soup: 'Soup',
-  jambox: 'Jambox',
-  plant: 'Plant',
-  urn: 'Water urn',
-  critter: 'The other critter',
-  // (H1.)
-  torch: 'Torch',
-  cauldron: 'Cauldron',
-  // H2a.
-  bread: 'Bread',
-  breadbox: 'Bread box',
-  fountain: 'Fountain',
-  basket: 'Basket',
-  // H2b.
-  fruit: 'Fruit',
-};
+// (KIND_NAMES lives in kindnames.ts, so the overrides layer can use it without importing this file.)
+export { KIND_NAMES };
 
 /**
  * The kinds the score counts: every thing in the room, and your hand. Not the other critter (C1a): it is there only once
@@ -89,7 +65,7 @@ export const KIND_NAMES: Record<KindName, string> = {
  * c1` has the pair's numbers). (H2a: the full room's things, so not the apple: the loaf took its place there, and the
  * apple is only in the classic room the tests use.)
  */
-const SCORED_KINDS = KINDS.filter((k) => k !== 'critter' && ROOMS.full.things.some((t) => t.kind === k));
+export const SCORED_KINDS = KINDS.filter((k) => k !== 'critter' && ROOMS.full.things.some((t) => t.kind === k));
 
 /** 'itself': what a feeling does on its own. 'body': a situation of the critter's own. 'you': the player. */
 export type Who = 'itself' | 'thing' | 'body' | 'you';
@@ -118,6 +94,11 @@ export interface FeelingEffect {
   often: number;
   /** Why it comes round less than once a minute, or isn't counted. Empty when it's once a minute. */
   oftenWhy: string;
+  /** The effect page's key for this row, when it is an affordance number Rob can change (overrides.ts). */
+  key?: string;
+  /** The number as the affordance gives it, before the getting-used-to wear, in the unit of `field`. */
+  given?: number;
+  field?: EffectField;
 }
 
 export interface FeelingBalance {
@@ -367,13 +348,13 @@ const label = (d: DriveName): string => cap(FEELINGS[d]);
 
 /** Everything that changes a feeling, one row per feeling per way, with `counted` set. */
 export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
-  type Row = Omit<FeelingEffect, 'counted' | 'often' | 'oftenWhy'> & { sleep?: boolean; needsYou?: boolean; modifier?: boolean; every?: { min: number; why: string }; group?: string };
+  type Row = Omit<FeelingEffect, 'counted' | 'often' | 'oftenWhy'> & { sleep?: boolean; needsYou?: boolean; modifier?: boolean; every?: { min: number; why: string }; group?: string; field?: EffectField; given?: number };
   const out: Row[] = [];
   /** How worn a thing it gets used to is, coming round once a minute (mind.ts). */
   const WORN = wornAtPace(g, 60);
   // `floors`: a relief that only counts while the feeling is above this (the hand, a rest), noted on that feeling only.
   // `how often`: a sleep comes round once a sleep cycle; a thing that empties for good waits for you (see the top).
-  const add = (who: Who, source: string, how: string, changes: DriveChanges | undefined, per: 'go' | 'second', lastsSec: number, quiet: readonly DriveName[] = [], when = '', floors?: DriveChanges, often: { verb?: VerbName; empties?: boolean; modifier?: boolean; every?: { min: number; why: string }; atMost?: DriveChanges; group?: string; worn?: boolean } = {}): void => {
+  const add = (who: Who, source: string, how: string, changes: DriveChanges | undefined, per: 'go' | 'second', lastsSec: number, quiet: readonly DriveName[] = [], when = '', floors?: DriveChanges, often: { field?: EffectField; verb?: VerbName; empties?: boolean; modifier?: boolean; every?: { min: number; why: string }; atMost?: DriveChanges; group?: string; worn?: boolean } = {}): void => {
     if (!changes) return;
     for (const d of DRIVES) {
       const given = changes[d];
@@ -389,7 +370,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
       const capped = typeof cap === 'number' && Math.abs(full) > cap;
       const dose = capped ? Math.sign(full) * cap : full;
       const note = (typeof floor === 'number' ? `only while above ${floor}` : whenHere) + (capped ? `${typeof floor === 'number' || whenHere ? ', so ' : ''}at most ${round(cap)} in all (it stops there before its ${length} s are up)` : '');
-      out.push({ feeling: d, who, source, how, amount: round(amount), per, dose: round(dose), lastsSec: length, quiet: quiet.includes(d), when: note, sleep: often.verb === 'sleep', needsYou: !!often.empties, modifier: !!often.modifier, every: often.every, group: often.group });
+      out.push({ feeling: d, who, source, how, amount: round(amount), per, dose: round(dose), lastsSec: length, quiet: quiet.includes(d), when: note, sleep: often.verb === 'sleep', needsYou: !!often.empties, modifier: !!often.modifier, every: often.every, group: often.group, field: often.field, given: often.field ? given : undefined });
     }
   };
 
@@ -424,22 +405,22 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
         const found = own ?? fallback;
         if (!found) continue;
         const a: Affordance = typeof found === 'function' ? found(g, state) : found;
-        const how = a.note.replace('{thing}', KIND_NAMES[kind].toLowerCase()) + (kind === 'plant' && state !== 'flower' && verb === 'look' ? ` (${state})` : '');
+        const how = howOf(kind, state, verb, a.note);
         const length = g.body.actSeconds[verb as VerbName];
         // (A thing that empties until you fill it: the urn once its few drinks are gone. Not the soup since H1: the cauldron.)
         // (H2b: the fruit only comes when the plant drops it.)
         const often = { verb, empties: (a.physical === 'empty' || a.physical === 'drink') && def.returnsAfterSec === 0 && kind !== 'soup', every: kind === 'fruit' ? fruitEvery(g) : undefined };
-        add(who, source, how, a.drives, 'go', 0, [], '', a.floors, { ...often, worn: true });
-        add(who, source, how, a.drivesPerSec, 'second', length, [], '', a.floors, { ...often, worn: true });
+        add(who, source, how, a.drives, 'go', 0, [], '', a.floors, { ...often, field: 'drives', worn: true });
+        add(who, source, how, a.drivesPerSec, 'second', length, [], '', a.floors, { ...often, field: 'drivesPerSec', worn: true });
         // Having it in its eyes without stopping to look (11/21: `tickSeen` in sim.ts), a glance as long as a look.
         if (verb === 'look' && a.drivesPerSec && g.brain.seenShare > 0) {
           const seen = Object.fromEntries(Object.entries(a.drivesPerSec).map(([d, v]) => [d, (v as number) * g.brain.seenShare])) as DriveChanges;
           const seenHow = `had the ${KIND_NAMES[kind].toLowerCase()} in sight` + (kind === 'plant' && state !== 'flower' ? ` (${state})` : '');
           add(who, source, seenHow, seen, 'second', length, [], `while its eyes are on it and it isn't looking: ${Math.round(g.brain.seenShare * 100)}% of a look's`, a.floors, { ...often, worn: true });
         }
-        add(who, source, `${how}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease', undefined, often);
-        if (a.sleepy) add(who, source, how, { tiredness: a.sleepy }, 'go', 0, ['tiredness'], '', undefined, often);
-        add(who, source, how, a.drifts, 'second', length, DRIVES, '', undefined, often);
+        add(who, source, `${how}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease', undefined, { ...often, field: 'ifNoRelief' });
+        if (a.sleepy) add(who, source, how, { tiredness: a.sleepy }, 'go', 0, ['tiredness'], '', undefined, { ...often, field: 'sleepy' });
+        add(who, source, how, a.drifts, 'second', length, DRIVES, '', undefined, { ...often, field: 'drifts' });
         // (A thing that makes the action harder: only the part that is the thing's, on top of the body's own row.)
         const times = a.effortTimes ?? 1;
         if (times !== 1) add(who, source, `${how}: harder on it (×${times} the effort)`, exertion(g, effortOf(g, verb) * (times - 1)), 'go', 0, ['tiredness', 'hunger'], '', undefined, often);
@@ -454,11 +435,11 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
     const a: Affordance = typeof v.anywhere === 'function' ? v.anywhere(g) : v.anywhere;
     const length = g.body.actSeconds[verb];
     const often = { verb };
-    add('body', 'Its own body', a.note, a.drives, 'go', 0, [], '', a.floors, { ...often, worn: true });
-    add('body', 'Its own body', a.note, a.drivesPerSec, 'second', length, [], '', a.floors, { ...often, worn: true });
-    add('body', 'Its own body', `${a.note}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease', undefined, often);
-    if (a.sleepy) add('body', 'Its own body', a.note, { tiredness: a.sleepy }, 'go', 0, ['tiredness'], '', undefined, often);
-    add('body', 'Its own body', a.note, a.drifts, 'second', length, DRIVES, '', undefined, often);
+    add('body', 'Its own body', a.note, a.drives, 'go', 0, [], '', a.floors, { ...often, field: 'drives', worn: true });
+    add('body', 'Its own body', a.note, a.drivesPerSec, 'second', length, [], '', a.floors, { ...often, field: 'drivesPerSec', worn: true });
+    add('body', 'Its own body', `${a.note}, when it eases nothing`, a.ifNoRelief, 'go', 0, [], 'only when there was nothing to ease', undefined, { ...often, field: 'ifNoRelief' });
+    if (a.sleepy) add('body', 'Its own body', a.note, { tiredness: a.sleepy }, 'go', 0, ['tiredness'], '', undefined, { ...often, field: 'sleepy' });
+    add('body', 'Its own body', a.note, a.drifts, 'second', length, DRIVES, '', undefined, { ...often, field: 'drifts' });
   }
   // What each action takes out of it, by its effort row (Rob, 11/21). One source between them, the way exercise was: it
   // does one thing at a time, so the strongest counts.
@@ -469,9 +450,15 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
 
   // 4. What sim.ts does itself.
   for (const x of EXTRAS) {
+    const before = out.length;
     const source = x.who === 'you' ? 'You' : x.who === 'body' ? 'Its own body' : KIND_NAMES[x.kind as KindName];
     const how = typeof x.how === 'function' ? x.how(g) : x.how;
     add(x.who, source, how, x.changes(g), x.per, x.lastsSec ? x.lastsSec(g) : LASTS_SEC, x.quiet, x.when ? x.when(g) : '', x.floors?.(g), { verb: x.sleep ? 'sleep' : undefined, modifier: x.modifier, every: x.every?.(g), atMost: x.atMost?.(g), worn: x.worn, empties: x.empties });
+    // What Rob can change under a key (overrides.ts's NEARBY): the game's number as its genome gives it, before any wear.
+    if (isNearby(source, how)) {
+      const raw = x.changes(g);
+      for (const r of out.slice(before)) if (typeof raw[r.feeling] === 'number') Object.assign(r, { field: 'nearby', given: raw[r.feeling] });
+    }
   }
 
   // 5. Being low: each low state makes some other feelings build up (unpunished).
@@ -505,7 +492,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
   return out.map(({ sleep, needsYou, modifier, every, group: _, ...e }, i) => {
     const o = oftenOf({ ...e, sleep, needsYou, modifier, every });
     const sleepsElsewhere = sleep && !counted.has(i) && e.who !== 'you' && !modifier;
-    return { ...e, counted: e.who === 'itself' || counted.has(i), often: o.often, oftenWhy: sleepsElsewhere ? `${o.oftenWhy}; it sleeps one place at a time` : o.oftenWhy };
+    return { ...e, ...(e.field ? { key: effectKey(e.source, e.how, e.feeling, e.field) } : {}), counted: e.who === 'itself' || counted.has(i), often: o.often, oftenWhy: sleepsElsewhere ? `${o.oftenWhy}; it sleeps one place at a time` : o.oftenWhy };
   });
 }
 

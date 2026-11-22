@@ -5,8 +5,14 @@ import { DRIVES } from '../types.ts';
 import type { Affordance } from '../world.ts';
 import { affordanceFor as affordanceFrom } from '../world.ts';
 import { dollBeside } from './doll.ts';
+import { withOverrides } from '../overrides.ts';
 
+/** What the verb does to the thing for this critter, with Rob's own numbers from the dashboard's edit mode swapped in last (overrides.ts). */
 export function affordanceFor(s: SimState, me: Critter, verb: VerbName, obj: WorldObject | null): Affordance | null {
+  return withOverrides(resolveAffordance(s, me, verb, obj), obj?.kind ?? null, obj?.state ?? '', verb);
+}
+
+function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldObject | null): Affordance | null {
   const a = affordanceFrom(me.genome, verb, obj, me.pet.squeaksHeard > 0);
   // Asleep on the bed with the doll beside it (within its reach), it sleeps best of all (thirteenth pass, Rob). The doll
   // just has to be there: you can drag it over.

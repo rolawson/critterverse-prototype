@@ -2,6 +2,7 @@
 
 import { fadeResponsible } from '../brain.ts';
 import { applyDriveChanges } from '../chemistry.ts';
+import { nearbyChanges } from '../overrides.ts';
 import { felt } from '../mind.ts';
 import { pendingLive } from '../language.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
@@ -27,7 +28,7 @@ export function squeak(s: SimState, me: Critter, ev: SimEvent[], by: 'you' | 'it
   const w = me.genome.world;
   const pet = me.pet;
   // (Each squeak frightens it less, but it forgets that in time: since 11/21 by the mind's one rule, mind.ts.)
-  const heard = felt(me.genome, { fear: w.squeakFright, loneliness: -w.squeakComfort, tiredness: -w.squeakWakes, distress: -w.squeakCalm }, usedTo(me, DOLL_SQUEAK));
+  const heard = felt(me.genome, nearbyChanges('squeak', { fear: w.squeakFright, loneliness: -w.squeakComfort, tiredness: -w.squeakWakes, distress: -w.squeakCalm }), usedTo(me, DOLL_SQUEAK));
   const fright = heard?.fear ?? 0;
   pet.squeaksHeard++;
   getUsedTo(me, DOLL_SQUEAK);

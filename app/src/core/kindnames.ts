@@ -1,0 +1,31 @@
+// What the player calls each kind of thing (the dashboard's "By thing" names, and the dashboard's edit mode).
+
+import type { KindName } from './types.ts';
+
+export const KIND_NAMES: Record<KindName, string> = {
+  food: 'Apple',
+  ball: 'Ball',
+  bed: 'Bed',
+  candle: 'Candle',
+  jack: 'Jack-in-the-box',
+  doll: 'Doll',
+  lamp: 'Lava lamp',
+  trampoline: 'Trampoline',
+  hand: 'Your hand',
+  platform: 'Floating platform',
+  soup: 'Soup',
+  jambox: 'Jambox',
+  plant: 'Plant',
+  urn: 'Water urn',
+  critter: 'The other critter',
+  // (H1.)
+  torch: 'Torch',
+  cauldron: 'Cauldron',
+  // H2a.
+  bread: 'Bread',
+  breadbox: 'Bread box',
+  fountain: 'Fountain',
+  basket: 'Basket',
+  // H2b.
+  fruit: 'Fruit',
+};

@@ -4,6 +4,7 @@
 
 import type { SimState } from '../../core/index.ts';
 import { CLASSES, COLD, HOT, TICK_HZ, VERBS, cauldronWarmth, heightOf, traitOf, wallSpotIndex } from '../../core/index.ts';
+import { lightRangeOf } from '../../core/overrides.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawFallenFruit } from './fruit.ts';
 import { drawPlant, drawUrn } from './garden.ts';
@@ -232,7 +233,7 @@ function drawLamp(ctx: CanvasRenderingContext2D, x: number, on: boolean, time: n
 
 /** The lava lamp's light while it is on (thirteenth pass): a soft pink pool, as wide as its reach. */
 export function drawLampLight(ctx: CanvasRenderingContext2D, s: SimState, x: number): void {
-  const r = s.critters[0].genome.world.lampLightRange * PX_PER_UNIT;
+  const r = lightRangeOf('lamp', s.critters[0].genome.world.lampLightRange) * PX_PER_UNIT;
   if (r <= 0) return;
   const y = FLOOR_Y - 60;
   const g = ctx.createRadialGradient(x, y, 10, x, y, r);
@@ -501,7 +502,7 @@ export const TORCH_HANG = 24;
 
 /** The lit torch's warm light on what is near it (as far as its light reaches: H1), like the candle's, stronger. */
 export function drawTorchLight(ctx: CanvasRenderingContext2D, s: SimState, x: number, lift: number): void {
-  const r = s.critters[0].genome.heat.torchLightRange * PX_PER_UNIT;
+  const r = lightRangeOf('torch', s.critters[0].genome.heat.torchLightRange) * PX_PER_UNIT;
   if (r <= 0) return;
   const y = FLOOR_Y - 70 - lift;
   const g = ctx.createRadialGradient(x, y, 10, x, y, r);
@@ -654,7 +655,7 @@ function drawEmbers(ctx: CanvasRenderingContext2D, x: number, warmth: number, ti
 
 /** A lit candle's warm light on what is near it (as far as its light reaches for the pet). */
 export function drawCandleLight(ctx: CanvasRenderingContext2D, s: SimState, x: number, lift: number): void {
-  const r = s.critters[0].genome.world.candleLightRange * PX_PER_UNIT;
+  const r = lightRangeOf('candle', s.critters[0].genome.world.candleLightRange) * PX_PER_UNIT;
   if (r <= 0) return;
   const y = FLOOR_Y - 70 - lift;
   const g = ctx.createRadialGradient(x, y, 10, x, y, r);

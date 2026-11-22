@@ -43,6 +43,22 @@ import { airAt, climbTimes } from '../src/core/heat.ts';
 import { lightEverything, meaningNow, sayAt } from '../src/core/testkit.ts';
 // (Warmth, light and teaching, 11/22.)
 import { wlPass } from './wl.ts';
+// (Rob's own effect numbers from the dashboard's edit mode: measure uses them, the tests never do.)
+import { setEffectOverrides } from '../src/core/overrides.ts';
+
+/** Reads effects.json (run from app/, as npm does), uses it, and prints the one line saying which changes are in. */
+function useEffectChanges(): void {
+  let map: Record<string, number> = {};
+  try {
+    map = JSON.parse(fs.readFileSync('effects.json', 'utf8')) as Record<string, number>;
+  } catch {
+    // none saved
+  }
+  setEffectOverrides(map);
+  const keys = Object.keys(map);
+  console.log(keys.length ? `Using ${keys.length} of Rob's effect change${keys.length === 1 ? '' : 's'} (effects.json): ${keys.map((k) => `${k.split('|').slice(0, 3).join(' / ')} = ${map[k]}`).join('; ')}` : "Effects: no changes (the game's own numbers).");
+}
+useEffectChanges();
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
 /** The three things of the classic room, the one createSim(seed) makes. (The older sections all use it.) */

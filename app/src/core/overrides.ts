@@ -1,0 +1,170 @@
+// Rob's own numbers for what things do to the critter's feelings (the dashboard's edit mode).
+//
+// An effect is one number of one affordance: "Apple / ate the food / hunger / drives". `effectKey` names it, the same way
+// for balance.ts's rows (so the page matches the dashboard's "By thing") and for the game, which swaps the number in at
+// the end of `affordanceFor` (things/affordance.ts), after the warmth variants. Only the game's entry (view/main.ts) and
+// `npm run measure` call `setEffectOverrides`; the tests never do, so they run on the game's own numbers.
+// Light on purpose: no imports of the sim, so things/affordance.ts can use it.
+
+import { KIND_NAMES } from './kindnames.ts';
+import { DRIVES, type DriveName, type KindName, type VerbName } from './types.ts';
+import type { Affordance, DriveChanges } from './world.ts';
+
+/** Which number of the affordance: a go, per second while it lasts, only when it eased nothing, sleepiness, build-ups. */
+export type EffectField = 'drives' | 'drivesPerSec' | 'ifNoRelief' | 'sleepy' | 'drifts' | 'nearby';
+
+/** The numbers the dashboard's edit mode accepts (a feeling runs 0 to 1, so a go bigger than this is nonsense). */
+export const EFFECT_MIN = -2;
+export const EFFECT_MAX = 2;
+
+export const BODY_SOURCE = 'Its own body';
+const NOTHING_EASED = ', when it eases nothing';
+
+export function effectKey(source: string, how: string, feeling: DriveName, field: EffectField): string {
+  return `${source}|${how}|${feeling}|${field}`;
+}
+
+/** What balance.ts calls a thing's action: the note in plain words (the plant's look says which state). */
+export function howOf(kind: KindName, state: string, verb: VerbName, note: string): string {
+  return note.replace('{thing}', KIND_NAMES[kind].toLowerCase()) + (kind === 'plant' && state !== 'flower' && verb === 'look' ? ` (${state})` : '');
+}
+
+/**
+ * The nearby effects Rob can change: what a thing does to the feelings by being near (its sound, glow, music, squeak),
+ * under the same source and words balance.ts lists them by. `nearbyChanges` is the one hook the game's code calls
+ * with its own numbers: a feeling he set takes his number (0 takes it away), one the effect doesn't touch yet is added.
+ * The caller applies its own wear and distance fall-off afterwards, so an added feeling fades like the main one.
+ */
+export const NEARBY = {
+  squeak: ['Doll', 'a squeak (you press it, or it squeezes the doll)'],
+  glow: ['Candle', 'in the lit candle’s glow'],
+  flame: ['Candle', 'right by the lit flame'],
+  musicFar: ['Jambox', 'its music, a little way off'],
+  musicClose: ['Jambox', 'its music, too close'],
+  musicMuch: ['Jambox', 'too much music'],
+  fountain: ['Fountain', 'hearing the fountain'],
+} as const;
+export type NearbyName = keyof typeof NEARBY;
+export function isNearby(source: string, how: string): boolean {
+  return Object.values(NEARBY).some(([s, h]) => s === source && h === how);
+}
+export function nearbyChanges(which: NearbyName, base: DriveChanges): DriveChanges {
+  if (!any) return base;
+  const [source, how] = NEARBY[which];
+  let out: DriveChanges | null = null;
+  for (const d of DRIVES) {
+    const v = overrides[effectKey(source, how, d, 'nearby')];
+    if (typeof v !== 'number') continue;
+    out = out ?? { ...base };
+    if (v === 0) delete out[d];
+    else out[d] = v;
+  }
+  return out ?? base;
+}
+/** How near a thing's nearby effect reaches: Rob's number if set. (Key `Fountain|nearby|range`.) */
+export function nearRangeOf(kind: 'fountain' | 'jambox', given: number): number {
+  return any ? overrides[`${KIND_NAMES[kind]}|nearby|range`] ?? given : given;
+}
+
+let overrides: Readonly<Record<string, number>> = {};
+let any = false;
+
+/** Use Rob's numbers (a map of effect key to number). Pass `{}` to go back to the game's own. */
+export function setEffectOverrides(map: Readonly<Record<string, number>>): void {
+  overrides = map;
+  any = Object.keys(map).length > 0;
+  version++;
+}
+
+/** What Rob can set on what a thing gives off (its `senses`): key `Lava lamp|light|range`. The same map and file as the feelings. */
+export type SenseField = 'range' | 'restShare' | 'keepsAwake';
+export const SENSE_LIMITS: Record<SenseField, { min: number; max: number }> = {
+  range: { min: 0, max: 230 },
+  restShare: { min: 0, max: 1 },
+  keepsAwake: { min: 0, max: 230 },
+};
+export function senseKey(kind: KindName, sense: 'light' | 'sound', field: SenseField): string {
+  return `${KIND_NAMES[kind]}|${sense}|${field}`;
+}
+/** Is this key a sense number (three parts), and a number in its limits? */
+export function senseKeyField(key: string): SenseField | null {
+  const f = key.split('|');
+  return f.length === 3 && f[2] in SENSE_LIMITS ? (f[2] as SenseField) : null;
+}
+/** Rob's number for a sense of a thing, if he set one. */
+export function senseOverride(kind: KindName, sense: 'light' | 'sound', field: SenseField): number | undefined {
+  if (!any) return undefined;
+  const v = overrides[senseKey(kind, sense, field)];
+  return typeof v === 'number' ? v : undefined;
+}
+/** How far a thing's light reaches (Rob's number if set, else the game's): for the glow drawn and the candle's drowsy zone. */
+export function lightRangeOf(kind: KindName, given: number): number {
+  return senseOverride(kind, 'light', 'range') ?? given;
+}
+/** Bumped whenever the numbers change, so world.ts's wrapped senses are rebuilt. */
+let version = 0;
+export const overridesVersion = (): number => version;
+export const anyOverrides = (): boolean => any;
+
+export function effectOverrides(): Readonly<Record<string, number>> {
+  return overrides;
+}
+
+/**
+ * Which number a feeling the action doesn't affect yet goes in: the go (`drives`), unless the action only has something
+ * that lasts (`drivesPerSec`). An action with neither gets `drives`. Shared with the page's rows (effect-rows.ts, looks.mjs).
+ */
+export function newFeelingField(a: Affordance): 'drives' | 'drivesPerSec' {
+  return a.drivesPerSec && !a.drives ? 'drivesPerSec' : 'drives';
+}
+
+/**
+ * The affordance with Rob's numbers in, for this thing doing this verb. Same object back when there are none.
+ * Any of the seven feelings can be set on an action, not only the ones it has (in its `newFeelingField`). A 0 means none:
+ * the feeling is taken out, so nothing else reads a "change of 0" (and an action whose only easing Rob zeroed isn't
+ * judged as having eased nothing, unless he set its own "when it eases nothing" numbers).
+ */
+export function withOverrides(a: Affordance | null, kind: KindName | null, state: string, verb: VerbName): Affordance | null {
+  if (!a || !any) return a;
+  const sources = [kind === 'hand' ? 'You' : kind ? KIND_NAMES[kind] : BODY_SOURCE, BODY_SOURCE];
+  const lookup = (field: EffectField, feeling: DriveName): number | undefined => {
+    for (const source of sources) {
+      const how = source === BODY_SOURCE ? a.note : howOf(kind as KindName, state, verb, a.note);
+      const v = overrides[effectKey(source, field === 'ifNoRelief' ? how + NOTHING_EASED : how, feeling, field)];
+      if (typeof v === 'number') return v;
+    }
+    return undefined;
+  };
+  let out: Affordance | null = null;
+  const addField = newFeelingField(a);
+  const change = (field: 'drives' | 'drivesPerSec' | 'ifNoRelief' | 'drifts'): void => {
+    const was = a[field];
+    const adds = field === addField;
+    if (!was && !adds) return;
+    let next: DriveChanges | null = null;
+    for (const d of DRIVES) {
+      if (!(was && d in was) && !adds) continue;
+      const v = lookup(field, d);
+      if (v === undefined) continue;
+      next = next ?? { ...was };
+      if (v === 0) delete next[d];
+      else next[d] = v;
+    }
+    if (next) out = { ...(out ?? a), [field]: Object.keys(next).length ? next : undefined };
+  };
+  change('drives');
+  change('drivesPerSec');
+  change('ifNoRelief');
+  change('drifts');
+  if (a.sleepy) {
+    const v = lookup('sleepy', 'tiredness');
+    if (v !== undefined) out = { ...(out ?? a), sleepy: v };
+  }
+  // Rob took away the only thing that eased: that is "no easing", not "it ate and it didn't help".
+  const now = out as Affordance | null;
+  if (now && a.ifNoRelief && now.ifNoRelief === a.ifNoRelief) {
+    const eased = (x: Affordance): boolean => Object.values(x.drives ?? {}).some((v) => v < 0);
+    if (eased(a) && !eased(now) && !DRIVES.some((d) => lookup('ifNoRelief', d) !== undefined)) out = { ...now, ifNoRelief: undefined };
+  }
+  return out ?? a;
+}

@@ -4,6 +4,9 @@ import { KINDS, MAX_CRITTERS, TICK_HZ, bodyCard, living, meaningOf, selectedCrit
 import type { KindName, PieceName } from '../core/index.ts';
 import type { Critter, SimEvent, SimState, Thinking } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
+import { setEffectOverrides } from '../core/overrides.ts';
+// Rob's own effect numbers, saved from the dashboard's edit mode (/dashboard/ on the dev server). Vite reloads this tab when the file changes.
+import effectNumbers from '../../effects.json';
 import type { Frame } from './client.ts';
 import { Panel, describeMeaning } from './panel.ts';
 import { drawPuppet } from './puppet.ts';
@@ -62,6 +65,9 @@ function makeClient(): LocalSimClient {
   }
   return new LocalSimClient(freshSeed());
 }
+
+// (The game's own entry is the only place the overrides go in; the tests never call this.)
+setEffectOverrides(effectNumbers as Record<string, number>);
 
 const client = makeClient();
 
@@ -1846,4 +1852,18 @@ document.addEventListener('visibilitychange', () => {
 // While developing only: lets the browser console read the pet's state. Read-only by convention.
 if (import.meta.env.DEV) {
   Object.defineProperty(window, '__critters', { value: { state: () => latest }, configurable: true });
+}
+
+// A small link to the dashboard's things tab (where the numbers can be edited) while the dev server is running (nothing of it in a built copy).
+if (import.meta.env.DEV) {
+  const tools = document.querySelector('.top .tools');
+  if (tools) {
+    const a = document.createElement('a');
+    a.href = '/dashboard/#things';
+    a.target = '_blank';
+    a.textContent = 'Effects';
+    a.title = 'Change what each thing does to its feelings, in the dashboard (dev server only)';
+    a.className = 'devlink';
+    tools.appendChild(a);
+  }
 }

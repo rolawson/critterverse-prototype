@@ -1,0 +1,12 @@
+{
+  "Fountain|watched the fountain|fear|drivesPerSec": -0.1,
+  "Fountain|watched the fountain|boredom|drivesPerSec": -0.05,
+  "Fountain|watched the fountain|distress|drivesPerSec": -0.2,
+  "Fountain|watched the fountain|pain|drivesPerSec": -0.075,
+  "Jack-in-the-box|turned the handle and the jack-in-the-box popped out (eek!)|fear|drives": 0.35,
+  "Jack-in-the-box|whacked the jack-in-the-box and it popped out (eek!)|fear|drives": 0.35,
+  "Jack-in-the-box|picked up the jack-in-the-box and it popped out (eek!)|fear|drives": 0.35,
+  "Jambox|its music, a little way off|tiredness|nearby": -0.05,
+  "Jambox|its music, a little way off|boredom|nearby": -0.01,
+  "Jack-in-the-box|boinged the open jack-in-the-box|loneliness|drives": -0.05
+}

@@ -7,6 +7,7 @@
 import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, YelpName } from './types.ts';
 import { CLASSES } from './types.ts';
+import { anyOverrides, overridesVersion, senseOverride } from './overrides.ts';
 
 /** Negative numbers reduce a drive, positive numbers raise it. */
 export type DriveChanges = Partial<Record<DriveName, number>>;
@@ -214,7 +215,43 @@ export interface Sound {
 
 /** The senses of a thing in the state it is in now (its class). */
 export function sensesOf(cls: number): Senses {
-  return CLASS_DEFS[CLASSES[cls] as ClassName]?.senses ?? {};
+  const base = CLASS_DEFS[CLASSES[cls] as ClassName]?.senses ?? {};
+  return !anyOverrides() ? base : withSenseOverrides(cls, base);
+}
+
+// Rob's numbers on a thing's light and sound (overrides.ts): the same senses, with his range, rest share or keep-awake
+// distance swapped in, for every critter. Built once per class until the numbers change.
+let wrapped = new Map<number, Senses>();
+let wrappedFor = -1;
+function kindOfClass(cls: number): KindName | null {
+  for (const kind of Object.keys(KIND_DEFS) as KindName[]) {
+    const d = KIND_DEFS[kind];
+    for (const st of d.states.length ? d.states : ['']) if (d.classFor(st) === CLASSES[cls] && kind !== 'bread') return kind;
+  }
+  return null;
+}
+function withSenseOverrides(cls: number, base: Senses): Senses {
+  if (wrappedFor !== overridesVersion()) {
+    wrapped = new Map();
+    wrappedFor = overridesVersion();
+  }
+  const have = wrapped.get(cls);
+  if (have) return have;
+  let out = base;
+  const kind = base.light || base.sound ? kindOfClass(cls) : null;
+  if (kind) {
+    const range = senseOverride(kind, 'light', 'range');
+    const rest = senseOverride(kind, 'light', 'restShare');
+    const keeps = senseOverride(kind, 'sound', 'keepsAwake');
+    const light = base.light;
+    const sound = base.sound;
+    if (light && (range !== undefined || rest !== undefined)) {
+      out = { ...out, light: (g) => ({ ...light(g), ...(range !== undefined ? { range } : {}), ...(rest !== undefined ? { restShare: rest } : {}) }) };
+    }
+    if (sound && keeps !== undefined) out = { ...out, sound: (g) => ({ ...sound(g), keepsAwake: keeps }) };
+  }
+  wrapped.set(cls, out);
+  return out;
 }
 
 /**

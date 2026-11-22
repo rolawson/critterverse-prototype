@@ -5,11 +5,12 @@
 // thin as it gets used to them: the look by the mind's one rule, as every look does, and the sound as one more go of
 // "the fountain's sound" for every `fountainUsedEverySec` it hears it. Its sound doesn't keep it from sleeping.
 
-import { driftDrive } from '../chemistry.ts';
+import { driftChanges } from '../chemistry.ts';
+import { nearRangeOf, nearbyChanges } from '../overrides.ts';
 import { freshness } from '../mind.ts';
 import type { Critter, SimEvent, SimState } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
-import { TIREDNESS, secToTicks } from '../base.ts';
+import { secToTicks } from '../base.ts';
 import { setState, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
 import { getUsedTo, usedTo } from '../used.ts';
@@ -56,10 +57,10 @@ export function tickFountain(s: SimState, ev: SimEvent[]): void {
 export function tickFountainSound(s: SimState, me: Critter): void {
   if (me.pet.asleep || me.pet.dead) return;
   const w = me.genome.world;
-  const near = s.objects.some((o) => o.kind === 'fountain' && o.present && Math.abs(o.x - me.pet.x) <= w.fountainSoundRange);
+  const near = s.objects.some((o) => o.kind === 'fountain' && o.present && Math.abs(o.x - me.pet.x) <= nearRangeOf('fountain', w.fountainSoundRange));
   if (!near) return;
   const f = freshness(me.genome, usedTo(me, FOUNTAIN_SOUND));
-  driftDrive(me, TIREDNESS, (w.fountainDrowsyPerSec * f) / TICK_HZ);
+  driftChanges(me, nearbyChanges('fountain', { tiredness: w.fountainDrowsyPerSec }), f / TICK_HZ);
   const every = Math.max(1, secToTicks(w.fountainUsedEverySec));
   if (s.tick % every === 0) getUsedTo(me, FOUNTAIN_SOUND);
 }

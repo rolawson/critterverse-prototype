@@ -934,3 +934,12 @@ canvas#stage.onpiece {
 .roomtools button.icon[hidden] {
   display: none;
 }
+
+/* The dev-only link to the dashboard (view/main.ts). */
+a.devlink {
+  font-size: 14px;
+  color: var(--muted);
+  text-decoration: underline;
+  align-self: center;
+  padding: 8px 4px;
+}

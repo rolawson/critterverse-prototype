@@ -1,13 +1,13 @@
 // Light (twelfth and thirteenth passes): the lava lamp's switch, the candle's glow, what a thing's light does to a thing it
 // falls on, and how light spoils rest.
 
-import { driftDrive } from '../chemistry.ts';
+import { driftChanges } from '../chemistry.ts';
 import type { Genome } from '../genome.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
 import { CLASSES, TICK_HZ } from '../types.ts';
 import type { Affordance } from '../world.ts';
 import { sensesOf } from '../world.ts';
-import { DISTRESS, TIREDNESS } from '../base.ts';
+import { lightRangeOf, nearbyChanges } from '../overrides.ts';
 import { setState, upHigh, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
 
@@ -90,11 +90,10 @@ export function tickCandle(s: SimState, me: Critter): void {
     // (Up on the platform, the high shelf or the ladder it is above the glow.)
     if (upHigh(me)) continue;
     const d = Math.abs(c.x - me.pet.x);
-    if (d <= reach) driftDrive(me, TIREDNESS, -w.candlePerkPerSec / TICK_HZ);
-    else if (d <= w.candleLightRange) {
-      driftDrive(me, TIREDNESS, w.candleDrowsyPerSec / TICK_HZ);
-      // Its glow calms it a little (thirteenth pass), quietly, so it isn't drawn to the flame by it.
-      driftDrive(me, DISTRESS, -w.candleGlowCalmPerSec / TICK_HZ);
+    if (d <= reach) driftChanges(me, nearbyChanges('flame', { tiredness: -w.candlePerkPerSec }), 1 / TICK_HZ);
+    else if (d <= lightRangeOf('candle', w.candleLightRange)) {
+      // Drowsy in the glow, and calmer (thirteenth pass), quietly, so it isn't drawn to the flame by it.
+      driftChanges(me, nearbyChanges('glow', { tiredness: w.candleDrowsyPerSec, distress: -w.candleGlowCalmPerSec }), 1 / TICK_HZ);
     }
   }
 }

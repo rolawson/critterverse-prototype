@@ -103,6 +103,14 @@ export function driftDrive(me: Critter, drive: number, amount: number): void {
   me.chem.drives[drive] = clamp01(me.chem.drives[drive] + amount);
 }
 
+/** `driftDrive` for a set of changes (feeling name to amount), each times `scale`. */
+export function driftChanges(me: Critter, changes: DriveChanges, scale: number): void {
+  for (let d = 0; d < DRIVES.length; d++) {
+    const v = changes[DRIVES[d] as DriveName];
+    if (v) driftDrive(me, d, v * scale);
+  }
+}
+
 /** Reward given straight to the bloodstream. Only the player's hand does this. */
 export function injectReward(me: Critter, amount: number): void {
   me.chem.reward = clamp01(me.chem.reward + amount);
