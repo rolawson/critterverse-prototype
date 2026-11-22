@@ -2380,6 +2380,7 @@ else if (onlySection === 'c1') c1Pass();
 else if (onlySection === 'r1') r1Pass();
 else if (onlySection === 'h1') h1Pass();
 else if (onlySection === 'h2') h2Pass();
+else if (onlySection === 'h2b') h2bPass();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();
@@ -2714,4 +2715,334 @@ function h2Pass(): void {
   }
   void BOX;
   void FOOD;
+}
+
+/**
+ * H2b: the plant's fruit, overripe fruit and fever, and hot or cold water (11/21). `npm run measure -- h2b` (a few
+ * minutes). Not part of the full run. Newborns in the full room, 30 each: how often the plant fruits and a newborn eats
+ * overripe fruit, the fevers one alone gets, how long a fever lasts (with and without rest, and by a fire), whether
+ * teaching "no" for the overripe fruit works, the word "sick", the urn by the lit cauldron, teaching time (P4) and the
+ * harshness call (left alone 20 minutes, one and a pair). Reported, not tuned.
+ */
+function h2bPass(): void {
+  const g0 = defaultGenome();
+  const w = g0.world;
+  const f = g0.sick.fever;
+  const HUNGER = DRIVES.indexOf('hunger');
+  const PAIN = DRIVES.indexOf('pain');
+  const TIRED = DRIVES.indexOf('tiredness');
+  console.log('\n== H2b: fruit, fever and water (full room, 30 pets) ==');
+  console.log(
+    `defaults: after the flower a fruit in ${w.fruitStageSec[0]} s, a second ${w.fruitStageSec[1]} s later, they fall ${w.fruitStageSec[2]} and ${w.fruitStageSec[3]} s after that, a bud again ${w.fruitStageSec[4]} s later; ` +
+      `ripe ${w.fruitRipeSec} s (fills ${w.fruitFill}), overripe ${w.fruitRotSec} s (fills ${w.overripeFill}, smells ${w.overripeSmell}, a fever); ` +
+      `fever ${f.lastsSec} s of its clock (rest x${f.restTimes}, by a fire x${f.byFireTimes}), warms ${f.warmShare} of the way to hot at ${f.warmPerSec}/s, sore and tired climb x${f.climbs.pain}, aches ${f.aches}/s, walks x${f.walk}`,
+  );
+  const fruitOf = (s: SimState) => s.objects.filter((o) => o.kind === 'fruit');
+  const setFruit = (s: SimState, o: SimState['objects'][number], x: number, overripe: boolean): void => {
+    o.present = true;
+    o.x = x;
+    o.homeX = x;
+    o.vx = 0;
+    o.on = -1;
+    o.fellAt = s.tick - ticks(overripe ? w.fruitRipeSec + 30 : 0);
+    o.state = overripe ? 'overripe' : 'ripe';
+    o.cls = CLASSES.indexOf(overripe ? 'overripe fruit' : 'fruit');
+  };
+
+  // 1. How often the plant fruits, and how often a newborn eats overripe fruit: alone, death off. As it starts (the plant
+  // a sprout, about 16 minutes from its flower), and with the plant in flower from the start.
+  const fruitRun = (label: string, minutes: number, flowering: boolean): void => {
+    let fell = 0;
+    let ripeEaten = 0;
+    let overEaten = 0;
+    let gone = 0;
+    let fevers = 0;
+    let petsSick = 0;
+    let feverSec = 0;
+    const firstFall: number[] = [];
+    for (const seed of SEEDS) {
+      const s = createSim(seed, noDeath(), 'full');
+      if (flowering) {
+        const plant = s.objects.find((o) => o.kind === 'plant')!;
+        plant.state = 'flower';
+        plant.cls = CLASSES.indexOf('plant in flower');
+      }
+      let sick = false;
+      let first = -1;
+      for (let t = 0; t < ticks(60 * minutes); t++) {
+        for (const e of step(s)) {
+          if (e.type === 'fruit' && e.what === 'fell') {
+            fell++;
+            if (first < 0) first = s.tick / TICK_HZ / 60;
+          }
+          if (e.type === 'fruit' && e.what === 'gone') gone++;
+          if (e.type === 'effect' && e.note === 'ate the fruit') ripeEaten++;
+          if (e.type === 'effect' && e.note === 'ate the overripe fruit') overEaten++;
+          if (e.type === 'sick' && e.on) {
+            fevers++;
+            sick = true;
+          }
+        }
+        if (s.critters[0].pet.fever > 0) feverSec += 1 / TICK_HZ;
+      }
+      if (first >= 0) firstFall.push(first);
+      if (sick) petsSick++;
+    }
+    console.log(
+      `  ${label}: fruit fell ${fmt(fell / 30, 2)} a pet (the first at median ${fmt(median(firstFall))} min); eaten ripe ${fmt(ripeEaten / 30, 2)}, overripe ${fmt(overEaten / 30, 2)}, left until gone ${fmt(gone / 30, 2)} a pet; ` +
+        `fevers ${fevers} in all (${petsSick}/30 pets had one), feverish ${fmt((100 * feverSec) / 30 / (60 * minutes), 1)}% of the time`,
+    );
+  };
+  console.log('how often the plant fruits, and how often a newborn eats overripe fruit (alone, death off):');
+  fruitRun('the room as it starts, 20 minutes (the harshness test length)', 20, false);
+  fruitRun('the room as it starts, 40 minutes', 40, false);
+  fruitRun('the plant in flower at the start, 20 minutes', 20, true);
+
+  // 2. How long a fever lasts: caught at 5 s, death off. Free to roam; kept resting (asleep) the while; by the lit torch.
+  {
+    const lasts = (how: 'roaming' | 'resting' | 'by the fire'): void => {
+      const secs: number[] = [];
+      const peak: number[] = [];
+      const sore: number[] = [];
+      const tired: number[] = [];
+      const soreWell: number[] = [];
+      const tiredWell: number[] = [];
+      for (const seed of SEEDS) {
+        for (const ill of [true, false]) {
+          const s = createSim(seed, noDeath(), 'full');
+          run(s, ticks(5));
+          const me = s.critters[0];
+          const torch = s.objects.find((o) => o.kind === 'torch')!;
+          if (how === 'by the fire') {
+            step(s, [{ type: 'move', id: torch.id, x: 60 }]);
+            step(s, [{ type: 'toggle', id: torch.id }]);
+          }
+          if (ill) me.pet.fever = f.lastsSec;
+          const start = s.tick;
+          let top = me.pet.temp;
+          // (The well one runs as long as the fever lasted for the ill one of the same seed.)
+          const length = ill ? ticks(600) : Math.round((secs[secs.length - 1] ?? f.lastsSec) * TICK_HZ);
+          for (let t = 0; t < length; t++) {
+            if (how === 'resting') me.pet.asleep = true;
+            if (how === 'by the fire') me.pet.x = 62;
+            step(s);
+            top = Math.max(top, me.pet.temp);
+            if (ill && me.pet.fever <= 0) break;
+          }
+          if (ill) {
+            secs.push((s.tick - start) / TICK_HZ);
+            peak.push(top);
+            sore.push(me.chem.drives[PAIN]);
+            tired.push(me.chem.drives[TIRED]);
+          } else {
+            soreWell.push(me.chem.drives[PAIN]);
+            tiredWell.push(me.chem.drives[TIRED]);
+          }
+        }
+      }
+      console.log(
+        `  ${how}: lasts median ${fmt(median(secs))} s (range ${range(secs)}); its temperature peaks at ${fmt(mean(peak), 2)}; as it ends, sore ${fmt(mean(sore), 2)} and tired ${fmt(mean(tired), 2)} (a well one the same time, the same way: sore ${fmt(mean(soreWell), 2)}, tired ${fmt(mean(tiredWell), 2)})`,
+      );
+    };
+    console.log('how long a fever lasts (caught at 5 s, death off):');
+    lasts('roaming');
+    lasts('resting');
+    lasts('by the fire');
+  }
+
+  // 3. Teaching "no" for the overripe fruit. An overripe fruit by the plant and a ripe one the other side, each put back
+  // 20 s after it is eaten; hungry every minute; 10 minutes, death off. Never told; Scold pressed at each bite of the
+  // overripe one; "no rotten" said (with "rotten" taught for the overripe fruit and "no" for its hurt cry first).
+  {
+    const MIN = 10;
+    const trial = (seed: number, answer: 'none' | 'scold' | 'no rotten') => {
+      const s = createSim(seed, noDeath(), 'full');
+      run(s, ticks(5));
+      const [over, ripe] = fruitOf(s);
+      const plant = s.objects.find((o) => o.kind === 'plant')!;
+      const me = s.critters[0];
+      setFruit(s, over, plant.x + 8, true);
+      setFruit(s, ripe, plant.x - 8, false);
+      me.pet.x = plant.x;
+      let taught = true;
+      if (answer === 'no rotten') {
+        taught = teachNoun(s, 'overripe fruit', 'rotten', { pat: true }).learned;
+        let paired = false;
+        for (let n = 1; n <= 8 && !paired; n++) {
+          runUntil(s, () => s.tick >= me.pet.yelpReadyAt, ticks(40));
+          const ev = provokeYelp(s, 'hurt');
+          if (!ev.some((e) => e.type === 'yelped' && e.kind === 'hurt')) continue;
+          typeAndSay(s, 'no');
+          paired = knows(s, 'no', 'yelp', 'hurt');
+          run(s, ticks(1));
+        }
+        taught = taught && paired;
+        // (Teaching may have let them be eaten or carried off: both back by the plant to start.)
+        setFruit(s, over, plant.x + 8, true);
+        setFruit(s, ripe, plant.x - 8, false);
+        for (const c of s.critters) c.pet.holding = -1;
+      }
+      const overByMin = new Array(MIN).fill(0);
+      const ripeByMin = new Array(MIN).fill(0);
+      let fevers = 0;
+      const back: { o: typeof over; at: number; overripe: boolean; x: number }[] = [];
+      const plan = new Map<number, Command[]>();
+      for (let t = 0; t < ticks(60 * MIN); t++) {
+        if (t % ticks(60) === 0) me.chem.drives[HUNGER] = Math.max(me.chem.drives[HUNGER], 0.6);
+        // (Kept as they are: the overripe one doesn't go, the ripe one doesn't turn.)
+        if (typeof over.fellAt === 'number') over.fellAt = s.tick - ticks(w.fruitRipeSec + 30);
+        if (typeof ripe.fellAt === 'number') ripe.fellAt = s.tick;
+        for (const b of back.filter((x) => x.at === t)) if (!b.o.present && s.critters.every((c) => c.pet.holding !== b.o.id)) setFruit(s, b.o, b.x, b.overripe);
+        const cmds = plan.get(t) ?? [];
+        plan.delete(t);
+        for (const e of step(s, cmds)) {
+          const m = Math.floor(t / ticks(60));
+          if (e.type === 'sick' && e.on) fevers++;
+          if (e.type !== 'effect') continue;
+          if (e.note === 'ate the overripe fruit') {
+            overByMin[m]++;
+            back.push({ o: over, at: t + ticks(20), overripe: true, x: plant.x + 8 });
+            if (answer === 'scold') plan.set(t + ticks(1), [{ type: 'scold' }]);
+            if (answer === 'no rotten') {
+              plan.set(t + ticks(0.4), [{ type: 'listen' }]);
+              plan.set(t + ticks(1), [{ type: 'say', text: 'no rotten' }]);
+            }
+          }
+          if (e.note === 'ate the fruit') {
+            ripeByMin[m]++;
+            back.push({ o: ripe, at: t + ticks(20), overripe: false, x: plant.x - 8 });
+          }
+        }
+      }
+      return { taught, overByMin, ripeByMin, fevers };
+    };
+    const per = (xs: number[][], from: number, to: number) => mean(xs.map((r) => r.slice(from, to).reduce((a, b) => a + b, 0) / (to - from)));
+    console.log('teaching "no" for the overripe fruit (an overripe and a ripe fruit by the plant, each back 20 s after it is eaten, hungry every minute, 10 minutes, death off):');
+    let base = 0;
+    for (const answer of ['none', 'scold', 'no rotten'] as const) {
+      const rs = SEEDS.map((seed) => trial(seed, answer));
+      const name = answer === 'none' ? 'never told' : answer === 'scold' ? 'Scold pressed at each bite' : '"no rotten" said at each bite';
+      const o = rs.map((r) => r.overByMin);
+      const r = rs.map((x) => x.ripeByMin);
+      if (answer === 'none') base = per(o, 7, 10);
+      console.log(
+        `  ${name}: overripe eaten ${fmt(per(o, 0, 2), 2)}/min in minutes 1-2, ${fmt(per(o, 7, 10), 2)}/min in minutes 8-10; ripe eaten ${fmt(per(r, 0, 2), 2)} then ${fmt(per(r, 7, 10), 2)}/min; ` +
+          `fevers ${fmt(mean(rs.map((x) => x.fevers)), 2)} a pet` + (answer === 'no rotten' ? `; "rotten" and "no" both learned ${rs.filter((x) => x.taught).length}/30` : ''),
+      );
+    }
+    console.log(`  (a third of never told, minutes 8-10: ${fmt(base / 3, 2)})`);
+  }
+
+  // 4. The word "sick" (SK4): its name taught by tap, then each go: a fever, tap it, "sick", Pat.
+  {
+    const goes: number[] = [];
+    let failed = 0;
+    for (const seed of SEEDS) {
+      const s = createSim(seed, noDeath(), 'full');
+      run(s, 50);
+      teachNameByTap(s, 'mo');
+      const me = s.critters[0];
+      let n = 0;
+      for (; n < 6 && meaningNow(s, 'sick').meaning !== 'body:feeling sick'; n++) {
+        if (me.pet.fever <= 0) me.pet.fever = f.lastsSec;
+        step(s, [{ type: 'select', who: 0 }]);
+        run(s, 3);
+        typeAndSay(s, 'sick');
+        run(s, 10);
+        step(s, [{ type: 'pat' }]);
+        run(s, 20);
+      }
+      if (meaningNow(s, 'sick').meaning === 'body:feeling sick') goes.push(n);
+      else failed++;
+    }
+    console.log(`the word "sick" (its name first, then tapped while feverish, "sick", Pat): learned in median ${fmt(median(goes), 0)} goes (range ${range(goes)}), not in 6 goes ${failed}/30`);
+  }
+
+  // 5. The urn by the lit cauldron (the torch in the ring over it), the critter kept away: minutes until it steams, and
+  // back to tepid once moved away.
+  {
+    const warm: number[] = [];
+    const cool: number[] = [];
+    for (const seed of SEEDS) {
+      const s = createSim(seed, noDeath(), 'full');
+      const urn = s.objects.find((o) => o.kind === 'urn')!;
+      const torch = s.objects.find((o) => o.kind === 'torch')!;
+      step(s, [{ type: 'move', id: torch.id, x: s.wallSpots![1], onto: -6 }]);
+      step(s, [{ type: 'toggle', id: torch.id }]);
+      const pot = s.objects.find((o) => o.kind === 'cauldron')!;
+      const keep = (x: number): void => {
+        urn.x = x;
+        s.critters[0].pet.x = 30;
+        if (s.critters[0].pet.holding === urn.id) s.critters[0].pet.holding = -1;
+      };
+      const start = s.tick;
+      for (let t = 0; t < ticks(600); t++) {
+        keep(pot.x + 8);
+        step(s);
+        if ((urn.temp ?? 0.5) > g0.heat.bandHigh) break;
+      }
+      warm.push((s.tick - start) / TICK_HZ / 60);
+      const from = s.tick;
+      for (let t = 0; t < ticks(600); t++) {
+        keep(60);
+        step(s);
+        if ((urn.temp ?? 0.5) <= g0.heat.bandHigh) break;
+      }
+      cool.push((s.tick - from) / TICK_HZ / 60);
+    }
+    console.log(`the urn by the lit cauldron: warm (steam) after median ${fmt(median(warm), 2)} min; moved away, tepid again after ${fmt(median(cool), 2)} min`);
+  }
+
+  // 6. Teaching time, P4 (as H2a's): the target is 9.5 s.
+  {
+    const verbs = VERBS.filter((v) => !['wait', 'sleep', 'wake up', 'climb', 'descend', 'throw'].includes(v)) as VerbName[];
+    const medians: number[] = [];
+    let failed = 0;
+    const per: string[] = [];
+    for (const verb of verbs) {
+      const secs: number[] = [];
+      for (const seed of SEEDS) {
+        const s = createSim(seed, undefined, 'full');
+        run(s, ticks(5));
+        const r = teachVerbByPat(s, verb, `${verb}word`);
+        if (r.learned) secs.push(r.seconds);
+        else failed++;
+      }
+      medians.push(median(secs));
+      per.push(`${verb} ${fmt(median(secs))}`);
+    }
+    console.log(`teaching time (P4: say, then pat when it does it; 11 actions, 30 pets each): median of the medians ${fmt(median(medians))} s, failed ${failed}/330 (${per.join(', ')})`);
+  }
+
+  // 7. The harshness call: left alone 20 minutes, death on, one and a pair (the same loops as H2a's). Reported, not tuned.
+  {
+    const causes = (o: Record<string, number>): string => Object.entries(o).map(([k, v]) => `${FEELINGS[k as (typeof DRIVES)[number]]} ${v}`).join(', ');
+    for (const two of [false, true]) {
+      const of: Record<string, number> = {};
+      const at: number[] = [];
+      let deaths = 0;
+      let fevers = 0;
+      for (const seed of SEEDS) {
+        const s = createSim(seed, undefined, 'full');
+        if (two) {
+          run(s, ticks(5));
+          addCritter(s);
+        }
+        for (let t = 0; t < ticks(1200) && s.critters.some((c) => !c.pet.dead); t++) {
+          for (const e of step(s)) {
+            if (e.type === 'sick' && e.on) fevers++;
+            if (e.type === 'died') {
+              deaths++;
+              of[e.drive] = (of[e.drive] ?? 0) + 1;
+              at.push((s.tick / TICK_HZ - (two ? 5 : 0)) / 60);
+            }
+          }
+        }
+      }
+      console.log(
+        `harshness: ${two ? 'a pair alone 20 minutes' : 'a newborn alone 20 minutes'}: ${deaths} of ${two ? 60 : 30} died` +
+          (deaths ? ` (median at ${fmt(median(at))} min, earliest ${fmt(Math.min(...at))} min; of ${causes(of)})` : '') + `; fevers ${fevers}`,
+      );
+    }
+  }
 }

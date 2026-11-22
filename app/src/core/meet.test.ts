@@ -1,6 +1,7 @@
 // Where H1 and H2a met (11/21): the two passes were built side by side and never ran with each other's things in the
 // room. One full-room save with everything new going at once, the torch lit, the cauldron filling the bowl, a half-eaten
 // loaf, the urn filling at the fountain and a thing in the basket, carries on exactly as the game it was saved from.
+// (H2b: and the plant about to drop a fruit, an overripe fruit by the pot, and a fever under way.)
 
 import { describe, expect, it } from 'vitest';
 import { defaultGenome } from './genome.ts';
@@ -8,6 +9,7 @@ import { HOT, traitOf } from './heat.ts';
 import { setState } from './room.ts';
 import { createSim, deserialize, run, serialize, step } from './sim.ts';
 import { noDeath, ticks } from './testkit.ts';
+import { catchFever } from './fever.ts';
 import type { SimState } from './types.ts';
 
 const thing = (s: SimState, kind: string) => s.objects.find((o) => o.kind === kind)!;
@@ -35,6 +37,18 @@ function everythingGoing(seed: number, two: boolean): SimState {
   step(s, [{ type: 'move', id: thing(s, 'urn').id, x: thing(s, 'fountain').x - 6 }]);
   // The ball in the basket.
   step(s, [{ type: 'basket', id: thing(s, 'ball').id, put: true }]);
+  // (H2b) Two fruit on the plant, close to the first falling; the other fruit fallen and overripe by the pot; a fever
+  // under way.
+  const plant = thing(s, 'plant');
+  setState(plant, 'two fruit');
+  s.plant.grownSec = s.critters[0].genome.world.fruitStageSec[2] - 5;
+  const fruit = s.objects.find((o) => o.kind === 'fruit')!;
+  fruit.present = true;
+  fruit.x = plant.x - 6;
+  fruit.homeX = fruit.x;
+  fruit.fellAt = s.tick - ticks(150);
+  setState(fruit, 'overripe');
+  catchFever(s, s.critters[0], []);
   run(s, 2);
   return s;
 }
@@ -53,6 +67,8 @@ describe('where H1 and H2a met: one full-room save with everything going', () =>
       expect(s.fountain!.fillSec).toBeGreaterThan(0);
       expect(s.basket).toEqual([thing(s, 'ball').id]);
       expect(s.critters.length).toBe(two ? 2 : 1);
+      expect(s.critters[0].pet.fever).toBeGreaterThan(0);
+      expect(thing(s, 'plant').state).toBe('two fruit');
       // Reloaded now and twice more as things happen (the bowl filled hot, the urn filling, the loaf eaten), each copy
       // runs 20 seconds beside the game it came from, event for event, and ends as the same save.
       for (let k = 0; k < 3; k++) {

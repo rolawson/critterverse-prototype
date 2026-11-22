@@ -661,8 +661,9 @@ export function meaningNow(s: SimState, word: string): { meaning: string; known:
  */
 export function asR1Save(s: SimState): string {
   const copy = JSON.parse(serialize(s)) as SimState;
-  const NEW_KINDS = ['breadbox', 'fountain', 'basket', 'torch', 'cauldron'];
-  const NEW_CLASSES = ['bread box', 'fountain', 'basket', 'torch', 'lit torch', 'cauldron', 'lit cauldron'];
+  // (H2b: nor the plant's fruit, which came after.)
+  const NEW_KINDS = ['breadbox', 'fountain', 'basket', 'torch', 'cauldron', 'fruit'];
+  const NEW_CLASSES = ['bread box', 'fountain', 'basket', 'torch', 'lit torch', 'cauldron', 'lit cauldron', 'fruit', 'overripe fruit'];
   (copy as { version: number }).version = 15;
   delete copy.wallSpots;
   copy.objects = copy.objects.filter((o) => !NEW_KINDS.includes(o.kind));
@@ -673,6 +674,8 @@ export function asR1Save(s: SimState): string {
   }
   for (const c of copy.critters) {
     delete (c.pet as Partial<Critter['pet']>).temp;
+    delete (c.pet as Partial<Critter['pet']>).fever;
+    delete (c.pet as Partial<Critter['pet']>).feverWarmth;
     for (const w of c.lang.words) {
       delete (w as Partial<typeof w>).trait;
       delete (w as Partial<typeof w>).body;
@@ -690,6 +693,41 @@ export function asR1Save(s: SimState): string {
   const old = { ...cur, classes: cur.classes.filter((x) => !NEW_CLASSES.includes(x)) };
   upgradeLayout(copy, cur, old);
   for (const c of copy.critters) c.genome.brain.instincts = c.genome.brain.instincts.filter((g) => !NEW_CLASSES.some((n) => g.input.endsWith(`:${n}`) || g.output === n));
+  (copy as { layout: unknown }).layout = old;
+  return JSON.stringify(copy);
+}
+
+/**
+ * A real version 16 save (H1 and H2a, before H2b) of this room: no fruit, no fruit classes, no fever, the urn's water with
+ * no warmth, words with links for hot and cold only, and the plant no further than its flower.
+ */
+export function asVersion16Save(s: SimState): string {
+  const copy = JSON.parse(serialize(s)) as SimState;
+  const NEW_CLASSES = ['fruit', 'overripe fruit'];
+  (copy as { version: number }).version = 16;
+  copy.objects = copy.objects.filter((o) => o.kind !== 'fruit');
+  if (copy.basket) copy.basket = copy.basket.filter((id) => copy.objects.some((o) => o.id === id));
+  for (const o of copy.objects) {
+    if (o.kind === 'urn') delete o.temp;
+    if (o.kind === 'plant' && !['sprout', 'seedling', 'leafy', 'bud', 'flower'].includes(o.state)) {
+      o.state = 'flower';
+      o.cls = CLASSES.indexOf('plant in flower');
+    }
+  }
+  for (const c of copy.critters) {
+    delete (c.pet as Partial<Critter['pet']>).fever;
+    delete (c.pet as Partial<Critter['pet']>).feverWarmth;
+    for (const w of c.lang.words) w.body = w.body.slice(0, 2);
+    c.lang.listening.body = c.lang.listening.body.slice(0, 2);
+    if (c.pet.holding >= 0 && !copy.objects.some((o) => o.id === c.pet.holding)) c.pet.holding = -1;
+  }
+  if (copy.youHold >= 0 && !copy.objects.some((o) => o.id === copy.youHold)) copy.youHold = -1;
+  for (const c of copy.critters) if (c.pet.attention >= 0 && NEW_CLASSES.includes(CLASSES[c.pet.attention])) c.pet.attention = -1;
+  const cur = currentLayout();
+  const old = { ...cur, classes: cur.classes.filter((x) => !NEW_CLASSES.includes(x)) };
+  upgradeLayout(copy, cur, old);
+  for (const c of copy.critters) c.genome.brain.instincts = c.genome.brain.instincts.filter((g) => !NEW_CLASSES.some((n) => g.input.endsWith(`:${n}`) || g.output === n));
+  for (const c of copy.critters) delete (c.genome as Partial<typeof c.genome>).sick;
   (copy as { layout: unknown }).layout = old;
   return JSON.stringify(copy);
 }
