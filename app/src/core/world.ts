@@ -585,7 +585,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: { physical: 'spill', note: 'knocked the urn over (water everywhere)' },
     },
     extras: (g) => [
-      `it holds ${g.world.urnDrinks} drinks; a drink or watering the plant uses one; empty, it stays empty until you refill it`,
+      `it holds ${g.world.urnDrinks} drinks; a drink or watering the plant uses one; empty, it stays empty until you put it beside the fountain`,
       'thrown, it spills where it lands',
       `put down within reach of the plant (${g.body.reach} steps), by it or by you, it waters the plant: it grows ${g.world.plantWaterTimes} times as fast for ${g.world.plantWaterSec / 60} minutes`,
     ],

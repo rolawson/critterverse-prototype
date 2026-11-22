@@ -7,7 +7,7 @@
 // pay is whether it can see a loaf. Whether a hungry critter learns to press the box and then eat is B4's question,
 // measured in `npm run measure -- h2`, not written here.
 
-import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
+import type { SimEvent, SimState, WorldObject } from '../types.ts';
 import { FLOOR, ROOM_MARGIN } from '../world.ts';
 import { clampRoom, onSurfaceX, roomWidth, setState, surfaceOf, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
@@ -63,11 +63,12 @@ export function pressBreadBox(s: SimState, box: WorldObject, by: 'you' | 'it', e
 }
 
 /** A bite of the loaf: whole, bitten, its last bite, then gone (and the box is ready again). */
-export function biteLoaf(s: SimState, me: Critter, loaf: WorldObject): void {
+export function biteLoaf(s: SimState, loaf: WorldObject): void {
   if (loaf.state === 'whole') setState(loaf, 'bitten');
   else if (loaf.state === 'bitten') setState(loaf, 'last bite');
   else {
-    if (me.pet.holding === loaf.id) me.pet.holding = -1;
+    // (Gone from every paw, not only the eater's: the other critter may be holding it. H1/H2a review, 11/21.)
+    for (const c of s.critters) if (c.pet.holding === loaf.id) c.pet.holding = -1;
     if (s.youHold === loaf.id) s.youHold = -1;
     loaf.present = false;
     loaf.vx = 0;

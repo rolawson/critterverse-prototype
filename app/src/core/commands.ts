@@ -288,7 +288,8 @@ function unpointed(s: SimState, me: Critter): void {
 function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
   const g = worldGenome(s);
   const o = s.objects.find((t) => t.id === id);
-  if (!o) return;
+  // (Nothing out of the room is pressed or lit: the candle and the jack once could be. H1/H2a review, 11/21.)
+  if (!o || !o.present) return;
   // Lighting a candle the pet holds: the player takes it and puts it down first. A burn the pet didn't cause would
   // punish whatever it happened to be doing.
   if (o.kind === 'candle') {

@@ -8,11 +8,10 @@ import { describe, expect, it } from 'vitest';
 import { defaultGenome, type Genome } from './genome.ts';
 import { addCritter, createSim, deserializeWithNotes, run, serialize, step } from './sim.ts';
 import { FEVER, internalSicknesses, sicknessLine, sicknesses } from './sickness.ts';
-import { knows, teachNoun, ticks } from './testkit.ts';
+import { asR1Save, knows, teachNoun, ticks } from './testkit.ts';
 import { FOUNTAIN_SOUND } from './things/fountain.ts';
 import type { ClassName, Critter, DriveName, SimEvent, SimState, VerbName } from './types.ts';
-import { CLASSES, DRIVES, VERBS, currentLayout } from './types.ts';
-import { upgradeLayout } from './upgrade.ts';
+import { CLASSES, DRIVES, VERBS } from './types.ts';
 import { LOW_SHELF, ROOMS, sensesOf } from './world.ts';
 
 const D = (n: DriveName): number => DRIVES.indexOf(n);
@@ -66,45 +65,6 @@ function noLoaf(s: SimState): void {
   loaf.present = false;
   loaf.state = 'whole';
   step(s);
-}
-
-/**
- * A save as R1's build wrote it (version 15, the full room): the apple, no bread box, fountain or basket, and (since H1
- * and H2a met on main, 11/21) none of H1 either: no torch or cauldron, no wall spots, no temperatures, no traits.
- */
-function asR1Save(s: SimState): string {
-  const copy = JSON.parse(serialize(s)) as SimState;
-  const NEW_KINDS = ['breadbox', 'fountain', 'basket', 'torch', 'cauldron'];
-  const NEW_CLASSES = ['bread box', 'fountain', 'basket', 'torch', 'lit torch', 'cauldron', 'lit cauldron'];
-  (copy as { version: number }).version = 15;
-  delete copy.wallSpots;
-  copy.objects = copy.objects.filter((o) => !NEW_KINDS.includes(o.kind));
-  for (const o of copy.objects) {
-    delete o.temp;
-    delete o.byFire;
-    delete o.fillsAt;
-  }
-  for (const c of copy.critters) {
-    delete (c.pet as Partial<Critter['pet']>).temp;
-    for (const w of c.lang.words) {
-      delete (w as Partial<typeof w>).trait;
-      delete (w as Partial<typeof w>).body;
-    }
-  }
-  for (const o of copy.objects) {
-    if (o.kind !== 'bread') continue;
-    o.kind = 'food';
-    o.state = '';
-  }
-  delete copy.basket;
-  delete copy.fountain;
-  for (const c of copy.critters) if (c.pet.attention >= 0 && NEW_CLASSES.includes(CLASSES[c.pet.attention])) c.pet.attention = -1;
-  const cur = currentLayout();
-  const old = { ...cur, classes: cur.classes.filter((x) => !NEW_CLASSES.includes(x)) };
-  upgradeLayout(copy, cur, old);
-  for (const c of copy.critters) c.genome.brain.instincts = c.genome.brain.instincts.filter((g) => !NEW_CLASSES.some((n) => g.input.endsWith(`:${n}`) || g.output === n));
-  (copy as { layout: unknown }).layout = old;
-  return JSON.stringify(copy);
 }
 
 describe('H2a: the bread box (W2)', () => {
