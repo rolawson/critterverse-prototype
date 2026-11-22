@@ -13,7 +13,7 @@ import { feedOrPress, noDeath, teachVerbByPat, ticks } from '../src/core/testkit
 import type { Command, SimState, VerbName } from '../src/core/types.ts';
 import { DRIVES, TICK_HZ, VERBS } from '../src/core/types.ts';
 import { airAt } from '../src/core/heat.ts';
-import { livedSpan } from '../src/core/room.ts';
+import { livedSpan, setState } from '../src/core/room.ts';
 import * as heat from '../src/core/heat.ts';
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
@@ -30,7 +30,7 @@ const thingIn = (s: SimState, kind: string) => s.objects.find((o) => o.kind === 
 function coldLives(): void {
   console.log('\n-- 1. how cold it gets in an ordinary 20-minute life (full room, 30 newborns, death on) --');
   const HUNGER = DRIVES.indexOf('hunger');
-  for (const touch of [false, true]) {
+  for (const [label, touch, torch] of [['alone', false, false], ['a light touch', true, false], ['alone, the torch lit on its wall spot (by the candle)', false, true], ['a light touch, the torch lit on its wall spot', true, true]] as const) {
     const lows: number[] = [];
     const at: number[][] = [[], [], []];
     let below = 0;
@@ -40,6 +40,7 @@ function coldLives(): void {
     let died = 0;
     for (const seed of SEEDS) {
       const s = createSim(seed, undefined, 'full');
+      if (torch) step(s, [{ type: 'toggle', id: thingIn(s, 'torch').id }]);
       const me = s.critters[0];
       const bowl = thingIn(s, 'soup');
       const g = me.genome;
@@ -81,7 +82,7 @@ function coldLives(): void {
       longest.push(best / TICK_HZ / 60);
     }
     console.log(
-      `  ${touch ? 'a light touch' : 'alone'}: died ${died}/30; lowest temperature median ${fmt(median(lows), 3)} (lowest ${fmt(Math.min(...lows), 3)}); ` +
+      `  ${label}: died ${died}/30; lowest temperature median ${fmt(median(lows), 3)} (lowest ${fmt(Math.min(...lows), 3)}); ` +
         `below the band ${fmt((100 * below) / lived)}% of its life, ever ${everBelow}/30, its longest stretch median ${fmt(median(longest))} min; ` +
         `mean at 5 / 10 / 20 min (of those alive) ${fmt(mean(at[0]), 3)} / ${fmt(mean(at[1]), 3)} / ${fmt(mean(at[2]), 3)}`,
     );
@@ -172,14 +173,13 @@ function sight(): void {
   };
   const cases: [string, (s: SimState) => void][] = [
     ['no light on', () => {}],
-    ['the lit candle', (s) => (thingIn(s, 'candle').state = 'lit')],
+    ['the lit candle', (s) => setState(thingIn(s, 'candle'), 'lit')],
     ['the lava lamp on', (s) => step(s, [{ type: 'toggle', id: thingIn(s, 'lamp').id }])],
     ['the lit torch (it lights the candle too)', (s) => step(s, [{ type: 'toggle', id: thingIn(s, 'torch').id }])],
     ['the lit torch, the candle blown out', (s) => {
       step(s, [{ type: 'toggle', id: thingIn(s, 'torch').id }]);
       run(s, 2);
-      thingIn(s, 'candle').state = 'out';
-      thingIn(s, 'candle').cls = 3;
+      setState(thingIn(s, 'candle'), 'out');
     }],
     ['all three', (s) => {
       step(s, [{ type: 'toggle', id: thingIn(s, 'torch').id }]);

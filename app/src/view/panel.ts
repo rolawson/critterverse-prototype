@@ -241,7 +241,7 @@ export class Panel {
       ? `${Math.round(share * 100)}% of the last ${r.obeyed.told} commands (the line: test critters, about ${Math.round(r.obeyed.norm * 100)}%). ${share >= r.obeyed.norm - 0.05 ? 'As good as them.' : 'Below them: say the word, and Pat the moment it does it.'}`
       : 'Say a word it knows for an action, and this counts whether it does it.';
 
-    const MARK: Record<string, string> = { faster: '▲ faster', 'as fast': '= as fast', 'a little slower': '▽ a little slower', slower: '▼ slower', 'not counted': '· not timed' };
+    const MARK: Record<string, string> = { faster: '▲ faster', 'as fast': '= as fast', 'a little slower': '▽ a little slower', slower: '▼ slower', 'not counted': '○ not timed' };
     const list = el('taughtwords');
     list.textContent = '';
     for (const w of r.words) {

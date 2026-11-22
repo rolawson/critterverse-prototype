@@ -58,9 +58,9 @@ export const NORMS: Record<MeaningKind, { goes?: number; sec?: number; text: str
 
 /**
  * How often a test critter did what it was told, once it knew the word (`npm run measure -- wl`, section 6: 11 actions
- * taught in turn, then each said once).
+ * taught in turn, then each said once): median 90% over 30 critters, range 78% to 100% (11/22).
  */
-export const OBEY_NORM = 0.8;
+export const OBEY_NORM = 0.9;
 
 export type Pace = 'faster' | 'as fast' | 'a little slower' | 'slower' | 'not counted';
 

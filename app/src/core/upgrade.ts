@@ -465,6 +465,15 @@ export function fillCritter(s: SimState, me: Critter): void {
  */
 export function upgradeToWarmth(s: SimState): void {
   (s as { version: number }).version = 18;
+  // (A saved genome keeps its own numbers: the torch's and the candle's warmth as they were before 11/22 go to today's,
+  // so Rob's own critters get the torch that warms a good stretch. A number someone changed by hand stays.)
+  const now = defaultGenome().heat;
+  for (const me of Array.isArray(s.critters) ? s.critters : []) {
+    const h = me?.genome?.heat;
+    if (!h) continue;
+    if (h.torchHeat === 0.6 && h.torchRange === 40) [h.torchHeat, h.torchRange] = [now.torchHeat, now.torchRange];
+    if (h.candleHeat === 0.15 && h.candleRange === 12) [h.candleHeat, h.candleRange] = [now.candleHeat, now.candleRange];
+  }
   if (!Array.isArray(s.objects)) return;
   for (const o of s.objects) {
     if (!o || typeof o !== 'object') continue;

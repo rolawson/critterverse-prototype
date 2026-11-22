@@ -721,8 +721,38 @@ export function asR1Save(s: SimState): string {
  * A real version 16 save (H1 and H2a, before H2b) of this room: no fruit, no fruit classes, no fever, the urn's water with
  * no warmth, words with links for hot and cold only, and the plant no further than its flower.
  */
-export function asVersion16Save(s: SimState): string {
+/**
+ * The room as a version 17 save (H2b, before 11/22's warmth, light and teaching report) had it: no warmth of the
+ * cauldron's own, no temperature on the loaf, no commands counted, and no count of how its words were learned.
+ */
+export function asVersion17Save(s: SimState): string {
   const copy = JSON.parse(serialize(s)) as SimState;
+  (copy as { version: number }).version = 17;
+  for (const o of copy.objects) {
+    delete o.warmth;
+    if (o.kind === 'bread') delete o.temp;
+  }
+  for (const c of copy.critters) {
+    delete (c.pet as Partial<Critter['pet']>).told;
+    delete (c.pet as Partial<Critter['pet']>).obeyed;
+    for (const w of c.lang.words) {
+      delete w.heardAt;
+      delete w.learnedIn;
+    }
+    // (Nor the genome numbers this pass added: a save fills them from the defaults.)
+    const h = c.genome.heat as Partial<Genome['heat']>;
+    for (const k of ['warmPerSec', 'warmFull', 'warmUpTo', 'bedBlanket', 'cauldronHeatSec', 'cauldronCoolHalfSec', 'warmBreadCalm', 'warmBreadFun', 'torchSight'] as const) delete h[k];
+    delete (c.genome.world as Partial<Genome['world']>).lampSight;
+    delete (c.genome.world as Partial<Genome['world']>).candleSight;
+    delete (c.genome.lang as Partial<Genome['lang']>).obeyWithinSec;
+    delete (c.genome.lang as Partial<Genome['lang']>).obeyKeep;
+  }
+  return JSON.stringify(copy);
+}
+
+export function asVersion16Save(s: SimState): string {
+  // (11/22: from a version 17 save, so it has none of what version 18 added either.)
+  const copy = JSON.parse(asVersion17Save(s)) as SimState;
   const NEW_CLASSES = ['fruit', 'overripe fruit'];
   (copy as { version: number }).version = 16;
   copy.objects = copy.objects.filter((o) => o.kind !== 'fruit');
