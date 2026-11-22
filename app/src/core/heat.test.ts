@@ -155,11 +155,23 @@ describe('H1, TE6: food carries its temperature', () => {
     run(s, ticks(40));
     expect(bowl.temp).toBeLessThan(h.bandHigh);
     expect(bowl.temp).toBeGreaterThan(MIDDLE);
+    // By the lit cauldron, every moment the bowl has soup in it the soup is hot. (Where H1 and H2a met, 11/21: checked at
+    // every tick, not at the 3-minute mark, when the critter may have just eaten it and it waits to be refilled: seed 1 had.
+    // Hot whenever full in 30 of seeds 1 to 30, on main and on H1 alone; full at the 3-minute mark in 18 of 30, 19 on H1
+    // alone. The bowl is full at least 160 of the 1800 ticks in every seed.)
     const t = full();
     lightEverything(t);
     const by = thing(t, 'soup');
-    run(t, ticks(180));
-    expect(traitOf(t, by)).toBe(HOT);
+    let fullTicks = 0;
+    let coolWhileFull = 0;
+    for (let i = 0; i < ticks(180); i++) {
+      step(t);
+      if (by.state !== 'full') continue;
+      fullTicks++;
+      if (traitOf(t, by) !== HOT) coolWhileFull++;
+    }
+    expect(coolWhileFull).toBe(0);
+    expect(fullTicks).toBeGreaterThan(ticks(10));
   });
 
   it('hot soup is fun and cosy, cold soup refreshing, tepid soup plain', () => {
