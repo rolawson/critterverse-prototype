@@ -659,10 +659,11 @@ describe('boredom builds faster in a bare view (section 10)', () => {
     s.critters[0].pet.x = 115;
     expect(thingsInView(s, s.critters[0])).toBe(12);
     expect(boredomPace(s, s.critters[0])).toBe(1);
-    // By the bed it sees 7 (not the far end; since H1 the soup is out there, by the cauldron): 1.3 times as fast.
+    // By the bed it sees 6 (not the far end; since H1 the soup is out there, by the cauldron, and since H2a the loaf, by
+    // the bread box; H1 alone counted 7 with the apple at 58): 1.4 times as fast.
     s.critters[0].pet.x = thing(s, 'bed').x;
-    expect(thingsInView(s, s.critters[0])).toBe(7);
-    expect(boredomPace(s, s.critters[0])).toBeCloseTo(1.3, 6);
+    expect(thingsInView(s, s.critters[0])).toBe(6);
+    expect(boredomPace(s, s.critters[0])).toBeCloseTo(1.4, 6);
     // Up on the platform, everything.
     s.critters[0].pet.perch = thing(s, 'platform').id;
     expect(boredomPace(s, s.critters[0])).toBe(1);
