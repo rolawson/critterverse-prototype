@@ -140,6 +140,18 @@ export interface Senses {
   sound?: (g: Genome) => Sound;
   smell?: (g: Genome) => number;
   colour?: (g: Genome) => number;
+  /**
+   * `heat` (H1, TE5): it gives off heat, warming the air around it by `strength` (a negative strength would be cold: the
+   * fan and the ice box, H3), less the further away, along the room and in height, to nothing at `range` steps. Its body
+   * drifts toward that air (heat.ts). Heat catches no eye by itself: what shows is the thing's trait (steam, a flame).
+   */
+  heat?: (g: Genome) => Heat;
+}
+
+/** A thing's heat: see `Senses`. */
+export interface Heat {
+  strength: number;
+  range: number;
 }
 
 /** A thing's light: see `Senses`. */
@@ -190,6 +202,12 @@ export function sensesLines(g: Genome, senses: Senses): string[] {
   if (smell) lines.push(`smells: catches its eye (+${smell})`);
   const colour = senses.colour?.(g);
   if (colour) lines.push(`its colour catches its eye (+${colour})`);
+  const heat = senses.heat?.(g);
+  if (heat) {
+    lines.push(
+      `gives off ${heat.strength >= 0 ? 'heat' : 'cold'}: the air ${heat.strength >= 0 ? '+' : '−'}${Math.abs(heat.strength)} right by it, less further away (along the room and in height), nothing past ${heat.range} steps; its body drifts toward the air where it stands`,
+    );
+  }
   return lines;
 }
 
@@ -261,6 +279,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // (Heavy: straining at it, `heavyPushEffort` times a push. It used to cost 0.03 tiredness of its own, punished.)
       push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the bed (it did not move)' }),
     },
+    // (H1, TE16: some heat, close by. It still eases tired and sore.)
+    senses: { heat: (g) => ({ strength: g.heat.bedHeat, range: g.heat.bedRange }) },
     // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet. See `quietForSleep` in sim.ts.)
     extras: (g) =>
       g.body.sleepNeedsQuiet > 0
@@ -292,6 +312,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     // The flame's light (its flicker is in its glow: say if it should count as moving too).
     senses: {
       light: (g) => ({ glow: g.world.flameDrawsEye, range: g.world.candleLightRange, lights: g.world.candleLightPull, restShare: g.world.candleSleepShare }),
+      // (H1, TE15: a little heat.)
+      heat: (g) => ({ strength: g.heat.candleHeat, range: g.heat.candleRange }),
     },
     extras: (g) => [
       `its glow: within ${g.world.candleLightRange} steps it gets drowsy (tiredness +${g.world.candleDrowsyPerSec} a second, not unpleasant) and calmer (upset −${g.world.candleGlowCalmPerSec} a second, quietly); right by the flame (within ${g.body.reach} steps) it perks up (tiredness −${g.world.candlePerkPerSec} a second)`,
@@ -437,25 +459,33 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     ],
   },
   // A bowl of soup (eleventh pass): less filling than the apple, but a comfort. It empties when eaten (or knocked
-  // over) and stays empty until the player refills it.
+  // over). Since H1 the cauldron fills it, hot or cold, when it stands beside it (the refill button is debug only), and
+  // what eating it does depends on how hot it is (TE17: `soupByWarmth` in things/affordance.ts).
   soup: {
     returnsAfterSec: 0,
     affordances: {
       // Twelfth pass: medicine too. The best thing for soreness, it calms fear, and it speeds recovery from a low state.
+      // (H1, TE17: this is the hot soup, the soup it always was, and since H1 it eases boredom too. Tepid and cold soup
+      // are worked out from it, by the bowl's temperature: `soupByWarmth` in things/affordance.ts.)
       eat: (g) => ({
-        drives: { hunger: -g.world.soupFill, distress: -g.world.soupCalm, pain: -g.world.soupHeal, fear: -g.world.soupSoothe },
+        drives: { hunger: -g.world.soupFill, distress: -g.world.soupCalm, pain: -g.world.soupHeal, fear: -g.world.soupSoothe, boredom: -g.heat.soupHotFun },
         sleepy: g.world.soupSleepy,
         mends: g.world.soupMends,
         ifNoRelief: { distress: g.world.soupAche },
         worthwhileAbove: g.world.soupWorthAbove,
         physical: 'empty',
-        note: 'ate the soup (warm and cosy)',
+        note: 'ate the hot soup (warm and cosy)',
       }),
       push: { physical: 'nudge', note: 'nudged the bowl' },
       hit: (g) => ({ drives: { distress: g.world.soupSpill }, physical: 'empty', note: 'knocked the bowl over (soup everywhere)' }),
     },
     // Its smell stands in for a sense of smell for now: a full bowl catches the eye a little (and a lot just after you fill it).
     senses: { smell: (g) => g.world.soupSmellDrawsEye },
+    extras: (g) => [
+      `how hot it is: hot (steam rises from it) as above; tepid (it shows nothing), the same but not sleepy and no boredom eased; cold (frost on it), not sleepy, boredom +${g.heat.soupColdBored} and tiredness −${g.heat.soupColdRefresh}`,
+      `eaten, it warms its body by ${g.heat.foodWarms} of how far past the middle the soup is (cold soup cools it); in the room it drifts toward the air where it stands, the gap halving every ${g.heat.foodHalfLifeSec} s (hot to tepid in about 2 minutes, unless it stands by a fire)`,
+      `the cauldron fills it, when it stands empty within ${g.heat.fillRange} steps of it: hot while the cauldron is lit, cold while it isn't`,
+    ],
   },
   'empty bowl': {
     returnsAfterSec: 0,
@@ -574,6 +604,59 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
         : `a swat or a nip shoves the other ${g.social.swatShove} steps and wakes it, but doesn't hurt or scare it (for now)`,
     ],
   },
+  // The torch (H1, TE7): a flaming stick, on a wall spot to start with. Rob lights it with its button; nothing else does.
+  // Unlit, it is a stick: it can be nudged where it stands on the floor or a shelf. It can never be picked up (a critter
+  // never carries it), and on a wall spot it is out of reach.
+  torch: {
+    returnsAfterSec: 0,
+    affordances: {
+      push: { physical: 'nudge', note: 'nudged the torch' },
+      hit: { physical: 'nudge', note: 'knocked the torch' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the torch (sooty, yuck)' }),
+    },
+    extras: (g) => [
+      'Rob lights it with its button (and puts it out); it can go on either wall spot, the floor or a shelf: only Rob moves it',
+      `lit, it lights a candle that comes within ${g.heat.lightsWithin} steps of it along the room, and keeps the cauldron lit while it is that close`,
+    ],
+  },
+  // Lit: light and heat in a small area, more than the candle (less light than the lava lamp). It burns more than the
+  // candle when touched, so within reach it is a harder lesson; up on a wall spot it can't be touched at all.
+  'lit torch': {
+    returnsAfterSec: 0,
+    affordances: {
+      push: (g) => ({ drives: { pain: g.heat.torchBurn }, note: 'touched the lit torch (ow, hot!)' }),
+      hit: (g) => ({ drives: { pain: g.heat.torchBurn }, note: 'swatted the lit torch (ow, hot!)' }),
+      eat: (g) => ({ drives: { pain: g.heat.torchBurn }, note: 'bit the lit torch (ow, hot!)' }),
+    },
+    senses: {
+      light: (g) => ({ glow: g.heat.torchGlow, range: g.heat.torchLightRange, lights: g.heat.torchLightPull, restShare: g.heat.torchSleepShare }),
+      heat: (g) => ({ strength: g.heat.torchHeat, range: g.heat.torchRange }),
+    },
+  },
+  // The cauldron (H1, TE8): a big pot over a fire, on the floor. It can't be eaten from directly: it fills a soup bowl
+  // standing beside it (it never runs out), with cold soup while it is unlit. It is heavy (Rob can drag it).
+  cauldron: {
+    returnsAfterSec: 0,
+    affordances: {
+      push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the cauldron (it did not move)' }),
+      hit: { physical: 'none', note: 'thumped the cauldron (bong)' },
+      eat: { note: 'licked the cold rim of the cauldron (it can\'t reach the soup)' },
+    },
+    extras: (g) => [
+      `it fills an empty soup bowl within ${g.heat.fillRange} steps of it ${g.heat.fillSec} s after the bowl gets there, and never runs out: hot soup while it is lit, cold soup while it is not`,
+      `it is lit while the lit torch is within ${g.heat.lightsWithin} steps of it along the room (on the wall spot above it, say), and goes out when the torch goes`,
+    ],
+  },
+  // Lit: less heat than the torch, and it burns more than the candle or the torch.
+  'lit cauldron': {
+    returnsAfterSec: 0,
+    affordances: {
+      push: (g) => ({ drives: { pain: g.heat.cauldronBurn }, note: 'touched the hot cauldron (ow, hot!)' }),
+      hit: (g) => ({ drives: { pain: g.heat.cauldronBurn }, note: 'swatted the hot cauldron (ow, hot!)' }),
+      eat: (g) => ({ drives: { pain: g.heat.cauldronBurn }, note: 'tried to drink from the hot cauldron (ow, hot!)' }),
+    },
+    senses: { heat: (g) => ({ strength: g.heat.cauldronHeat, range: g.heat.cauldronRange }) },
+  },
 };
 
 /** Every way of popping the jack is the one pop, to get used to. */
@@ -633,6 +716,9 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   urn: { states: ['full', 'empty'], classFor: (state) => (state === 'empty' ? 'empty urn' : 'water') },
   // (C1a: the other critter, as each critter sees it. Never one of the room's things: see others.ts.)
   critter: { states: [], classFor: () => 'critter', away: true },
+  // (H1.)
+  torch: { states: ['out', 'lit'], classFor: (state) => (state === 'lit' ? 'lit torch' : 'torch') },
+  cauldron: { states: ['out', 'lit'], classFor: (state) => (state === 'lit' ? 'lit cauldron' : 'cauldron') },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -651,7 +737,8 @@ export interface RoomDef {
    * one). Before, the page drew them where it liked; they are at the places it drew them.
    */
   windows: [number, number][];
-  things: { kind: KindName; x: number }[];
+  /** `on`: the level it starts on, when it isn't the floor (H1: the torch on the first wall spot). */
+  things: { kind: KindName; x: number; on?: number }[];
   /**
    * The stretch of the room it lives in: its width before R1. What was reckoned as a share of the room's width still is
    * a share of this, so the full room getting wider changed none of it: how far it sees from the floor (`sightShare` of
@@ -705,6 +792,21 @@ export const LADDER = -4;
 export const LADDER_LEAN = 4;
 /** How high the wall spots are (R1, room units). */
 export const WALL_SPOT_HEIGHT = 30;
+/**
+ * The wall spots as levels (H1): a thing's `on` is `WALL_SPOT - i` for the room's wall spot i (-5 the first, -6 the
+ * second). Only the torch goes on one, and there it is out of every critter's reach.
+ */
+export const WALL_SPOT = -5;
+/** How far a wall spot's bracket holds a thing each side of its middle. */
+export const WALL_SPOT_HALF = 2;
+/** Which of the room's wall spots a level is (0, 1), or -1 if it isn't one. */
+export function wallSpotIndex(on: number): number {
+  return on <= WALL_SPOT && on > WALL_SPOT - 8 ? WALL_SPOT - on : -1;
+}
+/** Can this kind go on a wall spot? Only the torch (H1). */
+export function canGoOnWall(kind: KindName): boolean {
+  return kind === 'torch';
+}
 /** How high the floating platform's top is, in room units: where the page has always drawn it (165 pixels). */
 export const PLATFORM_HEIGHT = 165 / 8.6;
 
@@ -757,10 +859,14 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       // The player's hand: away until the pointer is over the room.
       { kind: 'hand', x: 122 },
       { kind: 'platform', x: 150 },
-      { kind: 'soup', x: 71 },
+      // (H1: beside the cauldron, which fills it. It was at 71, beside the apple.)
+      { kind: 'soup', x: 232 },
       { kind: 'jambox', x: 221 },
       { kind: 'plant', x: 97 },
       { kind: 'urn', x: 84 },
+      // H1: the torch on the first wall spot, unlit, where it can light the candle; the cauldron under the second.
+      { kind: 'torch', x: 176, on: -5 },
+      { kind: 'cauldron', x: 244 },
     ],
   },
 };
@@ -831,7 +937,7 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
  */
 export const PLATFORM_HALF_WIDTH = 14;
 export function canGoOnPlatform(kind: KindName): boolean {
-  return kind !== 'bed' && kind !== 'trampoline' && kind !== 'platform' && kind !== 'hand' && kind !== 'critter';
+  return kind !== 'bed' && kind !== 'trampoline' && kind !== 'platform' && kind !== 'hand' && kind !== 'critter' && kind !== 'cauldron';
 }
 
 /** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */

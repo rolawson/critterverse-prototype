@@ -21,6 +21,7 @@ import { patWhileAsleep } from './sleep.ts';
 import { squeak } from './things/doll.ts';
 import { switchLamp } from './things/light.ts';
 import { pressJambox } from './things/music.ts';
+import { toggleTorch } from './things/fire.ts';
 
 /**
  * What the player did, for every critter it reaches (C1a, MC9): words reach every critter, and so does anything done to
@@ -269,6 +270,8 @@ function unpointed(s: SimState, me: Critter): void {
 }
 
 /**
+ * (H1: the page lights the candle and refills the soup only with the debug switch on. The torch lights the candle, and the
+ * cauldron fills the bowl; the commands stay for the tests and the measurements, which light and fill as they always did.)
  * The player lights the candle or blows it out, shuts the jack-in-the-box once it has popped, squeezes the doll, presses
  * the jambox, switches the lamp, or fills the soup or the urn. (Opening the jack is the pet's doing, never the player's:
  * the fright has to follow something the pet did.)
@@ -294,6 +297,11 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
     pressJambox(s, o, 'you', ev);
     return;
   }
+  if (o.kind === 'torch' && o.present) {
+    // The torch (H1, TE7): Rob lights it, or puts it out. Lit, it lights a candle close by, and the cauldron.
+    toggleTorch(s, o, ev);
+    return;
+  }
   if (o.kind === 'lamp' && o.present) {
     // The lava lamp's switch (thirteenth pass).
     switchLamp(s, o, 'you', ev);
@@ -312,6 +320,8 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
   else if (o.kind === 'jack' && o.state === 'open') setState(o, 'shut');
   else if (o.kind === 'soup' && o.state === 'empty') {
     setState(o, 'full');
+    // (Since H1 a debug refill: the cauldron is where soup comes from. Filled this way it is tepid.)
+    o.temp = 0.5;
     // A fresh bowl's smell: it catches the eye, strongly at first.
     catchEye(s, o, g.world.fillCatch);
   } else return;

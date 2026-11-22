@@ -801,6 +801,73 @@ export interface Genome {
     voiceCatch: number;
   };
 
+  /**
+   * Hot and cold (H1, 11/21: Rob's TE1 to TE8, TE15 to TE17, on HQ's defaults). Temperatures run 0 (the cold end) to 1 (the
+   * hot end), 0.5 the middle; the comfortable band is `bandLow` to `bandHigh` (the middle third), where it changes nothing.
+   *
+   * Heat is a sense (TE5): a thing that gives off heat (its `senses.heat` in world.ts: the lit torch, the lit cauldron, the
+   * lit candle, the bed) warms the air around it by its strength, less the further away it is, along the room and in
+   * height, to nothing at its range. The room's own air is `roomAir` (D1 will make it warmer by day, cooler at night).
+   *
+   * Its body drifts toward the air where it stands at no more than `bodyPerSec` a second (a quarter of the slowest
+   * feeling's own climb, tiredness's 0.001: TE2), at full speed while the gap is `bodyFullGap` or more and slower as it
+   * closes. Exercise warms it `perEffort` a unit of effort (the third output of the body's converter, body.ts). Eating
+   * moves it `foodWarms` of the food's own warmth past the middle (hot soup warms it, cold soup cools it).
+   *
+   * Rob's table (TE3), `climbs`, by feeling: +1 climbs faster when hot (and slower when cold), -1 slower when hot (and
+   * faster when cold). Past the band it scales how fast each feeling climbs by itself (its own drift and its own climb, the
+   * genome's `chem.drives`), up to 1 ± `endTimes` at the very end; never what things add or take away. It never kills by
+   * itself (TE4): it hurts only through the feelings it speeds up.
+   *
+   * Food and drink carry their temperature (TE6): a bowl drifts toward the air where it is, the gap halving every
+   * `foodHalfLifeSec` (hot soup is tepid in about 2 minutes, unless it stands by a fire). The cauldron's soup is `hotSoup`
+   * while it is lit and `coldSoup` while it is not. Soup by its warmth (TE17): hot is today's soup and also eases boredom
+   * `soupHotFun`; tepid and cold are today's soup without its sleepiness, and cold also bores it `soupColdBored` and
+   * refreshes it (tiredness −`soupColdRefresh`).
+   *
+   * The torch (TE7) and the cauldron (TE8): a lit torch within `lightsWithin` steps along the room lights a candle as it
+   * comes close, and keeps the cauldron lit while it stays close. An empty bowl within `fillRange` of the cauldron is filled
+   * `fillSec` after it got there. Touched, the lit torch burns `torchBurn` and the lit cauldron `cauldronBurn` (the candle,
+   * `world.candleBurn`). The lit torch's light is between the candle's and the lava lamp's.
+   *
+   * It feels hot or cold plainly (for a word, TR4) from `feelRamp` past the band's edge.
+   */
+  heat: {
+    roomAir: number;
+    bandLow: number;
+    bandHigh: number;
+    endTimes: number;
+    climbs: Record<DriveName, number>;
+    bodyPerSec: number;
+    bodyFullGap: number;
+    perEffort: number;
+    foodWarms: number;
+    foodHalfLifeSec: number;
+    hotSoup: number;
+    coldSoup: number;
+    soupHotFun: number;
+    soupColdBored: number;
+    soupColdRefresh: number;
+    torchHeat: number;
+    torchRange: number;
+    cauldronHeat: number;
+    cauldronRange: number;
+    candleHeat: number;
+    candleRange: number;
+    bedHeat: number;
+    bedRange: number;
+    torchBurn: number;
+    cauldronBurn: number;
+    torchGlow: number;
+    torchLightRange: number;
+    torchLightPull: number;
+    torchSleepShare: number;
+    lightsWithin: number;
+    fillRange: number;
+    fillSec: number;
+    feelRamp: number;
+  };
+
   /** Appearance (C1b: the colours, size, roundness, ear count and eye size, and the lab's six shape genes). Only the view reads these. */
   look: LookGenes;
 }
@@ -1379,6 +1446,43 @@ export function defaultGenome(): Genome {
       swatHurt: 0,
       swatScare: 0,
       voiceCatch: 0.5,
+    },
+
+    // (H1, 11/21: HQ's defaults, not tuned. Rob's table in `climbs`; the body a quarter of tiredness's own 0.001 a second.)
+    heat: {
+      roomAir: 0.5,
+      bandLow: 1 / 3,
+      bandHigh: 2 / 3,
+      endTimes: 0.5,
+      climbs: { hunger: -1, tiredness: 1, boredom: -1, loneliness: -1, distress: 1, pain: 1, fear: 1 },
+      bodyPerSec: 0.00025,
+      bodyFullGap: 0.1,
+      perEffort: 0.001,
+      foodWarms: 0.1,
+      foodHalfLifeSec: 90,
+      hotSoup: 0.9,
+      coldSoup: 0.1,
+      soupHotFun: 0.08,
+      soupColdBored: 0.05,
+      soupColdRefresh: 0.08,
+      torchHeat: 0.6,
+      torchRange: 40,
+      cauldronHeat: 0.45,
+      cauldronRange: 25,
+      candleHeat: 0.15,
+      candleRange: 12,
+      bedHeat: 0.12,
+      bedRange: 8,
+      torchBurn: 0.75,
+      cauldronBurn: 0.9,
+      torchGlow: 0.3,
+      torchLightRange: 32,
+      torchLightPull: 0.3,
+      torchSleepShare: 0.4,
+      lightsWithin: 12,
+      fillRange: 14,
+      fillSec: 8,
+      feelRamp: 0.1,
     },
 
     look: { ...DEFAULT_LOOK },

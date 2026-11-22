@@ -2,10 +2,11 @@
 // shelf), a piece of the room's structure you could drag (R1).
 
 import type { Critter, PieceName, SimState } from '../../core/index.ts';
-import { CLASSES, HIGH_SHELF, LOW_SHELF, PIECE_DEFS, canGoOnPlatform, ladderReaches } from '../../core/index.ts';
+import { CLASSES, HIGH_SHELF, LOW_SHELF, PIECE_DEFS, WALL_SPOT, canGoOnPlatform, canGoOnWall, ladderReaches, wallSpotIndex } from '../../core/index.ts';
+import { WALL_SPOT_HEIGHT } from '../../core/index.ts';
 import { PLANT_STEM, plantStage } from './garden.ts';
 import { FLOOR_Y, PLATFORM_HALF_PX, PLATFORM_TOP, PX_PER_UNIT, TRAMPOLINE_TOP, levelPx, roomToPx, standPx } from './stage.ts';
-import { heldLift } from './things.ts';
+import { TORCH_HANG, heldLift } from './things.ts';
 
 /**
  * Is this point over a floating platform's top, where a thing dragged there would be put on it? Its id, or null.
@@ -23,7 +24,13 @@ export function platformAt(s: SimState, px: number, py: number): number | null {
  * Is this point over a surface's top, where a thing dragged there would be put on it (R1)? The platform's id, or a
  * shelf (`HIGH_SHELF`, `LOW_SHELF`), or null for the floor. (Above its board, up to a thing's height, counts.)
  */
-export function surfaceAt(s: SimState, px: number, py: number): number | null {
+export function surfaceAt(s: SimState, px: number, py: number, kind?: string): number | null {
+  // (H1: the torch can go in a wall spot's ring: anywhere near the bracket counts.)
+  if (kind && canGoOnWall(kind as Parameters<typeof canGoOnWall>[0])) {
+    const top = FLOOR_Y - levelPx(WALL_SPOT_HEIGHT);
+    const spots = s.wallSpots ?? [];
+    for (let i = 0; i < spots.length; i++) if (Math.abs(px - roomToPx(spots[i])) <= 40 && py > top - 70 && py < top + 50) return WALL_SPOT - i;
+  }
   const platform = platformAt(s, px, py);
   if (platform !== null) return platform;
   if (!s.structure) return null;
@@ -59,6 +66,11 @@ export function canGoUp(kind: string): boolean {
   return canGoOnPlatform(kind as Parameters<typeof canGoOnPlatform>[0]);
 }
 
+/** How much lower the torch hangs on a wall spot (pixels), else 0. */
+function hang(on: number): number {
+  return wallSpotIndex(on) >= 0 ? TORCH_HANG : 0;
+}
+
 /** What did the player click on? */
 export function hitTest(
   s: SimState,
@@ -91,10 +103,13 @@ export function hitTest(
       ((name === 'jambox' || name === 'playing jambox') && dx < 32 && y > FLOOR_Y - 75) ||
       (o.kind === 'plant' && dx < 26 && y > FLOOR_Y - 34 - PLANT_STEM[plantStage(o.state)] - 22) ||
       (o.kind === 'urn' && dx < 22 && y > FLOOR_Y - 58) ||
+      // (H1. On a wall spot the torch hangs a little lower.)
+      (o.kind === 'torch' && dx < 18 && y > FLOOR_Y - 96 + hang(o.on) && y < FLOOR_Y + 12 + hang(o.on)) ||
+      (o.kind === 'cauldron' && dx < 42 && y > FLOOR_Y - 72) ||
       // (Up in the air; not where the pet stands on it.)
       (name === 'platform' && dx < PLATFORM_HALF_PX + 10 && py > FLOOR_Y - PLATFORM_TOP && py < FLOOR_Y - PLATFORM_TOP + 34);
     // (A thing up on the platform, or a shelf: only where it is drawn, not the whole column under it.)
-    if (onIt && (lift >= PLATFORM_TOP || (o.on !== -1 && lift > 0)) && y > FLOOR_Y + 12) continue;
+    if (onIt && (lift >= PLATFORM_TOP || (o.on !== -1 && lift > 0)) && y > FLOOR_Y + 12 + hang(o.on)) continue;
     if (onIt) return { kind: 'object', cls: o.cls, id: o.id, square: true };
   }
   // 2. Otherwise a click on a critter is a tap ("this is about you"): the nearest one, if two overlap. (Not once it has

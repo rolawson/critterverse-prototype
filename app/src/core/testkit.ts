@@ -555,3 +555,49 @@ export function asVersion8Save(s: SimState): string {
   old.version = 8;
   return JSON.stringify(old);
 }
+
+// --- H1: hot and cold -----------------------------------------------------------------------------------------------
+
+/**
+ * The full room with every fire going (H1): the torch lit on its first wall spot (which lights the candle), then moved to
+ * the second (which lights the cauldron), and the bowl's soup hot. The critter stands at `x`, where it sees all of them.
+ */
+export function lightEverything(s: SimState, x = 205): void {
+  const torch = s.objects.find((o) => o.kind === 'torch')!;
+  if (torch.state !== 'lit') step(s, [{ type: 'toggle', id: torch.id }]);
+  run(s, 2);
+  step(s, [{ type: 'move', id: torch.id, x: s.wallSpots![1], onto: -6 }]);
+  run(s, 2);
+  const bowl = s.objects.find((o) => o.kind === 'soup')!;
+  if (bowl.state === 'empty') step(s, [{ type: 'toggle', id: bowl.id }]);
+  bowl.temp = s.critters[0].genome.heat.hotSoup;
+  s.critters[0].pet.x = x;
+}
+
+/**
+ * Say a word at a thing, the way Rob teaches a name: tap the thing (point at it), wait for it to look, say the word, and
+ * pat. One go. Returns false if it couldn't see the thing.
+ */
+export function sayAt(s: SimState, cls: ClassName, word: string, opts: { pat?: boolean; events?: SimEvent[] } = {}): boolean {
+  const { pat = true, events = [] } = opts;
+  const c = CLASSES.indexOf(cls);
+  runUntil(s, () => s.objects.some((o) => o.cls === c && o.present && inSight(s, s.critters[0], o.x)), ticks(15), events);
+  const pointed = step(s, [{ type: 'point', cls: c }]);
+  for (const e of pointed) events.push(e);
+  if (pointed.some((e) => e.type === 'unseen')) return false;
+  runUntil(s, () => s.critters[0].pet.attention === c, ticks(2), events);
+  for (const e of typeAndSay(s, word)) events.push(e);
+  if (pat) {
+    for (const e of run(s, ticks(1))) events.push(e);
+    for (const e of step(s, [{ type: 'pat' }])) events.push(e);
+  }
+  for (const e of run(s, ticks(2))) events.push(e);
+  return true;
+}
+
+/** What a word means to the first critter now, as `kind:name` (or '' for nothing), and whether it knows it. */
+export function meaningNow(s: SimState, word: string): { meaning: string; known: boolean; strength: number } {
+  const w = s.critters[0].lang.words.find((x) => x.text === word);
+  const m = w ? meaningOf(w) : null;
+  return { meaning: m ? `${m.kind}:${meaningName(m)}` : '', known: !!w?.known, strength: m?.strength ?? 0 };
+}

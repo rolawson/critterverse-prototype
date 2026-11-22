@@ -68,6 +68,11 @@ export function meaningPhrase(kind: MeaningKind, name: string): string {
       return `the feeling "${name}"`;
     case 'yelp':
       return `its "${name}" cry`;
+    // (H1: a trait a thing shows, and its body feeling hot or cold.)
+    case 'trait':
+      return `things that are "${name}"`;
+    case 'body':
+      return `itself ${name}`;
   }
 }
 

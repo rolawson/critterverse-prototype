@@ -5,10 +5,10 @@ import { attentionInputLabels, decisionInputLabels, remapTract } from './brain.t
 import type { Genome } from './genome.ts';
 import { RETUNED_V11, RETUNED_V12, completeGenome, defaultGenome, retune } from './genome.ts';
 import type { Critter, ClassName, KindName, Layout, LayoutKey, SimState, Tract, WorldObject } from './types.ts';
-import { CLASSES, DRIVES, RENAMED, RETIRED, RETIRED_KINDS, YELPS, currentLayout } from './types.ts';
+import { CLASSES, DRIVES, RENAMED, RETIRED, RETIRED_KINDS, TRAITS, YELPS, currentLayout } from './types.ts';
 import { KIND_DEFS, affordanceFor as affordanceFrom, DOLL_SQUEAK, JACK_POP, MAT_LEFT, MAT_RIGHT, PLATFORM_HEIGHT } from './world.ts';
 import { HIDDEN_SCORE, JAM_MINUTES, zeros } from './base.ts';
-import { newGlimmer, newStructure } from './room.ts';
+import { newGlimmer, newStructure, newWallSpots } from './room.ts';
 import type { OneCritterSave } from './save.ts';
 import { notASave } from './save.ts';
 import { GLIMMER_PAIRS, glimmerSource } from './things/glimmers.ts';
@@ -389,6 +389,23 @@ export function fillCritter(s: SimState, me: Critter): void {
     if (!me.lang.aim) me.lang.aim = { at: -1, cls: -1, amount: 0 };
   }
   if (me.pet && typeof me.pet === 'object' && me.pet.tiltUntil === undefined) me.pet.tiltUntil = -1;
+  // (H1: neither hot nor cold, and no word yet for a trait or for feeling hot. Laid out by TRAITS.)
+  if (me.pet && typeof me.pet === 'object' && me.pet.temp === undefined) me.pet.temp = 0.5;
+  if (me.lang && typeof me.lang === 'object') {
+    const pad = (a: unknown): number[] => (Array.isArray(a) ? a : []).concat(new Array<number>(TRAITS.length).fill(0)).slice(0, TRAITS.length);
+    if (Array.isArray(me.lang.words)) {
+      for (const w of me.lang.words) {
+        if (!w || typeof w !== 'object') continue;
+        if (!Array.isArray(w.trait) || w.trait.length < TRAITS.length) w.trait = pad(w.trait);
+        if (!Array.isArray(w.body) || w.body.length < TRAITS.length) w.body = pad(w.body);
+      }
+    }
+    const l = me.lang.listening as Critter['lang']['listening'] | undefined;
+    if (l && typeof l === 'object') {
+      if (!Array.isArray(l.trait) || l.trait.length < TRAITS.length) l.trait = pad(l.trait);
+      if (!Array.isArray(l.body) || l.body.length < TRAITS.length) l.body = pad(l.body);
+    }
+  }
   // (No yuck's lesson under way: thirteenth pass, section 7.)
   if (me.chem && typeof me.chem === 'object' && typeof me.chem.yuck !== 'number') me.chem.yuck = 0;
   // (Getting used to things is one rule since 11/21: a save from before carries its counts for the squeak, the jack's pop
@@ -431,6 +448,21 @@ export function fillCritter(s: SimState, me: Critter): void {
     }
     if (!p.letDown || typeof p.letDown !== 'object') p.letDown = { kind: '', drive: -1, until: -1 };
   }
+}
+
+/**
+ * A version 15 save (R1, before H1) up to version 16: the room gets its wall spots where a new room has them, as
+ * levels of their own (the torch, which comes in on the first one, is added with the room's other new things on load), and
+ * the soup in its bowl is tepid. Each critter's temperature is the middle (`fillCritter`).
+ */
+export function upgradeToHeat(s: SimState): void {
+  (s as { version: number }).version = 16;
+  if (s.wallSpots === undefined && (s.room === 'classic' || s.room === 'full')) {
+    const w = newWallSpots(s.room);
+    if (w) s.wallSpots = w;
+  }
+  // (Every critter's temperature, and the bowl's soup, in the middle: filled by `fillCritter` and here.)
+  if (Array.isArray(s.objects)) for (const o of s.objects) if (o && o.kind === 'soup' && o.temp === undefined) o.temp = 0.5;
 }
 
 /**

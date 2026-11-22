@@ -6,8 +6,9 @@ import { DEC, decisionInputLabels, decisionInputs } from './brain.ts';
 import { feelStrength, inDoubt, isGuessing, meaningName, meaningOf, shownOf, shownText } from './language.ts';
 import { HIDDEN_SCORE, musicPlayedSec, tooMuchMusic, whyNoSleep } from './sim.ts';
 import { lowName } from './low.ts';
-import type { Critter, ActionPhase, ClassName, DriveName, KindName, MeaningKind, SimState, VerbName, YelpName } from './types.ts';
-import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, YELPS } from './types.ts';
+import type { Critter, ActionPhase, ClassName, DriveName, KindName, MeaningKind, SimState, TraitName, VerbName, YelpName } from './types.ts';
+import { CLASSES, DRIVES, FEELINGS, TICK_HZ, TRAITS, VERBS, YELPS } from './types.ts';
+import { airFor, bodyTrait, climbTimesFor } from './heat.ts';
 
 export interface ThinkingWord {
   /** The word as the pet stores it (lowercase): what "forget" takes. */
@@ -26,6 +27,11 @@ export interface ThinkingWord {
   from: number | null;
   /** The other critter in the room knows this word too (UI8). */
   both: boolean;
+  /**
+   * Its other sense (H1, TR4: one word, two senses): a word mostly about a trait in things that it has also learned for
+   * its own body ("hot": hot things, and itself hot), or the other way round. Null when it has only the one.
+   */
+  alsoSense: { kind: MeaningKind; name: string; strength: number } | null;
 }
 
 export interface Thinking {
@@ -75,6 +81,12 @@ export interface Thinking {
   feeling: { drive: DriveName; adjective: string; strength: number; /** Strong enough that a word said now, and a pat, would be taken as being about it. */ plain: boolean; wordKnown: boolean } | null;
   /** The cry it made a moment ago, while a word said now would still be about it. */
   yelp: { name: YelpName; strength: number; /** Fresh enough that a word said now would be taken as being about it. */ recent: boolean; wordKnown: boolean } | null;
+  /**
+   * Its body temperature (H1, TE1): 0 the cold end, 1 the hot end; the comfortable band; the air where it stands; whether
+   * it is hot or cold (past the band) or neither; and how many times as fast each feeling climbs by itself now (1 in the
+   * band: Rob's table).
+   */
+  temperature: { value: number; air: number; bandLow: number; bandHigh: number; trait: TraitName | null; climbs: { drive: DriveName; times: number }[] };
 }
 
 const FEELING = FEELINGS;
@@ -154,7 +166,16 @@ export function inspect(s: SimState, me: Critter): Thinking {
     w.who.forEach((a, p) => consider('who', 'itself', a, m?.kind === 'who' && m.index === p));
     w.feel.forEach((a, d) => consider('feel', FEELINGS[DRIVES[d]], a, m?.kind === 'feel' && m.index === d));
     w.yelp.forEach((a, y) => consider('yelp', YELPS[y], a, m?.kind === 'yelp' && m.index === y));
+    // (H1: a trait things show, and its body hot or cold. Taught "hot" only at the soup, the main meaning is the soup and
+    // the trait is the other guess: the panel shows it thinks "hot" means soup.)
+    const twin = (kind: MeaningKind, i: number): boolean => !!m && m.index === i && ((m.kind === 'trait' && kind === 'body') || (m.kind === 'body' && kind === 'trait'));
+    (w.trait ?? []).forEach((a, t) => !twin('trait', t) && consider('trait', TRAITS[t], a, m?.kind === 'trait' && m.index === t));
+    (w.body ?? []).forEach((a, t) => !twin('body', t) && consider('body', `feeling ${TRAITS[t]}`, a, m?.kind === 'body' && m.index === t));
+    const twinOf = m && (m.kind === 'trait' || m.kind === 'body') ? (m.kind === 'trait' ? 'body' : 'trait') : null;
+    const twinStrength = twinOf ? ((twinOf === 'trait' ? w.trait : w.body)?.[m!.index] ?? 0) : 0;
+    const alsoSense = twinOf && twinStrength >= me.genome.lang.knownThreshold ? { kind: twinOf as MeaningKind, name: twinOf === 'trait' ? TRAITS[m!.index] : `feeling ${TRAITS[m!.index]}`, strength: twinStrength } : null;
     return {
+      alsoSense,
       text: w.text,
       shown: shownOf(w),
       known: w.known,
@@ -244,5 +265,13 @@ export function inspect(s: SimState, me: Critter): Thinking {
     asleepFor: me.pet.asleep ? Math.max(0, (me.pet.wakeAt - s.tick) / TICK_HZ) : null,
     feeling,
     yelp,
+    temperature: {
+      value: me.pet.temp,
+      air: airFor(s, me),
+      bandLow: me.genome.heat.bandLow,
+      bandHigh: me.genome.heat.bandHigh,
+      trait: bodyTrait(me) >= 0 ? TRAITS[bodyTrait(me)] : null,
+      climbs: DRIVES.map((drive, d) => ({ drive, times: climbTimesFor(me, d) })),
+    },
   };
 }

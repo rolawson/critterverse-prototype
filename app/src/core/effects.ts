@@ -2,7 +2,7 @@
 // ball rolling, the jack popping, the flower eaten, a throw). Disappointment is judged here too (the mind's, 11/21).
 
 import { applyDriveChanges, driftDrive, injectPunishment } from './chemistry.ts';
-import { effortOf, exertion } from './body.ts';
+import { effortOf, exertion, exertionHeat } from './body.ts';
 import { felt, freshness, sourceOf, wears } from './mind.ts';
 import { lowMods } from './low.ts';
 import { critterOfBody } from './others.ts';
@@ -24,6 +24,7 @@ import { switchLamp } from './things/light.ts';
 import { pressJambox } from './things/music.ts';
 import { useWater } from './things/plant.ts';
 import { getUsedTo, usedTo } from './used.ts';
+import { foodHeat, warmBy } from './heat.ts';
 
 /**
  * What let it down just now, if anything, while its frown shows (Rob, 11/21: the let-down is a disappointment now). The
@@ -107,6 +108,8 @@ export function exert(me: Critter, effort: number): void {
     const v = cost[DRIVES[d]];
     if (v) driftDrive(me, d, v);
   }
+  // (The converter's third output: exercise warms it. H1, TE5.)
+  warmBy(me, exertionHeat(me.genome, effort));
 }
 
 /** Drives that build up a second while an action lasts, unpunished (see `drifts` in world.ts). */
@@ -125,6 +128,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   const aff = given.note.includes('{thing}') ? { ...given, note: given.note.replace('{thing}', obj ? CLASSES[obj.cls] : 'thing') } : given;
   // Your hand counts for less while it is angry, and for more while it is traumatised (twelfth pass).
   const scaleBy = obj?.kind === 'hand' ? lowMods(me).answers : 1;
+  // Food and drink carry their temperature (H1, TE6): eaten, a hot bowl warms it and a cold one cools it.
+  if (verb === 'eat' && obj && typeof obj.temp === 'number' && (aff.physical === 'empty' || aff.physical === 'consume' || aff.physical === 'drink')) warmBy(me, foodHeat(me.genome, obj.temp));
   const fearBefore = me.chem.drives[FEAR];
   const painBefore = me.chem.drives[PAIN];
   const before = me.chem.drives.slice();

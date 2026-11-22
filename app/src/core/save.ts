@@ -5,7 +5,7 @@ import { completeGenome } from './genome.ts';
 import type { Critter, KindName, SimState } from './types.ts';
 import { MAX_CRITTERS } from './base.ts';
 import { loadRoom } from './load.ts';
-import { fillCritter, upgradeOneCritterSave, upgradeToLevels } from './upgrade.ts';
+import { fillCritter, upgradeOneCritterSave, upgradeToHeat, upgradeToLevels } from './upgrade.ts';
 
 export function serialize(s: SimState): string {
   return JSON.stringify(s);
@@ -65,7 +65,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   let respread = false;
   let capped = false;
   let s: SimState;
-  if (savedVersion === 14 || savedVersion === 15) {
+  if (savedVersion === 14 || savedVersion === 15 || savedVersion === 16) {
     s = raw as SimState;
     const ids = Array.isArray(s.critters) ? s.critters.map((c) => (c && typeof c === 'object' ? c.id : NaN)) : [];
     if (
@@ -90,6 +90,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   for (const me of s.critters) fillCritter(s, me);
   // (Version 14, before R1: no structure and no levels yet. Everything stays where it was.)
   if ((s.version as number) === 14) upgradeToLevels(s);
+  // (Version 15, before H1: no wall spots in the save, no temperatures. Everything is in the middle: neither hot nor cold.)
+  if ((s.version as number) === 15) upgradeToHeat(s);
   if (s.glimmer && typeof s.glimmer === 'object') delete (s.glimmer as { habit?: unknown }).habit;
   return loadRoom(s, savedVersion, respread, capped);
 }

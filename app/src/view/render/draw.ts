@@ -11,7 +11,7 @@ import { drawAttentionRing, drawRoom } from './room.ts';
 import type { Previous } from './stage.ts';
 import { FLOOR_Y, PLATFORM_TOP, STAGE_H, STAGE_W, TRAMPOLINE_TOP, ellipse, lerp, roomToPx, view, worldWidthPx } from './stage.ts';
 import { drawStructure } from './structure.ts';
-import { drawCandleLight, drawLampLight, drawPlate, drawThing, heldLift } from './things.ts';
+import { drawCandleLight, drawLampLight, drawPlate, drawThing, drawTorchLight, heldLift } from './things.ts';
 
 export interface DrawOptions {
   /** A thing the player is dragging (its id), and where the pointer is, in stage pixels. Null when nothing is. */
@@ -76,6 +76,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   s.objects.forEach((o, i) => {
     if (o.present && o.kind === 'candle' && o.state === 'lit') drawCandleLight(ctx, s, objPx[i], heldLift(s, o));
     if (o.present && o.kind === 'lamp' && o.state === 'on') drawLampLight(ctx, s, objPx[i]);
+    if (o.present && o.kind === 'torch' && o.state === 'lit') drawTorchLight(ctx, s, objPx[i], heldLift(s, o));
   });
   // Bed, trampoline and platform first: the pet lies on the bed, bounces on both, and stands on the platform.
   s.objects.forEach((o, i) => {

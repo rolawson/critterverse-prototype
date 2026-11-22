@@ -29,14 +29,40 @@
 // it isn't relearned against whatever is going on (sim.ts gives it its effect: a little of the feeling, and an answer).
 
 import type { Critter, HeardWord, MeaningKind, SimEvent, SimState, WordEntry, WorldObject } from './types.ts';
-import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, WHO, YELPS } from './types.ts';
+import { CLASSES, DRIVES, FEELINGS, TICK_HZ, TRAITS, VERBS, WHO, YELPS } from './types.ts';
 import { affordanceFor } from './world.ts';
 import { thingOfClass } from './others.ts';
+import { bodyStrength, traitOf } from './heat.ts';
 
 export const MAX_WORDS_PER_UTTERANCE = 5;
 export const MAX_WORD_LENGTH = 14;
 
-const KINDS: readonly MeaningKind[] = ['noun', 'verb', 'who', 'feel', 'yelp'];
+/**
+ * (H1: a trait a thing shows, and how its own body feels, come after the five older kinds. A word said at the hot soup is
+ * about the soup and its heat at once; when the two are level, the thing wins, as a child's first guess at a new word is
+ * the whole thing. Across different hot things the heat is what stays the same, and wins: TR2.)
+ */
+const KINDS: readonly MeaningKind[] = ['noun', 'verb', 'who', 'feel', 'yelp', 'trait', 'body'];
+/** Kinds about its inside: how it feels, a cry, and (H1) how its body feels hot or cold. */
+const INNER: readonly MeaningKind[] = ['feel', 'yelp', 'body'];
+function inner(kind: MeaningKind): boolean {
+  return INNER.includes(kind);
+}
+/**
+ * One word, two senses (H1, TR4): a trait a thing shows and its body's feeling of the same trait ("hot" for the hot soup
+ * and for itself hot) are not rivals. Neither pushes the other down, and holding both is not being torn.
+ */
+function sameSense(a: MeaningKind, ai: number, b: MeaningKind, bi: number): boolean {
+  return ai === bi && ((a === 'trait' && b === 'body') || (a === 'body' && b === 'trait'));
+}
+/**
+ * A thing and how it is are not rivals for a word (H1, TR2): said at the hot soup, "hot" may be about the soup or its
+ * heat, and only another hot thing can tell which. So a word that is mostly about a thing doesn't push its trait down;
+ * once the trait is what stays the same across things, it is the main meaning, and that pushes the things down.
+ */
+function spares(main: MeaningKind, kind: MeaningKind): boolean {
+  return main === 'noun' && kind === 'trait';
+}
 /**
  * A word in doubt (pass 15) was about a thing or an action, and the doubt is about which: it moves only among those. (A
  * scolded pet is plainly upset and has just cried out, and without this the word it is being corrected on drifted to
@@ -218,7 +244,7 @@ export interface Meaning {
   strength: number;
 }
 
-type Links = Pick<WordEntry, 'noun' | 'verb' | 'who' | 'feel' | 'yelp'>;
+type Links = Pick<WordEntry, 'noun' | 'verb' | 'who' | 'feel' | 'yelp' | 'trait' | 'body'>;
 
 function linksOf(w: Links, kind: MeaningKind): number[] {
   switch (kind) {
@@ -230,6 +256,11 @@ function linksOf(w: Links, kind: MeaningKind): number[] {
       return w.who;
     case 'feel':
       return w.feel;
+    // (A word made by hand, in a test, may have none yet: H1.)
+    case 'trait':
+      return (w.trait ??= new Array<number>(TRAITS.length).fill(0));
+    case 'body':
+      return (w.body ??= new Array<number>(TRAITS.length).fill(0));
     default:
       return w.yelp;
   }
@@ -252,6 +283,9 @@ export function meaningName(m: Meaning): string {
   if (m.kind === 'verb') return VERBS[m.index];
   if (m.kind === 'feel') return FEELINGS[DRIVES[m.index]];
   if (m.kind === 'yelp') return YELPS[m.index];
+  // (H1: "hot" for a hot thing; "feeling hot" for itself.)
+  if (m.kind === 'trait') return TRAITS[m.index];
+  if (m.kind === 'body') return `feeling ${TRAITS[m.index]}`;
   return 'itself';
 }
 
@@ -265,7 +299,11 @@ export function torn(me: Critter, w: WordEntry): boolean {
   let first = 0;
   let second = 0;
   for (const kind of KINDS) {
-    for (const v of linksOf(w, kind)) {
+    // (A trait and its body's feeling are one word's two senses, not two meanings: H1. Counted once, at the stronger.)
+    if (kind === 'body') continue;
+    const links = linksOf(w, kind);
+    for (let i = 0; i < links.length; i++) {
+      const v = kind === 'trait' ? Math.max(links[i], linksOf(w, 'body')[i] ?? 0) : links[i];
       if (v > first) {
         second = first;
         first = v;
@@ -326,6 +364,23 @@ export function wordFor(me: Critter, kind: MeaningKind, index: number): WordEntr
   return best;
 }
 
+/**
+ * Its word for its body hot or cold (H1, TR4): a known word mostly about that, or one mostly about the same trait in
+ * things that it has also learned for itself (one word, two senses: "hot").
+ */
+export function bodyWordFor(me: Critter, trait: number): WordEntry | null {
+  const own = wordFor(me, 'body', trait);
+  if (own) return own;
+  const g = me.genome.lang;
+  let best: WordEntry | null = null;
+  for (const w of me.lang.words) {
+    if (!w.known || !((w.body?.[trait] ?? 0) >= g.knownThreshold)) continue;
+    const m = meaningOf(w);
+    if (m?.kind === 'trait' && m.index === trait && (!best || w.body[trait] > best.body[trait])) best = w;
+  }
+  return best;
+}
+
 function findOrAddWord(me: Critter, text: string, keep: readonly string[]): WordEntry | null {
   const found = findWord(me, text);
   if (found) return found;
@@ -353,6 +408,8 @@ function findOrAddWord(me: Critter, text: string, keep: readonly string[]): Word
     who: new Array<number>(WHO.length).fill(0),
     feel: new Array<number>(DRIVES.length).fill(0),
     yelp: new Array<number>(YELPS.length).fill(0),
+    trait: new Array<number>(TRAITS.length).fill(0),
+    body: new Array<number>(TRAITS.length).fill(0),
     timesHeard: 0,
     known: false,
   };
@@ -442,11 +499,12 @@ export function feelStrength(s: SimState, me: Critter, drive: number): number {
   return strength > 1 ? 1 : strength;
 }
 
-/** The strongest feeling or cry on its mind right now, 0 to 1. */
+/** The strongest feeling or cry on its mind right now, 0 to 1 (H1: feeling hot or cold too). */
 function innerStrongest(s: SimState, me: Critter): number {
   let strongest = 0;
   for (let d = 0; d < DRIVES.length; d++) strongest = Math.max(strongest, feelStrength(s, me, d));
   for (const y of me.lang.yelpTrace) strongest = Math.max(strongest, y);
+  for (let t = 0; t < TRAITS.length; t++) strongest = Math.max(strongest, bodyStrength(me, t));
   return strongest;
 }
 
@@ -458,12 +516,23 @@ function innerStrongest(s: SimState, me: Critter): number {
 function plainInside(s: SimState, me: Critter, scale = 1): boolean {
   const g = me.genome.lang;
   for (let d = 0; d < DRIVES.length; d++) if (feelStrength(s, me, d) >= g.feelHoldAbove * scale) return true;
+  for (let t = 0; t < TRAITS.length; t++) if (bodyStrength(me, t) >= g.feelHoldAbove * scale) return true;
   return me.lang.yelpTrace.some((y) => y >= g.yelpHoldAbove * scale);
 }
 
-/** A feeling or a cry as it is in its mind right now, before any cap: 0 to 1. */
+/** A feeling, a cry or (H1) its body hot or cold, as it is in its mind right now, before any cap: 0 to 1. */
 function innerOf(s: SimState, me: Critter, kind: MeaningKind, index: number): number {
+  if (kind === 'body') return bodyStrength(me, index);
   return kind === 'feel' ? feelStrength(s, me, index) : me.lang.yelpTrace[index];
+}
+
+/**
+ * The trait a thing of this class shows right now (H1, TR1): hot, cold or -1. A word said at the thing is about this
+ * too, as much as about the thing.
+ */
+export function traitOfClass(s: SimState, me: Critter, cls: number): number {
+  const o = thingOfClass(s, me, cls);
+  return o ? traitOf(s, o) : -1;
 }
 
 /**
@@ -498,7 +567,13 @@ function muteInner(me: Critter): number {
 export function presenceNow(s: SimState, me: Critter, kind: MeaningKind, index: number): number {
   const g = me.genome.lang;
   const mute = 1 - g.pointingMutesOthers * singledOut(me);
-  if (kind === 'feel' || kind === 'yelp') {
+  // (H1: a trait is as present as the thing that shows it, pointed at or looked at: the hot soup's heat with the soup.)
+  if (kind === 'trait') {
+    let most = 0;
+    for (let c = 0; c < CLASSES.length; c++) if (traitOfClass(s, me, c) === index) most = Math.max(most, presenceNow(s, me, 'noun', c));
+    return most;
+  }
+  if (inner(kind)) {
     const cap = selectedNow(me) > 0 && !tappedForName(me) ? 1 : g.innerCap;
     return innerOf(s, me, kind, index) * muteInner(me) * cap;
   }
@@ -537,6 +612,8 @@ export function startListening(s: SimState, me: Critter): void {
     who: WHO.map((_, p) => presenceNow(s, me, 'who', p)),
     feel: DRIVES.map((_, d) => presenceNow(s, me, 'feel', d)),
     yelp: YELPS.map((_, y) => presenceNow(s, me, 'yelp', y)),
+    trait: TRAITS.map((_, t) => presenceNow(s, me, 'trait', t)),
+    body: TRAITS.map((_, t) => presenceNow(s, me, 'body', t)),
   };
 }
 
@@ -565,7 +642,7 @@ function holding(s: SimState, me: Critter): boolean {
  */
 function answerPresence(s: SimState, me: Critter, kind: MeaningKind, index: number, held = holding(s, me), from = -1): number {
   const g = me.genome.lang;
-  if (kind === 'feel' || kind === 'yelp') {
+  if (inner(kind)) {
     const full = innerOf(s, me, kind, index) * muteInner(me);
     // Tapped (once it has a name), or a pat straight after the word: it is about how it feels.
     return held || (selectedNow(me) > 0 && !tappedForName(me)) ? full : full * g.confirmSpill;
@@ -603,8 +680,8 @@ function nameLanded(me: Critter, w: WordEntry): void {
     me.brain.shown[m.index] = 0;
   }
   if (m.kind === 'who') me.brain.called = 0;
-  // Tapped for a name, a feeling or a cry: that has been used up.
-  if (m.kind === 'who' || m.kind === 'feel' || m.kind === 'yelp') me.brain.selected = 0;
+  // Tapped for a name, a feeling or a cry (or feeling hot: H1): that has been used up.
+  if (m.kind === 'who' || inner(m.kind)) me.brain.selected = 0;
 }
 
 /** Is the pet still waiting to find out what a word means? */
@@ -640,12 +717,12 @@ function afterChange(s: SimState, me: Critter, w: WordEntry, ev: SimEvent[]): He
   const after = meaningOf(w);
   if (after) {
     // A word for a feeling or a cry lets go of the thing or action it happened to be heard with, more firmly than usual.
-    const inner = after.kind === 'feel' || after.kind === 'yelp';
-    const squash = (inner ? g.innerOneMeaning : g.oneMeaningPerWord) * after.strength;
+    const squash = (inner(after.kind) ? g.innerOneMeaning : g.oneMeaningPerWord) * after.strength;
     for (const kind of KINDS) {
       const links = linksOf(w, kind);
       for (let i = 0; i < links.length; i++) {
-        if (!(after.kind === kind && after.index === i)) links[i] *= 1 - squash;
+        // (A trait's other sense, its body's feeling of it, stays: one word, two senses. H1, TR4.)
+        if (!(after.kind === kind && after.index === i) && !sameSense(after.kind, after.index, kind, i) && !spares(after.kind, kind)) links[i] *= 1 - squash;
       }
     }
   }
@@ -674,11 +751,17 @@ function afterChange(s: SimState, me: Critter, w: WordEntry, ev: SimEvent[]): He
  * unlucky moment doesn't steer the pet); a word at the "known" threshold calls at full volume.
  * Returns how loudly the word called the pet by name.
  */
-function callBrain(me: Critter, w: WordEntry, share = 1): number {
+function callBrain(s: SimState, me: Critter, w: WordEntry, share = 1): number {
   const g = me.genome.lang;
   for (let c = 0; c < w.noun.length; c++) {
     const call = callVolume(w.noun[c], g.quietBelow, g.knownThreshold) * share;
     if (call > me.brain.heardNoun[c]) me.brain.heardNoun[c] = call;
+  }
+  // A word for a trait calls for whatever shows it now (H1): "eat hot" turns its head to the hot things.
+  for (let t = 0; t < (w.trait?.length ?? 0); t++) {
+    const call = callVolume(w.trait[t], g.quietBelow, g.knownThreshold) * share;
+    if (!(call > 0)) continue;
+    for (let c = 0; c < CLASSES.length; c++) if (call > me.brain.heardNoun[c] && traitOfClass(s, me, c) === t) me.brain.heardNoun[c] = call;
   }
   for (let v = 0; v < w.verb.length; v++) {
     const call = callVolume(w.verb[v], g.quietBelow, g.knownThreshold) * share;
@@ -742,7 +825,7 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     if (guess) {
       near = { heard: unit, word: guess.text };
       const m = meaningOf(guess);
-      const called = callBrain(me, guess, g.nearStrength);
+      const called = callBrain(s, me, guess, g.nearStrength);
       if (called > nameCall) nameCall = called;
       if (m && m.kind === 'verb') heardKnownVerb = true;
       if (m && m.kind !== 'who') otherCall = true;
@@ -772,12 +855,19 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     if (cryJustNow(s, me) >= 0 && !doubted && g.cryPairShare > 0) confirmLinks(s, me, w, g.cryPairShare * plastic, PAIRED, true);
 
     const report = afterChange(s, me, w, ev);
+    // A word it knew for a thing that turns out to be about how things are (H1, TR2: "hot" said at the soup, then at the
+    // torch): it has worked something out, and says so, as when it learns a word.
+    const nowMain = meaningOf(w);
+    if (w.known && !report.justLearned && before && nowMain && (nowMain.kind === 'trait' || nowMain.kind === 'body') && (nowMain.kind !== before.kind || nowMain.index !== before.index)) {
+      report.justLearned = true;
+      ev.push({ type: 'learned', tick: s.tick, word: w.text, shown: shownOf(w), kind: nowMain.kind, name: meaningName(nowMain) });
+    }
     if (overheard) {
       heard.push(doubted ? { ...report, known: false } : report);
       continue;
     }
     nameLanded(me, w);
-    const called = callBrain(me, w, doubted ? g.doubtStrength : 1);
+    const called = callBrain(s, me, w, doubted ? g.doubtStrength : 1);
     if (called > nameCall) nameCall = called;
     if (w.known && report.meaning) {
       if (report.meaning.kind === 'verb' && !doubted) heardKnownVerb = true;
@@ -913,7 +1003,7 @@ export function thingNearHand(s: SimState, me: Critter, x: number): WorldObject 
 export function recallPending(s: SimState, me: Critter): void {
   for (const text of me.lang.pending.texts) {
     const w = findWord(me, text);
-    if (w) callBrain(me, w, inDoubt(s, w) ? me.genome.lang.doubtStrength : 1);
+    if (w) callBrain(s, me, w, inDoubt(s, w) ? me.genome.lang.doubtStrength : 1);
   }
 }
 

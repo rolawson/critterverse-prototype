@@ -5,8 +5,8 @@ import { ATT, DEC, addMissingInstincts } from './brain.ts';
 import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
 import type { Critter, KindName, Layout, LayoutKey, SimState, Tract } from './types.ts';
-import { CLASSES, DRIVES, KINDS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
-import { FLOOR, GRABBABLE, KIND_DEFS, LADDER, LOW_SHELF, PIECES, canGoOnPlatform, ROOMS, classIndexFor } from './world.ts';
+import { CLASSES, DRIVES, KINDS, TRAITS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
+import { FLOOR, GRABBABLE, KIND_DEFS, LADDER, LOW_SHELF, PIECES, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
 import { JAM_MINUTES, USED_MAX, USED_NAME_MAX } from './base.ts';
 import { newObject, setState, settleUp, surfaceOf } from './room.ts';
 import type { LoadNotes } from './save.ts';
@@ -93,6 +93,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   const W = WHO.length;
   const Y = YELPS.length;
   const D = DRIVES.length;
+  const T = TRAITS.length;
   const whole = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n);
   const spellings = (a: unknown): boolean => a === undefined || (Array.isArray(a) && a.length <= 200 && a.every((x) => typeof x === 'string' && x.length <= 80));
   const unitNumbers = (a: unknown, length: number): boolean => numbers(a, length) && (a as number[]).every((n) => n >= 0 && n <= 1);
@@ -154,6 +155,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     numbers(me.lang.listening.who, W) &&
     unitNumbers(me.lang.listening.feel, D) &&
     unitNumbers(me.lang.listening.yelp, Y) &&
+    // (H1: traits, and its body hot or cold.)
+    unitNumbers(me.lang.listening.trait, T) &&
+    unitNumbers(me.lang.listening.body, T) &&
     !!me.lang.pending &&
     Array.isArray(me.lang.pending.texts) &&
     me.lang.pending.texts.every((t) => typeof t === 'string') &&
@@ -171,6 +175,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         numbers(w.who, W) &&
         unitNumbers(w.feel, D) &&
         unitNumbers(w.yelp, Y) &&
+        unitNumbers(w.trait, T) &&
+        unitNumbers(w.body, T) &&
         whole(w.timesHeard) &&
         typeof w.known === 'boolean' &&
         // How the player spelled it (tenth pass). Older saves have none.
@@ -244,7 +250,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     // The thing in the player's hand is one that is there, and not in the pet's mouth.
     (s.youHold === -1 || s.objects.some((o) => o.id === s.youHold && o.present && o.kind !== 'hand' && o.id !== me.pet.holding)) &&
     // A thing up on a platform (or a shelf: R1) is on one that is there, and is a thing that can go up.
-    s.objects.every((o) => o.on === FLOOR || (canGoOnPlatform(o.kind) && o.id !== me.pet.holding && !!surfaceOf(s, o.on))) &&
+    // (H1: a wall spot holds only the torch.)
+    s.objects.every((o) => o.on === FLOOR || (canGoOnPlatform(o.kind) && o.id !== me.pet.holding && !!surfaceOf(s, o.on) && (wallSpotIndex(o.on) < 0 || canGoOnWall(o.kind)))) &&
     int(me.pet.holding) &&
     (me.pet.holding === -1 || s.objects.some((o) => o.id === me.pet.holding && o.present && GRABBABLE.includes(o.kind))) &&
     typeof me.pet.asleep === 'boolean' &&
@@ -253,7 +260,11 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (!me.pet.asleep || VERBS[me.pet.action] === 'sleep') &&
     int(me.pet.perch) &&
     // (On the floor, the platform, the high shelf or the ladder: R1.)
-    (me.pet.perch === FLOOR || (me.pet.perch === LADDER ? !!s.structure : !!surfaceOf(s, me.pet.perch) && me.pet.perch !== LOW_SHELF)) &&
+    (me.pet.perch === FLOOR || (me.pet.perch === LADDER ? !!s.structure : !!surfaceOf(s, me.pet.perch) && me.pet.perch !== LOW_SHELF && wallSpotIndex(me.pet.perch) < 0)) &&
+    // (Its temperature, H1: 0 to 1.)
+    whole(me.pet.temp) &&
+    me.pet.temp >= 0 &&
+    me.pet.temp <= 1 &&
     // (Never asleep up there: it would fall.)
     (me.pet.perch === FLOOR || !me.pet.asleep) &&
     whole(me.pet.up) &&
@@ -310,13 +321,21 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         whole(o.catchPull) &&
         // (The other critter is never one of the room's things: C1a.)
         o.kind !== 'critter' &&
-        (o.movedBy === undefined || int(o.movedBy)),
+        (o.movedBy === undefined || int(o.movedBy)) &&
+        // (H1: food's temperature, 0 to 1; a candle by the torch; a bowl waiting at the cauldron.)
+        (o.temp === undefined || (whole(o.temp) && o.temp >= 0 && o.temp <= 1)) &&
+        (o.byFire === undefined || typeof o.byFire === 'boolean') &&
+        (o.fillsAt === undefined || int(o.fillsAt)),
     ) &&
     new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
     // (The room's structure, R1: where each piece is, inside the walls; the room has it exactly when its kind of room does.)
     (s.structure === undefined
       ? !ROOMS[s.room].structure
       : !!ROOMS[s.room].structure && !!s.structure && typeof s.structure === 'object' && PIECES.every((k) => whole(s.structure![k]) && s.structure![k] >= 0 && s.structure![k] <= ROOMS[s.room].width)) &&
+    // (The wall spots, H1: as many as its kind of room has, each inside the walls.)
+    (s.wallSpots === undefined
+      ? !ROOMS[s.room].wallSpots
+      : Array.isArray(s.wallSpots) && s.wallSpots.length === (ROOMS[s.room].wallSpots?.length ?? 0) && s.wallSpots.every((x) => whole(x) && x >= 0 && x <= ROOMS[s.room].width)) &&
     !!s.plant &&
     whole(s.plant.grownSec) &&
     s.plant.grownSec >= 0 &&
@@ -347,7 +366,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   let nextId = s.objects.reduce((m, o) => Math.max(m, o.id), -1) + 1;
   for (const r of ROOMS[s.room].things) {
     if (s.objects.some((o) => o.kind === r.kind)) continue;
-    s.objects.push(newObject(nextId++, r.kind, r.x));
+    // (On the level its room puts it: the torch on its wall spot, H1.)
+    s.objects.push(newObject(nextId++, r.kind, r.x, r.on !== undefined && surfaceOf(s, r.on) ? r.on : FLOOR));
     addedThings.push(r.kind);
   }
 

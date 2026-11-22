@@ -38,6 +38,8 @@ export const CLASSES = [
   'glowing lamp',
   // C1a: the other critter (at most two in a room, so "the other" is one thing it can look at, come to, nuzzle or swat).
   'critter',
+  // H1: the torch (on a wall spot, or anywhere Rob puts it) and the cauldron, each unlit or lit.
+  'torch', 'lit torch', 'cauldron', 'lit cauldron',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -117,7 +119,10 @@ export const RENAMED: Record<LayoutKey, Record<string, string>> = { classes: {},
  * The hand (tenth pass) is the player's: it is in the room while the pointer is over the room (on a phone, for a few
  * seconds after a touch), and gone otherwise. The pet sees it like any thing.
  */
-export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox', 'plant', 'urn', 'critter'] as const;
+export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox', 'plant', 'urn', 'critter',
+  // H1: the torch and the cauldron.
+  'torch', 'cauldron',
+] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -125,10 +130,19 @@ export const YELPS = ['hurt', 'delighted'] as const;
 export type YelpName = (typeof YELPS)[number];
 
 /**
- * The five kinds of thing a word can mean: a thing, an action, somebody, a feeling (one of the
- * drives) or one of its two cries.
+ * Traits a thing can show (H1, TR1): how it is, not what it is. Temperature is the first: a hot thing steams or burns, a
+ * cold one frosts, a tepid one shows nothing (so tepid is no trait). The same two are how its own body can feel (TR4).
+ * Later traits (round, soft) go at the end.
  */
-export type MeaningKind = 'noun' | 'verb' | 'who' | 'feel' | 'yelp';
+export const TRAITS = ['hot', 'cold'] as const;
+export type TraitName = (typeof TRAITS)[number];
+
+/**
+ * The kinds of thing a word can mean: a thing, an action, somebody, a feeling (one of the drives), one of its two cries,
+ * and (H1) a trait a thing shows ("hot" soup) or how its own body feels in that trait (itself hot). A trait and the
+ * body's feeling of it are two senses of one word (TR4): the tap decides which a word is learned about.
+ */
+export type MeaningKind = 'noun' | 'verb' | 'who' | 'feel' | 'yelp' | 'trait' | 'body';
 
 /**
  * A bundle of connections from one layer of cells to another.
@@ -179,6 +193,15 @@ export interface WorldObject {
   catchPull: number;
   /** The critter that last set it rolling (a push, a kick, a throw), for when it lands (C1a). Missing if none has. */
   movedBy?: number;
+  /**
+   * How hot it is, 0 (cold) to 1 (hot), 0.5 the middle (H1, TE6): only food and drink carry one (the soup). It drifts
+   * toward the air where it is. Missing for a thing whose warmth is its own state (a lit torch) or that has none.
+   */
+  temp?: number;
+  /** A candle with the lit torch close by last tick (H1): it is lit as the torch comes close, not while it stays. */
+  byFire?: boolean;
+  /** An empty bowl beside the cauldron (H1, TE8): the tick it is filled. Missing when it isn't waiting. */
+  fillsAt?: number;
 }
 
 export type ActionPhase = 'approach' | 'act';
@@ -265,6 +288,12 @@ export interface PetState {
   up: number;
   /** On the ladder (R1): 1 going up, -1 coming down. 0 when it is not on it. */
   ladder: number;
+  /**
+   * Its body temperature (H1, TE1): 0 the cold end, 1 the hot end, 0.5 the middle. Inside the comfortable band (the
+   * middle third) it changes nothing; outside it, it speeds or slows how fast each feeling climbs by itself (Rob's table,
+   * `heat` in the genome). It drifts slowly toward the air where it stands, exercise warms it, and so does hot food.
+   */
+  temp: number;
   /** How many times it has heard the doll squeak. Each squeak frightens it less, and the first makes the doll a comfort. */
   squeaksHeard: number;
   /** The tick the doll last squeaked, or -1. A squeak catches the eye for a little while. */
@@ -338,6 +367,10 @@ export interface WordEntry {
   feel: number[];
   /** Link strength to each cry, 0 to 1. Same order as YELPS. */
   yelp: number[];
+  /** Link strength to each trait a thing shows (H1), 0 to 1. Same order as TRAITS: "hot" for the hot soup and the torch. */
+  trait: number[];
+  /** Link strength to how its own body feels in each trait (H1, TR4), 0 to 1. Same order as TRAITS: "hot" for itself hot. */
+  body: number[];
   timesHeard: number;
   /** True once the strongest link has crossed the genome's "known" threshold. */
   known: boolean;
@@ -410,7 +443,7 @@ export interface Critter {
      * What was present at the moment the player started typing.
      * People type slowly, so the word is pinned on that moment as well as on the moment it arrives.
      */
-    listening: { tick: number; noun: number[]; verb: number[]; who: number[]; feel: number[]; yelp: number[] };
+    listening: { tick: number; noun: number[]; verb: number[]; who: number[]; feel: number[]; yelp: number[]; trait: number[]; body: number[] };
     /**
      * Words it has just heard and isn't sure about yet. Until `until`, a pat means "yes, that"
      * and a scolding means "no, not that". While `guessing`, it tries things to find out.
@@ -454,7 +487,7 @@ export interface Social {
 }
 
 export interface SimState {
-  version: 15;
+  version: 16;
   /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
   layout: Layout;
   /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
@@ -475,6 +508,11 @@ export interface SimState {
    * them). Missing in a room without (the classic room).
    */
   structure?: Structure;
+  /**
+   * Where the room's wall spots are along the wall (H1, since version 16): each is a level of its own, as the shelves are,
+   * at `WALL_SPOT_HEIGHT`. Only the torch goes on one. Missing in a room without (the classic room).
+   */
+  wallSpots?: number[];
   /** Is the game in view (the page visible)? The death clock only counts while it is. Headless runs are always in view. */
   seen: boolean;
   /** The thing the player is holding up by hand (dragging), or -1. It moves with the hand; the pet can't touch it. */
@@ -517,7 +555,11 @@ export type Command =
   | { type: 'select'; /** The critter tapped (C1a); it becomes the selected one. */ who?: number }
   /** Hold the food up to its mouth (drag it to the pet): it takes a bite. A way to get it eating with no words at all. */
   | { type: 'feed'; who?: number }
-  /** Light or blow out the candle; close the jack-in-the-box again once it has popped; squeak the doll; refill the soup; press the jambox. */
+  /**
+   * Light or blow out the candle; close the jack-in-the-box again once it has popped; squeak the doll; refill the soup; press
+   * the jambox; light or put out the torch (H1). (Since H1 the page only lights the candle and refills the soup with the
+   * debug switch on: the torch lights the candle, the cauldron fills the bowl.)
+   */
   | { type: 'toggle'; id: number }
   /** Take back a pointing: the tap that opened a thing's button was about the button, not about naming the thing. */
   | { type: 'unpoint' }
@@ -576,7 +618,7 @@ type SimEventOf =
   /** The jambox started playing (or started again), or stopped. */
   | { type: 'music'; tick: number; on: boolean; by: 'you' | 'it' | 'itself' }
   /** The player moved a thing. */
-  | { type: 'moved'; tick: number; kind: KindName; x: number; /** Put up on the platform. */ on: boolean; /** Put on a shelf (R1). */ shelf?: 'high' | 'low' }
+  | { type: 'moved'; tick: number; kind: KindName; x: number; /** Put up on the platform. */ on: boolean; /** Put on a shelf (R1). */ shelf?: 'high' | 'low'; /** Put in a wall spot's ring (H1: the torch). */ wall?: boolean }
   /** The player moved a piece of the room's structure (R1). */
   | { type: 'pieceMoved'; tick: number; piece: PieceName; x: number }
   /** The player tapped a thing it can't see from where it is (thirteenth pass): no point was made, and any earlier one is gone. */
@@ -608,6 +650,10 @@ type SimEventOf =
   | { type: 'arrived'; tick: number }
   /** It fell (R1: from the ladder or the high shelf too, or it hopped down with no ladder there: a small knock). */
   | { type: 'fell'; tick: number; from?: 'platform' | 'ladder' | 'high shelf' }
+  /** A fire came or went (H1): the lit torch lit a candle or the cauldron close by, or the cauldron went out without it. */
+  | { type: 'fire'; tick: number; kind: KindName; lit: boolean }
+  /** The cauldron filled the bowl beside it (H1, TE8): hot soup while it is lit, cold while it is not. */
+  | { type: 'filled'; tick: number; kind: KindName; hot: boolean }
   /** It went up the ladder onto the high shelf, or down it to the floor (R1). */
   | { type: 'climbed'; tick: number; up: boolean }
   /** It fell asleep, or woke up: by itself, or because the player woke it. */

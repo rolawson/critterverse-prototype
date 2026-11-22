@@ -3,7 +3,7 @@
 // rungs, a board on brackets low down or high up, and a bracket with an empty ring on the wall.
 
 import type { SimState } from '../../core/index.ts';
-import { PIECE_DEFS, ROOMS, WALL_SPOT_HEIGHT, ladderReaches } from '../../core/index.ts';
+import { PIECE_DEFS, ROOMS, WALL_SPOT_HEIGHT, ladderReaches, wallSpotIndex } from '../../core/index.ts';
 import { FLOOR_Y, PX_PER_UNIT, levelPx, roomToPx } from './stage.ts';
 
 const WOOD = '#c9a27a';
@@ -16,8 +16,10 @@ const BOARD_OVERHANG = 8;
 /** The wall spots (R1): an iron bracket holding an empty ring, high on the wall. H1's torch goes in one. */
 export function drawWallSpots(ctx: CanvasRenderingContext2D, s: SimState): void {
   const y = FLOOR_Y - levelPx(WALL_SPOT_HEIGHT);
-  for (const at of ROOMS[s.room].wallSpots ?? []) {
+  (ROOMS[s.room].wallSpots ?? []).forEach((at, spot) => {
     const x = roomToPx(at);
+    // (H1: holding the torch, the ring is filled in: only an empty one is an outline.)
+    const holds = s.objects.some((o) => o.present && wallSpotIndex(o.on) === spot);
     ctx.fillStyle = '#6b5a4a';
     ctx.beginPath();
     ctx.roundRect(x - 9, y + 4, 18, 30, 5);
@@ -33,7 +35,11 @@ export function drawWallSpots(ctx: CanvasRenderingContext2D, s: SimState): void 
     ctx.beginPath();
     ctx.ellipse(x, y - 10, 13, 5, 0, 0, Math.PI * 2);
     ctx.stroke();
-  }
+    if (holds) {
+      ctx.fillStyle = '#6b5a4a';
+      ctx.fill();
+    }
+  });
 }
 
 /** A shelf: a board on two brackets against the wall, its top `height` room units up. */

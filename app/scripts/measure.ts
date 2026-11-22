@@ -36,6 +36,9 @@ import type { Command, KindName, SimState, VerbName } from '../src/core/types.ts
 import { HIGH_SHELF, KIND_DEFS, LADDER, PIECE_DEFS } from '../src/core/world.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS } from '../src/core/types.ts';
 import { childProcess, fs, path } from './naturalist/node.ts';
+// (H1.)
+import { airAt, climbTimes } from '../src/core/heat.ts';
+import { lightEverything, meaningNow, sayAt } from '../src/core/testkit.ts';
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
 /** The three things of the classic room, the one createSim(seed) makes. (The older sections all use it.) */
@@ -2141,6 +2144,225 @@ function r1Pass(): void {
   report('nothing up there (the room as it is)', SEEDS.map((seed) => runOne(seed, null)));
 }
 
+/**
+ * H1: hot and cold (11/21). `npm run measure -- h1` (a few minutes). Not part of the full run. Newborns in the full room:
+ * their temperature by the fires and away from them, how fast each feeling climbs at each end, how many hot things it
+ * takes for "hot" to be about the trait, the teaching time, and how harsh being left alone is (death on), alone and in a
+ * pair, with the room as it starts (torch out) and with the torch lit over the cauldron.
+ */
+function h1Pass(): void {
+  const g0 = defaultGenome();
+  const h = g0.heat;
+  console.log(`\n== H1: hot and cold (full room, 30 newborns each) ==`);
+  console.log(
+    `defaults: room air ${h.roomAir}; comfortable from ${fmt(h.bandLow, 2)} to ${fmt(h.bandHigh, 2)}; the body goes toward the air at most ${h.bodyPerSec} a second (full speed ${h.bodyFullGap} or more away); ` +
+      `exercise ${h.perEffort} an effort; food moves it (its warmth - 0.5) x ${h.foodWarms}; food's gap to the air halves every ${h.foodHalfLifeSec} s; ` +
+      `heat: torch ${h.torchHeat} to ${h.torchRange} steps, cauldron ${h.cauldronHeat} to ${h.cauldronRange}, candle ${h.candleHeat} to ${h.candleRange}, bed ${h.bedHeat} to ${h.bedRange}`,
+  );
+  const thingIn = (s: SimState, kind: string) => s.objects.find((o) => o.kind === kind)!;
+  /** Light the torch and hang it over the cauldron (the candle is lit on the way). */
+  const warmRoom = (s: SimState): void => {
+    const torch = thingIn(s, 'torch');
+    step(s, [{ type: 'toggle', id: torch.id }]);
+    run(s, 2);
+    step(s, [{ type: 'move', id: torch.id, x: s.wallSpots![1], onto: -6 }]);
+    run(s, 2);
+  };
+
+  // 1. Its temperature over time: held by the lit torch (on the floor), by the lit cauldron, far from both, and roaming.
+  {
+    const MARKS = [1, 2, 5, 10, 20];
+    const temps = (label: string, setup: (s: SimState) => void, hold: number | null, g: Genome = noDeath()): void => {
+      const at = MARKS.map(() => [] as number[]);
+      let hotTicks = 0;
+      let coldTicks = 0;
+      let all = 0;
+      for (const seed of SEEDS) {
+        const s = createSim(seed, g, 'full');
+        setup(s);
+        const me = s.critters[0];
+        for (let t = 1; t <= ticks(MARKS[MARKS.length - 1] * 60); t++) {
+          if (hold !== null) me.pet.x = hold;
+          step(s);
+          if (me.pet.temp > h.bandHigh) hotTicks++;
+          if (me.pet.temp < h.bandLow) coldTicks++;
+          all++;
+          const m = MARKS.indexOf(t / ticks(60));
+          if (m >= 0) at[m].push(me.pet.temp);
+        }
+      }
+      console.log(
+        `  ${label}: ${MARKS.map((m, i) => `${m} min ${fmt(mean(at[i]), 3)} [${fmt(Math.min(...at[i]), 3)}-${fmt(Math.max(...at[i]), 3)}]`).join(', ')}; hot ${fmt((100 * hotTicks) / all)}% of the time, cold ${fmt((100 * coldTicks) / all)}%`,
+      );
+    };
+    console.log('its temperature (mean of 30 [lowest-highest]), death off:');
+    temps('held by the lit torch, on the floor at 40', (s) => {
+      const torch = thingIn(s, 'torch');
+      step(s, [{ type: 'toggle', id: torch.id }]);
+      step(s, [{ type: 'move', id: torch.id, x: 40 }]);
+    }, 40);
+    temps('held by the lit cauldron (the torch over it)', warmRoom, 244);
+    temps('held far from both (at 40), the torch over the cauldron', warmRoom, 40);
+    temps('roaming, the torch over the cauldron', warmRoom, null);
+    temps('roaming, the room as it starts (torch out)', () => {}, null);
+    const lazy = noDeath();
+    lazy.heat.perEffort = 0;
+    temps('roaming, the room as it starts, no exercise heat (for comparison)', () => {}, null, lazy);
+    const air = (s: SimState, x: number, up = 0): string => fmt(airAt(s, g0, x, up), 3);
+    const s = createSim(1, undefined, 'full');
+    warmRoom(s);
+    console.log(`  the air, the torch over the cauldron: at the cauldron (244) ${air(s, 244)}, 10 steps off ${air(s, 234)}, 25 off ${air(s, 219)}, on the high shelf (322) ${air(s, 322, PIECE_DEFS.highShelf.height)}, at the candle (167) ${air(s, 167)}, the bed (14) ${air(s, 14)}`);
+  }
+
+  // 2. How fast each feeling climbs by itself at each end (Rob's table), and in play: held at the cold end, the middle and
+  // the hot end for 10 minutes, death off, a second at a time.
+  {
+    console.log("how many times as fast each feeling climbs by itself (Rob's table: x1 in the middle third):");
+    for (const t of [0, 1 / 6, 1 / 3, 0.5, 2 / 3, 5 / 6, 1]) console.log(`  at ${fmt(t, 2)}: ${DRIVES.map((d) => `${FEELINGS[d]} x${fmt(climbTimes(g0, t, d), 2)}`).join(', ')}`);
+    const rates = (temp: number): number[] => {
+      const up = DRIVES.map(() => 0);
+      for (const seed of SEEDS) {
+        const s = createSim(seed, noDeath(), 'full');
+        const me = s.critters[0];
+        let last = [...me.chem.drives];
+        for (let sec = 0; sec < 600; sec++) {
+          for (let k = 0; k < TICK_HZ; k++) {
+            me.pet.temp = temp;
+            step(s);
+          }
+          me.chem.drives.forEach((v, d) => {
+            if (v > last[d]) up[d] += v - last[d];
+          });
+          last = [...me.chem.drives];
+        }
+      }
+      return up.map((u) => u / SEEDS.length / 600);
+    };
+    const mid = rates(0.5);
+    for (const [label, temp] of [['the cold end (0)', 0], ['the middle (0.5)', 0.5], ['the hot end (1)', 1]] as const) {
+      const r = temp === 0.5 ? mid : rates(temp);
+      console.log(`  in play, held at ${label}, climbing a second: ${DRIVES.map((d, i) => `${FEELINGS[d]} ${r[i].toFixed(4)}${temp === 0.5 ? '' : ` (x${fmt(r[i] / Math.max(1e-9, mid[i]), 2)})`}`).join(', ')}`);
+    }
+  }
+
+  // 3. Traits (TR2, TR4): how many goes at different hot things before "hot" is about the trait; only at the soup; tapped.
+  {
+    const HOTS = ['soup', 'lit torch', 'lit candle', 'lit cauldron'] as const;
+    const goes: number[] = [];
+    let never = 0;
+    const firstAfter: Record<string, number> = {};
+    for (const seed of SEEDS) {
+      const s = createSim(seed, noDeath(), 'full');
+      run(s, 50);
+      lightEverything(s);
+      let n = 0;
+      while (n < 12 && meaningNow(s, 'hot').meaning !== 'trait:hot') sayAt(s, HOTS[n++ % HOTS.length], 'hot');
+      if (meaningNow(s, 'hot').meaning === 'trait:hot') {
+        goes.push(n);
+        const kinds = new Set(Array.from({ length: n }, (_, i) => HOTS[i % HOTS.length])).size;
+        firstAfter[kinds] = (firstAfter[kinds] ?? 0) + 1;
+      } else never++;
+    }
+    console.log(
+      `"hot" said at the soup, the lit torch, the lit candle and the lit cauldron in turn (one go = tap it, say, pat): about the trait after median ${median(goes)} goes (range ${range(goes)}), never in 12: ${never}/30; ` +
+        `how many different hot things it took: ${Object.entries(firstAfter).map(([k, v]) => `${k}: ${v}`).join(', ')}`,
+    );
+    let soupStays = 0;
+    for (const seed of SEEDS) {
+      const s = createSim(seed, noDeath(), 'full');
+      run(s, 50);
+      lightEverything(s);
+      for (let i = 0; i < 6; i++) sayAt(s, 'soup', 'hot');
+      if (meaningNow(s, 'hot').meaning === 'noun:soup') soupStays++;
+    }
+    console.log(`"hot" said only at the hot soup, 6 goes: it means the soup ${soupStays}/30`);
+    // (Its name first: tapped and told a word before it has a name, the word is its name.)
+    const tapGoes: number[] = [];
+    let tapNever = 0;
+    let named = 0;
+    for (const seed of SEEDS) {
+      const s = createSim(seed, noDeath(), 'full');
+      run(s, 50);
+      if (teachNameByTap(s, 'mo').learned) named++;
+      const me = s.critters[0];
+      let n = 0;
+      while (n < 6 && meaningNow(s, 'hot').meaning !== 'body:feeling hot') {
+        n++;
+        me.chem.drives.fill(0.1);
+        me.pet.temp = 0.92;
+        step(s, [{ type: 'select', who: 0 }]);
+        run(s, 3);
+        typeAndSay(s, 'hot');
+        run(s, 10);
+        step(s, [{ type: 'pat' }]);
+        run(s, 20);
+      }
+      if (meaningNow(s, 'hot').meaning === 'body:feeling hot') tapGoes.push(n);
+      else tapNever++;
+    }
+    console.log(`its name taught first (${named}/30 learned it); then hot itself (0.92) and calm, tapped, "hot", pat: about its own body after median ${tapGoes.length ? median(tapGoes) : 'n/a'} goes (range ${tapGoes.length ? range(tapGoes) : 'n/a'}), never in 6: ${tapNever}/30`);
+  }
+
+  // 4. Teaching time (P4's 11 actions, say then pat), alone, the room as it starts and warmed.
+  {
+    const verbs = VERBS.filter((v) => !['wait', 'sleep', 'wake up', 'climb', 'descend', 'throw'].includes(v)) as VerbName[];
+    const teach = (label: string, warm: boolean): void => {
+      const medians: number[] = [];
+      let failed = 0;
+      for (const verb of verbs) {
+        const secs: number[] = [];
+        for (const seed of SEEDS) {
+          const s = createSim(seed, undefined, 'full');
+          run(s, ticks(5));
+          if (warm) warmRoom(s);
+          const r = teachVerbByPat(s, verb, `${verb}word`);
+          if (r.learned) secs.push(r.seconds);
+          else failed++;
+        }
+        medians.push(median(secs));
+      }
+      console.log(`  ${label}: median of the 11 actions' medians ${fmt(median(medians))} s (target 9.5), failed ${failed}/330`);
+    };
+    console.log('teaching its 11 actions (as C1, alone, started at 5 s):');
+    teach('the room as it starts', false);
+    teach('the torch lit over the cauldron', true);
+  }
+
+  // 5. Harshness, death on: a newborn alone 20 minutes, and a pair (the second at 5 s). Measured, not tuned.
+  {
+    const deaths = (label: string, two: boolean, warm: boolean): void => {
+      let died = 0;
+      const of: Record<string, number> = {};
+      const at: number[] = [];
+      for (const seed of SEEDS) {
+        const s = createSim(seed, undefined, 'full');
+        if (two) {
+          run(s, ticks(5));
+          addCritter(s);
+        }
+        if (warm) warmRoom(s);
+        for (let t = 0; t < ticks(20 * 60) && s.critters.some((c) => !c.pet.dead); t++) {
+          for (const e of step(s)) {
+            if (e.type !== 'died') continue;
+            died++;
+            of[e.drive] = (of[e.drive] ?? 0) + 1;
+            at.push(s.tick / TICK_HZ / 60);
+          }
+        }
+      }
+      console.log(
+        `  ${label}: died ${died}/${two ? 60 : 30}` +
+          (died ? ` (median at ${fmt(median(at), 1)} min, earliest ${fmt(Math.min(...at), 1)} min; of ${Object.entries(of).map(([k, v]) => `${FEELINGS[k as (typeof DRIVES)[number]]} ${v}`).join(', ')})` : ''),
+      );
+    };
+    console.log('left alone 20 minutes, death on:');
+    deaths('a newborn alone, the room as it starts', false, false);
+    deaths('a newborn alone, the torch lit over the cauldron', false, true);
+    deaths('a pair, the room as it starts', true, false);
+    deaths('a pair, the torch lit over the cauldron', true, true);
+  }
+}
+
 /** `npm run measure -- ninth` (or `-- comfort`, `-- teach`, `-- tenth`, `-- hand`, `-- balance`, `-- c1`, `-- r1`) runs only that section. */
 const onlySection = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 if (onlySection === 'comfort') comfort();
@@ -2152,6 +2374,7 @@ else if (onlySection === 'twelfth') twelfthPass((globalThis as { process?: { arg
 else if (onlySection === 'balance') measuredBalance();
 else if (onlySection === 'c1') c1Pass();
 else if (onlySection === 'r1') r1Pass();
+else if (onlySection === 'h1') h1Pass();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();

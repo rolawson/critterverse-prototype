@@ -3,9 +3,16 @@
 
 import type { Critter, SimState } from '../../core/index.ts';
 import { FLOOR_Y, PLATFORM_TOP, ellipse, roomToPx, standPx } from './stage.ts';
-import { heldLift } from './things.ts';
+import { wallSpotIndex } from '../../core/index.ts';
+import { TORCH_HANG, heldLift } from './things.ts';
 
 export const BADGE_R = 17;
+
+/**
+ * What the page lets you do with the things' buttons (H1): the candle's light button and the soup's refill only while
+ * debug is on (the lit torch lights the candle, and the cauldron fills the bowl). The page sets this.
+ */
+export const badgeRules = { debug: false };
 
 type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'water' | 'play' | 'stop' | 'pat' | 'scold' | 'power';
 
@@ -128,10 +135,12 @@ export function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, i
 export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number): { x: number; y: number; icon: BadgeIcon } | null {
   if (!o.present) return null;
   const lift = heldLift(s, o);
-  if (o.kind === 'candle') return { x, y: FLOOR_Y - 112 - lift, icon: o.state === 'lit' ? 'blow' : 'light' };
+  if (o.kind === 'candle' && (o.state === 'lit' || badgeRules.debug)) return { x, y: FLOOR_Y - 112 - lift, icon: o.state === 'lit' ? 'blow' : 'light' };
+  // (H1: the torch's button beside it, at its cup, on the wall too.)
+  if (o.kind === 'torch') return { x: x + 34, y: FLOOR_Y - 52 - lift + (wallSpotIndex(o.on) >= 0 ? TORCH_HANG : 0), icon: o.state === 'lit' ? 'blow' : 'light' };
   if (o.kind === 'jack' && o.state === 'open') return { x: x - 40, y: FLOOR_Y - 104 - lift, icon: 'shut' };
   if (o.kind === 'doll') return { x: x + 26, y: FLOOR_Y - 66 - lift, icon: 'squeak' };
-  if (o.kind === 'soup' && o.state === 'empty') return { x, y: FLOOR_Y - 60 - lift, icon: 'refill' };
+  if (o.kind === 'soup' && o.state === 'empty' && badgeRules.debug) return { x, y: FLOOR_Y - 60 - lift, icon: 'refill' };
   if (o.kind === 'jambox') return { x, y: FLOOR_Y - 100 - lift, icon: o.state === 'playing' ? 'stop' : 'play' };
   if (o.kind === 'urn' && s.urn.drinks < s.critters[0].genome.world.urnDrinks) return { x, y: FLOOR_Y - 86 - lift, icon: 'water' };
   if (o.kind === 'lamp') return { x, y: FLOOR_Y - 130 - lift, icon: 'power' };

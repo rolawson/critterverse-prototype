@@ -254,7 +254,8 @@ describe('things on the platform (eleventh pass, second round)', () => {
   });
 
   it('a squeeze while it is guessing a word is not a failed guess of "look", and it says it decided once', () => {
-    const s = createSim(6, undefined, 'full');
+    // (Seed 7, was 6: since H1 seed 6 has wandered out of sight of the doll by 5 s. Seeds 1 to 8 but 6 pass.)
+    const s = createSim(7, undefined, 'full');
     run(s, ticks(5));
     typeAndSay(s, 'zib');
     expect(s.critters[0].lang.pending.guessing).toBe(true);
@@ -311,7 +312,7 @@ describe('things on the platform (eleventh pass, second round)', () => {
     v9.version = 9;
     for (const o of v9.objects) delete o.on;
     const loaded = deserialize(JSON.stringify(v9));
-    expect(loaded.version).toBe(15);
+    expect(loaded.version).toBe(16);
     expect(loaded.objects.every((o) => o.on === -1)).toBe(true);
   });
 });
@@ -320,11 +321,16 @@ describe('the soup', () => {
   it('eating it fills less than the apple, calms it and makes it sleepy; then the bowl is empty until you refill it', () => {
     const w = defaultGenome().world;
     const s = createSim(1, undefined, 'full');
+    // (H1: a hot bowl, the soup as it always was, where it stood before H1, away from the cauldron that would fill it.)
+    const hot = thing(s, 'soup');
+    hot.x = 71;
+    hot.homeX = 71;
+    hot.temp = 0.9;
     s.critters[0].chem.drives[D('hunger')] = 0.7;
     s.critters[0].chem.drives[D('distress')] = 0.3;
     s.critters[0].chem.drives[D('tiredness')] = 0.2;
     const ev = doUntilEffect(s, 'soup', 'eat');
-    expect(ev.find((e) => e.type === 'effect')).toMatchObject({ note: 'ate the soup (warm and cosy)' });
+    expect(ev.find((e) => e.type === 'effect')).toMatchObject({ note: 'ate the hot soup (warm and cosy)' });
     expect(w.soupFill).toBeLessThan(0.45);
     expect(s.critters[0].chem.drives[D('hunger')]).toBeGreaterThan(0.7 - 0.45);
     expect(s.critters[0].chem.drives[D('hunger')]).toBeLessThan(0.7 - w.soupFill + 0.03);
@@ -485,9 +491,9 @@ describe('saves and cards', () => {
     const v8 = asVersion8Save(s);
     expect(JSON.parse(v8).layout.classes).not.toContain('platform');
     const { state: loaded, notes } = deserializeWithNotes(v8);
-    expect(loaded.version).toBe(15);
+    expect(loaded.version).toBe(16);
     // (Thirteenth pass: and the plant and the water urn.)
-    expect(notes.addedThings.sort()).toEqual(['jambox', 'plant', 'platform', 'soup', 'urn']);
+    expect(notes.addedThings.sort()).toEqual(['cauldron', 'jambox', 'plant', 'platform', 'soup', 'torch', 'urn']);
     expect(notes.respread).toBe(true);
     expect(loaded.objects.some((o) => o.kind === 'soup' && o.state === 'full')).toBe(true);
     expect(loaded.critters[0].pet.perch).toBe(-1);
@@ -510,7 +516,7 @@ describe('saves and cards', () => {
   it('an eighth-pass save (version 6) still loads', () => {
     const s = createSim(2);
     run(s, ticks(20));
-    expect(deserialize(asVersion6Save(s)).version).toBe(15);
+    expect(deserialize(asVersion6Save(s)).version).toBe(16);
   });
 
   it('the new things have cards', () => {

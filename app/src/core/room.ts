@@ -5,7 +5,7 @@ import type { Genome } from './genome.ts';
 import { thingOfClass } from './others.ts';
 import type { Critter, KindName, RoomName, SimState, WorldObject } from './types.ts';
 import type { PieceName, Structure } from './world.ts';
-import { FLOOR, HIGH_SHELF, KIND_DEFS, LADDER, LADDER_LEAN, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, classIndexFor, ROOM_MARGIN } from './world.ts';
+import { FLOOR, HIGH_SHELF, KIND_DEFS, LADDER, LADDER_LEAN, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, WALL_SPOT_HALF, WALL_SPOT_HEIGHT, classIndexFor, ROOM_MARGIN, wallSpotIndex } from './world.ts';
 
 /** How wide its room is, in room units. */
 export function roomWidth(s: SimState): number {
@@ -34,6 +34,12 @@ export function surfaceOf(s: SimState, id: number): Surface | undefined {
   if (id >= 0) {
     const p = s.objects.find((o) => o.id === id && o.kind === 'platform' && o.present);
     return p ? { id, mid: p.x, half: PLATFORM_HALF_WIDTH, height: PLATFORM_HEIGHT } : undefined;
+  }
+  // (A wall spot, H1: a level of its own, as a shelf is, at the wall spots' height. Only the torch goes on one.)
+  const spot = wallSpotIndex(id);
+  if (spot >= 0) {
+    const x = s.wallSpots?.[spot];
+    return typeof x === 'number' ? { id, mid: x, half: WALL_SPOT_HALF, height: WALL_SPOT_HEIGHT } : undefined;
   }
   const piece = shelfPiece(id);
   if (!piece || !s.structure) return undefined;
@@ -117,11 +123,14 @@ export function livedSpan(s: SimState): number {
   return ROOMS[s.room].livedSpan;
 }
 
-/** A thing in the room as it is when the room is new. */
-export function newObject(id: number, kind: KindName, x: number): WorldObject {
+/** A thing in the room as it is when the room is new: on the floor, unless its room says another level (H1: the torch). */
+export function newObject(id: number, kind: KindName, x: number, on = FLOOR): WorldObject {
   const state = KIND_DEFS[kind].states[0] ?? '';
   // (The player's hand is away until the pointer comes over the room.)
-  return { id, kind, state, cls: classIndexFor(kind, state), x, vx: 0, homeX: x, present: !KIND_DEFS[kind].away, returnsAt: -1, on: -1, catchAt: -1, catchPull: 0 };
+  const o: WorldObject = { id, kind, state, cls: classIndexFor(kind, state), x, vx: 0, homeX: x, present: !KIND_DEFS[kind].away, returnsAt: -1, on, catchAt: -1, catchPull: 0 };
+  // (H1, TE6: food and drink carry a temperature. A new bowl is tepid, as the room is.)
+  if (kind === 'soup') o.temp = 0.5;
+  return o;
 }
 
 /**
@@ -136,6 +145,12 @@ export function worldGenome(s: SimState): Genome {
 export function newStructure(room: RoomName): Structure | undefined {
   const st = ROOMS[room].structure;
   return st ? { ...st } : undefined;
+}
+
+/** The room's wall spots as they are when the room is new (H1); none for a room without (the classic room). */
+export function newWallSpots(room: RoomName): number[] | undefined {
+  const w = ROOMS[room].wallSpots;
+  return w ? [...w] : undefined;
 }
 
 /** No glimmers yet: the doll and the bed ready to pay. */

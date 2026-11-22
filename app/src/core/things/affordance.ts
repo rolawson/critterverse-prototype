@@ -23,5 +23,22 @@ export function affordanceFor(s: SimState, me: Critter, verb: VerbName, obj: Wor
     if (low.length > 0) return { ...a, drives: Object.fromEntries(low.map((d) => [d, -w.flowerBite])), note: 'ate the flower (it feels better)' };
     return { ...a, drives: { distress: w.flowerBitter }, note: 'ate the flower (bitter)' };
   }
+  // Soup by how hot it is (H1, TE17): hot is the soup's own row (warm and cosy: it makes it sleepy, and eases boredom);
+  // tepid is the same without the sleepiness or the fun; cold bores it a little and refreshes it (tiredness down).
+  if (a && verb === 'eat' && obj?.kind === 'soup' && a.physical === 'empty') return soupByWarmth(me, obj, a);
   return a;
+}
+
+/** The notes the soup's tepid and cold bowls report under (H1). */
+export const SOUP_TEPID = 'ate the tepid soup';
+export const SOUP_COLD = 'ate the cold soup (refreshing)';
+
+/** What eating a bowl of soup does at its temperature (H1, TE17). */
+export function soupByWarmth(me: Critter, obj: WorldObject, a: Affordance): Affordance {
+  const h = me.genome.heat;
+  const t = typeof obj.temp === 'number' ? obj.temp : 0.5;
+  if (t > h.bandHigh) return a;
+  const { boredom: _, ...rest } = a.drives ?? {};
+  if (t < h.bandLow) return { ...a, drives: { ...rest, boredom: h.soupColdBored, tiredness: -h.soupColdRefresh }, sleepy: 0, note: SOUP_COLD };
+  return { ...a, drives: rest, sleepy: 0, note: SOUP_TEPID };
 }

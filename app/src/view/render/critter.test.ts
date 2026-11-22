@@ -149,3 +149,19 @@ describe('which face a critter wears (C1b)', () => {
     expect(step(s, [])).toBeDefined();
   });
 });
+
+describe('H1: hot or cold on its face and its card', () => {
+  it('past the comfortable band it wears hot or cold (and the card says so); inside it, as before; asleep still wins', () => {
+    const { s, me } = fresh();
+    me.pet.temp = 0.6;
+    expect(stateOf(s, me)).toBe('content');
+    me.pet.temp = 0.8;
+    expect(stateOf(s, me)).toBe('hot');
+    expect(wordOf(me, 'hot')).toBe('hot');
+    me.pet.temp = 0.2;
+    expect(stateOf(s, me)).toBe('cold');
+    expect(wordOf(me, 'cold')).toBe('cold');
+    me.pet.asleep = true;
+    expect(stateOf(s, me)).toBe('asleep');
+  });
+});

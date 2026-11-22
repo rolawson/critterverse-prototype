@@ -85,7 +85,7 @@ describe('senses', () => {
     const eyes = eyeEffects(g);
     for (const e of eyes) expect(['near', 'motion', 'light', 'sound', 'smell', 'colour', 'you'], e.how).toContain(e.sense);
     expect(eyes.some((e) => e.source === 'Lava lamp' && e.sense === 'motion')).toBe(true);
-    expect(eyes.filter((e) => e.sense === 'light' && e.kind === 'light').map((e) => e.source).sort()).toEqual(['Candle', 'Lava lamp']);
+    expect(eyes.filter((e) => e.sense === 'light' && e.kind === 'light').map((e) => e.source).sort()).toEqual(['Candle', 'Lava lamp', 'Torch']);
     expect(thingCard(g, 'candle').lines.join('\n')).toMatch(/gives off light/);
     expect(thingCard(g, 'lamp').lines.join('\n')).toMatch(/moves by itself \(its blobs rise and fall\)/);
     expect(thingCard(g, 'jambox').lines.join('\n')).toMatch(/makes a sound/);

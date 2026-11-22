@@ -217,7 +217,7 @@ describe('death (section 2, Rob\'s rule)', () => {
 describe('saves from the eleventh pass', () => {
   it('a pet left alone too long loads as version 11, eased just inside its low states, alive, with a jambox', () => {
     const { state, notes } = deserializeWithNotes(ELEVENTH_PASS_ALONE);
-    expect(state.version).toBe(15);
+    expect(state.version).toBe(16);
     expect(notes.eased).toBe(true);
     expect(notes.addedThings).toContain('jambox');
     expect(state.critters[0].pet.dead).toBe(false);
