@@ -165,3 +165,19 @@ describe('H1: hot or cold on its face and its card', () => {
     expect(stateOf(s, me)).toBe('asleep');
   });
 });
+
+describe('H2b: a fever on its face and its card', () => {
+  it('feverish (swaying, spiral eyes, a thermometer) ahead of hot; a low state and asleep still come first', () => {
+    const { s, me } = fresh();
+    me.pet.temp = 0.8;
+    expect(stateOf(s, me)).toBe('hot');
+    me.pet.fever = 60;
+    expect(stateOf(s, me)).toBe('feverish');
+    expect(wordOf(me, 'feverish')).toBe('feverish');
+    const { ctx, stats } = fakeContext();
+    drawPet(ctx, s, poseFor(s, 200, 1.2, false, me), 1.2, me);
+    expect(stats.bad).toBe(0);
+    me.pet.low[DRIVES.indexOf('pain')] = 1;
+    expect(stateOf(s, me)).toBe('handicapped');
+  });
+});
