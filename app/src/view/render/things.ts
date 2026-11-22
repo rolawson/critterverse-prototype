@@ -603,40 +603,18 @@ export function drawTraitMark(ctx: CanvasRenderingContext2D, s: SimState, o: Sim
   }
 }
 
-/** A single wisp of steam (11/22): one wavy line of `drawSteam`'s, for a warm loaf or a cooling pot. */
-function drawWisp(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, lines: number[] = [0]): void {
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (const dx of lines) {
-    const rise = ((time * 0.5 + dx / 33 + 1) % 1) * 6;
-    for (let j = 0; j <= 8; j++) {
-      const py = y - rise - j * 2.6;
-      const px = x + dx + Math.sin(j * 0.9 + time * 2.5 + dx) * 3;
-      if (j === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-  }
-  ctx.strokeStyle = 'rgba(60,70,90,0.4)';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
-  ctx.restore();
-}
-
 /** Warm bread (11/22): a wisp of steam over the loaf while it is warm (by shape, never colour). */
 function drawWarmLoaf(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, time: number): void {
   if (traitOf(s, o) !== HOT) return;
   // (Over its middle as it is eaten from the right: see drawLoaf.)
   const bites = o.state === 'last bite' ? 2 : o.state === 'bitten' ? 1 : 0;
-  drawWisp(ctx, x - bites * 8, FLOOR_Y - 40, time, [-6, 6]);
+  // (Soft wisps, as the Look Pass draws all steam: smaller and fewer than a hot bowl's.)
+  drawWisps(ctx, x - bites * 8, FLOOR_Y - 40, time, 6, 20);
 }
 
 /**
  * The cauldron by its own warmth (11/22): hot, full steam (lit) or less steam (cooling, its fire out); cooling, embers
- * glow under it, dimmer and fewer as it cools; cold, frost. Shape and lightness, never colour alone.
+ * glow under it, dimmer and fewer as it cools; cold, ice on its rim. Shape and lightness, never colour alone.
  */
 function drawCauldronWarmth(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, time: number): void {
   const t = traitOf(s, o);
@@ -644,10 +622,16 @@ function drawCauldronWarmth(ctx: CanvasRenderingContext2D, s: SimState, o: SimSt
   const y = FLOOR_Y - TOP_OF.cauldron;
   const lit = o.state === 'lit';
   if (!lit && w > 0.02) drawEmbers(ctx, x, w, time);
-  if (t === COLD) return drawFrost(ctx, x, y + 6);
-  if (t === HOT) return lit ? drawSteam(ctx, x, y - 4, time) : drawWisp(ctx, x, y - 2, time, [-7, 7]);
-  // (Warm, no longer hot: one thin wisp.)
-  if (w > 0.3) drawWisp(ctx, x, y - 2, time);
+  // (Cold: ice on the rim, as on a cold bowl. Hot: the Look Pass's soft wisps, full while lit, fewer as it cools.
+  // Just lit, it is still cold soup for a few seconds while it heats: no ice over a fire, so nothing until it steams.)
+  if (t === COLD) {
+    if (lit) return;
+    const [up, half, ry] = RIM_OF.cauldron;
+    return drawIcicles(ctx, x, FLOOR_Y - up, half, ry);
+  }
+  if (t === HOT) return lit ? drawWisps(ctx, x, y - 4, time) : drawWisps(ctx, x, y - 2, time, 7, 24);
+  // (Warm, no longer hot: a thin, short wisp.)
+  if (w > 0.3) drawWisps(ctx, x, y - 2, time, 3, 16);
 }
 
 /** Embers under a cooling cauldron (11/22): round coals with a pale glowing middle; fewer and dimmer as it cools. */

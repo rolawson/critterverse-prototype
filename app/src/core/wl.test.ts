@@ -166,6 +166,27 @@ describe('light makes the room more visible (Rob: lit torch, candle and lamp)', 
     me.pet.x = box.x - 100;
     expect(inEarshot(s, me, box.x)).toBe(true);
   });
+
+  // (After landing, 11/22: a check that taught verbs with the torch lit learned none, every word "hot". The check had
+  // moved the torch over the cauldron just before; lit, the torch widens sight, so the critter saw it put down, and a
+  // thing put down in its sight is shown, like pointing at it. The word after was about the torch, as the rule says.
+  // A few seconds later, with the showing faded, it learns the verb as before: 47 of 55 against 43 before the pass.)
+  it('the lit torch, put over the cauldron where it can see, is shown to it; once that fades, a word said without a tap is about what it is doing', () => {
+    let learned = 0;
+    for (const verb of ['eat', 'jump', 'push'] as const) {
+      for (const seed of [1, 2]) {
+        const s = full(seed);
+        run(s, ticks(5));
+        const torch = lightTorch(s);
+        run(s, 2);
+        step(s, [{ type: 'move', id: torch.id, x: s.wallSpots![1], onto: -6 }]);
+        expect(s.critters[0].brain.shown[torch.cls]).toBeGreaterThan(0.9);
+        run(s, ticks(30));
+        if (teachVerbByPat(s, verb, `${verb}word`).learned) learned++;
+      }
+    }
+    expect(learned).toBeGreaterThanOrEqual(5);
+  });
 });
 
 describe('the cauldron stays warm a while (Rob: "things warmed by the torch should not immediately be cold")', () => {

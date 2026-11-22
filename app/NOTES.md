@@ -2077,7 +2077,7 @@ In plain Safari and inside a stand-in for the claude.ai page (a 52 px header ove
 
 ## Warmth, light and teaching (11/22)
 
-Built on branch `warmth-light-teaching` from Rob's play notes of 11/22 (the second pass in his order for the day). Merged into main 11/22 (see "After landing" below for the torch fix), on top of the phone controls and the Look Pass. Commits `c9efac2` (the build) and `fb8e3df` (tests and fixes), then main merged in (`ac623d2`, no conflicts: main had only the plan). Save version 18.
+Built on branch `warmth-light-teaching` from Rob's play notes of 11/22 (the second pass in his order for the day). Merged into main 11/22 (see "After landing" below: the torch finding was the check's, and the drawings), on top of the phone controls and the Look Pass. Commits `c9efac2` (the build) and `fb8e3df` (tests and fixes), then main merged in (`ac623d2`, no conflicts: main had only the plan). Save version 18.
 
 ### Try it (about 5 minutes)
 
@@ -2154,3 +2154,9 @@ Port 5191, `?seed=7`, desktop and 375 px. The cauldron hot (steam), cooling (emb
 - **The torch teaching result above** is Rob's call: keep it (a lit torch is the most striking thing in the room), or make a lit torch catch the eye less.
 - **`cloud.ts` has never written to a real database.** It is tested with no database (it does nothing) and for its parts and reports. The first real run is on the phone page, after Rob's go to publish it with the `db` capability.
 - The pair's 52 → 57 deaths are not explained.
+
+### After landing (11/22)
+
+- **The lit torch wasn't taking words: the check was showing it.** `-- h1` (and my own check) hung the lit torch over the cauldron and said the first word 2 ticks later. A thing put down where the critter can see it is shown to it, like pointing at it, so that word was about the torch ("lit torch" or "hot"). On main the torch was often out of sight from where the critter stood, so only some seeds saw it shown (187 of 330 failed); with the lights' wider sight every one did (330 of 330). Waiting 30 s after hanging it (the pot heats in that time), 47 of 55 learned untapped (5 seeds, 11 actions), against 50 on main with the same wait; the misses were taken for "sore" (8 against 4), as the torch now heats more of the room. Nothing in the game changed for it, so "Shaky"'s call about the torch above isn't needed, and "What it showed" was wrong about the eye. `-- h1` now waits 30 s before teaching in the warmed room: median 18.0 s, failed 64 of 330 (the room as it starts: 12.7 s, 5 of 330). A test in `wl.test.ts` checks both halves.
+- **Drawings, merged with the Look Pass.** The pass's own steam and frost drawings were replaced with the Look Pass's (`drawWisps`, `drawIcicles`): a wisp over a warm loaf; over the cauldron, full steam lit and hot, fewer wisps as it cools, one thin wisp while just warm, ice on its rim when cold, embers under it while it has warmth. A cauldron just lit is still cold soup for a few seconds while it heats, and showed ice over its fire then; now it shows nothing until it steams. The dashboard's lit cauldron is drawn heated.
+- Balance (`-- balance`) at this commit: alone 30 of 30 died (median 12.2 min; 21 of loneliness, 7 of hunger), a light touch 0 of 30. Tests 643.

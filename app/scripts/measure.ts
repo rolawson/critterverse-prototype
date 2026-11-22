@@ -2320,7 +2320,12 @@ function h1Pass(): void {
         for (const seed of SEEDS) {
           const s = createSim(seed, undefined, 'full');
           run(s, ticks(5));
-          if (warm) warmRoom(s);
+          // (After landing, 11/22: then 30 s, the pot heated. Moving the torch where it can see shows it, like pointing,
+          // so a word said straight after was about the torch: 187 of 330 failed on main, 330 with the lights' wider sight.)
+          if (warm) {
+            warmRoom(s);
+            run(s, ticks(30));
+          }
           const r = teachVerbByPat(s, verb, `${verb}word`);
           if (r.learned) secs.push(r.seconds);
           else failed++;
