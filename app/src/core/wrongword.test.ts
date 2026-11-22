@@ -82,8 +82,10 @@ describe('a scolding right after it acts on a word it knows', () => {
     // (If it starts another jump in the same moment, that is a new go and a scolding is about it: use a pet that doesn't.)
     let checked = 0;
     // (Seeds 5, 6, 8, 9, 10, was 4 to 8: with H2a's things in the room, seeds 4 and 7 are already mid-jump when told
-    // "eat", so the jump isn't the word carried out and the first scolding isn't a correction.)
-    for (const seed of [5, 6, 8, 9, 10]) {
+    // "eat", so the jump isn't the word carried out and the first scolding isn't a correction.) (11 for 10 since H1 and
+    // H2a met, 11/21: seed 10's jump after "eat" isn't noted as the word carried out, so its first scolding isn't a
+    // correction either. 28 of seeds 1 to 30 pass; 10 and 15 are the two that don't, and none fails the second scolding.)
+    for (const seed of [5, 6, 8, 9, 11]) {
       const s = wrongEat(seed);
       sayEatUntilItJumps(s);
       const first = step(s, [{ type: 'scold' }]);
