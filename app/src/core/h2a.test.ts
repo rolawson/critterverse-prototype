@@ -68,12 +68,29 @@ function noLoaf(s: SimState): void {
   step(s);
 }
 
-/** A save as R1's build wrote it (version 15, the full room): the apple, no bread box, fountain or basket. */
+/**
+ * A save as R1's build wrote it (version 15, the full room): the apple, no bread box, fountain or basket, and (since H1
+ * and H2a met on main, 11/21) none of H1 either: no torch or cauldron, no wall spots, no temperatures, no traits.
+ */
 function asR1Save(s: SimState): string {
   const copy = JSON.parse(serialize(s)) as SimState;
-  const NEW_KINDS = ['breadbox', 'fountain', 'basket'];
-  const NEW_CLASSES = ['bread box', 'fountain', 'basket'];
+  const NEW_KINDS = ['breadbox', 'fountain', 'basket', 'torch', 'cauldron'];
+  const NEW_CLASSES = ['bread box', 'fountain', 'basket', 'torch', 'lit torch', 'cauldron', 'lit cauldron'];
+  (copy as { version: number }).version = 15;
+  delete copy.wallSpots;
   copy.objects = copy.objects.filter((o) => !NEW_KINDS.includes(o.kind));
+  for (const o of copy.objects) {
+    delete o.temp;
+    delete o.byFire;
+    delete o.fillsAt;
+  }
+  for (const c of copy.critters) {
+    delete (c.pet as Partial<Critter['pet']>).temp;
+    for (const w of c.lang.words) {
+      delete (w as Partial<typeof w>).trait;
+      delete (w as Partial<typeof w>).body;
+    }
+  }
   for (const o of copy.objects) {
     if (o.kind !== 'bread') continue;
     o.kind = 'food';
@@ -201,15 +218,18 @@ describe('H2a: bread in place of the apple (TE13)', () => {
     const s = createSim(8, undefined, 'full');
     run(s, ticks(20));
     const { state: loaded, notes } = deserializeWithNotes(asR1Save(s));
-    expect(loaded.version).toBe(15);
+    // (Brought up to H1's version 16 on the way, with its torch and cauldron.)
+    expect(loaded.version).toBe(16);
     expect(notes.breadForApple).toBe(true);
-    expect(notes.addedThings.sort()).toEqual(['basket', 'breadbox', 'fountain']);
+    expect(notes.addedThings.sort()).toEqual(['basket', 'breadbox', 'cauldron', 'fountain', 'torch']);
     expect(loaded.objects.some((o) => o.kind === 'food')).toBe(false);
     const loaf = thing(loaded, 'bread');
     expect(loaf.cls).toBe(C('food'));
     expect(loaf.state).toBe('whole');
     expect(thing(loaded, 'basket').on).toBe(LOW_SHELF);
     expect(thing(loaded, 'breadbox').state).toBe(loaf.present ? 'given' : 'ready');
+    expect(thing(loaded, 'torch').on).toBe(-5);
+    expect(thing(loaded, 'soup').temp).toBe(0.5);
     run(loaded, ticks(60));
     expect(serialize(loaded)).not.toMatch(/null|NaN|Infinity/);
   });
