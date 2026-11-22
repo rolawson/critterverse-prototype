@@ -253,6 +253,23 @@ input.addEventListener('focus', () => {
   keepRoomInView();
   window.setTimeout(keepRoomInView, 350); // again once the keyboard is up and the phone has done its own scroll
 });
+// A tap on the box on a phone (Rob, 11/22): scroll the room to the top first, then give the box the cursor without
+// letting Safari scroll to it. Left to itself, Safari puts the box in the middle of what the keyboard leaves, and inside
+// a frame (the claude.ai page) it moves the whole page to do it, so the top of the room went under the clock.
+let boxTouch: { x: number; y: number } | null = null;
+input.addEventListener('touchstart', (e) => {
+  const t = e.touches[0];
+  boxTouch = document.activeElement !== input && t ? { x: t.clientX, y: t.clientY } : null;
+});
+input.addEventListener('touchend', (e) => {
+  const t = e.changedTouches[0];
+  const tapped = boxTouch && t && Math.hypot(t.clientX - boxTouch.x, t.clientY - boxTouch.y) < 10;
+  boxTouch = null;
+  if (!tapped || !narrowScreen.matches || voice.on) return;
+  e.preventDefault();
+  keepRoomInView();
+  input.focus({ preventScroll: true });
+});
 window.visualViewport?.addEventListener('resize', () => {
   if (document.activeElement === input) keepRoomInView();
 });
@@ -274,6 +291,7 @@ function clearHeard(): void {
 }
 
 input.addEventListener('input', (e) => {
+  if (e instanceof InputEvent) recentAt = -1; // a real keystroke ends stepping through what you said
   // Typing over what the microphone heard: the keystroke replaces it, it is the player's text now.
   window.clearTimeout(heardTimer);
   if (input.classList.contains('heard')) {
@@ -291,13 +309,14 @@ input.addEventListener('input', (e) => {
   if (handX !== null && !overRoom) handLingers();
 });
 
-/** The pet hears this, however it got here: typed or spoken. */
-function sayToPet(text: string): void {
+/** The pet hears this, however it got here: typed, spoken, or tapped again from what you said lately. */
+function sayToPet(text: string, again = false): void {
   // (And it stays a while after: long enough for the pet to walk over when you call it.)
   if (handX !== null && !overRoom) handLingers();
   client.send({ type: 'say', text });
   playerSaid = { text, at: performance.now() };
   addLog(`You: ${text}`, 'you');
+  if (!again) rememberSaid(text);
 }
 
 // Enter sends. (The box is the form's only field, so Enter submits it.)
@@ -311,8 +330,81 @@ el<HTMLFormElement>('talk').addEventListener('submit', (e) => {
   sayToPet(text);
   input.value = '';
   typing = false;
+  recentAt = -1;
   input.focus();
 });
+
+// --- Say it again (Rob, 11/22: "I'm constantly retyping") ---------------------------------------------------------
+// What you said lately, newest first, one tap each under the buttons; and Up and Down in the box step through them. A
+// word said again from the row keeps its place, so the row doesn't shift under your finger; saying it by typing brings it
+// to the front. Kept in this browser between visits.
+
+const RECENT_KEY = 'critters.recent';
+const RECENT_MAX = 6;
+const recentRow = el('recent');
+let recent: string[] = [];
+/** Where Up and Down have got to in `recent` (-1: not stepping). */
+let recentAt = -1;
+try {
+  const saved: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+  if (Array.isArray(saved)) recent = saved.filter((t): t is string => typeof t === 'string' && t.length > 0 && t.length <= 40).slice(0, RECENT_MAX);
+} catch {
+  // Storage is unavailable or the list unreadable: start with none.
+}
+
+function rememberSaid(text: string): void {
+  recent = [text, ...recent.filter((t) => t.toLowerCase() !== text.toLowerCase())].slice(0, RECENT_MAX);
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
+  } catch {
+    // Not remembered: fine.
+  }
+  drawRecent();
+}
+
+function drawRecent(): void {
+  recentRow.hidden = recent.length === 0;
+  const k = document.createElement('span');
+  k.className = 'k';
+  k.textContent = 'Say again:';
+  const buttons = recent.map((text) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.title = `Say "${text}" again`;
+    b.addEventListener('click', () => {
+      // Said now, so the pet notes what it is looking at and doing now (as a typed word does at its first key).
+      client.send({ type: 'listen' });
+      sayToPet(text, true);
+    });
+    return b;
+  });
+  recentRow.replaceChildren(k, ...buttons);
+}
+drawRecent();
+
+input.addEventListener('keydown', (e) => {
+  if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || recent.length === 0) return;
+  // Never throw away a word you are in the middle of typing.
+  if (recentAt < 0 && input.value.trim() && e.key === 'ArrowUp') return;
+  e.preventDefault();
+  recentAt = e.key === 'ArrowUp' ? Math.min(recent.length - 1, recentAt + 1) : Math.max(-1, recentAt - 1);
+  input.value = recentAt >= 0 ? recent[recentAt] : '';
+  input.setSelectionRange(input.value.length, input.value.length);
+  input.dispatchEvent(new Event('input')); // counts as typing it
+});
+
+// Pat, Scold, the things' buttons, the words to say again and a tap in the room don't take the cursor from the box, so
+// on a phone the keyboard stays up and nothing on the page moves (Rob, 11/22: every Pat closed the keyboard and the page
+// jumped). On an iPhone it is the mouse press Safari makes up after a tap that moves the cursor, so both are held back.
+for (const area of [document.querySelector<HTMLElement>('.roomtools'), recentRow, canvas]) {
+  for (const type of ['pointerdown', 'mousedown'] as const) {
+    area?.addEventListener(type, (e) => {
+      const onButton = area === canvas || (e.target instanceof Element && e.target.closest('button') !== null);
+      if (document.activeElement === input && onButton) e.preventDefault();
+    });
+  }
+}
 
 // --- Voice: the same words, said out loud -----------------------------------------------------
 
@@ -487,10 +579,12 @@ function updateWhoTools(s: SimState): void {
   const name = nameOf(s, sel);
   const pat = el<HTMLButtonElement>('pat');
   const scold = el<HTMLButtonElement>('scold');
-  const patText = two ? `Pat ${name}` : 'Pat';
-  const scoldText = two ? `Scold ${name}` : 'Scold';
-  if (pat.textContent !== patText) pat.textContent = patText;
-  if (scold.textContent !== scoldText) scold.textContent = scoldText;
+  // The buttons are square now (Rob, 11/22), so they keep their one word; with two critters the name is in their label
+  // (and the ring at the chosen one's feet shows who).
+  if (pat.textContent !== 'Pat') pat.textContent = 'Pat';
+  if (scold.textContent !== 'Scold') scold.textContent = 'Scold';
+  pat.setAttribute('aria-label', two ? `Pat ${name}` : 'Pat');
+  scold.setAttribute('aria-label', two ? `Scold ${name}` : 'Scold');
   const add = el<HTMLButtonElement>('addcritter');
   const alive = living(s).length;
   add.disabled = alive >= MAX_CRITTERS || alive === 0;
@@ -635,6 +729,36 @@ function updateCard(): void {
 // --- The room: click a thing to point at it, tap the pet, drag the food to the pet ---------------
 
 /** Where a pointer is, in room pixels (the window's left edge added). */
+/**
+ * Point or tap, then type. With a mouse, the cursor goes to the box so the word can follow straight away. With a finger
+ * the keyboard is left as it was (Rob, 11/22): it no longer pops up over the page at every tap, and if you were typing it
+ * stays up.
+ */
+function cursorAfterTap(e: PointerEvent): void {
+  if (!voice.on && e.pointerType === 'mouse') input.focus();
+}
+
+/** Whether a press here lands on something the room handles (a thing, a critter, a piece, a button over one). */
+function pressesSomething(p: { x: number; y: number }): boolean {
+  if (!latest) return false;
+  const badge = openBadge && performance.now() <= openBadge.until ? openBadge.id : undefined;
+  if (controlAt(latest, p.x, p.y, badge) !== null) return true;
+  const badged = badgeNow(latest, performance.now());
+  if (badged !== null && patBadgeAt(latest, badged, p.x, p.y)) return true;
+  return hitTest(latest, p.x, p.y) !== null;
+}
+
+// A finger on the empty floor or wall can scroll the page up and down (Rob, 11/22: with the room half off the screen
+// there was nowhere to swipe); sideways it still scrolls the room. A finger on a thing, a critter or a button holds the
+// page still, so a drag works in any direction. (The canvas lets the browser have only up-and-down: style.css.)
+canvas.addEventListener(
+  'touchstart',
+  (e) => {
+    if (e.touches.length === 1 && pressesSomething(stagePoint(e.touches[0]))) e.preventDefault();
+  },
+  { passive: false },
+);
+
 function stagePoint(e: { clientX: number; clientY: number }): { x: number; y: number } {
   const rect = canvas.getBoundingClientRect();
   return { x: camX + ((e.clientX - rect.left) / rect.width) * viewW, y: ((e.clientY - rect.top) / rect.height) * STAGE_H };
@@ -782,8 +906,7 @@ canvas.addEventListener('pointerdown', (e) => {
     cardKind = latest.objects.find((o) => o.id === hit.id)?.kind ?? cardKind;
     openBadgeFor(hit.id);
   }
-  // Point or tap, then type: put the cursor in the box so the word can follow straight away.
-  if (!voice.on) input.focus();
+  cursorAfterTap(e);
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -935,7 +1058,7 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
   client.send({ type: 'point', cls: done.cls });
   cardKind = latest.objects.find((o) => o.id === done.id)?.kind ?? cardKind;
   openBadgeFor(done.id);
-  if (!voice.on) input.focus();
+  cursorAfterTap(e);
 }
 canvas.addEventListener('pointerup', (e) => endPress(e, false));
 canvas.addEventListener('pointercancel', (e) => endPress(e, true));

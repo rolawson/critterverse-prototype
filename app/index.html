@@ -21,10 +21,14 @@
 
         <div class="stage-wrap">
           <canvas id="stage" aria-label="The room, which scrolls sideways: your pet, an apple, a bowl of soup, a ball, a bed, a candle, a jack-in-the-box, a doll, a lava lamp, a floating platform, a trampoline, a jambox, a plant in a pot, a glass urn of water, and in the bigger room a loaf of bread in place of the apple, a bread box (press it and a loaf comes out, one at a time), a fountain that fills the urn put beside it, and a basket on the low shelf (drag things onto it to put them in, and from it to take them out). Click a thing to point at it and see what you can do with it. Drag any thing to move it and show it to your pet, or drag the food to the pet to feed it by hand. Drag the empty floor to scroll. Tap the pet to say the next word is about the pet itself: its name, or once it has one, how it feels. Use the Pat button to pat it. Add a second critter with Add a critter: tap a critter to choose it, and Pat and Scold go to the one chosen, marked with a double ring at its feet and its name over it."></canvas>
+          <!-- The map of the whole room sits on the empty front of the floor (Rob, 11/22). -->
+          <canvas id="minimap" class="minimap" aria-label="The whole room. Press or drag here to scroll the room to that spot."></canvas>
         </div>
-        <canvas id="minimap" class="minimap" aria-label="The whole room. Press or drag here to scroll the room to that spot."></canvas>
 
-        <div class="roomtools" aria-label="Things in the room">
+        <div class="roomtools" aria-label="Pat, Scold and the things in the room">
+          <!-- Pat and Scold are square buttons in the same row as the things' buttons (Rob, 11/22). -->
+          <button id="pat" type="button" class="pat square" title="Reward: it will do more of what it just did. Just after a word, it means &quot;yes, that&quot;.">Pat</button>
+          <button id="scold" type="button" class="scold square" title="Punish: it will do less of what it just did. Just after a word, it means &quot;no, not that&quot;.">Scold</button>
           <button id="candle" type="button" class="icon" title="Light the candle. A lit candle hurts to touch." aria-label="Candle flame" aria-pressed="false">
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="9" y="10" width="6" height="11" rx="1.5" fill="#f2e6c9" stroke="#b8a37a" /><path class="wick" d="M12 10V7.5" fill="none" stroke="#5b4a38" stroke-width="1.4" stroke-linecap="round" /><path class="flame" d="M12 3c2.5 3 2.5 5 0 6.5C9.5 8 9.5 6 12 3z" fill="#ffa53b" /></svg>
           </button>
@@ -105,9 +109,10 @@
               </svg>
             </button>
           </div>
-          <button id="pat" type="button" class="pat" title="Reward: it will do more of what it just did. Just after a word, it means &quot;yes, that&quot;.">Pat</button>
-          <button id="scold" type="button" class="scold" title="Punish: it will do less of what it just did. Just after a word, it means &quot;no, not that&quot;.">Scold</button>
         </form>
+
+        <!-- What you said lately: tap one to say it again, without the keyboard (Rob, 11/22). -->
+        <div id="recent" class="recent" aria-label="Say again" hidden></div>
 
         <ol id="log" class="log" aria-label="What just happened"></ol>
       </section>

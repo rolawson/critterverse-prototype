@@ -84,10 +84,14 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, s: SimState, camX: nu
   const total = worldWidthPx(s);
   const scale = w / total;
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#efe6d8';
+  // It lies on the front of the floor (Rob, 11/22): a pale strip, outlined, so it reads as a map and not as floor.
+  ctx.fillStyle = 'rgba(255, 250, 242, 0.78)';
+  ctx.strokeStyle = 'rgba(160, 128, 88, 0.55)';
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(0, 0, w, h, 6);
+  ctx.roundRect(0.5, 0.5, w - 1, h - 1, 6);
   ctx.fill();
+  ctx.stroke();
   // Each thing's bar is taller and stronger the more it catches the pet's eye right now (see `visibility` in the core):
   // near it, moving, a flame, the candle's light, a fresh squeak, or the whole room when it is up on the platform.
   for (const o of s.objects) {

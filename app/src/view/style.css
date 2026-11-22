@@ -69,7 +69,7 @@ h1 {
 }
 
 .roomtools button {
-  min-height: 44px;
+  min-height: 48px;
 }
 
 .roomtools button.icon {
@@ -373,7 +373,45 @@ button.scold {
   font-weight: 600;
 }
 
+/* Pat and Scold as square buttons at the head of the things' row (Rob, 11/22). The word is the label; the tint (blue, orange) only backs it. */
+.roomtools button.square {
+  min-width: 58px;
+  height: 48px;
+  padding: 0 6px;
+  font-size: 15px;
+}
+
+/* What you said lately, one tap to say it again (Rob, 11/22). One line; it scrolls sideways if it is long. */
+.recent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.recent[hidden] {
+  display: none;
+}
+
+.recent .k {
+  flex: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.recent button {
+  flex: none;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
 .stage-wrap {
+  position: relative;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -385,8 +423,9 @@ canvas#stage {
   width: 100%;
   aspect-ratio: 1000 / 430;
   cursor: pointer;
-  /* So the food can be dragged to the pet with a finger without the page scrolling. */
-  touch-action: none;
+  /* Up and down on the empty floor or wall scrolls the page; everything else is the room's (main.ts holds the page
+     still when a finger lands on a thing, so the food can be dragged to the pet in any direction). */
+  touch-action: pan-y;
 }
 
 canvas#stage.dragging {
@@ -397,11 +436,16 @@ canvas#stage.panning {
   cursor: grabbing;
 }
 
+/* The map of the whole room lies on the front of the floor, below where things stand (Rob, 11/22), so it takes no
+   height of its own. */
 canvas.minimap {
   display: block;
-  width: 100%;
-  height: 24px;
-  margin-top: 6px;
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  width: calc(100% - 20px);
+  height: 22px;
+  margin: 0;
   cursor: pointer;
   touch-action: none;
 }
@@ -702,23 +746,21 @@ summary {
   .talk .saybox {
     flex-basis: 100%;
   }
-  .talk > button {
-    flex: 1 1 0;
-  }
-  /* On a phone (Rob, 11/21): the text box, Pat and Scold sit just under the map strip, so the room stays in view
-     above them when the keyboard comes up. The room's buttons, the thing's card and the log follow. */
+  /* On a phone (Rob, 11/21 and 11/22): the text box sits just under the room, so the room stays in view above it when
+     the keyboard comes up; then the hint, then Pat, Scold and the things' buttons, then what you said lately to say
+     again, the thing's card and the log. */
   .stage-col {
     display: flex;
     flex-direction: column;
   }
   .stage-col > .top { order: 0; }
   .stage-col > .stage-wrap { order: 1; }
-  .stage-col > .minimap { order: 2; }
   .stage-col > .talk { order: 3; margin-top: 8px; }
-  .stage-col > .hint { order: 4; }
-  .stage-col > .roomtools { order: 5; }
-  .stage-col > .card { order: 6; }
-  .stage-col > .log { order: 7; }
+  .stage-col > .hint { order: 4; margin: 6px 2px; }
+  .stage-col > .roomtools { order: 5; margin-top: 0; }
+  .stage-col > .recent { order: 6; }
+  .stage-col > .card { order: 7; }
+  .stage-col > .log { order: 8; }
 }
 
 /* The debug switch beside the words heading (pass 15): small, so it doesn't compete with the words. */
