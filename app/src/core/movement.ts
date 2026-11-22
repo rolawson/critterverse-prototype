@@ -332,7 +332,7 @@ function tickUpHigh(s: SimState, me: Critter, ev: SimEvent[]): void {
  * the ladder standing at the shelf.
  */
 export function needsLadder(s: SimState, me: Critter, obj: WorldObject, verb: VerbName): boolean {
-  return me.pet.perch === FLOOR && obj.on === HIGH_SHELF && VERB_DEFS[verb].needsContact && ladderReaches(s);
+  return verb !== 'sleep' && me.pet.perch === FLOOR && obj.on === HIGH_SHELF && VERB_DEFS[verb].needsContact && ladderReaches(s);
 }
 
 /** At the foot of the ladder, it starts up it (R1). False if the ladder doesn't reach the high shelf now. */
@@ -413,6 +413,13 @@ export function movePiece(s: SimState, piece: PieceName, x: number, ev: SimEvent
   if (piece === 'ladder') eachLiving(s, ev, (me) => {
     if (me.pet.perch === LADDER) knock(s, me, ev, 'ladder');
   });
+  // (One that died on the ladder lies at its foot, rather than floating where the ladder was: R1 review, 11/21.)
+  if (piece === 'ladder') for (const me of s.critters) {
+    if (!me.pet.dead || me.pet.perch !== LADDER) continue;
+    me.pet.perch = FLOOR;
+    me.pet.ladder = 0;
+    me.pet.up = 0;
+  }
   if (piece === 'highShelf') surfaceMoved(s, HIGH_SHELF, to - was, true);
   if (piece === 'lowShelf') surfaceMoved(s, LOW_SHELF, to - was, true);
   for (const me of s.critters) if (!me.pet.dead) settleUp(s, me);

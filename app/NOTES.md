@@ -1330,6 +1330,18 @@ It stands on the stoop 0.3% to 1.4% of the time, and spends 3.5% of its time pas
 - **The basket on a shelf (H2):** a `move` command with `onto: LOW_SHELF` (or `HIGH_SHELF`) puts any thing that can go up on a shelf, and `canGoOnPlatform` says which can (a new kind can, unless it is furniture). On the low shelf the critter reaches it from the floor; on the high shelf only by the ladder.
 - **A new thing that should be reachable only by climbing** goes on the high shelf; nothing new is needed for the critter to climb to it.
 
+### After the review (11/21)
+
+A read-only review of R1 found two ways ordinary play wrote a save the game then refused, and four smaller things. All fixed on main, each with a test; `npm test` 543.
+- **Up high it picked up things it can't carry** (the soup, the lamp, the jambox, the plant, when on the high shelf or the platform with it). `canDo`'s up-high branch returned before the "can it be carried" check. Leaving the soup on the high shelf for a newborn wrote a refused save in 9 of 30 runs (lamp 3, jambox 3, plant 1; the platform had it before R1, 2 to 4 of 30). Now 0 of 30 for each: it never holds them.
+- **It could fall asleep on the high shelf** (two critters: one drops the doll up there while the other walks over to sleep by it). It now never climbs the ladder to sleep, and a sleep that would start off the floor ends instead.
+- **A safety net in the loader:** a save holding a thing that can't be carried, or asleep off the floor, is now put right (it lets go; it wakes) rather than refused.
+- On the ladder, a decision now waits until it is off it, as this section says (a word or a pat used to start a new action mid-climb).
+- Up high, music reaches it from the whole room again (it had become the old room's width).
+- A critter that died on the ladder lies at its foot when the ladder moves, rather than floating.
+- **On a phone, a quick swipe over the stoop, a shelf or the ladder scrolls the room**, as on the empty floor. To move a piece, hold it a moment (0.3 s) first. A mouse drags at once, as before.
+- The levels numbers after the fixes (`-- r1`): unchanged but for the soup case (it can no longer carry the bowl off, so it spends 6.6% of the time up there, was 5.4%).
+
 ## What feels off
 
 1. ~~**The health loop has gone quiet.**~~ _Twelfth pass: not any more. A newborn left alone dies about half the time in 10 minutes; a light touch saves nearly all. It may now be too harsh: see 12._ (Was: since the eating fix the pet fed itself inside a minute, so it almost never fell ill.)
