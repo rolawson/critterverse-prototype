@@ -11,7 +11,7 @@ import { defaultGenome } from './genome.ts';
 import { seedRng } from './rng.ts';
 import type { Command, RoomName, SimEvent, SimState, WorldObject } from './types.ts';
 import { currentLayout } from './types.ts';
-import { ROOMS } from './world.ts';
+import { LADDER, ROOMS } from './world.ts';
 import { tickAction } from './action.ts';
 import { JAM_MINUTES, zeros } from './base.ts';
 import { applyCommand } from './commands.ts';
@@ -138,7 +138,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   });
   tickMusic(s, ev);
   eachLiving(s, ev, (me) => {
-    if (me.brain.redecideAt >= 0 && s.tick >= me.brain.redecideAt && !tilting.get(me.id)) {
+    // (On the ladder a decision waits until it is off it, as NOTES says: R1 review, 11/21.)
+    if (me.brain.redecideAt >= 0 && s.tick >= me.brain.redecideAt && !tilting.get(me.id) && me.pet.perch !== LADDER) {
       me.brain.redecideAt = -1;
       decide(s, me, ev);
     }

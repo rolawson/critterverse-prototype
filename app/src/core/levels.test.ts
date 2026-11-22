@@ -364,3 +364,49 @@ describe('R1: saves', () => {
     expect(deserializeWithNotes(serialize(s)).state.version).toBe(15);
   });
 });
+
+describe('R1 review (11/21): states the game reached that its own save refused', () => {
+  it('up high, it can push or eat a thing up there, but never pick up or carry one that can’t be carried', () => {
+    const s = full(3);
+    const me = s.critters[0];
+    const soup = thing(s, 'soup');
+    step(s, [{ type: 'move', id: soup.id, x: s.structure!.highShelf, onto: HIGH_SHELF }]);
+    me.pet.perch = HIGH_SHELF;
+    me.pet.x = s.structure!.highShelf;
+    me.pet.attention = soup.cls;
+    expect(canDo(s, me, VERBS.indexOf('eat'))).toBe(true);
+    for (const v of ['grab', 'carry', 'throw'] as VerbName[]) expect(canDo(s, me, VERBS.indexOf(v)), v).toBe(false);
+    // Over 10 minutes with the soup up there and the ladder in place, it never holds it, and every save loads.
+    // (Before the fix, 9 of 30 seeds picked it up and wrote a save the game refused.)
+    for (const seed of [1, 2, 3]) {
+      const r = full(seed);
+      const bowl = thing(r, 'soup');
+      step(r, [{ type: 'move', id: bowl.id, x: r.structure!.highShelf, onto: HIGH_SHELF }]);
+      for (let t = 0; t < ticks(600); t++) {
+        step(r);
+        expect(r.critters[0].pet.holding).not.toBe(bowl.id);
+        if (t % ticks(30) === 0) expect(() => deserialize(serialize(r))).not.toThrow();
+      }
+    }
+  }, 120_000);
+
+  it('it never falls asleep off the floor, and a save that has it so is put right (it wakes) rather than refused', () => {
+    const s = full(4);
+    const me = s.critters[0];
+    const doll = thing(s, 'doll');
+    // It sets off to sleep by the doll; the doll goes up onto the high shelf on the way.
+    me.chem.drives[DRIVES.indexOf('tiredness')] = 0.95;
+    start(s, me, 'doll', 'sleep');
+    step(s, [{ type: 'move', id: doll.id, x: s.structure!.highShelf, onto: HIGH_SHELF }]);
+    for (let t = 0; t < ticks(60); t++) {
+      step(s);
+      expect(me.pet.asleep && me.pet.perch !== FLOOR).toBe(false);
+    }
+    // A save from before the fix, asleep on the high shelf, loads awake.
+    const o = JSON.parse(serialize(s));
+    o.critters[0].pet.perch = HIGH_SHELF;
+    o.critters[0].pet.asleep = true;
+    o.critters[0].pet.action = VERBS.indexOf('sleep');
+    expect(deserialize(JSON.stringify(o)).critters[0].pet.asleep).toBe(false);
+  });
+});

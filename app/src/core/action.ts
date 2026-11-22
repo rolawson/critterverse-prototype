@@ -48,6 +48,9 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
     // (Things put up there with it it can go to, pick up and carry about on top.)
     const upHere = !!obj && obj.on === pet.perch;
     if (verb === 'leave' || verb === 'sleep') return false;
+    // (Nor pick up or carry what can't be carried, up here as on the floor. The early return below used to skip this, so
+    // up high it could pick up the soup or the lamp, and the game then refused its own save: R1 review, 11/21.)
+    if (VERB_DEFS[verb].needsGrabbable && (!obj || !GRABBABLE.includes(obj.kind))) return false;
     if ((verb === 'come' || verb === 'grab' || verb === 'carry') && !upHere) return false;
     // (It can throw what it holds, or a thing up there with it.)
     if (verb === 'throw' && !upHere && obj?.id !== pet.holding) return false;
@@ -122,6 +125,12 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   }
 
   if (verb === 'sleep') {
+    // (Never asleep up off the floor: it would fall, and a save of it is refused. A thing it meant to sleep by can end up
+    // on the high shelf while it walks over: R1 review, 11/21.)
+    if (!pet.asleep && pet.perch !== FLOOR) {
+      finishAction(s, me);
+      return;
+    }
     if (!pet.asleep) fallAsleep(s, me, obj, ev);
     const sleeping = affordanceFor(s, me, verb, obj);
     // (A light it lies in spoils the sleep: it eases tiredness more slowly, but the sleep lasts no longer for it.)
