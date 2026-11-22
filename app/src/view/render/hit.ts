@@ -109,7 +109,7 @@ export function hitTest(
       // (Up in the air; not where the pet stands on it.)
       (name === 'platform' && dx < PLATFORM_HALF_PX + 10 && py > FLOOR_Y - PLATFORM_TOP && py < FLOOR_Y - PLATFORM_TOP + 34);
     // (A thing up on the platform, or a shelf: only where it is drawn, not the whole column under it.)
-    if (onIt && (lift >= PLATFORM_TOP || (o.on !== -1 && lift > 0)) && y > FLOOR_Y + 12) continue;
+    if (onIt && (lift >= PLATFORM_TOP || (o.on !== -1 && lift > 0)) && y > FLOOR_Y + 12 + hang(o.on)) continue;
     if (onIt) return { kind: 'object', cls: o.cls, id: o.id, square: true };
   }
   // 2. Otherwise a click on a critter is a tap ("this is about you"): the nearest one, if two overlap. (Not once it has
