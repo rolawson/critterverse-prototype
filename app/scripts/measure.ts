@@ -2440,15 +2440,19 @@ function h2Pass(): void {
     console.log(`teaching time (P4: say, then pat when it does it; 11 actions, 30 pets each): median of the medians ${fmt(median(medians))} s, failed ${failed}/330 (${per.join(', ')})`);
   }
 
-  // 5. The harshness call: left alone 20 minutes, death on. Reported, not tuned.
-  {
+  // 5. The harshness call: left alone 20 minutes, death on. Reported, not tuned. (Before H2a, the same loop: one alone
+  // 22/30, of lonely 6, scared 3, bored 7, hungry 2, tired 4; a pair 42 of 60, of hungry 23.)
+  const alone20 = (label: string, pressBox: boolean): void => {
     const of: Record<string, number> = {};
     const at: number[] = [];
     let deaths = 0;
     for (const seed of SEEDS) {
       const s = createSim(seed, undefined, 'full');
+      const box = s.objects.find((o) => o.kind === 'breadbox')!;
       for (let t = 0; t < ticks(1200) && !s.critters[0].pet.dead; t++) {
-        for (const e of step(s)) {
+        // (For comparison: you press the bread box whenever no loaf is out, and nothing else.)
+        const out = pressBox && box.state === 'ready' && t % ticks(5) === 0 ? [{ type: 'toggle', id: box.id } as Command] : [];
+        for (const e of step(s, out)) {
           if (e.type === 'died') {
             deaths++;
             of[e.drive] = (of[e.drive] ?? 0) + 1;
@@ -2457,8 +2461,12 @@ function h2Pass(): void {
         }
       }
     }
-    const causes = (o: Record<string, number>): string => Object.entries(o).map(([k, v]) => `${FEELINGS[k as (typeof DRIVES)[number]]} ${v}`).join(', ');
-    console.log(`harshness: a newborn alone 20 minutes: died ${deaths}/30` + (deaths ? ` (median at ${fmt(median(at))} min, earliest ${fmt(Math.min(...at))} min; of ${causes(of)})` : ''));
+    console.log(`harshness: ${label}: died ${deaths}/30` + (deaths ? ` (median at ${fmt(median(at))} min, earliest ${fmt(Math.min(...at))} min; of ${causes(of)})` : ''));
+  };
+  const causes = (o: Record<string, number>): string => Object.entries(o).map(([k, v]) => `${FEELINGS[k as (typeof DRIVES)[number]]} ${v}`).join(', ');
+  alone20('a newborn alone 20 minutes', false);
+  alone20('for comparison, alone but for you pressing the bread box whenever no loaf is out (within 5 s)', true);
+  {
     const of2: Record<string, number> = {};
     const at2: number[] = [];
     let deaths2 = 0;
