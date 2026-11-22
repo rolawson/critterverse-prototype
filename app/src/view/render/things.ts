@@ -373,29 +373,51 @@ function drawSoup(ctx: CanvasRenderingContext2D, x: number, full: boolean, time:
 /** The jambox: a speaker box on legs. Playing, its light is on, its cone pulses and sound goes out from its sides. */
 function drawJambox(ctx: CanvasRenderingContext2D, x: number, playing: boolean, time: number): void {
   const top = FLOOR_Y - 70;
-  floorShadow(ctx, x, FLOOR_Y + 10, 30, 6);
-  const BODY = '#535a70';
-  solidRect(ctx, tone(BODY, -0.3), x - 22, FLOOR_Y - 6, 6, 12, 1);
-  solidRect(ctx, tone(BODY, -0.3), x + 16, FLOOR_Y - 6, 6, 12, 1);
-  solidRect(ctx, BODY, x - 28, top, 56, 66, 7);
+  floorShadow(ctx, x, FLOOR_Y + 10, 32, 6);
+  const BODY = '#5e667c';
+  solidRect(ctx, tone(BODY, -0.35), x - 22, FLOOR_Y - 6, 6, 12, 1);
+  solidRect(ctx, tone(BODY, -0.35), x + 16, FLOOR_Y - 6, 6, 12, 1);
+  solidRect(ctx, BODY, x - 28, top, 56, 66, 7, { light: 0.25, dark: 0.32 });
+  // Its lit top edge, and the front baffle set into the cabinet.
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x - 21, top + 1.5);
+  ctx.lineTo(x + 21, top + 1.5);
+  ctx.stroke();
+  ctx.fillStyle = tone(BODY, -0.22);
+  ctx.beginPath();
+  ctx.roundRect(x - 23, top + 5, 46, 56, 5);
+  ctx.fill();
+  ctx.strokeStyle = tone(BODY, 0.28);
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(x - 22, top + 60.5);
+  ctx.lineTo(x + 22.5, top + 60.5);
+  ctx.lineTo(x + 22.5, top + 6);
+  ctx.stroke();
   const pulse = playing ? 1 + 0.07 * Math.sin(time * 14) : 1;
-  // The cones: a dark ring, a lighter cone, a cap.
-  for (const [cy, r] of [[top + 40, 16], [top + 13, 7]] as const) {
-    const k = cy === top + 40 ? pulse : 1;
-    ctx.fillStyle = tone(BODY, -0.45);
-    ellipse(ctx, x, cy, r * k + 1.5, r * k + 1.5);
+  // The cones: a pale rubber surround that catches the light, the dark cone, and a lit cap in the middle.
+  for (const [cy, r, k] of [[top + 40, 15, pulse], [top + 15, 6.5, 1]] as const) {
+    const rr = r * k;
+    ctx.fillStyle = '#b3b8c4';
+    ellipse(ctx, x, cy, rr + 2.4, rr + 2.4);
     ctx.fill();
-    solidEllipse(ctx, tone(BODY, -0.2), x, cy, r * k, r * k, { dark: 0.2 });
-    ctx.fillStyle = tone(BODY, 0.15);
-    ellipse(ctx, x, cy, r * k * 0.35, r * k * 0.35);
+    ctx.fillStyle = tone(BODY, -0.55);
+    ellipse(ctx, x, cy, rr + 0.6, rr + 0.6);
     ctx.fill();
+    solidEllipse(ctx, '#3a3f4d', x, cy, rr - 0.6, rr - 0.6, { light: 0.25, dark: 0.3 });
+    solidEllipse(ctx, '#8a91a2', x, cy, rr * 0.36, rr * 0.36, { light: 0.4, dark: 0.3 });
   }
-  // The light on top: lit and pale while it plays, dark when it doesn't.
+  // The light on top: lit and pale while it plays, a dark socket with a pale rim when it doesn't.
+  ctx.fillStyle = tone(BODY, 0.3);
+  ellipse(ctx, x + 17, top + 8, 3.8, 3.8);
+  ctx.fill();
   if (playing) {
-    drawGlow(ctx, x + 18, top + 8, 9, 0.5);
+    drawGlow(ctx, x + 17, top + 8, 10, 0.55);
     ctx.fillStyle = '#fff3d6';
-  } else ctx.fillStyle = tone(BODY, -0.35);
-  ellipse(ctx, x + 18, top + 8, 3, 3);
+  } else ctx.fillStyle = tone(BODY, -0.5);
+  ellipse(ctx, x + 17, top + 8, 2.6, 2.6);
   ctx.fill();
   if (playing) drawSoundRings(ctx, x, top + 36, 34, time);
 }

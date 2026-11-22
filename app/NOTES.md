@@ -1804,6 +1804,16 @@ The three finishes, shown on the same redrawn things: A, soft flat; B, two-tone;
 - **In the browser** on port 5191, at 375 wide and at desktop width: no console errors and no sideways scroll. The lit cauldron, the hot soup and the ripe and overripe plums read at phone size.
 - **The dashboard's pictures** (`status/pictures/pictures.json`) are redrawn.
 
+### Rob's look (11/22): the speaker, the bread and the bread box
+
+Rob: "only issues are the speaker, the bread, and the breadbox looking muted. it's tough to see the detail." Those three now have more light and dark between their parts.
+
+- **The loaf** is a deeper golden brown, lit strongly on top with a sheen along the dome and a dark bottom crust. Its scores are pale, opened edges over dark cuts. The bitten face has a crust rim and holes in the crumb.
+- **The bread box** has a front panel set in (lit below, shadowed under the lid), a dark gap under the curved lid, a lit top edge, a brass knob, a brighter lip under the slot and a dark plinth. Its button is still tall and pale when ready, and flat and dark with a loaf out.
+- **The speaker** has a lighter cabinet with a lit top edge and a darker baffle set into it. Each cone has a pale rubber rim around a dark cone and a lit cap. Its light is a pale rim round a dark socket when off, and lit when it plays.
+
+![The speaker, the loaf and the bread box: before (top) and after (bottom)](../status/pictures/look-pass/bread-and-speaker-before-after.webp)
+
 ### Not done, or Rob's call
 
 - **The toolbar's icons** (in `index.html`) are buttons, not things in the room, and keep their old look.
