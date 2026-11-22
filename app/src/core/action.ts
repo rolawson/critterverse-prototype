@@ -3,12 +3,13 @@
 
 import { applyDriveChanges } from './chemistry.ts';
 import { felt, sourceOf } from './mind.ts';
-import type { Critter, ClassName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
+import type { Critter, ClassName, KindName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
-import { FLOOR, GRABBABLE, HEARD_QUIET, HIGH_SHELF, LADDER, LOW_SHELF, VERB_DEFS } from './world.ts';
+import { FLOOR, GRABBABLE, HEARD_QUIET, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, VERB_DEFS, classIndexFor } from './world.ts';
 import { SLEEP, TIREDNESS, secToTicks } from './base.ts';
 import { noteActedOn } from './cries.ts';
 import { heldByOther } from './critters.ts';
+import { CRITTER } from './others.ts';
 import { maybeSpeak } from './decide.ts';
 import { applyDrifts, applyEffect, finishAction } from './effects.ts';
 import { letGo, needsLadder, standSpot, startClimb, walkToward } from './movement.ts';
@@ -94,6 +95,31 @@ function stillInReach(me: Critter, obj: WorldObject, verb: VerbName): boolean {
   return true;
 }
 
+/**
+ * The thing the action is about: the one it began on (`pet.target`), while it is still in the room and still the class
+ * it is attending to; until it has one, the thing of that class it finds now, which it then keeps. With one thing of a
+ * class this is the class's thing, as before. With the plant's two fruit it keeps the action on one of them: a fruit
+ * that ripens past what it meant, or rots away, ends the go rather than handing it the other fruit, from across the room
+ * or out of your hand (H2b review, 11/21). The other critter is found by its class, as before.
+ */
+function actionThing(s: SimState, me: Critter): WorldObject | null {
+  const pet = me.pet;
+  if (pet.attention === CRITTER) return objectOfClass(s, me, pet.attention);
+  const pinned = pet.target >= 0 ? s.objects.find((t) => t.id === pet.target) : undefined;
+  // (Pinned to a thing of the kind it is attending to: that thing, or nothing if it is gone or has become something else.
+  // A pin to another kind is from an earlier go, its attention moved on without a new one: found again by class.)
+  if (pinned && canBeClass(pinned.kind, pet.attention)) return pinned.present && pinned.cls === pet.attention ? pinned : null;
+  const o = objectOfClass(s, me, pet.attention);
+  pet.target = o ? o.id : -1;
+  return o;
+}
+
+/** Can a thing of this kind look like this class to it, in any of its states? */
+function canBeClass(kind: KindName, cls: number): boolean {
+  const states = KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : [''];
+  return states.some((st) => classIndexFor(kind, st) === cls);
+}
+
 export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   const pet = me.pet;
   if (pet.attention < 0) return;
@@ -101,7 +127,10 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   if (pet.perch === LADDER) return;
   const g = me.genome.body;
   const verb = VERBS[pet.action] as VerbName;
-  const obj = objectOfClass(s, me, pet.attention);
+  const obj = actionThing(s, me);
+  // (Picking up, carrying or throwing a thing that is gone, or ripened or rotted into something else, ends the go: there
+  // is nothing in its paws to show for it. It used to land as "threw the thing", fun with nothing thrown. H2b review.)
+  if (!obj && VERB_DEFS[verb].needsGrabbable) return finishAction(s, me);
   // Down from the high shelf by the ladder: first it walks along the shelf to the ladder (R1).
   if (verb === 'descend' && pet.perch === HIGH_SHELF && !pet.effectDone && ladderReaches(s) && !walkToward(s, me, ladderTopX(s))) return;
   pet.phaseTicks++;
@@ -199,6 +228,8 @@ export function beginAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   const obj = objectOfClass(s, me, pet.attention);
   pet.phaseTicks = 0;
   pet.effectDone = false;
+  // (The thing this go is about, from now until it ends: `actionThing`.)
+  pet.target = obj && pet.attention !== CRITTER ? obj.id : -1;
   pet.actionStartedAt = s.tick;
   pet.handFed = false;
   pet.startled = false;

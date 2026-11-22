@@ -69,6 +69,7 @@ export function newborn(id: number, genome: Genome, x: number): Critter {
       phase: 'act',
       phaseTicks: 0,
       effectDone: true,
+      target: -1,
       prompted: false,
       actionStartedAt: 0,
       said: { text: '', tick: -1 },

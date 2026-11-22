@@ -1735,6 +1735,17 @@ Port 5188, `?seed=7`, in my own tab, with the states set through `window.__critt
 - **H3 (cold things):** water and soup already have a cold row each (`waterByWarmth`, `soupByWarmth` in `things/affordance.ts`); a cold source only needs a negative `senses.heat` and `airAt` does the rest (the urn and the bowl drift to it). The fever's pace already reads cold air (`coolTimes` 1.5, in `sick.fever`), and `sickness.ts` lists "cold: a cool spot" as a help, waiting for the fan and the ice box.
 - **C2 (talking to each other):** "sick" is a body word like hot and cold (`BODY_FEELS`, the `body` links); a critter can say "<name> sick". The fever doesn't spread (`spreads: false` in `sickness.ts`); if a later pass wants it to, that is the one flag.
 
+### After the review (11/21)
+
+A fresh-eyes review of H2b found one way to lose a game on reload, and a root cause behind it and two oddities. Fixed on main; tests in `review-h2b.test.ts`.
+
+- **The root cause.** An action found its thing again by class on every tick. Before H2b each class had one thing, so that was always the same thing. The plant's two plums share a class, and a plum changes class as it ripens and rots, so a go could slide onto the other plum partway through.
+- **The lost game.** A critter picking up a plum that went overripe as it reached could take the other, ripe plum out of your hand. The save then had a thing in its paws and in your hand at once, which the loader refuses (a newborn on reload). The window was narrow: you had to be dragging the other plum through a save.
+- **The oddities.** A plum going overripe mid-throw landed as "threw the thing" (boredom eased, nothing thrown: the one unmatched use in `measure -- balance`), or made the other plum jump across the room into the throw; eating could eat the other plum from across the room. And "the fruit" always meant the room's first plum, so with the second at its feet and the first far off, it walked to the far one, and its eye was drawn by the far one's distance.
+- **The fix.** Each go remembers the thing it began on (`pet.target`, saved, so a reload carries on exactly). While that thing is still there and still the class it is attending to, that is the thing; once it is gone, or has ripened or rotted into something else, the go has nothing (and picking up, carrying or throwing nothing ends the go). "The fruit" means the one it holds, else the nearest. With one thing of a class, as every other thing is, this is exactly what it did before: all 611 earlier tests pass unchanged. A grab never takes what is in your hand, and a save whose remembered thing an upgrade took out forgets it rather than being refused.
+
+`npm test` 618, `npm run typecheck` pass; the review's fuzz (30 seeds × 30,000 ticks, every command, saves checked every 50 ticks) finds nothing. No game number changed outside the fruit.
+
 ## What feels off
 
 1. ~~**The health loop has gone quiet.**~~ _Twelfth pass: not any more. A newborn left alone dies about half the time in 10 minutes; a light touch saves nearly all. It may now be too harsh: see 12._ (Was: since the eating fix the pet fed itself inside a minute, so it almost never fell ill.)

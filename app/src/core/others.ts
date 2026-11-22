@@ -61,8 +61,15 @@ export function thingOfClass(s: SimState, me: Critter, cls: number): WorldObject
     const other = otherOf(s, me);
     return other ? bodyOf(other) : null;
   }
-  for (const o of s.objects) if (o.cls === cls && o.present) return o;
-  return null;
+  // (Two of a class since H2b, the plant's fruit: the one it holds, else the nearest, else the first. With one of a class,
+  // as every other thing is, that one. H2b review, 11/21.)
+  let best: WorldObject | null = null;
+  for (const o of s.objects) {
+    if (o.cls !== cls || !o.present) continue;
+    if (o.id === me.pet.holding) return o;
+    if (!best || Math.abs(o.x - me.pet.x) < Math.abs(best.x - me.pet.x)) best = o;
+  }
+  return best;
 }
 
 // --- Affinity (MC3) -------------------------------------------------------------------------------------------------

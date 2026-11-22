@@ -226,8 +226,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       break;
     }
     case 'grab':
-      // (Not what the other critter took a moment ago: two never hold the same thing.)
-      if (me.pet.holding < 0 && !heldByOther(s, me, obj)) {
+      // (Not what the other critter took a moment ago: two never hold the same thing. Nor what is in your hand: H2b review.)
+      if (me.pet.holding < 0 && !heldByOther(s, me, obj) && obj.id !== s.youHold) {
         caughtRolling(s, obj, ev);
         // (Picking it up is effort: the body's grab and carry rows, charged with the action above.)
         me.pet.holding = obj.id;

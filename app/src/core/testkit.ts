@@ -667,6 +667,9 @@ export function asR1Save(s: SimState): string {
   (copy as { version: number }).version = 15;
   delete copy.wallSpots;
   copy.objects = copy.objects.filter((o) => !NEW_KINDS.includes(o.kind));
+  // (Nothing it held, nor your hand, is one of the things taken out: an R1 save can't hold a fruit. H2b review, 11/21.)
+  for (const c of copy.critters) if (c.pet.holding >= 0 && !copy.objects.some((o) => o.id === c.pet.holding)) c.pet.holding = -1;
+  if (copy.youHold >= 0 && !copy.objects.some((o) => o.id === copy.youHold)) copy.youHold = -1;
   for (const o of copy.objects) {
     delete o.temp;
     delete o.byFire;
@@ -676,6 +679,8 @@ export function asR1Save(s: SimState): string {
     delete (c.pet as Partial<Critter['pet']>).temp;
     delete (c.pet as Partial<Critter['pet']>).fever;
     delete (c.pet as Partial<Critter['pet']>).feverWarmth;
+    // (Nor did it pin an action to a thing: that came with the H2b review.)
+    delete (c.pet as Partial<Critter['pet']>).target;
     for (const w of c.lang.words) {
       delete (w as Partial<typeof w>).trait;
       delete (w as Partial<typeof w>).body;
@@ -717,6 +722,8 @@ export function asVersion16Save(s: SimState): string {
   for (const c of copy.critters) {
     delete (c.pet as Partial<Critter['pet']>).fever;
     delete (c.pet as Partial<Critter['pet']>).feverWarmth;
+    // (Nor did it pin an action to a thing: that came with the H2b review.)
+    delete (c.pet as Partial<Critter['pet']>).target;
     for (const w of c.lang.words) w.body = w.body.slice(0, 2);
     c.lang.listening.body = c.lang.listening.body.slice(0, 2);
     if (c.pet.holding >= 0 && !copy.objects.some((o) => o.id === c.pet.holding)) c.pet.holding = -1;

@@ -389,6 +389,8 @@ export function fillCritter(s: SimState, me: Critter): void {
     if (!me.lang.aim) me.lang.aim = { at: -1, cls: -1, amount: 0 };
   }
   if (me.pet && typeof me.pet === 'object' && me.pet.tiltUntil === undefined) me.pet.tiltUntil = -1;
+  // (H2b review, 11/21: no thing pinned yet. On its next tick the action finds its thing by class, as it always did.)
+  if (me.pet && typeof me.pet === 'object' && me.pet.target === undefined) me.pet.target = -1;
   // (H1: neither hot nor cold, and no word yet for a trait or for feeling hot. Laid out by TRAITS.)
   if (me.pet && typeof me.pet === 'object' && me.pet.temp === undefined) me.pet.temp = 0.5;
   // (H2b: no fever, and no word yet for feeling sick: the body's links are laid out by BODY_FEELS.)

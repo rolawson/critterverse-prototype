@@ -243,6 +243,11 @@ export interface PetState {
   phaseTicks: number;
   /** True once the action's effect on the world has been applied. */
   effectDone: boolean;
+  /**
+   * The thing the current action is about, by id: the one it began on (or first found), -1 until it has one. Its class
+   * alone no longer says which since H2b, with two fruit that ripen and rot while it acts (H2b review, 11/21).
+   */
+  target: number;
   /** True if the player had a hand in this choice: a word still ringing, or a thing just pointed at. */
   prompted: boolean;
   /** Tick the current action started. */

@@ -109,6 +109,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     const held = Number.isInteger(me.pet.holding) && me.pet.holding >= 0 ? s.objects.find((o) => o?.id === me.pet.holding) : undefined;
     if (held && (!GRABBABLE.includes(held.kind) || held.present !== true)) me.pet.holding = -1;
     if (me.pet.asleep === true && me.pet.perch !== FLOOR) me.pet.asleep = false;
+    // (An action pinned to a thing no longer in the save, one an upgrade took out: it finds its thing by class again.)
+    if (Number.isInteger(me.pet.target) && me.pet.target >= 0 && !s.objects.some((o) => o?.id === me.pet.target)) me.pet.target = -1;
   }
 
   /** Everything about one critter checks out, and what it holds or stands on is in the room. */
@@ -230,6 +232,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (me.pet.phase === 'approach' || me.pet.phase === 'act') &&
     int(me.pet.phaseTicks) &&
     typeof me.pet.effectDone === 'boolean' &&
+    // (The thing its action is about: none, or one of the room's. H2b review, 11/21.)
+    int(me.pet.target) &&
+    (me.pet.target === -1 || s.objects.some((o) => o?.id === me.pet.target)) &&
     int(me.pet.actionStartedAt) &&
     whole(me.pet.said.tick) &&
     int(me.pet.lastSpokeAt) &&
