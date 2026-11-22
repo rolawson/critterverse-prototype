@@ -1,9 +1,18 @@
 // Where food and water come from (H2a, 11/21): the loaf by its bites, the bread box, the fountain and the basket. Each
 // state is told apart by shape, not colour: the loaf gets shorter bite by bite, the box's button sits up when it is
 // ready and down while a loaf is out, the fountain always splashes, and the basket prints how many things are in it.
+// (Look Pass, 11/22: no ink outlines, and a jolt for "clunk": each in the room's soft light, from finish.ts.)
 
 import type { SimState } from '../../core/index.ts';
+import { floorShadow, solid, solidEllipse, solidRect, tone } from './finish.ts';
 import { FLOOR_Y, ellipse } from './stage.ts';
+
+const CRUST = '#bb7a3e';
+const CRUMB = '#efdcb8';
+const WOOD_BOX = '#9c6c42';
+const STONE = '#b7b0a4';
+const WATER = '#8fb3cc';
+const WICKER = '#c39a62';
 
 /** When the bread box last clunked (pressed with a loaf out), in the page's seconds; the page sets it on the event. */
 export const clunk = { at: -Infinity };
@@ -11,111 +20,174 @@ export const clunk = { at: -Infinity };
 /** A loaf of bread on the floor at x: whole, bitten (one end gone), or its last bite (a heel). */
 export function drawLoaf(ctx: CanvasRenderingContext2D, x: number, state: string): void {
   const bites = state === 'last bite' ? 2 : state === 'bitten' ? 1 : 0;
-  // It is eaten from the right: the right end comes in a third at a time.
+  // It is eaten from the right: the right end comes in a third at a time, leaving a bitten face of pale crumb.
   const left = x - 26;
-  const right = x + 26 - bites * 16;
-  const top = FLOOR_Y - 34;
-  ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ellipse(ctx, (left + right) / 2, FLOOR_Y + 10, (right - left) / 2 + 4, 5);
-  ctx.fill();
-  ctx.fillStyle = '#d99a4e';
-  ctx.strokeStyle = '#8a5a26';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(left, FLOOR_Y + 6);
-  ctx.lineTo(left, top + 14);
-  ctx.quadraticCurveTo(left, top, left + 14, top);
-  ctx.lineTo(Math.max(left + 14, right - 14), top);
-  if (bites === 0) {
-    ctx.quadraticCurveTo(right, top, right, top + 14);
-    ctx.lineTo(right, FLOOR_Y + 6);
-  } else {
-    // A bitten end: a scalloped edge showing the pale crumb.
-    ctx.lineTo(right, top + 4);
-    for (let k = 0; k < 3; k++) ctx.quadraticCurveTo(right - 7, top + 10 + k * 12, right, top + 16 + k * 12);
-    ctx.lineTo(right, FLOOR_Y + 6);
+  const end = x + 26;
+  const right = end - bites * 16;
+  const top = FLOOR_Y - 32;
+  const base = FLOOR_Y + 6;
+  floorShadow(ctx, (left + right) / 2, FLOOR_Y + 10, (right - left) / 2 + 6, 6);
+  const crust = (): void => {
+    ctx.beginPath();
+    ctx.moveTo(left + 3, base);
+    ctx.quadraticCurveTo(left - 2, base, left - 1, base - 12);
+    ctx.bezierCurveTo(left, top + 2, left + 12, top, x, top);
+    ctx.bezierCurveTo(end - 12, top, end, top + 2, end + 1, base - 12);
+    ctx.quadraticCurveTo(end + 2, base, end - 3, base);
+    ctx.closePath();
+  };
+  // The bitten edge: rounded bites down the face.
+  const bitten = (dx: number): void => {
+    ctx.lineTo(right + dx, top - 4);
+    for (let k = 0; k < 3; k++) ctx.quadraticCurveTo(right - 8 + dx, top + 6 + k * 12, right + dx, top + 12 + k * 12);
+    ctx.lineTo(right + dx, base + 2);
+  };
+  ctx.save();
+  if (bites > 0) {
+    ctx.beginPath();
+    ctx.moveTo(left - 6, top - 4);
+    bitten(0);
+    ctx.lineTo(left - 6, base + 2);
+    ctx.closePath();
+    ctx.clip();
   }
-  ctx.closePath();
-  ctx.fill();
+  solid(ctx, CRUST, { x: left, y: top, w: end - left, h: base - top }, crust, { light: 0.34, dark: 0.36 });
+  ctx.save();
+  crust();
+  ctx.clip();
+  // The darker bottom crust where it sat in the tin, and a sheen along the top of the dome.
+  ctx.fillStyle = tone(CRUST, -0.32);
+  ctx.fillRect(left - 4, base - 6, end - left + 8, 8);
+  ctx.strokeStyle = 'rgba(255,240,215,0.55)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(left + 3, top + 12);
+  ctx.bezierCurveTo(left + 4, top + 4, left + 12, top + 2.5, x + 4, top + 2.5);
   ctx.stroke();
   if (bites > 0) {
-    ctx.fillStyle = '#f6e3c0';
+    // The crumb, its crust rim, and a few holes in it.
+    ctx.fillStyle = CRUMB;
     ctx.beginPath();
-    ctx.moveTo(right - 1, top + 6);
-    for (let k = 0; k < 3; k++) ctx.quadraticCurveTo(right - 7, top + 10 + k * 12, right - 1, top + 16 + k * 12);
-    ctx.lineTo(right - 1, FLOOR_Y + 4);
-    ctx.lineTo(right - 6, FLOOR_Y + 4);
-    ctx.lineTo(right - 6, top + 6);
+    ctx.moveTo(right - 9, top - 4);
+    bitten(-9);
+    ctx.lineTo(right + 2, base + 2);
+    ctx.lineTo(right + 2, top - 4);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = tone(CRUST, -0.2);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(right - 9, top - 4);
+    bitten(-9);
+    ctx.stroke();
+    ctx.fillStyle = tone(CRUMB, -0.3);
+    for (const [dx, dy, r] of [[-3, 7, 1.5], [-5, 15, 1.2], [-2, 22, 1.6], [-4, 29, 1.1]] as const) {
+      ellipse(ctx, right + dx, top + dy, r, r * 0.8);
+      ctx.fill();
+    }
   }
-  // Three slashes on the crust, as many as are left.
-  ctx.strokeStyle = '#a8692c';
-  ctx.lineWidth = 2.5;
+  ctx.restore();
+  ctx.restore();
+  // The scores across the crust, as many as are left: a pale, opened edge over a dark cut.
   ctx.lineCap = 'round';
   for (let k = 0; k < 3 - bites; k++) {
-    const sx = left + 10 + k * 16;
+    const sx = left + 8 + k * 16;
+    ctx.strokeStyle = tone(CRUST, -0.5);
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(sx, top + 4);
-    ctx.lineTo(sx + 8, top + 12);
+    ctx.moveTo(sx + 1, top + 7.5);
+    ctx.quadraticCurveTo(sx + 6, top + 7.5, sx + 11, top + 14);
+    ctx.stroke();
+    ctx.strokeStyle = '#f3d9a8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx, top + 4.5);
+    ctx.quadraticCurveTo(sx + 6, top + 4.5, sx + 11, top + 11);
     ctx.stroke();
   }
+  ctx.lineCap = 'butt';
 }
 
 /**
- * The bread box: a wooden box with a slot at the front and a big round button on top. Ready (no loaf out), the button
- * stands up; while a loaf is out it is pushed down. Just after a clunk, "clunk" floats up from it.
+ * The bread box: a wooden box with a curved lid, a slot at the front and a round button on top. Ready (no loaf out),
+ * the button stands up tall and pale; while a loaf is out it is pushed down flat and dark. Just after a clunk (pressed
+ * with a loaf already out), the box jolts and the button bounces.
  */
 export function drawBreadBox(ctx: CanvasRenderingContext2D, x: number, state: string, time: number): void {
-  const top = FLOOR_Y - 48;
-  ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ellipse(ctx, x, FLOOR_Y + 10, 34, 6);
-  ctx.fill();
-  ctx.fillStyle = '#9c6b3f';
-  ctx.strokeStyle = '#5e3d20';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(x - 30, top, 60, 54, 8);
-  ctx.fill();
-  ctx.stroke();
-  // The lid's curve.
-  ctx.fillStyle = '#b5804e';
-  ctx.beginPath();
-  ctx.moveTo(x - 30, top + 16);
-  ctx.quadraticCurveTo(x, top - 10, x + 30, top + 16);
-  ctx.lineTo(x + 30, top + 8);
-  ctx.quadraticCurveTo(x + 30, top, x + 22, top);
-  ctx.lineTo(x - 22, top);
-  ctx.quadraticCurveTo(x - 30, top, x - 30, top + 8);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  // The slot the loaf comes out of.
-  ctx.fillStyle = '#3d2814';
-  ctx.beginPath();
-  ctx.roundRect(x - 18, top + 28, 36, 9, 4);
-  ctx.fill();
-  // The button: up when ready, down while a loaf is out.
-  const ready = state === 'ready';
-  const lift = ready ? 10 : 3;
-  ctx.fillStyle = '#e8e0d2';
-  ctx.strokeStyle = '#5e3d20';
-  ctx.fillRect(x - 5, top - lift, 10, lift);
-  ctx.strokeRect(x - 5, top - lift, 10, lift);
-  ctx.fillStyle = ready ? '#2f6fb5' : '#b9b2a6';
-  ellipse(ctx, x, top - lift, 11, 5);
-  ctx.fill();
-  ctx.stroke();
   const age = time - clunk.at;
-  if (age >= 0 && age < 1.2) {
-    ctx.save();
-    ctx.globalAlpha = 1 - age / 1.2;
-    ctx.fillStyle = '#3a2a22';
-    ctx.font = '700 15px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('clunk', x, top - 22 - age * 16);
-    ctx.restore();
+  const jolt = age >= 0 && age < 0.45 ? Math.sin(age * 40) * 2.5 * (1 - age / 0.45) : 0;
+  const top = FLOOR_Y - 48;
+  floorShadow(ctx, x, FLOOR_Y + 10, 38, 6);
+  ctx.save();
+  ctx.translate(jolt, 0);
+  // The button first, so the lid's edge covers its foot: tall and pale when ready, flat and dark while a loaf is out.
+  const ready = state === 'ready';
+  if (ready) {
+    solidRect(ctx, '#d9d0c0', x - 4, top - 11, 8, 14, 1.5, { dark: 0.35 });
+    ctx.fillStyle = tone('#f2ece2', -0.4);
+    ellipse(ctx, x, top - 10, 10.5, 5);
+    ctx.fill();
+    solidEllipse(ctx, '#f4efe6', x, top - 12, 10, 4.8, { dark: 0.15, light: 0.3 });
+  } else {
+    solidEllipse(ctx, '#6e6458', x, top - 1.5, 9.5, 3.6, { dark: 0.3 });
   }
+  // The box.
+  solidRect(ctx, WOOD_BOX, x - 30, top, 60, 54, 6, { light: 0.24, dark: 0.36 });
+  // A plinth along its foot.
+  ctx.fillStyle = tone(WOOD_BOX, -0.42);
+  ctx.beginPath();
+  ctx.roundRect(x - 30, FLOOR_Y + 1, 60, 5, [0, 0, 6, 6]);
+  ctx.fill();
+  // The front panel, set in: lit along its lower edge, shadowed under the lid.
+  ctx.strokeStyle = tone(WOOD_BOX, 0.38);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.roundRect(x - 24, top + 22, 48, 26, 3);
+  ctx.stroke();
+  ctx.strokeStyle = tone(WOOD_BOX, -0.38);
+  ctx.beginPath();
+  ctx.moveTo(x - 23, top + 47);
+  ctx.lineTo(x - 23, top + 23.5);
+  ctx.lineTo(x + 23, top + 23.5);
+  ctx.stroke();
+  // The lid: a curved front, lighter where the light falls on it, with a dark gap under its edge.
+  const lid = (): void => {
+    ctx.beginPath();
+    ctx.moveTo(x - 30, top + 18);
+    ctx.quadraticCurveTo(x, top + 8, x + 30, top + 18);
+    ctx.lineTo(x + 30, top + 6);
+    ctx.quadraticCurveTo(x + 30, top, x + 24, top);
+    ctx.lineTo(x - 24, top);
+    ctx.quadraticCurveTo(x - 30, top, x - 30, top + 6);
+    ctx.closePath();
+  };
+  solid(ctx, tone(WOOD_BOX, 0.2), { x: x - 30, y: top, w: 60, h: 18 }, lid, { light: 0.3, dark: 0.3 });
+  ctx.strokeStyle = tone(WOOD_BOX, -0.55);
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(x - 29, top + 18.5);
+  ctx.quadraticCurveTo(x, top + 8.5, x + 29, top + 18.5);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,240,215,0.6)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(x - 24, top + 1.5);
+  ctx.lineTo(x + 18, top + 1.5);
+  ctx.stroke();
+  // A brass knob to lift the lid by.
+  solidEllipse(ctx, '#c9a25a', x, top + 14, 4.2, 3, { light: 0.4, dark: 0.35 });
+  // The slot the loaf comes out of: dark inside, with a lit lower lip.
+  ctx.fillStyle = '#2e1f13';
+  ctx.beginPath();
+  ctx.roundRect(x - 17, top + 29, 34, 9, 4);
+  ctx.fill();
+  ctx.strokeStyle = tone(WOOD_BOX, 0.5);
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x - 14, top + 39.5);
+  ctx.lineTo(x + 14, top + 39.5);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /**
@@ -124,119 +196,124 @@ export function drawBreadBox(ctx: CanvasRenderingContext2D, x: number, state: st
  */
 export function drawFountain(ctx: CanvasRenderingContext2D, x: number, time: number): void {
   const rim = FLOOR_Y - 34;
-  ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ellipse(ctx, x, FLOOR_Y + 10, 34, 6);
-  ctx.fill();
-  // Column and foot.
-  ctx.fillStyle = '#b8b3aa';
-  ctx.strokeStyle = '#6f6a62';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(x - 22, FLOOR_Y - 2, 44, 8, 3);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillRect(x - 8, rim + 8, 16, FLOOR_Y - rim - 10);
-  ctx.strokeRect(x - 8, rim + 8, 16, FLOOR_Y - rim - 10);
+  floorShadow(ctx, x, FLOOR_Y + 10, 34, 6);
+  // Foot and column.
+  solidRect(ctx, STONE, x - 22, FLOOR_Y - 2, 44, 8, 3);
+  solidRect(ctx, STONE, x - 8, rim + 8, 16, FLOOR_Y - rim - 8, 2);
   // The bowl.
-  ctx.beginPath();
-  ctx.moveTo(x - 32, rim);
-  ctx.quadraticCurveTo(x - 28, rim + 16, x, rim + 16);
-  ctx.quadraticCurveTo(x + 28, rim + 16, x + 32, rim);
-  ctx.closePath();
+  solid(ctx, STONE, { x: x - 33, y: rim - 4, w: 66, h: 20 }, () => {
+    ctx.beginPath();
+    ctx.moveTo(x - 33, rim - 1);
+    ctx.quadraticCurveTo(x - 28, rim + 16, x, rim + 16);
+    ctx.quadraticCurveTo(x + 28, rim + 16, x + 33, rim - 1);
+    ctx.closePath();
+  });
+  // Its lip, and the water in it.
+  ctx.fillStyle = tone(STONE, 0.22);
+  ellipse(ctx, x, rim, 33, 6);
   ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#7fb3dc';
-  ellipse(ctx, x, rim, 31, 5);
+  ctx.fillStyle = WATER;
+  ellipse(ctx, x, rim + 0.5, 29, 4.5);
   ctx.fill();
-  ctx.stroke();
   // The spout, and its water arcing up and falling back.
-  ctx.fillStyle = '#8d877e';
-  ctx.fillRect(x - 3, rim - 26, 6, 26);
-  ctx.strokeStyle = '#4f8fd9';
-  ctx.lineWidth = 2.5;
+  solidRect(ctx, tone(STONE, -0.12), x - 3, rim - 24, 6, 24, 2);
   ctx.lineCap = 'round';
   for (const side of [-1, 1]) {
-    for (let k = 0; k < 3; k++) {
-      const t = (time * 1.4 + k / 3) % 1;
-      const px = x + side * (4 + 22 * t);
-      const py = rim - 26 - 22 * Math.sin(Math.PI * t) + 26 * t;
-      ellipse(ctx, px, py, 2, 3);
-      ctx.fillStyle = '#4f8fd9';
-      ctx.fill();
-    }
+    ctx.strokeStyle = 'rgba(70,110,150,0.35)';
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
     ctx.moveTo(x, rim - 26);
-    ctx.quadraticCurveTo(x + side * 14, rim - 46, x + side * 26, rim - 2);
+    ctx.quadraticCurveTo(x + side * 14, rim - 44, x + side * 25, rim - 1);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(235,245,252,0.95)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    // Drops along the arc.
+    for (let k = 0; k < 3; k++) {
+      const t = (time * 1.4 + k / 3) % 1;
+      const px = x + side * (25 * t);
+      const py = (1 - t) * (1 - t) * (rim - 26) + 2 * (1 - t) * t * (rim - 44) + t * t * (rim - 1);
+      ctx.fillStyle = 'rgba(70,110,150,0.5)';
+      ellipse(ctx, px + side * 2, py + 1, 1.6, 2.2);
+      ctx.fill();
+    }
   }
   // Rings spreading in the bowl.
-  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 1.4;
   for (let k = 0; k < 2; k++) {
     const t = (time * 0.8 + k / 2) % 1;
-    ellipse(ctx, x, rim, 6 + 20 * t, 1.5 + 2.5 * t);
     ctx.globalAlpha = 1 - t;
+    ellipse(ctx, x, rim + 0.5, 6 + 19 * t, 1.2 + 2.6 * t);
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  ctx.lineCap = 'butt';
 }
 
-/** The basket: wicker, with a handle, and how many things are in it printed on a tag (an empty one says 0). */
+/** The basket: wicker, with a handle, and how many things are in it on a paper tag (an empty one says 0). */
 export function drawBasket(ctx: CanvasRenderingContext2D, x: number, count: number): void {
   const top = FLOOR_Y - 30;
-  ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ellipse(ctx, x, FLOOR_Y + 10, 30, 5);
-  ctx.fill();
-  // The handle.
-  ctx.strokeStyle = '#8a5f2e';
-  ctx.lineWidth = 4;
+  floorShadow(ctx, x, FLOOR_Y + 10, 30, 5);
+  // The handle: a band of cane, its far side darker.
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = tone(WICKER, -0.3);
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.moveTo(x - 20, top + 2);
-  ctx.quadraticCurveTo(x, top - 34, x + 20, top + 2);
+  ctx.moveTo(x - 21, top + 2);
+  ctx.quadraticCurveTo(x, top - 34, x + 21, top + 2);
+  ctx.stroke();
+  ctx.strokeStyle = WICKER;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x - 21, top + 1);
+  ctx.quadraticCurveTo(x - 1, top - 35, x + 20, top + 1);
   ctx.stroke();
   // The body, wider at the top.
-  ctx.fillStyle = '#c99a5b';
-  ctx.strokeStyle = '#8a5f2e';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x - 28, top);
-  ctx.lineTo(x + 28, top);
-  ctx.lineTo(x + 22, FLOOR_Y + 6);
-  ctx.lineTo(x - 22, FLOOR_Y + 6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  // The weave.
-  ctx.strokeStyle = 'rgba(110,70,30,0.55)';
-  ctx.lineWidth = 1.5;
-  for (let k = 1; k < 4; k++) {
-    const y = top + k * 9;
+  const body = (): void => {
     ctx.beginPath();
-    ctx.moveTo(x - 28 + k * 1.5, y);
-    ctx.lineTo(x + 28 - k * 1.5, y);
-    ctx.stroke();
+    ctx.moveTo(x - 28, top);
+    ctx.lineTo(x + 28, top);
+    ctx.lineTo(x + 22, FLOOR_Y + 6);
+    ctx.lineTo(x - 22, FLOOR_Y + 6);
+    ctx.closePath();
+  };
+  solid(ctx, WICKER, { x: x - 28, y: top, w: 56, h: 36 }, body);
+  // The weave: short offset strokes, row by row, so it reads as woven cane rather than lines.
+  ctx.save();
+  body();
+  ctx.clip();
+  ctx.strokeStyle = tone(WICKER, -0.25);
+  ctx.lineWidth = 1.3;
+  for (let row = 0; row < 4; row++) {
+    const y = top + 5 + row * 9;
+    for (let k = -3; k <= 3; k++) {
+      const sx = x + k * 9 + (row % 2 ? 4.5 : 0);
+      ctx.beginPath();
+      ctx.moveTo(sx - 3, y - 2);
+      ctx.quadraticCurveTo(sx, y + 1.5, sx + 3, y - 2);
+      ctx.stroke();
+    }
   }
-  for (let k = -2; k <= 2; k++) {
-    ctx.beginPath();
-    ctx.moveTo(x + k * 11, top);
-    ctx.lineTo(x + k * 9, FLOOR_Y + 6);
-    ctx.stroke();
-  }
+  ctx.restore();
+  // The rim: a rolled edge.
+  solidRect(ctx, tone(WICKER, 0.1), x - 29, top - 3, 58, 6, 3);
   // The tag with the count: a printed number, so it reads without colour.
-  ctx.fillStyle = '#fffaf0';
-  ctx.strokeStyle = '#5e3d20';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(80,60,40,0.7)';
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(x - 9, top + 6, 18, 18, 4);
-  ctx.fill();
+  ctx.moveTo(x - 4, top + 3);
+  ctx.lineTo(x, top + 7);
   ctx.stroke();
-  ctx.fillStyle = '#2f2a25';
-  ctx.font = '700 14px system-ui, sans-serif';
+  solidRect(ctx, '#f6f0e2', x - 9, top + 7, 18, 17, 3, { dark: 0.12,  });
+  ctx.fillStyle = '#3a3026';
+  ctx.font = '700 13px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(count), x, top + 15.5);
+  ctx.fillText(String(count), x, top + 16);
   ctx.textAlign = 'start';
   ctx.textBaseline = 'alphabetic';
+  ctx.lineCap = 'butt';
 }
 
 /** One of H2a's things, drawn; false if it isn't one (so the caller draws it its own way). */

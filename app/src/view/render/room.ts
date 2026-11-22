@@ -61,19 +61,27 @@ export function drawAttentionRing(ctx: CanvasRenderingContext2D, x: number, time
 
 /** Colours for things on the strip under the room. */
 const MINIMAP_COLOURS: Record<string, string> = {
-  food: '#d9463b',
-  ball: '#4f8fd9',
-  bed: '#8f7fe0',
-  candle: '#e9d8b4',
-  jack: '#e5574a',
-  doll: '#e58fb0',
-  lamp: '#c25fd9',
-  trampoline: '#2f3a4a',
-  platform: '#c9a27a',
-  soup: '#e8a24a',
-  jambox: '#4c5070',
-  plant: '#5f9e57',
-  urn: '#5f9fd2',
+  food: '#c4503f',
+  ball: '#4f7fb8',
+  bed: '#8475b4',
+  candle: '#e2d6bd',
+  jack: '#a9584a',
+  doll: '#6f9a90',
+  lamp: '#d8668e',
+  trampoline: '#323a47',
+  platform: '#c39f78',
+  soup: '#d29a52',
+  jambox: '#535a70',
+  plant: '#62905a',
+  urn: '#7fa9c8',
+  // (Look Pass: H1's and H2's things, in the colours they are drawn in.)
+  torch: '#94683f',
+  cauldron: '#4a4543',
+  bread: '#c48a4e',
+  breadbox: '#9a7049',
+  fountain: '#b7b0a4',
+  basket: '#c39a62',
+  fruit: '#5b5fa6',
 };
 
 /**

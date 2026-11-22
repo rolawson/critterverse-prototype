@@ -4,11 +4,12 @@
 
 import type { SimState } from '../../core/index.ts';
 import { PIECE_DEFS, ROOMS, WALL_SPOT_HEIGHT, ladderReaches, wallSpotIndex } from '../../core/index.ts';
+import { solidRect, tone } from './finish.ts';
 import { FLOOR_Y, PX_PER_UNIT, levelPx, roomToPx } from './stage.ts';
 
-const WOOD = '#c9a27a';
-const WOOD_EDGE = '#9c7650';
+const WOOD = '#c39f78';
 const WOOD_DARK = '#7d5b3a';
+const IRON = '#5f5550';
 
 /** How far the board of a shelf (or the stoop's top) runs past the piece's span each side, in pixels. */
 const BOARD_OVERHANG = 8;
@@ -20,12 +21,16 @@ export function drawWallSpots(ctx: CanvasRenderingContext2D, s: SimState): void 
     const x = roomToPx(at);
     // (H1: holding the torch, the ring is filled in: only an empty one is an outline.)
     const holds = s.objects.some((o) => o.present && wallSpotIndex(o.on) === spot);
-    ctx.fillStyle = '#6b5a4a';
-    ctx.beginPath();
-    ctx.roundRect(x - 9, y + 4, 18, 30, 5);
-    ctx.fill();
+    solidRect(ctx, IRON, x - 9, y + 4, 18, 30, 4, { dark: 0.3 });
+    // Two rivets.
+    ctx.fillStyle = tone(IRON, 0.3);
+    for (const dy of [10, 27]) {
+      ctx.beginPath();
+      ctx.arc(x - 0.5, y + dy, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // The arm and the ring it holds, empty: an outline only.
-    ctx.strokeStyle = '#6b5a4a';
+    ctx.strokeStyle = IRON;
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(x, y + 18);
@@ -36,9 +41,14 @@ export function drawWallSpots(ctx: CanvasRenderingContext2D, s: SimState): void 
     ctx.ellipse(x, y - 10, 13, 5, 0, 0, Math.PI * 2);
     ctx.stroke();
     if (holds) {
-      ctx.fillStyle = '#6b5a4a';
+      ctx.fillStyle = tone(IRON, -0.15);
       ctx.fill();
     }
+    ctx.strokeStyle = tone(IRON, 0.35);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(x, y - 11, 13, 5, 0, Math.PI * 1.05, Math.PI * 1.7);
+    ctx.stroke();
   });
 }
 
@@ -56,12 +66,13 @@ function drawShelf(ctx: CanvasRenderingContext2D, x: number, half: number, heigh
     ctx.lineTo(bx - side * 30, top + 12);
     ctx.stroke();
   }
-  ctx.fillStyle = WOOD;
-  ctx.strokeStyle = WOOD_EDGE;
-  ctx.lineWidth = 2;
+  solidRect(ctx, WOOD, x - w, top, 2 * w, 13, 3, { dark: 0.26 });
+  // Its lit top edge.
+  ctx.strokeStyle = tone(WOOD, 0.32);
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.roundRect(x - w, top, 2 * w, 13, 4);
-  ctx.fill();
+  ctx.moveTo(x - w + 3, top + 1.5);
+  ctx.lineTo(x + w - 3, top + 1.5);
   ctx.stroke();
 }
 
@@ -70,15 +81,9 @@ function drawStoop(ctx: CanvasRenderingContext2D, x: number): void {
   const d = PIECE_DEFS.stoop;
   const h = levelPx(d.height);
   const w = d.half * PX_PER_UNIT + BOARD_OVERHANG;
-  ctx.fillStyle = WOOD;
-  ctx.strokeStyle = WOOD_EDGE;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(x - w, FLOOR_Y - h, 2 * w, h + 6, 5);
-  ctx.fill();
-  ctx.stroke();
+  solidRect(ctx, WOOD, x - w, FLOOR_Y - h, 2 * w, h + 6, 4, { dark: 0.24 });
   // Its top edge, and the joins of its planks.
-  ctx.strokeStyle = 'rgba(125,91,58,0.55)';
+  ctx.strokeStyle = 'rgba(125,91,58,0.45)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(x - w + 4, FLOOR_Y - h + 5);
@@ -110,13 +115,22 @@ function drawLadder(ctx: CanvasRenderingContext2D, x: number, reaches: boolean):
     ctx.lineTo(x + half, y);
   }
   ctx.stroke();
-  ctx.strokeStyle = '#a8794f';
+  ctx.strokeStyle = '#a07650';
   ctx.lineWidth = 6;
   ctx.beginPath();
   ctx.moveTo(x - spreadFoot, foot);
   ctx.lineTo(x - spreadTop, top);
   ctx.moveTo(x + spreadFoot, foot);
   ctx.lineTo(x + spreadTop, top);
+  ctx.stroke();
+  // The light down the left of each rail.
+  ctx.strokeStyle = tone('#a07650', 0.3);
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x - spreadFoot - 1.8, foot - 2);
+  ctx.lineTo(x - spreadTop - 1.8, top + 2);
+  ctx.moveTo(x + spreadFoot - 1.8, foot - 2);
+  ctx.lineTo(x + spreadTop - 1.8, top + 2);
   ctx.stroke();
   ctx.lineCap = 'butt';
 }
