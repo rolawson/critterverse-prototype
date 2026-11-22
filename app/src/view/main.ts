@@ -98,7 +98,7 @@ if (saveRefused) {
     platform: 'a floating platform (it can climb up, and fall off)',
     soup: 'a bowl of soup (the cauldron beside it fills it when it is empty)',
     jambox: 'a jambox, at the far right (tap it, then its button, to turn music on for a minute, and again to turn it off)',
-    plant: 'a plant in a pot (it grows while the game is open, faster under a window and when watered, and flowers in the end)',
+    plant: 'a plant in a pot (it grows while the game is open, faster under a window and when watered; it flowers, then fruits, then starts again from the bud)',
     urn: 'a glass urn of water (it drinks from it; put it by the plant to water it; put it beside the fountain to refill it)',
     torch: 'a torch on the wall (tap it, then its button, to light it; a lit torch lights the candle and the cauldron near it, and it burns to touch)',
     cauldron: 'a cauldron on the floor (lit while the lit torch is close, and it fills the soup bowl beside it: hot soup when lit, cold when not)',

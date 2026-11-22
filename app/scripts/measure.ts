@@ -2958,11 +2958,16 @@ function h2bPass(): void {
     console.log(`the word "sick" (its name first, then tapped while feverish, "sick", Pat): learned in median ${fmt(median(goes), 0)} goes (range ${range(goes)}), not in 6 goes ${failed}/30`);
   }
 
-  // 5. The urn by the lit cauldron (the torch in the ring over it), the critter kept away: minutes until it steams, and
-  // back to tepid once moved away.
+  // 5. The urn by the lit cauldron (the torch in the ring over it), the critter kept away: minutes until it steams, how
+  // warm it gets in 3 minutes there, and once moved away, minutes until it is tepid again (no steam) and until it is back
+  // within 0.05 of the room's air. (Its water drifts toward the air with a half-life of foodHalfLifeSec, so by the pot it
+  // only just crosses into warm, and one step away takes it back under: the moment alone says nothing about cooling.)
   {
     const warm: number[] = [];
-    const cool: number[] = [];
+    const peak: number[] = [];
+    const tepid: number[] = [];
+    const room: number[] = [];
+    let neverWarm = 0;
     for (const seed of SEEDS) {
       const s = createSim(seed, noDeath(), 'full');
       const urn = s.objects.find((o) => o.kind === 'urn')!;
@@ -2976,21 +2981,35 @@ function h2bPass(): void {
         if (s.critters[0].pet.holding === urn.id) s.critters[0].pet.holding = -1;
       };
       const start = s.tick;
-      for (let t = 0; t < ticks(600); t++) {
+      let warmAt = -1;
+      for (let t = 0; t < ticks(180); t++) {
         keep(pot.x + 8);
         step(s);
-        if ((urn.temp ?? 0.5) > g0.heat.bandHigh) break;
+        if (warmAt < 0 && (urn.temp ?? 0.5) > g0.heat.bandHigh) warmAt = s.tick;
       }
-      warm.push((s.tick - start) / TICK_HZ / 60);
+      if (warmAt < 0) {
+        neverWarm++;
+        continue;
+      }
+      warm.push((warmAt - start) / TICK_HZ / 60);
+      peak.push(urn.temp ?? 0.5);
       const from = s.tick;
-      for (let t = 0; t < ticks(600); t++) {
+      let tepidAt = -1;
+      for (let t = 0; t < ticks(900); t++) {
         keep(60);
         step(s);
-        if ((urn.temp ?? 0.5) <= g0.heat.bandHigh) break;
+        const air = airAt(s, g0, urn.x, 0, urn.id);
+        if (tepidAt < 0 && (urn.temp ?? 0.5) <= g0.heat.bandHigh) tepidAt = s.tick;
+        if ((urn.temp ?? 0.5) - air <= 0.05) break;
       }
-      cool.push((s.tick - from) / TICK_HZ / 60);
+      tepid.push((tepidAt - from) / TICK_HZ / 60);
+      room.push((s.tick - from) / TICK_HZ / 60);
     }
-    console.log(`the urn by the lit cauldron: warm (steam) after median ${fmt(median(warm), 2)} min; moved away, tepid again after ${fmt(median(cool), 2)} min`);
+    console.log(
+      `the urn by the lit cauldron: warm (steam) after median ${fmt(median(warm), 2)} min, ${fmt(median(peak), 2)} warm after 3 min there ` +
+        `(1 is hot, 0.5 tepid; never warm ${neverWarm}/30); moved away: no steam after median ${fmt(median(tepid), 2)} min, ` +
+        `within 0.05 of the room's air after ${fmt(median(room), 2)} min`,
+    );
   }
 
   // 6. Teaching time, P4 (as H2a's): the target is 9.5 s.

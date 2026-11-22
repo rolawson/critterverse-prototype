@@ -37,7 +37,7 @@
 
 import { defaultGenome, type Genome } from './genome.ts';
 import { DRIVES, FEELINGS, KINDS, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
-import { CLASS_DEFS, GRABBABLE, KIND_DEFS, ROOMS, VERB_DEFS, plantFlowerMin, type Affordance, type DriveChanges } from './world.ts';
+import { CLASS_DEFS, GRABBABLE, KIND_DEFS, ROOMS, VERB_DEFS, fruitCycleMin, plantFlowerMin, type Affordance, type DriveChanges } from './world.ts';
 import { effortOf, exertion } from './body.ts';
 import { wears, wornAtPace } from './mind.ts';
 
@@ -198,6 +198,11 @@ const flowerEvery = (g: Genome): { min: number; why: string } => {
   const best = plain / (g.world.plantWindowTimes * g.world.plantWaterTimes);
   return { min: plain, why: `once a flowering, about every ${Math.round(plain)} min by itself (under a window and watered, about ${Math.round(best)}; it is watered for ${g.world.plantWaterSec / 60} min at a time)` };
 };
+/** A fruit comes round twice a fruiting (H2b): the plant's two, about every half of its cycle by itself. */
+const fruitEvery = (g: Genome): { min: number; why: string } => {
+  const cycle = fruitCycleMin(g);
+  return { min: cycle / 2, why: `two fruit a fruiting, about every ${Math.round(cycle)} min by itself once it has flowered (the first flower takes about ${Math.round(plantFlowerMin(g))})` };
+};
 const ALL = (v: number): DriveChanges => Object.fromEntries(DRIVES.map((d) => [d, v])) as DriveChanges;
 
 /**
@@ -241,7 +246,7 @@ const EXTRAS: Extra[] = [
   // counted. It comes round only when it eats an overripe fruit.
   {
     who: 'body', how: 'a fever: it aches', per: 'second', lastsSec: (g) => g.sick.fever.lastsSec, changes: (g) => ({ pain: g.sick.fever.aches }), quiet: ['pain'],
-    every: (g) => ({ min: plantFlowerMin(g), why: `only when it eats an overripe fruit (the plant fruits after it flowers, about every ${Math.round(plantFlowerMin(g))} min by itself)` }),
+    every: (g) => ({ min: fruitEvery(g).min, why: `only when it eats an overripe fruit (${fruitEvery(g).why})` }),
   },
   {
     who: 'body', how: 'a fever: how much faster sore and tired climb by themselves', per: 'second', modifier: true, lastsSec: (g) => g.sick.fever.lastsSec,
@@ -414,7 +419,8 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
         const how = a.note.replace('{thing}', KIND_NAMES[kind].toLowerCase()) + (kind === 'plant' && state !== 'flower' && verb === 'look' ? ` (${state})` : '');
         const length = g.body.actSeconds[verb as VerbName];
         // (A thing that empties until you fill it: the urn once its few drinks are gone. Not the soup since H1: the cauldron.)
-        const often = { verb, empties: (a.physical === 'empty' || a.physical === 'drink') && def.returnsAfterSec === 0 && kind !== 'soup' };
+        // (H2b: the fruit only comes when the plant drops it.)
+        const often = { verb, empties: (a.physical === 'empty' || a.physical === 'drink') && def.returnsAfterSec === 0 && kind !== 'soup', every: kind === 'fruit' ? fruitEvery(g) : undefined };
         add(who, source, how, a.drives, 'go', 0, [], '', a.floors, { ...often, worn: true });
         add(who, source, how, a.drivesPerSec, 'second', length, [], '', a.floors, { ...often, worn: true });
         // Having it in its eyes without stopping to look (11/21: `tickSeen` in sim.ts), a glance as long as a look.

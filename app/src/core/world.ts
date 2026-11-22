@@ -133,6 +133,12 @@ export function plantFlowerMin(g: Genome): number {
   return sec / 60;
 }
 
+/** Minutes of one fruiting, growing plainly (H2b): from the flower through its two fruit to spent, then bud to flower again. */
+export function fruitCycleMin(g: Genome): number {
+  const fruiting = g.world.fruitStageSec.reduce((a, b) => a + b, 0);
+  return (fruiting + plantStageSec(g, PLANT_STAGES.length - 2)) / 60;
+}
+
 export interface ClassDef {
   /** If the object gets used up, how long until a new one appears. */
   returnsAfterSec: number;
