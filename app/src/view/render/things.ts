@@ -1,5 +1,6 @@
 // The small things in the room, each drawn standing on the floor at x: the apple and its plate, the ball, the candle and its
 // light, the doll and its squeak, the jack-in-the-box, the soup, the jambox and the lava lamp. `drawThing` picks the right one.
+// (Look Pass, 11/22: one finish for all of them, from finish.ts: no ink outlines, no comic words or notes.)
 
 import type { SimState } from '../../core/index.ts';
 import { CLASSES, COLD, HOT, TICK_HZ, VERBS, heightOf, traitOf, wallSpotIndex } from '../../core/index.ts';
@@ -7,209 +8,226 @@ import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawFallenFruit } from './fruit.ts';
 import { drawPlant, drawUrn } from './garden.ts';
 import { drawSourceThing } from './sources.ts';
+import { drawFlame, drawFrostLine, drawGlow, drawIcicles, drawSoundRings, drawWisps, floorShadow, shadeOver, shine, solid, solidEllipse, solidRect, tone } from './finish.ts';
 import { FLOOR_Y, PLATFORM_TOP, PX_PER_UNIT, ellipse, levelPx, standPx } from './stage.ts';
 
 /** A thing the pet holds is drawn this much higher, at its mouth. */
 const HELD_LIFT = 34;
 
 export function drawPlate(ctx: CanvasRenderingContext2D, x: number): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.08)';
-  ellipse(ctx, x, FLOOR_Y + 12, 44, 8);
+  floorShadow(ctx, x, FLOOR_Y + 12, 44, 8);
+  solidEllipse(ctx, '#e9edf0', x, FLOOR_Y + 5, 42, 10, { dark: 0.18 });
+  ctx.fillStyle = '#f6f8f9';
+  ellipse(ctx, x, FLOOR_Y + 3, 30, 6);
   ctx.fill();
-  ctx.fillStyle = '#f3f6f8';
-  ctx.strokeStyle = '#c9d3da';
-  ctx.lineWidth = 2;
-  ellipse(ctx, x, FLOOR_Y + 4, 42, 10);
-  ctx.fill();
-  ctx.stroke();
 }
 
-/** The fruit, centred on (x, y). On its plate y is FLOOR_Y - 20. */
+/** The apple (the classic room's food), centred on (x, y). On its plate y is FLOOR_Y - 20. */
 function drawFruit(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  ctx.fillStyle = '#e2523f';
-  ellipse(ctx, x - 7, y, 19, 21);
-  ctx.fill();
-  ellipse(ctx, x + 7, y, 19, 21);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ellipse(ctx, x - 11, y - 8, 5, 8, -0.4);
-  ctx.fill();
-  ctx.strokeStyle = '#7a4a2a';
-  ctx.lineWidth = 3;
+  const RED = '#c4503f';
+  solid(ctx, RED, { x: x - 26, y: y - 21, w: 52, h: 42 }, () => {
+    ctx.beginPath();
+    ctx.moveTo(x, y - 15);
+    ctx.bezierCurveTo(x - 10, y - 24, x - 27, y - 18, x - 26, y);
+    ctx.bezierCurveTo(x - 25, y + 16, x - 12, y + 23, x, y + 18);
+    ctx.bezierCurveTo(x + 12, y + 23, x + 25, y + 16, x + 26, y);
+    ctx.bezierCurveTo(x + 27, y - 18, x + 10, y - 24, x, y - 15);
+    ctx.closePath();
+  }, { round: true });
+  shine(ctx, x - 12, y - 7, 4, 7, -0.4, 0.4);
+  ctx.strokeStyle = '#5e4630';
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(x, y - 18);
-  ctx.quadraticCurveTo(x + 2, y - 28, x + 6, y - 30);
+  ctx.moveTo(x, y - 14);
+  ctx.quadraticCurveTo(x + 1, y - 24, x + 5, y - 28);
   ctx.stroke();
-  ctx.fillStyle = '#6aaa4f';
-  ellipse(ctx, x + 14, y - 28, 9, 4.5, -0.5);
-  ctx.fill();
+  // (A dark olive leaf: told from the red by lightness too.)
+  solid(ctx, '#4f6e3a', { x: x + 4, y: y - 33, w: 18, h: 9 }, () => {
+    ctx.beginPath();
+    ctx.moveTo(x + 5, y - 27);
+    ctx.quadraticCurveTo(x + 12, y - 35, x + 22, y - 30);
+    ctx.quadraticCurveTo(x + 13, y - 23, x + 5, y - 27);
+  });
+  ctx.lineCap = 'butt';
 }
 
 function drawBall(ctx: CanvasRenderingContext2D, x: number): void {
   const r = 24;
   const y = FLOOR_Y - r + 6;
-  ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ellipse(ctx, x, FLOOR_Y + 10, 24, 6);
-  ctx.fill();
+  floorShadow(ctx, x, FLOOR_Y + 10, 24, 6);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(x / r);
-  ctx.fillStyle = '#4f8fd9';
+  ctx.fillStyle = '#4f7fb8';
   ellipse(ctx, 0, 0, r, r);
   ctx.fill();
-  ctx.fillStyle = '#ffd54a';
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.arc(0, 0, r, -0.5, 0.5);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.arc(0, 0, r, Math.PI - 0.5, Math.PI + 0.5);
-  ctx.closePath();
+  ctx.fillStyle = '#efc95a';
+  for (const a of [0, Math.PI]) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, r, a - 0.5, a + 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = '#f4efe4';
+  ellipse(ctx, 0, 0, 4, 4);
   ctx.fill();
   ctx.restore();
-  ctx.fillStyle = 'rgba(255,255,255,0.4)';
-  ellipse(ctx, x - 8, y - 9, 6, 4, -0.6);
-  ctx.fill();
+  shadeOver(ctx, { x: x - r, y: y - r, w: 2 * r, h: 2 * r }, 'ellipse');
+  shine(ctx, x - 8, y - 9, 6, 4, -0.6, 0.35);
 }
 
-/** A candle in a dish. Lit, it has a flickering flame and a warm glow. */
+/** A candle in a dish. Lit, it has a flickering flame and a warm glow; out, a dark wick. */
 function drawCandle(ctx: CanvasRenderingContext2D, x: number, lit: boolean, time: number): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ellipse(ctx, x, FLOOR_Y + 10, 24, 5);
+  floorShadow(ctx, x, FLOOR_Y + 10, 24, 5);
+  if (lit) drawGlow(ctx, x, FLOOR_Y - 64, 64, 0.4);
+  // The brass dish.
+  solidEllipse(ctx, '#b8935a', x, FLOOR_Y + 4, 22, 6);
+  ctx.fillStyle = tone('#b8935a', 0.25);
+  ellipse(ctx, x, FLOOR_Y + 2.5, 15, 3.2);
   ctx.fill();
-  if (lit) {
-    const glow = ctx.createRadialGradient(x, FLOOR_Y - 66, 4, x, FLOOR_Y - 66, 70);
-    glow.addColorStop(0, 'rgba(255,196,90,0.45)');
-    glow.addColorStop(1, 'rgba(255,196,90,0)');
-    ctx.fillStyle = glow;
-    ellipse(ctx, x, FLOOR_Y - 66, 70, 70);
-    ctx.fill();
-  }
-  ctx.fillStyle = '#c99a5b';
-  ellipse(ctx, x, FLOOR_Y + 4, 22, 6);
-  ctx.fill();
-  ctx.fillStyle = '#fbf3e4';
-  ctx.strokeStyle = '#e7d8bd';
-  ctx.lineWidth = 2;
+  // The wax, with a drip down its side and a soft hollow round the wick.
+  const WAX = '#f1e8d6';
+  solidRect(ctx, WAX, x - 9, FLOOR_Y - 46, 18, 48, 3, { dark: 0.2 });
+  ctx.fillStyle = WAX;
   ctx.beginPath();
-  ctx.roundRect(x - 9, FLOOR_Y - 46, 18, 48, 4);
+  ctx.moveTo(x - 9, FLOOR_Y - 44);
+  ctx.quadraticCurveTo(x - 11.5, FLOOR_Y - 34, x - 10, FLOOR_Y - 26);
+  ctx.quadraticCurveTo(x - 8, FLOOR_Y - 24, x - 7, FLOOR_Y - 30);
+  ctx.lineTo(x - 7, FLOOR_Y - 44);
+  ctx.closePath();
   ctx.fill();
-  ctx.stroke();
-  ctx.strokeStyle = '#3b3029';
-  ctx.lineWidth = 2;
+  ctx.fillStyle = tone(WAX, -0.12);
+  ellipse(ctx, x, FLOOR_Y - 46, 7, 2);
+  ctx.fill();
+  ctx.strokeStyle = '#2f2722';
+  ctx.lineWidth = 1.8;
+  ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(x, FLOOR_Y - 46);
-  ctx.lineTo(x, FLOOR_Y - 53);
+  ctx.quadraticCurveTo(x + 0.5, FLOOR_Y - 50, x + (lit ? 0 : 1.5), FLOOR_Y - 53);
   ctx.stroke();
-  if (!lit) return;
-  const flicker = 1 + 0.12 * Math.sin(time * 13) + 0.08 * Math.sin(time * 29);
-  const sway = 1.5 * Math.sin(time * 7);
-  ctx.fillStyle = '#ffb13b';
-  ctx.beginPath();
-  ctx.moveTo(x + sway, FLOOR_Y - 53 - 24 * flicker);
-  ctx.quadraticCurveTo(x + 10, FLOOR_Y - 58, x, FLOOR_Y - 50);
-  ctx.quadraticCurveTo(x - 10, FLOOR_Y - 58, x + sway, FLOOR_Y - 53 - 24 * flicker);
-  ctx.fill();
-  ctx.fillStyle = '#fff3c2';
-  ellipse(ctx, x + sway * 0.5, FLOOR_Y - 58, 3.5, 6 * flicker);
-  ctx.fill();
+  ctx.lineCap = 'butt';
+  if (lit) drawFlame(ctx, x, FLOOR_Y - 49, 11, 26, time);
 }
 
-/** A rag doll sitting on the floor: round head, button eyes, a triangle dress. Squashed when it is being cuddled. */
+/** A rag doll sitting on the floor: a round cloth head with button eyes and a stitched smile, yarn hair, a dress. Squashed when it is being cuddled. */
 function drawDoll(ctx: CanvasRenderingContext2D, x: number, cuddled: boolean): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ellipse(ctx, x, FLOOR_Y + 10, 22, 5);
+  floorShadow(ctx, x, FLOOR_Y + 10, 22, 5);
+  ctx.save();
+  if (cuddled) {
+    ctx.translate(x, FLOOR_Y + 6);
+    ctx.scale(1.08, 0.9);
+    ctx.translate(-x, -(FLOOR_Y + 6));
+  }
+  const y = FLOOR_Y;
+  const SKIN = '#e9c7a6';
+  const DRESS = '#6f9a90';
+  const HAIR = '#9a5a44';
+  // Legs, then the dress.
+  solidRect(ctx, SKIN, x - 10, y - 2, 7, 8, 3);
+  solidRect(ctx, SKIN, x + 3, y - 2, 7, 8, 3);
+  solid(ctx, DRESS, { x: x - 18, y: y - 34, w: 36, h: 38 }, () => {
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y - 34);
+    ctx.lineTo(x + 6, y - 34);
+    ctx.quadraticCurveTo(x + 16, y - 10, x + 19, y + 2);
+    ctx.quadraticCurveTo(x, y + 6, x - 19, y + 2);
+    ctx.quadraticCurveTo(x - 16, y - 10, x - 6, y - 34);
+    ctx.closePath();
+  });
+  // A collar.
+  ctx.fillStyle = '#efe6d6';
+  ellipse(ctx, x, y - 33, 8, 3);
   ctx.fill();
-  const y = FLOOR_Y + (cuddled ? 4 : 0);
-  ctx.fillStyle = '#7fb6a4';
+  // Arms.
+  for (const side of [-1, 1]) {
+    solid(ctx, SKIN, { x: x + side * 13 - 4, y: y - 24, w: 8, h: 18 }, () => ellipse(ctx, x + side * 13, y - 15, 4, 9, side * -0.6), { round: true });
+  }
+  // The head, the hair, the face.
+  solidEllipse(ctx, SKIN, x, y - 43, 13, 13);
+  ctx.fillStyle = HAIR;
   ctx.beginPath();
-  ctx.moveTo(x, y - 34);
-  ctx.lineTo(x + 18, y + 4);
-  ctx.lineTo(x - 18, y + 4);
-  ctx.closePath();
+  ctx.moveTo(x - 13, y - 44);
+  ctx.quadraticCurveTo(x - 13, y - 57, x, y - 57);
+  ctx.quadraticCurveTo(x + 13, y - 57, x + 13, y - 44);
+  ctx.quadraticCurveTo(x + 6, y - 50, x, y - 49);
+  ctx.quadraticCurveTo(x - 6, y - 50, x - 13, y - 44);
   ctx.fill();
-  ctx.fillStyle = '#f2c9a5';
-  ellipse(ctx, x - 13, y - 14, 4, 9, 0.6);
+  solidEllipse(ctx, HAIR, x - 14, y - 44, 4, 5);
+  solidEllipse(ctx, HAIR, x + 14, y - 44, 4, 5);
+  ctx.fillStyle = '#3a2e28';
+  ellipse(ctx, x - 4.5, y - 42, 1.9, 1.9);
   ctx.fill();
-  ellipse(ctx, x + 13, y - 14, 4, 9, -0.6);
+  ellipse(ctx, x + 4.5, y - 42, 1.9, 1.9);
   ctx.fill();
-  ellipse(ctx, x, y - 42, 13, 13);
-  ctx.fill();
-  ctx.fillStyle = '#b4573f';
-  ellipse(ctx, x, y - 52, 14, 6);
-  ctx.fill();
-  ctx.fillStyle = '#2f2a25';
-  ellipse(ctx, x - 4.5, y - 42, 1.8, 1.8);
-  ctx.fill();
-  ellipse(ctx, x + 4.5, y - 42, 1.8, 1.8);
-  ctx.fill();
-  ctx.strokeStyle = '#b4573f';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = tone(SKIN, -0.4);
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.arc(x, y - 38, 3.5, 0.2, Math.PI - 0.2);
+  ctx.arc(x, y - 39, 3.2, 0.35, Math.PI - 0.35);
   ctx.stroke();
+  ctx.restore();
 }
 
-/** A lava lamp: a tapered glass on a metal base, with slow blobs rising and falling inside. */
 /**
- * The lava lamp. On (thirteenth pass: it has a switch), it glows and its blobs rise and fall; off, the glass is pale and
- * the blobs lie still at the bottom.
+ * The lava lamp. On (thirteenth pass: it has a switch), its glass is lit and its blobs rise and fall; off, the glass is
+ * pale and the blobs lie still at the bottom.
  */
 function drawLamp(ctx: CanvasRenderingContext2D, x: number, on: boolean, time: number): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ellipse(ctx, x, FLOOR_Y + 10, 22, 5);
-  ctx.fill();
+  floorShadow(ctx, x, FLOOR_Y + 10, 22, 5);
   if (on) {
     const glowAt = FLOOR_Y - 60;
-    const glow = ctx.createRadialGradient(x, glowAt, 4, x, glowAt, 60);
-    glow.addColorStop(0, 'rgba(240,110,160,0.25)');
-    glow.addColorStop(1, 'rgba(240,110,160,0)');
+    const glow = ctx.createRadialGradient(x, glowAt, 4, x, glowAt, 56);
+    glow.addColorStop(0, 'rgba(235,130,165,0.22)');
+    glow.addColorStop(1, 'rgba(235,130,165,0)');
     ctx.fillStyle = glow;
-    ellipse(ctx, x, glowAt, 60, 60);
+    ellipse(ctx, x, glowAt, 56, 56);
     ctx.fill();
   }
+  const METAL = '#9a9fa6';
   // Base and cap.
-  ctx.fillStyle = '#9aa3ad';
-  ctx.beginPath();
-  ctx.moveTo(x - 20, FLOOR_Y + 4);
-  ctx.lineTo(x + 20, FLOOR_Y + 4);
-  ctx.lineTo(x + 12, FLOOR_Y - 18);
-  ctx.lineTo(x - 12, FLOOR_Y - 18);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(x - 6, FLOOR_Y - 104);
-  ctx.lineTo(x + 6, FLOOR_Y - 104);
-  ctx.lineTo(x + 8, FLOOR_Y - 96);
-  ctx.lineTo(x - 8, FLOOR_Y - 96);
-  ctx.closePath();
-  ctx.fill();
+  solid(ctx, METAL, { x: x - 20, y: FLOOR_Y - 18, w: 40, h: 22 }, () => {
+    ctx.beginPath();
+    ctx.moveTo(x - 20, FLOOR_Y + 4);
+    ctx.lineTo(x + 20, FLOOR_Y + 4);
+    ctx.lineTo(x + 12, FLOOR_Y - 18);
+    ctx.lineTo(x - 12, FLOOR_Y - 18);
+    ctx.closePath();
+  });
+  solid(ctx, METAL, { x: x - 8, y: FLOOR_Y - 104, w: 16, h: 8 }, () => {
+    ctx.beginPath();
+    ctx.moveTo(x - 6, FLOOR_Y - 104);
+    ctx.lineTo(x + 6, FLOOR_Y - 104);
+    ctx.lineTo(x + 8, FLOOR_Y - 96);
+    ctx.lineTo(x - 8, FLOOR_Y - 96);
+    ctx.closePath();
+  });
   // The glass: wide at the bottom, narrow at the top.
+  const glass = (): void => {
+    ctx.beginPath();
+    ctx.moveTo(x - 12, FLOOR_Y - 18);
+    ctx.lineTo(x + 12, FLOOR_Y - 18);
+    ctx.lineTo(x + 8, FLOOR_Y - 96);
+    ctx.lineTo(x - 8, FLOOR_Y - 96);
+    ctx.closePath();
+  };
+  solid(ctx, on ? '#f7d6e2' : '#e4dde0', { x: x - 12, y: FLOOR_Y - 96, w: 24, h: 78 }, glass, { dark: 0.12 });
   ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(x - 12, FLOOR_Y - 18);
-  ctx.lineTo(x + 12, FLOOR_Y - 18);
-  ctx.lineTo(x + 8, FLOOR_Y - 96);
-  ctx.lineTo(x - 8, FLOOR_Y - 96);
-  ctx.closePath();
-  ctx.fillStyle = on ? '#ffd8e6' : '#efe6ea';
-  ctx.fill();
+  glass();
   ctx.clip();
-  ctx.fillStyle = on ? '#ef5f93' : '#b98a9c';
+  const BLOB = on ? '#d8668e' : '#a98894';
   if (on) {
     for (let i = 0; i < 4; i++) {
       const phase = time * (0.25 + i * 0.07) + i * 1.7;
       const by = FLOOR_Y - 26 - (0.5 - 0.5 * Math.cos(phase)) * 62;
       const r = 5 + 2.5 * Math.sin(phase * 1.3 + i);
-      ellipse(ctx, x + 3 * Math.sin(phase * 0.8 + i), by, r, r * (1.2 + 0.2 * Math.sin(phase * 2)));
-      ctx.fill();
+      solidEllipse(ctx, BLOB, x + 3 * Math.sin(phase * 0.8 + i), by, r, r * (1.2 + 0.2 * Math.sin(phase * 2)));
     }
   }
-  ellipse(ctx, x, FLOOR_Y - 18, 14, on ? 6 : 9);
-  ctx.fill();
+  solidEllipse(ctx, BLOB, x, FLOOR_Y - 18, 14, on ? 6 : 9);
   ctx.restore();
+  shine(ctx, x - 5, FLOOR_Y - 60, 1.6, 26, 0.05, 0.3);
 }
 
 /** The lava lamp's light while it is on (thirteenth pass): a soft pink pool, as wide as its reach. */
@@ -218,167 +236,190 @@ export function drawLampLight(ctx: CanvasRenderingContext2D, s: SimState, x: num
   if (r <= 0) return;
   const y = FLOOR_Y - 60;
   const g = ctx.createRadialGradient(x, y, 10, x, y, r);
-  g.addColorStop(0, 'rgba(240,120,170,0.2)');
-  g.addColorStop(1, 'rgba(240,120,170,0)');
+  g.addColorStop(0, 'rgba(235,130,170,0.16)');
+  g.addColorStop(1, 'rgba(235,130,170,0)');
   ctx.fillStyle = g;
   ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 
+/**
+ * The jack-in-the-box: a painted wooden box with a crank. Shut, its lid is down; open, the lid is flung back and a
+ * jester on a spring bobs out of it. (Look Pass: one painted colour with a panel, not stripes: stripes mean "in progress".)
+ */
 function drawJack(ctx: CanvasRenderingContext2D, x: number, open: boolean, time: number): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ellipse(ctx, x, FLOOR_Y + 10, 30, 6);
-  ctx.fill();
+  floorShadow(ctx, x, FLOOR_Y + 10, 30, 6);
   const top = FLOOR_Y - 42;
-  ctx.fillStyle = '#e5574a';
+  const PAINT = '#a9584a';
+  solidRect(ctx, PAINT, x - 24, top, 48, 46, 3);
+  // A raised panel with a diamond on the front.
+  ctx.fillStyle = tone(PAINT, 0.12);
   ctx.beginPath();
-  ctx.roundRect(x - 24, top, 48, 46, 5);
+  ctx.roundRect(x - 17, top + 8, 34, 32, 2);
   ctx.fill();
-  ctx.fillStyle = '#ffd54a';
-  for (let i = 0; i < 3; i++) ctx.fillRect(x - 24 + 6 + i * 15, top, 6, 46);
-  // The handle on its side.
-  ctx.strokeStyle = '#6b5a4a';
+  ctx.fillStyle = '#e8d9b8';
+  ctx.beginPath();
+  ctx.moveTo(x, top + 13);
+  ctx.lineTo(x + 9, top + 24);
+  ctx.lineTo(x, top + 35);
+  ctx.lineTo(x - 9, top + 24);
+  ctx.closePath();
+  ctx.fill();
+  shadeOver(ctx, { x: x - 24, y: top, w: 48, h: 46 }, 3);
+  // The crank on its side.
+  ctx.strokeStyle = '#5d5550';
   ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(x + 24, top + 20);
-  ctx.lineTo(x + 34, top + 20);
-  ctx.lineTo(x + 34, top + 10);
+  ctx.lineTo(x + 33, top + 20);
+  ctx.lineTo(x + 33, top + 11);
   ctx.stroke();
-  ctx.fillStyle = '#6b5a4a';
-  ellipse(ctx, x + 34, top + 9, 3, 3);
-  ctx.fill();
+  solidEllipse(ctx, '#7a5f48', x + 33, top + 9, 3.5, 3.5);
+  ctx.lineCap = 'butt';
+  const LID = tone(PAINT, -0.12);
   if (!open) {
-    ctx.fillStyle = '#c7493a';
-    ctx.fillRect(x - 26, top - 5, 52, 7);
+    solidRect(ctx, LID, x - 26, top - 5, 52, 7, 2);
     return;
   }
   // The lid, flung back.
-  ctx.fillStyle = '#c7493a';
   ctx.save();
   ctx.translate(x - 24, top);
   ctx.rotate(-2.2);
-  ctx.fillRect(0, -6, 52, 7);
+  solidRect(ctx, LID, 0, -6, 52, 7, 2);
   ctx.restore();
+  // The spring, a coil seen from the side, and the jester's head on it.
   const bob = 6 * Math.sin(time * 6);
   const headY = top - 46 + bob;
-  ctx.strokeStyle = '#8a8a8a';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  for (let i = 0; i <= 6; i++) {
-    const y = top - ((top - headY - 14) * i) / 6;
-    ctx.lineTo(x + (i % 2 ? 8 : -8), y);
+  ctx.strokeStyle = '#8d8a86';
+  ctx.lineWidth = 2.2;
+  const n = 6;
+  for (let i = 0; i < n; i++) {
+    const y = top - ((top - headY - 12) * (i + 0.5)) / n;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 8, 2.6, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
-  ctx.stroke();
-  ctx.fillStyle = '#fff4e6';
-  ellipse(ctx, x, headY, 16, 16);
+  // A collar.
+  solidEllipse(ctx, '#e8d9b8', x, headY + 13, 12, 4);
+  const FACE = '#f0dfc6';
+  solidEllipse(ctx, FACE, x, headY, 15, 15);
+  ctx.fillStyle = '#3a2e28';
+  ellipse(ctx, x - 5.5, headY - 3, 1.8, 2.2);
   ctx.fill();
-  ctx.fillStyle = '#e5574a';
-  ellipse(ctx, x, headY + 2, 4, 4);
+  ellipse(ctx, x + 5.5, headY - 3, 1.8, 2.2);
   ctx.fill();
-  ctx.fillStyle = '#2f2a25';
-  ellipse(ctx, x - 6, headY - 5, 2, 2.5);
+  ctx.fillStyle = 'rgba(200,110,95,0.35)';
+  ellipse(ctx, x - 9, headY + 3, 3, 2);
   ctx.fill();
-  ellipse(ctx, x + 6, headY - 5, 2, 2.5);
+  ellipse(ctx, x + 9, headY + 3, 3, 2);
   ctx.fill();
-  ctx.fillStyle = '#4f8fd9';
+  ctx.strokeStyle = tone(FACE, -0.45);
+  ctx.lineWidth = 1.3;
   ctx.beginPath();
-  ctx.moveTo(x - 14, headY - 10);
-  ctx.lineTo(x, headY - 34);
-  ctx.lineTo(x + 14, headY - 10);
-  ctx.fill();
+  ctx.arc(x, headY + 3, 4, 0.3, Math.PI - 0.3);
+  ctx.stroke();
+  // Its cap, and the bell on its tip.
+  const CAP = '#5d78a3';
+  solid(ctx, CAP, { x: x - 14, y: headY - 34, w: 28, h: 26 }, () => {
+    ctx.beginPath();
+    ctx.moveTo(x - 14, headY - 8);
+    ctx.quadraticCurveTo(x - 6, headY - 18, x + 3, headY - 33);
+    ctx.quadraticCurveTo(x + 6, headY - 18, x + 14, headY - 8);
+    ctx.quadraticCurveTo(x, headY - 12, x - 14, headY - 8);
+    ctx.closePath();
+  });
+  solidEllipse(ctx, '#e8d9b8', x + 3, headY - 34, 3.2, 3.2);
 }
 
-/** A bowl of soup, steaming; or empty. */
+/** A bowl of soup; or empty, its pale inside showing. */
 function drawSoup(ctx: CanvasRenderingContext2D, x: number, full: boolean, time: number): void {
   const rim = FLOOR_Y - 26;
-  ctx.fillStyle = 'rgba(0,0,0,0.09)';
-  ellipse(ctx, x, FLOOR_Y + 11, 30, 6);
+  floorShadow(ctx, x, FLOOR_Y + 11, 30, 6);
+  const GLAZE = '#6f8fab';
+  solid(ctx, GLAZE, { x: x - 28, y: rim, w: 56, h: 34 }, () => {
+    ctx.beginPath();
+    ctx.moveTo(x - 28, rim);
+    ctx.quadraticCurveTo(x - 26, FLOOR_Y + 8, x, FLOOR_Y + 8);
+    ctx.quadraticCurveTo(x + 26, FLOOR_Y + 8, x + 28, rim);
+    ctx.closePath();
+  });
+  // The rim, then inside it: the soup's surface, or the bowl's pale inside, darker at the far wall.
+  ctx.fillStyle = tone(GLAZE, 0.3);
+  ellipse(ctx, x, rim, 28, 6.5);
   ctx.fill();
-  ctx.fillStyle = '#5f8fb8';
-  ctx.beginPath();
-  ctx.moveTo(x - 28, rim);
-  ctx.quadraticCurveTo(x - 26, FLOOR_Y + 8, x, FLOOR_Y + 8);
-  ctx.quadraticCurveTo(x + 26, FLOOR_Y + 8, x + 28, rim);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = full ? '#e8a24a' : '#d6e2ec';
-  ctx.strokeStyle = '#4a7396';
-  ctx.lineWidth = 2;
-  ellipse(ctx, x, rim, 28, 6);
-  ctx.fill();
-  ctx.stroke();
+  if (full) {
+    ctx.fillStyle = '#d29a52';
+    ellipse(ctx, x, rim + 0.8, 25, 5);
+    ctx.fill();
+    ctx.fillStyle = tone('#d29a52', 0.3);
+    ellipse(ctx, x - 6, rim, 8, 1.5);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#e6ecef';
+    ellipse(ctx, x, rim + 0.8, 25, 5);
+    ctx.fill();
+    ctx.save();
+    ellipse(ctx, x, rim + 0.8, 25, 5);
+    ctx.clip();
+    ctx.fillStyle = tone('#e6ecef', -0.18);
+    ellipse(ctx, x, rim - 3.5, 25, 5);
+    ctx.fill();
+    ctx.restore();
+  }
   // (H1: its steam, or its frost, goes by how warm it is: `drawTraitMark`.)
   void time;
 }
 
-/** The jambox: a little speaker on legs. Playing, its cone pulses and notes float up. */
+/** The jambox: a speaker box on legs. Playing, its light is on, its cone pulses and sound goes out from its sides. */
 function drawJambox(ctx: CanvasRenderingContext2D, x: number, playing: boolean, time: number): void {
   const top = FLOOR_Y - 70;
-  ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ellipse(ctx, x, FLOOR_Y + 10, 30, 6);
-  ctx.fill();
-  ctx.fillStyle = '#3b3f58';
-  ctx.fillRect(x - 22, FLOOR_Y - 6, 6, 12);
-  ctx.fillRect(x + 16, FLOOR_Y - 6, 6, 12);
-  ctx.fillStyle = playing ? '#5a5f86' : '#4c5070';
-  ctx.beginPath();
-  ctx.roundRect(x - 28, top, 56, 66, 10);
-  ctx.fill();
-  const pulse = playing ? 1 + 0.08 * Math.sin(time * 14) : 1;
-  ctx.fillStyle = '#2a2d40';
-  ellipse(ctx, x, top + 40, 16 * pulse, 16 * pulse);
-  ctx.fill();
-  ctx.fillStyle = playing ? '#9fe0c8' : '#7d8296';
-  ellipse(ctx, x, top + 40, 6 * pulse, 6 * pulse);
-  ctx.fill();
-  ctx.fillStyle = '#2a2d40';
-  ellipse(ctx, x, top + 13, 7, 7);
-  ctx.fill();
-  // A light on top: green while it plays.
-  ctx.fillStyle = playing ? '#5ee08a' : '#8c8c9a';
+  floorShadow(ctx, x, FLOOR_Y + 10, 30, 6);
+  const BODY = '#535a70';
+  solidRect(ctx, tone(BODY, -0.3), x - 22, FLOOR_Y - 6, 6, 12, 1);
+  solidRect(ctx, tone(BODY, -0.3), x + 16, FLOOR_Y - 6, 6, 12, 1);
+  solidRect(ctx, BODY, x - 28, top, 56, 66, 7);
+  const pulse = playing ? 1 + 0.07 * Math.sin(time * 14) : 1;
+  // The cones: a dark ring, a lighter cone, a cap.
+  for (const [cy, r] of [[top + 40, 16], [top + 13, 7]] as const) {
+    const k = cy === top + 40 ? pulse : 1;
+    ctx.fillStyle = tone(BODY, -0.45);
+    ellipse(ctx, x, cy, r * k + 1.5, r * k + 1.5);
+    ctx.fill();
+    solidEllipse(ctx, tone(BODY, -0.2), x, cy, r * k, r * k, { dark: 0.2 });
+    ctx.fillStyle = tone(BODY, 0.15);
+    ellipse(ctx, x, cy, r * k * 0.35, r * k * 0.35);
+    ctx.fill();
+  }
+  // The light on top: lit and pale while it plays, dark when it doesn't.
+  if (playing) {
+    drawGlow(ctx, x + 18, top + 8, 9, 0.5);
+    ctx.fillStyle = '#fff3d6';
+  } else ctx.fillStyle = tone(BODY, -0.35);
   ellipse(ctx, x + 18, top + 8, 3, 3);
   ctx.fill();
-  if (!playing) return;
-  ctx.fillStyle = '#6a58c8';
-  ctx.font = '700 20px system-ui, sans-serif';
-  for (let i = 0; i < 3; i++) {
-    const t = (time * 0.5 + i / 3) % 1;
-    ctx.globalAlpha = Math.sin(t * Math.PI);
-    ctx.fillText(i % 2 ? '♫' : '♪', x - 20 + i * 18 + Math.sin(time * 3 + i) * 6, top - 6 - 60 * t);
-  }
-  ctx.globalAlpha = 1;
+  if (playing) drawSoundRings(ctx, x, top + 36, 34, time);
 }
 
+/** The doll's squeak: thin rings going out from its head for a moment. */
 function drawSqueak(ctx: CanvasRenderingContext2D, x: number, age: number): void {
   if (age < 0 || age > 1.2) return;
-  const a = 1 - age / 1.2;
   ctx.save();
-  ctx.globalAlpha = a;
-  ctx.strokeStyle = '#e2703a';
-  ctx.lineWidth = 2.5;
-  ctx.lineCap = 'round';
-  for (const r of [10, 18]) {
-    ctx.beginPath();
-    ctx.arc(x + 8, FLOOR_Y - 46, r + age * 10, -0.8, 0.8);
-    ctx.stroke();
-  }
-  ctx.fillStyle = '#e2703a';
-  ctx.font = '700 15px system-ui, sans-serif';
-  ctx.fillText('squeak!', x - 22, FLOOR_Y - 74 - age * 14);
+  ctx.globalAlpha = 1 - age / 1.2;
+  drawSoundRings(ctx, x, FLOOR_Y - 44, 16, age * 0.8, [1], 2, 1);
   ctx.restore();
 }
 
 /**
  * The torch (H1): a wooden handle with an iron cup on top. On a wall spot the bracket's ring holds it; on the floor or a
- * shelf it stands in a small three-legged foot. Lit, a tall flame and a warm glow; out, a dark, sooty cup.
+ * shelf it stands in a small three-legged foot. Lit, a tall flame and a warm glow; out, a dark, charred cup.
  */
 function drawTorch(ctx: CanvasRenderingContext2D, x: number, lit: boolean, onWall: boolean, time: number): void {
   // (On the wall it hangs in the ring, lower than it would stand, so its flame stays inside the room.)
   const base = onWall ? FLOOR_Y + TORCH_HANG : FLOOR_Y;
+  const IRON = '#4d4846';
   if (!onWall) {
-    ctx.fillStyle = 'rgba(0,0,0,0.1)';
-    ellipse(ctx, x, FLOOR_Y + 10, 20, 5);
-    ctx.fill();
-    ctx.strokeStyle = '#4a3d33';
+    floorShadow(ctx, x, FLOOR_Y + 10, 20, 5);
+    ctx.strokeStyle = IRON;
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -392,62 +433,46 @@ function drawTorch(ctx: CanvasRenderingContext2D, x: number, lit: boolean, onWal
     ctx.lineCap = 'butt';
   }
   const top = base - 46;
-  if (lit) {
-    const glow = ctx.createRadialGradient(x, top - 14, 4, x, top - 14, 80);
-    glow.addColorStop(0, 'rgba(255,170,70,0.5)');
-    glow.addColorStop(1, 'rgba(255,170,70,0)');
-    ctx.fillStyle = glow;
-    ellipse(ctx, x, top - 14, 80, 80);
-    ctx.fill();
-  }
-  // The handle, narrower at the foot.
-  ctx.fillStyle = '#9a6b42';
-  ctx.strokeStyle = '#6e4a2c';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x - 6, top + 8);
-  ctx.lineTo(x + 6, top + 8);
-  ctx.lineTo(x + 3.5, base);
-  ctx.lineTo(x - 3.5, base);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  if (lit) drawGlow(ctx, x, top - 14, 74, 0.45);
+  // The handle, narrower at the foot, with a band of cloth bound round its top.
+  solid(ctx, '#94683f', { x: x - 6, y: top + 8, w: 12, h: base - top - 8 }, () => {
+    ctx.beginPath();
+    ctx.moveTo(x - 6, top + 8);
+    ctx.lineTo(x + 6, top + 8);
+    ctx.lineTo(x + 3.5, base);
+    ctx.lineTo(x - 3.5, base);
+    ctx.closePath();
+  });
+  solidRect(ctx, '#cdbb9a', x - 6.5, top + 10, 13, 5, 1, { dark: 0.22 });
   // The iron cup.
-  ctx.fillStyle = '#3d3a3a';
-  ctx.beginPath();
-  ctx.moveTo(x - 13, top - 4);
-  ctx.lineTo(x + 13, top - 4);
-  ctx.lineTo(x + 7, top + 10);
-  ctx.lineTo(x - 7, top + 10);
-  ctx.closePath();
-  ctx.fill();
+  solid(ctx, IRON, { x: x - 13, y: top - 4, w: 26, h: 14 }, () => {
+    ctx.beginPath();
+    ctx.moveTo(x - 13, top - 4);
+    ctx.lineTo(x + 13, top - 4);
+    ctx.lineTo(x + 7, top + 10);
+    ctx.lineTo(x - 7, top + 10);
+    ctx.closePath();
+  }, { dark: 0.3 });
+  ctx.fillStyle = tone(IRON, 0.18);
+  ctx.fillRect(x - 13, top - 4, 26, 2);
   if (!lit) {
-    // Out: soot in the cup, a thin wisp gone cold.
-    ctx.fillStyle = '#1f1d1d';
-    ellipse(ctx, x, top - 4, 12, 3);
+    // Out: charred pitch in the cup.
+    ctx.fillStyle = '#26211f';
+    ellipse(ctx, x, top - 4, 11.5, 3);
     ctx.fill();
     return;
   }
-  const flicker = 1 + 0.14 * Math.sin(time * 11) + 0.08 * Math.sin(time * 23);
-  const sway = 2.5 * Math.sin(time * 6);
-  ctx.fillStyle = '#ff8a1f';
-  ctx.beginPath();
-  ctx.moveTo(x + sway, top - 4 - 36 * flicker);
-  ctx.quadraticCurveTo(x + 20, top - 16, x + 11, top - 3);
-  ctx.lineTo(x - 11, top - 3);
-  ctx.quadraticCurveTo(x - 20, top - 16, x + sway, top - 4 - 36 * flicker);
+  ctx.fillStyle = '#3a2a1e';
+  ellipse(ctx, x, top - 4, 11.5, 3);
   ctx.fill();
-  ctx.fillStyle = '#ffd25e';
-  ctx.beginPath();
-  ctx.moveTo(x + sway * 0.6, top - 4 - 22 * flicker);
-  ctx.quadraticCurveTo(x + 10, top - 10, x + 5, top - 3);
-  ctx.lineTo(x - 5, top - 3);
-  ctx.quadraticCurveTo(x - 10, top - 10, x + sway * 0.6, top - 4 - 22 * flicker);
-  ctx.fill();
+  drawFlame(ctx, x, top - 2, 24, 40, time, 1);
 }
 
-/** How high the top of each thing is above where it stands (pixels): its steam or frost sits there. */
+/** How high the top of each thing is above where it stands (pixels): its steam sits over it there. */
 const TOP_OF: Record<string, number> = { soup: 30, cauldron: 70, urn: 56 };
+
+/** Where each warm-or-cold thing's rim is (pixels above the floor, half its width, how far its front lip curves down): its frost hangs from it. */
+const RIM_OF: Record<string, [number, number, number]> = { soup: [26, 27, 6.5], cauldron: [58, 34, 8], urn: [50.5, 10, 1.5] };
 
 /** On a wall spot the torch hangs this many pixels lower than it would stand (its foot below the bracket's ring). */
 export const TORCH_HANG = 24;
@@ -458,151 +483,99 @@ export function drawTorchLight(ctx: CanvasRenderingContext2D, s: SimState, x: nu
   if (r <= 0) return;
   const y = FLOOR_Y - 70 - lift;
   const g = ctx.createRadialGradient(x, y, 10, x, y, r);
-  g.addColorStop(0, 'rgba(255,170,90,0.3)');
-  g.addColorStop(1, 'rgba(255,170,90,0)');
+  g.addColorStop(0, 'rgba(255,175,95,0.26)');
+  g.addColorStop(1, 'rgba(255,175,95,0)');
   ctx.fillStyle = g;
   ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 
 /**
- * The cauldron (H1): a round iron pot on three short legs, over a few logs. Lit (the torch close by), flames lick up
- * round it and it bubbles; out, the logs are dark.
+ * The cauldron (H1): a round iron pot on two short legs, over a pair of logs. Lit (the torch close by), flames lick up
+ * round it, the logs glow and what is in it bubbles; out, the logs are grey and still.
  */
 function drawCauldron(ctx: CanvasRenderingContext2D, x: number, lit: boolean, time: number): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  ellipse(ctx, x, FLOOR_Y + 10, 44, 7);
-  ctx.fill();
-  // The logs.
-  ctx.fillStyle = lit ? '#7a4a2a' : '#5a4636';
+  floorShadow(ctx, x, FLOOR_Y + 10, 44, 7);
+  // The logs: bark, with pale cut ends; grey and dull when out.
+  const BARK = lit ? '#7a5234' : '#6a625c';
   ctx.save();
   ctx.translate(x, FLOOR_Y + 2);
   for (const r of [-0.25, 0.25]) {
     ctx.save();
     ctx.rotate(r);
-    ctx.beginPath();
-    ctx.roundRect(-30, -5, 60, 10, 5);
+    solidRect(ctx, BARK, -30, -5, 60, 10, 5);
+    ctx.fillStyle = lit ? '#d9b17c' : '#9d958d';
+    ellipse(ctx, r < 0 ? -28 : 28, 0, 2.6, 4.2);
     ctx.fill();
     ctx.restore();
   }
   ctx.restore();
   if (lit) {
-    const glow = ctx.createRadialGradient(x, FLOOR_Y - 10, 4, x, FLOOR_Y - 10, 70);
-    glow.addColorStop(0, 'rgba(255,160,60,0.4)');
-    glow.addColorStop(1, 'rgba(255,160,60,0)');
-    ctx.fillStyle = glow;
-    ellipse(ctx, x, FLOOR_Y - 10, 70, 60);
-    ctx.fill();
-    for (let i = 0; i < 4; i++) {
-      const fx = x - 24 + i * 16;
-      const h = 22 + 8 * Math.sin(time * 9 + i * 1.7);
-      ctx.fillStyle = i % 2 ? '#ffd25e' : '#ff8a1f';
-      ctx.beginPath();
-      ctx.moveTo(fx - 8, FLOOR_Y - 2);
-      ctx.quadraticCurveTo(fx - 6, FLOOR_Y - h * 0.6, fx + Math.sin(time * 5 + i) * 3, FLOOR_Y - h);
-      ctx.quadraticCurveTo(fx + 6, FLOOR_Y - h * 0.6, fx + 8, FLOOR_Y - 2);
-      ctx.fill();
-    }
+    drawGlow(ctx, x, FLOOR_Y - 10, 70, 0.4);
+    for (let i = 0; i < 4; i++) drawFlame(ctx, x - 24 + i * 16, FLOOR_Y + 1, 15, 22 + 6 * Math.sin(time * 3 + i * 1.7), time, i * 1.9);
   }
-  // Three short legs, then the pot.
-  ctx.strokeStyle = '#2b2828';
+  // Two short legs, then the pot.
+  const IRON = '#4a4543';
+  ctx.strokeStyle = tone(IRON, -0.2);
   ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(x - 24, FLOOR_Y - 14);
   ctx.lineTo(x - 30, FLOOR_Y + 2);
   ctx.moveTo(x + 24, FLOOR_Y - 14);
   ctx.lineTo(x + 30, FLOOR_Y + 2);
   ctx.stroke();
-  ctx.fillStyle = '#353131';
-  ellipse(ctx, x, FLOOR_Y - 34, 38, 28);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.12)';
-  ellipse(ctx, x - 16, FLOOR_Y - 44, 8, 12, -0.4);
-  ctx.fill();
-  // The rim and what is in it.
-  ctx.fillStyle = '#2b2828';
-  ellipse(ctx, x, FLOOR_Y - 58, 34, 8);
-  ctx.fill();
-  ctx.fillStyle = lit ? '#e8a24a' : '#b9a37e';
-  ellipse(ctx, x, FLOOR_Y - 58, 28, 5);
+  ctx.lineCap = 'butt';
+  solidEllipse(ctx, IRON, x, FLOOR_Y - 34, 38, 28, { dark: 0.32, light: 0.12 });
+  if (lit) {
+    // The fire's light on its belly.
+    const g = ctx.createRadialGradient(x, FLOOR_Y - 4, 4, x, FLOOR_Y - 4, 40);
+    g.addColorStop(0, 'rgba(255,160,80,0.35)');
+    g.addColorStop(1, 'rgba(255,160,80,0)');
+    ctx.save();
+    ellipse(ctx, x, FLOOR_Y - 34, 38, 28);
+    ctx.clip();
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 40, FLOOR_Y - 40, 80, 40);
+    ctx.restore();
+  }
+  // The rim and what is in it: warm soup bubbling, or a cold, still surface.
+  solidEllipse(ctx, tone(IRON, -0.1), x, FLOOR_Y - 58, 34, 8);
+  ctx.fillStyle = tone(IRON, 0.25);
+  ctx.beginPath();
+  ctx.ellipse(x, FLOOR_Y - 58, 34, 8, 0, Math.PI * 1.05, Math.PI * 1.6);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = tone(IRON, 0.3);
+  ctx.stroke();
+  ctx.fillStyle = lit ? '#d39a52' : '#a69a86';
+  ellipse(ctx, x, FLOOR_Y - 57, 28, 5);
   ctx.fill();
   if (!lit) return;
-  ctx.fillStyle = 'rgba(255,240,200,0.8)';
+  ctx.fillStyle = 'rgba(255,238,205,0.85)';
   for (let i = 0; i < 3; i++) {
     const t = (time * 1.3 + i / 3) % 1;
-    ellipse(ctx, x - 14 + i * 14, FLOOR_Y - 58, 3 * Math.sin(t * Math.PI) + 0.5, 2 * Math.sin(t * Math.PI) + 0.3);
+    ellipse(ctx, x - 14 + i * 14, FLOOR_Y - 57, 3 * Math.sin(t * Math.PI) + 0.5, 1.8 * Math.sin(t * Math.PI) + 0.3);
     ctx.fill();
   }
 }
 
-/** Three wavy lines rising: steam (H1, X1: a hot thing shows by this shape, never by a colour). */
-function drawSteam(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (const dx of [-11, 0, 11]) {
-    const rise = ((time * 0.6 + dx / 33 + 1) % 1) * 8;
-    for (let j = 0; j <= 10; j++) {
-      const py = y - rise - j * 2.8;
-      const px = x + dx + Math.sin(j * 0.8 + time * 3 + dx) * 3.5;
-      if (j === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-  }
-  // A thin dark edge under the white, so the steam shows on the light wall too.
-  ctx.strokeStyle = 'rgba(60,70,90,0.4)';
-  ctx.lineWidth = 4.5;
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-  ctx.restore();
-}
-
-/** A six-armed frost crystal (H1, X1: a cold thing shows by this shape). */
-function drawFrostCrystal(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const a = (i * Math.PI) / 3;
-    const ex = x + Math.cos(a) * r;
-    const ey = y + Math.sin(a) * r;
-    ctx.moveTo(x, y);
-    ctx.lineTo(ex, ey);
-    // Two little barbs on each arm.
-    const bx = x + Math.cos(a) * r * 0.6;
-    const by = y + Math.sin(a) * r * 0.6;
-    for (const side of [-1, 1]) {
-      ctx.moveTo(bx, by);
-      ctx.lineTo(bx + Math.cos(a + side * 0.8) * r * 0.35, by + Math.sin(a + side * 0.8) * r * 0.35);
-    }
-  }
-  ctx.stroke();
-}
-
-function drawFrost(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  ctx.save();
-  ctx.lineCap = 'round';
-  // A dark edge under the white, so it shows on the pale bowl and the wall.
-  for (const [w, c] of [[4, 'rgba(40,70,120,0.55)'], [2, '#ffffff']] as const) {
-    ctx.strokeStyle = c;
-    ctx.lineWidth = w;
-    drawFrostCrystal(ctx, x - 14, y - 4, 7);
-    drawFrostCrystal(ctx, x + 2, y - 14, 9);
-    drawFrostCrystal(ctx, x + 16, y - 2, 6);
-  }
-  ctx.restore();
-}
-
 /**
- * Its trait as a mark over it (H1, X1; TR1): steam over a hot bowl or the lit cauldron, frost on a cold one. (A flame is
- * mark enough for the torch and the candle.) Drawn where the thing is drawn, so it goes up with it.
+ * Its trait as a mark on it (H1, X1; TR1): steam rising over a hot bowl, the lit cauldron or warm water; frost and
+ * icicles on the rim of a cold one. (A flame is mark enough for the torch and the candle.) Drawn where the thing is
+ * drawn, so it goes up with it.
  */
 export function drawTraitMark(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, time: number): void {
   // (H2b: and the urn's water, warm or cold.)
   if (o.kind !== 'soup' && o.kind !== 'cauldron' && o.kind !== 'urn') return;
   const t = traitOf(s, o);
-  const y = FLOOR_Y - (TOP_OF[o.kind] ?? 40);
-  if (t === HOT) drawSteam(ctx, x, y - 4, time);
-  else if (t === COLD) drawFrost(ctx, x, y + 6);
+  if (t === HOT) drawWisps(ctx, x, FLOOR_Y - (TOP_OF[o.kind] ?? 40) - 2, time, o.kind === 'urn' ? 8 : 11);
+  else if (t === COLD) {
+    const [up, half, ry] = RIM_OF[o.kind] ?? [40, 20, 4];
+    drawIcicles(ctx, x, FLOOR_Y - up, half, ry);
+    if (o.kind === 'urn') {
+      // The jar is small, so its shoulders frost over too.
+      for (const side of [-1, 1]) drawFrostLine(ctx, x + side * 8.5, FLOOR_Y - 42, x + side * 18.5, FLOOR_Y - 38, x + side * 17.5, FLOOR_Y - 27);
+    }
+  }
 }
 
 /** A lit candle's warm light on what is near it (as far as its light reaches for the pet). */
@@ -611,7 +584,7 @@ export function drawCandleLight(ctx: CanvasRenderingContext2D, s: SimState, x: n
   if (r <= 0) return;
   const y = FLOOR_Y - 70 - lift;
   const g = ctx.createRadialGradient(x, y, 10, x, y, r);
-  g.addColorStop(0, 'rgba(255,196,110,0.28)');
+  g.addColorStop(0, 'rgba(255,196,110,0.24)');
   g.addColorStop(1, 'rgba(255,196,110,0)');
   ctx.fillStyle = g;
   ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
