@@ -1814,6 +1814,8 @@ Rob: "only issues are the speaker, the bread, and the breadbox looking muted. it
 
 ![The speaker, the loaf and the bread box: before (top) and after (bottom)](../status/pictures/look-pass/bread-and-speaker-before-after.webp)
 
+Rob, after that: "Looks right" (11/22). The Look Pass waits on `look-objects` for the main session to merge it.
+
 ### Not done, or Rob's call
 
 - **The toolbar's icons** (in `index.html`) are buttons, not things in the room, and keep their old look.
