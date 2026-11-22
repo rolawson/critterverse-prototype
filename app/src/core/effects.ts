@@ -202,7 +202,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       setState(obj, 'empty');
       break;
     case 'consume':
-      if (me.pet.holding === obj.id) me.pet.holding = -1;
+      // (Gone from every paw: the other critter may be the one holding it. H1/H2a review, 11/21.)
+      for (const c of s.critters) if (c.pet.holding === obj.id) c.pet.holding = -1;
       obj.present = false;
       obj.vx = 0;
       obj.returnsAt = s.tick + secToTicks(CLASS_DEFS[CLASSES[obj.cls] as ClassName].returnsAfterSec);
@@ -261,7 +262,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       break;
     // H2a: a bite of the loaf; the bread box pressed (a loaf comes out, or it clunks: things/bread.ts).
     case 'bite':
-      biteLoaf(s, me, obj);
+      biteLoaf(s, obj);
       break;
     // H2b: the fruit, eaten up (things/fruit.ts); nothing brings it back but the plant.
     case 'finish':

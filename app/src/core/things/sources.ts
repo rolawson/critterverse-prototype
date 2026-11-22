@@ -63,8 +63,23 @@ export function beforeNewThings(s: SimState, respread: boolean): boolean {
   return became;
 }
 
-/** After the new things are in: the basket starts on the low shelf (where the room has one), and the box follows the loaf. */
+/**
+ * After the new things are in: the basket starts on the low shelf (where the room has one), and the box follows the loaf.
+ * A save from before H1 gets the cauldron, and its soup bowl goes beside it, where a new room has the bowl: the cauldron
+ * fills only a bowl within reach, and the old bowl, by where the apple was, never got refilled (H1/H2a review, 11/21).
+ */
 export function afterNewThings(s: SimState, added: readonly KindName[]): void {
+  if (added.includes('cauldron')) {
+    const home = ROOMS[s.room].things.find((r) => r.kind === 'soup');
+    const bowl = s.objects.find((o) => o.kind === 'soup');
+    // (Nobody holds it: a critter can't carry the bowl, and your hand is empty after a reload.)
+    if (home && bowl) {
+      bowl.x = home.x;
+      bowl.homeX = home.x;
+      bowl.on = FLOOR;
+      bowl.vx = 0;
+    }
+  }
   if (added.includes('basket') && s.structure) {
     const basket = s.objects.find((o) => o.kind === 'basket');
     if (basket) {

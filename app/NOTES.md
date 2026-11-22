@@ -1596,6 +1596,17 @@ The two passes were built side by side; merged, typecheck passed and 7 of 563 te
 
 `npm test` 584, `npm run typecheck` and `npm run build` pass. Nothing measured by `npm run measure` was rerun; H2a's measures were already taken on main's code after the merge.
 
+### After the review (11/21)
+
+A fresh-eyes review of H1 and H2a together found two ways to lose a game on reload, and some stale text. Fixed on main; tests in `review-h1h2a.test.ts`.
+
+- **Eaten from the other critter's paws.** When one critter took the last bite of a loaf the other was holding, only the eater let go. The holder held a thing gone from the room, so the save was refused and the page started a newborn (the review's seed 5, tick 1336, with two critters, the bread box pressed and "eat" said). The apple had the same bug before H2a. Now every critter lets go of a thing that is eaten, and a save already caught this way loads with the critter letting go.
+- **An old save's soup bowl.** A save from before H1 got the cauldron at 244 but kept its bowl by where the apple was, out of the cauldron's 14 steps, so the bowl never filled again. When the cauldron comes into a save, the bowl now goes where a new room has it (232).
+- **Stale text.** The soup's card said "the bowl is empty until you refill it", and the urn's line and card said to refill it with its button, which is debug-only since H2a. They now point to the cauldron and the fountain.
+- **Pressing a thing out of the room.** The candle and the jack-in-the-box could be lit or shut while out of the room. Nothing out of the room is pressed now.
+
+`npm test` 588 and `npm run typecheck` pass. No game number changed.
+
 ## What feels off
 
 1. ~~**The health loop has gone quiet.**~~ _Twelfth pass: not any more. A newborn left alone dies about half the time in 10 minutes; a light touch saves nearly all. It may now be too harsh: see 12._ (Was: since the eating fix the pet fed itself inside a minute, so it almost never fell ill.)

@@ -160,7 +160,7 @@ export function describeAffordance(a: Affordance, returnsAfterSec = 0, verb: Ver
       parts.push('it squeaks (see below)');
       break;
     case 'empty':
-      parts.push('the bowl is empty until you refill it');
+      parts.push('the bowl is empty until the cauldron beside it fills it again');
       break;
     case 'throw':
       parts.push('it picks it up and throws it: it flies and rolls, and catches its eye');
