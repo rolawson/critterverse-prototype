@@ -21,6 +21,8 @@ export function beforeNewThings(s: SimState, respread: boolean): boolean {
     for (const o of s.objects) {
       if (o.kind !== 'food') continue;
       o.kind = 'bread';
+      // (11/22: the loaf carries a temperature; the apple had none.)
+      o.temp = 0.5;
       setState(o, 'whole');
       if (!o.present) o.returnsAt = -1;
       // (A save brought into the wider room has every thing at its new place: the loaf's is beside the bread box.)

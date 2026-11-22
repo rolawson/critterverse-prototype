@@ -166,6 +166,21 @@
           <label class="switch small" title="Debugging tools: a × beside each word wipes it from its memory. To fix a wrong word, scold it when it gets it wrong and pat it when it gets it right."><input id="debug" type="checkbox" /> debug</label></h3>
         <div id="words" class="words"></div>
 
+        <details id="taught" class="taught" open>
+          <summary>How well is it taught <span class="muted">(against the game's test critters)</span></summary>
+          <div id="taughtsum" class="taught-sum"></div>
+          <div class="obey" title="Each time you say a word it knows for an action, it counts as done if it starts doing it within 10 seconds. The latest 20 count.">
+            <span class="label">did as told</span
+            ><span id="obeytrack" class="track obey-track" role="img" aria-label="Did as told"><i id="obeyfill" class="fill good"></i><i id="obeynorm" class="obey-norm"></i></span
+            ><span id="obeynum" class="num"></span>
+          </div>
+          <div id="obeynote" class="taught-note"></div>
+          <ul id="taughtwords" class="taught-words"></ul>
+          <h4 id="unsurehead" hidden>Wrong or unsure</h4>
+          <ul id="unsurewords" class="taught-words"></ul>
+          <div id="taughtnorms" class="taught-note"></div>
+        </details>
+
       </aside>
     </main>
     <script type="module" src="/src/view/main.ts"></script>

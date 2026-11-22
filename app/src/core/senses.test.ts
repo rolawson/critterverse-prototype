@@ -8,7 +8,7 @@ import { watchDrives } from './chemistry.ts';
 import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { createSim, restShare, run, step, visibility, whyNoSleep } from './sim.ts';
-import { ticks } from './testkit.ts';
+import { noWidening, ticks } from './testkit.ts';
 import type { KindName, SimState, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ } from './types.ts';
 import { CLASS_DEFS, plantShare, sensesOf } from './world.ts';
@@ -20,7 +20,8 @@ describe('senses', () => {
   it('every light catches the eye itself and lights up the things near it, the nearer the more', () => {
     const g = defaultGenome();
     for (const kind of ['candle', 'lamp'] as const) {
-      const s = createSim(1, undefined, 'full');
+      // (11/22: a light also widens its sight, and the eye's reach with it: that has its own test, wl.test.ts. Set aside here.)
+      const s = createSim(1, noWidening(), 'full');
       const src = thing(s, kind);
       const others = s.objects.filter((o) => o !== src && o.present);
       const x = s.critters[0].pet.x;
@@ -68,7 +69,7 @@ describe('senses', () => {
 
   it('the lava lamp’s blobs move: on, it catches the eye like anything moving, on top of its glow', () => {
     const g = defaultGenome();
-    const s = createSim(1, undefined, 'full');
+    const s = createSim(1, noWidening(), 'full');
     const lamp = thing(s, 'lamp');
     const off = visibility(s, s.critters[0], lamp);
     toggle(s, 'lamp');

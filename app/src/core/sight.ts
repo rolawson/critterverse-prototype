@@ -12,7 +12,7 @@ import { givesOffPull, sensesOf } from './world.ts';
 import { BOREDOM } from './base.ts';
 import { livedSpan, objectOfClass, upHigh, worldGenome } from './room.ts';
 import { affordanceFor } from './things/affordance.ts';
-import { lightPull } from './things/light.ts';
+import { lightPull, lightWidens } from './things/light.ts';
 import { usedTo } from './used.ts';
 import { climbTimesFor } from './heat.ts';
 
@@ -32,12 +32,30 @@ function catchLeft(s: SimState, g: Genome, o: WorldObject): number {
 }
 
 /**
- * Can it see this spot? From the floor, within a share of the room's width on each side; from up high (the floating
- * platform, the high shelf, the ladder: R1), the whole room. (One rule for showing a thing and hearing the jambox. Attention itself still just dims far things.)
+ * How far it sees from the floor now, as a share of the lived span each way: `brain.sightShare` in the dark room, and
+ * more for each light that is on (11/22), up to all of it (1: the whole room from anywhere).
+ */
+export function sightShareNow(s: SimState, me: Critter): number {
+  return Math.min(1, me.genome.brain.sightShare + lightWidens(s, me.genome));
+}
+
+/**
+ * Can it see this spot? From the floor, within a share of the room's width on each side, wider with the lights on
+ * (11/22); from up high (the floating platform, the high shelf, the ladder: R1), the whole room. (One rule for pointing,
+ * showing a thing and the other critter in view. Attention itself still just dims far things, by the same widening.)
  */
 export function inSight(s: SimState, me: Critter, x: number): boolean {
   if (upHigh(me)) return true;
   // (A share of the stretch it lives in, not of the whole room: R1's wider room didn't make it see further.)
+  return Math.abs(x - me.pet.x) <= sightShareNow(s, me) * livedSpan(s);
+}
+
+/**
+ * Can it hear the jambox from here? As far as it sees in the dark room (`brain.sightShare`), or anywhere from up high.
+ * The lights don't carry music further (11/22): until then hearing was `inSight`.
+ */
+export function inEarshot(s: SimState, me: Critter, x: number): boolean {
+  if (upHigh(me)) return true;
   return Math.abs(x - me.pet.x) <= me.genome.brain.sightShare * livedSpan(s);
 }
 
@@ -85,7 +103,9 @@ export function tickBareView(s: SimState, me: Critter): void {
 export function visibility(s: SimState, me: Critter, obj: WorldObject): number {
   const b = me.genome.brain;
   const w = me.genome.world;
-  let near = Math.max(0, 1 - Math.abs(obj.x - me.pet.x) / b.proximityRange);
+  // (11/22: the lights widen how far it sees, and its eye's reach with it.)
+  const reach = b.proximityRange * (b.sightShare > 0 ? sightShareNow(s, me) / b.sightShare : 1);
+  let near = Math.max(0, 1 - Math.abs(obj.x - me.pet.x) / reach);
   if (upHigh(me)) near = Math.max(near, w.platformSight);
   const senses = sensesOf(obj.cls);
   // (H2a: a thing whose moving and sound carry only so far, the fountain, gives off nothing beyond that. Being moved

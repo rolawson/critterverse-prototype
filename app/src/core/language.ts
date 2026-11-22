@@ -34,6 +34,7 @@ import { affordanceFor } from './world.ts';
 import { thingOfClass } from './others.ts';
 import { traitOf } from './heat.ts';
 import { bodyFeelStrength } from './fever.ts';
+import { heardCommand } from './teaching.ts';
 
 export const MAX_WORDS_PER_UTTERANCE = 5;
 export const MAX_WORD_LENGTH = 14;
@@ -418,6 +419,17 @@ function findOrAddWord(me: Critter, text: string, keep: readonly string[]): Word
   return fresh;
 }
 
+/**
+ * For the teaching report (11/22): the first time it knows a word, how many times it had heard it and how long after the
+ * first. `again`: it has just worked out a word it knew is about how things are or how it feels (H1's "hot" said at a
+ * second hot thing), which counts as learning it anew. A word from before the report kept count (no `heardAt`) stays
+ * unknown.
+ */
+function noteLearned(s: SimState, w: WordEntry, again: boolean): void {
+  if (typeof w.heardAt !== 'number' || (w.learnedIn && !again)) return;
+  w.learnedIn = { goes: w.timesHeard, sec: Math.max(0, (s.tick - w.heardAt) / TICK_HZ) };
+}
+
 /** How loudly a link calls for its concept: silent below `quiet`, full volume from `full` up. */
 function callVolume(link: number, quiet: number, full: number): number {
   if (link <= quiet) return 0;
@@ -734,6 +746,7 @@ function afterChange(s: SimState, me: Critter, w: WordEntry, ev: SimEvent[]): He
   w.known = wasKnown ? strength >= g.knownThreshold - g.knownSlack : strength >= g.knownThreshold;
   const justLearned = !wasKnown && w.known;
   if (justLearned && after) {
+    noteLearned(s, w, false);
     ev.push({ type: 'learned', tick: s.tick, word: w.text, shown: shownOf(w), kind: after.kind, name: meaningName(after) });
     dropStalePhrases(me, w.text);
   }
@@ -801,6 +814,8 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
   let loudest = 0;
   let nameCall = 0;
   let heardKnownVerb = false;
+  /** The action a known word in this asks for (11/22, the teaching report), or -1. */
+  let toldVerb = -1;
   let otherCall = false;
   const cased = unitsOfCased(me, text);
   const units = cased.map((u) => u.unit);
@@ -838,6 +853,8 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     const w = findOrAddWord(me, unit, units);
     if (!w) continue;
     w.timesHeard++;
+    // (11/22: the first time it hears it, for the teaching report.)
+    if (w.timesHeard === 1 && w.heardAt === undefined) w.heardAt = s.tick;
     noteSpelling(w, shown);
     // A word it was corrected on (pass 15): it isn't sure of it, so it asks and waits for a yes or a no.
     const doubted = inDoubt(s, w);
@@ -861,6 +878,7 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     const nowMain = meaningOf(w);
     if (w.known && !report.justLearned && before && nowMain && (nowMain.kind === 'trait' || nowMain.kind === 'body') && (nowMain.kind !== before.kind || nowMain.index !== before.index)) {
       report.justLearned = true;
+      noteLearned(s, w, true);
       ev.push({ type: 'learned', tick: s.tick, word: w.text, shown: shownOf(w), kind: nowMain.kind, name: meaningName(nowMain) });
     }
     if (overheard) {
@@ -871,7 +889,11 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     const called = callBrain(s, me, w, doubted ? g.doubtStrength : 1);
     if (called > nameCall) nameCall = called;
     if (w.known && report.meaning) {
-      if (report.meaning.kind === 'verb' && !doubted) heardKnownVerb = true;
+      if (report.meaning.kind === 'verb' && !doubted) {
+        heardKnownVerb = true;
+        const m = meaningOf(w);
+        if (toldVerb < 0 && m && m.kind === 'verb') toldVerb = m.index;
+      }
       if (report.meaning.kind !== 'who') otherCall = true;
     }
     if (!w.known || doubted) unsure.push(w.text);
@@ -956,6 +978,9 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     }
     p.near = near;
   }
+
+  // (11/22, the teaching report: a word it knows for an action, said to it, is a command to count.)
+  if (toldVerb >= 0) heardCommand(s, me, toldVerb);
 
   // The words it knew in this, so a scolding right after it acts on one can be about the word (pass 15).
   if (knownNow.length > 0) me.lang.lastKnown = { texts: knownNow, tick: s.tick };
@@ -1051,6 +1076,7 @@ export function confirmPending(s: SimState, me: Critter, ev: SimEvent[], from = 
       delete w.doubtUntil;
       if (!report.justLearned && report.meaning) {
         report.justLearned = true;
+        noteLearned(s, w, false);
         ev.push({ type: 'learned', tick: s.tick, word: w.text, shown: shownOf(w), kind: report.meaning.kind, name: report.meaning.name });
       }
     }

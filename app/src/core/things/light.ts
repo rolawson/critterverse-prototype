@@ -2,13 +2,36 @@
 // falls on, and how light spoils rest.
 
 import { driftDrive } from '../chemistry.ts';
+import type { Genome } from '../genome.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
-import { TICK_HZ } from '../types.ts';
+import { CLASSES, TICK_HZ } from '../types.ts';
 import type { Affordance } from '../world.ts';
 import { sensesOf } from '../world.ts';
 import { DISTRESS, TIREDNESS } from '../base.ts';
 import { setState, upHigh, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
+
+/**
+ * How much the lights that are on widen what every critter sees from the floor (Rob, 11/22: "lit torch, candle and lamp
+ * should also increase the overall visibility of the room"): each light that is on adds its `widens`, as a share of the
+ * lived span each way. A light in a critter's paws or out of the room (in the basket) counts for nothing.
+ */
+export function lightWidens(s: SimState, g: Genome): number {
+  let more = 0;
+  for (const o of s.objects) {
+    // (Asked every tick for every thing in view, so only the classes that give off light are looked into.)
+    if (!givesLight(o.cls) || !o.present || s.critters.some((c) => c.pet.holding === o.id)) continue;
+    more += sensesOf(o.cls).light?.(g).widens ?? 0;
+  }
+  return more;
+}
+
+/** Which classes give off light at all (their `senses.light`), worked out once. */
+let LIGHT_CLASSES: boolean[] | null = null;
+function givesLight(cls: number): boolean {
+  if (!LIGHT_CLASSES) LIGHT_CLASSES = CLASSES.map((_, c) => !!sensesOf(c).light);
+  return LIGHT_CLASSES[cls] === true;
+}
 
 /**
  * Light spoils rest and sleep (thirteenth pass, Rob): within any thing's light (a lit candle, the lava lamp while it is

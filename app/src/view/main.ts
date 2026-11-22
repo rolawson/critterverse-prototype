@@ -10,6 +10,7 @@ import { drawPuppet } from './puppet.ts';
 import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
+import { startCloud } from './cloud.ts';
 import { badgeRules } from './render.ts';
 import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, stateOf, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
@@ -905,6 +906,7 @@ canvas.addEventListener('pointerdown', (e) => {
     client.send({ type: 'point', cls: hit.cls });
     cardKind = latest.objects.find((o) => o.id === hit.id)?.kind ?? cardKind;
     openBadgeFor(hit.id);
+    hintForTapped(hit.id);
   }
   cursorAfterTap(e);
 });
@@ -1058,6 +1060,8 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
   client.send({ type: 'point', cls: done.cls });
   cardKind = latest.objects.find((o) => o.id === done.id)?.kind ?? cardKind;
   openBadgeFor(done.id);
+  // (An empty bowl or urn says where to take it: the warmth pass. Then the text box, as the phone controls decide.)
+  hintForTapped(done.id);
   cursorAfterTap(e);
 }
 canvas.addEventListener('pointerup', (e) => endPress(e, false));
@@ -1266,10 +1270,11 @@ function logEvents(events: SimEvent[]): void {
       case 'fire':
         // (H1: the lit torch lights the candle as it comes close, and keeps the cauldron lit while it stays.)
         if (e.kind === 'candle') addLog('The torch lit the candle.');
-        else if (e.kind === 'cauldron') addLog(e.lit ? 'The cauldron is lit: the torch is close.' : 'The cauldron went out: the lit torch is too far from it.');
+        else if (e.kind === 'cauldron') addLog(e.lit ? 'The cauldron is lit: the torch is close.' : 'The cauldron\'s fire went out: the lit torch is too far from it. The pot stays warm a while, then cools.');
         break;
       case 'filled':
-        addLog(e.hot ? 'The cauldron filled the soup bowl: hot soup.' : 'The cauldron filled the soup bowl: cold soup (it is not lit).');
+        // (11/22: the soup is as warm as the pot: hot, tepid from a cooling pot, or cold.)
+        addLog(e.hot ? 'The cauldron filled the soup bowl: hot soup.' : (e.temp ?? 0) >= (latest?.critters[0]?.genome.heat.bandLow ?? 1 / 3) ? 'The cauldron filled the soup bowl: tepid soup (the pot is cooling).' : 'The cauldron filled the soup bowl: cold soup (the pot is cold).');
         break;
       case 'grew':
         // (Cut back to a sprout, it ate the flower: the meal's own line says so.)
@@ -1379,6 +1384,25 @@ function updateSourceTools(s: SimState): void {
 const UNSEEN_HINT = "It can't see that from here. Tap something nearer, or drag it closer. (Its button still works.)";
 const UNSEEN_HINT_MS = 4000;
 let unseenHintUntil = 0;
+
+/**
+ * A tap on the empty soup bowl or the empty urn (11/22, Rob couldn't find how to refill them): the hint says where to take
+ * it, for a few seconds. Their refill buttons are for debugging.
+ */
+const REFILL_HINT_MS = 7000;
+let refillHint = '';
+let refillHintUntil = 0;
+function hintForTapped(id: number): void {
+  const o = latest?.objects.find((t) => t.id === id);
+  const text =
+    o?.kind === 'soup' && o.state === 'empty'
+      ? 'Empty: drag it right next to the cauldron and it refills in a few seconds.'
+      : o?.kind === 'urn' && o.state === 'empty'
+        ? 'Empty: drag it next to the fountain at the far right to refill it.'
+        : '';
+  refillHint = text;
+  refillHintUntil = text ? performance.now() + REFILL_HINT_MS : 0;
+}
 
 const DOING: Record<string, string> = {
   wait: 'waiting',
@@ -1715,6 +1739,16 @@ window.addEventListener('resize', fitCanvas);
 // the page's frames altogether, so the simulation doesn't run then: see "Twelfth pass" in NOTES.md.)
 client.send({ type: 'seen', on: !document.hidden });
 
+// (11/22: on Rob's phone, in the claude.ai Artifact, the teaching report and a copy of the save go to the artifact's own
+// database for Claude to read. Anywhere else there is no database and this does nothing. Not for a seeded page.)
+if (seedParam === null) {
+  void startCloud({
+    state: () => latest,
+    saveText: () => client.save(),
+    nameOf: (s, id) => nameOf(s, s.critters.find((c) => c.id === id) ?? s.critters[0], true),
+  }).catch(() => undefined);
+}
+
 client.start(onFrame, (error) => {
   console.error('Critters: the simulation stopped, starting a new pet.', error);
   previous = null;
@@ -1791,7 +1825,7 @@ function onFrame(frame: Frame): void {
     updateSourceTools(frame.state);
     syncTune();
     updateCard();
-    const hint = now < unseenHintUntil ? UNSEEN_HINT : hintFor(frame.thinking);
+    const hint = now < refillHintUntil ? refillHint : now < unseenHintUntil ? UNSEEN_HINT : hintFor(frame.thinking);
     if (hint !== lastHint) {
       lastHint = hint;
       showHint(hint);

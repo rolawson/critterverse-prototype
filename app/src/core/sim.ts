@@ -65,7 +65,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
   const structure = newStructure(room);
   const wallSpots = newWallSpots(room);
   return {
-    version: 17,
+    version: 18,
     layout: currentLayout(),
     room,
     tick: 0,

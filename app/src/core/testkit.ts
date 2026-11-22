@@ -609,6 +609,17 @@ export function asVersion8Save(s: SimState): string {
   return JSON.stringify(old);
 }
 
+/**
+ * A genome whose lights don't widen what it sees (11/22): for a test of something else about a light (the eye it
+ * catches, the light on things near it), so only that differs when it comes on.
+ */
+export function noWidening(g: Genome = defaultGenome()): Genome {
+  g.world.candleSight = 0;
+  g.world.lampSight = 0;
+  g.heat.torchSight = 0;
+  return g;
+}
+
 // --- H1: hot and cold -----------------------------------------------------------------------------------------------
 
 /**
@@ -624,6 +635,10 @@ export function lightEverything(s: SimState, x = 205): void {
   const bowl = s.objects.find((o) => o.kind === 'soup')!;
   if (bowl.state === 'empty') step(s, [{ type: 'toggle', id: bowl.id }]);
   bowl.temp = s.critters[0].genome.heat.hotSoup;
+  // (11/22: the pot has a warmth of its own and takes 30 s to heat; here it has been lit a while, as the bowl's hot soup
+  // says, so it is as hot as a lit cauldron always was before.)
+  const pot = s.objects.find((o) => o.kind === 'cauldron');
+  if (pot && pot.state === 'lit') pot.warmth = 1;
   s.critters[0].pet.x = x;
 }
 
@@ -706,8 +721,38 @@ export function asR1Save(s: SimState): string {
  * A real version 16 save (H1 and H2a, before H2b) of this room: no fruit, no fruit classes, no fever, the urn's water with
  * no warmth, words with links for hot and cold only, and the plant no further than its flower.
  */
-export function asVersion16Save(s: SimState): string {
+/**
+ * The room as a version 17 save (H2b, before 11/22's warmth, light and teaching report) had it: no warmth of the
+ * cauldron's own, no temperature on the loaf, no commands counted, and no count of how its words were learned.
+ */
+export function asVersion17Save(s: SimState): string {
   const copy = JSON.parse(serialize(s)) as SimState;
+  (copy as { version: number }).version = 17;
+  for (const o of copy.objects) {
+    delete o.warmth;
+    if (o.kind === 'bread') delete o.temp;
+  }
+  for (const c of copy.critters) {
+    delete (c.pet as Partial<Critter['pet']>).told;
+    delete (c.pet as Partial<Critter['pet']>).obeyed;
+    for (const w of c.lang.words) {
+      delete w.heardAt;
+      delete w.learnedIn;
+    }
+    // (Nor the genome numbers this pass added: a save fills them from the defaults.)
+    const h = c.genome.heat as Partial<Genome['heat']>;
+    for (const k of ['warmPerSec', 'warmFull', 'warmUpTo', 'bedBlanket', 'cauldronHeatSec', 'cauldronCoolHalfSec', 'warmBreadCalm', 'warmBreadFun', 'torchSight'] as const) delete h[k];
+    delete (c.genome.world as Partial<Genome['world']>).lampSight;
+    delete (c.genome.world as Partial<Genome['world']>).candleSight;
+    delete (c.genome.lang as Partial<Genome['lang']>).obeyWithinSec;
+    delete (c.genome.lang as Partial<Genome['lang']>).obeyKeep;
+  }
+  return JSON.stringify(copy);
+}
+
+export function asVersion16Save(s: SimState): string {
+  // (11/22: from a version 17 save, so it has none of what version 18 added either.)
+  const copy = JSON.parse(asVersion17Save(s)) as SimState;
   const NEW_CLASSES = ['fruit', 'overripe fruit'];
   (copy as { version: number }).version = 16;
   copy.objects = copy.objects.filter((o) => o.kind !== 'fruit');

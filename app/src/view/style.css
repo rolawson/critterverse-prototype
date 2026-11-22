@@ -724,6 +724,62 @@ canvas#stage.oncontrol {
   color: var(--bad);
 }
 
+/*
+ * How well it is taught (11/22): printed words and shapes for how each word compares (never colour alone); the "did as
+ * told" bar is an outlined track, its fill the share, a tall printed tick where the test critters are.
+ */
+.taught-sum {
+  margin: 6px 0;
+}
+.obey {
+  display: grid;
+  grid-template-columns: 84px 1fr 58px;
+  align-items: center;
+  gap: 6px;
+}
+.obey .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 12px;
+}
+.obey-track {
+  position: relative;
+  overflow: visible;
+}
+.obey-track .fill {
+  border-radius: 999px 0 0 999px;
+}
+.obey-norm {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 0;
+  border-left: 2px solid var(--ink);
+}
+.taught-note {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0 6px;
+}
+.taught-words {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+.taught-words li {
+  line-height: 1.35;
+}
+.taught-words .text {
+  font-weight: 700;
+}
+.taught-words .pace {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
 details {
   margin-top: 16px;
   border-top: 1px solid var(--line);

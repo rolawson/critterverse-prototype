@@ -8,7 +8,10 @@ import { HIDDEN_SCORE, musicPlayedSec, tooMuchMusic, whyNoSleep } from './sim.ts
 import { lowName } from './low.ts';
 import type { Critter, ActionPhase, ClassName, DriveName, KindName, MeaningKind, SimState, TraitName, VerbName, YelpName } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, FEELINGS, TICK_HZ, TRAITS, VERBS, YELPS } from './types.ts';
-import { airFor, bodyTrait, climbTimesFor } from './heat.ts';
+import { airFor, bodyTrait, climbTimesFor, onBed, warmedBy } from './heat.ts';
+import type { TeachingReport } from './teaching.ts';
+import { teachingReport } from './teaching.ts';
+import { sightShareNow } from './sight.ts';
 import { feverClimbTimes, feverPace, feverish } from './fever.ts';
 
 export interface ThinkingWord {
@@ -87,7 +90,11 @@ export interface Thinking {
    * it is hot or cold (past the band) or neither; and how many times as fast each feeling climbs by itself now (1 in the
    * band: Rob's table).
    */
-  temperature: { value: number; air: number; bandLow: number; bandHigh: number; trait: TraitName | null; climbs: { drive: DriveName; times: number }[]; fever: { secLeft: number; pace: number } | null };
+  temperature: { value: number; air: number; bandLow: number; bandHigh: number; trait: TraitName | null; climbs: { drive: DriveName; times: number }[]; fever: { secLeft: number; pace: number } | null; /** (11/22) How much a warm thing (or the bed) is warming it, 0 to 1; and whether it lies on the bed. */ warming: number; onBed: boolean };
+  /** How well it is taught (11/22): its words against the test critters, and how often lately it did what it was told. */
+  teaching: TeachingReport;
+  /** How far it sees from the floor now, as a share of the lived span each way (11/22: wider with the lights on). */
+  sight: number;
 }
 
 const FEELING = FEELINGS;
@@ -277,6 +284,10 @@ export function inspect(s: SimState, me: Critter): Thinking {
       climbs: DRIVES.map((drive, d) => ({ drive, times: climbTimesFor(me, d) * feverClimbTimes(me, d) })),
       // (H2b: a fever, how long it has left at today's pace, and how fast its clock runs now: rest, a fire.)
       fever: feverish(me) ? { secLeft: me.pet.fever, pace: feverPace(s, me) } : null,
+      warming: warmedBy(s, me),
+      onBed: onBed(s, me),
     },
+    teaching: teachingReport(s, me),
+    sight: sightShareNow(s, me),
   };
 }

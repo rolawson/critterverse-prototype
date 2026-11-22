@@ -132,6 +132,9 @@ export function newObject(id: number, kind: KindName, x: number, on = FLOOR): Wo
   if (kind === 'soup') o.temp = 0.5;
   // (H2b, TE18: and the urn's water, tepid as the fountain's.)
   if (kind === 'urn') o.temp = 0.5;
+  // (11/22: the loaf too, as warm as the room; and the cauldron starts cold.)
+  if (kind === 'bread') o.temp = 0.5;
+  if (kind === 'cauldron') o.warmth = 0;
   return o;
 }
 

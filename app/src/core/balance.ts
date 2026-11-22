@@ -241,6 +241,14 @@ const EXTRAS: Extra[] = [
     quiet: ['tiredness'],
     when: (g) => `water over ${Math.round(g.heat.bandHigh * 100)}% hot: steam over the urn, by the lit torch or the lit cauldron (it makes it sleepy; not unpleasant)`,
   },
+  // 11/22, warm bread: a bite of the loaf while it is warm (by the lit torch or the cauldron). The plain bite is the loaf's
+  // own row in world.ts. It comes round only when you warm the loaf, so it is counted as rare.
+  {
+    who: 'thing', kind: 'bread', how: 'ate a bite of the warm bread (warm and cosy)', per: 'go',
+    changes: (g) => ({ hunger: -g.world.breadBiteFill, tiredness: -g.world.breadBiteRest, distress: -g.world.appleCalm / 3 - g.heat.warmBreadCalm, boredom: -g.heat.warmBreadFun }),
+    when: (g) => `a loaf over ${Math.round(g.heat.bandHigh * 100)}% hot: a wisp of steam over it, by the lit torch or the cauldron`,
+    every: () => ({ min: 10, why: 'only when you warm the loaf by the lit torch or the cauldron' }),
+  },
   // H2b, SK3: a fever (from eating overripe fruit). It aches a little, quietly, for as long as it lasts; and sore and
   // tired climb faster by themselves, which changes how fast they build rather than doing anything itself: listed, not
   // counted. It comes round only when it eats an overripe fruit.

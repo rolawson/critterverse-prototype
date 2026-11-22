@@ -211,10 +211,16 @@ export interface WorldObject {
   /** The critter that last set it rolling (a push, a kick, a throw), for when it lands (C1a). Missing if none has. */
   movedBy?: number;
   /**
-   * How hot it is, 0 (cold) to 1 (hot), 0.5 the middle (H1, TE6): only food and drink carry one (the soup). It drifts
-   * toward the air where it is. Missing for a thing whose warmth is its own state (a lit torch) or that has none.
+   * How hot it is, 0 (cold) to 1 (hot), 0.5 the middle (H1, TE6): only food and drink carry one (the soup, the urn's
+   * water; since 11/22 the loaf). It drifts toward the air where it is. Missing for a thing whose warmth is its own state
+   * (a lit torch) or that has none.
    */
   temp?: number;
+  /**
+   * The cauldron's own warmth (11/22, since version 18): 0 cold to 1 at its hottest. It heats while its fire is lit (the
+   * lit torch close) and cools slowly once it is out; its heat, its soup and its look follow it. Only the cauldron has one.
+   */
+  warmth?: number;
   /** A candle with the lit torch close by last tick (H1): it is lit as the torch comes close, not while it stays. */
   byFire?: boolean;
   /** An empty bowl beside the cauldron (H1, TE8): the tick it is filled. Missing when it isn't waiting. */
@@ -360,6 +366,13 @@ export interface PetState {
    * -1 for not.
    */
   tiltUntil: number;
+  /**
+   * The teaching report (11/22, since version 18): the last command it heard (a word it knows for an action) and when,
+   * until it does it or `lang.obeyWithinSec` passes. Verb -1 for none.
+   */
+  told: { verb: number; at: number };
+  /** And how the latest commands went, oldest first: 1 it did it, 0 it didn't. At most `lang.obeyKeep`. */
+  obeyed: number[];
 }
 
 export interface WordEntry {
@@ -414,6 +427,13 @@ export interface WordEntry {
   timesHeard: number;
   /** True once the strongest link has crossed the genome's "known" threshold. */
   known: boolean;
+  /**
+   * For the teaching report (11/22): the tick it first heard the word, and, once it first knew it, how many times it had
+   * heard it by then and how many seconds after the first. Missing in saves from before (version 17 and older): the
+   * report then says it was learned before it kept count.
+   */
+  heardAt?: number;
+  learnedIn?: { goes: number; sec: number };
 }
 
 /**
@@ -527,7 +547,7 @@ export interface Social {
 }
 
 export interface SimState {
-  version: 17;
+  version: 18;
   /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
   layout: Layout;
   /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
@@ -702,7 +722,7 @@ type SimEventOf =
   /** A fire came or went (H1): the lit torch lit a candle or the cauldron close by, or the cauldron went out without it. */
   | { type: 'fire'; tick: number; kind: KindName; lit: boolean }
   /** The cauldron filled the bowl beside it (H1, TE8): hot soup while it is lit, cold while it is not. */
-  | { type: 'filled'; tick: number; kind: KindName; hot: boolean }
+  | { type: 'filled'; tick: number; kind: KindName; hot: boolean; /** (11/22) How warm the soup is: from a cooling cauldron, tepid. */ temp?: number }
   /** It went up the ladder onto the high shelf, or down it to the floor (R1). */
   | { type: 'climbed'; tick: number; up: boolean }
   /** It fell asleep, or woke up: by itself, or because the player woke it. */
