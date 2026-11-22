@@ -59,6 +59,11 @@ function ateFood(events: SimEvent[]): boolean {
   return events.some((e) => e.type === 'effect' && e.verb === 'eat' && e.target === 'food');
 }
 
+/** It fed itself: a bite of the food (the apple, or the loaf), or of a full bowl of soup. */
+function fedItself(events: SimEvent[]): boolean {
+  return events.some((e) => e.type === 'effect' && e.verb === 'eat' && (e.target === 'food' || e.target === 'soup'));
+}
+
 describe('feeding it by hand', () => {
   it('takes a bite of food held up to it, whatever it was doing', () => {
     for (const seed of SEEDS) {
@@ -266,14 +271,17 @@ describe('old saves', () => {
       const a = bornWithoutTheUrge(seed);
       run(a, ticks(5));
       const b = deserialize(savedByEarlierBuild(a));
-      if (ateFood(run(a, ticks(180)))) before++;
-      if (ateFood(run(b, ticks(180)))) after++;
+      if (fedItself(run(a, ticks(180)))) before++;
+      if (fedItself(run(b, ticks(180)))) after++;
     }
     expect(before).toBeLessThanOrEqual(5);
     // (8 of 10 when it reloaded into the three-thing room. Since the ninth pass an old save loads into the full room,
     // whose six new things also catch its eye, and it has five more things it can do: 4 of 10, against 0 without the
     // urge. Newborns in the full room eat less too; see NOTES.md, ninth pass.) (H2a: its apple is the loaf now, beside the
-    // bread box at the far end of the room: 15 of 30 seeds, 2 of these 10; 1 of 30 without the urge.)
+    // bread box at the far end of the room: 15 of 30 seeds, 2 of these 10; 1 of 30 without the urge.) (Where H1 and H2a
+    // met, 11/21: H1's soup sits at 232 by the cauldron, beside the bread box and the loaf, and the pet often reaches the
+    // soup first. Counting the loaf alone, 5 of 30; counting the loaf or the soup, 19 of 30 seeds, 5 of these 10; 1 of 30
+    // without the urge.)
     expect(after).toBeGreaterThanOrEqual(2);
     expect(after).toBeGreaterThan(before);
   });
