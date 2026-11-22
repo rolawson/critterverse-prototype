@@ -6,7 +6,7 @@
 // marks; this file only says which one fits.
 
 import type { Critter, DriveName, SimState } from '../../core/index.ts';
-import { CLASSES, COLD, DRIVES, HOT, TICK_HZ, VERBS, bodyTrait, letDownBy, strongestFeeling } from '../../core/index.ts';
+import { CLASSES, COLD, DRIVES, HOT, TICK_HZ, VERBS, bodyTrait, feverish, letDownBy, strongestFeeling } from '../../core/index.ts';
 import { drawPuppet, drawStateMark, puppetBox } from '../puppet.ts';
 import type { PuppetAction, PuppetPose, PuppetState } from '../puppet.ts';
 import { BED_TOP, FLOOR_Y, PLATFORM_TOP, TRAMPOLINE_TOP, ellipse, standPx, view } from './stage.ts';
@@ -56,7 +56,7 @@ const LOW_STATE: Record<DriveName, PuppetState> = {
 
 /**
  * The state a critter is in, for its face and its card: asleep first, then the low state it is in (the deepest, the
- * first if they are level), then hot or cold once it is past the comfortable band (H1: sweat and heat lines, or a
+ * first if they are level), then a fever (H2b), then hot or cold once it is past the comfortable band (H1: sweat and heat lines, or a
  * shiver and a snowflake), then the feeling it plainly has, or content.
  */
 export function stateOf(s: SimState, me: Critter): PuppetState {
@@ -66,6 +66,8 @@ export function stateOf(s: SimState, me: Critter): PuppetState {
   let deepest = -1;
   for (let d = 0; d < DRIVES.length; d++) if ((pet.low?.[d] ?? 0) > 0 && (deepest < 0 || pet.low[d] > pet.low[deepest])) deepest = d;
   if (deepest >= 0) return LOW_STATE[DRIVES[deepest]];
+  // (H2b: a fever shows ahead of hot or cold: swaying, spiral eyes, a thermometer.)
+  if (feverish(me)) return 'feverish';
   const heat = bodyTrait(me);
   if (heat === HOT) return 'hot';
   if (heat === COLD) return 'cold';

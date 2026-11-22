@@ -5,7 +5,7 @@ import { ATT, DEC, addMissingInstincts } from './brain.ts';
 import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
 import type { Critter, KindName, Layout, LayoutKey, SimState, Tract } from './types.ts';
-import { CLASSES, DRIVES, KINDS, TRAITS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
+import { BODY_FEELS, CLASSES, DRIVES, KINDS, TRAITS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
 import { FLOOR, GRABBABLE, KIND_DEFS, LADDER, LOW_SHELF, PIECES, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
 import { JAM_MINUTES, USED_MAX, USED_NAME_MAX } from './base.ts';
 import { newObject, setState, settleUp, surfaceOf } from './room.ts';
@@ -95,6 +95,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   const Y = YELPS.length;
   const D = DRIVES.length;
   const T = TRAITS.length;
+  const B = BODY_FEELS.length;
   const whole = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n);
   const spellings = (a: unknown): boolean => a === undefined || (Array.isArray(a) && a.length <= 200 && a.every((x) => typeof x === 'string' && x.length <= 80));
   const unitNumbers = (a: unknown, length: number): boolean => numbers(a, length) && (a as number[]).every((n) => n >= 0 && n <= 1);
@@ -158,7 +159,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     unitNumbers(me.lang.listening.yelp, Y) &&
     // (H1: traits, and its body hot or cold.)
     unitNumbers(me.lang.listening.trait, T) &&
-    unitNumbers(me.lang.listening.body, T) &&
+    unitNumbers(me.lang.listening.body, B) &&
     !!me.lang.pending &&
     Array.isArray(me.lang.pending.texts) &&
     me.lang.pending.texts.every((t) => typeof t === 'string') &&
@@ -177,7 +178,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         unitNumbers(w.feel, D) &&
         unitNumbers(w.yelp, Y) &&
         unitNumbers(w.trait, T) &&
-        unitNumbers(w.body, T) &&
+        unitNumbers(w.body, B) &&
         whole(w.timesHeard) &&
         typeof w.known === 'boolean' &&
         // How the player spelled it (tenth pass). Older saves have none.
@@ -266,6 +267,13 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     whole(me.pet.temp) &&
     me.pet.temp >= 0 &&
     me.pet.temp <= 1 &&
+    // (A fever, H2b: seconds of it left, and the warmth it has brought, no more than its share of the way to hot.)
+    whole(me.pet.fever) &&
+    me.pet.fever >= 0 &&
+    me.pet.fever <= 3600 &&
+    whole(me.pet.feverWarmth) &&
+    me.pet.feverWarmth >= 0 &&
+    me.pet.feverWarmth <= 0.5 &&
     // (Never asleep up there: it would fall.)
     (me.pet.perch === FLOOR || !me.pet.asleep) &&
     whole(me.pet.up) &&
@@ -326,7 +334,10 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         // (H1: food's temperature, 0 to 1; a candle by the torch; a bowl waiting at the cauldron.)
         (o.temp === undefined || (whole(o.temp) && o.temp >= 0 && o.temp <= 1)) &&
         (o.byFire === undefined || typeof o.byFire === 'boolean') &&
-        (o.fillsAt === undefined || int(o.fillsAt)),
+        (o.fillsAt === undefined || int(o.fillsAt)) &&
+        // (H2b: a fruit off the plant has the tick it fell, no later than now; one on the plant is away. Only fruit fall.)
+        (o.fellAt === undefined || (o.kind === 'fruit' && int(o.fellAt) && o.fellAt <= s.tick)) &&
+        (o.kind !== 'fruit' || !o.present || o.fellAt !== undefined),
     ) &&
     new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
     // (The room's structure, R1: where each piece is, inside the walls; the room has it exactly when its kind of room does.)
@@ -369,10 +380,11 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   const addedThings: KindName[] = [];
   let nextId = s.objects.reduce((m, o) => Math.max(m, o.id), -1) + 1;
   for (const r of ROOMS[s.room].things) {
-    if (s.objects.some((o) => o.kind === r.kind)) continue;
+    // (As many of each kind as its room has: two fruit, H2b.)
+    if (s.objects.filter((o) => o.kind === r.kind).length >= ROOMS[s.room].things.filter((t) => t.kind === r.kind).length) continue;
     // (On the level its room puts it: the torch on its wall spot, H1.)
     s.objects.push(newObject(nextId++, r.kind, r.x, r.on !== undefined && surfaceOf(s, r.on) ? r.on : FLOOR));
-    addedThings.push(r.kind);
+    if (!addedThings.includes(r.kind)) addedThings.push(r.kind);
   }
   // (H2a: the basket up on the low shelf, and the bread box following the loaf.)
   afterNewThings(s, addedThings);

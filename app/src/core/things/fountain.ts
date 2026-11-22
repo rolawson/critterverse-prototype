@@ -37,6 +37,10 @@ export function tickFountain(s: SimState, ev: SimEvent[]): void {
   // (Whole ticks, so a drink lands on the same tick every run.)
   if (s.fountain.fillSec + 1e-9 < perDrink) return;
   s.fountain.fillSec = 0;
+  // (H2b, TE18: the fountain's water is tepid, mixed with what is in the urn already.)
+  const had = s.urn.drinks;
+  const water = worldGenome(s).heat.fountainWater;
+  urn.temp = had > 0 && typeof urn.temp === 'number' ? (urn.temp * had + water) / (had + 1) : water;
   s.urn.drinks = Math.min(w.urnDrinks, s.urn.drinks + 1);
   if (urn.state === 'empty') setState(urn, 'full');
   if (s.urn.drinks >= w.urnDrinks) {

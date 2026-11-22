@@ -57,6 +57,8 @@ export const THING_NAMES: Record<KindName, string> = {
   breadbox: 'Bread box',
   fountain: 'Fountain',
   basket: 'Basket',
+  // H2b.
+  fruit: 'Fruit',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -80,6 +82,9 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'lit torch': 'lit',
   cauldron: 'unlit (cold soup in it)',
   'lit cauldron': 'lit (hot soup in it)',
+  // (H2b.)
+  fruit: 'ripe',
+  'overripe fruit': 'overripe (wrinkled, with flies over it)',
 };
 // (H2a: the loaf and the bread box each look the same to it in every state, so their cards have one look.)
 
@@ -116,6 +121,7 @@ export function describeAffordance(a: Affordance, returnsAfterSec = 0, verb: Ver
   if (a.sleepy) parts.push(`tiredness ${num(a.sleepy)} (it makes it sleepy; not unpleasant)`);
   const drifts = changes(a.drifts, ' a second');
   if (drifts.length) parts.push(`${drifts.join(', ')} while it lasts (not unpleasant)`);
+  if (a.sickens) parts.push(`it brings on a ${a.sickens}, which comes on later`);
   if (a.mends) parts.push(`it gets over a low state faster (${Math.round(a.mends * 100)}% nearer the end of each)`);
   if (a.catches) parts.push(`catches its eye (+${a.catches}, fading)`);
   if (a.floors) for (const [d, v] of Object.entries(a.floors) as [DriveName, number][]) parts.push(`only while ${DRIVE_WORD[d]} is above ${v}`);

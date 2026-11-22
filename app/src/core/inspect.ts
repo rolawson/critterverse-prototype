@@ -7,8 +7,9 @@ import { feelStrength, inDoubt, isGuessing, meaningName, meaningOf, shownOf, sho
 import { HIDDEN_SCORE, musicPlayedSec, tooMuchMusic, whyNoSleep } from './sim.ts';
 import { lowName } from './low.ts';
 import type { Critter, ActionPhase, ClassName, DriveName, KindName, MeaningKind, SimState, TraitName, VerbName, YelpName } from './types.ts';
-import { CLASSES, DRIVES, FEELINGS, TICK_HZ, TRAITS, VERBS, YELPS } from './types.ts';
+import { BODY_FEELS, CLASSES, DRIVES, FEELINGS, TICK_HZ, TRAITS, VERBS, YELPS } from './types.ts';
 import { airFor, bodyTrait, climbTimesFor } from './heat.ts';
+import { feverClimbTimes, feverPace, feverish } from './fever.ts';
 
 export interface ThinkingWord {
   /** The word as the pet stores it (lowercase): what "forget" takes. */
@@ -86,7 +87,7 @@ export interface Thinking {
    * it is hot or cold (past the band) or neither; and how many times as fast each feeling climbs by itself now (1 in the
    * band: Rob's table).
    */
-  temperature: { value: number; air: number; bandLow: number; bandHigh: number; trait: TraitName | null; climbs: { drive: DriveName; times: number }[] };
+  temperature: { value: number; air: number; bandLow: number; bandHigh: number; trait: TraitName | null; climbs: { drive: DriveName; times: number }[]; fever: { secLeft: number; pace: number } | null };
 }
 
 const FEELING = FEELINGS;
@@ -170,10 +171,11 @@ export function inspect(s: SimState, me: Critter): Thinking {
     // the trait is the other guess: the panel shows it thinks "hot" means soup.)
     const twin = (kind: MeaningKind, i: number): boolean => !!m && m.index === i && ((m.kind === 'trait' && kind === 'body') || (m.kind === 'body' && kind === 'trait'));
     (w.trait ?? []).forEach((a, t) => !twin('trait', t) && consider('trait', TRAITS[t], a, m?.kind === 'trait' && m.index === t));
-    (w.body ?? []).forEach((a, t) => !twin('body', t) && consider('body', `feeling ${TRAITS[t]}`, a, m?.kind === 'body' && m.index === t));
+    // (H2b: and feeling sick, the body's third feeling, with no trait beside it.)
+    (w.body ?? []).forEach((a, t) => !twin('body', t) && consider('body', `feeling ${BODY_FEELS[t]}`, a, m?.kind === 'body' && m.index === t));
     const twinOf = m && (m.kind === 'trait' || m.kind === 'body') ? (m.kind === 'trait' ? 'body' : 'trait') : null;
     const twinStrength = twinOf ? ((twinOf === 'trait' ? w.trait : w.body)?.[m!.index] ?? 0) : 0;
-    const alsoSense = twinOf && twinStrength >= me.genome.lang.knownThreshold ? { kind: twinOf as MeaningKind, name: twinOf === 'trait' ? TRAITS[m!.index] : `feeling ${TRAITS[m!.index]}`, strength: twinStrength } : null;
+    const alsoSense = twinOf && m!.index < TRAITS.length && twinStrength >= me.genome.lang.knownThreshold ? { kind: twinOf as MeaningKind, name: twinOf === 'trait' ? TRAITS[m!.index] : `feeling ${TRAITS[m!.index]}`, strength: twinStrength } : null;
     return {
       alsoSense,
       text: w.text,
@@ -271,7 +273,10 @@ export function inspect(s: SimState, me: Critter): Thinking {
       bandLow: me.genome.heat.bandLow,
       bandHigh: me.genome.heat.bandHigh,
       trait: bodyTrait(me) >= 0 ? TRAITS[bodyTrait(me)] : null,
-      climbs: DRIVES.map((drive, d) => ({ drive, times: climbTimesFor(me, d) })),
+      // (H2b: a fever's own climbs too.)
+      climbs: DRIVES.map((drive, d) => ({ drive, times: climbTimesFor(me, d) * feverClimbTimes(me, d) })),
+      // (H2b: a fever, how long it has left at today's pace, and how fast its clock runs now: rest, a fire.)
+      fever: feverish(me) ? { secLeft: me.pet.fever, pace: feverPace(s, me) } : null,
     },
   };
 }

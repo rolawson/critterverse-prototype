@@ -214,7 +214,9 @@ describe('old saves load (the plan\'s guard test)', () => {
     const g = defaultGenome();
     expect(loaded.critters[0].pet.used).toEqual({ 'the jack popping': 2, 'the doll squeaking': 1, 'a glimmer: water and plant': 0.7 });
     expect(loaded.critters[0].pet.expects['eat soup'][D('hunger')]).toBeCloseTo(g.world.soupFill, 6);
-    expect(loaded.critters[0].pet.expects['eat urn'][D('tiredness')]).toBeCloseTo(g.world.waterRefresh, 6);
+    // (H2b, TE18: tepid water no longer eases tiredness, only cold water does; it comes to expect what water gives now,
+    // which is nothing for tiredness.)
+    expect(loaded.critters[0].pet.expects['eat urn'][D('tiredness')]).toBe(0);
     expect(loaded.critters[0].pet.expects['eat plant'][D('loneliness')]).toBeCloseTo(g.world.flowerBite, 6);
     expect(loaded.critters[0].pet.expects['eat soup'][D('distress')]).toBe(0);
     expect(loaded.critters[0].genome.mind).toEqual(g.mind);

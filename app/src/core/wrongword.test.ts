@@ -228,7 +228,7 @@ describe('saves (version 13)', () => {
   it('a version 12 save loads as 13, keeps its words, and can be fixed', () => {
     const s = wrongEat(8);
     const { state, notes } = deserializeWithNotes(asVersion12(s));
-    expect(state.version).toBe(16);
+    expect(state.version).toBe(17);
     expect(notes.addedThings).toEqual([]);
     expect(state.critters[0].lang.actedOn.texts).toEqual([]);
     expect(state.critters[0].pet.tiltUntil).toBe(-1);

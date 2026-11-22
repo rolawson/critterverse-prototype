@@ -1,13 +1,17 @@
 // The plant and the water (thirteenth pass): the plant at each stage, the urn, and the glimmer of two things that go together.
 
-import { PLANT_STAGES } from '../../core/index.ts';
+import { PLANT_STAGES, fruitOnPlant, inFlower } from '../../core/index.ts';
 import { FLOOR_Y, ellipse } from './stage.ts';
+import { drawHangingFruit } from './fruit.ts';
 
 /** A squeak: "squeak!" and sound lines by the doll's head, fading over a second. */
 /** How tall the plant's stem is at each stage (stage pixels above the soil). */
 export const PLANT_STEM = [14, 30, 52, 70, 80];
 
 export function plantStage(state: string): number {
+  // (H2b: in flower with fruit, it is the flower; spent, it is as tall as the bud, with no flower.)
+  if (inFlower(state)) return PLANT_STAGES.length - 1;
+  if (state === 'spent') return PLANT_STAGES.length - 2;
   return Math.max(0, (PLANT_STAGES as readonly string[]).indexOf(state));
 }
 
@@ -55,7 +59,15 @@ export function drawPlant(ctx: CanvasRenderingContext2D, x: number, state: strin
     leaf(ctx, lx, ly, len, -1, k * 0.15);
     leaf(ctx, lx, ly, len, 1, k * 0.15);
   }
-  if (stage === 3) {
+  if (state === 'spent') {
+    // Spent (H2b): the flower gone, a bare stalk with a dry, drooping tip where it was.
+    ctx.strokeStyle = '#8a6a3a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + sway, top);
+    ctx.quadraticCurveTo(x + sway + 6, top - 8, x + sway + 9, top - 2);
+    ctx.stroke();
+  } else if (stage === 3) {
     // A bud: a closed teardrop on top.
     ctx.fillStyle = '#7aa85f';
     ctx.beginPath();
@@ -85,6 +97,11 @@ export function drawPlant(ctx: CanvasRenderingContext2D, x: number, state: strin
     ctx.fillStyle = '#7a4b25';
     ellipse(ctx, fx, fy, 6, 6);
     ctx.fill();
+    // Its fruit (H2b): one or two plums hanging from the upper leaves, the first on the right.
+    const n = fruitOnPlant(state);
+    const ly = soil - PLANT_STEM[stage] * 0.85;
+    if (n >= 1) drawHangingFruit(ctx, x + sway * 0.85 + 16, ly, time, 1);
+    if (n >= 2) drawHangingFruit(ctx, x + sway * 0.85 - 16, ly, time, -1);
   }
   // The pot: a terracotta flowerpot with a rim.
   ctx.fillStyle = '#c8724a';

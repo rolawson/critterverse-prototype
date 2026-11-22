@@ -321,7 +321,8 @@ describe('the bigger room', () => {
     expect(roomWidth(full)).toBe(340);
     // (Not the player's hand, which is wherever the pointer is, nor the floating platform, which is up in the air.)
     // (H1: nor the torch, up on its wall spot; and the soup bowl stands beside the cauldron that fills it, on purpose.)
-    const xs = full.objects.filter((o) => o.kind !== 'hand' && o.kind !== 'platform' && o.on === -1 && o.kind !== 'soup').map((o) => o.x).sort((a, b) => a - b);
+    // (H2b: nor the plant's fruit, away on the plant until it falls.)
+    const xs = full.objects.filter((o) => o.kind !== 'hand' && o.kind !== 'platform' && o.on === -1 && o.kind !== 'soup' && o.present).map((o) => o.x).sort((a, b) => a - b);
     for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(13);
     const bowl = full.objects.find((o) => o.kind === 'soup')!;
     const pot = full.objects.find((o) => o.kind === 'cauldron')!;
@@ -343,11 +344,11 @@ describe('real saves from the ninth-pass build', () => {
     expect(before.version).toBe(7);
     expect(before.pet.perch).toBeGreaterThanOrEqual(0);
     const { state, notes } = deserializeWithNotes(perched);
-    expect(state.version).toBe(16);
+    expect(state.version).toBe(17);
     expect(notes.removedThings).toEqual([]);
     expect(notes.forgotWords).toEqual([]);
-    // (H1: the torch and the cauldron. H2a: and the bread box, the fountain and the basket.)
-    expect(notes.addedThings.sort()).toEqual(['basket', 'breadbox', 'cauldron', 'fountain', 'hand', 'jambox', 'plant', 'soup', 'torch', 'trampoline', 'urn']);
+    // (H1: the torch and the cauldron. H2a: and the bread box, the fountain and the basket. H2b: the plant's fruit, named once.)
+    expect(notes.addedThings.sort()).toEqual(['basket', 'breadbox', 'cauldron', 'fountain', 'fruit', 'hand', 'jambox', 'plant', 'soup', 'torch', 'trampoline', 'urn']);
     expect(notes.respread).toBe(true);
     expect(notes.addedInstincts).toContain('hear:wake up -> wake up');
     expect(knows(state, 'spot', 'who', 'itself')).toBe(true);

@@ -321,7 +321,7 @@ describe('R1: saves', () => {
     me.brain.redecideAt = s.tick + ticks(30);
     const before = JSON.parse(serialize(s)) as SimState;
     const loaded = deserialize(asVersion14(s));
-    expect(loaded.version).toBe(16);
+    expect(loaded.version).toBe(17);
     expect(loaded.structure).toEqual(ROOMS.full.structure);
     expect(loaded.critters[0].pet.perch).toBe(platform.id);
     expect(loaded.critters[0].pet.up).toBeCloseTo(PLATFORM_HEIGHT, 9);
@@ -363,7 +363,7 @@ describe('R1: saves', () => {
     const classic = JSON.parse(serialize(createSim(15)));
     classic.objects[0].on = HIGH_SHELF;
     expect(() => deserialize(JSON.stringify(classic))).toThrow();
-    expect(deserializeWithNotes(serialize(s)).state.version).toBe(16);
+    expect(deserializeWithNotes(serialize(s)).state.version).toBe(17);
   });
 });
 

@@ -32,6 +32,8 @@ import { tickFire } from './things/fire.ts';
 import { tickBodyHeat, tickFoodHeat } from './heat.ts';
 import { syncBreadBox } from './things/bread.ts';
 import { tickFountain, tickFountainSound } from './things/fountain.ts';
+import { tickFruit } from './things/fruit.ts';
+import { tickFever } from './fever.ts';
 
 // The sim's public API stays here: everything that used to be exported from this file still is, from the file it now lives in.
 export { canDo } from './action.ts';
@@ -63,7 +65,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
   const structure = newStructure(room);
   const wallSpots = newWallSpots(room);
   return {
-    version: 16,
+    version: 17,
     layout: currentLayout(),
     room,
     tick: 0,
@@ -109,6 +111,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     tickYelp(s, me, ev);
     // (Its body's temperature first: it sets how fast each feeling climbs by itself this tick. H1.)
     tickBodyHeat(s, me);
+    // (A fever warms it and speeds sore and tired: H2b.)
+    tickFever(s, me, ev);
     tickChemistry(me);
     tickBareView(s, me);
     tickLow(s, me, ev);
@@ -126,6 +130,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   tickFire(s, ev);
   tickFoodHeat(s);
   tickPlant(s, ev);
+  // (H2b: the fallen fruit going overripe, then gone.)
+  tickFruit(s, ev);
   // (H2a: the fountain fills the urn by it; the bread box follows whether a loaf is out.)
   tickFountain(s, ev);
   syncBreadBox(s);

@@ -321,7 +321,7 @@ describe('H1: saves (version 16)', () => {
     step(s, [{ type: 'move', id: torch.id, x: s.wallSpots![1], onto: -6 }]);
     const json = serialize(s);
     const loaded = deserialize(json);
-    expect(loaded.version).toBe(16);
+    expect(loaded.version).toBe(17);
     expect(loaded.wallSpots).toEqual(ROOMS.full.wallSpots);
     expect(thing(loaded, 'torch').on).toBe(-6);
     const bad = JSON.parse(json) as SimState;
@@ -351,7 +351,7 @@ describe('H1: saves (version 16)', () => {
       }
     }
     const { state, notes } = deserializeWithNotes(JSON.stringify(old));
-    expect(state.version).toBe(16);
+    expect(state.version).toBe(17);
     expect(state.critters[0].pet.temp).toBe(MIDDLE);
     expect(state.wallSpots).toEqual(ROOMS.full.wallSpots);
     expect(notes.addedThings).toEqual(expect.arrayContaining(['torch', 'cauldron']));

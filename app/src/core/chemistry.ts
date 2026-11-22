@@ -11,6 +11,7 @@ import type { Critter, DriveName, SimEvent, SimState } from './types.ts';
 import { DRIVES, TICK_HZ } from './types.ts';
 import type { DriveChanges } from './world.ts';
 import { climbTimesFor } from './heat.ts';
+import { feverClimbTimes } from './fever.ts';
 
 /** Per-tick multiplier for something that halves every `halfLifeSec` seconds. */
 export function fadePerTick(halfLifeSec: number): number {
@@ -118,7 +119,8 @@ export function tickChemistry(me: Critter): void {
     const gene = g.drives[DRIVES[d] as DriveName];
     // How hot or cold it is speeds or slows how fast each feeling climbs by itself (H1, Rob's table: heat.ts). Only the
     // climb: a fade, and what things add or take away, are as they were. 1 inside the comfortable band.
-    const times = climbTimesFor(me, d);
+    // (A fever, H2b: sore and tired climb faster by themselves too, on top of what its heat does.)
+    const times = climbTimesFor(me, d) * feverClimbTimes(me, d);
     let level = me.chem.drives[d] + (gene.driftPerSec > 0 ? gene.driftPerSec * times : gene.driftPerSec) / TICK_HZ;
     // Once set off, upset and sore keep rising by themselves until something eases them (twelfth pass).
     if (gene.climbShare > 0 && me.chem.drives[d] > gene.climbsAbove) level += (gene.climbShare * times * me.chem.drives[d]) / TICK_HZ;

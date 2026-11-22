@@ -34,8 +34,7 @@ export function lowName(me: Critter, d: number): string {
 
 export function lowMods(me: Critter): LowMods {
   const m: LowMods = { walk: 1, drives: DRIVES.map(() => 0), feelInputs: 1, attentionNoise: 1, decisionNoise: 1, sleepLonger: 1, doesLess: 0, avoids: 0, answers: 1 };
-  const low = me.pet.low;
-  if (!low) return m;
+  const low = me.pet.low ?? [];
   for (let d = 0; d < DRIVES.length; d++) {
     if (!(low[d] > 0)) continue;
     const e = me.genome.low.states[DRIVES[d] as DriveName];
@@ -48,6 +47,13 @@ export function lowMods(me: Critter): LowMods {
     m.doesLess += e.doesLess;
     m.avoids += e.avoids;
     m.answers *= e.answers;
+  }
+  // (A fever, H2b: what it can do, the same way. It isn't a low state: see fever.ts and sickness.ts.)
+  if ((me.pet.fever ?? 0) > 0 && me.genome.sick) {
+    const f = me.genome.sick.fever;
+    m.walk *= f.walk;
+    m.drives[DRIVES.indexOf('pain')] += f.aches;
+    m.doesLess += f.doesLess;
   }
   return m;
 }

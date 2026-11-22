@@ -4,7 +4,7 @@
 import { ATT, DEC, applyInstincts, newTract } from './brain.ts';
 import type { Genome } from './genome.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from './types.ts';
-import { CLASSES, DRIVES, TICK_HZ, TRAITS, VERBS, WHO, YELPS } from './types.ts';
+import { BODY_FEELS, CLASSES, DRIVES, TICK_HZ, TRAITS, VERBS, WHO, YELPS } from './types.ts';
 import { zeros } from './base.ts';
 
 /** A newborn critter with these genes, at x: no words, nothing learned but its instincts. */
@@ -53,7 +53,7 @@ export function newborn(id: number, genome: Genome, x: number): Critter {
         feel: zeros(DRIVES.length),
         yelp: zeros(YELPS.length),
         trait: zeros(TRAITS.length),
-        body: zeros(TRAITS.length),
+        body: zeros(BODY_FEELS.length),
       },
       pending: { texts: [], since: -1, until: -1, guessing: false, holdUntil: -1 },
       lastKnown: { texts: [], tick: -1 },
@@ -97,6 +97,8 @@ export function newborn(id: number, genome: Genome, x: number): Critter {
       ladder: 0,
       // (H1: born neither hot nor cold.)
       temp: 0.5,
+      fever: 0,
+      feverWarmth: 0,
       squeaksHeard: 0,
       squeakAt: -1,
       patsAsleep: [],

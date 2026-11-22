@@ -4,10 +4,11 @@
 import { driftDrive } from '../chemistry.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
 import { DRIVES, TICK_HZ } from '../types.ts';
-import { PLANT_STAGES, plantStageSec, underWindow } from '../world.ts';
+import { PLANT_STAGES, fruitOnPlant, plantStageSec, underWindow } from '../world.ts';
 import { secToTicks, zeros } from '../base.ts';
 import { presentKind, setState, together, worldGenome } from '../room.ts';
 import { glimmer } from './glimmers.ts';
+import { afterFlower, dropFruit, fruitStepSec, growsNow } from './fruit.ts';
 
 /** How fast the plant grows right now: faster under a window, faster watered (Rob), both at once their product. */
 export function plantGrowRate(s: SimState, plant: WorldObject): number {
@@ -20,18 +21,29 @@ export function plantWatered(s: SimState): boolean {
   return s.plant.wateredUntil > s.tick;
 }
 
-/** The plant grows while the game is open, a stage at a time, each stage longer than the one before. */
+/**
+ * The plant grows while the game is open, a stage at a time, each stage longer than the one before. Since H2b it goes on
+ * past the flower (TE14): a fruit, a second, one falls, the other falls and the flower goes, then a bud again
+ * (things/fruit.ts). Only by day (`growsNow`: always, until D1).
+ */
 export function tickPlant(s: SimState, ev: SimEvent[]): void {
   const plant = presentKind(s, 'plant');
-  if (!plant) return;
+  if (!plant || !growsNow(s)) return;
+  const g = worldGenome(s);
   const i = (PLANT_STAGES as readonly string[]).indexOf(plant.state);
-  if (i < 0 || i >= PLANT_STAGES.length - 1) return;
+  const next = i >= 0 && i < PLANT_STAGES.length - 1 ? PLANT_STAGES[i + 1] : afterFlower(plant.state);
+  if (!next) return;
   s.plant.grownSec += plantGrowRate(s, plant) / TICK_HZ;
-  const need = plantStageSec(worldGenome(s), i);
+  const need = i >= 0 && i < PLANT_STAGES.length - 1 ? plantStageSec(g, i) : fruitStepSec(g, plant.state);
   if (s.plant.grownSec < need) return;
   s.plant.grownSec = 0;
-  setState(plant, PLANT_STAGES[i + 1]);
+  // (The first fruit falls to the pot's right, the other to its left.)
+  const before = fruitOnPlant(plant.state);
+  setState(plant, next);
   ev.push({ type: 'grew', tick: s.tick, stage: plant.state });
+  const dropped = before - fruitOnPlant(plant.state);
+  if (dropped > 0 && before === 2) dropFruit(s, plant, 1, ev);
+  else if (dropped > 0) dropFruit(s, plant, -1, ev);
 }
 
 /** The flower's cure, for a minute after it was eaten while low: each feeling it was low in eases a little more, quietly. */

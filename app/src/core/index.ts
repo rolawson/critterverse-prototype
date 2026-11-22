@@ -44,3 +44,6 @@ export { TRAITS } from './types.ts';
 export type { TraitName } from './types.ts';
 export { WALL_SPOT, wallSpotIndex, canGoOnWall } from './world.ts';
 export { HOT, COLD, airFor, bodyTrait, bodyStrength, traitOf } from './heat.ts';
+export { feverish, feverPace, sickStrength, SICK } from './fever.ts';
+export { BODY_FEELS } from './types.ts';
+export { inFlower, fruitOnPlant } from './world.ts';

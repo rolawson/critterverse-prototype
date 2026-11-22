@@ -326,6 +326,8 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
     if (s.urn.drinks >= g.world.urnDrinks) return;
     s.urn.drinks = g.world.urnDrinks;
     setState(o, 'full');
+    // (H2b: a debug refill, as the fountain's: tepid.)
+    o.temp = g.heat.fountainWater;
     catchEye(s, o, g.world.fillCatch);
     ev.push({ type: 'toggled', tick: s.tick, kind: o.kind, state: o.state });
     return;

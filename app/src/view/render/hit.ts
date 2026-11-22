@@ -106,6 +106,8 @@ export function hitTest(
       ((name === 'jambox' || name === 'playing jambox') && dx < 32 && y > FLOOR_Y - 75) ||
       (o.kind === 'plant' && dx < 26 && y > FLOOR_Y - 34 - PLANT_STEM[plantStage(o.state)] - 22) ||
       (o.kind === 'urn' && dx < 22 && y > FLOOR_Y - 58) ||
+      // (H2b: the plant's fallen fruit, ripe or overripe, its flies too.)
+      (o.kind === 'fruit' && dx < 24 && y > FLOOR_Y - 50) ||
       // (H1. On a wall spot the torch hangs a little lower.)
       (o.kind === 'torch' && dx < 18 && y > FLOOR_Y - 96 + hang(o.on) && y < FLOOR_Y + 12 + hang(o.on)) ||
       (o.kind === 'cauldron' && dx < 42 && y > FLOOR_Y - 72) ||

@@ -130,6 +130,8 @@ export function newObject(id: number, kind: KindName, x: number, on = FLOOR): Wo
   const o: WorldObject = { id, kind, state, cls: classIndexFor(kind, state), x, vx: 0, homeX: x, present: !KIND_DEFS[kind].away, returnsAt: -1, on, catchAt: -1, catchPull: 0 };
   // (H1, TE6: food and drink carry a temperature. A new bowl is tepid, as the room is.)
   if (kind === 'soup') o.temp = 0.5;
+  // (H2b, TE18: and the urn's water, tepid as the fountain's.)
+  if (kind === 'urn') o.temp = 0.5;
   return o;
 }
 

@@ -707,7 +707,8 @@ export interface Genome {
     flowerCureFloor: number;
     flowerBitter: number;
     /**
-     * The glass urn of water (thirteenth pass, Rob): a drink eases hunger, tiredness, upset and fear this much. It holds
+     * The glass urn of water (thirteenth pass, Rob): a drink eases hunger, upset and fear this much, and (since H2b, TE18)
+     * tiredness `waterRefresh` only when the water is cold; warm water tires it a little (`heat.waterWarmTires`). It holds
      * `urnDrinks` drinks; a drink or a watering uses one.
      */
     waterFill: number;
@@ -743,6 +744,25 @@ export interface Genome {
     fountainSoundPull: number;
     /** The basket (H2a): how many things it holds. */
     basketHolds: number;
+    /**
+     * The plant's fruit (H2b, Rob's TE14). After the flower, `fruitStageSec[0]` later a fruit grows on it, `[1]` later a
+     * second, `[2]` later one falls, `[3]` later the other falls and the flower goes, and `[4]` later it is a bud again
+     * (HQ's default for "after stage 9": it starts again from the bud). Each step goes faster under a window or watered,
+     * as its growing does. A fruit falls `fruitFallSide` steps from the pot. On the floor it is ripe for `fruitRipeSec`,
+     * then overripe for `fruitRotSec`, then gone. Ripe, eating it fills `fruitFill` (more than a whole loaf) and calms
+     * `fruitCalm`, and its colour catches the eye `fruitDrawsEye`. Overripe, it fills `overripeFill`, it smells (catching
+     * the eye `overripeSmell`), and eating it brings on a fever (`sick.fever`). The plant only grows by day; until day and
+     * night (D1) it is always day.
+     */
+    fruitStageSec: number[];
+    fruitFallSide: number;
+    fruitRipeSec: number;
+    fruitRotSec: number;
+    fruitFill: number;
+    fruitCalm: number;
+    fruitDrawsEye: number;
+    overripeFill: number;
+    overripeSmell: number;
     /**
      * Glimmers (thirteenth pass, Rob): two things that go together, put next to each other by the critter, sparkle and
      * ease boredom `glimmerPay` at once (0 turns the payoff off). The sparkle lasts `glimmerSec` and catches the eye
@@ -894,6 +914,39 @@ export interface Genome {
     fillRange: number;
     fillSec: number;
     feelRamp: number;
+    /**
+     * Water by its warmth (H2b, Rob's TE18): every drink fills the same (`world.waterFill`); cold water eases tiredness
+     * (`world.waterRefresh`), tepid water only fills (and its small calm), warm water tires it `waterWarmTires`. The
+     * fountain's water is `fountainWater` (tepid); in the urn it drifts toward the air where it stands, as the soup does,
+     * so an urn by the lit torch or the lit cauldron warms.
+     */
+    waterWarmTires: number;
+    fountainWater: number;
+  };
+
+  /**
+   * Sickness (H2b, Rob's SK1 and SK3). Fever, the first external sickness: from eating overripe fruit. It lasts
+   * `lastsSec` of its own clock, which runs `restTimes` as fast while it rests or sleeps, `byFireTimes` as fast where the
+   * air is hot (past the comfortable band: by a fire) and `coolTimes` as fast where it is cold (H3's fan and ice box).
+   * While it lasts its body warms `warmPerSec` a second, up to `warmShare` of the way from the middle to the hot end
+   * above where it would be; once it ends, that warmth goes again at the same pace (the fever breaks). Each feeling
+   * climbs by itself `climbs` times as fast (sore and tired, 1.5), soreness builds `aches` a second by itself (it aches),
+   * it walks at `walk` of its speed and does a little less (`doesLess`, as a low state's). It hurts only through its
+   * feelings (TE4), and it never spreads (SK5).
+   */
+  sick: {
+    fever: {
+      lastsSec: number;
+      restTimes: number;
+      byFireTimes: number;
+      coolTimes: number;
+      warmPerSec: number;
+      warmShare: number;
+      climbs: Record<DriveName, number>;
+      aches: number;
+      walk: number;
+      doesLess: number;
+    };
   };
 
   /** Appearance (C1b: the colours, size, roundness, ear count and eye size, and the lab's six shape genes). Only the view reads these. */
@@ -1147,6 +1200,9 @@ export function defaultGenome(): Genome {
         { tract: 'attention', input: 'hear:bread box', output: 'bread box', weight: 0.9 },
         { tract: 'attention', input: 'hear:fountain', output: 'fountain', weight: 0.9 },
         { tract: 'attention', input: 'hear:basket', output: 'basket', weight: 0.9 },
+        // H2b: a word for the fruit, ripe or overripe, turns its head to it.
+        { tract: 'attention', input: 'hear:fruit', output: 'fruit', weight: 0.9 },
+        { tract: 'attention', input: 'hear:overripe fruit', output: 'overripe fruit', weight: 0.9 },
       ],
     },
 
@@ -1452,6 +1508,17 @@ export function defaultGenome(): Genome {
       fountainUsedEverySec: 10,
       fountainSoundPull: 0.05,
       basketHolds: 4,
+      // (H2b, 11/21: defaults, not tuned. A ripe fruit fills more than a whole loaf (0.45), an overripe one less; ripe 2
+      // minutes on the floor, overripe 3, then gone. After the flower, about 3.5 minutes to the first fallen fruit.)
+      fruitStageSec: [90, 60, 60, 60, 120],
+      fruitFallSide: 6,
+      fruitRipeSec: 120,
+      fruitRotSec: 180,
+      fruitFill: 0.55,
+      fruitCalm: 0.04,
+      fruitDrawsEye: 0.08,
+      overripeFill: 0.3,
+      overripeSmell: 0.12,
       glimmerPay: 0.1,
       glimmerSec: 2,
       glimmerCatch: 0.4,
@@ -1531,6 +1598,25 @@ export function defaultGenome(): Genome {
       fillRange: 14,
       fillSec: 8,
       feelRamp: 0.1,
+      // (H2b: warm water tires it a little, as hot soup's sleepiness does; the fountain's water is the room's air.)
+      waterWarmTires: 0.05,
+      fountainWater: 0.5,
+    },
+
+    // (H2b, 11/21: HQ's defaults from SK3, not tuned: about 3 minutes, sore and tired 1.5 times as fast, half way to hot.)
+    sick: {
+      fever: {
+        lastsSec: 180,
+        restTimes: 2,
+        byFireTimes: 0.5,
+        coolTimes: 1.5,
+        warmPerSec: 0.005,
+        warmShare: 0.5,
+        climbs: { hunger: 1, tiredness: 1.5, boredom: 1, loneliness: 1, distress: 1, pain: 1.5, fear: 1 },
+        aches: 0.0005,
+        walk: 0.8,
+        doesLess: 0.1,
+      },
     },
 
     look: { ...DEFAULT_LOOK },

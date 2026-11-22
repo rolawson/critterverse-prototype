@@ -137,6 +137,11 @@ export const SIM_NOTES: ({ note: string } & SourceWay)[] = [
   // (Eaten when it eased nothing, the disappointment is the bowl's whatever its warmth: the hot bowl's row.)
   { note: 'ate the tepid soup, for nothing', source: 'Soup', how: 'ate the hot soup (warm and cosy), when it eases nothing' },
   { note: 'ate the cold soup (refreshing), for nothing', source: 'Soup', how: 'ate the hot soup (warm and cosy), when it eases nothing' },
+  // H2b: water by how warm it is (TE18). Tepid is the urn's own row; cold and warm are worked out from it.
+  { note: 'drank the cold water (refreshing)', source: 'Water urn', how: 'drank the cold water (refreshing)' },
+  { note: 'drank the warm water', source: 'Water urn', how: 'drank the warm water' },
+  { note: 'drank the cold water (refreshing), for nothing', source: 'Water urn', how: 'drank the water, when it eases nothing' },
+  { note: 'drank the warm water, for nothing', source: 'Water urn', how: 'drank the water, when it eases nothing' },
   // (C1a: 'nuzzled by the other critter' and 'swatted by the other critter' happen only with two critters in the room,
   // which the score doesn't count yet: SCORED_KINDS in balance.ts.)
 ];

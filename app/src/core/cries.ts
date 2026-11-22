@@ -7,8 +7,8 @@ import { lowMods } from './low.ts';
 import { actionInFocus, bodyWordFor, confirmPending, cryWordsIn, denyPending, doubtWord, feelStrength, pendingLive, meaningOf, shownOf, thingNamedIn, wordFor } from './language.ts';
 import { nextRandom } from './rng.ts';
 import type { Critter, HeardWord, SimEvent, SimState, VerbName, WordEntry } from './types.ts';
-import { CLASSES, DRIVES, TICK_HZ, TRAITS, VERBS, YELPS } from './types.ts';
-import { bodyStrength } from './heat.ts';
+import { BODY_FEELS, CLASSES, DRIVES, TICK_HZ, VERBS, YELPS } from './types.ts';
+import { bodyFeelStrength } from './fever.ts';
 import { HEARD_QUIET, TOUCH_VERBS, YELP_SOUNDS } from './world.ts';
 import { DELIGHTED, HURT, SELF, secToTicks } from './base.ts';
 import { say, scheduleRedecide } from './critters.ts';
@@ -251,10 +251,11 @@ export function maybeSayFeeling(s: SimState, me: Critter, ev: SimEvent[]): void 
       strongest = strength;
     }
   }
-  // (H1, TR4: feeling hot or cold is said the same way, with its word for its body hot: "spot hot".)
+  // (H1, TR4: feeling hot or cold is said the same way, with its word for its body hot: "spot hot". H2b, SK4: and
+  // feeling sick, "spot sick".)
   let trait = -1;
-  for (let t = 0; t < TRAITS.length; t++) {
-    const strength = bodyStrength(me, t);
+  for (let t = 0; t < BODY_FEELS.length; t++) {
+    const strength = bodyFeelStrength(me, t);
     if (strength > strongest && bodyWordFor(me, t)) {
       trait = t;
       drive = -1;

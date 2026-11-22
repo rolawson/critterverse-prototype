@@ -253,7 +253,7 @@ describe('rest and sleep rest it more (section 5)', () => {
     delete old.pet.patsAsleep;
     old.genome.world.sleepBedPerSec = 0.03;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(16);
+    expect(loaded.version).toBe(17);
     expect(loaded.critters[0].pet.patsAsleep).toEqual([]);
     expect(loaded.critters[0].genome.world.sleepBedPerSec).toBe(defaultGenome().world.sleepBedPerSec);
   });
@@ -417,7 +417,9 @@ describe('a plant that grows (section 8)', () => {
 });
 
 describe('a glass urn of water (section 9)', () => {
-  it('a drink eases hunger, tiredness, upset and fright, and uses one of its three drinks', () => {
+  // (H2b, TE18: tepid water only fills, with its small calm; cold water eases tiredness too, and warm tires it a little.
+  // The urn starts tepid, as the fountain's water is.)
+  it('a drink eases hunger, upset and fright (cold water tiredness too), and uses one of its three drinks', () => {
     const g = defaultGenome();
     const s = createSim(2, undefined, 'full');
     const urn = thing(s, 'urn');
@@ -427,8 +429,16 @@ describe('a glass urn of water (section 9)', () => {
     const ev = doUntilEffect(s, 'water', 'eat');
     expect(ev.some((e) => e.type === 'effect' && e.note === 'drank the water')).toBe(true);
     expect(s.critters[0].chem.drives[D('hunger')]).toBeLessThan(0.7 - g.world.waterFill + 0.03);
-    expect(s.critters[0].chem.drives[D('tiredness')]).toBeLessThan(0.7 - g.world.waterRefresh + 0.03);
+    expect(s.critters[0].chem.drives[D('tiredness')]).toBeGreaterThan(0.7 - 0.05);
+    expect(s.critters[0].chem.drives[D('distress')]).toBeLessThan(0.7 - g.world.waterCalm + 0.01);
     expect(s.urn.drinks).toBe(2);
+    // Cold, it refreshes as all water did before H2b.
+    urn.temp = 0.1;
+    s.critters[0].chem.drives[D('hunger')] = 0.7;
+    const cold = doUntilEffect(s, 'water', 'eat');
+    expect(cold.some((e) => e.type === 'effect' && e.note === 'drank the cold water (refreshing)')).toBe(true);
+    expect(s.critters[0].chem.drives[D('tiredness')]).toBeLessThan(0.7 - g.world.waterRefresh + 0.05);
+    s.urn.drinks = 2;
     // Two more drinks empty it; it is the empty urn to the brain then, and stays so.
     for (let i = 0; i < 2; i++) {
       s.critters[0].chem.drives[D('hunger')] = 0.7;
@@ -622,7 +632,7 @@ describe('fitting them in (sections 8, 9 and 11)', () => {
     const s = createSim(5, undefined, 'full');
     run(s, ticks(20));
     const { state: loaded, notes } = deserializeWithNotes(asVersion11Save(s));
-    expect(loaded.version).toBe(16);
+    expect(loaded.version).toBe(17);
     expect(notes.addedThings).toEqual(expect.arrayContaining(['plant', 'urn']));
     expect(thing(loaded, 'plant').state).toBe('sprout');
     expect(thing(loaded, 'urn').state).toBe('full');

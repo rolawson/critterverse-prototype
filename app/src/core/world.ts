@@ -25,7 +25,9 @@ export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'p
   | 'meet' | 'nuzzle' | 'swat'
   // H2a: 'bite', a bite of the loaf (the last one finishes it); 'dispense', the bread box gives a loaf; 'clunk', it gives
   // nothing (a loaf is out already). See things/bread.ts.
-  | 'bite' | 'dispense' | 'clunk';
+  | 'bite' | 'dispense' | 'clunk'
+  // H2b: 'finish', eaten up and gone, with nothing coming back by itself (the fruit: things/fruit.ts).
+  | 'finish';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -78,6 +80,8 @@ export interface Affordance {
    * pop). See mind.ts: fun and frights wear thin with repeats.
    */
   source?: string;
+  /** It makes it sick (H2b, SK1): the name of the sickness it brings on ("fever", from overripe fruit). See fever.ts. */
+  sickens?: string;
   /** Plain words for the event log. "{thing}" is filled in with what it was done to. */
   note: string;
 }
@@ -91,9 +95,29 @@ export type AffordanceSource = Affordance | ((g: Genome, state?: string) => Affo
 /** The plant's stages, smallest first (thirteenth pass). The last is the flower. */
 export const PLANT_STAGES = ['sprout', 'seedling', 'leafy', 'bud', 'flower'] as const;
 
-/** How big the plant is at a stage, as a share of the flower: what looking at it does scales with it. */
+/**
+ * After the flower (H2b, Rob's TE14: his stages 6 to 9): a fruit grows on it, then a second, then one falls, then the
+ * other falls and the flower goes ('spent'). From 'spent' it is a bud again. Each still has its flower but 'spent'.
+ */
+export const FRUIT_STAGES = ['one fruit', 'two fruit', 'one fruit left', 'spent'] as const;
+
+/** Is this plant stage one with its flower out (the flower, or the flower with fruit on it)? */
+export function inFlower(state: string | undefined): boolean {
+  return state === 'flower' || state === 'one fruit' || state === 'two fruit' || state === 'one fruit left';
+}
+
+/** How many fruit hang on the plant at this stage (H2b). */
+export function fruitOnPlant(state: string | undefined): number {
+  return state === 'two fruit' ? 2 : state === 'one fruit' || state === 'one fruit left' ? 1 : 0;
+}
+
+/**
+ * How big the plant is at a stage, as a share of the flower: what looking at it does scales with it. In flower with fruit
+ * it is the flower; spent, the flower gone, it is as a bud.
+ */
 export function plantShare(g: Genome, state: string | undefined): number {
-  const i = Math.max(0, (PLANT_STAGES as readonly string[]).indexOf(state ?? 'flower'));
+  const st = inFlower(state) ? 'flower' : state === 'spent' ? 'bud' : state;
+  const i = Math.max(0, (PLANT_STAGES as readonly string[]).indexOf(st ?? 'flower'));
   return g.world.plantStageShares[i] ?? (i + 1) / PLANT_STAGES.length;
 }
 
@@ -566,15 +590,18 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     extras: (g) => [
       `eat the flower while it is in a low state: each feeling it is low in −${g.world.flowerBite} at once, then −${g.world.flowerCurePerSec} a second for ${g.world.flowerCureSec} s, no lower than ${g.world.flowerCureFloor} (quietly)`,
       `eat it while it is well: bitter, upset +${g.world.flowerBitter}`,
-      'either way the plant is cut back to a sprout and grows again',
+      'either way the plant is cut back to a sprout and grows again (any fruit still on it goes too)',
     ],
   },
-  // The glass urn of water (thirteenth pass, Rob): drinking is eating it. It holds a few drinks; you refill it.
+  // The glass urn of water (thirteenth pass, Rob): drinking is eating it. It holds a few drinks; the fountain fills it
+  // (H2a). H2b (TE18): this is tepid water, which only fills (and calms a little); cold water also eases tiredness and
+  // warm water tires it a little, by the urn's warmth (`waterByWarmth` in things/affordance.ts). It eased tiredness
+  // `waterRefresh` at any warmth until H2b: cold water keeps that.
   water: {
     returnsAfterSec: 0,
     affordances: {
       eat: (g) => ({
-        drives: { hunger: -g.world.waterFill, tiredness: -g.world.waterRefresh, distress: -g.world.waterCalm, fear: -g.world.waterSoothe },
+        drives: { hunger: -g.world.waterFill, distress: -g.world.waterCalm, fear: -g.world.waterSoothe },
         ifNoRelief: { distress: g.world.soupAche },
         worthwhileAbove: g.world.soupWorthAbove,
         physical: 'drink',
@@ -588,6 +615,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       `it holds ${g.world.urnDrinks} drinks; a drink or watering the plant uses one; empty, it stays empty until you refill it`,
       'thrown, it spills where it lands',
       `put down within reach of the plant (${g.body.reach} steps), by it or by you, it waters the plant: it grows ${g.world.plantWaterTimes} times as fast for ${g.world.plantWaterSec / 60} minutes`,
+      `how warm it is: tepid (it shows nothing), as above; cold (frost on it), tiredness −${g.world.waterRefresh} too; warm (steam rises from it), tiredness +${g.heat.waterWarmTires}`,
+      `the fountain's water is tepid; in the urn it drifts toward the air where it stands, the gap halving every ${g.heat.foodHalfLifeSec} s, so by the lit torch or the lit cauldron it warms (cooling it waits for the ice box)`,
     ],
   },
   'empty urn': {
@@ -729,6 +758,53 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       'what is in it is out of its sight and out of reach, and can\'t be smelled; it can\'t open it (for now)',
     ],
   },
+  // The plant's fruit (H2b, Rob's TE14): it falls from the plant ripe, and eaten fills more than a whole loaf. It can be
+  // carried, thrown and put in the basket. Left on the floor it goes overripe, then is gone.
+  fruit: {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: (g) => ({
+        drives: { hunger: -g.world.fruitFill, distress: -g.world.fruitCalm },
+        ifNoRelief: { distress: g.world.tummyAche },
+        worthwhileAbove: 0.2,
+        physical: 'finish',
+        note: 'ate the fruit',
+      }),
+      push: { physical: 'nudge', note: 'nudged the fruit' },
+      hit: { physical: 'nudge', note: 'knocked the fruit' },
+      throw: (g) => ({ drives: { boredom: -g.world.appleThrowFun }, physical: 'throw', note: 'threw the fruit' }),
+    },
+    // (X1: it shows. Round and smooth, with a leaf on its stalk: its colour catches the eye, as the flower's does.)
+    senses: { colour: (g) => g.world.fruitDrawsEye },
+    extras: (g) => [
+      `it grows on the plant after the flower and falls beside the pot (${g.world.fruitFallSide} steps); there are two, one after the other`,
+      `on the floor it is ripe for ${g.world.fruitRipeSec / 60} minutes, then overripe for ${g.world.fruitRotSec / 60} minutes, then gone; nothing brings it back but the plant`,
+    ],
+  },
+  // Overripe (H2b): wrinkled and dark, with flies over it and a stink line (by shape, X2), and it smells, so it catches the
+  // eye. A different sight from the ripe fruit, so it can learn "no" for this one and still eat the other. Eaten, it fills
+  // less and brings on a fever (SK3: core/fever.ts), which shows only later: nothing tells it at the time.
+  'overripe fruit': {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: (g) => ({
+        drives: { hunger: -g.world.overripeFill },
+        ifNoRelief: { distress: g.world.tummyAche },
+        worthwhileAbove: 0.2,
+        physical: 'finish',
+        sickens: 'fever',
+        note: 'ate the overripe fruit',
+      }),
+      push: { physical: 'nudge', note: 'nudged the overripe fruit' },
+      hit: { physical: 'nudge', note: 'knocked the overripe fruit' },
+      throw: (g) => ({ drives: { boredom: -g.world.appleThrowFun }, physical: 'throw', note: 'threw the overripe fruit' }),
+    },
+    senses: { smell: (g) => g.world.overripeSmell },
+    extras: (g) => [
+      `eaten, it brings on a fever: for about ${Math.round(g.sick.fever.lastsSec / 60)} minutes its body warms, sore and tired climb ${g.sick.fever.climbs.pain} times as fast and it aches a little; rest helps, a fire makes it last longer`,
+      `left alone, it is gone after ${g.world.fruitRotSec / 60} minutes`,
+    ],
+  },
 };
 
 /** The loaf's states, whole to its last bite (H2a). The apple has none. */
@@ -777,6 +853,7 @@ function plantExtras(g: Genome): string[] {
     `under a window it grows ${w.plantWindowTimes} times as fast; watered, ${w.plantWaterTimes} times as fast for ${w.plantWaterSec / 60} minutes; both, ${w.plantWindowTimes * w.plantWaterTimes} times`,
     `looking at it, by stage (${PLANT_STAGES.join(', ')}): upset ${PLANT_STAGES.map((st) => `−${Math.round(w.plantLookCalmPerSec * plantShare(g, st) * 1000) / 1000}`).join(', ')} a second; loneliness ${PLANT_STAGES.map((st) => `−${Math.round(w.plantLookCompanyPerSec * plantShare(g, st) * 1000) / 1000}`).join(', ')}`,
     'a pot is heavy: it can\'t pick it up, but you can drag it',
+    `after the flower (H2b): a fruit after ${(w.fruitStageSec[0] / 60).toFixed(1)} min, a second ${(w.fruitStageSec[1] / 60).toFixed(1)} min later, one falls after ${(w.fruitStageSec[2] / 60).toFixed(1)} min more and the other ${(w.fruitStageSec[3] / 60).toFixed(1)} min after that, and the flower goes; ${(w.fruitStageSec[4] / 60).toFixed(1)} min later it is a bud again. It grows only by day (always day, until day and night)`,
   ];
 }
 
@@ -812,7 +889,8 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   platform: { states: [], classFor: () => 'platform' },
   soup: { states: ['full', 'empty'], classFor: (state) => (state === 'empty' ? 'empty bowl' : 'soup') },
   jambox: { states: ['off', 'playing'], classFor: (state) => (state === 'playing' ? 'playing jambox' : 'jambox') },
-  plant: { states: [...PLANT_STAGES], classFor: (state) => (state === 'flower' ? 'plant in flower' : 'plant') },
+  // (H2b: and after the flower, its fruit stages; in flower while the flower is out.)
+  plant: { states: [...PLANT_STAGES, ...FRUIT_STAGES], classFor: (state) => (inFlower(state) ? 'plant in flower' : 'plant') },
   urn: { states: ['full', 'empty'], classFor: (state) => (state === 'empty' ? 'empty urn' : 'water') },
   // (C1a: the other critter, as each critter sees it. Never one of the room's things: see others.ts.)
   critter: { states: [], classFor: () => 'critter', away: true },
@@ -826,6 +904,8 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   breadbox: { states: ['given', 'ready'], classFor: () => 'bread box' },
   fountain: { states: [], classFor: () => 'fountain' },
   basket: { states: [], classFor: () => 'basket' },
+  // H2b: the plant's fruit, away until the plant drops it; ripe, then overripe (a different sight to it).
+  fruit: { states: ['ripe', 'overripe'], classFor: (state) => (state === 'overripe' ? 'overripe fruit' : 'fruit'), away: true },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -981,6 +1061,9 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'breadbox', x: 258 },
       { kind: 'fountain', x: 322 },
       { kind: 'basket', x: 292, on: LOW_SHELF },
+      // H2b (TE14): the plant's two fruit, away until it drops them beside its pot.
+      { kind: 'fruit', x: 97 },
+      { kind: 'fruit', x: 97 },
     ],
   },
 };
@@ -1055,7 +1138,7 @@ export function canGoOnPlatform(kind: KindName): boolean {
 }
 
 /** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */
-export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn', 'bread'];
+export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn', 'bread', 'fruit'];
 
 /** Is this spot under one of the room's windows? */
 export function underWindow(room: RoomName, x: number): number {

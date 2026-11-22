@@ -335,7 +335,7 @@ describe('old saves', () => {
     delete old.pet.handFed;
     delete old.genome.body.handFedSec;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(16);
+    expect(loaded.version).toBe(17);
     expect(loaded.critters[0].pet.handFed).toBe(false);
     expect(loaded.critters[0].genome.body.handFedSec).toBe(defaultGenome().body.handFedSec);
     const broken = JSON.parse(serialize(s));

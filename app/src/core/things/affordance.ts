@@ -26,6 +26,22 @@ export function affordanceFor(s: SimState, me: Critter, verb: VerbName, obj: Wor
   // Soup by how hot it is (H1, TE17): hot is the soup's own row (warm and cosy: it makes it sleepy, and eases boredom);
   // tepid is the same without the sleepiness or the fun; cold bores it a little and refreshes it (tiredness down).
   if (a && verb === 'eat' && obj?.kind === 'soup' && a.physical === 'empty') return soupByWarmth(me, obj, a);
+  // Water by how warm it is (H2b, TE18): tepid only fills (the row as it is); cold eases tiredness too, warm tires it.
+  if (a && verb === 'eat' && obj?.kind === 'urn' && a.physical === 'drink') return waterByWarmth(me, obj, a);
+  return a;
+}
+
+/** The notes the urn's cold and warm water report under (H2b). Tepid is the row's own, "drank the water". */
+export const WATER_COLD = 'drank the cold water (refreshing)';
+export const WATER_WARM = 'drank the warm water';
+
+/** What a drink of water does at its warmth (H2b, TE18). */
+export function waterByWarmth(me: Critter, obj: WorldObject, a: Affordance): Affordance {
+  const h = me.genome.heat;
+  const t = typeof obj.temp === 'number' ? obj.temp : h.fountainWater;
+  if (t < h.bandLow) return { ...a, drives: { ...a.drives, tiredness: -me.genome.world.waterRefresh }, note: WATER_COLD };
+  // (Warm, it makes it a little sleepy, as hot soup does: not unpleasant, so unpunished.)
+  if (t > h.bandHigh) return { ...a, sleepy: h.waterWarmTires, note: WATER_WARM };
   return a;
 }
 

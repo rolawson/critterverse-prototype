@@ -43,6 +43,9 @@ export const CLASSES = [
   // H2a: the bread box (one class whether a loaf is out or not: it can't see inside), the fountain and the basket. The
   // loaf is 'food' to it, as the apple is, so a word for the apple carries over to the bread.
   'bread box', 'fountain', 'basket',
+  // H2b: the plant's fruit, fallen and ripe, and the same fruit gone overripe (a different sight, so it can learn "no"
+  // for the one and still eat the other).
+  'fruit', 'overripe fruit',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -127,7 +130,9 @@ export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', '
   'torch', 'cauldron',
   // H2a (11/21): the loaf of bread (it replaces the apple in the full room; 'food' to the critter), the bread box it comes
   // from, the fountain that fills the urn, and the basket that keeps things out of sight.
-  'bread', 'breadbox', 'fountain', 'basket'] as const;
+  'bread', 'breadbox', 'fountain', 'basket',
+  // H2b (11/21): the plant's fruit. There are two in the full room, away until the plant drops them.
+  'fruit'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -141,6 +146,13 @@ export type YelpName = (typeof YELPS)[number];
  */
 export const TRAITS = ['hot', 'cold'] as const;
 export type TraitName = (typeof TRAITS)[number];
+
+/**
+ * How its own body can feel, for a word (TR4, SK4): hot and cold first, in the order of TRAITS (one word can mean a hot
+ * thing and feeling hot), then (H2b) feeling sick, which no thing shows. A word's `body` links are laid out by this.
+ */
+export const BODY_FEELS = [...TRAITS, 'sick'] as const;
+export type BodyFeelName = (typeof BODY_FEELS)[number];
 
 /**
  * The kinds of thing a word can mean: a thing, an action, somebody, a feeling (one of the drives), one of its two cries,
@@ -207,6 +219,11 @@ export interface WorldObject {
   byFire?: boolean;
   /** An empty bowl beside the cauldron (H1, TE8): the tick it is filled. Missing when it isn't waiting. */
   fillsAt?: number;
+  /**
+   * The fruit (H2b, TE14): the tick it fell from the plant. It is ripe for `fruitRipeSec`, then overripe for
+   * `fruitRotSec`, then gone. Missing while it is on the plant (away).
+   */
+  fellAt?: number;
 }
 
 export type ActionPhase = 'approach' | 'act';
@@ -299,6 +316,16 @@ export interface PetState {
    * `heat` in the genome). It drifts slowly toward the air where it stands, exercise warms it, and so does hot food.
    */
   temp: number;
+  /**
+   * A fever (H2b, SK3; since version 17): seconds of it left, 0 when it has none. The clock runs faster while it rests
+   * and slower by a fire (`sick.fever` in the genome).
+   */
+  fever: number;
+  /**
+   * How much the fever has warmed its body (H2b): it climbs while the fever lasts, up to its share of the way to the hot
+   * end, and is given back once the fever ends ("the fever breaks"). 0 when none.
+   */
+  feverWarmth: number;
   /** How many times it has heard the doll squeak. Each squeak frightens it less, and the first makes the doll a comfort. */
   squeaksHeard: number;
   /** The tick the doll last squeaked, or -1. A squeak catches the eye for a little while. */
@@ -374,7 +401,10 @@ export interface WordEntry {
   yelp: number[];
   /** Link strength to each trait a thing shows (H1), 0 to 1. Same order as TRAITS: "hot" for the hot soup and the torch. */
   trait: number[];
-  /** Link strength to how its own body feels in each trait (H1, TR4), 0 to 1. Same order as TRAITS: "hot" for itself hot. */
+  /**
+   * Link strength to how its own body feels (H1, TR4; H2b, SK4), 0 to 1. Same order as BODY_FEELS: "hot" for itself hot,
+   * "sick" for itself sick.
+   */
   body: number[];
   timesHeard: number;
   /** True once the strongest link has crossed the genome's "known" threshold. */
@@ -492,7 +522,7 @@ export interface Social {
 }
 
 export interface SimState {
-  version: 16;
+  version: 17;
   /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
   layout: Layout;
   /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
@@ -681,4 +711,8 @@ type SimEventOf =
   /** The fountain filled the urn standing by it (H2a). */
   | { type: 'urnFilled'; tick: number }
   /** You put a thing in the basket, or took one out (H2a). */
-  | { type: 'basket'; tick: number; kind: KindName; put: boolean };
+  | { type: 'basket'; tick: number; kind: KindName; put: boolean }
+  /** The plant dropped a fruit, a fruit went overripe, or an overripe one was gone (H2b, TE14). */
+  | { type: 'fruit'; tick: number; what: 'fell' | 'overripe' | 'gone' }
+  /** It fell sick (a fever, H2b), or the sickness ended. */
+  | { type: 'sick'; tick: number; sickness: string; on: boolean };

@@ -4,6 +4,7 @@
 import type { SimState } from '../../core/index.ts';
 import { CLASSES, COLD, HOT, TICK_HZ, VERBS, heightOf, traitOf, wallSpotIndex } from '../../core/index.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
+import { drawFallenFruit } from './fruit.ts';
 import { drawPlant, drawUrn } from './garden.ts';
 import { drawSourceThing } from './sources.ts';
 import { FLOOR_Y, PLATFORM_TOP, PX_PER_UNIT, ellipse, levelPx, standPx } from './stage.ts';
@@ -446,7 +447,7 @@ function drawTorch(ctx: CanvasRenderingContext2D, x: number, lit: boolean, onWal
 }
 
 /** How high the top of each thing is above where it stands (pixels): its steam or frost sits there. */
-const TOP_OF: Record<string, number> = { soup: 30, cauldron: 70 };
+const TOP_OF: Record<string, number> = { soup: 30, cauldron: 70, urn: 56 };
 
 /** On a wall spot the torch hangs this many pixels lower than it would stand (its foot below the bracket's ring). */
 export const TORCH_HANG = 24;
@@ -596,7 +597,8 @@ function drawFrost(ctx: CanvasRenderingContext2D, x: number, y: number): void {
  * mark enough for the torch and the candle.) Drawn where the thing is drawn, so it goes up with it.
  */
 export function drawTraitMark(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, time: number): void {
-  if (o.kind !== 'soup' && o.kind !== 'cauldron') return;
+  // (H2b: and the urn's water, warm or cold.)
+  if (o.kind !== 'soup' && o.kind !== 'cauldron' && o.kind !== 'urn') return;
   const t = traitOf(s, o);
   const y = FLOOR_Y - (TOP_OF[o.kind] ?? 40);
   if (t === HOT) drawSteam(ctx, x, y - 4, time);
@@ -647,6 +649,8 @@ export function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimStat
   // (H1.)
   else if (o.kind === 'torch') drawTorch(ctx, x, o.state === 'lit', wallSpotIndex(o.on) >= 0, time);
   else if (o.kind === 'cauldron') drawCauldron(ctx, x, o.state === 'lit', time);
+  // (H2b: the plant's fruit, ripe or overripe.)
+  else if (o.kind === 'fruit') drawFallenFruit(ctx, x, 0, o.state === 'overripe', time);
   drawTraitMark(ctx, s, o, x, time);
   const squeakAt = Math.max(...s.critters.map((c) => c.pet.squeakAt));
   if (o.kind === 'doll' && squeakAt >= 0) drawSqueak(ctx, x, (s.tick - squeakAt) / TICK_HZ);

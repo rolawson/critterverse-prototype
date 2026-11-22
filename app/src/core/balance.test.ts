@@ -30,6 +30,10 @@ const NOT_FEELINGS = [
   'heat.roomAir', 'heat.bodyPerSec', 'heat.bodyFullGap', 'heat.perEffort', 'heat.foodWarms', 'heat.foodHalfLifeSec', 'heat.hotSoup', 'heat.coldSoup',
   'heat.torchHeat', 'heat.torchRange', 'heat.cauldronHeat', 'heat.cauldronRange', 'heat.candleHeat', 'heat.candleRange', 'heat.bedHeat', 'heat.bedRange',
   'heat.lightsWithin', 'heat.fillRange', 'heat.fillSec', 'heat.feelRamp',
+  // (H2b: where and when the fruit falls, ripens and goes; the fountain's water's warmth; how a fever's clock runs, how
+  // warm it makes it, how it walks and how much less it does. A fever changes feelings by its ache and its climbs.)
+  'world.fruitFallSide', 'world.fruitRipeSec', 'world.fruitRotSec', 'heat.fountainWater',
+  'sick.fever.restTimes', 'sick.fever.byFireTimes', 'sick.fever.coolTimes', 'sick.fever.warmPerSec', 'sick.fever.warmShare', 'sick.fever.walk', 'sick.fever.doesLess',
 ];
 const notFeeling = (path: string): boolean => NOT_FEELINGS.some((p) => path === p || path.startsWith(p + '.')) || /^chem\.drives\.[a-z]+\.start$/.test(path);
 
@@ -62,7 +66,7 @@ describe('balance: how each feeling is raised and eased', () => {
     feelingBalance(rec);
     eyeEffects(rec);
     // (And the mind's rules since 11/21: getting used to things changes how much fun and frights count.)
-    const all = ['world', 'body', 'chem', 'mind', 'heat'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem' | 'mind' | 'heat'], part));
+    const all = ['world', 'body', 'chem', 'mind', 'heat', 'sick'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem' | 'mind' | 'heat' | 'sick'], part));
     // (Where a feeling doesn't climb by itself, the level it would climb from means nothing.)
     const idle = (p: string): boolean => /^chem\.drives\.([a-z]+)\.climbsAbove$/.test(p) && g.chem.drives[p.split('.')[2] as keyof Genome['chem']['drives']].climbShare === 0;
     expect(all.filter((p) => !notFeeling(p) && !idle(p) && !seen.has(p))).toEqual([]);
@@ -71,7 +75,7 @@ describe('balance: how each feeling is raised and eased', () => {
   it('lists only real numbers as not changing a feeling', () => {
     const g = defaultGenome();
     // (And the mind's rules since 11/21: getting used to things changes how much fun and frights count.)
-    const all = ['world', 'body', 'chem', 'mind', 'heat'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem' | 'mind' | 'heat'], part));
+    const all = ['world', 'body', 'chem', 'mind', 'heat', 'sick'].flatMap((part) => numberPaths(g[part as 'world' | 'body' | 'chem' | 'mind' | 'heat' | 'sick'], part));
     for (const p of NOT_FEELINGS) expect(all.some((x) => x === p || x.startsWith(p + '.')), p).toBe(true);
   });
 

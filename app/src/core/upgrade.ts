@@ -5,7 +5,7 @@ import { attentionInputLabels, decisionInputLabels, remapTract } from './brain.t
 import type { Genome } from './genome.ts';
 import { RETUNED_V11, RETUNED_V12, completeGenome, defaultGenome, retune } from './genome.ts';
 import type { Critter, ClassName, KindName, Layout, LayoutKey, SimState, Tract, WorldObject } from './types.ts';
-import { CLASSES, DRIVES, RENAMED, RETIRED, RETIRED_KINDS, TRAITS, YELPS, currentLayout } from './types.ts';
+import { BODY_FEELS, CLASSES, DRIVES, RENAMED, RETIRED, RETIRED_KINDS, TRAITS, YELPS, currentLayout } from './types.ts';
 import { KIND_DEFS, affordanceFor as affordanceFrom, DOLL_SQUEAK, JACK_POP, MAT_LEFT, MAT_RIGHT, PLATFORM_HEIGHT } from './world.ts';
 import { HIDDEN_SCORE, JAM_MINUTES, zeros } from './base.ts';
 import { newGlimmer, newStructure, newWallSpots } from './room.ts';
@@ -391,19 +391,22 @@ export function fillCritter(s: SimState, me: Critter): void {
   if (me.pet && typeof me.pet === 'object' && me.pet.tiltUntil === undefined) me.pet.tiltUntil = -1;
   // (H1: neither hot nor cold, and no word yet for a trait or for feeling hot. Laid out by TRAITS.)
   if (me.pet && typeof me.pet === 'object' && me.pet.temp === undefined) me.pet.temp = 0.5;
+  // (H2b: no fever, and no word yet for feeling sick: the body's links are laid out by BODY_FEELS.)
+  if (me.pet && typeof me.pet === 'object' && me.pet.fever === undefined) me.pet.fever = 0;
+  if (me.pet && typeof me.pet === 'object' && me.pet.feverWarmth === undefined) me.pet.feverWarmth = 0;
   if (me.lang && typeof me.lang === 'object') {
-    const pad = (a: unknown): number[] => (Array.isArray(a) ? a : []).concat(new Array<number>(TRAITS.length).fill(0)).slice(0, TRAITS.length);
+    const pad = (a: unknown, n: number = TRAITS.length): number[] => (Array.isArray(a) ? a : []).concat(new Array<number>(n).fill(0)).slice(0, n);
     if (Array.isArray(me.lang.words)) {
       for (const w of me.lang.words) {
         if (!w || typeof w !== 'object') continue;
         if (!Array.isArray(w.trait) || w.trait.length < TRAITS.length) w.trait = pad(w.trait);
-        if (!Array.isArray(w.body) || w.body.length < TRAITS.length) w.body = pad(w.body);
+        if (!Array.isArray(w.body) || w.body.length < BODY_FEELS.length) w.body = pad(w.body, BODY_FEELS.length);
       }
     }
     const l = me.lang.listening as Critter['lang']['listening'] | undefined;
     if (l && typeof l === 'object') {
       if (!Array.isArray(l.trait) || l.trait.length < TRAITS.length) l.trait = pad(l.trait);
-      if (!Array.isArray(l.body) || l.body.length < TRAITS.length) l.body = pad(l.body);
+      if (!Array.isArray(l.body) || l.body.length < BODY_FEELS.length) l.body = pad(l.body, BODY_FEELS.length);
     }
   }
   // (No yuck's lesson under way: thirteenth pass, section 7.)
@@ -448,6 +451,16 @@ export function fillCritter(s: SimState, me: Critter): void {
     }
     if (!p.letDown || typeof p.letDown !== 'object') p.letDown = { kind: '', drive: -1, until: -1 };
   }
+}
+
+/**
+ * A version 16 save (H1 and H2a, before H2b) up to version 17: the urn's water is tepid, as the fountain's. Each critter
+ * has no fever (`fillCritter`); the plant's two fruit come in, away on the plant, with the room's other new things on
+ * load. The plant keeps its stage: one in flower goes on to fruit.
+ */
+export function upgradeToFruit(s: SimState): void {
+  (s as { version: number }).version = 17;
+  if (Array.isArray(s.objects)) for (const o of s.objects) if (o && o.kind === 'urn' && o.temp === undefined) o.temp = 0.5;
 }
 
 /**

@@ -137,13 +137,16 @@ export function bodyStrength(me: Critter, trait: number): number {
 
 /**
  * The trait a thing shows (TR1, X1): `HOT`, `COLD` or -1 for neither. A lit torch, cauldron or candle is hot (a flame);
- * the unlit cauldron holds cold soup (frost on it); a full bowl is as warm as its soup; anything else shows nothing.
+ * the unlit cauldron holds cold soup (frost on it); a full bowl is as warm as its soup, and (H2b) the urn as its water;
+ * anything else shows nothing.
  */
 export function traitOf(s: SimState, o: WorldObject): number {
   const g = worldGenome(s);
   if (o.kind === 'torch' || o.kind === 'candle') return o.state === 'lit' ? HOT : -1;
   if (o.kind === 'cauldron') return o.state === 'lit' ? HOT : COLD;
   if (o.kind === 'soup') return o.state === 'full' && typeof o.temp === 'number' ? tempTrait(g, o.temp) : -1;
+  // (H2b, TE18: the urn's water, as warm as it is: steam over warm water, frost on cold.)
+  if (o.kind === 'urn') return o.state === 'full' && typeof o.temp === 'number' ? tempTrait(g, o.temp) : -1;
   return -1;
 }
 

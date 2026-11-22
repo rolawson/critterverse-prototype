@@ -105,6 +105,7 @@ if (saveRefused) {
     breadbox: 'a bread box (press it, or tap it and then its button, and a loaf of bread comes out; only one loaf at a time)',
     fountain: 'a fountain at the far right (put the water urn beside it and it fills it in about 10 seconds)',
     basket: 'a basket on the low shelf (drag a thing onto it to put it in, and drag from it to take the last one out)',
+    fruit: 'fruit on the plant once it has flowered (it falls ripe; left a few minutes it goes overripe, and an overripe one brings on a fever)',
   };
   const and = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
   const parts: string[] = [];
@@ -1150,6 +1151,11 @@ function logEvents(events: SimEvent[]): void {
       case 'grew':
         // (Cut back to a sprout, it ate the flower: the meal's own line says so.)
         if (e.stage === 'flower') addLog('The plant is in flower!', 'learned');
+        // (H2b: its fruit, and the flower going.)
+        else if (e.stage === 'one fruit') addLog('A fruit is growing on the plant.');
+        else if (e.stage === 'two fruit') addLog('A second fruit is growing on the plant.');
+        else if (e.stage === 'spent') addLog('The flower is over: the plant will bud again.');
+        else if (e.stage === 'one fruit left') break;
         else if (e.stage !== 'sprout') addLog(`The plant grew: it is ${e.stage === 'leafy' ? 'leafy' : `a ${e.stage}`} now.`);
         break;
       case 'watered':
@@ -1199,6 +1205,13 @@ function logEvents(events: SimEvent[]): void {
         break;
       case 'basket':
         addLog(e.put ? `You put the ${thingWord(e.kind)} in the basket.` : `You took the ${thingWord(e.kind)} out of the basket.`, 'you');
+        break;
+      // (H2b: the fruit falling, going overripe and going; a fever coming on and passing.)
+      case 'fruit':
+        addLog(e.what === 'fell' ? 'A ripe fruit fell from the plant.' : e.what === 'overripe' ? 'A fruit has gone overripe: wrinkled, with flies over it.' : 'The overripe fruit is gone.');
+        break;
+      case 'sick':
+        addLog(about(e, e.on ? 'It has a fever: it feels hot and achy. Rest, away from the fire, helps.' : 'Its fever is over.'), e.on ? 'bad' : undefined);
         break;
     }
   }

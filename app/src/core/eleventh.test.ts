@@ -318,7 +318,7 @@ describe('things on the platform (eleventh pass, second round)', () => {
     v9.version = 9;
     for (const o of v9.objects) delete o.on;
     const loaded = deserialize(JSON.stringify(v9));
-    expect(loaded.version).toBe(16);
+    expect(loaded.version).toBe(17);
     expect(loaded.objects.every((o) => o.on === -1)).toBe(true);
   });
 });
@@ -497,10 +497,10 @@ describe('saves and cards', () => {
     const v8 = asVersion8Save(s);
     expect(JSON.parse(v8).layout.classes).not.toContain('platform');
     const { state: loaded, notes } = deserializeWithNotes(v8);
-    expect(loaded.version).toBe(16);
+    expect(loaded.version).toBe(17);
     // (Thirteenth pass: and the plant and the water urn. H1: the torch and the cauldron. H2a: and the bread box, the
-    // fountain and the basket; its apple is the loaf now.)
-    expect(notes.addedThings.sort()).toEqual(['basket', 'breadbox', 'cauldron', 'fountain', 'jambox', 'plant', 'platform', 'soup', 'torch', 'urn']);
+    // fountain and the basket; its apple is the loaf now. H2b: the plant's fruit.)
+    expect(notes.addedThings.sort()).toEqual(['basket', 'breadbox', 'cauldron', 'fountain', 'fruit', 'jambox', 'plant', 'platform', 'soup', 'torch', 'urn']);
     expect(notes.breadForApple).toBe(true);
     expect(loaded.objects.some((o) => o.kind === 'food')).toBe(false);
     expect(loaded.objects.filter((o) => o.kind === 'bread')).toHaveLength(1);
@@ -526,7 +526,7 @@ describe('saves and cards', () => {
   it('an eighth-pass save (version 6) still loads', () => {
     const s = createSim(2);
     run(s, ticks(20));
-    expect(deserialize(asVersion6Save(s)).version).toBe(16);
+    expect(deserialize(asVersion6Save(s)).version).toBe(17);
   });
 
   it('the new things have cards', () => {

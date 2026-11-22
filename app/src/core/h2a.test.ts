@@ -219,7 +219,7 @@ describe('H2a: bread in place of the apple (TE13)', () => {
     run(s, ticks(20));
     const { state: loaded, notes } = deserializeWithNotes(asR1Save(s));
     // (Brought up to H1's version 16 on the way, with its torch and cauldron.)
-    expect(loaded.version).toBe(16);
+    expect(loaded.version).toBe(17);
     expect(notes.breadForApple).toBe(true);
     expect(notes.addedThings.sort()).toEqual(['basket', 'breadbox', 'cauldron', 'fountain', 'torch']);
     expect(loaded.objects.some((o) => o.kind === 'food')).toBe(false);
@@ -404,15 +404,16 @@ describe('H2a: sickness defined once (SK1, SK2, SK5)', () => {
     expect(internalSicknesses(g)[D('hunger')].effects.walk).toBe(0.3);
   });
 
-  it('fever is the first external one: from overripe fruit (not wired until H2b), hotter, sore and tired climbing faster; cold and rest help', () => {
+  it('fever is the first external one: from overripe fruit (wired since H2b), hotter, sore and tired climbing faster; cold and rest help', () => {
     expect(FEVER.kind).toBe('external');
-    expect(FEVER.cause).toEqual({ thing: 'overripe fruit', how: 'eating it', wired: false });
+    expect(FEVER.cause).toEqual({ thing: 'overripe fruit', how: 'eating it', wired: true });
     expect(FEVER.effects.temperature).toBeGreaterThan(0);
     expect(FEVER.effects.climbs.pain).toBeGreaterThan(1);
     expect(FEVER.effects.climbs.tiredness).toBeGreaterThan(1);
     expect(FEVER.helps.join(' ')).toMatch(/cold/);
     expect(FEVER.helps).toContain('rest');
     expect(sicknesses(defaultGenome()).filter((x) => x.kind === 'external')).toEqual([FEVER]);
+    expect(FEVER.spreads).toBe(false);
   });
 });
 

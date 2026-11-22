@@ -26,6 +26,8 @@ import { useWater } from './things/plant.ts';
 import { biteLoaf, pressBreadBox } from './things/bread.ts';
 import { getUsedTo, usedTo } from './used.ts';
 import { foodHeat, warmBy } from './heat.ts';
+import { eatFruit } from './things/fruit.ts';
+import { catchSickness } from './fever.ts';
 
 /**
  * What let it down just now, if anything, while its frown shows (Rob, 11/21: the let-down is a disappointment now). The
@@ -156,6 +158,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   // Medicine: nearer the end of each low state it is in.
   if (aff.mends) mend(s, me, aff.mends, ev);
   if (aff.catches && obj) catchEye(s, obj, aff.catches);
+  // It makes it sick (H2b: overripe fruit brings on a fever). Nothing shows at the time: the fever comes on by itself.
+  if (aff.sickens) catchSickness(s, me, aff.sickens, ev);
   if (aff.ifNoRelief && relief < (aff.worthwhileAbove ?? NO_RELIEF_BELOW)) applyDriveChanges(s, me, aff.ifNoRelief, 1, `${aff.note}, for nothing`, ev);
   // An action that paid before and pays nothing now is a disappointment (Rob, 11/21: the mind's).
   // ("Nothing at all": no feeling moved, nothing moved, and nothing to come while it lasts: watching the plant pays a second.)
@@ -258,6 +262,10 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
     // H2a: a bite of the loaf; the bread box pressed (a loaf comes out, or it clunks: things/bread.ts).
     case 'bite':
       biteLoaf(s, me, obj);
+      break;
+    // H2b: the fruit, eaten up (things/fruit.ts); nothing brings it back but the plant.
+    case 'finish':
+      if (obj.kind === 'fruit') eatFruit(s, me, obj);
       break;
     case 'dispense':
     case 'clunk':

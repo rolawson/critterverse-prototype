@@ -79,6 +79,8 @@ export const KIND_NAMES: Record<KindName, string> = {
   breadbox: 'Bread box',
   fountain: 'Fountain',
   basket: 'Basket',
+  // H2b.
+  fruit: 'Fruit',
 };
 
 /**
@@ -186,6 +188,8 @@ interface Extra {
    * the death line, after the bite, down to its floor). Without it a relief that stops at a floor counts in full.
    */
   atMost?: (g: Genome) => DriveChanges;
+  /** It empties and needs you to refill it, as the urn's own row does (H2b: the water's cold and warm rows). */
+  empties?: boolean;
 }
 
 /** The flower comes round once it has grown again: by itself, sprout to flower (thirteenth pass). */
@@ -218,6 +222,31 @@ const EXTRAS: Extra[] = [
     who: 'thing', kind: 'soup', how: 'ate the cold soup', per: 'go',
     changes: (g) => ({ hunger: -g.world.soupFill, distress: -g.world.soupCalm, pain: -g.world.soupHeal, fear: -g.world.soupSoothe, boredom: g.heat.soupColdBored, tiredness: -g.heat.soupColdRefresh }),
     when: () => 'from the unlit cauldron, until it warms in the room',
+  },
+  // H2b, TE18: water by how warm it is. Tepid is the urn's own row in world.ts; these are the other two. (Cooling it waits
+  // for the ice box, H3, so cold water is rare today; warm water comes of an urn by the lit torch or cauldron.)
+  {
+    who: 'thing', kind: 'urn', how: 'drank the cold water (refreshing)', per: 'go', empties: true,
+    changes: (g) => ({ hunger: -g.world.waterFill, distress: -g.world.waterCalm, fear: -g.world.waterSoothe, tiredness: -g.world.waterRefresh }),
+    when: (g) => `water under ${Math.round(g.heat.bandLow * 100)}% hot: frost on the urn (the ice box, H3)`,
+  },
+  {
+    who: 'thing', kind: 'urn', how: 'drank the warm water', per: 'go', empties: true,
+    changes: (g) => ({ hunger: -g.world.waterFill, distress: -g.world.waterCalm, fear: -g.world.waterSoothe, tiredness: g.heat.waterWarmTires }),
+    quiet: ['tiredness'],
+    when: (g) => `water over ${Math.round(g.heat.bandHigh * 100)}% hot: steam over the urn, by the lit torch or the lit cauldron (it makes it sleepy; not unpleasant)`,
+  },
+  // H2b, SK3: a fever (from eating overripe fruit). It aches a little, quietly, for as long as it lasts; and sore and
+  // tired climb faster by themselves, which changes how fast they build rather than doing anything itself: listed, not
+  // counted. It comes round only when it eats an overripe fruit.
+  {
+    who: 'body', how: 'a fever: it aches', per: 'second', lastsSec: (g) => g.sick.fever.lastsSec, changes: (g) => ({ pain: g.sick.fever.aches }), quiet: ['pain'],
+    every: (g) => ({ min: plantFlowerMin(g), why: `only when it eats an overripe fruit (the plant fruits after it flowers, about every ${Math.round(plantFlowerMin(g))} min by itself)` }),
+  },
+  {
+    who: 'body', how: 'a fever: how much faster sore and tired climb by themselves', per: 'second', modifier: true, lastsSec: (g) => g.sick.fever.lastsSec,
+    changes: (g) => Object.fromEntries(DRIVES.map((d) => [d, (g.sick.fever.climbs[d] - 1) * g.chem.drives[d].driftPerSec])) as DriveChanges,
+    when: (g) => `for about ${Math.round(g.sick.fever.lastsSec / 60)} min (${g.sick.fever.restTimes} times as fast while it rests); its body warms ${g.sick.fever.warmShare} of the way to hot too`,
   },
   // H1, TE3: how hot or cold it is speeds or slows how fast each feeling climbs by itself (Rob's table). It changes how
   // fast the feelings build up, rather than doing anything itself: listed, not counted. At the hot end; the cold end is
@@ -428,7 +457,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
   for (const x of EXTRAS) {
     const source = x.who === 'you' ? 'You' : x.who === 'body' ? 'Its own body' : KIND_NAMES[x.kind as KindName];
     const how = typeof x.how === 'function' ? x.how(g) : x.how;
-    add(x.who, source, how, x.changes(g), x.per, x.lastsSec ? x.lastsSec(g) : LASTS_SEC, x.quiet, x.when ? x.when(g) : '', x.floors?.(g), { verb: x.sleep ? 'sleep' : undefined, modifier: x.modifier, every: x.every?.(g), atMost: x.atMost?.(g), worn: x.worn });
+    add(x.who, source, how, x.changes(g), x.per, x.lastsSec ? x.lastsSec(g) : LASTS_SEC, x.quiet, x.when ? x.when(g) : '', x.floors?.(g), { verb: x.sleep ? 'sleep' : undefined, modifier: x.modifier, every: x.every?.(g), atMost: x.atMost?.(g), worn: x.worn, empties: x.empties });
   }
 
   // 5. Being low: each low state makes some other feelings build up (unpunished).

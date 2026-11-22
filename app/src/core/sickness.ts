@@ -5,10 +5,12 @@
 //
 // The internal ones are today's six low states (SK2). Their numbers stay where they were, in the genome
 // (`low.states`), and the code that runs them stays in low.ts and health.ts: `sicknesses` reads the genome, so what is
-// written here can't drift from what runs. Fever is the first external one (SK3): defined here, with its cause, overripe
-// fruit, left for H2b to wire, and nothing in the sim reads it yet. Nothing spreads (SK5: the field is there, off).
+// written here can't drift from what runs. Fever is the first external one (SK3), from overripe fruit: since H2b it is
+// wired (fever.ts runs it), and its numbers are the genome's `sick.fever`, read here the same way. Nothing spreads (SK5:
+// the field is there, off).
 
 import type { Genome, LowEffect } from './genome.ts';
+import { defaultGenome } from './genome.ts';
 import type { DriveName } from './types.ts';
 import { DRIVES } from './types.ts';
 
@@ -109,23 +111,35 @@ const NO_EFFECT: SicknessEffects = {
 
 /**
  * Fever, the first external sickness (SK3, Rob): from eating overripe fruit, its temperature climbs, and sore and tired
- * rise faster for a few minutes. Cold helps (the fan by the bed), and so does rest. It hurts through feelings only
- * (TE4). Its numbers are defaults for H2b to check and move into the genome when it wires the cause; nothing reads
- * them yet.
+ * rise faster for a few minutes. Rest helps, and so does a cool spot (H3's fan and ice box; for now, away from a fire,
+ * which makes it last longer). It hurts through feelings only (TE4). Wired since H2b (fever.ts), read from the genome's
+ * `sick.fever`.
  */
-export const FEVER: Sickness = {
-  name: 'fever',
-  kind: 'external',
-  cause: { thing: 'overripe fruit', how: 'eating it', wired: false },
-  effects: { ...NO_EFFECT, climbs: { pain: 1.5, tiredness: 1.5 }, temperature: 0.5, walk: 0.8, doesLess: 0.1 },
-  looks: 'shivering, flushed by a printed heat mark over its head, and its temperature bar toward the hot end',
-  ends: 'by itself, after about 3 minutes',
-  helps: ['cold (the fan by the bed)', 'rest'],
-  spreads: false,
-};
+export function feverOf(g: Genome): Sickness {
+  const f = g.sick.fever;
+  const climbs: Partial<Record<DriveName, number>> = {};
+  for (const d of DRIVES) if (f.climbs[d] !== 1) climbs[d] = f.climbs[d];
+  return {
+    name: 'fever',
+    kind: 'external',
+    cause: { thing: 'overripe fruit', how: 'eating it', wired: true },
+    effects: { ...NO_EFFECT, climbs, builds: f.aches ? { pain: f.aches } : {}, temperature: f.warmShare, walk: f.walk, doesLess: f.doesLess },
+    looks: 'the feverish face: it sways, its eyes are spirals, a thermometer sticks out of its mouth and a drop of sweat is on its brow; the card prints a thermometer and "feverish"; its temperature bar goes toward the hot end',
+    ends: `by itself, after about ${Math.round(f.lastsSec / 60)} minutes (${f.restTimes} times as fast while it rests, ${f.byFireTimes} times by a fire); then the warmth it brought goes again`,
+    helps: ['rest', 'cold: a cool spot (away from a fire for now; the fan and the ice box, H3)'],
+    spreads: false,
+  };
+}
+
+/** Fever as the default genome has it. */
+export const FEVER: Sickness = feverOf(defaultGenome());
 
 /** The external sicknesses, in the order they were added. */
-export const EXTERNAL: readonly Sickness[] = [FEVER];
+export function externalSicknesses(g: Genome): Sickness[] {
+  return [feverOf(g)];
+}
+/** The external sicknesses as the default genome has them. */
+export const EXTERNAL: readonly Sickness[] = externalSicknesses(defaultGenome());
 
 /** The internal sicknesses (SK2): one for each feeling, read from its low state in the genome. */
 export function internalSicknesses(g: Genome): Sickness[] {
@@ -144,7 +158,7 @@ export function internalSicknesses(g: Genome): Sickness[] {
 
 /** Every sickness there is (SK1): the six low states, one for each of the seven feelings, then fever. */
 export function sicknesses(g: Genome): Sickness[] {
-  return [...internalSicknesses(g), ...EXTERNAL];
+  return [...internalSicknesses(g), ...externalSicknesses(g)];
 }
 
 /** One line per sickness, for the cards and the notes: "stupor (internal, from hunger): ...". */

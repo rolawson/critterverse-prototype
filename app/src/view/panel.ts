@@ -212,13 +212,17 @@ export class Panel {
     const where = h.trait ?? 'comfortable';
     el('temptrack').setAttribute('aria-label', `Body heat ${h.value.toFixed(2)}, from 0 cold to 1 hot: ${where}`);
     const air = `the air here ${Math.min(1, h.air).toFixed(2)}${h.air > 1 ? '+' : ''}`;
-    if (!h.trait) {
+    // (H2b: a fever first, with how long it has left and what speeds it: rest, or a fire slowing it.)
+    const fever = h.fever
+      ? `fever, about ${Math.ceil(h.fever.secLeft / Math.max(0.1, h.fever.pace))} s left${h.fever.pace > 1.01 ? ' (resting helps)' : h.fever.pace < 0.99 ? ' (the heat here makes it last)' : ''}`
+      : '';
+    if (!h.trait && !fever) {
       el('tempnote').textContent = `${where} · ${air}`;
       return;
     }
     const faster = h.climbs.filter((c) => c.times > 1.005).map((c) => `${FEELING[c.drive] ?? c.drive} ×${c.times.toFixed(2)}`);
     const slower = h.climbs.filter((c) => c.times < 0.995).map((c) => `${FEELING[c.drive] ?? c.drive} ×${c.times.toFixed(2)}`);
-    const parts = [`${where} · ${air}`];
+    const parts = [fever, `${where} · ${air}`].filter(Boolean);
     if (faster.length) parts.push(`climbing faster: ${faster.join(', ')}`);
     if (slower.length) parts.push(`slower: ${slower.join(', ')}`);
     el('tempnote').textContent = parts.join(' · ');

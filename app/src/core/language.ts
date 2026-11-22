@@ -29,10 +29,11 @@
 // it isn't relearned against whatever is going on (sim.ts gives it its effect: a little of the feeling, and an answer).
 
 import type { Critter, HeardWord, MeaningKind, SimEvent, SimState, WordEntry, WorldObject } from './types.ts';
-import { CLASSES, DRIVES, FEELINGS, TICK_HZ, TRAITS, VERBS, WHO, YELPS } from './types.ts';
+import { BODY_FEELS, CLASSES, DRIVES, FEELINGS, TICK_HZ, TRAITS, VERBS, WHO, YELPS } from './types.ts';
 import { affordanceFor } from './world.ts';
 import { thingOfClass } from './others.ts';
-import { bodyStrength, traitOf } from './heat.ts';
+import { traitOf } from './heat.ts';
+import { bodyFeelStrength } from './fever.ts';
 
 export const MAX_WORDS_PER_UTTERANCE = 5;
 export const MAX_WORD_LENGTH = 14;
@@ -260,7 +261,7 @@ function linksOf(w: Links, kind: MeaningKind): number[] {
     case 'trait':
       return (w.trait ??= new Array<number>(TRAITS.length).fill(0));
     case 'body':
-      return (w.body ??= new Array<number>(TRAITS.length).fill(0));
+      return (w.body ??= new Array<number>(BODY_FEELS.length).fill(0));
     default:
       return w.yelp;
   }
@@ -285,7 +286,7 @@ export function meaningName(m: Meaning): string {
   if (m.kind === 'yelp') return YELPS[m.index];
   // (H1: "hot" for a hot thing; "feeling hot" for itself.)
   if (m.kind === 'trait') return TRAITS[m.index];
-  if (m.kind === 'body') return `feeling ${TRAITS[m.index]}`;
+  if (m.kind === 'body') return `feeling ${BODY_FEELS[m.index]}`;
   return 'itself';
 }
 
@@ -299,9 +300,9 @@ export function torn(me: Critter, w: WordEntry): boolean {
   let first = 0;
   let second = 0;
   for (const kind of KINDS) {
-    // (A trait and its body's feeling are one word's two senses, not two meanings: H1. Counted once, at the stronger.)
-    if (kind === 'body') continue;
-    const links = linksOf(w, kind);
+    // (A trait and its body's feeling are one word's two senses, not two meanings: H1. Counted once, at the stronger.
+    // Feeling sick, H2b, has no trait beside it: it counts on its own.)
+    const links = kind === 'body' ? linksOf(w, kind).slice(TRAITS.length) : linksOf(w, kind);
     for (let i = 0; i < links.length; i++) {
       const v = kind === 'trait' ? Math.max(links[i], linksOf(w, 'body')[i] ?? 0) : links[i];
       if (v > first) {
@@ -409,7 +410,7 @@ function findOrAddWord(me: Critter, text: string, keep: readonly string[]): Word
     feel: new Array<number>(DRIVES.length).fill(0),
     yelp: new Array<number>(YELPS.length).fill(0),
     trait: new Array<number>(TRAITS.length).fill(0),
-    body: new Array<number>(TRAITS.length).fill(0),
+    body: new Array<number>(BODY_FEELS.length).fill(0),
     timesHeard: 0,
     known: false,
   };
@@ -504,7 +505,7 @@ function innerStrongest(s: SimState, me: Critter): number {
   let strongest = 0;
   for (let d = 0; d < DRIVES.length; d++) strongest = Math.max(strongest, feelStrength(s, me, d));
   for (const y of me.lang.yelpTrace) strongest = Math.max(strongest, y);
-  for (let t = 0; t < TRAITS.length; t++) strongest = Math.max(strongest, bodyStrength(me, t));
+  for (let t = 0; t < BODY_FEELS.length; t++) strongest = Math.max(strongest, bodyFeelStrength(me, t));
   return strongest;
 }
 
@@ -516,13 +517,13 @@ function innerStrongest(s: SimState, me: Critter): number {
 function plainInside(s: SimState, me: Critter, scale = 1): boolean {
   const g = me.genome.lang;
   for (let d = 0; d < DRIVES.length; d++) if (feelStrength(s, me, d) >= g.feelHoldAbove * scale) return true;
-  for (let t = 0; t < TRAITS.length; t++) if (bodyStrength(me, t) >= g.feelHoldAbove * scale) return true;
+  for (let t = 0; t < BODY_FEELS.length; t++) if (bodyFeelStrength(me, t) >= g.feelHoldAbove * scale) return true;
   return me.lang.yelpTrace.some((y) => y >= g.yelpHoldAbove * scale);
 }
 
 /** A feeling, a cry or (H1) its body hot or cold, as it is in its mind right now, before any cap: 0 to 1. */
 function innerOf(s: SimState, me: Critter, kind: MeaningKind, index: number): number {
-  if (kind === 'body') return bodyStrength(me, index);
+  if (kind === 'body') return bodyFeelStrength(me, index);
   return kind === 'feel' ? feelStrength(s, me, index) : me.lang.yelpTrace[index];
 }
 
@@ -613,7 +614,7 @@ export function startListening(s: SimState, me: Critter): void {
     feel: DRIVES.map((_, d) => presenceNow(s, me, 'feel', d)),
     yelp: YELPS.map((_, y) => presenceNow(s, me, 'yelp', y)),
     trait: TRAITS.map((_, t) => presenceNow(s, me, 'trait', t)),
-    body: TRAITS.map((_, t) => presenceNow(s, me, 'body', t)),
+    body: BODY_FEELS.map((_, t) => presenceNow(s, me, 'body', t)),
   };
 }
 
