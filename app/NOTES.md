@@ -2310,7 +2310,7 @@ An old save loads with the house notice. The loaf dragged onto the ice box goes 
 
 - The pouf and the mirror (LT1, LT2): later, not placed.
 
-## Play reports (11/23, on branch `player-reports`, not merged)
+## Play reports (11/23, merged into main 11/23)
 
 Rob, 11/23: other players say critters die too fast, and nothing from their play was ever recorded. The warmth pass's phone reports were built for Rob's own phone, kept one slot per critter number (a new game starts at 0 again, so the next critter wrote over a dead one, and players over each other), and were never switched on. Nothing in `app/src/core` changed, so the measured balance stands and was not run again.
 
@@ -2327,12 +2327,13 @@ Rob, 11/23: other players say critters die too fast, and nothing from their play
 - **Sending** (`view/cloud.ts`), where the page has a database and knows the viewer's id: `lives/<player>` and `lives/<player>/life/<life>`, at most once a minute, when the page is hidden, and when a critter dies. What could not be sent goes the next time. Rob (the owner) is on without asking and also sends `reports/<life>` (name, words, how well taught) and the save, as before; nobody else sends those. Anyone else is asked once ("Send them" or "No thanks") and can change it in the fold. Nothing is sent before a yes.
 - **Who can send** (the platform's rule, db.d.ts 0.2.98): the owner; a person invited as an Editor; and, on a Team or Enterprise plan, members at Contributor or above. Everyone else may only look, and gets "This page isn't allowed to send them from here". "Copy play report" is their way: the newest three lives as text, on the clipboard, or selected in a box where the page may not use it. An Editor can also publish over the game, so don't make testers Editors for this.
 
-### To switch it on (needs Rob's go each time it changes what the page may do)
+### How it is switched on
 
-Publish the phone copy with `capabilities: { db: DB_RULES, user: {} }` (`DB_RULES` is in `cloud.ts`: everything is the owner's alone, except that each player writes and reads their own `lives/<id>`). Then list `lives` once, and once more at a lower level, which must show nothing of anyone else's. To read: list `lives` for the players, then each `lives/<player>/life`, saved to a folder (`out_dir`), then `read-lives.ts` on it.
+On since 11/23 (Rob: "Yes, merge and turn on"), version 8 of the phone copy, built at `8874b2a`. A later publish that leaves `capabilities` out keeps it; `{}` would switch it off. Changing what the page may do needs Rob's go. It is published with `capabilities: { db: DB_RULES, user: {} }` (`DB_RULES` is in `cloud.ts`: everything is the owner's alone, except that each player writes and reads their own `lives/<id>`). Then list `lives` once, and once more at a lower level, which must show nothing of anyone else's. To read: list `lives` for the players, then each `lives/<player>/life`, saved to a folder (`out_dir`), then `read-lives.ts` on it.
 
 ### Checked, and not
 
 - 714 tests pass on top of `e2e11a0` (19 more: 13 in `lives.test.ts`, 6 more in `cloud.test.ts`, which has a stand-in database that keeps the rules). The game runs the same with the recorder as without (the save is identical after 2 minutes).
 - In the browser, the built page with a stand-in database, at `15961f0` (before H3): asked, said yes, sent; a death sent at once, on the same record after a reload; the next pet on a record of its own; refused; the owner's page; no database; at phone width.
-- **Not:** the real database; a real phone; copying to the clipboard on iPhone inside the claude.ai frame (the box is the fallback); H3's build in the browser; anyone but a stand-in player.
+- On the real database (11/23): a Contributor's write to another player's lives, and to `reports`, is refused; `lives` and `saves` were empty.
+- **Not:** a life written by the page to the real database, and read back (the first is Rob's own play); a real phone; copying to the clipboard on iPhone inside the claude.ai frame (the box is the fallback); H3's build in the browser; anyone but a stand-in player.
