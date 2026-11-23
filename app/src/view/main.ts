@@ -15,7 +15,7 @@ import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
 import { startCloud } from './cloud.ts';
 import type { Cloud, CloudStatus } from './cloud.ts';
-import { Lives, hashText } from './lives.ts';
+import { Lives, hashText, whereFrom } from './lives.ts';
 import { badgeRules } from './render.ts';
 import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, stateOf, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
@@ -1779,8 +1779,9 @@ function save(): void {
 
 const LIVES_KEY = 'critters.lives.v1';
 const REPORTS_KEY = 'critters.reports';
+const WHERE = whereFrom(navigator.userAgent, navigator.maxTouchPoints);
 /** Not on a seeded page: it isn't a pet of yours, and nothing of it is saved. */
-const lives = seedParam === null ? new Lives({ get: () => localStorage.getItem(LIVES_KEY), set: (t) => localStorage.setItem(LIVES_KEY, t) }, { build: BUILD }) : null;
+const lives = seedParam === null ? new Lives({ get: () => localStorage.getItem(LIVES_KEY), set: (t) => localStorage.setItem(LIVES_KEY, t) }, { build: BUILD, where: WHERE }) : null;
 let cloud: Cloud | null = null;
 /** What the player chose, kept in this browser: null until they have. */
 let reportsChoice: boolean | null = null;
@@ -1871,6 +1872,7 @@ if (lives) {
     nameOf: (s, id) => nameOf(s, s.critters.find((c) => c.id === id) ?? s.critters[0], true),
     lives,
     build: BUILD,
+    where: WHERE,
     choice: () => reportsChoice,
     onStatus: onReportStatus,
   })

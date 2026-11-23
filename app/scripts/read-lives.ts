@@ -70,6 +70,9 @@ export function describe(found: Found[]): string[] {
   const builds = new Map<string, LifeRecord[]>();
   for (const r of lives) for (const b of r.builds.slice(-1)) builds.set(b, [...(builds.get(b) ?? []), r]);
   if (builds.size > 1) for (const [b, ls] of builds) group(`Build ${b}`, ls);
+  const places = new Map<string, LifeRecord[]>();
+  for (const r of lives) places.set(r.where ?? 'not said', [...(places.get(r.where ?? 'not said') ?? []), r]);
+  if (places.size > 1) for (const [w, ls] of places) group(`Played on: ${w}`, ls);
   return lines;
 }
 

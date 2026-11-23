@@ -5,7 +5,7 @@ import { createSim, serialize, step } from '../core/sim.ts';
 import { teachNoun } from '../core/testkit.ts';
 import { TICK_HZ } from '../core/index.ts';
 import type { Command, SimState } from '../core/index.ts';
-import { Lives, MAX_LIVES, MAX_ROWS, hashText } from './lives.ts';
+import { Lives, MAX_LIVES, MAX_ROWS, hashText, stampOf, whereFrom } from './lives.ts';
 
 function memory(): { text: string | null; get: () => string | null; set: (t: string) => void } {
   const m = { text: null as string | null, get: () => m.text, set: (t: string) => void (m.text = t) };
@@ -199,13 +199,51 @@ describe('kept in the browser', () => {
     const s = createSim(4, undefined, 'full');
     play(lives, s, 5);
     const [r] = lives.unsent();
-    lives.markSent(r.id, `${Math.floor(r.ageSec)}|${r.ended ?? ''}|${r.pats}|${r.said}`);
+    lives.markSent(r.id, stampOf(r));
     expect(lives.unsent()).toEqual([]);
     expect(r.odd).toBe(false);
     lives.setOdd(true);
     play(lives, s, 5);
     expect(lives.unsent().length).toBe(1);
     expect(lives.all()[0].odd).toBe(true);
+  });
+
+  it('says what it was played on, and a record from before it did is filled in by its own browser', () => {
+    const store = memory();
+    const s = createSim(4, undefined, 'full');
+    const old = new Lives(store, { build: 'a' });
+    play(old, s, 5);
+    old.save();
+    const id = old.browser();
+    expect('where' in old.all()[0]).toBe(false);
+    const now = new Lives(store, { build: 'b', where: 'iPhone app' });
+    play(now, s, 5);
+    expect(now.all()[0].where).toBe('iPhone app');
+    // The browser's id lasts; one kept before there was one gets one, and a broken one is replaced.
+    expect(now.browser()).toBe(id);
+    for (const bad of [undefined, 7, 'a/b', '']) {
+      const k = JSON.parse(store.text!);
+      if (bad === undefined) delete k.browser;
+      else k.browser = bad;
+      const again = new Lives({ get: () => JSON.stringify(k), set: () => undefined }, { build: 'b' });
+      expect(again.browser()).toMatch(/^[\w-]{1,40}$/);
+      expect(again.all().length).toBe(1);
+    }
+  });
+
+  it('tells an app from a browser, coarsely', () => {
+    const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+    expect(whereFrom(`${ios} Version/26.1 Mobile/15E148 Safari/604.1`, 5)).toBe('iPhone Safari');
+    expect(whereFrom(`${ios} Mobile/15E148`, 5)).toBe('iPhone app');
+    expect(whereFrom(`${ios} Mobile/15E148 Claude/1.2`, 5)).toBe('iPhone app');
+    expect(whereFrom(`${ios} CriOS/142.0 Mobile/15E148 Safari/604.1`, 5)).toBe('iPhone Chrome');
+    const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+    expect(whereFrom(`${mac} Version/26.1 Safari/605.1.15`, 0)).toBe('Mac Safari');
+    expect(whereFrom(`${mac} Version/26.1 Safari/605.1.15`, 5)).toBe('iPad Safari');
+    expect(whereFrom(`${mac} Claude/1.0 Chrome/142.0 Electron/39 Safari/537.36`, 0)).toBe('Mac app');
+    expect(whereFrom('Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 Chrome/142.0 Mobile Safari/537.36', 5)).toBe('Android app');
+    expect(whereFrom('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/142.0 Safari/537.36 Edg/142.0', 0)).toBe('Windows Edge');
+    expect(whereFrom('', 0)).toBe('other browser');
   });
 
   it('a mark for tuned numbers tells two sets apart', () => {

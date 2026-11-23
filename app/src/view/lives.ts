@@ -23,6 +23,8 @@ export interface LifeRecord {
   slot: number;
   /** The builds it was played on, first to last. */
   builds: string[];
+  /** The kind of device, and a browser or inside an app (`whereFrom`). Missing in a record from before 11/23's fix. */
+  where?: string;
   startedAt: string;
   lastAt: string;
   /** It was already alive when the record began (an older save): its earlier life isn't counted. */
@@ -58,6 +60,8 @@ export interface LifeRecord {
 
 interface Kept {
   v: 1;
+  /** This browser's own id, so the owner's save copies from two browsers don't share a slot. */
+  browser: string;
   room: string;
   /** The room's tick when this was written: a loaded save that is younger is a different pet. */
   tick: number;
@@ -75,6 +79,7 @@ export interface LivesStore {
 
 export interface LivesOptions {
   build: string;
+  where?: string;
   now?: () => Date;
   newId?: () => string;
 }
@@ -98,9 +103,32 @@ export function hashText(text: string): string {
   return h.toString(16).padStart(8, '0');
 }
 
+/**
+ * The kind of device and whether it is a browser or inside an app, from what the browser says it is: "iPhone Safari",
+ * "iPhone app". Nothing finer. (A page inside an app, as in Claude's, has no "Safari/" in its name on an iPhone, and has
+ * "; wv)" on Android. An iPad calls itself a Mac, but has a touch screen.)
+ */
+export function whereFrom(ua: string, touchPoints = 0): string {
+  const device = /iPhone/.test(ua)
+    ? 'iPhone'
+    : /iPad/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)
+      ? 'iPad'
+      : /Android/.test(ua)
+        ? 'Android'
+        : /Macintosh/.test(ua)
+          ? 'Mac'
+          : /Windows/.test(ua)
+            ? 'Windows'
+            : 'other';
+  const apple = device === 'iPhone' || device === 'iPad';
+  if (/\bClaude\//i.test(ua) || /; wv\)/.test(ua) || (apple && !/Safari\//.test(ua)) || /Electron\//.test(ua)) return `${device} app`;
+  const name = /CriOS\/|Chrome\//.test(ua) && !/Edg/.test(ua) ? 'Chrome' : /FxiOS\/|Firefox\//.test(ua) ? 'Firefox' : /Edg/.test(ua) ? 'Edge' : /Safari\//.test(ua) ? 'Safari' : 'browser';
+  return `${device} ${name}`;
+}
+
 /** What decides whether a record has anything new to send. */
 export function stampOf(r: LifeRecord): string {
-  return `${Math.floor(r.ageSec)}|${r.ended ?? ''}|${r.pats}|${r.said}`;
+  return `${Math.floor(r.ageSec)}|${r.ended ?? ''}|${r.pats}|${r.said}${r.where ? `|${r.where}` : ''}`;
 }
 
 function parseKept(text: string | null): Kept | null {
@@ -112,6 +140,7 @@ function parseKept(text: string | null): Kept | null {
     k.lives = k.lives.filter((r) => r?.v === 1 && typeof r.id === 'string' && Array.isArray(r.curve) && Array.isArray(r.lowSec));
     k.open = k.open && typeof k.open === 'object' ? k.open : {};
     k.sent = k.sent && typeof k.sent === 'object' ? k.sent : {};
+    if (typeof k.browser !== 'string' || !/^[\w-]{1,40}$/.test(k.browser)) k.browser = '';
     return k;
   } catch {
     return null;
@@ -121,6 +150,7 @@ function parseKept(text: string | null): Kept | null {
 export class Lives {
   private readonly store: LivesStore;
   private readonly build: string;
+  private readonly where: string | undefined;
   private readonly now: () => Date;
   private readonly newId: () => string;
   private kept: Kept;
@@ -130,6 +160,7 @@ export class Lives {
   constructor(store: LivesStore, opts: LivesOptions) {
     this.store = store;
     this.build = opts.build;
+    this.where = opts.where;
     this.now = opts.now ?? (() => new Date());
     this.newId = opts.newId ?? randomId;
     let text: string | null = null;
@@ -138,12 +169,18 @@ export class Lives {
     } catch {
       // Storage is unavailable: the records last as long as the page.
     }
-    this.kept = parseKept(text) ?? { v: 1, room: this.newId(), tick: 0, open: {}, lives: [], sent: {} };
+    this.kept = parseKept(text) ?? { v: 1, browser: '', room: this.newId(), tick: 0, open: {}, lives: [], sent: {} };
+    if (!this.kept.browser) this.kept.browser = this.newId();
   }
 
   /** Every life on record, oldest first. */
   all(): readonly LifeRecord[] {
     return this.kept.lives;
+  }
+
+  /** This browser's id: random, kept with the records. */
+  browser(): string {
+    return this.kept.browser;
   }
 
   /** The record of the critter in this slot of the room now. */
@@ -184,6 +221,7 @@ export class Lives {
       room: this.kept.room,
       slot,
       builds: [this.build],
+      ...(this.where ? { where: this.where } : {}),
       startedAt: at,
       lastAt: at,
       midLife,
@@ -254,6 +292,8 @@ export class Lives {
       if (r.ended) continue;
       if (r.builds[r.builds.length - 1] !== this.build) r.builds.push(this.build);
       if (this.odd) r.odd = true;
+      // (A record from before it said where: this browser's own, so this is where.)
+      if (!r.where && this.where) r.where = this.where;
       // (The first frame after a load may be far ahead of the last record: that stretch wasn't watched.)
       if (before > 0 || s.tick <= SLACK_TICKS) {
         r.ageSec += Math.min(dt, 60);

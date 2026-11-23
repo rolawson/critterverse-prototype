@@ -6,7 +6,8 @@
 //                                  under their own id (an opaque one, from the page's `user` capability): nobody writes
 //                                  over anyone else's, and a new critter never takes an old one's place.
 //   reports/<life>                 the artifact's owner only (Rob's own phone): the teaching report, with its name and words.
-//   saves/latest, .../parts/<i>    the owner only: a copy of the save, in parts under 200 KB.
+//   saves/<browser>, .../parts/<i> the owner only: a copy of each browser's save, in parts under 200 KB. (Until 11/23's fix
+//                                  they shared one slot, `saves/latest`, and wrote over each other.)
 //
 // The owner is always on (it is his own page) unless he switches it off; anyone else sends nothing until they say yes.
 // `DB_RULES` is what the page must be published with, so a player can read and write only their own lives.
@@ -62,6 +63,8 @@ export interface CloudSource {
   nameOf: (s: SimState, id: number) => string;
   lives: Lives;
   build: string;
+  /** The kind of device, and a browser or an app (lives.ts). */
+  where: string;
   /** What the player chose: true, false, or null for not asked yet. */
   choice: () => boolean | null;
   onStatus: (status: CloudStatus, owner: boolean) => void;
@@ -243,13 +246,14 @@ export async function startCloud(src: CloudSource): Promise<Cloud | null> {
     if (!text || text === saveWritten) return;
     const parts = splitSave(text);
     const version = (s as { version: number }).version;
+    const slot = `saves/${src.lives.browser()}`;
     savesBusy = true;
     // (The parts first, then the note of how many: a reader never finds a count for parts not yet written.)
-    void Promise.all(parts.map((p, i) => writer(`saves/latest/parts/${i}`)?.write({ text: p }) ?? Promise.resolve(false)))
+    void Promise.all(parts.map((p, i) => writer(`${slot}/parts/${i}`)?.write({ text: p }) ?? Promise.resolve(false)))
       .then((ok) => {
         if (!ok.every(Boolean)) return;
         saveWritten = text;
-        return writer('saves/latest')?.write({ updatedAt: at, parts: parts.length, version });
+        return writer(slot)?.write({ updatedAt: at, parts: parts.length, version, where: src.where });
       })
       .catch(() => undefined)
       .finally(() => {

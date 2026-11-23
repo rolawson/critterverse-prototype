@@ -85,7 +85,7 @@ async function page(docs: Docs, uid: string | null, level: Level, choice: boolea
   const p: Page = { lives, s, status: [], cloud: null, log, choose: () => undefined, run: (sec) => { for (let i = 0; i < sec * 10; i++) lives.frame(s, step(s, [])); } };
   let chosen = choice;
   p.run(2);
-  p.cloud = await startCloud({ state: () => p.s, saveText: () => serialize(p.s), nameOf: () => 'Mo', lives, build: 'abc', choice: () => chosen, onStatus: (st) => p.status.push(st) });
+  p.cloud = await startCloud({ state: () => p.s, saveText: () => serialize(p.s), nameOf: () => 'Mo', lives, build: 'abc', where: 'iPhone app', choice: () => chosen, onStatus: (st) => p.status.push(st) });
   p.choose = (v) => {
     chosen = v;
     p.cloud?.chosen();
@@ -111,7 +111,7 @@ describe('what is sent, and by whom', () => {
     vi.stubGlobal('window', {});
     const status: CloudStatus[] = [];
     const lives = new Lives({ get: () => null, set: () => undefined }, { build: 'x' });
-    expect(await startCloud({ state: () => null, saveText: () => '', nameOf: () => '', lives, build: 'x', choice: () => true, onStatus: (st) => status.push(st) })).toBeNull();
+    expect(await startCloud({ state: () => null, saveText: () => '', nameOf: () => '', lives, build: 'x', where: 'x', choice: () => true, onStatus: (st) => status.push(st) })).toBeNull();
     expect(status).toEqual(['none']);
     const docs: Docs = new Map();
     const p = await page(docs, null, 'interact', true);
@@ -177,9 +177,24 @@ describe('what is sent, and by whom', () => {
     vi.advanceTimersByTime(60_000);
     await settle();
     const id = p.lives.idOf(0);
-    expect([...docs.keys()].sort()).toEqual([`lives/u_rob`, `lives/u_rob/life/${id}`, `reports/${id}`, 'saves/latest', 'saves/latest/parts/0'].sort());
+    expect([...docs.keys()].sort()).toEqual([`lives/u_rob`, `lives/u_rob/life/${id}`, `reports/${id}`, `saves/${p.lives.browser()}`, `saves/${p.lives.browser()}/parts/0`].sort());
     const off = await page(new Map(), 'u_rob', 'owner', false);
     expect(off.status).toEqual(['off']);
+  });
+
+  it('the owner\'s saves from two browsers don\'t share a slot, and each says where it came from', async () => {
+    const docs: Docs = new Map();
+    const app = await page(docs, 'u_rob', 'owner', null, 1);
+    const safari = await page(docs, 'u_rob', 'owner', null, 2);
+    app.run(5);
+    safari.run(5);
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    expect(app.lives.browser()).not.toBe(safari.lives.browser());
+    for (const p of [app, safari]) {
+      expect(docs.get(`saves/${p.lives.browser()}`)!.where).toBe('iPhone app');
+      expect(docs.get(`saves/${p.lives.browser()}/parts/0`)!.text).toBe(serialize(p.s));
+    }
   });
 
   it('a database that refuses is tried once, and then not again that visit', async () => {
@@ -221,10 +236,10 @@ describe('what is sent, and by whom', () => {
     return Promise.all([
       tries('u_1', 'interact', 'lives/u_1/life/x'),
       tries('u_1', 'interact', 'lives/u_2/life/x'),
-      tries('u_1', 'interact', 'saves/latest'),
+      tries('u_1', 'interact', 'saves/x'),
       tries('u_1', 'interact', 'reports/x'),
       tries('u_1', 'view', 'lives/u_1'),
-      tries('u_rob', 'owner', 'saves/latest'),
+      tries('u_rob', 'owner', 'saves/x'),
     ]).then((r) => expect(r).toEqual([true, false, false, false, false, true]));
   });
 });
