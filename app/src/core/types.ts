@@ -384,9 +384,8 @@ export interface WordEntry {
    */
   spelling?: string;
   /**
-   * Where it learned this word (C1b, UI8): the id of the critter it heard it from, or missing for the player (Rob). Until
-   * critters talk to each other (C2) every word is the player's, so nothing sets it yet; it is carried so a save, the
-   * panel and the lists already have the place for it. Optional, so no save version changes.
+   * Where it learned this word (C1b, UI8): the id of the critter it first heard it from, or missing for the player (Rob).
+   * Set since C2, when the other critter's words teach it. Optional, so no save version changes.
    */
   from?: number;
   /** Other spellings the player confirmed mean this word ("bad" for "bed"), heard plainly as it. Near-words, 11/21. */
@@ -544,6 +543,13 @@ export interface Critter {
 export interface Social {
   /** Its affinity for the other critter, 0 to 1. It starts low, rises with time close and with meeting, falls with a swat. */
   affinity: number;
+  /** C2: the things that hurt it when it touched them, and how they were then ("lit"): it warns the other off them. */
+  hurtBy?: { cls: number; state: string }[];
+  /** C2: when it last warned the other off a thing, and last called the other over (ticks; -1 never). */
+  warnedAt?: number;
+  calledOtherAt?: number;
+  /** C2: what the other just told it to do, to see whether it follows: leave a thing alone, or come over. */
+  told?: { how: 'warn' | 'call'; cls: number; at: number };
 }
 
 export interface SimState {
@@ -665,9 +671,11 @@ export interface HeardWord {
 export type SimEvent = SimEventOf & { who?: number };
 
 type SimEventOf =
-  | { type: 'heard'; tick: number; words: HeardWord[]; /** It only overheard: the words were aimed at the other critter by name (C1a). */ overheard?: boolean }
+  | { type: 'heard'; tick: number; words: HeardWord[]; /** It only overheard: the words were aimed at the other critter by name (C1a). */ overheard?: boolean; /** The other critter said them (C2). */ from?: number }
   | { type: 'learned'; tick: number; word: string; /** As the player spelled it. */ shown: string; kind: MeaningKind; name: string }
-  | { type: 'said'; tick: number; text: string }
+  | { type: 'said'; tick: number; text: string; /** Said to the other critter (C2): a warning or a call. */ to?: number }
+  /** It did what the other critter told it to (C2): left the thing alone, or came over. `by` is the one that told it. */
+  | { type: 'followed'; tick: number; by: number; how: 'warn' | 'call' }
   /** It cried out. `word` is the word it used instead, if it has been taught one for that cry. */
   | { type: 'yelped'; tick: number; kind: YelpName; word: string | null }
   | { type: 'decided'; tick: number; verb: VerbName; target: ClassName }

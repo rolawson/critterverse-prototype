@@ -34,6 +34,7 @@ import { syncBreadBox } from './things/bread.ts';
 import { tickFountain, tickFountainSound } from './things/fountain.ts';
 import { tickFruit } from './things/fruit.ts';
 import { tickFever } from './fever.ts';
+import { tickTalk } from './talk.ts';
 
 // The sim's public API stays here: everything that used to be exported from this file still is, from the file it now lives in.
 export { canDo } from './action.ts';
@@ -162,6 +163,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     tickTraces(s, me);
     tickLearning(s, me);
   });
+  // (C2: with two critters, each may tell the other something, and each hears what the other said.)
+  tickTalk(s, commands, ev);
   s.tick++;
   return ev;
 }

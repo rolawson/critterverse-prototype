@@ -1166,9 +1166,15 @@ function logEvents(events: SimEvent[]): void {
       case 'said': {
         // "Mo: no candle" (UI5). Alone and unnamed, as before.
         const me = critterOf(e);
-        addLog(me && latest && (twoAlive(latest) || ownName(me)) ? `${nameOf(latest, me)}: ${e.text}` : `It said: ${e.text}`, 'pet');
+        // (C2: said to the other critter, "Mo to Bo: no candle".)
+        const to = latest && typeof e.to === 'number' ? latest.critters.find((c) => c.id === e.to) : undefined;
+        if (me && latest && to) addLog(`${nameOf(latest, me)} to ${nameOf(latest, to)}: ${e.text}`, 'pet');
+        else addLog(me && latest && (twoAlive(latest) || ownName(me)) ? `${nameOf(latest, me)}: ${e.text}` : `It said: ${e.text}`, 'pet');
         break;
       }
+      case 'followed':
+        addLog(about(e, e.how === 'warn' ? 'It did what the other critter said and left it alone.' : 'It came when the other critter called.'), 'learned');
+        break;
       case 'arrived':
         addLog('A second critter has come into the room, a newborn. Tap it, say a name, then press Pat.', 'learned');
         break;

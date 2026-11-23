@@ -113,3 +113,9 @@ export function followedOther(me: Critter): void {
 export function scoldedByOther(me: Critter): void {
   coolTo(me, me.genome.social.hitDrop);
 }
+
+/** C2: a thing hurt it when it touched it. It remembers the kind of thing and how it was (the lit candle), to warn the other. */
+export function rememberHurt(me: Critter, o: WorldObject): void {
+  const list = (me.social.hurtBy ??= []);
+  if (!list.some((h) => h.cls === o.cls && h.state === o.state)) list.push({ cls: o.cls, state: o.state });
+}

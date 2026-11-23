@@ -784,7 +784,8 @@ function callBrain(s: SimState, me: Critter, w: WordEntry, share = 1): number {
   return callVolume(w.who[SELF], g.quietBelow, g.knownThreshold) * share;
 }
 
-function updateLinks(s: SimState, me: Critter, w: WordEntry, kind: MeaningKind, before: Meaning | null, plastic: number): void {
+/** `share`: how much of the usual learning (C2: words heard from the other critter teach at `social.hearShare`). */
+function updateLinks(s: SimState, me: Critter, w: WordEntry, kind: MeaningKind, before: Meaning | null, plastic: number, share = 1): void {
   const g = me.genome.lang;
   const links = linksOf(w, kind);
   for (let i = 0; i < links.length; i++) {
@@ -792,8 +793,8 @@ function updateLinks(s: SimState, me: Critter, w: WordEntry, kind: MeaningKind, 
     const here = presence(s, me, kind, i);
     const isMainMeaning = before !== null && before.kind === kind && before.index === i;
     const claimed = claimedByOthers(me, w, kind, i);
-    const up = g.learnUp * here * (1 - g.mutualExclusivity * claimed) * (1 - a) * (isMainMeaning ? 1 : plastic);
-    const down = g.learnDown * (1 - here) * a * plastic;
+    const up = g.learnUp * share * here * (1 - g.mutualExclusivity * claimed) * (1 - a) * (isMainMeaning ? 1 : plastic);
+    const down = g.learnDown * share * (1 - here) * a * plastic;
     const next = a + up - down;
     links[i] = !(next > 0) ? 0 : next > 1 ? 1 : next;
   }
@@ -807,7 +808,7 @@ function updateLinks(s: SimState, me: Critter, w: WordEntry, kind: MeaningKind, 
  * `overheard` (C1a, MC9): the words were aimed at the other critter by name ("mo eat", and Mo is the other). It still
  * hears them and they still teach it, but they call for nothing, leave nothing on its mind and don't make it tilt its head.
  */
-export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], overheard = false): number {
+export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], overheard = false, share = 1, from?: number, only?: MeaningKind): number {
   const g = me.genome.lang;
   const heard: HeardWord[] = [];
   const unsure: string[] = [];
@@ -852,6 +853,8 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     }
     const w = findOrAddWord(me, unit, units);
     if (!w) continue;
+    // (C2: a word it first heard from the other critter is marked as the other's, for the panel: UI8.)
+    if (from !== undefined && w.timesHeard === 0) w.from = from;
     w.timesHeard++;
     // (11/22: the first time it hears it, for the teaching report.)
     if (w.timesHeard === 1 && w.heardAt === undefined) w.heardAt = s.tick;
@@ -866,7 +869,9 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     // it isn't relearned against the moment, or using it would unteach it (pass 15).
     const cry = cryOf(w);
     const marker = cry >= 0 && cryJustNow(s, me) !== cry;
-    if (!marker) for (const kind of doubted ? OUTSIDE : KINDS) updateLinks(s, me, w, kind, before, plastic);
+    // (C2: a word heard from the other about what both attend to is about that kind of thing only: the shared look
+    // singles it out, as your tap does.)
+    if (!marker) for (const kind of only ? [only] : doubted ? OUTSIDE : KINDS) updateLinks(s, me, w, kind, before, plastic, share);
     // Said straight after one of its cries, a word counts as part of a pat's "yes" straight away, with no pat: a few
     // pairings make it its word for the cry (pass 15). (Its cries, the things and the actions only: how it happens to
     // feel is left to the hearing, or a scolded pet's word for "no" would go to its upset.)
@@ -910,7 +915,7 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
 
   if (overheard) {
     me.lang.listening.tick = -1;
-    if (heard.length > 0) ev.push({ type: 'heard', tick: s.tick, words: heard, overheard: true });
+    if (heard.length > 0) ev.push(from === undefined ? { type: 'heard', tick: s.tick, words: heard, overheard: true } : { type: 'heard', tick: s.tick, words: heard, overheard: true, from });
     return 0;
   }
 
@@ -991,7 +996,7 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
 
   // The note about when the player started typing has been used up.
   me.lang.listening.tick = -1;
-  if (heard.length > 0) ev.push({ type: 'heard', tick: s.tick, words: heard });
+  if (heard.length > 0) ev.push(from === undefined ? { type: 'heard', tick: s.tick, words: heard } : { type: 'heard', tick: s.tick, words: heard, from });
   return loudest;
 }
 

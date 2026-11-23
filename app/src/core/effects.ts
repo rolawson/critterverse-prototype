@@ -2,6 +2,7 @@
 // ball rolling, the jack popping, the flower eaten, a throw). Disappointment is judged here too (the mind's, 11/21).
 
 import { applyDriveChanges, driftDrive, injectPunishment } from './chemistry.ts';
+import { rememberHurt } from './others.ts';
 import { effortOf, exertion, exertionHeat } from './body.ts';
 import { felt, freshness, sourceOf, wears } from './mind.ts';
 import { lowMods } from './low.ts';
@@ -148,7 +149,11 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   // A yuck teaches its own lesson too, only about the thing (thirteenth pass, section 7): "not that", not "don't eat".
   if (aff.yuck) me.chem.yuck = Math.min(1, me.chem.yuck + me.genome.world.yuckLesson * (aff.drives?.distress ?? 0) * me.genome.chem.punishmentPerDriveRise);
   // A touch that hurts teaches every way of touching the thing at once (thirteenth pass).
-  if (obj && TOUCH_VERBS.includes(verb)) spreadPain(s, me, obj.cls, verb, me.chem.drives[PAIN] - painBefore);
+  if (obj && TOUCH_VERBS.includes(verb)) {
+    spreadPain(s, me, obj.cls, verb, me.chem.drives[PAIN] - painBefore);
+    // (C2: it remembers what hurt it, to warn the other off it.)
+    if (me.chem.drives[PAIN] - painBefore > 1e-9 && obj.kind !== 'critter') rememberHurt(me, obj);
+  }
   // The jack's pop is a fright: it wakes it up (thirteenth pass).
   if (aff.physical === 'pop') frightWakes(me, me.chem.drives[FEAR] - fearBefore);
   // What the action takes out of it: the body's effort row, times what the thing says about it, through the body's one

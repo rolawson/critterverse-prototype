@@ -116,11 +116,11 @@ export function newborn(id: number, genome: Genome, x: number): Critter {
   };
 }
 
-export function say(s: SimState, me: Critter, text: string, ev: SimEvent[]): void {
+export function say(s: SimState, me: Critter, text: string, ev: SimEvent[], to?: number): void {
   if (!text) return;
   me.pet.said = { text, tick: s.tick };
   me.pet.lastSpokeAt = s.tick;
-  ev.push({ type: 'said', tick: s.tick, text });
+  ev.push(to === undefined ? { type: 'said', tick: s.tick, text } : { type: 'said', tick: s.tick, text, to });
 }
 
 export function scheduleRedecide(s: SimState, me: Critter, delaySec: number): void {

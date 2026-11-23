@@ -860,6 +860,20 @@ export interface Genome {
     swatHurt: number;
     swatScare: number;
     voiceCatch: number;
+    /**
+     * C2 (MC4, MC5): talking to each other. It hears what the other says within `hearRange` steps, awake. A word the
+     * other says about what both are looking at (or doing), or the other's name for itself while it looks at the other,
+     * teaches it at `hearShare` of the rate your words do. It warns the other off a thing that hurt it ("no candle") at
+     * most every `warnEverySec`, and calls the other by name when lonelier than `callAbove` (feeling strength, 0 to 1)
+     * and apart, at most every `callEverySec`. A 0 switches either off. Doing what it was told within `followSec` counts
+     * as following it (MC3's biggest rise).
+     */
+    hearRange: number;
+    hearShare: number;
+    warnEverySec: number;
+    callAbove: number;
+    callEverySec: number;
+    followSec: number;
   };
 
   /**
@@ -1609,6 +1623,14 @@ export function defaultGenome(): Genome {
       swatHurt: 0,
       swatScare: 0,
       voiceCatch: 0.5,
+      // (C2, 11/22: defaults, not tuned. Hearing about a third of the room; half the learning of your words, since
+      // nobody pats.)
+      hearRange: 120,
+      hearShare: 0.5,
+      warnEverySec: 10,
+      callAbove: 0.5,
+      callEverySec: 20,
+      followSec: 8,
     },
 
     // (H1, 11/21: HQ's defaults, not tuned. Rob's table in `climbs`; the body a quarter of tiredness's own 0.001 a second.)
