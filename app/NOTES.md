@@ -2177,7 +2177,7 @@ Rob can change what each thing does to the critter's feelings from a web page, w
 - **Adding a feeling (11/22):** in By thing, every action of a thing (also the ones that change no feeling, shown only in edit mode as "does nothing to its feelings yet") has "+ Add a feeling". It offers only the feelings that action doesn't affect yet; picking one adds a row at 0 with the same controls, a printed "new" and a Remove. Saved at a non-zero number it comes back marked "new" after a reload, and shows in the By feeling panel for that feeling. A new feeling goes in the number the action already uses: `drives` for a one-off, `drivesPerSec` for something that lasts (it steps by 0.001 there), and `drives` for an action with neither or with both (`newFeelingField` in `overrides.ts`). `withOverrides` sets any of the seven feelings on an action, not only the ones it has. Save accepts every action of every thing (and every state where `howOf` names it) times all seven feelings, plus the body's own actions (`actionEffectKeys` in `effect-rows.ts`, walked from `CLASS_DEFS` with the default genome, game number 0); `looks.mjs` gives each action line an `add` (per, lasts, the keys by feeling) and `quiet` for lines with no feeling. Not senses, hearing or light.
 - **Zero means none (11/22):** a number set to 0 takes that feeling out of the action in play (nothing reads a "change of 0"), and the page shows "no effect" on an empty outlined bar. If Rob zeroes every easing number of an action that has a "when it eases nothing" effect (the apple's tummy ache) and hasn't set that effect himself, the tummy ache doesn't fire: no easing was his choice, not a failure to ease. A new row left at 0 isn't saved (0 is the game's own number for it).
 
-## C2: critters talk to each other (11/22, branch c2-talk)
+## C2: critters talk to each other (11/22, merged into main 11/22)
 
 Rob, 11/22: "the big bet". The done-when checks are in `research/critters-temperature-time.md`, written before building.
 
@@ -2220,4 +2220,4 @@ Teach the first critter "ball" and "push" (tap the ball, say "ball", pat; let it
 
 - Swats doing harm again (MC3a: "C2 may bring the harm back"): left off.
 - MC6 to MC11 (the urge to teach, reading faces, words mixing): C3.
-- The dashboard's data isn't refreshed for this pass (it waits for the merge).
+- (Dashboard data refreshed at the merge.)
