@@ -2228,7 +2228,7 @@ Rob's notes of 11/22, planned in `research/critters-temperature-time.md` ("H3").
 
 ### Try it (about 5 minutes)
 
-Load your saved critter: the room is relaid as a house and a notice says so. Drag the loaf onto the ice box (the grey chest on the low shelf), tap the ice box: a button with the loaf's picture shows above it and the power switch beside it. Switch it on (frost and a snowflake on the lid), press the loaf's button: the loaf comes out on the floor beside it. Tap the fan bot (the orb hanging in the air over the hearth), press its button: on (its eyes light, cold air falls from it), press again: flying (it tilts and goes along the room). Fly it over the lit torch and the torch goes out.
+Opening a saved critter here makes it a version 19 save, which main can't read before the merge (main would start a newborn and keep the save aside), so before the merge try it with a new pet on port 5174. Opened on a save from before, the room is relaid as a house and a notice says so. Drag the loaf onto the ice box (the grey chest on the low shelf), tap the ice box: a button with the loaf's picture shows above it and the power switch beside it. Switch it on (frost and a snowflake on the lid), press the loaf's button: the loaf comes out on the floor beside it. Tap the fan bot (the orb hanging in the air over the hearth), press its button: on (its eyes light, cold air falls from it), press again: flying (it tilts and goes along the room). Fly it over the lit torch and the torch goes out.
 
 ### What was built
 
@@ -2262,14 +2262,21 @@ The ice box's numbers are in `h3.test.ts` (soup and water cold in about 30 s, a 
 | The plant's first fruit falls (the room as it starts) | median 19.8 min | 9.9 min |
 | Teaching time (P4, 11 actions × 30) | 12.7 s | 11.8 s |
 
-Which part of H3 makes the pair hungrier (a scratch run, the same 30 seeds): the old layout with H3's things 43 of 60, the lull taken out 42, H3 as built 50. Both add a little; at 60 runs, about 5 either way is noise.
+Which part of H3 does it isn't known. Two scratch runs (the same 30 seeds, pairs, 20 minutes) point opposite ways, so neither the layout nor the lull can be blamed:
+
+| Pair deaths of 60 | H3 as built | the lull taken out | the old layout |
+|---|---|---|---|
+| with Rob's effect changes (as in the table above) | 50 | 42 | 43 |
+| without them (the game's own numbers) | 45 | 54 | 47 |
+
+For a newborn alone the same variants give 24, 25, 23 (with) and 26, 26, 30 (without). The gaps between variants are about the size of chance at 60 critters (one standard deviation of a difference is about 5, more since a pair's two deaths aren't independent). The 50 against main's 39 is a bit over two of those: likely real, not certain. The newborn alone dies as often as on main, but of hunger nearly twice as often (19, was 10) and of loneliness less (3, was 12).
 
 ### What it showed
 
 - The lull works where it can: a little tired, the critter drops off at once in the bed by the fountain (0.7 s, against 7 s). It doesn't make sleep longer or deeper in practice: sleeps last 20 to 60 s by the genome's limits, and a newborn's first sleep hits the 20 s floor fully rested either way.
 - The fan bot is a real fever cure: held under it, a fever lasts two thirds as long (120 s against 180).
-- The new layout puts the plant under a window, so it fruits twice as early (the first plum at 10 minutes, was 20); with five plums a fruiting can leave more on the floor, so a newborn alone now meets a fever in 20 minutes (5 fevers in 30 runs, was 0).
-- Left alone, a pair starves more often (50 of 60, was 39). Not tuned: Rob's call, with the bread box question from H2a.
+- The new layout puts the plant under a window (it stands at 54, the window is 42 to 58; on main it stood at 97, under none), so it fruits twice as early (the first plum at 10 minutes, was 20); with five plums a fruiting can leave more on the floor, so a newborn alone now meets a fever in 20 minutes (5 fevers in 30 runs, was 0).
+- Left alone, a pair starves more often (50 of 60, was 39; why isn't known, see above). Not tuned: Rob's call, with the bread box question from H2a.
 
 ### Calls I made
 
@@ -2282,7 +2289,7 @@ Which part of H3 makes the pair hungrier (a scratch run, the same 30 seeds): the
 
 ### Checked in the browser
 
-An old save loads with the house notice. The loaf dragged onto the ice box goes in (its count shows 1); the ice box's switch turns it frosty; the loaf's button takes it out beside the box. The fan bot's button goes on (eyes lit, cold air falling, its button now an arrow), then flying (tilted, speed lines, going left); dragged, it stays in the air and keeps flying. Phone width reads; no console errors.
+An old save loads with the house notice. The loaf dragged onto the ice box goes in (its count shows 1); the ice box's switch turns it frosty; the loaf's button takes it out beside the box. The fan bot's button goes on (eyes lit, cold air falling, its button now an arrow), then flying (tilted, speed lines, going left); dragged, it stays in the air and keeps flying. Its stop button and the ice box's off switch were pressed on 11/23. Phone width reads; no console errors. Not tried in the browser (tests only): the fan bot blowing out the torch or candle, cold soup and water, the kept plum. The notice's wording was changed after it was last seen on screen.
 
 ### Shaky
 
