@@ -12,4 +12,6 @@ Standing go from Rob (11/22): after every merge into `main` that Claude does, re
 
 ## Keep the status current
 
-`status/status.json` is the source of truth for the requirements note in Obsidian and the dashboard. **At the end of every build pass, before the last commit, update it and follow the steps in `status/README.md`.** A git hook rebuilds the Obsidian note on each commit; the dashboard needs the upload step in that README.
+`status/status.json` is the source of truth for the requirements note in Obsidian and the dashboard. **At the end of every build pass, before the last commit, update it and follow the steps in `status/README.md`.** A git hook rebuilds the Obsidian note from `main` each time a branch moves. The dashboard needs the upload step in that README, and a Stop hook holds the session that moved `main` until it's done.
+
+**The roadmap (Rob, 11/23).** Add a pass to `roadmap` in `status/status.json` when it's planned, name its `branch` when work starts, and begin its build commits with its id and a colon (`BT: ...`). Never type where it's merged: git says that. It's the only roadmap; don't start another.
