@@ -14,6 +14,8 @@ import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
 import { startCloud } from './cloud.ts';
+import type { Cloud, CloudStatus } from './cloud.ts';
+import { Lives, hashText } from './lives.ts';
 import { badgeRules } from './render.ts';
 import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, stateOf, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
@@ -21,6 +23,10 @@ import { badgeOptions, iceboxAt, iceboxItemAt, clunk } from './render.ts';
 import { canGoInIcebox, inIcebox } from '../core/index.ts';
 
 const SAVE_KEY = 'critters.save.v2';
+/** Set by vite.config.ts: which code this page was built from. */
+declare const __BUILD__: string;
+/** The build, and a mark for Rob's tuned effect numbers: what each life's record says it was played on. */
+const BUILD = `${__BUILD__} effects ${hashText(JSON.stringify(effectNumbers))}`;
 
 function el<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -1104,11 +1110,13 @@ let speedIndex = 0;
 el('speed').addEventListener('click', () => {
   speedIndex = (speedIndex + 1) % SPEEDS.length;
   client.setSpeed(SPEEDS[speedIndex]);
+  tellOdd();
   el('speed').textContent = `${SPEEDS[speedIndex]}×`;
 });
 
 function newPet(): void {
   client.reset((Date.now() % 1_000_000) | 0);
+  lives?.roomGone('new pet');
   client.send({ type: 'seen', on: !document.hidden });
   previous = null;
   closeBadges();
@@ -1744,6 +1752,7 @@ try {
   // Storage is unavailable: the switch starts off.
 }
 debugBox.addEventListener('change', () => {
+  tellOdd();
   try {
     localStorage.setItem(DEBUG_KEY, debugBox.checked ? '1' : '0');
   } catch {
@@ -1763,7 +1772,89 @@ function save(): void {
   } catch {
     // Private window or storage full: the pet just won't be remembered.
   }
+  lives?.save();
 }
+
+// --- Play reports (11/23): one record for each critter's life (lives.ts), and where they can go (cloud.ts) -----------
+
+const LIVES_KEY = 'critters.lives.v1';
+const REPORTS_KEY = 'critters.reports';
+/** Not on a seeded page: it isn't a pet of yours, and nothing of it is saved. */
+const lives = seedParam === null ? new Lives({ get: () => localStorage.getItem(LIVES_KEY), set: (t) => localStorage.setItem(LIVES_KEY, t) }, { build: BUILD }) : null;
+let cloud: Cloud | null = null;
+/** What the player chose, kept in this browser: null until they have. */
+let reportsChoice: boolean | null = null;
+try {
+  const kept = localStorage.getItem(REPORTS_KEY);
+  reportsChoice = kept === 'yes' ? true : kept === 'no' ? false : null;
+} catch {
+  // Storage is unavailable: it asks again next time.
+}
+
+function tellOdd(): void {
+  lives?.setOdd(SPEEDS[speedIndex] !== 1 || debugBox.checked);
+}
+tellOdd();
+
+const REPORT_STATUS: Record<CloudStatus, string> = {
+  none: 'This page can\'t send them by itself. Copy one below and paste it to whoever gave you the game.',
+  ask: 'Nothing is sent unless you turn this on.',
+  off: 'Off: nothing is sent.',
+  on: 'On: sent about once a minute while you play.',
+  refused: 'This page isn\'t allowed to send them from here. Copy one below and paste it to whoever gave you the game.',
+};
+
+function onReportStatus(status: CloudStatus, owner: boolean): void {
+  el('reportstatus').textContent = REPORT_STATUS[status];
+  el('reportown').hidden = !owner;
+  const canSend = status === 'ask' || status === 'off' || status === 'on';
+  el('reportsendrow').hidden = !canSend;
+  el<HTMLInputElement>('reportsend').checked = status === 'on';
+  el('reportask').hidden = status !== 'ask' || askPutOff;
+}
+let askPutOff = false;
+
+function chooseReports(on: boolean): void {
+  reportsChoice = on;
+  try {
+    localStorage.setItem(REPORTS_KEY, on ? 'yes' : 'no');
+  } catch {
+    // Not remembered: it asks again next time.
+  }
+  cloud?.chosen();
+}
+el<HTMLInputElement>('reportsend').addEventListener('change', () => chooseReports(el<HTMLInputElement>('reportsend').checked));
+el('reportyes').addEventListener('click', () => chooseReports(true));
+el('reportno').addEventListener('click', () => {
+  askPutOff = true;
+  chooseReports(false);
+});
+
+/** Put the newest reports on the clipboard, or (where the page may not) show them selected, ready to copy by hand. */
+async function copyReports(button: HTMLElement): Promise<void> {
+  if (!lives) return;
+  const text = lives.reportText();
+  const label = button.dataset.label ?? (button.dataset.label = button.textContent ?? '');
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = 'Copied';
+    setTimeout(() => {
+      button.textContent = label;
+    }, 2500);
+  } catch {
+    const box = el<HTMLTextAreaElement>('reporttext');
+    el<HTMLDetailsElement>('playreports').open = true;
+    box.hidden = false;
+    box.value = text;
+    box.scrollIntoView({ block: 'center' });
+    box.focus();
+    box.select();
+    el('reportstatus').textContent = 'Copying isn\'t allowed here: the report is in the box below, selected. Copy it from there.';
+  }
+}
+for (const id of ['reportcopy', 'deathcopy']) el(id).addEventListener('click', () => void copyReports(el(id)));
+el('playreports').hidden = lives === null;
+el('deathcopy').hidden = lives === null;
 
 fitCanvas();
 window.addEventListener('resize', fitCanvas);
@@ -1771,18 +1862,27 @@ window.addEventListener('resize', fitCanvas);
 // the page's frames altogether, so the simulation doesn't run then: see "Twelfth pass" in NOTES.md.)
 client.send({ type: 'seen', on: !document.hidden });
 
-// (11/22: on Rob's phone, in the claude.ai Artifact, the teaching report and a copy of the save go to the artifact's own
-// database for Claude to read. Anywhere else there is no database and this does nothing. Not for a seeded page.)
-if (seedParam === null) {
+// (Where the page has a database, the published phone copy, the records go there: see cloud.ts. Anywhere else this does
+// nothing. Not for a seeded page.)
+if (lives) {
   void startCloud({
     state: () => latest,
     saveText: () => client.save(),
     nameOf: (s, id) => nameOf(s, s.critters.find((c) => c.id === id) ?? s.critters[0], true),
-  }).catch(() => undefined);
+    lives,
+    build: BUILD,
+    choice: () => reportsChoice,
+    onStatus: onReportStatus,
+  })
+    .then((c) => {
+      cloud = c;
+    })
+    .catch(() => undefined);
 }
 
 client.start(onFrame, (error) => {
   console.error('Critters: the simulation stopped, starting a new pet.', error);
+  lives?.roomGone('crash');
   previous = null;
   current = null;
   try {
@@ -1805,6 +1905,14 @@ function thrownSeconds(now: number): Map<number, number> {
 
 function onFrame(frame: Frame): void {
   latest = frame.state;
+  if (frame.ticked) {
+    lives?.frame(frame.state, frame.events);
+    // A death is written and sent at once: the page is often closed right after.
+    if (frame.events.some((e) => e.type === 'died')) {
+      lives?.save();
+      cloud?.flush();
+    }
+  }
   // It has died (now, or before the page was closed): the notice, with a new pet when you are ready.
   if (living(frame.state).length === 0 && el('death').hidden) showDeath(frame.state);
   if (frame.ticked || !current) {

@@ -1,15 +1,25 @@
-// The teaching report and a copy of the save, for Claude to read from Rob's phone (11/22). Rob plays on his iPhone in a
-// private claude.ai Artifact (the built page). There the page can keep data in the artifact's own database, which
-// Claude can read: one small document per critter, `reports/<critter id>` (its teaching report, name, age, alive or
-// not), and the save, split into parts under 200 KB (`saves/latest` says how many; `saves/latest/parts/<i>` holds each).
+// What the published phone page (a claude.ai Artifact) sends to the artifact's own database, for Claude to read (11/22;
+// one record per critter life since 11/23).
+//
+//   lives/<player>                 one small document per player: that they have sent something, and which build.
+//   lives/<player>/life/<life>     one document per critter life (lives.ts). Counts only. Every player who said yes, each
+//                                  under their own id (an opaque one, from the page's `user` capability): nobody writes
+//                                  over anyone else's, and a new critter never takes an old one's place.
+//   reports/<life>                 the artifact's owner only (Rob's own phone): the teaching report, with its name and words.
+//   saves/latest, .../parts/<i>    the owner only: a copy of the save, in parts under 200 KB.
+//
+// The owner is always on (it is his own page) unless he switches it off; anyone else sends nothing until they say yes.
+// `DB_RULES` is what the page must be published with, so a player can read and write only their own lives.
 //
 // Anywhere else (localhost, the tests, a page with no database) `window.claude.use('db')` is missing or gives null, and
-// this does nothing at all. It writes at most once a minute, only what changed since the last write (or since the page
-// loaded: never on load), and when the page is hidden. One write at a time per document; every error is caught and
-// ignored, so the game never notices.
+// nothing is sent. It writes at most once a minute, only what changed, when the page is hidden, and when a critter dies.
+// One write at a time per document; every error is caught, so the game never notices. A write the database refuses (an
+// outside visitor may only look) stops it for the rest of the visit.
 
 import type { SimState } from '../core/index.ts';
 import { TICK_HZ, teachingReport } from '../core/index.ts';
+import type { Lives } from './lives.ts';
+import { stampOf, tidy } from './lives.ts';
 import { describeMeaning } from './panel.ts';
 
 /** The few calls this uses of the artifact's database (its full contract is the platform's db.d.ts). */
@@ -25,6 +35,24 @@ const PART_BYTES = 200_000;
 /** At most one round of writes a minute. */
 const EVERY_MS = 60_000;
 
+/** The facts this uses of the viewer (the `user` capability). */
+interface User {
+  id(): Promise<string | null>;
+  isOwner(): Promise<boolean>;
+}
+
+/** The rules the page's database must be published with: `capabilities: { db: DB_RULES, user: {} }`. */
+export const DB_RULES = {
+  rules: [
+    { path: '', read: 'owner', write: 'owner' },
+    { path: 'lives', read: 'owner', write: 'owner' },
+    { path: 'lives/{self}', read: 'view', write: 'interact' },
+  ],
+} as const;
+
+/** 'none': no database here. 'ask': it could send, once the player says yes. 'refused': the database won't take it. */
+export type CloudStatus = 'none' | 'ask' | 'off' | 'on' | 'refused';
+
 export interface CloudSource {
   /** The room now, or null before the first frame. */
   state: () => SimState | null;
@@ -32,6 +60,18 @@ export interface CloudSource {
   saveText: () => string;
   /** What the page calls this critter. */
   nameOf: (s: SimState, id: number) => string;
+  lives: Lives;
+  build: string;
+  /** What the player chose: true, false, or null for not asked yet. */
+  choice: () => boolean | null;
+  onStatus: (status: CloudStatus, owner: boolean) => void;
+}
+
+export interface Cloud {
+  /** Send what is new now (a critter died, or the player just said yes). */
+  flush: () => void;
+  /** The choice changed. */
+  chosen: () => void;
 }
 
 /** Split a save into parts whose documents each serialize to under `PART_BYTES` (a part's quotes are escaped). */
@@ -69,29 +109,40 @@ export function reportDoc(s: SimState, id: number, name: string, at: string): Re
   };
 }
 
+/** Codes that mean "not this visit": the write can't work however often it is tried. */
+const REFUSED = new Set(['invalid_argument', 'not_granted', 'capability_disabled', 'capability_removed', 'revoked', 'quota_exceeded', 'transform_error']);
+
 /** Writes one document at a time: a newer body waits for the one in flight, and only the latest is written. */
 class Writer {
   private busy = false;
-  private next: Record<string, unknown> | null = null;
+  private next: { data: Record<string, unknown>; done: (ok: boolean) => void } | null = null;
   private readonly ref: DocRef;
-  constructor(ref: DocRef) {
+  private readonly refused: () => void;
+  constructor(ref: DocRef, refused: () => void) {
     this.ref = ref;
+    this.refused = refused;
   }
+  /** True once this body is written; false if it failed, or a newer one took its place. */
   write(data: Record<string, unknown>): Promise<boolean> {
     if (this.busy) {
-      this.next = data;
-      return Promise.resolve(false);
+      this.next?.done(false);
+      return new Promise((done) => {
+        this.next = { data, done };
+      });
     }
     this.busy = true;
-    return this.ref
-      .set(data)
+    return Promise.resolve()
+      .then(() => this.ref.set(data))
       .then(() => true)
-      .catch(() => false)
+      .catch((e: unknown) => {
+        if (REFUSED.has(String((e as { code?: unknown } | null)?.code))) this.refused();
+        return false;
+      })
       .finally(() => {
         this.busy = false;
         const queued = this.next;
         this.next = null;
-        if (queued) void this.write(queued);
+        if (queued) void this.write(queued.data).then(queued.done);
       });
   }
 }
@@ -102,25 +153,47 @@ function keyOf(data: Record<string, unknown>): string {
   return JSON.stringify(rest);
 }
 
-/**
- * Start writing, if this page has a database (the phone's Artifact). Resolves once it knows; safe to call anywhere.
- * Returns whether it is writing.
- */
-export async function startCloud(src: CloudSource): Promise<boolean> {
-  let db: Db | null = null;
+async function use<T>(name: string): Promise<T | null> {
   try {
-    db = ((await (window as { claude?: { use?: (name: string) => Promise<unknown> } }).claude?.use?.('db')) as Db | null | undefined) ?? null;
+    return ((await (window as { claude?: { use?: (name: string) => Promise<unknown> } }).claude?.use?.(name)) as T | null | undefined) ?? null;
   } catch {
-    db = null;
+    return null;
   }
-  if (!db || typeof db.doc !== 'function') return false;
+}
+
+/** Start, if this page has a database and knows who is playing. Null anywhere else; safe to call anywhere. */
+export async function startCloud(src: CloudSource): Promise<Cloud | null> {
+  const db = await use<Db>('db');
+  const user = db && typeof db.doc === 'function' ? await use<User>('user') : null;
+  let uid: string | null = null;
+  let owner = false;
+  try {
+    uid = (await user?.id()) ?? null;
+    owner = (await user?.isOwner()) ?? false;
+  } catch {
+    uid = null;
+  }
+  // (No id: an invited guest the platform gives none. Nowhere of their own to write, so nothing is sent.)
+  if (!db || !uid) {
+    src.onStatus('none', false);
+    return null;
+  }
   const database = db;
+  const player = uid;
+  let refused = false;
+  const sending = (): boolean => !refused && (src.choice() ?? owner);
+  const tell = (): void => src.onStatus(refused ? 'refused' : sending() ? 'on' : src.choice() === null ? 'ask' : 'off', owner);
+
   const writers = new Map<string, Writer>();
   const writer = (path: string): Writer | null => {
     let w = writers.get(path);
     if (!w) {
       try {
-        w = new Writer(database.doc(path));
+        w = new Writer(database.doc(path), () => {
+          if (refused) return;
+          refused = true;
+          tell();
+        });
       } catch {
         return null;
       }
@@ -128,57 +201,45 @@ export async function startCloud(src: CloudSource): Promise<boolean> {
     }
     return w;
   };
-  /** What was last written (or was there when the page loaded), by document. */
+  let hello = false;
   const written = new Map<string, string>();
   let saveWritten = '';
   let savesBusy = false;
 
-  const reports = (s: SimState, at: string): [string, Record<string, unknown>][] => {
-    const out: [string, Record<string, unknown>][] = [];
+  const sendLives = async (at: string): Promise<void> => {
+    const news = src.lives.unsent();
+    if (news.length === 0) return;
+    // The player's own document first: their lives are found through it.
+    if (!hello) {
+      hello = (await writer(`lives/${player}`)?.write({ v: 1, build: src.build, updatedAt: at })) ?? false;
+      if (!hello) return;
+    }
+    for (const r of news) {
+      if (!sending()) return;
+      const stamp = stampOf(r);
+      const ok = await writer(`lives/${player}/life/${r.id}`)?.write({ ...tidy(r) });
+      if (ok) src.lives.markSent(r.id, stamp);
+    }
+    src.lives.save();
+  };
+
+  const sendOwn = (s: SimState, at: string): void => {
     for (const c of s.critters) {
-      const doc = reportDoc(s, c.id, src.nameOf(s, c.id), at);
-      if (doc) out.push([`reports/${c.id}`, doc]);
-    }
-    return out;
-  };
-
-  // Never on load: what is there now counts as written.
-  const baseline = (): void => {
-    const s = src.state();
-    if (!s) return;
-    for (const [path, doc] of reports(s, '')) written.set(path, keyOf(doc));
-    try {
-      saveWritten = src.saveText();
-    } catch {
-      saveWritten = '';
-    }
-  };
-
-  const flush = (): void => {
-    const s = src.state();
-    if (!s) return;
-    const at = new Date().toISOString();
-    try {
-      for (const [path, doc] of reports(s, at)) {
-        const key = keyOf(doc);
-        if (written.get(path) === key) continue;
-        const w = writer(path);
-        if (!w) continue;
-        // (Counted as written once it is: a failed write is tried again next time.)
-        void w.write(doc).then((ok) => {
+      const id = src.lives.idOf(c.id);
+      const doc = id ? reportDoc(s, c.id, src.nameOf(s, c.id), at) : null;
+      if (!doc) continue;
+      const path = `reports/${id}`;
+      const key = keyOf(doc);
+      if (written.get(path) === key) continue;
+      // (Counted as written once it is: a failed write is tried again next time.)
+      void writer(path)
+        ?.write(doc)
+        .then((ok) => {
           if (ok) written.set(path, key);
         });
-      }
-    } catch {
-      // (A report that can't be made this time waits for the next.)
     }
     if (savesBusy) return;
-    let text = '';
-    try {
-      text = src.saveText();
-    } catch {
-      return;
-    }
+    const text = src.saveText();
     if (!text || text === saveWritten) return;
     const parts = splitSave(text);
     const version = (s as { version: number }).version;
@@ -196,26 +257,48 @@ export async function startCloud(src: CloudSource): Promise<boolean> {
       });
   };
 
-  // The first frame may not have come yet: the baseline is taken once it has.
-  const waitForState = (): void => {
-    if (src.state()) baseline();
-    else setTimeout(waitForState, 500);
+  let busy = false;
+  const flush = (): void => {
+    const s = src.state();
+    if (!s || busy || !sending()) return;
+    busy = true;
+    const at = new Date().toISOString();
+    void sendLives(at)
+      .catch(() => undefined)
+      .finally(() => {
+        busy = false;
+      });
+    if (!owner) return;
+    try {
+      sendOwn(s, at);
+    } catch {
+      // (What can't be made this time waits for the next.)
+    }
   };
-  waitForState();
-  setInterval(() => {
-    try {
-      flush();
-    } catch {
-      // (Ignored: the game goes on.)
+
+  // Never on load: what the owner's own copy holds now counts as already there.
+  const baseline = (): void => {
+    const s = src.state();
+    if (!s) {
+      setTimeout(baseline, 500);
+      return;
     }
-  }, EVERY_MS);
+    for (const c of s.critters) {
+      const id = src.lives.idOf(c.id);
+      const doc = id ? reportDoc(s, c.id, src.nameOf(s, c.id), '') : null;
+      if (doc) written.set(`reports/${id}`, keyOf(doc));
+    }
+    try {
+      saveWritten = src.saveText();
+    } catch {
+      saveWritten = '';
+    }
+  };
+  if (owner) baseline();
+  setInterval(flush, EVERY_MS);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) return;
-    try {
-      flush();
-    } catch {
-      // (Ignored.)
-    }
+    if (document.hidden) flush();
   });
-  return true;
+  tell();
+  return { flush, chosen: () => { tell(); flush(); } };
 }

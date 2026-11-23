@@ -943,3 +943,49 @@ a.devlink {
   align-self: center;
   padding: 8px 4px;
 }
+
+/* Play reports (11/23): the question, once; and the fold that says what is kept, with a way to copy it. */
+.notice.ask {
+  border-color: #b9cbe6;
+  background: #eef4fc;
+  color: #23405f;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.notice.death span {
+  flex: 1 1 220px;
+}
+
+/* (The two answers side by side, under the question.) */
+.notice.ask span {
+  flex: 1 1 100%;
+}
+
+.notice.death {
+  flex-wrap: wrap;
+}
+
+.reports .taught-note {
+  margin: 6px 0;
+}
+
+.reports .switch {
+  display: flex;
+  float: none;
+  margin: 6px 0;
+}
+
+.reports .reporttext {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+  font: 12px/1.4 ui-monospace, Menlo, monospace;
+}
+
+.reports .reporttext[hidden],
+.reports .switch[hidden],
+.notice button[hidden] {
+  display: none;
+}

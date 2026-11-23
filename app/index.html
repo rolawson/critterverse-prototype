@@ -83,7 +83,14 @@
 
         <p id="death" class="notice death" role="alert" hidden>
           <span id="deathtext"></span>
+          <button id="deathcopy" type="button">Copy play report</button>
           <button id="startagain" type="button" class="primary">Start a new pet</button>
+        </p>
+
+        <p id="reportask" class="notice ask" role="status" hidden>
+          <span>May this game send play reports to its maker? They say how long each critter lived and how it was looked after, under an ID from claude.ai. No names, and not the words you teach.</span>
+          <button id="reportno" type="button">No thanks</button>
+          <button id="reportyes" type="button" class="primary">Send them</button>
         </p>
 
         <p id="hint" class="hint" aria-live="polite"></p>
@@ -179,6 +186,16 @@
           <h4 id="unsurehead" hidden>Wrong or unsure</h4>
           <ul id="unsurewords" class="taught-words"></ul>
           <div id="taughtnorms" class="taught-note"></div>
+        </details>
+
+        <details id="playreports" class="reports">
+          <summary>Play reports <span class="muted">(what this page keeps about each critter)</span></summary>
+          <p class="taught-note">Kept in this browser for each critter: which version of the game, when it was played, how long it lived, what it died of, its feelings as they changed, its falls, and how often it was fed, patted, scolded, spoken to and learned a word. Not its name, not the words, and nothing you said to it.</p>
+          <p id="reportown" class="taught-note" hidden>On your own copy it also sends each critter's name and words, and a copy of the save, where only you can read them.</p>
+          <label id="reportsendrow" class="switch small" hidden><input id="reportsend" type="checkbox" /> send them to the game's maker</label>
+          <p id="reportstatus" class="taught-note">This page can't send them by itself. Copy one below and paste it to whoever gave you the game.</p>
+          <button id="reportcopy" type="button">Copy play report</button>
+          <textarea id="reporttext" class="reporttext" readonly rows="4" aria-label="The play report, to copy" hidden></textarea>
         </details>
 
       </aside>

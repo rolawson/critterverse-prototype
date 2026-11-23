@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import type { Plugin } from 'vite';
-import { fs, path } from './scripts/naturalist/node.ts';
+import { childProcess, fs, path } from './scripts/naturalist/node.ts';
 
 /**
  * The dashboard's edit mode (dev server only). One server, one address: `npm run dev`, then /dashboard/ serves the
@@ -89,8 +89,19 @@ function dashboardEdit(): Plugin {
   };
 }
 
+/** Which code this is, for the play reports (view/lives.ts): the commit, "+" if files had changed since, and the day. */
+function buildStamp(): string {
+  const git = (...args: string[]): string => {
+    const r = childProcess.spawnSync('git', args, { encoding: 'utf8' });
+    return r.status === 0 ? r.stdout.trim() : '';
+  };
+  const commit = git('rev-parse', '--short', 'HEAD') || 'unknown';
+  return `${commit}${git('status', '--porcelain', '.') ? '+' : ''} ${new Date().toISOString().slice(0, 10)}`;
+}
+
 export default defineConfig({
   plugins: [dashboardEdit()],
+  define: { __BUILD__: JSON.stringify(buildStamp()) },
   // Relative asset paths, so a built copy works from any folder or inside a desktop wrapper.
   base: './',
   server: { port: 5173, strictPort: false },
