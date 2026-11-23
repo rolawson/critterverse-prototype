@@ -2222,13 +2222,13 @@ Teach the first critter "ball" and "push" (tap the ball, say "ball", pat; let it
 - MC6 to MC11 (the urge to teach, reading faces, words mixing): C3.
 - (Dashboard data refreshed at the merge.)
 
-## H3: the ice box, cold water, the fan bot, and the room as a house (11/22, branch h3-icebox-room, not merged)
+## H3: the ice box, cold water, the fan bot, and the room as a house (11/22, merged into main 11/23)
 
 Rob's notes of 11/22, planned in `research/critters-temperature-time.md` ("H3"). His two calls: the ice box is his alone (the critter can't open it), and the areas run bedroom, lounge, hearth, play area, left to right.
 
 ### Try it (about 5 minutes)
 
-Opening a saved critter here makes it a version 19 save, which main can't read before the merge (main would start a newborn and keep the save aside), so before the merge try it with a new pet on port 5174. Opened on a save from before, the room is relaid as a house and a notice says so. Drag the loaf onto the ice box (the grey chest on the low shelf), tap the ice box: a button with the loaf's picture shows above it and the power switch beside it. Switch it on (frost and a snowflake on the lid), press the loaf's button: the loaf comes out on the floor beside it. Tap the fan bot (the orb hanging in the air over the hearth), press its button: on (its eyes light, cold air falls from it), press again: flying (it tilts and goes along the room). Fly it over the lit torch and the torch goes out.
+Open a saved critter: the room is relaid as a house and a notice says so (its save becomes version 19, which builds from before H3 can't read). Drag the loaf onto the ice box (the grey chest on the low shelf), tap the ice box: a button with the loaf's picture shows above it and the power switch beside it. Switch it on (frost and a snowflake on the lid), press the loaf's button: the loaf comes out on the floor beside it. Tap the fan bot (the orb hanging in the air over the hearth), press its button: on (its eyes light, cold air falls from it), press again: flying (it tilts and goes along the room). Fly it over the lit torch and the torch goes out.
 
 ### What was built
 
@@ -2249,6 +2249,16 @@ Opening a saved critter here makes it a version 19 save, which main can't read b
 | A little tired (0.54) put in the bed, by the fountain / the lull taken out | dropped off at median 0.7 s / 7.0 s; slept 20 s either way and woke rested; asleep 12.7% / 13.4% of 10 minutes |
 | Tired (0.75) put in the bed, by the fountain / the lull taken out | dropped off at 0.9 s either way; slept 30 s either way; asleep 14.5% / 14.0% |
 | A fever held under the fan bot, on / off | lasts 120 s / 180 s; its temperature peaks at 0.75 either way |
+
+On the floor, no bed in the room, left free (a scratch run on 11/23, 30 newborns, the game's own numbers):
+
+| Where it starts | A little tired (0.54) | Tired (0.75) | Tiredness eases, asleep |
+|---|---|---|---|
+| By the fountain | 0.5 s | 0.5 s | 0.0365 a second |
+| By the fountain, the lull taken out | 7.6 s | 0.5 s | 0.029 |
+| Elsewhere (at 150) | 11.8 s | 5.9 s | 0.029 |
+
+(It walks up to the fountain and sleeps there, at 29 to 34. A test that pins it in place never lets it arrive, so it never sleeps: that was the test.)
 
 The ice box's numbers are in `h3.test.ts` (soup and water cold in about 30 s, a plum kept 20 minutes comes out as it went in, a fourth thing refused, the water tepid in about 2 minutes).
 
