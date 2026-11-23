@@ -24,5 +24,6 @@
   "Bed|rested on the bed|pain|drivesPerSec": -0.066,
   "Bed|slept on the bed|fear|drivesPerSec": -0.007,
   "Doll|slept with the doll|fear|drivesPerSec": -0.011,
-  "Doll|cuddled the doll|fear|drivesPerSec": -0.066
+  "Doll|cuddled the doll|fear|drivesPerSec": -0.066,
+  "Bread|ate a bite of the bread|tiredness|drives": -0.045
 }
