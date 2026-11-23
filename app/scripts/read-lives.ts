@@ -44,6 +44,16 @@ function median(xs: number[]): number {
 
 const mins = (sec: number): string => (Number.isNaN(sec) ? '-' : `${(sec / 60).toFixed(1)} min`);
 
+/** Meals and empty-room time, from the records that count them (before 11/23's fix only tries were counted). */
+function fed(ls: LifeRecord[]): string {
+  const counted = ls.filter((r) => r.meals !== undefined);
+  const sec = counted.reduce((n, r) => n + r.ageSec, 0);
+  if (sec === 0) return '; meals not counted';
+  const per = (counted.reduce((n, r) => n + (r.meals ?? 0), 0) / sec) * 60;
+  const bare = Math.round((counted.reduce((n, r) => n + (r.noFoodSec ?? 0), 0) / sec) * 100);
+  return `; ${per.toFixed(2)} real meals, nothing to eat out ${bare}% of the time (${counted.length} of ${ls.length} lives count these)`;
+}
+
 export function describe(found: Found[]): string[] {
   const all = newest(found);
   const odd = all.filter((f) => f.life.odd || f.life.midLife);
@@ -60,7 +70,7 @@ export function describe(found: Found[]): string[] {
     lines.push(
       `${name}: ${ls.length} lives, ${died.length} died${died.length ? ` (${[...causes].sort((a, b) => b[1] - a[1]).map(([c, n]) => `${c} ${n}`).join(', ')}), median age at death ${mins(median(died.map((r) => r.ageSec)))}` : ''}`,
       `   first low state at ${mins(median(ls.flatMap((r) => (r.firstLow ? [r.firstLow.sec] : []))))} (median); in its worst low state ${low}% of the time`,
-      `   a minute: ${rate((r) => r.said)} lines said to it, ${rate((r) => r.pats)} pats, ${rate((r) => r.eats)} bites, ${rate((r) => r.falls)} falls`,
+      `   a minute: ${rate((r) => r.said)} lines said to it, ${rate((r) => r.pats)} pats, ${rate((r) => r.falls)} falls${fed(ls)}`,
     );
   };
   group('All', lives);

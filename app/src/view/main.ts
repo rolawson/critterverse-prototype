@@ -1,6 +1,6 @@
 // The thin browser layer: wires the page to the simulation and draws what it reports.
 
-import { KINDS, MAX_CRITTERS, TICK_HZ, bodyCard, living, meaningOf, selectedCritter, thingCard, wordsCard } from '../core/index.ts';
+import { KINDS, MAX_CRITTERS, TICK_HZ, bodyCard, deserialize, living, meaningOf, selectedCritter, thingCard, wordsCard } from '../core/index.ts';
 import type { KindName, PieceName } from '../core/index.ts';
 import type { Critter, SimEvent, SimState, Thinking } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
@@ -14,7 +14,7 @@ import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
 import { startCloud } from './cloud.ts';
-import type { Cloud, CloudStatus } from './cloud.ts';
+import type { Cloud, CloudStatus, KeptCopy } from './cloud.ts';
 import { Lives, hashText, whereFrom } from './lives.ts';
 import { badgeRules } from './render.ts';
 import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, stateOf, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
@@ -75,7 +75,16 @@ function makeClient(): LocalSimClient {
 // (The game's own entry is the only place the overrides go in; the tests never call this.)
 setEffectOverrides(effectNumbers as Record<string, number>);
 
+/** This browser has no save: a first visit, or it forgot (some apps do, see bringBack). */
+const startedWithNone = seedParam === null && loadSave() === null;
 const client = makeClient();
+/** The player has done something to the room since the page opened (not just looked). */
+let touched = false;
+const sendToSim = client.send.bind(client);
+client.send = (command) => {
+  if (command.type !== 'seen' && command.type !== 'hand' && command.type !== 'listen' && command.type !== 'unpoint') touched = true;
+  sendToSim(command);
+};
 
 // --- A notice that stays until it is closed: for things the player must not miss -------------
 
@@ -1117,6 +1126,10 @@ el('speed').addEventListener('click', () => {
 function newPet(): void {
   client.reset((Date.now() % 1_000_000) | 0);
   lives?.roomGone('new pet');
+  touched = true;
+  // (A new pet was asked for: the kept ones are no longer offered.)
+  offered = null;
+  el('copyask').hidden = true;
   client.send({ type: 'seen', on: !document.hidden });
   previous = null;
   closeBadges();
@@ -1831,6 +1844,61 @@ el('reportno').addEventListener('click', () => {
   chooseReports(false);
 });
 
+// --- Critters this browser forgot (11/23): Claude's iPhone app keeps nothing between openings. The owner's page finds the
+// newest copy from the same kind of place (cloud.ts). Untouched, the newborn makes way at once; otherwise it asks.
+
+let offered: KeptCopy | null = null;
+let broughtBack = false;
+
+function copyTime(copy: KeptCopy): string {
+  return new Date(copy.updatedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+}
+
+function bringBack(copy: KeptCopy): boolean {
+  let tick: number;
+  try {
+    const s = deserialize(copy.text);
+    // (Nobody left alive in it: nothing to bring back.)
+    if (living(s).length === 0) return false;
+    tick = s.tick;
+    client.load(copy.text);
+  } catch {
+    return false;
+  }
+  lives?.rejoin({ browser: copy.browser, room: copy.room, open: copy.open, records: copy.records, tick });
+  broughtBack = true;
+  client.send({ type: 'seen', on: !document.hidden });
+  previous = null;
+  closeBadges();
+  stopTune();
+  el('death').hidden = true;
+  el('log').textContent = '';
+  save();
+  return true;
+}
+
+function onCopy(copy: KeptCopy): void {
+  if (touched) {
+    try {
+      if (living(deserialize(copy.text)).length === 0) return;
+    } catch {
+      return;
+    }
+    offered = copy;
+    el('copytext').textContent = `This app forgot your critters. A copy from ${copyTime(copy)} was kept. Bring them back in place of this newborn?`;
+    el('copyask').hidden = false;
+  } else if (bringBack(copy)) showNotice(`This app forgot your critters, so they were brought back from the copy kept ${copyTime(copy)}.`);
+}
+el('copyyes').addEventListener('click', () => {
+  if (offered) bringBack(offered);
+  offered = null;
+  el('copyask').hidden = true;
+});
+el('copyno').addEventListener('click', () => {
+  offered = null;
+  el('copyask').hidden = true;
+});
+
 /** Put the newest reports on the clipboard, or (where the page may not) show them selected, ready to copy by hand. */
 async function copyReports(button: HTMLElement): Promise<void> {
   if (!lives) return;
@@ -1875,6 +1943,9 @@ if (lives) {
     where: WHERE,
     choice: () => reportsChoice,
     onStatus: onReportStatus,
+    forgot: startedWithNone,
+    onCopy,
+    worthKeeping: () => !startedWithNone || broughtBack || touched || (latest?.tick ?? 0) > 180 * TICK_HZ,
   })
     .then((c) => {
       cloud = c;

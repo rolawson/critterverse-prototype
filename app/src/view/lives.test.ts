@@ -5,7 +5,7 @@ import { createSim, serialize, step } from '../core/sim.ts';
 import { teachNoun } from '../core/testkit.ts';
 import { TICK_HZ } from '../core/index.ts';
 import type { Command, SimState } from '../core/index.ts';
-import { Lives, MAX_LIVES, MAX_ROWS, hashText, stampOf, whereFrom } from './lives.ts';
+import { Lives, MAX_LIVES, MAX_ROWS, foodOut, hashText, stampOf, whereFrom } from './lives.ts';
 
 function memory(): { text: string | null; get: () => string | null; set: (t: string) => void } {
   const m = { text: null as string | null, get: () => m.text, set: (t: string) => void (m.text = t) };
@@ -94,7 +94,46 @@ describe('a record of each life', () => {
     expect(r.said).toBe(6);
     expect(JSON.stringify(lives.all())).not.toContain('zorblat');
     expect(lives.reportText()).not.toContain('zorblat');
-    expect(r.curve[r.curve.length - 1].length).toBe(1 + r.drives.length + 3);
+    expect(r.curve[r.curve.length - 1].length).toBe(1 + r.drives.length + 4);
+  });
+
+  it('counts a meal only when hunger fell, and the time there was nothing to eat', () => {
+    const { lives } = maker();
+    const s = createSim(2, undefined, 'full');
+    lives.frame(s, step(s, []));
+    const eat = { type: 'effect' as const, tick: s.tick, who: 0, verb: 'eat' as const, target: 'fountain' as const, note: 'x' };
+    s.critters[0].chem.drives[0] = 0.8;
+    lives.frame(s, []);
+    // A try that does nothing (the fountain), then a bite of bread, then hunger falling with no bite.
+    lives.frame(s, [eat]);
+    s.critters[0].chem.drives[0] = 0.5;
+    lives.frame(s, [{ ...eat, target: 'food' }]);
+    s.critters[0].chem.drives[0] = 0.2;
+    lives.frame(s, []);
+    const r = lives.all()[0];
+    expect([r.eats, r.meals]).toEqual([2, 1]);
+    expect(r.noFoodSec).toBe(0);
+    for (const o of s.objects) if (o.kind === 'soup') o.state = 'empty'; else if (o.kind === 'bread' || o.kind === 'fruit') o.present = false;
+    expect(foodOut(s)).toBe(false);
+    s.tick += 50;
+    lives.frame(s, []);
+    expect(r.noFoodSec).toBe(5);
+  });
+
+  it('a real critter: its meals are the bites that fed it, and its tries many more', () => {
+    const { lives } = maker();
+    const s = createSim(8, undefined, 'full');
+    let fed = 0;
+    for (let i = 0; i < 600 * TICK_HZ; i++) {
+      const was = s.critters[0].chem.drives[0];
+      const ev = step(s, []);
+      if (ev.some((e) => e.type === 'effect' && e.verb === 'eat') && was - s.critters[0].chem.drives[0] >= 0.02) fed++;
+      lives.frame(s, ev);
+    }
+    const r = lives.all()[0];
+    expect(fed).toBeGreaterThan(5);
+    expect(Math.abs(r.meals! - fed)).toBeLessThanOrEqual(1);
+    expect(r.eats).toBeGreaterThan(r.meals!);
   });
 
   it('counts a word it learned', () => {

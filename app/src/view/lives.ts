@@ -10,8 +10,11 @@
 import type { SimEvent, SimState } from '../core/index.ts';
 import { DRIVES, TICK_HZ } from '../core/index.ts';
 
-/** How a record ended: it died, the player started a new pet, the game stopped on an error, or the save went missing. */
-export type LifeEnd = 'died' | 'new pet' | 'crash' | 'lost';
+/**
+ * How a record ended: it died, the player started a new pet, the game stopped on an error, the save went missing, or the
+ * player's kept critters were brought back in its place.
+ */
+export type LifeEnd = 'died' | 'new pet' | 'crash' | 'lost' | 'swapped';
 
 export interface LifeRecord {
   v: 1;
@@ -44,7 +47,12 @@ export interface LifeRecord {
   firstLow: { sec: number; drive: string } | null;
   /** How many times a feeling reached its worst and the death clock started. */
   closeCalls: number;
+  /** Tries at eating anything (the fountain, the other critter and an empty bowl too). */
   eats: number;
+  /** Those that took its hunger down: real meals. Missing in a record from before 11/23's meal count. */
+  meals?: number;
+  /** Seconds with nothing to eat in reach of the room: an empty bowl and no loaf, apple or fruit out. Missing likewise. */
+  noFoodSec?: number;
   handfed: number;
   pats: number;
   scolds: number;
@@ -54,8 +62,26 @@ export interface LifeRecord {
   falls: number;
   /** Seconds between the rows below: 15, doubled each time there are too many. */
   every: number;
-  /** [age, each feeling 0 to 100, said so far, pats so far, eats so far] */
+  /** [age, each feeling 0 to 100, said so far, pats so far, eats so far, meals so far (since the meal count)] */
   curve: number[][];
+}
+
+/** A room's records, for carrying on with them in a browser that forgot them. */
+export interface Rejoin {
+  browser: string;
+  room: string | null;
+  open: Record<string, string>;
+  records: LifeRecord[];
+  tick: number;
+}
+
+/** How far hunger must fall for a try at eating to count as a meal (most things it tries ease nothing). */
+const MEAL = 0.02;
+const HUNGER = DRIVES.indexOf('hunger');
+
+/** Is there anything to eat out in the room? */
+export function foodOut(s: SimState): boolean {
+  return s.objects.some((o) => o.present && (o.kind === 'food' || o.kind === 'bread' || o.kind === 'fruit' || (o.kind === 'soup' && o.state !== 'empty')));
 }
 
 interface Kept {
@@ -131,13 +157,18 @@ export function stampOf(r: LifeRecord): string {
   return `${Math.floor(r.ageSec)}|${r.ended ?? ''}|${r.pats}|${r.said}${r.where ? `|${r.where}` : ''}`;
 }
 
+export function isRecord(r: unknown): r is LifeRecord {
+  const x = r as Partial<LifeRecord> | null;
+  return x?.v === 1 && typeof x.id === 'string' && typeof x.ageSec === 'number' && Array.isArray(x.curve) && Array.isArray(x.lowSec);
+}
+
 function parseKept(text: string | null): Kept | null {
   if (!text) return null;
   try {
     const k = JSON.parse(text) as Kept;
     if (k?.v !== 1 || !Array.isArray(k.lives) || typeof k.tick !== 'number' || typeof k.room !== 'string') return null;
     // (A row that isn't a record, from a broken write, is dropped.)
-    k.lives = k.lives.filter((r) => r?.v === 1 && typeof r.id === 'string' && Array.isArray(r.curve) && Array.isArray(r.lowSec));
+    k.lives = k.lives.filter(isRecord);
     k.open = k.open && typeof k.open === 'object' ? k.open : {};
     k.sent = k.sent && typeof k.sent === 'object' ? k.sent : {};
     if (typeof k.browser !== 'string' || !/^[\w-]{1,40}$/.test(k.browser)) k.browser = '';
@@ -156,6 +187,8 @@ export class Lives {
   private kept: Kept;
   private started = false;
   private odd = false;
+  /** Each critter's hunger at the end of the last frame, to tell a meal from a try. */
+  private readonly hunger = new Map<number, number>();
 
   constructor(store: LivesStore, opts: LivesOptions) {
     this.store = store;
@@ -210,6 +243,38 @@ export class Lives {
     this.kept.open = {};
     this.kept.room = this.newId();
     this.kept.tick = 0;
+    this.hunger.clear();
+    this.started = true;
+  }
+
+  /** What goes with a copy of the save, so another start of the page can carry on with these records. */
+  place(): { room: string; open: Record<string, string> } {
+    return { room: this.kept.room, open: { ...this.kept.open } };
+  }
+
+  /**
+   * The player's kept critters are back in the room: carry on with their records. The newborn's that was here goes (it
+   * was never sent) or ends.
+   */
+  rejoin(to: Rejoin): void {
+    const at = this.now().toISOString();
+    for (const slot of Object.keys(this.kept.open)) {
+      const r = this.openIn(Number(slot));
+      if (!r || r.ended) continue;
+      if (this.kept.sent[r.id] === undefined) this.kept.lives = this.kept.lives.filter((x) => x !== r);
+      else {
+        r.ended = 'swapped';
+        r.lastAt = at;
+      }
+    }
+    const back = to.records.filter((r) => isRecord(r) && Object.values(to.open).includes(r.id));
+    this.kept.lives = [...this.kept.lives.filter((x) => !back.some((r) => r.id === x.id)), ...back.map(tidy)];
+    this.kept.open = Object.fromEntries(Object.entries(to.open).filter(([, id]) => back.some((r) => r.id === id)));
+    for (const r of back) this.kept.sent[r.id] = stampOf(r);
+    this.kept.room = to.room ?? this.newId();
+    if (/^[\w-]{1,40}$/.test(to.browser)) this.kept.browser = to.browser;
+    this.kept.tick = to.tick;
+    this.hunger.clear();
     this.started = true;
   }
 
@@ -235,6 +300,8 @@ export class Lives {
       firstLow: null,
       closeCalls: 0,
       eats: 0,
+      meals: 0,
+      noFoodSec: 0,
       handfed: 0,
       pats: 0,
       scolds: 0,
@@ -258,7 +325,7 @@ export class Lives {
     const me = s.critters.find((c) => c.id === r.slot);
     if (!me) return;
     const feelings = me.chem.drives.map((v) => Math.round(v * 100));
-    r.curve.push([Math.round(r.ageSec), ...feelings, r.said, r.pats, r.eats]);
+    r.curve.push([Math.round(r.ageSec), ...feelings, r.said, r.pats, r.eats, ...(r.meals === undefined ? [] : [r.meals])]);
     if (r.curve.length > MAX_ROWS) {
       // (The first row is kept: where it started.)
       r.curve = r.curve.filter((_, i) => i % 2 === 0);
@@ -278,6 +345,7 @@ export class Lives {
     const before = this.kept.tick;
     this.kept.tick = s.tick;
 
+    const bare = !foodOut(s);
     for (const e of events) if (e.type === 'arrived' && typeof e.who === 'number') delete this.kept.open[e.who];
     for (const c of s.critters) {
       let r = this.openIn(c.id);
@@ -297,6 +365,7 @@ export class Lives {
       // (The first frame after a load may be far ahead of the last record: that stretch wasn't watched.)
       if (before > 0 || s.tick <= SLACK_TICKS) {
         r.ageSec += Math.min(dt, 60);
+        if (bare && r.noFoodSec !== undefined) r.noFoodSec += Math.min(dt, 60);
         for (let d = 0; d < r.lowSec.length; d++) if ((c.pet.low?.[d] ?? 0) > 0) r.lowSec[d] += Math.min(dt, 60);
       }
       r.lastAt = this.now().toISOString();
@@ -307,6 +376,7 @@ export class Lives {
   }
 
   private count(r: LifeRecord, s: SimState, slot: number, events: readonly SimEvent[]): void {
+    let tried = false;
     for (const e of events) {
       if (e.who !== slot) continue;
       switch (e.type) {
@@ -320,7 +390,10 @@ export class Lives {
           if (e.source === 'a scolding') r.scolds++;
           break;
         case 'effect':
-          if (e.verb === 'eat') r.eats++;
+          if (e.verb === 'eat') {
+            r.eats++;
+            tried = true;
+          }
           break;
         case 'handfed':
           r.handfed++;
@@ -346,6 +419,12 @@ export class Lives {
       }
     }
     const c = s.critters.find((x) => x.id === slot);
+    if (c) {
+      const was = this.hunger.get(slot);
+      const is = c.chem.drives[HUNGER];
+      if (tried && was !== undefined && was - is >= MEAL && r.meals !== undefined) r.meals++;
+      this.hunger.set(slot, is);
+    }
     if (c?.pet.dead && !r.ended) {
       r.alive = false;
       r.diedOf = c.pet.diedOf >= 0 ? (DRIVES[c.pet.diedOf] ?? null) : null;
@@ -379,5 +458,5 @@ export class Lives {
 
 /** A copy with its seconds rounded: shorter to send, and nothing finer is meant. */
 export function tidy(r: LifeRecord): LifeRecord {
-  return { ...r, ageSec: Math.round(r.ageSec), lowSec: r.lowSec.map((v) => Math.round(v)), builds: [...r.builds], drives: [...r.drives], curve: r.curve.map((row) => [...row]) };
+  return { ...r, ageSec: Math.round(r.ageSec), lowSec: r.lowSec.map((v) => Math.round(v)), ...(r.noFoodSec === undefined ? {} : { noFoodSec: Math.round(r.noFoodSec) }), builds: [...r.builds], drives: [...r.drives], curve: r.curve.map((row) => [...row]) };
 }

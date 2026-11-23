@@ -10,6 +10,8 @@
 //                                  they shared one slot, `saves/latest`, and wrote over each other.)
 //
 // The owner is always on (it is his own page) unless he switches it off; anyone else sends nothing until they say yes.
+// Some apps forget what a page keeps (Claude's iPhone app did, 11/23): opened there with no save, the owner's page looks for
+// the newest copy from the same kind of place and offers it back (main.ts). Nobody else's save is ever sent or read.
 // `DB_RULES` is what the page must be published with, so a player can read and write only their own lives.
 //
 // Anywhere else (localhost, the tests, a page with no database) `window.claude.use('db')` is missing or gives null, and
@@ -19,16 +21,23 @@
 
 import type { SimState } from '../core/index.ts';
 import { TICK_HZ, teachingReport } from '../core/index.ts';
-import type { Lives } from './lives.ts';
-import { stampOf, tidy } from './lives.ts';
+import type { LifeRecord, Lives } from './lives.ts';
+import { isRecord, stampOf, tidy } from './lives.ts';
 import { describeMeaning } from './panel.ts';
 
 /** The few calls this uses of the artifact's database (its full contract is the platform's db.d.ts). */
+interface Snap {
+  id: string;
+  exists: boolean;
+  data(): Record<string, unknown> | undefined;
+}
 interface DocRef {
   set(data: Record<string, unknown>): Promise<void>;
+  get(): Promise<Snap>;
 }
 interface Db {
   doc(path: string): DocRef;
+  collection(path: string): { get(): Promise<{ docs: Snap[] }> };
 }
 
 /** A document is at most 256 KiB; each save part stays under this many bytes, serialized. */
@@ -68,6 +77,22 @@ export interface CloudSource {
   /** What the player chose: true, false, or null for not asked yet. */
   choice: () => boolean | null;
   onStatus: (status: CloudStatus, owner: boolean) => void;
+  /** This browser had no save of its own when the page opened: look for a kept copy (the owner's only). */
+  forgot: boolean;
+  /** A copy was found. */
+  onCopy: (copy: KeptCopy) => void;
+  /** Is the room worth a copy yet? (A newborn the page opened with, not yet touched, must not stand in for a real one.) */
+  worthKeeping: () => boolean;
+}
+
+/** The newest copy of a save from this kind of place, with the records that go with it. */
+export interface KeptCopy {
+  text: string;
+  updatedAt: string;
+  browser: string;
+  room: string | null;
+  open: Record<string, string>;
+  records: LifeRecord[];
 }
 
 export interface Cloud {
@@ -241,19 +266,20 @@ export async function startCloud(src: CloudSource): Promise<Cloud | null> {
           if (ok) written.set(path, key);
         });
     }
-    if (savesBusy) return;
+    if (savesBusy || !src.worthKeeping()) return;
     const text = src.saveText();
     if (!text || text === saveWritten) return;
     const parts = splitSave(text);
     const version = (s as { version: number }).version;
     const slot = `saves/${src.lives.browser()}`;
+    const place = src.lives.place();
     savesBusy = true;
     // (The parts first, then the note of how many: a reader never finds a count for parts not yet written.)
     void Promise.all(parts.map((p, i) => writer(`${slot}/parts/${i}`)?.write({ text: p }) ?? Promise.resolve(false)))
       .then((ok) => {
         if (!ok.every(Boolean)) return;
         saveWritten = text;
-        return writer(slot)?.write({ updatedAt: at, parts: parts.length, version, where: src.where });
+        return writer(slot)?.write({ updatedAt: at, parts: parts.length, chars: text.length, version, where: src.where, ...place });
       })
       .catch(() => undefined)
       .finally(() => {
@@ -261,10 +287,32 @@ export async function startCloud(src: CloudSource): Promise<Cloud | null> {
       });
   };
 
+  /** The newest copy kept from this kind of place (an app that forgets has a new browser id each time). */
+  const findCopy = async (): Promise<KeptCopy | null> => {
+    const { docs } = await database.collection('saves').get();
+    const newest = docs
+      .map((d) => ({ id: d.id, data: d.data() ?? {} }))
+      .filter((d) => d.id !== src.lives.browser() && d.data.where === src.where && typeof d.data.updatedAt === 'string' && Number.isInteger(d.data.parts))
+      .sort((a, b) => (String(a.data.updatedAt) < String(b.data.updatedAt) ? 1 : -1))[0];
+    if (!newest) return null;
+    const n = Number(newest.data.parts);
+    if (n < 1 || n > 40) return null;
+    const parts = await Promise.all(Array.from({ length: n }, (_, i) => database.doc(`saves/${newest.id}/parts/${i}`).get()));
+    const text = parts.map((p) => String(p.data()?.text ?? '')).join('');
+    // (Parts from two different moments don't add up to what the note says.)
+    if (typeof newest.data.chars === 'number' && newest.data.chars !== text.length) return null;
+    const open = newest.data.open && typeof newest.data.open === 'object' ? Object.fromEntries(Object.entries(newest.data.open as object).filter(([, id]) => typeof id === 'string')) : {};
+    const found = await Promise.all((Object.values(open) as string[]).map(async (id) => (await database.doc(`lives/${player}/life/${id}`).get()).data()));
+    const records = found.flatMap((r: unknown) => (isRecord(r) ? [structuredClone(r)] : []));
+    return { text, updatedAt: String(newest.data.updatedAt), browser: newest.id, room: typeof newest.data.room === 'string' ? newest.data.room : null, open: open as Record<string, string>, records };
+  };
+  // Nothing is sent while it looks (10 s at most): the newborn the page opened with must not be written down first.
+  let looking = owner && src.forgot && sending();
+
   let busy = false;
   const flush = (): void => {
     const s = src.state();
-    if (!s || busy || !sending()) return;
+    if (!s || busy || looking || !sending()) return;
     busy = true;
     const at = new Date().toISOString();
     void sendLives(at)
@@ -304,5 +352,18 @@ export async function startCloud(src: CloudSource): Promise<Cloud | null> {
     if (document.hidden) flush();
   });
   tell();
+  if (looking) {
+    // (A slow answer stops holding the sending up, and is still offered when it comes.)
+    setTimeout(() => {
+      looking = false;
+    }, 10_000);
+    void findCopy()
+      .catch(() => null)
+      .then((copy) => {
+        looking = false;
+        if (copy) src.onCopy(copy);
+      })
+      .catch(() => undefined);
+  }
   return { flush, chosen: () => { tell(); flush(); } };
 }

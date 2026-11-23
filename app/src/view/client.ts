@@ -28,6 +28,7 @@ export interface SimClient {
   setPaused(paused: boolean): void;
   setSpeed(multiplier: number): void;
   reset(seed: number): void;
+  load(save: string): void;
   save(): string;
 }
 
@@ -63,6 +64,13 @@ export class LocalSimClient implements SimClient {
 
   reset(seed: number): void {
     this.state = createSim(seed, undefined, 'full');
+    this.queue = [];
+    this.accumulator = 0;
+  }
+
+  /** Carry on from a save (11/23: the kept copy of a pet this browser forgot). Throws, changing nothing, if it can't be read. */
+  load(save: string): void {
+    this.state = deserializeWithNotes(save).state;
     this.queue = [];
     this.accumulator = 0;
   }

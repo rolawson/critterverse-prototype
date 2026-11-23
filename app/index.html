@@ -87,6 +87,12 @@
           <button id="startagain" type="button" class="primary">Start a new pet</button>
         </p>
 
+        <p id="copyask" class="notice ask" role="status" hidden>
+          <span id="copytext"></span>
+          <button id="copyno" type="button">Keep this newborn</button>
+          <button id="copyyes" type="button" class="primary">Bring them back</button>
+        </p>
+
         <p id="reportask" class="notice ask" role="status" hidden>
           <span>May this game send play reports to its maker? They say how long each critter lived, how it was looked after and what kind of device you play on, under an ID from claude.ai. No names, and not the words you teach.</span>
           <button id="reportno" type="button">No thanks</button>
@@ -190,7 +196,7 @@
 
         <details id="playreports" class="reports">
           <summary>Play reports <span class="muted">(what this page keeps about each critter)</span></summary>
-          <p class="taught-note">Kept in this browser for each critter: which version of the game, what kind of device and browser, when it was played, how long it lived, what it died of, its feelings as they changed, its falls, and how often it was fed, patted, scolded, spoken to and learned a word. Not its name, not the words, and nothing you said to it.</p>
+          <p class="taught-note">Kept in this browser for each critter: which version of the game, what kind of device and browser, when it was played, how long it lived, what it died of, its feelings as they changed, its falls, and how often it was fed, patted, scolded, spoken to and learned a word, and how long there was nothing to eat. Not its name, not the words, and nothing you said to it.</p>
           <p id="reportown" class="taught-note" hidden>On your own copy it also sends each critter's name and words, and a copy of the save, where only you can read them.</p>
           <label id="reportsendrow" class="switch small" hidden><input id="reportsend" type="checkbox" /> send them to the game's maker</label>
           <p id="reportstatus" class="taught-note">This page can't send them by itself. Copy one below and paste it to whoever gave you the game.</p>

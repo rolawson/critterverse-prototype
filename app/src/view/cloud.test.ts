@@ -2,11 +2,11 @@
 // rules the page is published with. The real one is only on claude.ai: nothing here has been run against it.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSim, run, serialize, step } from '../core/sim.ts';
+import { createSim, deserialize, run, serialize, step } from '../core/sim.ts';
 import { noDeath, teachNoun, ticks } from '../core/testkit.ts';
 import type { SimState } from '../core/index.ts';
 import { DB_RULES, reportDoc, splitSave, startCloud } from './cloud.ts';
-import type { Cloud, CloudStatus } from './cloud.ts';
+import type { Cloud, CloudStatus, KeptCopy } from './cloud.ts';
 import { Lives } from './lives.ts';
 
 describe('the copy for Claude (the phone\'s database)', () => {
@@ -37,6 +37,10 @@ describe('the copy for Claude (the phone\'s database)', () => {
   });
 });
 
+/** How long the stand-in takes to answer a read, ms. */
+let slow = 0;
+const wait = (): Promise<void> => (slow > 0 ? new Promise((done) => setTimeout(done, slow)) : Promise.resolve());
+
 type Docs = Map<string, Record<string, unknown>>;
 type Level = 'view' | 'interact' | 'owner';
 
@@ -52,10 +56,15 @@ function standIn(docs: Docs, uid: string, level: Level, log: string[] = []) {
     }
     return rank[level] >= rank[best.write];
   };
+  const mayRead = (): boolean => level === 'owner';
   return {
+    collection: (path: string) => ({
+      get: async () => wait().then(() => ({ docs: [...docs].filter(([k]) => mayRead() && k.startsWith(`${path}/`) && k.split('/').length === path.split('/').length + 1).map(([k, v]) => ({ id: k.split('/').pop()!, exists: true, data: () => v })) })),
+    }),
     doc(path: string) {
       if (path.split('/').length % 2 !== 0) throw new TypeError(`not a document path: ${path}`);
       return {
+        get: async () => wait().then(() => ({ id: path.split('/').pop()!, exists: docs.has(path), data: () => (mayRead() ? docs.get(path) : undefined) })),
         set: async (data: Record<string, unknown>) => {
           log.push(path);
           if (!mayWrite(path)) throw { code: 'invalid_argument', message: 'no' };
@@ -70,22 +79,23 @@ interface Page {
   lives: Lives;
   s: SimState;
   status: CloudStatus[];
+  copies: KeptCopy[];
   cloud: Cloud | null;
   log: string[];
   choose: (v: boolean) => void;
   run: (sec: number) => void;
 }
 
-async function page(docs: Docs, uid: string | null, level: Level, choice: boolean | null, seed = 1): Promise<Page> {
+async function page(docs: Docs, uid: string | null, level: Level, choice: boolean | null, seed = 1, opts: { forgot?: boolean; worth?: boolean } = {}): Promise<Page> {
   const log: string[] = [];
   const db = standIn(docs, uid ?? 'nobody', level, log);
   vi.stubGlobal('window', { claude: { use: async (n: string) => (n === 'db' ? db : n === 'user' ? { id: async () => uid, isOwner: async () => level === 'owner' } : null) } });
   const s = createSim(seed, noDeath(), 'full');
   const lives = new Lives({ get: () => null, set: () => undefined }, { build: 'abc' });
-  const p: Page = { lives, s, status: [], cloud: null, log, choose: () => undefined, run: (sec) => { for (let i = 0; i < sec * 10; i++) lives.frame(s, step(s, [])); } };
+  const p: Page = { lives, s, status: [], copies: [], cloud: null, log, choose: () => undefined, run: (sec) => { for (let i = 0; i < sec * 10; i++) lives.frame(s, step(s, [])); } };
   let chosen = choice;
   p.run(2);
-  p.cloud = await startCloud({ state: () => p.s, saveText: () => serialize(p.s), nameOf: () => 'Mo', lives, build: 'abc', where: 'iPhone app', choice: () => chosen, onStatus: (st) => p.status.push(st) });
+  p.cloud = await startCloud({ state: () => p.s, saveText: () => serialize(p.s), nameOf: () => 'Mo', lives, build: 'abc', where: 'iPhone app', choice: () => chosen, onStatus: (st) => p.status.push(st), forgot: opts.forgot ?? false, onCopy: (c) => p.copies.push(c), worthKeeping: () => opts.worth ?? true });
   p.choose = (v) => {
     chosen = v;
     p.cloud?.chosen();
@@ -111,7 +121,7 @@ describe('what is sent, and by whom', () => {
     vi.stubGlobal('window', {});
     const status: CloudStatus[] = [];
     const lives = new Lives({ get: () => null, set: () => undefined }, { build: 'x' });
-    expect(await startCloud({ state: () => null, saveText: () => '', nameOf: () => '', lives, build: 'x', where: 'x', choice: () => true, onStatus: (st) => status.push(st) })).toBeNull();
+    expect(await startCloud({ state: () => null, saveText: () => '', nameOf: () => '', lives, build: 'x', where: 'x', choice: () => true, onStatus: (st) => status.push(st), forgot: true, onCopy: () => undefined, worthKeeping: () => true })).toBeNull();
     expect(status).toEqual(['none']);
     const docs: Docs = new Map();
     const p = await page(docs, null, 'interact', true);
@@ -195,6 +205,94 @@ describe('what is sent, and by whom', () => {
       expect(docs.get(`saves/${p.lives.browser()}`)!.where).toBe('iPhone app');
       expect(docs.get(`saves/${p.lives.browser()}/parts/0`)!.text).toBe(serialize(p.s));
     }
+  });
+
+  it('an app that forgets: the newest copy from the same kind of place is found, with its records, and they carry on', async () => {
+    const docs: Docs = new Map();
+    const before = await page(docs, 'u_rob', 'owner', null, 3);
+    before.run(60);
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    const life = before.lives.idOf(0)!;
+    // (An older one, and a newer one from somewhere else, aren't taken.)
+    docs.set('saves/older', { ...docs.get(`saves/${before.lives.browser()}`)!, updatedAt: '2020-01-01T00:00:00Z' });
+    docs.set('saves/elsewhere', { ...docs.get(`saves/${before.lives.browser()}`)!, updatedAt: '2990-01-01T00:00:00Z', where: 'iPhone Safari' });
+
+    const after = await page(docs, 'u_rob', 'owner', null, 8, { forgot: true });
+    expect(after.lives.browser()).not.toBe(before.lives.browser());
+    await settle();
+    expect(after.copies.length).toBe(1);
+    const copy = after.copies[0];
+    expect(copy.text).toBe(serialize(before.s));
+    expect(copy.records.map((r) => r.id)).toEqual([life]);
+    // What the page does with it: the room is loaded, and the newborn's record is gone.
+    after.s = deserialize(copy.text);
+    const age = before.lives.all()[0].ageSec;
+    after.lives.rejoin({ browser: copy.browser, room: copy.room, open: copy.open, records: copy.records, tick: after.s.tick });
+    for (let i = 0; i < 100; i++) after.lives.frame(after.s, step(after.s, []));
+    expect(after.lives.all().length).toBe(1);
+    expect(after.lives.idOf(0)).toBe(life);
+    expect(Math.round(after.lives.all()[0].ageSec - Math.round(age))).toBe(10);
+    expect(after.lives.all()[0].midLife).toBe(false);
+    expect(after.lives.browser()).toBe(before.lives.browser());
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    // The same slot and the same record go on: nothing new was made.
+    expect([...docs.keys()].filter((k) => k.includes('/life/'))).toEqual([`lives/u_rob/life/${life}`]);
+    expect(docs.get(`saves/${before.lives.browser()}/parts/0`)!.text).toBe(serialize(after.s));
+  });
+
+  it('nothing is sent while it looks, and an untouched newborn never stands in for a kept game', async () => {
+    const docs: Docs = new Map();
+    const p = await page(docs, 'u_rob', 'owner', null, 1, { forgot: true, worth: false });
+    p.cloud!.flush();
+    expect(p.log).toEqual([]);
+    await settle();
+    expect(p.copies).toEqual([]);
+    p.run(5);
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    expect([...docs.keys()].some((k) => k.startsWith('saves/'))).toBe(false);
+    expect([...docs.keys()].some((k) => k.startsWith('lives/'))).toBe(true);
+  });
+
+  it('a slow answer holds the sending up for 10 s at most, and is still offered when it comes', async () => {
+    const docs: Docs = new Map();
+    const before = await page(docs, 'u_rob', 'owner', null, 3);
+    before.run(5);
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    slow = 15_000;
+    const after = await page(docs, 'u_rob', 'owner', null, 8, { forgot: true, worth: false });
+    after.run(5);
+    vi.advanceTimersByTime(11_000);
+    await settle();
+    expect(after.copies.length).toBe(0);
+    after.cloud!.flush();
+    await settle();
+    expect(after.log.length).toBeGreaterThan(0);
+    for (let i = 0; i < 4; i++) {
+      vi.advanceTimersByTime(15_000);
+      await settle();
+    }
+    slow = 0;
+    expect(after.copies.length).toBe(1);
+  });
+
+  it('a copy whose parts don\'t add up is not offered; nor is one to anybody but the owner, or where there was a save', async () => {
+    const docs: Docs = new Map();
+    const before = await page(docs, 'u_rob', 'owner', null, 3);
+    before.run(5);
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    const other = await page(docs, 'u_1', 'interact', true, 8, { forgot: true });
+    const kept = await page(docs, 'u_rob', 'owner', null, 8, { forgot: false });
+    await settle();
+    expect([other.copies, kept.copies]).toEqual([[], []]);
+    docs.set(`saves/${before.lives.browser()}/parts/0`, { text: 'cut short' });
+    const broken = await page(docs, 'u_rob', 'owner', null, 8, { forgot: true });
+    await settle();
+    expect(broken.copies).toEqual([]);
   });
 
   it('a database that refuses is tried once, and then not again that visit', async () => {
