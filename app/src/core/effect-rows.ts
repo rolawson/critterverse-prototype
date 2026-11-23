@@ -3,6 +3,7 @@
 
 import { SCORED_KINDS, feelingEffects } from './balance.ts';
 import { defaultGenome, type Genome } from './genome.ts';
+import { HARM, HARM_KEY, HARM_MAX, HARM_MIN } from './harm.ts';
 import { KIND_NAMES } from './kindnames.ts';
 import { NEARBY, BODY_SOURCE, EFFECT_MAX, EFFECT_MIN, SENSE_LIMITS, effectKey, howOf, newFeelingField, senseKey, senseKeyField, type EffectField, type SenseField } from './overrides.ts';
 import { DRIVES, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
@@ -126,11 +127,16 @@ export function senseRows(): { key: string; given: number }[] {
   return [...out].map(([key, given]) => ({ key, given }));
 }
 
+/** The harm dial (harm.ts): one number, saved with the effects. */
+export function harmRow(): { key: string; given: number } {
+  return { key: HARM_KEY, given: HARM };
+}
+
 export { SENSE_LIMITS };
 export type { SenseField };
 
 export function knownEffectKeys(): Set<string> {
-  return new Set([...effectRows().map((r) => r.key), ...actionEffectKeys().keys(), ...senseRows().map((r) => r.key)]);
+  return new Set([...effectRows().map((r) => r.key), ...actionEffectKeys().keys(), ...senseRows().map((r) => r.key), HARM_KEY]);
 }
 
 /** The map the save endpoint writes: only known keys, finite numbers in range. Throws a plain sentence when it isn't. */
@@ -142,7 +148,7 @@ export function cleanEffects(body: unknown): Record<string, number> {
     if (!known.has(k)) throw new Error(`Not an effect the game has: ${k}`);
     if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`Not a number: ${k}`);
     const sense = senseKeyField(k);
-    const lim = sense ? SENSE_LIMITS[sense] : { min: EFFECT_MIN, max: EFFECT_MAX };
+    const lim = k === HARM_KEY ? { min: HARM_MIN, max: HARM_MAX } : sense ? SENSE_LIMITS[sense] : { min: EFFECT_MIN, max: EFFECT_MAX };
     if (v < lim.min || v > lim.max) throw new Error(`Out of range (${lim.min} to ${lim.max}): ${k}`);
     out[k] = v;
   }

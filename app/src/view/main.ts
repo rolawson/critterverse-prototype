@@ -5,6 +5,7 @@ import type { KindName, PieceName } from '../core/index.ts';
 import type { Critter, SimEvent, SimState, Thinking } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
 import { setEffectOverrides } from '../core/overrides.ts';
+import { harmFrom, setHarmDial } from '../core/harm.ts';
 // Rob's own effect numbers, saved from the dashboard's edit mode (/dashboard/ on the dev server). Vite reloads this tab when the file changes.
 import effectNumbers from '../../effects.json';
 import type { Frame } from './client.ts';
@@ -74,6 +75,7 @@ function makeClient(): LocalSimClient {
 
 // (The game's own entry is the only place the overrides go in; the tests never call this.)
 setEffectOverrides(effectNumbers as Record<string, number>);
+setHarmDial(harmFrom(effectNumbers as Record<string, number>));
 
 /** This browser has no save: a first visit, or it forgot (some apps do, see bringBack). */
 const startedWithNone = seedParam === null && loadSave() === null;

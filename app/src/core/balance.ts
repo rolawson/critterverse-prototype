@@ -36,6 +36,7 @@
 // there within that, it says so and gives the nearest.
 
 import { defaultGenome, type Genome } from './genome.ts';
+import { harmDial } from './harm.ts';
 import { KIND_NAMES } from './kindnames.ts';
 import { effectKey, howOf, isNearby, type EffectField } from './overrides.ts';
 import { DRIVES, FEELINGS, KINDS, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
@@ -520,7 +521,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
  */
 export function sleepCycleMin(g: Genome = defaultGenome()): number {
   const t = g.chem.drives.tiredness;
-  const perMin = t.driftPerSec * 60 + (exertion(g, g.body.walkEffortPerUnit * g.body.walkSpeed * 30 + effortOf(g, 'jump')).tiredness ?? 0);
+  const perMin = (t.driftPerSec * 60 + (exertion(g, g.body.walkEffortPerUnit * g.body.walkSpeed * 30 + effortOf(g, 'jump')).tiredness ?? 0)) * harmDial();
   if (perMin <= 0) return Infinity;
   return (g.body.sleepAbove - g.body.sleepWakeBelow) / perMin + (g.body.sleepMinSec + g.body.sleepMaxSec) / 2 / 60;
 }
@@ -548,8 +549,8 @@ function buildLine(g: Genome, d: DriveName, pace: number): { curve: number[]; bu
   let low = -1;
   const curve = [round(x)];
   for (let sec = 1; sec <= 20 * 60; sec++) {
-    let next = x + gene.driftPerSec * pace;
-    if (gene.climbShare > 0 && x > gene.climbsAbove) next += gene.climbShare * x;
+    let next = x + gene.driftPerSec * pace * (gene.driftPerSec > 0 ? harmDial() : 1);
+    if (gene.climbShare > 0 && x > gene.climbsAbove) next += gene.climbShare * x * harmDial();
     x = Math.min(1, Math.max(0, next * fade));
     if (low < 0 && x >= g.low.above) low = sec / 60;
     if (sec % 30 === 0) curve.push(Math.round(x * 1000) / 1000);
@@ -558,7 +559,11 @@ function buildLine(g: Genome, d: DriveName, pace: number): { curve: number[]; bu
 }
 
 /** One row per feeling: the two sides, the score, and the strongest of each. */
-export function feelingBalance(g: Genome = defaultGenome(), effects: FeelingEffect[] = feelingEffects(g)): FeelingBalance[] {
+export function feelingBalance(g: Genome = defaultGenome(), given: FeelingEffect[] = feelingEffects(g)): FeelingBalance[] {
+  // The harm dial (harm.ts) scales every rise, so the score, the totals and the build-up are what lands. The rows of
+  // `feelingEffects`, and the one number a card names, stay the game's own: the ones Rob edits.
+  const dial = harmDial();
+  const effects = dial === 1 ? given : given.map((e) => (e.dose > 0 ? { ...e, dose: round(e.dose * dial), amount: round(e.amount * dial) } : e));
   return DRIVES.map((d) => {
     const mine = effects.filter((e) => e.feeling === d);
     const natural = mine.filter((e) => e.who === 'itself').reduce((s, e) => s + e.dose, 0);
@@ -569,7 +574,7 @@ export function feelingBalance(g: Genome = defaultGenome(), effects: FeelingEffe
     const hi = Math.max(raised, eased);
     const score = hi > 0 ? Math.round((100 * Math.min(raised, eased)) / hi) : 100;
     const lean: Lean = score >= EVEN_FROM ? 'about even' : `${score >= A_LITTLE_FROM ? 'a little' : 'too'} ${eased > raised ? 'easy' : 'hard'}`;
-    const name = (e: FeelingEffect | undefined): string => (e ? `${what(e)} (${e.dose > 0 ? '+' : '−'}${round(Math.abs(e.dose))})` : 'nothing');
+    const name = (e: FeelingEffect | undefined): string => (e ? `${what(e)} (${e.dose > 0 ? '+' : '−'}${round(Math.abs(e.dose) / (e.dose > 0 ? dial : 1))})` : 'nothing');
     const strongest = (list: FeelingEffect[]): FeelingEffect | undefined => list.slice().sort((a, b) => Math.abs(b.dose) - Math.abs(a.dose))[0];
     const yours = strongest(mine.filter((e) => e.who === 'you' && e.dose < 0));
     return {
@@ -608,10 +613,11 @@ function fixFor(natural: number, up: FeelingEffect[], down: FeelingEffect[], rai
   // `size`: what it counts for in a minute; `shown`: one go, as the dashboard lists it (the same change in ×).
   type Lever = { label: string; size: number; shown: number; raises: boolean; natural: boolean };
   const levers: Lever[] = [
-    ...up.map((e) => ({ label: what(e), size: e.dose * e.often, shown: e.dose, raises: true, natural: false })),
+    // (A raise is shown as the game's own number, the one Rob edits, not what the dial lets land.)
+    ...up.map((e) => ({ label: what(e), size: e.dose * e.often, shown: e.dose / harmDial(), raises: true, natural: false })),
     ...down.map((e) => ({ label: what(e), size: -e.dose * e.often, shown: -e.dose, raises: false, natural: false })),
   ];
-  if (natural !== 0) levers.push({ label: 'its build-up by itself', size: Math.abs(natural), shown: Math.abs(natural), raises: natural > 0, natural: true });
+  if (natural !== 0) levers.push({ label: 'its build-up by itself', size: Math.abs(natural), shown: Math.abs(natural) / (natural > 0 ? harmDial() : 1), raises: natural > 0, natural: true });
   const heavyIsRaised = raised > eased;
   const heavy = Math.max(raised, eased);
   const light = Math.min(raised, eased);
