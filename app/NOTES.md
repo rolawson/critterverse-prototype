@@ -2097,7 +2097,7 @@ Built on branch `warmth-light-teaching` from Rob's play notes of 11/22 (the seco
 - **Warm bread.** A loaf from the box is at the room's air. It warms and cools like the soup (by the torch or cauldron; back to the room's air in a couple of minutes). Eaten warm (above the band): upset −0.02 and boredom −0.03 a bite (`warmBreadCalm`, `warmBreadFun`), and its warmth goes into the body as food's does. Cold bread just fills. A wisp shows over a warm loaf, its card says how warm it is, and "hot" works for it as for the soup.
 - **The refill hint**: tapping the empty bowl says "Empty: drag it right next to the cauldron and it refills in a few seconds"; the empty urn, "Empty: drag it next to the fountain at the far right to refill it". The refill buttons stay debug-only.
 - **"How well is it taught"** (`core/teaching.ts`, `teachingReport`): each known word, what it means and how sure (its strongest link), how many goes (or seconds, for an action) it took to learn against the test critters, the words it has wrong or is unsure of (corrected, torn between two meanings, still learning), and how often it did as told. New counters, all saved: a word's `heardAt` and `learnedIn {goes, sec}`, and the critter's `told` (the last command) and `obeyed` (the last 20 commands: 1 if it started that action within 10 s). A word learned before version 18 says "learned before the count" and isn't timed.
-- **The copy for Claude** (`view/cloud.ts`). Only where the page's database exists (the published phone page, once it has the `db` capability): `reports/<critter id>` (name, age, alive, the teaching report) and the save in parts under 200 KB (`saves/latest/parts/<i>`, then `saves/latest` with `{updatedAt, parts, version}`). At most once a minute and only when something changed, and when the page is hidden. One write at a time per document; every error is caught; nothing is written on load. At localhost there is no database, and it does nothing at all.
+- **The copy for Claude** (`view/cloud.ts`; what it sends and where changed 11/23, see "Play reports"). Only where the page's database exists (the published phone page, once it has the `db` capability): `reports/<critter id>` (name, age, alive, the teaching report) and the save in parts under 200 KB (`saves/latest/parts/<i>`, then `saves/latest` with `{updatedAt, parts, version}`). At most once a minute and only when something changed, and when the page is hidden. One write at a time per document; every error is caught; nothing is written on load. At localhost there is no database, and it does nothing at all.
 - **Save version 18.** A version 17 save loads and carries on: the cauldron gets a warmth (lit 1, out 0), the loaf room temperature, the critter its `told` and `obeyed`. A saved genome with the old torch and candle numbers gets today's (only if they equal the old defaults, so a tuned one keeps its own). The loader checks every new field's range.
 
 ### Measured
@@ -2309,3 +2309,30 @@ An old save loads with the house notice. The loaf dragged onto the ice box goes 
 ### Not built
 
 - The pouf and the mirror (LT1, LT2): later, not placed.
+
+## Play reports (11/23, on branch `player-reports`, not merged)
+
+Rob, 11/23: other players say critters die too fast, and nothing from their play was ever recorded. The warmth pass's phone reports were built for Rob's own phone, kept one slot per critter number (a new game starts at 0 again, so the next critter wrote over a dead one, and players over each other), and were never switched on. Nothing in `app/src/core` changed, so the measured balance stands and was not run again.
+
+### Try it (about 3 minutes)
+
+1. Open the panel's last fold, "Play reports". It says what is kept. Press "Copy play report".
+2. When a critter dies, the notice has "Copy play report" beside "Start a new pet".
+3. `node scripts/read-lives.ts <file or folder>` in `app/` prints what the reports say.
+
+### What was built
+
+- **One record per critter life** (`view/lives.ts`), under its own random id, written beside the save (`critters.lives.v1`). It has: the builds played (commit, "+" if files had changed, the day, and a mark for the tuned effect numbers), when, how long it lived, what it died of and how the record ended (died, new pet, crash, lost), seconds in each low state, the first low state, close calls, bites, hand feeds, pats, scoldings, lines said to it, words learned, falls, and its seven feelings every 15 s with the running counts of lines, pats and bites (at most 120 rows: past that every other row goes and the gap doubles). **Counts only: no name, no words, nothing said.** The newest 60 lives stay in the browser.
+- A life is marked `odd` if the page was sped up or the debug switch was on, and `midLife` if the critter was already alive when its record began. The reader sets both aside.
+- **Sending** (`view/cloud.ts`), where the page has a database and knows the viewer's id: `lives/<player>` and `lives/<player>/life/<life>`, at most once a minute, when the page is hidden, and when a critter dies. What could not be sent goes the next time. Rob (the owner) is on without asking and also sends `reports/<life>` (name, words, how well taught) and the save, as before; nobody else sends those. Anyone else is asked once ("Send them" or "No thanks") and can change it in the fold. Nothing is sent before a yes.
+- **Who can send** (the platform's rule, db.d.ts 0.2.98): the owner; a person invited as an Editor; and, on a Team or Enterprise plan, members at Contributor or above. Everyone else may only look, and gets "This page isn't allowed to send them from here". "Copy play report" is their way: the newest three lives as text, on the clipboard, or selected in a box where the page may not use it. An Editor can also publish over the game, so don't make testers Editors for this.
+
+### To switch it on (needs Rob's go each time it changes what the page may do)
+
+Publish the phone copy with `capabilities: { db: DB_RULES, user: {} }` (`DB_RULES` is in `cloud.ts`: everything is the owner's alone, except that each player writes and reads their own `lives/<id>`). Then list `lives` once, and once more at a lower level, which must show nothing of anyone else's. To read: list `lives` for the players, then each `lives/<player>/life`, saved to a folder (`out_dir`), then `read-lives.ts` on it.
+
+### Checked, and not
+
+- 714 tests pass on top of `e2e11a0` (19 more: 13 in `lives.test.ts`, 6 more in `cloud.test.ts`, which has a stand-in database that keeps the rules). The game runs the same with the recorder as without (the save is identical after 2 minutes).
+- In the browser, the built page with a stand-in database, at `15961f0` (before H3): asked, said yes, sent; a death sent at once, on the same record after a reload; the next pet on a record of its own; refused; the owner's page; no database; at phone width.
+- **Not:** the real database; a real phone; copying to the clipboard on iPhone inside the claude.ai frame (the box is the fallback); H3's build in the browser; anyone but a stand-in player.
