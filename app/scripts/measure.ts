@@ -45,6 +45,7 @@ import { lightEverything, meaningNow, sayAt } from '../src/core/testkit.ts';
 import { wlPass } from './wl.ts';
 // (Rob's own effect numbers from the dashboard's edit mode: measure uses them, the tests never do.)
 import { setEffectOverrides } from '../src/core/overrides.ts';
+import { HARM_KEY, harmDial, harmFrom, setHarmDial } from '../src/core/harm.ts';
 
 /** Reads effects.json (run from app/, as npm does), uses it, and prints the one line saying which changes are in. */
 function useEffectChanges(): void {
@@ -55,7 +56,11 @@ function useEffectChanges(): void {
     // none saved
   }
   setEffectOverrides(map);
-  const keys = Object.keys(map);
+  // (HARM=1 in front of the command measures without the dial, for a before and after.)
+  const asked = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.HARM;
+  setHarmDial(asked ? Number(asked) : harmFrom(map));
+  console.log(`Harm dial: ${Math.round(harmDial() * 100)}% of every rise lands${asked ? ' (from HARM, not the game)' : ''}.`);
+  const keys = Object.keys(map).filter((k) => k !== HARM_KEY);
   console.log(keys.length ? `Using ${keys.length} of Rob's effect change${keys.length === 1 ? '' : 's'} (effects.json): ${keys.map((k) => `${k.split('|').slice(0, 3).join(' / ')} = ${map[k]}`).join('; ')}` : "Effects: no changes (the game's own numbers).");
 }
 useEffectChanges();

@@ -12,6 +12,7 @@ import { DRIVES, TICK_HZ } from './types.ts';
 import type { DriveChanges } from './world.ts';
 import { climbTimesFor } from './heat.ts';
 import { feverClimbTimes } from './fever.ts';
+import { harmDial } from './harm.ts';
 
 /** Per-tick multiplier for something that halves every `halfLifeSec` seconds. */
 export function fadePerTick(halfLifeSec: number): number {
@@ -37,14 +38,18 @@ export function watchDrives(f: DriveWatcher | null): void {
   watcher = f;
 }
 
-/** Push a drive up. Returns the punishment released. */
+/**
+ * Push a drive up, by as much of `amount` as the harm dial lets land (harm.ts). Returns the punishment released, which
+ * is what it would be with the dial at 1: a softer hurt still teaches as much.
+ */
 export function raiseDrive(s: SimState, me: Critter, drive: number, amount: number, source: string, ev?: SimEvent[]): number {
   const level = me.chem.drives[drive];
-  const actual = Math.min(1 - level, Math.max(0, amount));
-  if (actual <= 0) return 0;
+  const full = Math.min(1 - level, Math.max(0, amount));
+  if (full <= 0) return 0;
+  const actual = Math.min(1 - level, full * harmDial());
   me.chem.drives[drive] = level + actual;
   watcher?.(s.tick, drive, actual, source);
-  const released = actual * me.genome.chem.punishmentPerDriveRise;
+  const released = full * me.genome.chem.punishmentPerDriveRise;
   me.chem.punishment = clamp01(me.chem.punishment + released);
   if (ev && released >= EVENT_FLOOR) ev.push({ type: 'punishment', tick: s.tick, amount: released, source });
   return released;
@@ -97,10 +102,10 @@ export function applyDriveChanges(
 
 /**
  * A drive that changes by itself, the way the drift does: no reward or punishment comes of it (walking tires it; a candle's
- * glow makes it drowsy). Negative amounts bring it down.
+ * glow makes it drowsy). Negative amounts bring it down. The harm dial scales a rise, never an easing.
  */
 export function driftDrive(me: Critter, drive: number, amount: number): void {
-  me.chem.drives[drive] = clamp01(me.chem.drives[drive] + amount);
+  me.chem.drives[drive] = clamp01(me.chem.drives[drive] + (amount > 0 ? amount * harmDial() : amount));
 }
 
 /** `driftDrive` for a set of changes (feeling name to amount), each times `scale`. */
@@ -123,15 +128,16 @@ export function injectPunishment(me: Critter, amount: number): void {
 /** One tick of the body's own clockwork: drives build up or fade, reward and punishment wear off. */
 export function tickChemistry(me: Critter): void {
   const g = me.genome.chem;
+  const dial = harmDial();
   for (let d = 0; d < DRIVES.length; d++) {
     const gene = g.drives[DRIVES[d] as DriveName];
     // How hot or cold it is speeds or slows how fast each feeling climbs by itself (H1, Rob's table: heat.ts). Only the
     // climb: a fade, and what things add or take away, are as they were. 1 inside the comfortable band.
     // (A fever, H2b: sore and tired climb faster by themselves too, on top of what its heat does.)
     const times = climbTimesFor(me, d) * feverClimbTimes(me, d);
-    let level = me.chem.drives[d] + (gene.driftPerSec > 0 ? gene.driftPerSec * times : gene.driftPerSec) / TICK_HZ;
+    let level = me.chem.drives[d] + (gene.driftPerSec > 0 ? gene.driftPerSec * times * dial : gene.driftPerSec) / TICK_HZ;
     // Once set off, upset and sore keep rising by themselves until something eases them (twelfth pass).
-    if (gene.climbShare > 0 && me.chem.drives[d] > gene.climbsAbove) level += (gene.climbShare * times * me.chem.drives[d]) / TICK_HZ;
+    if (gene.climbShare > 0 && me.chem.drives[d] > gene.climbsAbove) level += (gene.climbShare * times * dial * me.chem.drives[d]) / TICK_HZ;
     level *= fadePerTick(gene.halfLifeSec);
     me.chem.drives[d] = clamp01(level);
   }
