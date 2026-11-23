@@ -14,7 +14,7 @@ export const BADGE_R = 17;
  */
 export const badgeRules = { debug: false };
 
-type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'water' | 'play' | 'stop' | 'pat' | 'scold' | 'power' | 'bread';
+type BadgeIcon = 'light' | 'blow' | 'shut' | 'squeak' | 'refill' | 'water' | 'play' | 'stop' | 'pat' | 'scold' | 'power' | 'bread' | 'fly';
 
 /**
  * (H2a) The debug switch, as the page has it: the urn's refill button shows only with it on, since the fountain fills the
@@ -112,6 +112,24 @@ export function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, i
     ctx.lineTo(x + 4, y - 6);
     ctx.lineTo(x + 9, y + 4);
     ctx.stroke();
+  } else if (icon === 'fly') {
+    // Two arrows, out each way: "fly along the room".
+    ctx.strokeStyle = '#4f6475';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y);
+    ctx.lineTo(x + 10, y);
+    ctx.moveTo(x - 10, y);
+    ctx.lineTo(x - 5, y - 5);
+    ctx.moveTo(x - 10, y);
+    ctx.lineTo(x - 5, y + 5);
+    ctx.moveTo(x + 10, y);
+    ctx.lineTo(x + 5, y - 5);
+    ctx.moveTo(x + 10, y);
+    ctx.lineTo(x + 5, y + 5);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
   } else if (icon === 'bread') {
     // A finger pressing a button down: "press the bread box".
     ctx.fillStyle = '#9c6b3f';
@@ -169,6 +187,10 @@ export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number
   if (o.kind === 'lamp') return { x, y: FLOOR_Y - 130 - lift, icon: 'power' };
   // (H2a: press the bread box, whether or not a loaf is out; with one out it clunks.)
   if (o.kind === 'breadbox') return { x: x + 44, y: FLOOR_Y - 70 - lift, icon: 'bread' };
+  // (H3: the ice box's switch, beside it; the buttons for what is in it go above it: `iceboxItemSpots`.)
+  if (o.kind === 'icebox') return { x: x + 46, y: FLOOR_Y - 26 - lift, icon: 'power' };
+  // (H3: the fan bot's button, below it: off to on, on to flying, flying to off. It shows what a press does next.)
+  if (o.kind === 'fan') return { x, y: FLOOR_Y + 22 - lift, icon: o.state === 'off' ? 'power' : o.state === 'on' ? 'fly' : 'stop' };
   return null;
 }
 
@@ -212,3 +234,28 @@ export function hasControl(s: SimState, id: number): boolean {
   const o = s.objects.find((t) => t.id === id);
   return !!o && badgeSpot(s, o, roomToPx(o.x)) !== null;
 }
+
+/** How far apart the ice box's item buttons sit, and how high above it (stage pixels). */
+const ITEM_GAP = 50;
+const ITEM_UP = 92;
+
+/**
+ * (H3, Rob 11/22: "Ice box has a ui button for each thing.") Where the buttons for what is in the ice box sit: a row
+ * above it, one for each thing, first put in on the left. Shown with its switch, after you tap it.
+ */
+export function iceboxItemSpots(s: SimState, box: SimState['objects'][number], x: number): { x: number; y: number; id: number }[] {
+  const inside = s.icebox ?? [];
+  const lift = heldLift(s, box);
+  return inside.map((id, i) => ({ x: x + (i - (inside.length - 1) / 2) * ITEM_GAP, y: FLOOR_Y - ITEM_UP - lift, id }));
+}
+
+/** Is this point on one of the ice box's item buttons, while its buttons show (`open` is the ice box)? The thing's id. */
+export function iceboxItemAt(s: SimState, px: number, py: number, open: number | null | undefined): number | null {
+  const box = s.objects.find((o) => o.id === open && o.kind === 'icebox');
+  if (!box) return null;
+  for (const b of iceboxItemSpots(s, box, roomToPx(box.x))) if (Math.hypot(px - b.x, py - b.y) < ITEM_R + 6) return b.id;
+  return null;
+}
+
+/** An item button's size: a little bigger than a badge, to hold a small picture of the thing. */
+export const ITEM_R = 21;

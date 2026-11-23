@@ -6,17 +6,18 @@ import { beginAction } from './action.ts';
 import { defaultGenome } from './genome.ts';
 import { addCritter, asOneCritterSave, canDo, createSim, deserialize, deserializeWithNotes, inSight, roomWidth, serialize, step, visibility } from './sim.ts';
 import { groundAt, heightOf, ladderReaches, surfaceOf } from './room.ts';
-import { noDeath, ticks } from './testkit.ts';
+import { noDeath, ticks, preH3Layout } from './testkit.ts';
 import type { Critter, SimEvent, SimState, VerbName } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
-import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HEIGHT, ROOMS } from './world.ts';
+import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, PLATFORM_HEIGHT, ROOMS } from './world.ts';
 
 const PAIN = DRIVES.indexOf('pain');
 const FEAR = DRIVES.indexOf('fear');
 const TOUCH: VerbName[] = ['push', 'hit', 'eat', 'grab', 'carry', 'throw'];
 
+// (Laid out as before H3, for the tests of how levels work; the layout tests use the room as it is.)
 function full(seed = 1): SimState {
-  return createSim(seed, noDeath(), 'full');
+  return preH3Layout(createSim(seed, noDeath(), 'full'));
 }
 
 function thing(s: SimState, kind: string) {
@@ -86,15 +87,11 @@ describe('R1: every place is a spot along the room and a level', () => {
 });
 
 describe('R1: the full room is wider, with a stoop, a ladder, two shelves and two wall spots', () => {
-  it('is 340 wide; every thing is where it was, and the new stretch has the structure', () => {
-    const s = full();
+  it('is 340 wide, with the stoop, the ladder at the high shelf, the low shelf and two wall spots (H3 laid it out in Rob\'s areas: h3.test.ts)', () => {
+    const s = createSim(1, noDeath(), 'full');
     expect(roomWidth(s)).toBe(340);
-    // (H1 put the torch on the first wall spot, the cauldron under the second and the soup bowl beside it; H2a's bread
-    // box, loaf, fountain and basket went into the new stretch: everything older is where it was.)
-    const moved = ['torch', 'cauldron', 'soup', 'bread', 'breadbox', 'fountain', 'basket'];
-    expect(Math.max(...ROOMS.full.things.filter((t) => !moved.includes(t.kind)).map((t) => t.x))).toBeLessThanOrEqual(225);
-    const st = s.structure!;
-    for (const x of [st.stoop - PIECE_DEFS.stoop.half, st.lowShelf - PIECE_DEFS.lowShelf.half, st.highShelf - PIECE_DEFS.highShelf.half]) expect(x).toBeGreaterThan(230);
+    expect(s.structure).toEqual(ROOMS.full.structure);
+    for (const k of PIECES) expect(s.structure![k]).toBeGreaterThan(0);
     expect(ROOMS.full.wallSpots).toHaveLength(2);
     expect(ladderReaches(s)).toBe(true);
     // Room for two: a second critter comes in, and there is floor to spare.
@@ -310,7 +307,7 @@ describe('R1: Rob can drag the stoop, the ladder and the shelves', () => {
 });
 
 describe('R1: saves', () => {
-  it('a version 14 save loads with everything at its old place: the floor, or the platform', () => {
+  it('a version 14 save loads into H3\'s room: the structure, every thing where the room puts it, and a critter up on something on the floor', () => {
     const s = full(12);
     const me = s.critters[0];
     const platform = thing(s, 'platform');
@@ -321,15 +318,19 @@ describe('R1: saves', () => {
     me.brain.redecideAt = s.tick + ticks(30);
     const before = JSON.parse(serialize(s)) as SimState;
     const loaded = deserialize(asVersion14(s));
-    expect(loaded.version).toBe(18);
+    expect(loaded.version).toBe(19);
     expect(loaded.structure).toEqual(ROOMS.full.structure);
-    expect(loaded.critters[0].pet.perch).toBe(platform.id);
-    expect(loaded.critters[0].pet.up).toBeCloseTo(PLATFORM_HEIGHT, 9);
+    // (H3, Rob 11/22: an old save is laid out in the new areas, so a critter up on something comes down where it is.)
+    expect(loaded.critters[0].pet.perch).toBe(FLOOR);
+    // (Standing where it was: on H3's stoop, if that is where it is now.)
+    const st = loaded.structure!;
+    expect(loaded.critters[0].pet.up).toBe(Math.abs(loaded.critters[0].pet.x - st.stoop) <= PIECE_DEFS.stoop.half ? PIECE_DEFS.stoop.height : 0);
     expect(loaded.critters[0].pet.ladder).toBe(0);
     expect(loaded.critters[0].pet.x).toBe(before.critters[0].pet.x);
     for (const o of loaded.objects) {
-      const was = before.objects.find((b) => b.id === o.id)!;
-      expect([o.x, o.on]).toEqual([was.x, was.on]);
+      const home = ROOMS.full.things.find((r) => r.kind === o.kind)!;
+      if (o.kind === 'hand') continue;
+      expect([o.kind, o.x, o.on]).toEqual([o.kind, home.x, home.on ?? FLOOR]);
     }
     // A one-critter save (version 13) too, and a classic room.
     expect(deserialize(JSON.stringify(asOneCritterSave(full(13)))).structure).toEqual(ROOMS.full.structure);
@@ -363,7 +364,7 @@ describe('R1: saves', () => {
     const classic = JSON.parse(serialize(createSim(15)));
     classic.objects[0].on = HIGH_SHELF;
     expect(() => deserialize(JSON.stringify(classic))).toThrow();
-    expect(deserializeWithNotes(serialize(s)).state.version).toBe(18);
+    expect(deserializeWithNotes(serialize(s)).state.version).toBe(19);
   });
 });
 

@@ -423,6 +423,14 @@ export interface Genome {
      */
     sleepNeedsQuiet: number;
     sleepWindowNear: number;
+    /**
+     * Near the fountain it sleeps more easily (H3, Rob 11/22: "much like proximity to lamp makes it harder to sleep"):
+     * within a sound's `lulls` steps (the fountain's), it can go to sleep once it is `lullSleepShare` of `sleepAbove` tired,
+     * and sleep there eases tiredness `lullSleepTimes` as fast. A light or a window still keeps it from going to sleep
+     * there by itself.
+     */
+    lullSleepShare: number;
+    lullSleepTimes: number;
     /** A sleep lasts until it has slept off its tiredness down to this level, but at least and at most these long. */
     sleepWakeBelow: number;
     /**
@@ -755,8 +763,17 @@ export interface Genome {
     fountainDrowsyPerSec: number;
     fountainUsedEverySec: number;
     fountainSoundPull: number;
-    /** The basket (H2a): how many things it holds. */
-    basketHolds: number;
+    /** The ice box (H2a's basket; H3): how many things it holds (Rob, 11/22: 3). */
+    iceboxHolds: number;
+    /** Within this many steps of the fountain, it sleeps more easily (H3: its sound's `lulls`; `body.lullSleepShare`). */
+    fountainLullRange: number;
+    /**
+     * The fan bot (H3, Rob's TE11). Flying (its move setting), it goes `fanSpeed` steps a second along the room and back.
+     * On or flying, it blows out a lit candle or the lit torch within `fanBlowRange` steps along the room. Its cold is
+     * `heat.fanCold`.
+     */
+    fanSpeed: number;
+    fanBlowRange: number;
     /**
      * The plant's fruit (H2b, Rob's TE14). After the flower, `fruitStageSec[0]` later a fruit grows on it, `[1]` later a
      * second, `[2]` later one falls, `[3]` later the other falls and the flower goes, and `[4]` later it is a bud again
@@ -946,11 +963,24 @@ export interface Genome {
     /**
      * Water by its warmth (H2b, Rob's TE18): every drink fills the same (`world.waterFill`); cold water eases tiredness
      * (`world.waterRefresh`), tepid water only fills (and its small calm), warm water tires it `waterWarmTires`. The
-     * fountain's water is `fountainWater` (tepid); in the urn it drifts toward the air where it stands, as the soup does,
+     * fountain's water is `fountainWater` (cold since H3); in the urn it drifts toward the air where it stands, as the soup does,
      * so an urn by the lit torch or the lit cauldron warms.
      */
     waterWarmTires: number;
     fountainWater: number;
+    /**
+     * The ice box, switched on (H3, Rob 11/22): what is in it cools toward `iceboxCold`, the gap halving every
+     * `iceboxHalfLifeSec` (hot soup cold in about 30 s; TE10). Switched off, what is in it goes toward the room's air, as
+     * food does (`foodHalfLifeSec`).
+     */
+    iceboxCold: number;
+    iceboxHalfLifeSec: number;
+    /**
+     * The fan bot's cold (H3, TE11, TE5): on or flying, it cools the air by `fanCold`, less the further away along the room
+     * and in height, to nothing at `fanRange` steps. It hangs in the air, so the floor under it cools by less than this.
+     */
+    fanCold: number;
+    fanRange: number;
     /**
      * Warm things warm it (Rob, 11/22: "it would be nice to have warming elements"). Beside the plain drift toward the air,
      * a critter in a warm thing's heat (the heat its things add to the air where it stands, past the room's own) warms
@@ -1250,11 +1280,11 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'feel:boredom', output: 'jump', weight: 0.2 },
         { tract: 'decision', input: 'bias', output: 'come', weight: 0.4 },
         { tract: 'decision', input: 'bias', output: 'rest', weight: -0.6 },
-        // H2a: a word for the bread box, the fountain or the basket turns its head to it. (Nothing about pressing the box
+        // H2a: a word for the bread box, the fountain or the ice box turns its head to it. (Nothing about pressing the box
         // when hungry: whether it learns that is B4's question, measured, not written.)
         { tract: 'attention', input: 'hear:bread box', output: 'bread box', weight: 0.9 },
         { tract: 'attention', input: 'hear:fountain', output: 'fountain', weight: 0.9 },
-        { tract: 'attention', input: 'hear:basket', output: 'basket', weight: 0.9 },
+        { tract: 'attention', input: 'hear:ice box', output: 'ice box', weight: 0.9 },
         // H2b: a word for the fruit, ripe or overripe, turns its head to it.
         { tract: 'attention', input: 'hear:fruit', output: 'fruit', weight: 0.9 },
         { tract: 'attention', input: 'hear:overripe fruit', output: 'overripe fruit', weight: 0.9 },
@@ -1407,6 +1437,9 @@ export function defaultGenome(): Genome {
       sleepAbove: 0.6,
       sleepNeedsQuiet: 1,
       sleepWindowNear: 5,
+      // (H3, HQ's defaults for Rob's "promote sleep": the lamp's rule turned round.)
+      lullSleepShare: 0.8,
+      lullSleepTimes: 1.25,
       sleepWakeBelow: 0.06,
       hungerWakesAbove: 0.8,
       sleepMinSec: 20,
@@ -1569,7 +1602,12 @@ export function defaultGenome(): Genome {
       fountainDrowsyPerSec: 0.002,
       fountainUsedEverySec: 10,
       fountainSoundPull: 0.05,
-      basketHolds: 4,
+      // (H3, Rob 11/22: 3; the basket held 4.)
+      iceboxHolds: 3,
+      fountainLullRange: 30,
+      // (H3 defaults: end to end and back in about 2 minutes; it blows out a flame it comes right over.)
+      fanSpeed: 6,
+      fanBlowRange: 10,
       // (H2b, 11/21: defaults, not tuned. A ripe fruit fills more than a whole loaf (0.45), an overripe one less; ripe 2
       // minutes on the floor, overripe 3, then gone. After the flower, about 3.5 minutes to the first fallen fruit.)
       fruitStageSec: [90, 60, 60, 60, 120],
@@ -1672,9 +1710,17 @@ export function defaultGenome(): Genome {
       fillRange: 14,
       fillSec: 8,
       feelRamp: 0.1,
-      // (H2b: warm water tires it a little, as hot soup's sleepiness does; the fountain's water is the room's air.)
+      // (H2b: warm water tires it a little, as hot soup's sleepiness does. H3, Rob 11/22: the fountain's water is cold, as
+      // cold as the cauldron's cold soup; it is tepid in about 2 minutes in the room's air.)
       waterWarmTires: 0.05,
-      fountainWater: 0.5,
+      fountainWater: 0.1,
+      iceboxCold: 0.1,
+      iceboxHalfLifeSec: 17,
+      // (Under it, on the floor, the air is about 0.27, cold; 12 steps to the side still cold, 0.30; 18, the band's edge.
+      // On the bed under it, the bed's own warmth keeps it just inside the band. A fever runs its course faster in the
+      // cold: `sick.fever.coolTimes`.)
+      fanCold: 0.5,
+      fanRange: 45,
       // (11/22, Rob's warming things: a cold critter (0.2) is back in the band in about 1.5 minutes by the lit torch or
       // asleep on the bed; away from every warm thing, at the plain pace, about 5 to 9 minutes.)
       warmPerSec: 0.0012,

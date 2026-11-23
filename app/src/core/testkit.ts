@@ -6,7 +6,8 @@ import { meaningName, meaningOf, pendingLive } from './language.ts';
 import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
 import { LAYOUT_V6, asOneCritterSave, inSight, run, serialize, step, upgradeLayout } from './sim.ts';
-import type { ClassName, Command, Critter, DriveName, MeaningKind, SimEvent, SimState, VerbName, WorldObject, YelpName } from './types.ts';
+import type { ClassName, Command, Critter, DriveName, KindName, MeaningKind, SimEvent, SimState, VerbName, WorldObject, YelpName } from './types.ts';
+import { AIR, FLOOR, LOW_SHELF, WALL_SPOT } from './world.ts';
 import { CLASSES, DRIVES, FEELINGS, TICK_HZ, VERBS, currentLayout } from './types.ts';
 
 export interface TeachOptions {
@@ -518,6 +519,8 @@ export function appleInstead(s: SimState): WorldObject {
     box.state = 'ready';
     box.cls = CLASSES.indexOf('bread box');
   }
+  // (H3's spare loaves go too: as before H3, the bread box has no loaf to give while the apple is out.)
+  s.objects = s.objects.filter((t) => t.kind !== 'bread' || t.present || s.icebox?.includes(t.id));
   return o;
 }
 
@@ -541,8 +544,8 @@ export function removeThing(o: WorldObject): void {
  * no room, and things with no kind or state. Made from a pet in the classic room.
  */
 export function asVersion6Save(s: SimState): string {
-  const copy = JSON.parse(serialize(s)) as SimState;
-  upgradeLayout(copy, currentLayout(), LAYOUT_V6);
+  const copy = JSON.parse(asVersion18Save(s)) as SimState;
+  upgradeLayout(copy, copy.layout, LAYOUT_V6);
   // Its genome had no instincts about anything newer.
   const known = new Set<string>([...LAYOUT_V6.classes, ...LAYOUT_V6.verbs, ...LAYOUT_V6.drives, 'bias']);
   const names = (label: string): string[] => (label === 'bias' ? [] : label.split('+').map((p) => p.slice(p.indexOf(':') + 1)));
@@ -583,18 +586,18 @@ export const LAYOUT_V8 = {
  * squeaks. Made from a pet on the floor, not holding anything new.
  */
 export function asVersion8Save(s: SimState): string {
-  const copy = JSON.parse(serialize(s)) as SimState;
+  const copy = JSON.parse(asVersion18Save(s)) as SimState;
   copy.objects = copy.objects.filter((o) => (LAYOUT_V8.classes as string[]).includes(CLASSES[o.cls]));
-  // (Its food was the apple: H2a's loaf, as that build had it. And no basket or fountain.)
+  // (Its food was the apple: H2a's loaf, as that build had it. And no ice box or fountain.)
   for (const o of copy.objects) {
     if (o.kind !== 'bread') continue;
     o.kind = 'food';
     o.state = '';
   }
-  delete copy.basket;
+  delete copy.icebox;
   delete copy.fountain;
   if (copy.critters[0].pet.attention >= 0 && !(LAYOUT_V8.classes as string[]).includes(CLASSES[copy.critters[0].pet.attention])) copy.critters[0].pet.attention = -1;
-  upgradeLayout(copy, currentLayout(), LAYOUT_V8);
+  upgradeLayout(copy, copy.layout, LAYOUT_V8);
   const known = new Set<string>([...LAYOUT_V8.classes, ...LAYOUT_V8.verbs, ...LAYOUT_V8.drives, ...LAYOUT_V8.states, 'bias']);
   const names = (label: string): string[] => (label === 'bias' ? [] : label.split('+').map((p) => p.slice(p.indexOf(':') + 1)));
   copy.critters[0].genome.brain.instincts = copy.critters[0].genome.brain.instincts.filter((g) => [...names(g.input), g.output].every((n) => known.has(n)));
@@ -671,11 +674,11 @@ export function meaningNow(s: SimState, word: string): { meaning: string; known:
 }
 
 /**
- * A save as R1's build wrote it (version 15, the full room): the apple, no bread box, fountain or basket, and (since H1
+ * A save as R1's build wrote it (version 15, the full room): the apple, no bread box, fountain or ice box, and (since H1
  * and H2a met on main, 11/21) none of H1 either: no torch or cauldron, no wall spots, no temperatures, no traits.
  */
 export function asR1Save(s: SimState): string {
-  const copy = JSON.parse(serialize(s)) as SimState;
+  const copy = JSON.parse(asVersion18Save(s)) as SimState;
   // (H2b: nor the plant's fruit, which came after.)
   const NEW_KINDS = ['breadbox', 'fountain', 'basket', 'torch', 'cauldron', 'fruit'];
   const NEW_CLASSES = ['bread box', 'fountain', 'basket', 'torch', 'lit torch', 'cauldron', 'lit cauldron', 'fruit', 'overripe fruit'];
@@ -706,10 +709,10 @@ export function asR1Save(s: SimState): string {
     o.kind = 'food';
     o.state = '';
   }
-  delete copy.basket;
+  delete (copy as { basket?: unknown }).basket;
   delete copy.fountain;
-  for (const c of copy.critters) if (c.pet.attention >= 0 && NEW_CLASSES.includes(CLASSES[c.pet.attention])) c.pet.attention = -1;
-  const cur = currentLayout();
+  for (const c of copy.critters) if (c.pet.attention >= 0 && NEW_CLASSES.includes(V18_CLASSES[c.pet.attention])) c.pet.attention = -1;
+  const cur = { ...currentLayout(), classes: [...V18_CLASSES] };
   const old = { ...cur, classes: cur.classes.filter((x) => !NEW_CLASSES.includes(x)) };
   upgradeLayout(copy, cur, old);
   for (const c of copy.critters) c.genome.brain.instincts = c.genome.brain.instincts.filter((g) => !NEW_CLASSES.some((n) => g.input.endsWith(`:${n}`) || g.output === n));
@@ -722,11 +725,95 @@ export function asR1Save(s: SimState): string {
  * no warmth, words with links for hot and cold only, and the plant no further than its flower.
  */
 /**
+ * Where everything was in the full room before H3 laid it out in Rob's areas (R1 to H2b; the fan bot, new in H3, off
+ * over the middle, and away). For tests of how things work that were written against that layout: the lamp by the bed, the jambox
+ * on the floor, the fountain far from the bed. The play mat stays where H3 put it (it is the room's, not the save's).
+ */
+const PRE_H3: Partial<Record<KindName, { x: number; on?: number }>> = {
+  bread: { x: 271 }, ball: { x: 122 }, bed: { x: 14 }, candle: { x: 167 }, jack: { x: 185 }, doll: { x: 32 }, lamp: { x: 45 },
+  trampoline: { x: 203 }, hand: { x: 122 }, platform: { x: 150 }, soup: { x: 232 }, jambox: { x: 221 }, plant: { x: 97 },
+  urn: { x: 84 }, torch: { x: 176, on: WALL_SPOT }, cauldron: { x: 244 }, breadbox: { x: 258 }, fountain: { x: 322 },
+  icebox: { x: 292, on: LOW_SHELF }, fruit: { x: 97 }, fan: { x: 200, on: AIR },
+};
+export function preH3Layout(s: SimState): SimState {
+  if (s.room !== 'full') return s;
+  s.structure = { stoop: 258, lowShelf: 292, ladder: 309, highShelf: 322 };
+  s.wallSpots = [176, 244];
+  for (const o of s.objects) {
+    const p = PRE_H3[o.kind];
+    if (!p) continue;
+    o.x = p.x;
+    o.homeX = p.x;
+    o.on = p.on ?? FLOOR;
+    // (There was no fan bot before H3: it is away, so it is nothing to look at.)
+    if (o.kind === 'fan') o.present = false;
+  }
+  for (const c of s.critters) c.pet.x = 122;
+  return s;
+}
+
+/** The classes as version 18 had them (11/22, before H3): the ice box was the basket, and there was no fan bot. */
+const V18_CLASSES: string[] = (CLASSES as readonly string[]).filter((c) => c !== 'fan bot' && c !== 'turning fan bot').map((c) => (c === 'ice box' ? 'basket' : c));
+
+/**
+ * A save as the build of 11/22 before H3 wrote it (version 18): the basket (holding up to 4, its kind and class
+ * "basket", no state), no fan bot, one loaf and two fruit in the room, and none of H3's genome numbers (the fountain's
+ * water tepid). Things stay where they are: loading lays the full room out in H3's areas anyway.
+ */
+export function asVersion18Save(s: SimState): string {
+  const copy = JSON.parse(serialize(s)) as SimState;
+  (copy as { version: number }).version = 18;
+  const kept = new Set(copy.icebox ?? []);
+  const held = new Set(copy.critters.map((c) => c.pet.holding));
+  // (One loaf and two fruit: drop the spares that are away, and the fan bot.)
+  let loaves = 0;
+  let fruit = 0;
+  copy.objects = copy.objects.filter((o) => {
+    if (o.kind === 'fan') return false;
+    const away = !o.present && !kept.has(o.id) && !held.has(o.id) && copy.youHold !== o.id;
+    if (o.kind === 'bread') return ++loaves <= 1 || !away ? true : (loaves--, false);
+    if (o.kind === 'fruit') return o.fellAt !== undefined || !away || ++fruit <= 2 - copy.objects.filter((t) => t.kind === 'fruit' && t.fellAt !== undefined).length;
+    return true;
+  });
+  for (const o of copy.objects) {
+    delete o.dir;
+    if (o.kind !== 'icebox') continue;
+    (o as { kind: string }).kind = 'basket';
+    o.state = '';
+  }
+  if (copy.icebox) (copy as { basket?: number[] }).basket = copy.icebox;
+  delete copy.icebox;
+  for (const c of copy.critters) {
+    if (c.pet.attention >= 0 && (CLASSES[c.pet.attention] === 'fan bot' || CLASSES[c.pet.attention] === 'turning fan bot')) c.pet.attention = -1;
+  }
+  const cur = currentLayout();
+  const old = { ...cur, classes: cur.classes.filter((x) => x !== 'fan bot' && x !== 'turning fan bot') };
+  upgradeLayout(copy, cur, old);
+  (copy as { layout: unknown }).layout = { ...old, classes: old.classes.map((x) => (x === 'ice box' ? 'basket' : x)) };
+  for (const o of copy.objects) o.cls = V18_CLASSES.indexOf(CLASSES[o.cls] === 'ice box' ? 'basket' : CLASSES[o.cls]);
+  for (const c of copy.critters) {
+    c.genome.brain.instincts = c.genome.brain.instincts
+      .filter((g) => !['fan bot', 'turning fan bot'].some((n) => g.input.endsWith(`:${n}`) || g.output === n))
+      .map((g) => ({ ...g, input: g.input.replace(':ice box', ':basket'), output: g.output === 'ice box' ? 'basket' : g.output }));
+    const w = c.genome.world as Partial<Genome['world']> & { basketHolds?: number };
+    w.basketHolds = 4;
+    for (const k of ['iceboxHolds', 'fountainLullRange', 'fanSpeed', 'fanBlowRange'] as const) delete w[k];
+    const h = c.genome.heat as Partial<Genome['heat']>;
+    h.fountainWater = 0.5;
+    for (const k of ['iceboxCold', 'iceboxHalfLifeSec', 'fanCold', 'fanRange'] as const) delete h[k];
+    const b = c.genome.body as Partial<Genome['body']>;
+    delete b.lullSleepShare;
+    delete b.lullSleepTimes;
+  }
+  return JSON.stringify(copy);
+}
+
+/**
  * The room as a version 17 save (H2b, before 11/22's warmth, light and teaching report) had it: no warmth of the
  * cauldron's own, no temperature on the loaf, no commands counted, and no count of how its words were learned.
  */
 export function asVersion17Save(s: SimState): string {
-  const copy = JSON.parse(serialize(s)) as SimState;
+  const copy = JSON.parse(asVersion18Save(s)) as SimState;
   (copy as { version: number }).version = 17;
   for (const o of copy.objects) {
     delete o.warmth;
@@ -756,7 +843,8 @@ export function asVersion16Save(s: SimState): string {
   const NEW_CLASSES = ['fruit', 'overripe fruit'];
   (copy as { version: number }).version = 16;
   copy.objects = copy.objects.filter((o) => o.kind !== 'fruit');
-  if (copy.basket) copy.basket = copy.basket.filter((id) => copy.objects.some((o) => o.id === id));
+  const kept = (copy as { basket?: number[] }).basket;
+  if (kept) (copy as { basket?: number[] }).basket = kept.filter((id) => copy.objects.some((o) => o.id === id));
   for (const o of copy.objects) {
     if (o.kind === 'urn') delete o.temp;
     if (o.kind === 'plant' && !['sprout', 'seedling', 'leafy', 'bud', 'flower'].includes(o.state)) {
@@ -775,7 +863,7 @@ export function asVersion16Save(s: SimState): string {
   }
   if (copy.youHold >= 0 && !copy.objects.some((o) => o.id === copy.youHold)) copy.youHold = -1;
   for (const c of copy.critters) if (c.pet.attention >= 0 && NEW_CLASSES.includes(CLASSES[c.pet.attention])) c.pet.attention = -1;
-  const cur = currentLayout();
+  const cur = copy.layout;
   const old = { ...cur, classes: cur.classes.filter((x) => !NEW_CLASSES.includes(x)) };
   upgradeLayout(copy, cur, old);
   for (const c of copy.critters) c.genome.brain.instincts = c.genome.brain.instincts.filter((g) => !NEW_CLASSES.some((n) => g.input.endsWith(`:${n}`) || g.output === n));

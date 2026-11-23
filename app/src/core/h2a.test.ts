@@ -1,6 +1,6 @@
 // H2a, food and water from somewhere, and sickness defined once (11/21). One test (or a few) for each of "H2a is done
 // when" in the brief: the bread box and its one loaf, the loaf's three bites, the word for the apple carrying over, old
-// saves, the fountain, the basket, no returning apple in the full room (X3), and the sickness definitions (SK1, SK2,
+// saves, the fountain, the ice box, no returning apple in the full room (X3), and the sickness definitions (SK1, SK2,
 // SK5). `npm run measure -- h2` measures the rest (B4's question, one loaf and two critters, the fountain watched,
 // teaching time, harshness).
 
@@ -12,7 +12,7 @@ import { asR1Save, knows, teachNoun, ticks } from './testkit.ts';
 import { FOUNTAIN_SOUND } from './things/fountain.ts';
 import type { ClassName, Critter, DriveName, SimEvent, SimState, VerbName } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
-import { LOW_SHELF, ROOMS, sensesOf } from './world.ts';
+import { FLOOR, LOW_SHELF, ROOMS, sensesOf } from './world.ts';
 
 const D = (n: DriveName): number => DRIVES.indexOf(n);
 const C = (n: ClassName): number => CLASSES.indexOf(n);
@@ -85,10 +85,10 @@ describe('H2a: the bread box (W2)', () => {
     expect(loaf.state).toBe('whole');
     expect(loaf.x).toBeCloseTo(box.x + s.critters[0].genome.world.breadOutSide, 6);
     expect(box.state).toBe('given');
-    // Only one loaf ever: there is one in the room, and a second press gives nothing.
+    // Only one loaf out at a time: there is one in the room, and a second press gives nothing.
     ev = step(s, [{ type: 'toggle', id: box.id }]);
     expect(ev.some((e) => e.type === 'pressed' && !e.gave)).toBe(true);
-    expect(s.objects.filter((o) => o.kind === 'bread')).toHaveLength(1);
+    expect(s.objects.filter((o) => o.kind === 'bread' && o.present)).toHaveLength(1);
   });
 
   it('a critter presses it too (push or hit): with no loaf out, a loaf; with one out, a clunk', () => {
@@ -114,14 +114,15 @@ describe('H2a: the bread box (W2)', () => {
     expect(ev.some((e) => e.type === 'disappointed' && e.target === 'bread box')).toBe(true);
   });
 
-  it('the loaf in the basket still counts: the box clunks', () => {
+  it('a loaf kept in the ice box is not out: the box gives another (H3, Rob 11/22)', () => {
     const s = createSim(4, stillGenome(), 'full');
     const loaf = thing(s, 'bread');
-    step(s, [{ type: 'basket', id: loaf.id, put: true }]);
+    step(s, [{ type: 'icebox', id: loaf.id, put: true }]);
     expect(loaf.present).toBe(false);
     const ev = step(s, [{ type: 'toggle', id: thing(s, 'breadbox').id }]);
-    expect(ev.some((e) => e.type === 'pressed' && !e.gave)).toBe(true);
+    expect(ev.some((e) => e.type === 'pressed' && e.gave)).toBe(true);
     expect(loaf.present).toBe(false);
+    expect(s.objects.filter((o) => o.kind === 'bread' && o.present)).toHaveLength(1);
   });
 });
 
@@ -179,14 +180,15 @@ describe('H2a: bread in place of the apple (TE13)', () => {
     run(s, ticks(20));
     const { state: loaded, notes } = deserializeWithNotes(asR1Save(s));
     // (Brought up to H1's version 16 on the way, with its torch and cauldron, and to H2b's 17, with the plant's fruit.)
-    expect(loaded.version).toBe(18);
+    expect(loaded.version).toBe(19);
     expect(notes.breadForApple).toBe(true);
-    expect(notes.addedThings.sort()).toEqual(['basket', 'breadbox', 'cauldron', 'fountain', 'fruit', 'torch']);
+    // (H3: and the fan bot, and the spare loaves.)
+    expect(notes.addedThings.sort()).toEqual(['bread', 'breadbox', 'cauldron', 'fan', 'fountain', 'fruit', 'icebox', 'torch']);
     expect(loaded.objects.some((o) => o.kind === 'food')).toBe(false);
     const loaf = thing(loaded, 'bread');
     expect(loaf.cls).toBe(C('food'));
     expect(loaf.state).toBe('whole');
-    expect(thing(loaded, 'basket').on).toBe(LOW_SHELF);
+    expect(thing(loaded, 'icebox').on).toBe(LOW_SHELF);
     expect(thing(loaded, 'breadbox').state).toBe(loaf.present ? 'given' : 'ready');
     expect(thing(loaded, 'torch').on).toBe(-5);
     expect(thing(loaded, 'soup').temp).toBe(0.5);
@@ -204,8 +206,8 @@ describe('H2a: the fountain (W3)', () => {
     s.urn.drinks = 0;
     urn.state = 'empty';
     step(s, [{ type: 'move', id: urn.id, x: fountain.x - 8 }]);
-    // (Nobody takes it away meanwhile.)
-    s.critters[0].pet.x = 20;
+    // (Nobody takes it away meanwhile: H3's fountain is by the bed, so the critter goes to the far end.)
+    s.critters[0].pet.x = 320;
     let filledAt = -1;
     const start = s.tick;
     for (let t = 0; t < ticks(20) && filledAt < 0; t++) if (step(s).some((e) => e.type === 'urnFilled')) filledAt = (s.tick - start) / 10;
@@ -266,22 +268,22 @@ describe('H2a: the fountain (W3)', () => {
   });
 });
 
-describe('H2a: the basket (TE12)', () => {
+describe('H2a: the icebox (TE12)', () => {
   it('starts on the low shelf, holds a few things, and what is in it is out of sight and reach', () => {
     const g = stillGenome();
     const s = createSim(14, g, 'full');
-    const basket = thing(s, 'basket');
-    expect(basket.on).toBe(LOW_SHELF);
+    const icebox = thing(s, 'icebox');
+    expect(icebox.on).toBe(LOW_SHELF);
     const ball = thing(s, 'ball');
-    step(s, [{ type: 'basket', id: ball.id, put: true }]);
+    step(s, [{ type: 'icebox', id: ball.id, put: true }]);
     expect(ball.present).toBe(false);
-    expect(s.basket).toEqual([ball.id]);
-    // Out: back in the room where the basket is.
-    step(s, [{ type: 'basket', id: ball.id, put: false }]);
+    expect(s.icebox).toEqual([ball.id]);
+    // Out: back in the room, on the floor beside the ice box (H3).
+    step(s, [{ type: 'icebox', id: ball.id, put: false }]);
     expect(ball.present).toBe(true);
-    expect(ball.x).toBe(basket.x);
-    expect(ball.on).toBe(LOW_SHELF);
-    expect(s.basket).toEqual([]);
+    expect(ball.x).toBe(icebox.x - g.world.breadOutSide);
+    expect(ball.on).toBe(FLOOR);
+    expect(s.icebox).toEqual([]);
   });
 
   it('refuses a lit candle, the furniture, and more than it holds', () => {
@@ -290,24 +292,24 @@ describe('H2a: the basket (TE12)', () => {
     const candle = thing(s, 'candle');
     step(s, [{ type: 'toggle', id: candle.id }]);
     expect(candle.state).toBe('lit');
-    step(s, [{ type: 'basket', id: candle.id, put: true }]);
+    step(s, [{ type: 'icebox', id: candle.id, put: true }]);
     expect(candle.present).toBe(true);
-    step(s, [{ type: 'basket', id: thing(s, 'bed').id, put: true }]);
+    step(s, [{ type: 'icebox', id: thing(s, 'bed').id, put: true }]);
     expect(thing(s, 'bed').present).toBe(true);
     const small = ['ball', 'jack', 'doll', 'urn', 'bread'].map((k) => thing(s, k));
-    for (const o of small) step(s, [{ type: 'basket', id: o.id, put: true }]);
-    expect(s.basket).toHaveLength(g.world.basketHolds);
-    expect(small.filter((o) => o.present)).toHaveLength(small.length - g.world.basketHolds);
+    for (const o of small) step(s, [{ type: 'icebox', id: o.id, put: true }]);
+    expect(s.icebox).toHaveLength(g.world.iceboxHolds);
+    expect(small.filter((o) => o.present)).toHaveLength(small.length - g.world.iceboxHolds);
   });
 
-  it('a thing it is holding, put in the basket, leaves its paws; the basket and its contents save and load', () => {
+  it('a thing it is holding, put in the icebox, leaves its paws; the icebox and its contents save and load', () => {
     const s = createSim(16, stillGenome(), 'full');
     const doll = thing(s, 'doll');
     s.critters[0].pet.holding = doll.id;
-    step(s, [{ type: 'basket', id: doll.id, put: true }]);
+    step(s, [{ type: 'icebox', id: doll.id, put: true }]);
     expect(s.critters[0].pet.holding).toBe(-1);
     const { state: loaded } = deserializeWithNotes(serialize(s));
-    expect(loaded.basket).toEqual([doll.id]);
+    expect(loaded.icebox).toEqual([doll.id]);
     expect(thing(loaded, 'doll').present).toBe(false);
   });
 });

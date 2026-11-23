@@ -9,7 +9,7 @@ import { defaultGenome } from './genome.ts';
 import { describeInput, inspect } from './inspect.ts';
 import { asOneCritterSave, boredomPace, canDo, createSim, quietForSleep, visibility, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
 import { feelingBalance } from './balance.ts';
-import { appleInstead, noWidening, runUntil, ticks } from './testkit.ts';
+import { appleInstead, noWidening, runUntil, ticks, preH3Layout } from './testkit.ts';
 import type { Critter, Layout, SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, VERBS, currentLayout } from './types.ts';
 import { CLASS_DEFS, PLANT_STAGES, ROOMS, plantFlowerMin, plantStageSec, underWindow } from './world.ts';
@@ -113,7 +113,7 @@ describe('more things ease upset, a little (section 2)', () => {
 
 describe('pointing only at what it can see (section 3)', () => {
   it('a tap on a thing out of its sight points at nothing, takes back an earlier point, and says so', () => {
-    const s = createSim(2, undefined, 'full');
+    const s = preH3Layout(createSim(2, undefined, 'full'));
     s.critters[0].pet.x = thing(s, 'bed').x;
     const near = C('doll');
     step(s, [{ type: 'point', cls: near }]);
@@ -213,7 +213,7 @@ describe('rest and sleep rest it more (section 5)', () => {
   it('sleeping on the bed with the doll beside it is the best sleep, and a shorter one', () => {
     const g = defaultGenome();
     const plain = asleepOnBed(6);
-    const s = createSim(6, undefined, 'full');
+    const s = preH3Layout(createSim(6, undefined, 'full'));
     const bed = thing(s, 'bed');
     step(s, [{ type: 'move', id: thing(s, 'doll').id, x: bed.x + 4 }]);
     s.critters[0].chem.drives[D('tiredness')] = 0.9;
@@ -253,7 +253,7 @@ describe('rest and sleep rest it more (section 5)', () => {
     delete old.pet.patsAsleep;
     old.genome.world.sleepBedPerSec = 0.03;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(18);
+    expect(loaded.version).toBe(19);
     expect(loaded.critters[0].pet.patsAsleep).toEqual([]);
     expect(loaded.critters[0].genome.world.sleepBedPerSec).toBe(defaultGenome().world.sleepBedPerSec);
   });
@@ -321,7 +321,7 @@ describe('a plant that grows (section 8)', () => {
 
   it('the windows are part of the room; the plant starts a short drag from one, and grows twice as fast under one', () => {
     expect(ROOMS.full.windows).toEqual([[42, 58], [116, 133], [191, 205]]);
-    const s = createSim(2, stillGenome(), 'full');
+    const s = preH3Layout(createSim(2, stillGenome(), 'full'));
     const plant = thing(s, 'plant');
     expect(underWindow('full', plant.x)).toBe(-1);
     const nearest = Math.min(...ROOMS.full.windows.map(([a, b]) => Math.min(Math.abs(plant.x - a), Math.abs(plant.x - b))));
@@ -474,7 +474,7 @@ describe('a glass urn of water (section 9)', () => {
   });
 
   it('dragged by the plant, it waters it: twice as fast for 5 minutes; watering again restarts the 5 minutes', () => {
-    const s = createSim(2, stillGenome(), 'full');
+    const s = preH3Layout(createSim(2, stillGenome(), 'full'));
     holdStill(s);
     const urn = thing(s, 'urn');
     const plant = thing(s, 'plant');
@@ -632,7 +632,7 @@ describe('fitting them in (sections 8, 9 and 11)', () => {
     const s = createSim(5, undefined, 'full');
     run(s, ticks(20));
     const { state: loaded, notes } = deserializeWithNotes(asVersion11Save(s));
-    expect(loaded.version).toBe(18);
+    expect(loaded.version).toBe(19);
     expect(notes.addedThings).toEqual(expect.arrayContaining(['plant', 'urn']));
     expect(thing(loaded, 'plant').state).toBe('sprout');
     expect(thing(loaded, 'urn').state).toBe('full');
@@ -663,7 +663,7 @@ describe('fitting them in (sections 8, 9 and 11)', () => {
 
 describe('boredom builds faster in a bare view (section 10)', () => {
   it('seeing 10 things or more, its own rate; seeing none, twice as fast; a straight line between; asleep, its own rate', () => {
-    const s = createSim(2, undefined, 'full');
+    const s = preH3Layout(createSim(2, undefined, 'full'));
     // From the middle it sees all it lives among: 12 things. (H2a: 13 when the apple was by the soup; the loaf is at the
     // far end, by the bread box.)
     s.critters[0].pet.x = 115;
@@ -743,7 +743,7 @@ describe('the lava lamp turns on and off (section 12)', () => {
   });
 
   it('the critter switches it by pushing or hitting it, with no fun of its own', () => {
-    const s = createSim(2, undefined, 'full');
+    const s = preH3Layout(createSim(2, undefined, 'full'));
     const lamp = thing(s, 'lamp');
     s.critters[0].pet.x = lamp.x + 3;
     s.critters[0].chem.drives[D('boredom')] = 0.5;
@@ -765,7 +765,7 @@ describe('the lava lamp turns on and off (section 12)', () => {
 
   it('its light: things near it catch the eye more, and rest and sleep within 35 steps go at a third of the rate', () => {
     // (11/22: the lamp also widens its sight, and the eye's reach with it: set aside here, as wl.test.ts tests it.)
-    const s = createSim(2, noWidening(stillGenome()), 'full');
+    const s = preH3Layout(createSim(2, noWidening(stillGenome()), 'full'));
     holdStill(s);
     const lamp = thing(s, 'lamp');
     const doll = thing(s, 'doll');
@@ -893,7 +893,7 @@ describe('getting about tires it (section 15)', () => {
     expect(tire(g.body.carryEffortPerUnit)).toBeCloseTo(0.0001, 10);
     // Walking 20 steps, empty-pawed and then carrying.
     const walk = (holding: boolean): number => {
-      const s = createSim(2, stillGenome(), 'full');
+      const s = preH3Layout(createSim(2, stillGenome(), 'full'));
       s.critters[0].pet.x = 60;
       const ball = thing(s, 'ball');
       if (holding) s.critters[0].pet.holding = ball.id;
@@ -907,7 +907,7 @@ describe('getting about tires it (section 15)', () => {
     expect(walk(false)).toBeCloseTo(tire(g.body.walkEffortPerUnit), 5);
     expect(walk(true)).toBeCloseTo(tire(g.body.walkEffortPerUnit + g.body.carryEffortPerUnit), 5);
     // Picking the ball up.
-    const s = createSim(2, undefined, 'full');
+    const s = preH3Layout(createSim(2, undefined, 'full'));
     s.critters[0].pet.x = thing(s, 'ball').x + 3;
     s.critters[0].chem.drives[D('tiredness')] = 0.2;
     doUntilEffect(s, 'ball', 'grab');
@@ -972,9 +972,9 @@ describe('a yuck teaches "not that", not "don\'t eat" (section 7, Rob\'s yes 11/
         if (aff?.yuck) yucks.push(`${verb} ${cls}`);
       }
     }
-    // (Fifteen since H1: biting the unlit torch. H2a: and the bread box and the basket, bitten.)
+    // (Fifteen since H1: biting the unlit torch. H2a: and the bread box and the ice box, bitten.)
     expect(yucks.length).toBe(17);
-    for (const y of ['eat ball', 'eat bed', 'hit bed', 'eat glowing lamp', 'eat plant', 'eat bread box', 'eat basket']) expect(yucks).toContain(y);
+    for (const y of ['eat ball', 'eat bed', 'hit bed', 'eat glowing lamp', 'eat plant', 'eat bread box', 'eat ice box']) expect(yucks).toContain(y);
     for (const n of ['eat food', 'eat plant in flower', 'eat water']) expect(yucks).not.toContain(n);
   });
 
@@ -990,7 +990,7 @@ describe('a yuck teaches "not that", not "don\'t eat" (section 7, Rob\'s yes 11/
 
 describe('by itself it only goes to sleep somewhere dark and quiet (Rob, 11/20)', () => {
   const tiredByTheBed = (g = defaultGenome()) => {
-    const s = createSim(3, g, 'full');
+    const s = preH3Layout(createSim(3, g, 'full'));
     s.critters[0].chem.drives[D('tiredness')] = 0.8;
     s.critters[0].pet.attention = C('bed');
     return s;
@@ -1031,7 +1031,7 @@ describe('by itself it only goes to sleep somewhere dark and quiet (Rob, 11/20)'
   });
 
   it('tells the player what keeps it off the bed', () => {
-    const s = createSim(3, undefined, 'full');
+    const s = preH3Layout(createSim(3, undefined, 'full'));
     expect(inspect(s, s.critters[0]).bedKeptAwakeBy).toBe(null);
     step(s, [{ type: 'toggle', id: thing(s, 'lamp').id }]);
     expect(inspect(s, s.critters[0]).bedKeptAwakeBy).toBe('lamp');
@@ -1047,7 +1047,7 @@ describe('by itself it only goes to sleep somewhere dark and quiet (Rob, 11/20)'
     for (const kind of ['bed', 'lamp', 'candle', 'jambox'] as const) {
       expect(thingCard(defaultGenome(), kind).lines.some((l) => /by itself/.test(l) && /go(es)? to sleep/.test(l)), kind).toBe(true);
     }
-    const saved = JSON.parse(serialize(createSim(3, undefined, 'full')));
+    const saved = JSON.parse(serialize(preH3Layout(createSim(3, undefined, 'full'))));
     delete saved.critters[0].genome.body.sleepNeedsQuiet;
     delete saved.critters[0].genome.body.sleepWindowNear;
     const back = deserialize(JSON.stringify(saved));

@@ -33,6 +33,8 @@ import { tickBodyHeat, tickFoodHeat } from './heat.ts';
 import { syncBreadBox } from './things/bread.ts';
 import { tickFountain, tickFountainSound } from './things/fountain.ts';
 import { tickFruit } from './things/fruit.ts';
+import { tickFan } from './things/fan.ts';
+import { tickIcebox } from './things/icebox.ts';
 import { tickFever } from './fever.ts';
 import { tickTalk } from './talk.ts';
 
@@ -60,13 +62,18 @@ export { LAYOUT_V6, upgradeLayout } from './upgrade.ts';
  * `addCritter` brings in a second (C1a).
  */
 export function createSim(seed: number, genome: Genome = defaultGenome(), room: RoomName = 'classic'): SimState {
-  // (H2a: a thing can start up on a shelf, as the basket does; H1: the torch on a wall spot.)
-  const objects: WorldObject[] = ROOMS[room].things.map((r, i) => newObject(i, r.kind, r.x, r.on));
+  // (H2a: a thing can start up on a shelf, as the ice box does; H1: the torch on a wall spot.)
+  // (H3: the spare loaves start away.)
+  const objects: WorldObject[] = ROOMS[room].things.map((r, i) => {
+    const o = newObject(i, r.kind, r.x, r.on);
+    if (r.away) o.present = false;
+    return o;
+  });
   // (R1: the room's stoop, ladder and shelves where they start out; none in the classic room. H1: its wall spots.)
   const structure = newStructure(room);
   const wallSpots = newWallSpots(room);
   return {
-    version: 18,
+    version: 19,
     layout: currentLayout(),
     room,
     tick: 0,
@@ -127,9 +134,14 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   if (selectedCritter(s).pet.dead) s.selected = living(s)[0].id;
   eachLiving(s, ev, (me) => tickFading(s, me));
   tickObjects(s, ev);
+  // (H3: the fan bot flying along the room, and blowing out a flame it comes over; before the fire, so a candle it blew out
+  // isn't lit again as if the torch had just come close.)
+  tickFan(s, ev);
   // (The torch lighting what is close to it, the cauldron filling the bowl, food and drink cooling or warming: H1.)
   tickFire(s, ev);
   tickFoodHeat(s);
+  // (H3: what is in the ice box cooling, or going to the room's air; a kept fruit's clock stopped while it is on.)
+  tickIcebox(s);
   tickPlant(s, ev);
   // (H2b: the fallen fruit going overripe, then gone.)
   tickFruit(s, ev);

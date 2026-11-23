@@ -47,6 +47,30 @@ export function whyNoSleep(s: SimState, me: Critter, x: number): KindName | 'win
   return ROOMS[s.room].windows.some(([lo, hi]) => x >= lo - b.sleepWindowNear && x <= hi + b.sleepWindowNear) ? 'window' : null;
 }
 
+/**
+ * Is this spot within a sound that lulls it (H3, Rob 11/22: near the fountain it sleeps more easily)? Along the room, as
+ * a sound that keeps it awake is.
+ */
+export function lulledAt(s: SimState, me: Critter, x: number): boolean {
+  for (const o of s.objects) {
+    if (!o.present) continue;
+    const lulls = sensesOf(o.cls).sound?.(me.genome).lulls;
+    if (lulls && lulls > 0 && Math.abs(o.x - x) <= lulls) return true;
+  }
+  return false;
+}
+
+/** How tired it has to be to go to sleep here (H3): `sleepAbove`, or `lullSleepShare` of it where a sound lulls it. */
+export function sleepLine(s: SimState, me: Critter, x: number): number {
+  const b = me.genome.body;
+  return lulledAt(s, me, x) ? b.sleepAbove * b.lullSleepShare : b.sleepAbove;
+}
+
+/** How much faster sleep eases tiredness here (H3): `lullSleepTimes` where a sound lulls it, else 1. */
+export function lullTimes(s: SimState, me: Critter): number {
+  return lulledAt(s, me, me.pet.x) ? me.genome.body.lullSleepTimes : 1;
+}
+
 /** A fright wakes it up (thirteenth pass, Rob): tiredness falls by as much as fear rose, quietly (no reward). */
 export function frightWakes(me: Critter, rise: number): void {
   if (rise > 0) driftDrive(me, TIREDNESS, -rise * me.genome.world.frightWakes);
@@ -81,7 +105,8 @@ export function tooHungryToSleep(me: Critter): boolean {
  */
 export function fallAsleep(s: SimState, me: Critter, obj: WorldObject | null, ev: SimEvent[]): void {
   const g = me.genome.body;
-  const rate = -(affordanceFor(s, me, 'sleep', obj)?.drivesPerSec?.tiredness ?? 0);
+  // (H3: where the fountain lulls it, it sleeps its tiredness off faster, so for less long.)
+  const rate = -(affordanceFor(s, me, 'sleep', obj)?.drivesPerSec?.tiredness ?? 0) * lullTimes(s, me);
   const toSleepOff = me.chem.drives[TIREDNESS] - g.sleepWakeBelow;
   // (Worn out and low, it sleeps longer.)
   const longer = lowMods(me).sleepLonger;

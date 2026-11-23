@@ -40,12 +40,14 @@ export const CLASSES = [
   'critter',
   // H1: the torch (on a wall spot, or anywhere Rob puts it) and the cauldron, each unlit or lit.
   'torch', 'lit torch', 'cauldron', 'lit cauldron',
-  // H2a: the bread box (one class whether a loaf is out or not: it can't see inside), the fountain and the basket. The
+  // H2a: the bread box (one class whether a loaf is out or not: it can't see inside), the fountain and the ice box. The
   // loaf is 'food' to it, as the apple is, so a word for the apple carries over to the bread.
-  'bread box', 'fountain', 'basket',
+  'bread box', 'fountain', 'ice box',
   // H2b: the plant's fruit, fallen and ripe, and the same fruit gone overripe (a different sight, so it can learn "no"
   // for the one and still eat the other).
   'fruit', 'overripe fruit',
+  // H3 (11/22): the fan bot, still, and with its propellers turning (on, or flying along the room).
+  'fan bot', 'turning fan bot',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -116,7 +118,8 @@ export const RETIRED_KINDS: readonly string[] = [];
  * Names that changed. A save is read as if it had used the new name all along: what it learned, the words for it and
  * its instincts carry over. The ninth pass's "get down" is the eleventh pass's "descend".
  */
-export const RENAMED: Record<LayoutKey, Record<string, string>> = { classes: {}, verbs: { 'get down': 'descend' }, drives: {}, states: {} };
+// (H3, 11/22: the basket became the ice box.)
+export const RENAMED: Record<LayoutKey, Record<string, string>> = { classes: { basket: 'ice box' }, verbs: { 'get down': 'descend' }, drives: {}, states: {} };
 
 /**
  * The things that can be in the room. Most look like one kind; the candle, the jack-in-the-box, the soup bowl and the
@@ -129,10 +132,13 @@ export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', '
   // H1: the torch and the cauldron.
   'torch', 'cauldron',
   // H2a (11/21): the loaf of bread (it replaces the apple in the full room; 'food' to the critter), the bread box it comes
-  // from, the fountain that fills the urn, and the basket that keeps things out of sight.
-  'bread', 'breadbox', 'fountain', 'basket',
-  // H2b (11/21): the plant's fruit. There are two in the full room, away until the plant drops them.
-  'fruit'] as const;
+  // from, the fountain that fills the urn, and the ice box that keeps things out of sight.
+  'bread', 'breadbox', 'fountain', 'icebox',
+  // H2b (11/21): the plant's fruit, away until the plant drops them (two, then five since H3, so the plant fruits on while
+  // Rob keeps some in the ice box).
+  'fruit',
+  // H3 (11/22): the fan bot, in the air.
+  'fan'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -230,6 +236,8 @@ export interface WorldObject {
    * `fruitRotSec`, then gone. Missing while it is on the plant (away).
    */
   fellAt?: number;
+  /** The fan bot (H3) while it flies: the way it is going along the room, 1 or -1. Missing while it isn't flying. */
+  dir?: number;
 }
 
 export type ActionPhase = 'approach' | 'act';
@@ -553,7 +561,7 @@ export interface Social {
 }
 
 export interface SimState {
-  version: 18;
+  version: 19;
   /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
   layout: Layout;
   /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */
@@ -603,10 +611,11 @@ export interface SimState {
    */
   glimmer: { dollBedArmed: boolean; dollBedApartSince: number; shows: { ids: number[]; window: number; until: number }[] };
   /**
-   * The basket (H2a): the ids of the things in it, first put in first. A thing in it is out of sight and out of reach
-   * (`present` false) until you take it out. Missing in a room without one, and in saves from before it (then empty).
+   * The ice box (H2a's basket, the ice box since H3): the ids of the things in it, first put in first. A thing in it is out
+   * of sight and out of reach (`present` false) until you take it out. Missing in a room without one, and in saves from
+   * before it (then empty). Switched on (its state), it cools what is in it and keeps kept fruit from ripening on.
    */
-  basket?: number[];
+  icebox?: number[];
   /** The fountain (H2a): seconds the urn has stood by it toward its next drink. Missing until it first fills (0). */
   fountain?: { fillSec: number };
 }
@@ -650,8 +659,8 @@ export type Command =
   | { type: 'forget'; word: string; who?: number }
   /** Bring another critter into the room (C1a, UI9): a newborn with no words. Never more than two. */
   | { type: 'add' }
-  /** Put a thing in the basket (H2a), or take it out (put false: it comes out at the basket, in your hand if you then hold it). */
-  | { type: 'basket'; id: number; put: boolean };
+  /** Put a thing in the ice box (H2a), or take it out (put false: it comes out at the ice box, in your hand if you then hold it). */
+  | { type: 'icebox'; id: number; put: boolean };
 
 export interface HeardWord {
   text: string;
@@ -743,9 +752,11 @@ type SimEventOf =
   | { type: 'pressed'; tick: number; by: 'you' | 'it'; gave: boolean }
   /** The fountain filled the urn standing by it (H2a). */
   | { type: 'urnFilled'; tick: number }
-  /** You put a thing in the basket, or took one out (H2a). */
-  | { type: 'basket'; tick: number; kind: KindName; put: boolean }
+  /** You put a thing in the ice box, or took one out (H2a). */
+  | { type: 'icebox'; tick: number; kind: KindName; put: boolean }
   /** The plant dropped a fruit, a fruit went overripe, or an overripe one was gone (H2b, TE14). */
   | { type: 'fruit'; tick: number; what: 'fell' | 'overripe' | 'gone' }
+  /** The fan bot blew out a lit candle or the lit torch (H3). */
+  | { type: 'blownOut'; tick: number; kind: KindName }
   /** It fell sick (a fever, H2b), or the sickness ended. */
   | { type: 'sick'; tick: number; sickness: string; on: boolean };

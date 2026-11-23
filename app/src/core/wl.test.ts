@@ -11,11 +11,12 @@ import { createSim, deserialize, deserializeWithNotes, run, serialize, step } fr
 import { BREAD_WARM, affordanceFor } from './things/affordance.ts';
 import { applyEffect } from './effects.ts';
 import { NORMS, teachingReport } from './teaching.ts';
-import { asVersion17Save, noDeath, runUntil, teachNameByTap, teachNoun, teachVerbByPat, ticks } from './testkit.ts';
+import { asVersion17Save, noDeath, runUntil, teachNameByTap, teachNoun, teachVerbByPat, ticks, preH3Layout } from './testkit.ts';
 import type { SimEvent, SimState, WorldObject } from './types.ts';
 import { TICK_HZ, VERBS } from './types.ts';
 
-const full = (seed = 1): SimState => createSim(seed, noDeath(defaultGenome()), 'full');
+// (Laid out as before H3: these tests were written against that layout.)
+const full = (seed = 1): SimState => preH3Layout(createSim(seed, noDeath(defaultGenome()), 'full'));
 const thing = (s: SimState, kind: string): WorldObject => s.objects.find((o) => o.kind === kind)!;
 const lightTorch = (s: SimState): WorldObject => {
   const torch = thing(s, 'torch');
@@ -350,7 +351,7 @@ describe('saves (version 18)', () => {
     expect(pot.warmth!).toBeGreaterThan(0.2);
     expect(thing(s, 'bread').temp!).toBeGreaterThan(MIDDLE);
     const json = serialize(s);
-    expect(JSON.parse(json).version).toBe(18);
+    expect(JSON.parse(json).version).toBe(19);
     for (let k = 0; k < 3; k++) {
       const copy = deserialize(serialize(s));
       for (let i = 0; i < ticks(20); i++) expect(step(copy)).toEqual(step(s));
@@ -372,8 +373,9 @@ describe('saves (version 18)', () => {
       // (As a version 17 build saved it: its genome had the torch's and the candle's old reach.)
       for (const c of old.critters) Object.assign(c.genome.heat, { torchHeat: 0.6, torchRange: 40, candleHeat: 0.15, candleRange: 12 });
       const { state, notes } = deserializeWithNotes(JSON.stringify(old));
-      expect(state.version).toBe(18);
-      expect(notes.addedThings).toEqual([]);
+      expect(state.version).toBe(19);
+      // (H3's new things: the spare loaves, the spare fruit and the fan bot.)
+      expect(notes.addedThings.sort()).toEqual(['bread', 'fan', 'fruit']);
       expect(thing(state, 'cauldron').warmth).toBe(lit ? 1 : 0);
       expect(thing(state, 'bread').temp).toBe(MIDDLE);
       const me = state.critters[0];
@@ -386,7 +388,7 @@ describe('saves (version 18)', () => {
       expect(me.genome.heat.warmPerSec).toBe(g.warmPerSec);
       // It carries on, and saves and loads again.
       run(state, ticks(60));
-      expect(deserialize(serialize(state)).version).toBe(18);
+      expect(deserialize(serialize(state)).version).toBe(19);
     }
   });
 

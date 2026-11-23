@@ -56,9 +56,12 @@ export const THING_NAMES: Record<KindName, string> = {
   bread: 'Loaf of bread',
   breadbox: 'Bread box',
   fountain: 'Fountain',
-  basket: 'Basket',
+  // (H2a's basket; the ice box since H3.)
+  icebox: 'Ice box',
   // H2b.
   fruit: 'Fruit',
+  // H3.
+  fan: 'Fan bot',
 };
 
 /** The name of each look of a thing, when it has more than one. */

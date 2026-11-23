@@ -25,7 +25,10 @@ export const KIND_NAMES: Record<KindName, string> = {
   bread: 'Bread',
   breadbox: 'Bread box',
   fountain: 'Fountain',
-  basket: 'Basket',
+  // (H2a's basket; the ice box since H3.)
+  icebox: 'Ice box',
   // H2b.
   fruit: 'Fruit',
+  // H3.
+  fan: 'Fan bot',
 };

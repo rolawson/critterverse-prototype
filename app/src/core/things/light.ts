@@ -14,7 +14,7 @@ import { catchEye } from '../sight.ts';
 /**
  * How much the lights that are on widen what every critter sees from the floor (Rob, 11/22: "lit torch, candle and lamp
  * should also increase the overall visibility of the room"): each light that is on adds its `widens`, as a share of the
- * lived span each way. A light in a critter's paws or out of the room (in the basket) counts for nothing.
+ * lived span each way. A light in a critter's paws or out of the room (in the ice box) counts for nothing.
  */
 export function lightWidens(s: SimState, g: Genome): number {
   let more = 0;

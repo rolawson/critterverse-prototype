@@ -22,8 +22,8 @@ const NOT_FEELINGS = [
   'mind.expectLearns', 'mind.disappointShowSec',
   // (Whether a go counts as exercise: a label for cards, worked out from the effort. Rob, 11/21.)
   'body.exerciseAt',
-  // (H2a: where a loaf comes out, how fast and from how near the fountain fills the urn, how much the basket holds.)
-  'world.breadOutSide', 'world.fountainFillSec', 'world.fountainFillRange', 'world.basketHolds',
+  // (H2a: where a loaf comes out, how fast and from how near the fountain fills the urn, how much the ice box holds.)
+  'world.breadOutSide', 'world.fountainFillSec', 'world.fountainFillRange', 'world.iceboxHolds',
   'chem.rewardHalfLifeSec', 'chem.punishmentHalfLifeSec', 'chem.rewardPerDriveDrop', 'chem.punishmentPerDriveRise', 'chem.patRewardFloor', 'chem.scoldPunishmentFloor',
   // (H1: how hot its body and things get, and where and when the cauldron fills the bowl. Temperature changes a feeling
   // only through how fast it climbs by itself, which the score lists as a modifier, not counted: Rob's table.)
@@ -37,6 +37,10 @@ const NOT_FEELINGS = [
   // each light widens its sight: temperature and sight, not a feeling. Warm bread's comfort is read: balance.ts.)
   'heat.warmPerSec', 'heat.warmFull', 'heat.warmUpTo', 'heat.bedBlanket', 'heat.cauldronHeatSec', 'heat.cauldronCoolHalfSec',
   'heat.torchSight', 'world.lampSight', 'world.candleSight',
+  // (H3: the fan bot's flight and how near a flame it blows out; how cold the ice box makes what is in it and how fast; the
+  // fan bot's cold and its reach: temperature, not a feeling; and how tired it needs to be to sleep by the fountain,
+  // which is where it sleeps, not how much a sleep eases. How much faster it sleeps there is read: balance.ts.)
+  'world.fanSpeed', 'world.fanBlowRange', 'heat.iceboxCold', 'heat.iceboxHalfLifeSec', 'heat.fanCold', 'heat.fanRange', 'body.lullSleepShare',
   'sick.fever.restTimes', 'sick.fever.byFireTimes', 'sick.fever.coolTimes', 'sick.fever.warmPerSec', 'sick.fever.warmShare', 'sick.fever.walk', 'sick.fever.doesLess',
 ];
 const notFeeling = (path: string): boolean => NOT_FEELINGS.some((p) => path === p || path.startsWith(p + '.')) || /^chem\.drives\.[a-z]+\.start$/.test(path);

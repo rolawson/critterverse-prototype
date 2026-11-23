@@ -13,14 +13,15 @@ import { createSim, deserialize, deserializeWithNotes, run, serialize, step } fr
 import { WATER_COLD, WATER_WARM, affordanceFor as affordanceOf, waterByWarmth } from './things/affordance.ts';
 import { applyEffect } from './effects.ts';
 import { dropFruit } from './things/fruit.ts';
-import { asVersion16Save, meaningNow, noDeath, runUntil, teachNameByTap, ticks, typeAndSay } from './testkit.ts';
+import { asVersion16Save, meaningNow, noDeath, runUntil, teachNameByTap, ticks, typeAndSay, preH3Layout } from './testkit.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES } from './types.ts';
 import { FRUIT_STAGES, ROOMS, affordanceFor, sensesOf } from './world.ts';
 
 const thing = (s: SimState, kind: string) => s.objects.find((o) => o.kind === kind)!;
 const fruits = (s: SimState) => s.objects.filter((o) => o.kind === 'fruit');
-const full = (seed = 1): SimState => createSim(seed, noDeath(defaultGenome()), 'full');
+// (Laid out as before H3, which these tests were written against: the plant away from the windows.)
+const full = (seed = 1): SimState => preH3Layout(createSim(seed, noDeath(defaultGenome()), 'full'));
 const D = (n: string) => DRIVES.indexOf(n as (typeof DRIVES)[number]);
 const C = (n: string) => CLASSES.indexOf(n as (typeof CLASSES)[number]);
 
@@ -49,9 +50,10 @@ function calm(me: Critter): void {
 }
 
 describe('H2b, TE14: the plant fruits after the flower, and starts again from the bud', () => {
-  it('two fruit come from the plant, not from nowhere (X3): away at the start, and in no other room', () => {
+  it('the fruit come from the plant, not from nowhere (X3): away at the start, and in no other room', () => {
     const s = full();
-    expect(fruits(s)).toHaveLength(2);
+    // (Two on the plant, and since H3 three more, so it fruits on while Rob keeps some in the ice box.)
+    expect(fruits(s)).toHaveLength(5);
     expect(fruits(s).every((o) => !o.present && o.fellAt === undefined)).toBe(true);
     expect(ROOMS.classic.things.some((t) => t.kind === 'fruit')).toBe(false);
   });
@@ -78,7 +80,7 @@ describe('H2b, TE14: the plant fruits after the flower, and starts again from th
     const out = fruits(s).filter((o) => o.present || s.critters.some((c) => c.pet.holding === o.id));
     expect(out.length).toBeGreaterThanOrEqual(1);
     // (Where they fell: one each side of the pot, unless the critter has moved them since.)
-    const xs = fruits(s).map((o) => o.homeX).sort((a, b) => a - b);
+    const xs = fruits(s).filter((o) => o.fellAt !== undefined).map((o) => o.homeX).sort((a, b) => a - b);
     expect(xs[0]).toBeCloseTo(plant.x - w.fruitFallSide, 6);
     expect(xs[1]).toBeCloseTo(plant.x + w.fruitFallSide, 6);
     expect(CLASSES[plant.cls]).toBe('plant');
@@ -113,7 +115,7 @@ describe('H2b: the fruit, ripe and overripe', () => {
     expect(f.state).toBe('ripe');
     expect(CLASSES[f.cls]).toBe('fruit');
     // (Kept out of its reach, so it isn't eaten first.)
-    step(s, [{ type: 'basket', id: f.id, put: true }]);
+    step(s, [{ type: 'icebox', id: f.id, put: true }]);
     const ev: SimEvent[] = [];
     runUntil(s, () => f.state === 'overripe', ticks(w.fruitRipeSec + 2), ev);
     expect(f.state).toBe('overripe');
@@ -121,7 +123,7 @@ describe('H2b: the fruit, ripe and overripe', () => {
     expect((s.tick - f.fellAt!) / 10).toBeCloseTo(w.fruitRipeSec, 0);
     runUntil(s, () => f.fellAt === undefined, ticks(w.fruitRotSec + 2), ev);
     expect(f.present).toBe(false);
-    expect(s.basket).toEqual([]);
+    expect(s.icebox).toEqual([]);
     expect(ev.filter((e) => e.type === 'fruit').map((e) => (e as { what: string }).what)).toEqual(['overripe', 'gone']);
     run(s, ticks(30));
     expect(f.present).toBe(false);
@@ -409,7 +411,7 @@ describe('H2b: saves (version 17)', () => {
       expect(me.pet.feverWarmth).toBeGreaterThan(0);
       expect(fruits(s).some((o) => o.state === 'overripe' && o.present)).toBe(true);
       const json = serialize(s);
-      expect(JSON.parse(json).version).toBe(18);
+      expect(JSON.parse(json).version).toBe(19);
       for (let k = 0; k < 3; k++) {
         const copy = deserialize(serialize(s));
         for (let i = 0; i < ticks(30); i++) expect(step(copy)).toEqual(step(s));
@@ -424,16 +426,19 @@ describe('H2b: saves (version 17)', () => {
     teachNameByTap(s, 'mo');
     setState(thing(s, 'plant'), 'flower');
     const { state, notes } = deserializeWithNotes(asVersion16Save(s));
-    expect(state.version).toBe(18);
+    expect(state.version).toBe(19);
     expect(state.critters[0].pet.fever).toBe(0);
     expect(state.critters[0].pet.feverWarmth).toBe(0);
     expect(thing(state, 'urn').temp).toBe(MIDDLE);
     expect(state.critters[0].lang.words.every((w) => w.body.length === BODY_FEELS.length)).toBe(true);
-    expect(fruits(state)).toHaveLength(2);
+    // (H3: five fruit, and the spare loaves and the fan bot too.)
+    expect(fruits(state)).toHaveLength(5);
     expect(fruits(state).every((o) => !o.present)).toBe(true);
-    expect(notes.addedThings).toEqual(['fruit']);
+    expect(notes.addedThings.sort()).toEqual(['bread', 'fan', 'fruit']);
     expect(thing(state, 'plant').state).toBe('flower');
-    // It carries on: the plant goes on to fruit.
+    // It carries on: the plant goes on to fruit. (Back where it stood before H3, away from the windows, as this test was
+    // written for.)
+    preH3Layout(state);
     state.plant.grownSec = 0;
     run(state, ticks(state.critters[0].genome.world.fruitStageSec[0] + 1));
     expect(thing(state, 'plant').state).toBe('one fruit');

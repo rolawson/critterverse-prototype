@@ -287,10 +287,16 @@ const EXTRAS: Extra[] = [
     },
     when: (g) => `only once it has come to expect something of it (at least ${g.mind.disappointAbove}); ${g.mind.disappointUpset > 0 ? 'as upset' : 'a lesson only, no feeling'}`,
   },
+  // The fountain's sound lulls it (H3, Rob 11/22): a sleep near it eases tiredness faster, and is that much shorter.
+  {
+    who: 'thing', kind: 'fountain', how: 'sleeping near the fountain: tiredness eases faster', per: 'second', modifier: true,
+    lastsSec: (g) => g.body.actSeconds.sleep, changes: (g) => ({ tiredness: -g.world.sleepBedPerSec * (g.body.lullSleepTimes - 1) }),
+    when: (g) => `within ${g.world.fountainLullRange} steps: ${g.body.lullSleepTimes} times the rate, and it can go to sleep there at ${Math.round(g.body.lullSleepShare * 100)}% of the tiredness it needs elsewhere (here, a sleep on the bed, which is 18 steps from the fountain)`,
+  },
   {
     who: 'thing', kind: 'lamp', how: 'resting or sleeping in the lava lamp’s light: tiredness eases more slowly', per: 'second', modifier: true,
     lastsSec: (g) => g.body.actSeconds.sleep, changes: (g) => ({ tiredness: g.world.sleepBedPerSec * (1 - g.world.lampSleepShare) }),
-    when: (g) => `while it is on; within ${g.world.lampLightRange} steps: ${Math.round(g.world.lampSleepShare * 100)}% of the rate (here, a sleep on the bed, which is 31 steps from the lamp)`,
+    when: (g) => `while it is on; within ${g.world.lampLightRange} steps: ${Math.round(g.world.lampSleepShare * 100)}% of the rate (a sleep on the bed, were it near the lamp: since H3 the lamp is on the high shelf, at the far end of the room)`,
   },
   {
     who: 'thing', kind: 'jambox', how: 'its music, a little way off', per: 'second', lastsSec: (g) => g.world.jamSec,

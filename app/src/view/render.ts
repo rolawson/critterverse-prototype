@@ -10,13 +10,13 @@ export type { Previous } from './render/stage.ts';
 export { drawRoom, drawMinimap } from './render/room.ts';
 export { drawPlate, drawLampLight, drawCandleLight, drawThing } from './render/things.ts';
 export { poseFor, drawPet, stateOf, wordOf } from './render/critter.ts';
-export { badgeSpot, controlAt, patBadgeAt, hasControl } from './render/overlays.ts';
+export { badgeSpot, controlAt, iceboxItemAt, patBadgeAt, hasControl } from './render/overlays.ts';
 export { badgeRules } from './render/overlays.ts';
 export { platformAt, surfaceAt, pieceAt, canGoUp, hitTest, nearPet, onPet, onFood } from './render/hit.ts';
 export { drawStructure } from './render/structure.ts';
 export { draw } from './render/draw.ts';
-// (H2a: the bread box's clunk, the debug switch for the urn's button, and the basket as a place to drop things.)
+// (H2a: the bread box's clunk, the debug switch for the urn's button, and the ice box as a place to drop things.)
 export { clunk } from './render/sources.ts';
 export { badgeOptions } from './render/overlays.ts';
-export { basketAt } from './render/hit.ts';
+export { iceboxAt } from './render/hit.ts';
 export type { DrawOptions } from './render/draw.ts';

@@ -91,7 +91,7 @@ export function hitTest(
     if (!o.present || o.kind === 'hand') continue;
     const y = py + lift;
     const onIt =
-      // (H2a: the loaf, the bread box, the fountain and the basket.)
+      // (H2a: the loaf, the bread box, the fountain and the ice box.)
       onSourceThing(o.kind, dx, y) === true ||
       (name === 'ball' && dx < 30 && y > FLOOR_Y - 50) ||
       (name === 'food' && dx < 46 && y > FLOOR_Y - 55) ||
@@ -111,6 +111,8 @@ export function hitTest(
       // (H1. On a wall spot the torch hangs a little lower.)
       (o.kind === 'torch' && dx < 18 && y > FLOOR_Y - 96 + hang(o.on) && y < FLOOR_Y + 12 + hang(o.on)) ||
       (o.kind === 'cauldron' && dx < 42 && y > FLOOR_Y - 72) ||
+      // (H3: the fan bot, in the air: only where it is drawn.)
+      (o.kind === 'fan' && dx < 30 && y > FLOOR_Y - 58 && y < FLOOR_Y + 2) ||
       // (Up in the air; not where the pet stands on it.)
       (name === 'platform' && dx < PLATFORM_HALF_PX + 10 && py > FLOOR_Y - PLATFORM_TOP && py < FLOOR_Y - PLATFORM_TOP + 34);
     // (A thing up on the platform, or a shelf: only where it is drawn, not the whole column under it.)
@@ -163,14 +165,14 @@ function critterAt(s: SimState, px: number, py: number, half: number, above: num
 }
 
 /**
- * (H2a) Is this point over the basket, where a thing dragged there would be put in it? Its id, or null. (A little wider
- * than the basket, and above it as high as a thing held over it.)
+ * (H2a) Is this point over the ice box, where a thing dragged there would be put in it? Its id, or null. (A little wider
+ * than the ice box, and above it as high as a thing held over it.)
  */
-export function basketAt(s: SimState, px: number, py: number): number | null {
-  const basket = s.objects.find((o) => o.kind === 'basket' && o.present);
-  if (!basket) return null;
-  const y = py + heldLift(s, basket);
-  return Math.abs(px - roomToPx(basket.x)) < 40 && y > FLOOR_Y - 100 && y < FLOOR_Y + 16 ? basket.id : null;
+export function iceboxAt(s: SimState, px: number, py: number): number | null {
+  const icebox = s.objects.find((o) => o.kind === 'icebox' && o.present);
+  if (!icebox) return null;
+  const y = py + heldLift(s, icebox);
+  return Math.abs(px - roomToPx(icebox.x)) < 40 && y > FLOOR_Y - 100 && y < FLOOR_Y + 16 ? icebox.id : null;
 }
 
 /** Is this point on the fruit (not just its plate), so it can be picked up? */

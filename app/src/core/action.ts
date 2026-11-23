@@ -15,7 +15,7 @@ import { maybeSpeak } from './decide.ts';
 import { applyDrifts, applyEffect, finishAction } from './effects.ts';
 import { letGo, needsLadder, standSpot, startClimb, walkToward } from './movement.ts';
 import { clampRoom, ladderReaches, ladderTopX, objectOfClass, roomWidth } from './room.ts';
-import { fallAsleep, quietForSleep, tooHungryToSleep, wakeUp } from './sleep.ts';
+import { fallAsleep, lullTimes, quietForSleep, sleepLine, tooHungryToSleep, wakeUp } from './sleep.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { spoiled } from './things/light.ts';
 import { usedTo } from './used.ts';
@@ -66,7 +66,11 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
   }
   // (By itself it only goes to sleep somewhere dark and quiet; told "sleep", anywhere. Rob, 11/20.)
   // (Nor that hungry, unless told: Rob, 11/21.)
-  if (verb === 'sleep') return me.chem.drives[TIREDNESS] >= me.genome.body.sleepAbove && (me.brain.heardVerb[SLEEP] >= HEARD_QUIET || (quietForSleep(s, me, obj ? standSpot(s, me, obj, 'sleep') : pet.x) && !tooHungryToSleep(me)));
+  // (H3: a little less tired where the fountain lulls it.)
+  if (verb === 'sleep') {
+    const spot = obj ? standSpot(s, me, obj, 'sleep') : pet.x;
+    return me.chem.drives[TIREDNESS] >= sleepLine(s, me, spot) && (me.brain.heardVerb[SLEEP] >= HEARD_QUIET || (quietForSleep(s, me, spot) && !tooHungryToSleep(me)));
+  }
   if (verb === 'drop') return pet.holding >= 0;
   if (!VERB_DEFS[verb].needsGrabbable) return true;
   if (!obj || !GRABBABLE.includes(obj.kind)) return false;
@@ -163,8 +167,9 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
     }
     if (!pet.asleep) fallAsleep(s, me, obj, ev);
     const sleeping = affordanceFor(s, me, verb, obj);
-    // (A light it lies in spoils the sleep: it eases tiredness more slowly, but the sleep lasts no longer for it.)
-    if (sleeping?.drivesPerSec) applyDriveChanges(s, me, spoiled(s, me, sleeping.drivesPerSec), 1 / TICK_HZ, sleeping.note, ev);
+    // (A light it lies in spoils the sleep: it eases tiredness more slowly, but the sleep lasts no longer for it. H3: the
+    // fountain's sound lulls it: it eases tiredness faster, and the sleep is that much shorter: see fallAsleep.)
+    if (sleeping?.drivesPerSec) applyDriveChanges(s, me, lulled(spoiled(s, me, sleeping.drivesPerSec), lullTimes(s, me)), 1 / TICK_HZ, sleeping.note, ev);
     if (sleeping?.drifts) applyDrifts(me, sleeping.drifts);
     // (A hungry pet wakes up: Rob, 11/21.)
     if (s.tick >= pet.wakeAt || tooHungryToSleep(me)) wakeUp(s, me, ev, 'itself');
@@ -263,4 +268,9 @@ export function beginAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   // (11/22: and, for the teaching report, whether this carries out what it was told.)
   startedAction(s, me);
   maybeSpeak(s, me, ev);
+}
+
+/** A sleep's drive changes with the tiredness it eases `times` as fast (H3: where the fountain lulls it). */
+function lulled(perSec: Record<string, number | undefined>, times: number): typeof perSec {
+  return times !== 1 && (perSec.tiredness ?? 0) < 0 ? { ...perSec, tiredness: (perSec.tiredness ?? 0) * times } : perSec;
 }

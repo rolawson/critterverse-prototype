@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultGenome, completeGenome } from './genome.ts';
 import { inspect } from './inspect.ts';
 import { createSim, deserialize, musicPlayedSec, run, serialize, step } from './sim.ts';
-import { ticks, runUntil } from './testkit.ts';
+import { ticks, runUntil, preH3Layout } from './testkit.ts';
 import { CLASS_DEFS, VERB_DEFS } from './world.ts';
 import type { SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
@@ -43,7 +43,7 @@ describe('the jambox is an on/off button (Rob, 11/20)', () => {
   });
 
   it('a press by the pet while it plays turns it off too, and earns no fun', () => {
-    const s = createSim(1, undefined, 'full');
+    const s = preH3Layout(createSim(1, undefined, 'full'));
     const box = thing(s, 'jambox');
     step(s, [{ type: 'toggle', id: box.id }]);
     expect(box.state).toBe('playing');

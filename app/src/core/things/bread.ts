@@ -1,7 +1,8 @@
 // The bread box and the loaf (H2a, 11/21; Rob's W2 and TE13: things come from somewhere). In the full room the loaf takes
-// the apple's place: there is one loaf, always the same thing in the room, and it is either out (present) or not. Pressed
-// while no loaf is out, the box puts it out beside itself, whole; pressed while it is out (even half eaten, or in the
-// basket), the box clunks and gives nothing. A loaf is three bites; the last bite finishes it, and the box is ready again.
+// the apple's place. Only one loaf is out at a time: pressed while none is out, the box puts one out beside itself,
+// whole; pressed while one is out (even half eaten), the box clunks and gives nothing. A loaf is three bites; the last
+// bite finishes it, and the box is ready again. (H3, Rob 11/22: a loaf kept in the ice box isn't out, so the box can make
+// another. The room has four loaves, always the same things, each out, kept or away: one out and three kept at most.)
 //
 // The critter sees the box as one thing whether a loaf is out or not (it can't see inside): what tells it a press will
 // pay is whether it can see a loaf. Whether a hungry critter learns to press the box and then eat is B4's question,
@@ -11,11 +12,21 @@ import type { SimEvent, SimState, WorldObject } from '../types.ts';
 import { FLOOR, ROOM_MARGIN } from '../world.ts';
 import { clampRoom, onSurfaceX, roomWidth, setState, surfaceOf, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
-import { inBasket } from './basket.ts';
+import { inIcebox } from './icebox.ts';
 
-/** The room's loaf, if it has one (the full room, H2a). Out or not. */
+/** The room's first loaf, if it has one (the full room, H2a). Out or not. */
 export function loafOf(s: SimState): WorldObject | undefined {
   return s.objects.find((o) => o.kind === 'bread');
+}
+
+/** The loaf out in the room, if one is: held, on a shelf, half eaten. (Not one kept in the ice box: H3.) */
+export function loafOut(s: SimState): WorldObject | undefined {
+  return s.objects.find((o) => o.kind === 'bread' && o.present);
+}
+
+/** A loaf the box can put out: one neither out nor kept in the ice box. */
+function spareLoaf(s: SimState): WorldObject | undefined {
+  return s.objects.find((o) => o.kind === 'bread' && !o.present && !inIcebox(s, o.id));
 }
 
 /** The room's bread box, if it has one. */
@@ -23,10 +34,12 @@ export function breadBoxOf(s: SimState): WorldObject | undefined {
   return s.objects.find((o) => o.kind === 'breadbox');
 }
 
-/** Does a loaf exist right now: out in the room (held, on a shelf, half eaten), or in the basket? Only one ever does. */
+/**
+ * Is a loaf out right now: in the room (held, on a shelf, half eaten)? Only one ever is. (H3: one kept in the ice box
+ * doesn't count, Rob 11/22: "bread in ice box means breadbox can make more bread".)
+ */
 export function loafExists(s: SimState): boolean {
-  const loaf = loafOf(s);
-  return !!loaf && (loaf.present || inBasket(s, loaf.id));
+  return !!loafOut(s);
 }
 
 /** Where a loaf comes out: beside the box, on whatever it stands on, toward the room's wider side if a wall is in the way. */
@@ -41,7 +54,7 @@ function besideBox(s: SimState, box: WorldObject): number {
  * catches the eye; with one out, nothing (a clunk). The event says which. Returns whether a loaf came out.
  */
 export function pressBreadBox(s: SimState, box: WorldObject, by: 'you' | 'it', ev: SimEvent[]): boolean {
-  const loaf = loafOf(s);
+  const loaf = spareLoaf(s);
   if (!loaf || loafExists(s)) {
     syncBreadBox(s);
     ev.push({ type: 'pressed', tick: s.tick, by, gave: false });

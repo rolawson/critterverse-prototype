@@ -8,7 +8,7 @@ import { wordsCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { inDoubt, meaningName, meaningOf, torn } from './language.ts';
 import { createSim, deserialize, deserializeWithNotes, run, serialize, step, asOneCritterSave } from './sim.ts';
-import { NOTICE_SEC, handFeed, knows, noDeath, runUntil, teachVerbByPat, ticks, typeAndSay } from './testkit.ts';
+import { NOTICE_SEC, handFeed, knows, noDeath, runUntil, teachVerbByPat, ticks, typeAndSay, preH3Layout } from './testkit.ts';
 import type { SimEvent, SimState, VerbName } from './types.ts';
 import { VERBS } from './types.ts';
 
@@ -18,7 +18,7 @@ const word = (s: SimState, text: string) => s.critters[0].lang.words.find((w) =>
 /** A pet in the full room that learned "eat" for jumping, and used it a few times: a firmly wrong word. */
 function wrongEat(seed: number): SimState {
   const g = noDeath(defaultGenome());
-  const s = createSim(seed, g, 'full');
+  const s = preH3Layout(createSim(seed, g, 'full'));
   run(s, ticks(5));
   expect(teachVerbByPat(s, 'jump', 'eat').learned).toBe(true);
   for (let i = 0; i < 5; i++) {
@@ -228,13 +228,15 @@ describe('saves (version 13)', () => {
   it('a version 12 save loads as 13, keeps its words, and can be fixed', () => {
     const s = wrongEat(8);
     const { state, notes } = deserializeWithNotes(asVersion12(s));
-    expect(state.version).toBe(18);
+    expect(state.version).toBe(19);
     expect(notes.addedThings).toEqual([]);
     expect(state.critters[0].lang.actedOn.texts).toEqual([]);
     expect(state.critters[0].pet.tiltUntil).toBe(-1);
     expect(state.critters[0].genome.lang.wrongWordDown).toBe(defaultGenome().lang.wrongWordDown);
     expect(knows(state, 'eat', 'verb', 'jump')).toBe(true);
-    // And the fix works on it.
+    // And the fix works on it. (In the room as it was laid out before H3, as this test was written for: loading put
+    // everything in H3's places.)
+    preH3Layout(state);
     sayEatUntilItJumps(state);
     step(state, [{ type: 'scold' }]);
     expect(inDoubt(state, word(state, 'eat'))).toBe(true);

@@ -17,8 +17,8 @@ import { startCloud } from './cloud.ts';
 import { badgeRules } from './render.ts';
 import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, stateOf, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
-import { badgeOptions, basketAt, clunk } from './render.ts';
-import { canGoInBasket, inBasket } from '../core/index.ts';
+import { badgeOptions, iceboxAt, iceboxItemAt, clunk } from './render.ts';
+import { canGoInIcebox, inIcebox } from '../core/index.ts';
 
 const SAVE_KEY = 'critters.save.v2';
 
@@ -92,7 +92,7 @@ if (saveRefused) {
     'This pet was born before pets knew to eat by themselves, so it may never have fed itself. It has that urge now. ' +
       'If it still won\'t eat, drag the food to it, or press New pet for a fresh one.',
   );
-} else if (addedThings.length > 0 || client.loadNotes?.respread || client.loadNotes?.lampOff || (client.loadNotes?.removedThings.length ?? 0) > 0) {
+} else if (addedThings.length > 0 || client.loadNotes?.respread || client.loadNotes?.lampOff || client.loadNotes?.house || (client.loadNotes?.removedThings.length ?? 0) > 0) {
   // A pet from an earlier build: its room has changed, and it has never seen the new things.
   const notes = client.loadNotes!;
   const names: Record<string, string> = {
@@ -104,21 +104,26 @@ if (saveRefused) {
     hand: 'your hand (the pointer, while it is over the room; call its name and it comes to it)',
     platform: 'a floating platform (it can climb up, and fall off)',
     soup: 'a bowl of soup (the cauldron beside it fills it when it is empty)',
-    jambox: 'a jambox, at the far right (tap it, then its button, to turn music on for a minute, and again to turn it off)',
+    jambox: 'a jambox on the high shelf, at the far right (tap it, then its button, to turn music on for a minute, and again to turn it off)',
     plant: 'a plant in a pot (it grows while the game is open, faster under a window and when watered; it flowers, then fruits, then starts again from the bud)',
     urn: 'a glass urn of water (it drinks from it; put it by the plant to water it; put it beside the fountain to refill it)',
     torch: 'a torch on the wall (tap it, then its button, to light it; a lit torch lights the candle and the cauldron near it, and it burns to touch)',
     cauldron: 'a cauldron on the floor (lit while the lit torch is close, and it fills the soup bowl beside it: hot soup when lit, cold when not)',
     breadbox: 'a bread box (press it, or tap it and then its button, and a loaf of bread comes out; only one loaf at a time)',
-    fountain: 'a fountain at the far right (put the water urn beside it and it fills it in about 10 seconds)',
-    basket: 'a basket on the low shelf (drag a thing onto it to put it in, and drag from it to take the last one out)',
+    fountain: 'a fountain in the lounge, by the bed (put the water urn beside it and it fills it with cold water in about 10 seconds; near it the critter sleeps more easily)',
+    icebox: 'an ice box on the low shelf (drag a thing onto it to put it in; tap it for its switch and a button for each thing in it; switched on, it keeps fruit from spoiling and makes soup and water cold)',
+    bread: 'more loaves for the bread box (one kept in the ice box lets it make another)',
+    fan: 'a fan bot in the air (tap it, then its button: on, it cools the air below it; flying, it goes along the room and back; it blows out a candle or torch it comes over)',
     fruit: 'fruit on the plant once it has flowered (it falls ripe; left a few minutes it goes overripe, and an overripe one brings on a fever)',
   };
   const and = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
   const parts: string[] = [];
   if (notes.respread) parts.push('The room is bigger now: scroll it sideways (drag the floor, or the strip under it). Things have new places.');
+  // (H3.)
+  if (notes.house) parts.push('The room is laid out like a house now: the bedroom at the left, then the lounge with the fountain (near it the critter sleeps more easily), the hearth, and the play area, with the lamp and the jambox up on the high shelf. The basket is an ice box now: tap it for its switch and a button for each thing in it; switched on, it keeps fruit from spoiling and makes soup and water cold.');
   if (notes.removedThings.includes('platform')) parts.push('The platform is gone; there is a trampoline instead.');
-  const fresh = addedThings.filter((k) => !(notes.removedThings.includes('platform') && k === 'trampoline'));
+  // (H3: an H2b room had fruit already; the house relayout only adds more of it.)
+  const fresh = addedThings.filter((k) => !(notes.removedThings.includes('platform') && k === 'trampoline') && !(notes.house && k === 'fruit'));
   if (fresh.length > 0) parts.push(`New in the room: ${and(fresh.map((k) => names[k] ?? k))}.`);
   if (notes.forgotWords.length > 0) parts.push(`It forgot ${and(notes.forgotWords.map((w) => `"${w}"`))}, which were about the platform.`);
   if (notes.breadForApple) parts.push('The apple is a loaf of bread now, and the bread box makes another once it is eaten.');
@@ -749,7 +754,7 @@ function cursorAfterTap(e: PointerEvent): void {
 function pressesSomething(p: { x: number; y: number }): boolean {
   if (!latest) return false;
   const badge = openBadge && performance.now() <= openBadge.until ? openBadge.id : undefined;
-  if (controlAt(latest, p.x, p.y, badge) !== null) return true;
+  if (controlAt(latest, p.x, p.y, badge) !== null || iceboxItemAt(latest, p.x, p.y, badge) !== null) return true;
   const badged = badgeNow(latest, performance.now());
   if (badged !== null && patBadgeAt(latest, badged, p.x, p.y)) return true;
   return hitTest(latest, p.x, p.y) !== null;
@@ -848,6 +853,14 @@ canvas.addEventListener('pointerdown', (e) => {
   // squeeze the doll, refill the soup, press the jambox. The tap that opened it was about the button, not about naming
   // the thing, so its pointing is taken back. (Rob, 11/20: a thing's button shows only once you tap it.)
   if (openBadge && performance.now() > openBadge.until) openBadge = null;
+  // (H3: a button for one of the things in the ice box takes that thing out, and the buttons stay up.)
+  const kept = iceboxItemAt(latest, p.x, p.y, openBadge?.id);
+  if (kept !== null && openBadge) {
+    client.send({ type: 'icebox', id: kept, put: false });
+    client.send({ type: 'unpoint' });
+    openBadge = { id: openBadge.id, until: performance.now() + BADGE_MS };
+    return;
+  }
   const control = controlAt(latest, p.x, p.y, openBadge?.id);
   if (control !== null && !latest.critters.some((c) => c.pet.holding === control) && living(latest).length > 0) {
     client.send({ type: 'toggle', id: control });
@@ -896,8 +909,8 @@ canvas.addEventListener('pointerdown', (e) => {
     // (H2a: or the loaf.)
     const fruit = food ? latest.objects.find((o) => (o.kind === 'food' || o.kind === 'bread') && o.present) : undefined;
     press = { startX: p.x, startY: p.y, cls: fruit?.cls ?? hit.cls, id: fruit?.id ?? hit.id, food, dragging: false };
-    // (H2a: a drag from the basket takes out what is in it.)
-    pressFromBasket = !fruit && latest.objects.find((o) => o.id === hit.id)?.kind === 'basket';
+    // (H2a: a drag from the ice box takes out what is in it.)
+    pressFromIcebox = !fruit && latest.objects.find((o) => o.id === hit.id)?.kind === 'icebox';
     canvas.setPointerCapture(e.pointerId);
     return;
   }
@@ -929,7 +942,7 @@ canvas.addEventListener('pointermove', (e) => {
   handAt(p);
   canvas.classList.toggle(
     'oncontrol',
-    !press && !!latest && (controlAt(latest, p.x, p.y, openBadge?.id) !== null || onBadge(latest, p.x, p.y)),
+    !press && !!latest && (controlAt(latest, p.x, p.y, openBadge?.id) !== null || iceboxItemAt(latest, p.x, p.y, openBadge?.id) !== null || onBadge(latest, p.x, p.y)),
   );
   // (A piece of the room's structure shows it can be dragged: R1.)
   canvas.classList.toggle('onpiece', !press && !!latest && hitTest(latest, p.x, p.y)?.kind === 'piece');
@@ -950,13 +963,13 @@ canvas.addEventListener('pointermove', (e) => {
   if (!press.dragging && Math.hypot(p.x - press.startX, p.y - press.startY) > DRAG_PX) {
     press.dragging = true;
     closeBadges();
-    // (H2a: a drag that starts on the basket takes out the last thing put in, into your hand; from an empty basket you
-    // drag the basket.)
-    const last = pressFromBasket ? latest?.basket?.at(-1) : undefined;
-    pressFromBasket = false;
+    // (H2a: a drag that starts on the ice box takes out the last thing put in, into your hand; from an empty ice box you
+    // drag the ice box.)
+    const last = pressFromIcebox ? latest?.icebox?.at(-1) : undefined;
+    pressFromIcebox = false;
     const taken = last !== undefined ? latest?.objects.find((o) => o.id === last) : undefined;
     if (taken) {
-      client.send({ type: 'basket', id: taken.id, put: false });
+      client.send({ type: 'icebox', id: taken.id, put: false });
       press.id = taken.id;
       press.cls = taken.cls;
       press.food = taken.kind === 'food' || taken.kind === 'bread';
@@ -1052,10 +1065,10 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
     const onto = kind !== 'platform' && canGoUp(kind) ? surfaceAt(latest, p.x, p.y, kind) : null;
     // (Held out to a critter, it is that critter that takes it: C1a.)
     const fed = done.food ? nearPet(latest, p.x, p.y) : null;
-    // (H2a: let go over the basket, it goes in: a small thing, not a lit candle, while there is room.)
-    const intoBasket = fed === null && basketAt(latest, p.x, p.y) !== null && fitsBasket(latest, done.id);
+    // (H2a: let go over the ice box, it goes in: a small thing, not a lit candle, while there is room.)
+    const intoIcebox = fed === null && iceboxAt(latest, p.x, p.y) !== null && fitsIcebox(latest, done.id);
     if (fed !== null) client.send({ type: 'feed', who: fed });
-    else if (intoBasket) client.send({ type: 'basket', id: done.id, put: true });
+    else if (intoIcebox) client.send({ type: 'icebox', id: done.id, put: true });
     else if (onto !== null) client.send({ type: 'move', id: done.id, x: pxToRoom(p.x), onto });
     else client.send({ type: 'move', id: done.id, x: pxToRoom(p.x) });
     return;
@@ -1278,6 +1291,9 @@ function logEvents(events: SimEvent[]): void {
         else if (e.kind === 'torch') addLog(e.state === 'lit' ? 'You lit the torch.' : 'You put the torch out.', 'you');
         // (When it switches the lamp itself, its own line says so.)
         else if (e.kind === 'lamp' && e.by !== 'it') addLog(e.state === 'on' ? 'You switched the lava lamp on.' : 'You switched the lava lamp off.', 'you');
+        // (H3.)
+        else if (e.kind === 'icebox') addLog(e.state === 'on' ? 'You switched the ice box on: it cools what is in it.' : 'You switched the ice box off: it only keeps things now.', 'you');
+        else if (e.kind === 'fan') addLog(e.state === 'on' ? 'You switched the fan bot on: it cools the air below it.' : e.state === 'flying' ? 'The fan bot is flying along the room.' : 'You switched the fan bot off.', 'you');
         break;
       case 'fire':
         // (H1: the lit torch lights the candle as it comes close, and keeps the cauldron lit while it stays.)
@@ -1334,7 +1350,7 @@ function logEvents(events: SimEvent[]): void {
       case 'punishment':
         if (e.source === 'a scolding') addLog(latest && twoAlive(latest) ? `You scolded ${nameOf(latest, critterOf(e) ?? latest.critters[0])}.` : 'You scolded it.', 'bad');
         break;
-      // (H2a: the bread box, the fountain and the basket.)
+      // (H2a: the bread box, the fountain and the ice box.)
       case 'pressed':
         if (!e.gave) clunk.at = performance.now() / 1000;
         if (e.by === 'you') addLog(e.gave ? 'You pressed the bread box, and out came a loaf of bread.' : 'You pressed the bread box: clunk. A loaf is already out.', 'you');
@@ -1343,8 +1359,12 @@ function logEvents(events: SimEvent[]): void {
       case 'urnFilled':
         addLog('The fountain filled the water urn.');
         break;
-      case 'basket':
-        addLog(e.put ? `You put the ${thingWord(e.kind)} in the basket.` : `You took the ${thingWord(e.kind)} out of the basket.`, 'you');
+      case 'icebox':
+        addLog(e.put ? `You put the ${thingWord(e.kind)} in the ice box.` : `You took the ${thingWord(e.kind)} out of the ice box.`, 'you');
+        break;
+      // (H3: the fan bot blowing out a flame it came over.)
+      case 'blownOut':
+        addLog(`The fan bot blew out the ${e.kind === 'torch' ? 'torch' : 'candle'}.`);
         break;
       // (H2b: the fruit falling, going overripe and going; a fever coming on and passing.)
       case 'fruit':
@@ -1362,16 +1382,16 @@ function thingWord(kind: string): string {
   return kind === 'jack' ? 'jack-in-the-box' : kind === 'lamp' ? 'lava lamp' : kind === 'food' ? 'apple' : kind === 'soup' ? 'soup bowl' : kind === 'urn' ? 'water urn' : kind === 'breadbox' ? 'bread box' : kind;
 }
 
-// --- H2a: the bread box's button, the urn's (debug only now), and the basket ---------------------------------
+// --- H2a: the bread box's button, the urn's (debug only now), and the ice box ---------------------------------
 
-/** A drag from the basket takes out what is in it (set on the press, used when the drag begins). */
-let pressFromBasket = false;
+/** A drag from the ice box takes out what is in it (set on the press, used when the drag begins). */
+let pressFromIcebox = false;
 
-/** Would this thing go in the basket: small enough, not a lit candle, not in it already, and there is room? */
-function fitsBasket(s: SimState, id: number): boolean {
+/** Would this thing go in the ice box: small enough, not a lit candle, not in it already, and there is room? */
+function fitsIcebox(s: SimState, id: number): boolean {
   const o = s.objects.find((t) => t.id === id);
-  const holds = s.critters[0].genome.world.basketHolds;
-  return !!o && canGoInBasket(o.kind) && !(o.kind === 'candle' && o.state === 'lit') && !inBasket(s, id) && (s.basket?.length ?? 0) < holds;
+  const holds = s.critters[0].genome.world.iceboxHolds;
+  return !!o && canGoInIcebox(o.kind) && !(o.kind === 'candle' && o.state === 'lit') && !inIcebox(s, id) && (s.icebox?.length ?? 0) < holds;
 }
 
 el('breadbox').addEventListener('click', () => {
@@ -1410,7 +1430,7 @@ function hintForTapped(id: number): void {
     o?.kind === 'soup' && o.state === 'empty'
       ? 'Empty: drag it right next to the cauldron and it refills in a few seconds.'
       : o?.kind === 'urn' && o.state === 'empty'
-        ? 'Empty: drag it next to the fountain at the far right to refill it.'
+        ? 'Empty: drag it next to the fountain, by the bed, to refill it.'
         : '';
   refillHint = text;
   refillHintUntil = text ? performance.now() + REFILL_HINT_MS : 0;

@@ -6,7 +6,7 @@ import type { Genome } from './genome.ts';
 import { RETUNED_V11, RETUNED_V12, completeGenome, defaultGenome, retune } from './genome.ts';
 import type { Critter, ClassName, KindName, Layout, LayoutKey, SimState, Tract, WorldObject } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, RENAMED, RETIRED, RETIRED_KINDS, TRAITS, YELPS, currentLayout } from './types.ts';
-import { KIND_DEFS, affordanceFor as affordanceFrom, DOLL_SQUEAK, JACK_POP, MAT_LEFT, MAT_RIGHT, PLATFORM_HEIGHT } from './world.ts';
+import { FLOOR, KIND_DEFS, ROOMS, ROOM_MARGIN, affordanceFor as affordanceFrom, DOLL_SQUEAK, JACK_POP, MAT_LEFT, MAT_RIGHT, PLATFORM_HEIGHT, classIndexFor } from './world.ts';
 import { HIDDEN_SCORE, JAM_MINUTES, zeros } from './base.ts';
 import { newGlimmer, newStructure, newWallSpots } from './room.ts';
 import type { OneCritterSave } from './save.ts';
@@ -455,6 +455,77 @@ export function fillCritter(s: SimState, me: Critter): void {
       p.expects = fresh;
     }
     if (!p.letDown || typeof p.letDown !== 'object') p.letDown = { kind: '', drive: -1, until: -1 };
+  }
+}
+
+/**
+ * A version 18 save (11/22) up to version 19 (H3, Rob 11/22). The basket is the ice box now: the same thing (its class
+ * renamed, so what the critter learned about it carries over: RENAMED in types.ts), switched off, keeping what was in it;
+ * it holds 3, so a fourth thing comes out on the floor beside it. The fountain's water is cold, in a saved genome too,
+ * unless someone changed it by hand. And the full room is laid out in Rob's areas: every thing goes to its new place (a
+ * thing a critter holds stays in its paws; what is in the ice box stays in it), the stoop, the ladder, the shelves and the
+ * wall spots too, and a critter up on something comes down where it is (asleep, it is put by what it sleeps by). The fan
+ * bot and the spare loaves and fruit come in with the room's other new things on load.
+ */
+export function upgradeToIceBox(s: SimState): void {
+  (s as { version: number }).version = 19;
+  const raw = s as unknown as { basket?: unknown };
+  if (raw.basket !== undefined) {
+    s.icebox = raw.basket as number[];
+    delete raw.basket;
+  }
+  const objects = Array.isArray(s.objects) ? s.objects : [];
+  for (const o of objects) {
+    if (!o || typeof o !== 'object' || (o.kind as string) !== 'basket') continue;
+    o.kind = 'icebox';
+    o.state = 'off';
+    o.cls = classIndexFor('icebox', 'off');
+  }
+  const fountainWater = defaultGenome().heat.fountainWater;
+  for (const me of Array.isArray(s.critters) ? s.critters : []) {
+    const h = me?.genome?.heat;
+    if (h && h.fountainWater === 0.5) h.fountainWater = fountainWater;
+  }
+  if (s.room !== 'full') return;
+  const room = ROOMS.full;
+  const held = new Set<number>((Array.isArray(s.critters) ? s.critters : []).map((c) => c?.pet?.holding).filter((h): h is number => Number.isInteger(h) && h >= 0));
+  const kept = new Set<number>(Array.isArray(s.icebox) ? s.icebox : []);
+  const st = newStructure('full');
+  if (st) s.structure = st;
+  const spots = newWallSpots('full');
+  if (spots) s.wallSpots = spots;
+  for (const o of objects) {
+    if (!o || typeof o !== 'object' || held.has(o.id)) continue;
+    const home = room.things.find((r) => r.kind === o.kind);
+    if (!home) continue;
+    o.x = home.x;
+    o.homeX = home.x;
+    o.vx = 0;
+    o.on = home.on ?? FLOOR;
+  }
+  // (What is in the ice box is where the ice box is.)
+  const box = objects.find((o) => o && o.kind === 'icebox');
+  if (box) for (const o of objects) if (o && kept.has(o.id)) [o.x, o.homeX, o.on] = [box.x, box.x, box.on];
+  // (It holds 3 now: what doesn't fit, last in first, comes out on the floor beside it.)
+  const holds = defaultGenome().world.iceboxHolds;
+  if (box && Array.isArray(s.icebox) && s.icebox.length > holds) {
+    for (const id of s.icebox.slice(holds)) {
+      const o = objects.find((t) => t && t.id === id);
+      if (!o) continue;
+      o.present = true;
+      o.x = Math.max(ROOM_MARGIN, box.x - 13);
+      o.homeX = o.x;
+      o.on = FLOOR;
+    }
+    s.icebox = s.icebox.slice(0, holds);
+  }
+  for (const me of Array.isArray(s.critters) ? s.critters : []) {
+    if (!me?.pet || typeof me.pet !== 'object') continue;
+    me.pet.perch = FLOOR;
+    me.pet.up = 0;
+    me.pet.ladder = 0;
+    const bed = me.pet.asleep ? objects.find((o) => o && o.cls === me.pet.attention && o.present) : undefined;
+    if (bed) me.pet.x = bed.x;
   }
 }
 

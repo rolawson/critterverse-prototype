@@ -7,7 +7,7 @@ import { NINTH_PASS_HOLDING, NINTH_PASS_PERCHED } from './fixtures/ninth-pass-sa
 import { defaultGenome } from './genome.ts';
 import { tokenize, tokenizeCased, unitsOf } from './language.ts';
 import { canDo, createSim, deserialize, deserializeWithNotes, roomWidth, run, serialize, step } from './sim.ts';
-import { appleInstead, knows, runUntil, teachName, teachNameByTap, teachNoun, teachVerbByPat, ticks, typeAndSay } from './testkit.ts';
+import { appleInstead, knows, runUntil, teachName, teachNameByTap, teachNoun, teachVerbByPat, ticks, typeAndSay, preH3Layout } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, KINDS, VERBS } from './types.ts';
 
@@ -109,7 +109,7 @@ describe('two words for one action', () => {
     let obeyed = 0;
     const tries = SEEDS.length * 2;
     for (const seed of SEEDS) {
-      const s = createSim(seed, undefined, 'full');
+      const s = preH3Layout(createSim(seed, undefined, 'full'));
       // (H2a: the apple put back by the soup, where this test was written for it; the full room has the loaf now.)
       appleInstead(s);
       run(s, ticks(5));
@@ -160,7 +160,7 @@ function startDoing(s: SimState, cls: string, verb: string): void {
 
 /** A tired pet, lying on the bed and asleep. */
 function asleepOnBed(seed: number): SimState {
-  const s = createSim(seed, undefined, 'full');
+  const s = preH3Layout(createSim(seed, undefined, 'full'));
   run(s, ticks(3));
   s.critters[0].chem.drives[TIRED] = 0.8;
   startDoing(s, 'bed', 'sleep');
@@ -226,7 +226,7 @@ describe('sleep', () => {
   it('talking to it stirs it; a command it knows wakes it, and it then does the command', () => {
     let wokeAndAte = 0;
     for (const seed of [1, 2, 3, 4, 5, 6]) {
-      const s = createSim(seed, undefined, 'full');
+      const s = preH3Layout(createSim(seed, undefined, 'full'));
       // (H2a: the apple put back by the soup, where this test was written for it; the full room has the loaf now.)
       appleInstead(s);
       run(s, ticks(5));
@@ -344,11 +344,12 @@ describe('real saves from the ninth-pass build', () => {
     expect(before.version).toBe(7);
     expect(before.pet.perch).toBeGreaterThanOrEqual(0);
     const { state, notes } = deserializeWithNotes(perched);
-    expect(state.version).toBe(18);
+    expect(state.version).toBe(19);
     expect(notes.removedThings).toEqual([]);
     expect(notes.forgotWords).toEqual([]);
-    // (H1: the torch and the cauldron. H2a: and the bread box, the fountain and the basket. H2b: the plant's fruit, named once.)
-    expect(notes.addedThings.sort()).toEqual(['basket', 'breadbox', 'cauldron', 'fountain', 'fruit', 'hand', 'jambox', 'plant', 'soup', 'torch', 'trampoline', 'urn']);
+    // (H1: the torch and the cauldron. H2a: and the bread box, the fountain and the ice box. H2b: the plant's fruit, named once.)
+    // (H3: and the fan bot, and the spare loaves.)
+    expect(notes.addedThings.sort()).toEqual(['bread', 'breadbox', 'cauldron', 'fan', 'fountain', 'fruit', 'hand', 'icebox', 'jambox', 'plant', 'soup', 'torch', 'trampoline', 'urn']);
     expect(notes.respread).toBe(true);
     expect(notes.addedInstincts).toContain('hear:wake up -> wake up');
     expect(knows(state, 'spot', 'who', 'itself')).toBe(true);
@@ -379,7 +380,7 @@ describe('real saves from the ninth-pass build', () => {
       }
     }
     // Each thing is in its new place, inside the walls. (Since R1 the room is 340 wide; H1's soup, torch and cauldron, and H2a's
-    // loaf, bread box, fountain and basket, are past the old wall.)
+    // loaf, bread box, fountain and ice box, are past the old wall.)
     for (const o of state.objects) {
       expect(o.x).toBeGreaterThanOrEqual(5);
       expect(o.x).toBeLessThanOrEqual(335);
@@ -537,7 +538,7 @@ describe("the player's hand", () => {
   });
 
   it('it puts down what it holds when it falls asleep', () => {
-    const s = createSim(1, undefined, 'full');
+    const s = preH3Layout(createSim(1, undefined, 'full'));
     const ball = s.objects.find((o) => o.kind === 'ball')!;
     s.critters[0].pet.holding = ball.id;
     s.critters[0].chem.drives[TIRED] = 0.8;

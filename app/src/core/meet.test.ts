@@ -1,6 +1,6 @@
 // Where H1 and H2a met (11/21): the two passes were built side by side and never ran with each other's things in the
 // room. One full-room save with everything new going at once, the torch lit, the cauldron filling the bowl, a half-eaten
-// loaf, the urn filling at the fountain and a thing in the basket, carries on exactly as the game it was saved from.
+// loaf, the urn filling at the fountain and a thing in the ice box, carries on exactly as the game it was saved from.
 // (H2b: and the plant about to drop a fruit, an overripe fruit by the pot, and a fever under way.)
 
 import { describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ import { defaultGenome } from './genome.ts';
 import { HOT, traitOf } from './heat.ts';
 import { setState } from './room.ts';
 import { createSim, deserialize, run, serialize, step } from './sim.ts';
-import { noDeath, ticks } from './testkit.ts';
+import { noDeath, ticks, preH3Layout } from './testkit.ts';
 import { catchFever } from './fever.ts';
 import type { SimState } from './types.ts';
 
@@ -16,7 +16,8 @@ const thing = (s: SimState, kind: string) => s.objects.find((o) => o.kind === ki
 
 /** The full room with H1's and H2a's things all at work. */
 function everythingGoing(seed: number, two: boolean): SimState {
-  const s = createSim(seed, noDeath(defaultGenome()), 'full');
+  // (Laid out as before H3, which this test was written against.)
+  const s = preH3Layout(createSim(seed, noDeath(defaultGenome()), 'full'));
   run(s, ticks(5));
   if (two) step(s, [{ type: 'add' }]);
   // The torch lit, in the ring by the cauldron, so the cauldron is lit.
@@ -35,8 +36,8 @@ function everythingGoing(seed: number, two: boolean): SimState {
   s.urn.drinks = 0;
   setState(thing(s, 'urn'), 'empty');
   step(s, [{ type: 'move', id: thing(s, 'urn').id, x: thing(s, 'fountain').x - 6 }]);
-  // The ball in the basket.
-  step(s, [{ type: 'basket', id: thing(s, 'ball').id, put: true }]);
+  // The ball in the ice box.
+  step(s, [{ type: 'icebox', id: thing(s, 'ball').id, put: true }]);
   // (H2b) Two fruit on the plant, close to the first falling; the other fruit fallen and overripe by the pot; a fever
   // under way.
   const plant = thing(s, 'plant');
@@ -54,7 +55,7 @@ function everythingGoing(seed: number, two: boolean): SimState {
 }
 
 describe('where H1 and H2a met: one full-room save with everything going', () => {
-  it('the torch lit, the cauldron filling, a half-eaten loaf, the urn at the fountain and the ball in the basket carry on identically after a reload', () => {
+  it('the torch lit, the cauldron filling, a half-eaten loaf, the urn at the fountain and the ball in the icebox carry on identically after a reload', () => {
     for (const [seed, two] of [[1, false], [2, true]] as const) {
       const s = everythingGoing(seed, two);
       expect(thing(s, 'torch').state).toBe('lit');
@@ -65,7 +66,7 @@ describe('where H1 and H2a met: one full-room save with everything going', () =>
       expect(thing(s, 'bread').present).toBe(true);
       expect(thing(s, 'breadbox').state).toBe('given');
       expect(s.fountain!.fillSec).toBeGreaterThan(0);
-      expect(s.basket).toEqual([thing(s, 'ball').id]);
+      expect(s.icebox).toEqual([thing(s, 'ball').id]);
       expect(s.critters.length).toBe(two ? 2 : 1);
       expect(s.critters[0].pet.fever).toBeGreaterThan(0);
       expect(thing(s, 'plant').state).toBe('two fruit');

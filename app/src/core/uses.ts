@@ -112,6 +112,13 @@ export const SIM_NOTES: ({ note: string } & SourceWay)[] = [
   { note: 'the doll squeaked', source: 'Doll', how: 'a squeak (you press it, or it squeezes the doll)' },
   { note: 'up on the platform', source: 'Floating platform', how: 'being up there' },
   { note: 'fell off the platform (ow!)', source: 'Floating platform', how: 'falling off' },
+  // (The high shelf and the ladder, R1, are part of the room, not things: being up there and falling off work as the
+  // platform does, by the same genome numbers, so they count under its rows. H3 put the lamp and the jambox up there, so
+  // a critter left alone climbs it now.)
+  { note: 'up on the high shelf', source: 'Floating platform', how: 'being up there' },
+  { note: 'fell off the high shelf (ow!)', source: 'Floating platform', how: 'falling off' },
+  { note: 'fell off the ladder (ow!)', source: 'Floating platform', how: 'falling off' },
+  { note: 'hopped down from the high shelf (ow!)', source: 'Floating platform', how: 'falling off' },
   { note: 'the music', source: 'Jambox', how: 'its music, a little way off' },
   { note: 'the music, too loud', source: 'Jambox', how: 'its music, too close' },
   { note: 'the music, again', source: 'Jambox', how: 'too much music' },

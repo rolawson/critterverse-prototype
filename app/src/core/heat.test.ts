@@ -9,14 +9,15 @@ import { COLD, HOT, MIDDLE, airAt, airFor, bodyTrait, climbTimes, foodHeat, tick
 import { inspect } from './inspect.ts';
 import { createSim, deserialize, deserializeWithNotes, run, serialize, step } from './sim.ts';
 import { SOUP_COLD, SOUP_TEPID, soupByWarmth } from './things/affordance.ts';
-import { lightEverything, meaningNow, noDeath, runUntil, sayAt, teachNameByTap, ticks, typeAndSay } from './testkit.ts';
+import { lightEverything, meaningNow, noDeath, runUntil, sayAt, teachNameByTap, ticks, typeAndSay, preH3Layout } from './testkit.ts';
 import type { Critter, SimEvent, SimState } from './types.ts';
 import { DRIVES } from './types.ts';
 import { CLASS_DEFS, GRABBABLE, ROOMS, affordanceFor } from './world.ts';
 import { setState } from './room.ts';
 
 const thing = (s: SimState, kind: string) => s.objects.find((o) => o.kind === kind)!;
-const full = (seed = 1): SimState => createSim(seed, noDeath(defaultGenome()), 'full');
+// (Laid out as before H3: these tests are of how heat works, written against that layout.)
+const full = (seed = 1): SimState => preH3Layout(createSim(seed, noDeath(defaultGenome()), 'full'));
 const D = (n: string) => DRIVES.indexOf(n as (typeof DRIVES)[number]);
 
 /** A copy of a critter with only its drives and temperature, for one chemistry tick at a time. */
@@ -321,8 +322,8 @@ describe('H1: saves (version 16)', () => {
     step(s, [{ type: 'move', id: torch.id, x: s.wallSpots![1], onto: -6 }]);
     const json = serialize(s);
     const loaded = deserialize(json);
-    expect(loaded.version).toBe(18);
-    expect(loaded.wallSpots).toEqual(ROOMS.full.wallSpots);
+    expect(loaded.version).toBe(19);
+    expect(loaded.wallSpots).toEqual(s.wallSpots);
     expect(thing(loaded, 'torch').on).toBe(-6);
     const bad = JSON.parse(json) as SimState;
     thing(bad, 'ball').on = -5;
@@ -351,7 +352,7 @@ describe('H1: saves (version 16)', () => {
       }
     }
     const { state, notes } = deserializeWithNotes(JSON.stringify(old));
-    expect(state.version).toBe(18);
+    expect(state.version).toBe(19);
     expect(state.critters[0].pet.temp).toBe(MIDDLE);
     expect(state.wallSpots).toEqual(ROOMS.full.wallSpots);
     expect(notes.addedThings).toEqual(expect.arrayContaining(['torch', 'cauldron']));

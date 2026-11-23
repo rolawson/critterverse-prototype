@@ -6,9 +6,10 @@ import { attentionInputLabels, decisionInputLabels, decisionInputs } from './bra
 import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { canDo, createSim, deserialize, deserializeWithNotes, run, serialize, step, visibility, asOneCritterSave } from './sim.ts';
-import { appleInstead, asVersion6Save, asVersion8Save, noWidening, runUntil, teachNoun, teachVerbByPat, ticks, typeAndSay } from './testkit.ts';
+import { appleInstead, asVersion6Save, asVersion8Save, noWidening, runUntil, teachNoun, teachVerbByPat, ticks, typeAndSay, preH3Layout } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ, VERBS } from './types.ts';
+import { ROOMS } from './world.ts';
 
 const D = (n: string) => DRIVES.indexOf(n as (typeof DRIVES)[number]);
 const V = (n: string) => VERBS.indexOf(n as (typeof VERBS)[number]);
@@ -318,15 +319,17 @@ describe('things on the platform (eleventh pass, second round)', () => {
     v9.version = 9;
     for (const o of v9.objects) delete o.on;
     const loaded = deserialize(JSON.stringify(v9));
-    expect(loaded.version).toBe(18);
-    expect(loaded.objects.every((o) => o.on === -1)).toBe(true);
+    expect(loaded.version).toBe(19);
+    // (H3: everything where the room puts it now: the lamp and the jambox on the high shelf, the ice box on the low one,
+    // the torch on its wall spot, the fan bot in the air; everything else on the floor.)
+    expect(loaded.objects.every((o) => o.on === (ROOMS.full.things.find((r) => r.kind === o.kind)?.on ?? -1))).toBe(true);
   });
 });
 
 describe('the soup', () => {
   it('eating it fills less than the apple, calms it and makes it sleepy; then the bowl is empty until you refill it', () => {
     const w = defaultGenome().world;
-    const s = createSim(1, undefined, 'full');
+    const s = preH3Layout(createSim(1, undefined, 'full'));
     // (H1: a hot bowl, the soup as it always was, where it stood before H1, away from the cauldron that would fill it.)
     const hot = thing(s, 'soup');
     hot.x = 71;
@@ -478,7 +481,7 @@ describe('the doll', () => {
 describe('candle light', () => {
   it('a lit candle makes things near it catch the eye more; far things, no', () => {
     // (11/22: the lit candle also widens its sight, and the eye's reach with it: set aside here, as wl.test.ts tests it.)
-    const s = createSim(1, noWidening(), 'full');
+    const s = preH3Layout(createSim(1, noWidening(), 'full'));
     const candle = thing(s, 'candle');
     const jack = thing(s, 'jack');
     const bed = thing(s, 'bed');
@@ -498,13 +501,16 @@ describe('saves and cards', () => {
     const v8 = asVersion8Save(s);
     expect(JSON.parse(v8).layout.classes).not.toContain('platform');
     const { state: loaded, notes } = deserializeWithNotes(v8);
-    expect(loaded.version).toBe(18);
+    expect(loaded.version).toBe(19);
     // (Thirteenth pass: and the plant and the water urn. H1: the torch and the cauldron. H2a: and the bread box, the
-    // fountain and the basket; its apple is the loaf now. H2b: the plant's fruit.)
-    expect(notes.addedThings.sort()).toEqual(['basket', 'breadbox', 'cauldron', 'fountain', 'fruit', 'jambox', 'plant', 'platform', 'soup', 'torch', 'urn']);
+    // fountain and the basket (the ice box since H3); its apple is the loaf now. H2b: the plant's fruit. H3: the fan bot
+    // and the spare loaves.)
+    expect(notes.addedThings.sort()).toEqual(['bread', 'breadbox', 'cauldron', 'fan', 'fountain', 'fruit', 'icebox', 'jambox', 'plant', 'platform', 'soup', 'torch', 'urn']);
     expect(notes.breadForApple).toBe(true);
     expect(loaded.objects.some((o) => o.kind === 'food')).toBe(false);
-    expect(loaded.objects.filter((o) => o.kind === 'bread')).toHaveLength(1);
+    // (One loaf out; H3's three spares away.)
+    expect(loaded.objects.filter((o) => o.kind === 'bread' && o.present)).toHaveLength(1);
+    expect(loaded.objects.filter((o) => o.kind === 'bread')).toHaveLength(4);
     expect(notes.respread).toBe(true);
     expect(loaded.objects.some((o) => o.kind === 'soup' && o.state === 'full')).toBe(true);
     expect(loaded.critters[0].pet.perch).toBe(-1);
@@ -527,7 +533,7 @@ describe('saves and cards', () => {
   it('an eighth-pass save (version 6) still loads', () => {
     const s = createSim(2);
     run(s, ticks(20));
-    expect(deserialize(asVersion6Save(s)).version).toBe(18);
+    expect(deserialize(asVersion6Save(s)).version).toBe(19);
   });
 
   it('the new things have cards', () => {

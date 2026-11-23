@@ -5,7 +5,7 @@ import type { Genome } from './genome.ts';
 import { thingOfClass } from './others.ts';
 import type { Critter, KindName, RoomName, SimState, WorldObject } from './types.ts';
 import type { PieceName, Structure } from './world.ts';
-import { FLOOR, HIGH_SHELF, KIND_DEFS, LADDER, LADDER_LEAN, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, WALL_SPOT_HALF, WALL_SPOT_HEIGHT, classIndexFor, ROOM_MARGIN, wallSpotIndex } from './world.ts';
+import { AIR, AIR_HEIGHT, FLOOR, HIGH_SHELF, KIND_DEFS, LADDER, LADDER_LEAN, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, WALL_SPOT_HALF, WALL_SPOT_HEIGHT, classIndexFor, ROOM_MARGIN, wallSpotIndex } from './world.ts';
 
 /** How wide its room is, in room units. */
 export function roomWidth(s: SimState): number {
@@ -35,6 +35,8 @@ export function surfaceOf(s: SimState, id: number): Surface | undefined {
     const p = s.objects.find((o) => o.id === id && o.kind === 'platform' && o.present);
     return p ? { id, mid: p.x, half: PLATFORM_HALF_WIDTH, height: PLATFORM_HEIGHT } : undefined;
   }
+  // (The air, H3: the fan bot's level, the whole room long, at its height.)
+  if (id === AIR) return { id, mid: roomWidth(s) / 2, half: roomWidth(s) / 2, height: AIR_HEIGHT };
   // (A wall spot, H1: a level of its own, as a shelf is, at the wall spots' height. Only the torch goes on one.)
   const spot = wallSpotIndex(id);
   if (spot >= 0) {

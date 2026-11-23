@@ -39,8 +39,8 @@ export type { PieceName, Structure } from './world.ts';
 export { groundAt, heightOf, ladderReaches, ladderTopX, surfaceOf } from './room.ts';
 export type { Surface } from './room.ts';
 export { thingCard, bodyCard, wordsCard, cardForClass, THING_NAMES } from './describe.ts';
-// (H2a: what can go in the basket.)
-export { canGoInBasket, inBasket } from './things/basket.ts';
+// (H2a: what can go in the ice box.)
+export { canGoInIcebox, inIcebox } from './things/icebox.ts';
 export type { ThingCard } from './describe.ts';
 // (H1: hot and cold.)
 export { TRAITS } from './types.ts';

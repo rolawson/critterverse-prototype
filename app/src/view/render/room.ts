@@ -80,7 +80,9 @@ const MINIMAP_COLOURS: Record<string, string> = {
   bread: '#c48a4e',
   breadbox: '#9a7049',
   fountain: '#b7b0a4',
-  basket: '#c39a62',
+  icebox: '#a9b9c2',
+  // (H3.)
+  fan: '#8c97a3',
   fruit: '#5b5fa6',
 };
 

@@ -1,10 +1,11 @@
 // Saves from before H2a (11/21): where food and drink come from now, filled in on load with no change to the save's
 // version (H1 has version 16). In the full room the apple becomes the loaf (the same thing in the room, so a critter
 // holding the apple holds the loaf, and its word for the apple is its word for the bread: both are 'food' to it); the
-// bread box, the fountain and the basket are put in like any new thing; the basket goes up on the low shelf.
+// bread box, the fountain and the ice box are put in like any new thing; the ice box goes up on the low shelf.
 
 import type { KindName, SimState } from '../types.ts';
-import { FLOOR, GRABBABLE, LOW_SHELF, ROOMS } from '../world.ts';
+import { FLOOR, LOW_SHELF, ROOMS } from '../world.ts';
+import { canGoInIcebox } from './icebox.ts';
 import { setState, worldGenome } from '../room.ts';
 import { notASave } from '../save.ts';
 import { syncBreadBox } from './bread.ts';
@@ -13,7 +14,7 @@ import { syncBreadBox } from './bread.ts';
  * Before anything new is put in the room: the full room's apple becomes the loaf, whole (out if the apple was out; if it
  * was eaten and waiting to come back, no loaf is out), where the apple was (or, in a save spread out into the wider room,
  * where a new room has its loaf). What it came to expect of the apple it expects of the loaf. Then
- * the basket's and the fountain's own numbers are checked. Returns whether an apple became a loaf.
+ * the ice box's and the fountain's own numbers are checked. Returns whether an apple became a loaf.
  */
 export function beforeNewThings(s: SimState, respread: boolean): boolean {
   let became = false;
@@ -45,19 +46,19 @@ export function beforeNewThings(s: SimState, respread: boolean): boolean {
       }
     }
   }
-  // (What is in the basket: things of the room, small enough, out of the room, in nobody's paws, each once, no more than
-  // it holds, and only in a room that has a basket.)
-  if (s.basket !== undefined) {
-    const inside = s.basket;
+  // (What is in the ice box: things of the room that can go in it, out of the room, in nobody's paws, each once, no more
+  // than it holds, and only in a room that has an ice box.)
+  if (s.icebox !== undefined) {
+    const inside = s.icebox;
     const ok =
       Array.isArray(inside) &&
       inside.every((id) => Number.isInteger(id)) &&
       new Set(inside).size === inside.length &&
-      inside.length <= worldGenome(s).world.basketHolds &&
-      (inside.length === 0 || s.objects.some((o) => o.kind === 'basket')) &&
+      inside.length <= worldGenome(s).world.iceboxHolds &&
+      (inside.length === 0 || s.objects.some((o) => o.kind === 'icebox')) &&
       inside.every((id) => {
         const o = s.objects.find((t) => t.id === id);
-        return !!o && GRABBABLE.includes(o.kind) && !o.present && o.returnsAt < 0 && s.critters.every((c) => c.pet.holding !== id);
+        return !!o && canGoInIcebox(o.kind) && !o.present && o.returnsAt < 0 && s.critters.every((c) => c.pet.holding !== id);
       });
     if (!ok) notASave();
   }
@@ -66,7 +67,7 @@ export function beforeNewThings(s: SimState, respread: boolean): boolean {
 }
 
 /**
- * After the new things are in: the basket starts on the low shelf (where the room has one), and the box follows the loaf.
+ * After the new things are in: the ice box starts on the low shelf (where the room has one), and the box follows the loaf.
  * A save from before H1 gets the cauldron, and its soup bowl goes beside it, where a new room has the bowl: the cauldron
  * fills only a bowl within reach, and the old bowl, by where the apple was, never got refilled (H1/H2a review, 11/21).
  */
@@ -82,12 +83,12 @@ export function afterNewThings(s: SimState, added: readonly KindName[]): void {
       bowl.vx = 0;
     }
   }
-  if (added.includes('basket') && s.structure) {
-    const basket = s.objects.find((o) => o.kind === 'basket');
-    if (basket) {
-      basket.on = LOW_SHELF;
-      basket.x = s.structure.lowShelf;
-      basket.homeX = basket.x;
+  if (added.includes('icebox') && s.structure) {
+    const icebox = s.objects.find((o) => o.kind === 'icebox');
+    if (icebox) {
+      icebox.on = LOW_SHELF;
+      icebox.x = s.structure.lowShelf;
+      icebox.homeX = icebox.x;
     }
   }
   syncBreadBox(s);

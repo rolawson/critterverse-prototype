@@ -9,7 +9,7 @@ import { nextRandom } from './rng.ts';
 import type { Critter, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import type { PieceName } from './world.ts';
-import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, VERB_DEFS, canGoOnPlatform, canGoOnWall, wallSpotIndex, ROOMS, BALL_FRICTION_PER_SEC, BOUNCE_KEEP, ROOM_MARGIN, STOP_SPEED } from './world.ts';
+import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, VERB_DEFS, canGoOnPlatform, canGoOnWall, wallSpotIndex, ROOMS, BALL_FRICTION_PER_SEC, BOUNCE_KEEP, ROOM_MARGIN, STOP_SPEED, AIR } from './world.ts';
 import { FEAR, TIREDNESS } from './base.ts';
 import { critterById, eachLiving, living, scheduleRedecide, tag } from './critters.ts';
 import { exert, finishAction } from './effects.ts';
@@ -57,7 +57,8 @@ export function moveThing(s: SimState, id: number, x: number, ontoId: number | u
   // Put up on the floating platform, or a shelf (R1)? Only a thing that can go up, onto a surface that is there.
   // (A wall spot takes only the torch: H1.)
   const fits = typeof ontoId === 'number' && ontoId !== FLOOR && canGoOnPlatform(o.kind) && (wallSpotIndex(ontoId) < 0 || canGoOnWall(o.kind));
-  const onto = fits ? surfaceOf(s, ontoId) : undefined;
+  // (H3: the fan bot stays in the air wherever it is put, and nothing else goes up there.)
+  const onto = o.kind === 'fan' ? surfaceOf(s, AIR) : fits && ontoId !== AIR ? surfaceOf(s, ontoId) : undefined;
   eachLiving(s, ev, (me) => takenFrom(s, me, o, ev));
   if (s.youHold === o.id) s.youHold = -1;
   caughtRolling(s, o, ev);

@@ -7,7 +7,7 @@ import { thingNearHand } from './language.ts';
 import { inLow, lowMods } from './low.ts';
 import { canDo, createSim, deserialize, deserializeWithNotes, inSight, musicPlayedSec, run, serialize, step, tooMuchMusic, visibility } from './sim.ts';
 import { ELEVENTH_PASS_ALONE, ELEVENTH_PASS_SQUEAKED } from './fixtures/eleventh-pass-saves.ts';
-import { runUntil, ticks } from './testkit.ts';
+import { runUntil, ticks, preH3Layout } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
 
@@ -131,7 +131,7 @@ describe('low states (section 2)', () => {
   });
 
   it('the states show in the thinking readout and the pet looks the part (sobbing when lonely)', () => {
-    const s = createSim(4, undefined, 'full');
+    const s = preH3Layout(createSim(4, undefined, 'full'));
     s.critters[0].chem.drives[D('loneliness')] = 0.9;
     const ev = run(s, ticks(25));
     expect(ev.some((e) => e.type === 'sob')).toBe(true);
@@ -217,7 +217,7 @@ describe('death (section 2, Rob\'s rule)', () => {
 describe('saves from the eleventh pass', () => {
   it('a pet left alone too long loads as version 11, eased just inside its low states, alive, with a jambox', () => {
     const { state, notes } = deserializeWithNotes(ELEVENTH_PASS_ALONE);
-    expect(state.version).toBe(18);
+    expect(state.version).toBe(19);
     expect(notes.eased).toBe(true);
     expect(notes.addedThings).toContain('jambox');
     expect(state.critters[0].pet.dead).toBe(false);
@@ -358,7 +358,8 @@ describe('showing a thing by holding it (section 6)', () => {
 
 describe('the jambox (section 8)', () => {
   function jamSim(distance: number, play = true): SimState {
-    const s = createSim(1, undefined, 'full');
+    // (The old layout: in H3's the ladder stands beside the jambox, and the critter climbs up and switches it off.)
+    const s = preH3Layout(createSim(1, undefined, 'full'));
     const box = thing(s, 'jambox');
     s.critters[0].pet.x = box.x - distance;
     holdStill(s, 30);
@@ -410,7 +411,7 @@ describe('the jambox (section 8)', () => {
   });
 
   it('the pet can put it on itself, by pushing it', () => {
-    const s = createSim(1, undefined, 'full');
+    const s = preH3Layout(createSim(1, undefined, 'full'));
     const ev = doUntilEffect(s, 'jambox', 'push', 20);
     expect(ev.some((e) => e.type === 'music' && e.on && e.by === 'it')).toBe(true);
   });

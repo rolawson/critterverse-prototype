@@ -6,7 +6,7 @@ import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
 import type { Critter, KindName, Layout, LayoutKey, SimState, Tract } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, KINDS, TRAITS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
-import { FLOOR, GRABBABLE, KIND_DEFS, LADDER, LOW_SHELF, PIECES, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
+import { AIR, FLOOR, GRABBABLE, KIND_DEFS, LADDER, LOW_SHELF, PIECES, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
 import { JAM_MINUTES, USED_MAX, USED_NAME_MAX } from './base.ts';
 import { newObject, setState, settleUp, surfaceOf } from './room.ts';
 import type { LoadNotes } from './save.ts';
@@ -273,7 +273,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (s.youHold === -1 || s.objects.some((o) => o.id === s.youHold && o.present && o.kind !== 'hand' && o.id !== me.pet.holding)) &&
     // A thing up on a platform (or a shelf: R1) is on one that is there, and is a thing that can go up.
     // (H1: a wall spot holds only the torch.)
-    s.objects.every((o) => o.on === FLOOR || (canGoOnPlatform(o.kind) && o.id !== me.pet.holding && !!surfaceOf(s, o.on) && (wallSpotIndex(o.on) < 0 || canGoOnWall(o.kind)))) &&
+    // (H3: the fan bot is in the air, and nothing else is.)
+    s.objects.every((o) => (o.kind === 'fan' ? o.on === AIR : o.on === FLOOR || (o.on !== AIR && canGoOnPlatform(o.kind) && o.id !== me.pet.holding && !!surfaceOf(s, o.on) && (wallSpotIndex(o.on) < 0 || canGoOnWall(o.kind))))) &&
     int(me.pet.holding) &&
     (me.pet.holding === -1 || s.objects.some((o) => o.id === me.pet.holding && o.present && GRABBABLE.includes(o.kind))) &&
     typeof me.pet.asleep === 'boolean' &&
@@ -282,7 +283,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (!me.pet.asleep || VERBS[me.pet.action] === 'sleep') &&
     int(me.pet.perch) &&
     // (On the floor, the platform, the high shelf or the ladder: R1.)
-    (me.pet.perch === FLOOR || (me.pet.perch === LADDER ? !!s.structure : !!surfaceOf(s, me.pet.perch) && me.pet.perch !== LOW_SHELF && wallSpotIndex(me.pet.perch) < 0)) &&
+    (me.pet.perch === FLOOR || (me.pet.perch === LADDER ? !!s.structure : !!surfaceOf(s, me.pet.perch) && me.pet.perch !== LOW_SHELF && me.pet.perch !== AIR && wallSpotIndex(me.pet.perch) < 0)) &&
     // (Its temperature, H1: 0 to 1.)
     whole(me.pet.temp) &&
     me.pet.temp >= 0 &&
@@ -359,7 +360,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (o.fillsAt === undefined || int(o.fillsAt)) &&
         // (H2b: a fruit off the plant has the tick it fell, no later than now; one on the plant is away. Only fruit fall.)
         (o.fellAt === undefined || (o.kind === 'fruit' && int(o.fellAt) && o.fellAt <= s.tick)) &&
-        (o.kind !== 'fruit' || !o.present || o.fellAt !== undefined),
+        (o.kind !== 'fruit' || !o.present || o.fellAt !== undefined) &&
+        // (H3: the fan bot's way while it flies.)
+        (o.dir === undefined || (o.kind === 'fan' && (o.dir === 1 || o.dir === -1))),
     ) &&
     new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
     // (The room's structure, R1: where each piece is, inside the walls; the room has it exactly when its kind of room does.)
@@ -394,21 +397,30 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   // (How high each critter stands follows from its place: R1.)
   for (const me of s.critters) settleUp(s, me);
 
-  // (H2a, with no new version: the full room's apple becomes the loaf, and the basket's and the fountain's numbers are
+  // (H2a, with no new version: the full room's apple becomes the loaf, and the ice box's and the fountain's numbers are
   // checked. See things/sources.ts.)
   const breadForApple = beforeNewThings(s, respread);
   // Anything its room has that it was saved without (a pet from before the candle) is put in the room, where a
   // newborn would find it.
   const addedThings: KindName[] = [];
   let nextId = s.objects.reduce((m, o) => Math.max(m, o.id), -1) + 1;
+  const had = new Map<KindName, number>();
+  for (const o of s.objects) had.set(o.kind, (had.get(o.kind) ?? 0) + 1);
+  const seen = new Map<KindName, number>();
   for (const r of ROOMS[s.room].things) {
-    // (As many of each kind as its room has: two fruit, H2b.)
-    if (s.objects.filter((o) => o.kind === r.kind).length >= ROOMS[s.room].things.filter((t) => t.kind === r.kind).length) continue;
+    // (As many of each kind as its room has: two fruit, H2b. H3: the ones it lacks are the room's last of that kind, so a
+    // save with its one loaf gets the spare loaves, away, not a second loaf out.)
+    const j = seen.get(r.kind) ?? 0;
+    seen.set(r.kind, j + 1);
+    if (j < (had.get(r.kind) ?? 0)) continue;
     // (On the level its room puts it: the torch on its wall spot, H1.)
-    s.objects.push(newObject(nextId++, r.kind, r.x, r.on !== undefined && surfaceOf(s, r.on) ? r.on : FLOOR));
+    const o = newObject(nextId++, r.kind, r.x, r.on !== undefined && surfaceOf(s, r.on) ? r.on : FLOOR);
+    // (H3: a spare loaf comes in away, as a new room has it.)
+    if (r.away) o.present = false;
+    s.objects.push(o);
     if (!addedThings.includes(r.kind)) addedThings.push(r.kind);
   }
-  // (H2a: the basket up on the low shelf, and the bread box following the loaf.)
+  // (H2a: the ice box up on the low shelf, and the bread box following the loaf.)
   afterNewThings(s, addedThings);
 
   // A pet born before the 5th pass has no urge to eat when hungry, so it would never feed itself however long it

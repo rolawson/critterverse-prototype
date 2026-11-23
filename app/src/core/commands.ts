@@ -23,7 +23,8 @@ import { switchLamp } from './things/light.ts';
 import { pressJambox } from './things/music.ts';
 import { toggleTorch } from './things/fire.ts';
 import { pressBreadBox } from './things/bread.ts';
-import { putInBasket, takeFromBasket } from './things/basket.ts';
+import { putInIcebox, switchIcebox, takeFromIcebox } from './things/icebox.ts';
+import { switchFan } from './things/fan.ts';
 
 /**
  * What the player did, for every critter it reaches (C1a, MC9): words reach every critter, and so does anything done to
@@ -114,11 +115,11 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     case 'add':
       addCritter(s, ev);
       break;
-    case 'basket':
-      // (H2a: you put a thing in the basket, or take one out.)
+    case 'icebox':
+      // (H2a: you put a thing in the basket, or take one out. H3: the ice box, and each thing's own button takes it out.)
       if (Number.isInteger(c.id)) {
-        if (c.put) putInBasket(s, c.id, ev);
-        else takeFromBasket(s, c.id, ev);
+        if (c.put) putInIcebox(s, c.id, ev);
+        else takeFromIcebox(s, c.id, ev);
       }
       break;
   }
@@ -317,6 +318,16 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
     pressBreadBox(s, o, 'you', ev);
     return;
   }
+  if (o.kind === 'icebox' && o.present) {
+    // The ice box's switch (H3, Rob 11/22): on, it cools what is in it; off, it only keeps things.
+    switchIcebox(s, o, ev);
+    return;
+  }
+  if (o.kind === 'fan' && o.present) {
+    // The fan bot's button (H3): off, on, flying.
+    switchFan(s, o, ev);
+    return;
+  }
   if (o.kind === 'lamp' && o.present) {
     // The lava lamp's switch (thirteenth pass).
     switchLamp(s, o, 'you', ev);
@@ -327,7 +338,7 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
     if (s.urn.drinks >= g.world.urnDrinks) return;
     s.urn.drinks = g.world.urnDrinks;
     setState(o, 'full');
-    // (H2b: a debug refill, as the fountain's: tepid.)
+    // (H2b: a debug refill, as the fountain's: cold since H3.)
     o.temp = g.heat.fountainWater;
     catchEye(s, o, g.world.fillCatch);
     ev.push({ type: 'toggled', tick: s.tick, kind: o.kind, state: o.state });

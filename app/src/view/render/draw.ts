@@ -2,11 +2,11 @@
 // player said. `draw` is the one door; the rest of render/ is what it calls.
 
 import type { SimState } from '../../core/index.ts';
-import { CLASSES, DRIVES, ROOMS, TICK_HZ, living } from '../../core/index.ts';
+import { CLASSES, DRIVES, ROOMS, THING_NAMES, TICK_HZ, living } from '../../core/index.ts';
 import { drawCard, drawPet, drawSelectedRing, drawSparkles, layoutCards, poseFor, selectedOf } from './critter.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawGlimmer, glimmerHeight } from './garden.ts';
-import { BADGE_R, badgeSpot, controlAt, drawBadge, patBadgeSpot } from './overlays.ts';
+import { BADGE_R, ITEM_R, badgeSpot, controlAt, drawBadge, iceboxItemSpots, patBadgeSpot } from './overlays.ts';
 import { drawAttentionRing, drawRoom } from './room.ts';
 import type { Previous } from './stage.ts';
 import { FLOOR_Y, PLATFORM_TOP, STAGE_H, STAGE_W, TRAMPOLINE_TOP, ellipse, lerp, roomToPx, view, worldWidthPx } from './stage.ts';
@@ -163,6 +163,15 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     if (!b) return;
     const hot = !!opt.hover && controlAt(s, opt.hover.x, opt.hover.y, opt.openBadge) === o.id;
     drawBadge(ctx, b.x, b.y, b.icon, hot);
+    // (H3: the ice box's buttons for what is in it, a row above it, each with a small picture of the thing and its name.)
+    if (o.kind === 'icebox') {
+      for (const spot of iceboxItemSpots(s, o, objPx[i])) {
+        const kept = s.objects.find((t) => t.id === spot.id);
+        if (!kept) continue;
+        const over = !!opt.hover && Math.hypot(opt.hover.x - spot.x, opt.hover.y - spot.y) < ITEM_R + 6;
+        drawItemButton(ctx, s, kept, spot.x, spot.y, over, opt.time);
+      }
+    }
   });
   // With two in the room, a small card over each critter: its name and its strongest feeling, as a printed mark and a
   // word (C1b, UI6 layout c). The selected one's is dark, and it has the ring at its feet as well (C1a, UI2). Then the Pat
@@ -254,4 +263,37 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     ctx.textBaseline = 'alphabetic';
     ctx.globalAlpha = 1;
   }
+}
+
+/**
+ * (H3) One of the ice box's buttons: a round button with a small picture of the kept thing (its frost too, if it is cold),
+ * and its name under it, printed, so it reads without colour. Tapped, it takes that thing out.
+ */
+function drawItemButton(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, y: number, hot: boolean, time: number): void {
+  ctx.save();
+  ctx.fillStyle = hot ? '#fff3dc' : 'rgba(255,250,242,0.95)';
+  ctx.strokeStyle = hot ? '#e2703a' : '#d9c7ab';
+  ctx.lineWidth = hot ? 3 : 2;
+  ellipse(ctx, x, y, ITEM_R, ITEM_R);
+  ctx.fill();
+  ctx.stroke();
+  ctx.save();
+  ellipse(ctx, x, y, ITEM_R - 2, ITEM_R - 2);
+  ctx.clip();
+  const k = 0.36;
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  ctx.translate(-x, -(FLOOR_Y - 28));
+  drawThing(ctx, s, { ...o, present: true, on: -1 }, x, time);
+  ctx.restore();
+  const name = (THING_NAMES[o.kind] ?? o.kind).replace(/^(Bowl of |Glass urn of |Loaf of )/, '');
+  ctx.font = '600 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255,250,242,0.9)';
+  ctx.strokeText(name, x, y + ITEM_R + 3);
+  ctx.fillStyle = '#3a3026';
+  ctx.fillText(name, x, y + ITEM_R + 3);
+  ctx.restore();
 }

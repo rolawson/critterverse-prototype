@@ -1,6 +1,7 @@
-// Where food and water come from (H2a, 11/21): the loaf by its bites, the bread box, the fountain and the basket. Each
+// Where food and water come from (H2a, 11/21): the loaf by its bites, the bread box, the fountain and the ice box. Each
 // state is told apart by shape, not colour: the loaf gets shorter bite by bite, the box's button sits up when it is
-// ready and down while a loaf is out, the fountain always splashes, and the basket prints how many things are in it.
+// ready and down while a loaf is out, the fountain always splashes, and the ice box prints how many things are in it
+// (H3: and shows a snowflake and frost while it is on).
 // (Look Pass, 11/22: no ink outlines, and a jolt for "clunk": each in the room's soft light, from finish.ts.)
 
 import type { SimState } from '../../core/index.ts';
@@ -12,7 +13,8 @@ const CRUMB = '#efdcb8';
 const WOOD_BOX = '#9c6c42';
 const STONE = '#b7b0a4';
 const WATER = '#8fb3cc';
-const WICKER = '#c39a62';
+// (H3: the ice box, a painted chest; the basket's wicker was #c39a62.)
+const ICEBOX = '#a9b9c2';
 
 /** When the bread box last clunked (pressed with a loaf out), in the page's seconds; the page sets it on the event. */
 export const clunk = { at: -Infinity };
@@ -251,69 +253,74 @@ export function drawFountain(ctx: CanvasRenderingContext2D, x: number, time: num
   ctx.lineCap = 'butt';
 }
 
-/** The basket: wicker, with a handle, and how many things are in it on a paper tag (an empty one says 0). */
-export function drawBasket(ctx: CanvasRenderingContext2D, x: number, count: number): void {
-  const top = FLOOR_Y - 30;
-  floorShadow(ctx, x, FLOOR_Y + 10, 30, 5);
-  // The handle: a band of cane, its far side darker.
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = tone(WICKER, -0.3);
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(x - 21, top + 2);
-  ctx.quadraticCurveTo(x, top - 34, x + 21, top + 2);
-  ctx.stroke();
-  ctx.strokeStyle = WICKER;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(x - 21, top + 1);
-  ctx.quadraticCurveTo(x - 1, top - 35, x + 20, top + 1);
-  ctx.stroke();
-  // The body, wider at the top.
-  const body = (): void => {
-    ctx.beginPath();
-    ctx.moveTo(x - 28, top);
-    ctx.lineTo(x + 28, top);
-    ctx.lineTo(x + 22, FLOOR_Y + 6);
-    ctx.lineTo(x - 22, FLOOR_Y + 6);
-    ctx.closePath();
-  };
-  solid(ctx, WICKER, { x: x - 28, y: top, w: 56, h: 36 }, body);
-  // The weave: short offset strokes, row by row, so it reads as woven cane rather than lines.
+/**
+ * A snowflake: six spokes, each with a little fork, in pale frost. It marks the ice box switched on, and reads by shape.
+ */
+function snowflake(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
   ctx.save();
-  body();
-  ctx.clip();
-  ctx.strokeStyle = tone(WICKER, -0.25);
-  ctx.lineWidth = 1.3;
-  for (let row = 0; row < 4; row++) {
-    const y = top + 5 + row * 9;
-    for (let k = -3; k <= 3; k++) {
-      const sx = x + k * 9 + (row % 2 ? 4.5 : 0);
-      ctx.beginPath();
-      ctx.moveTo(sx - 3, y - 2);
-      ctx.quadraticCurveTo(sx, y + 1.5, sx + 3, y - 2);
-      ctx.stroke();
+  ctx.strokeStyle = 'rgba(244,250,255,0.95)';
+  ctx.lineWidth = 1.8;
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 6; k++) {
+    const a = (k * Math.PI) / 3;
+    const ex = x + Math.cos(a) * r;
+    const ey = y + Math.sin(a) * r;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(ex, ey);
+    // (The fork, two thirds of the way out.)
+    const fx = x + Math.cos(a) * r * 0.6;
+    const fy = y + Math.sin(a) * r * 0.6;
+    for (const side of [-0.6, 0.6]) {
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(fx + Math.cos(a + side) * r * 0.32, fy + Math.sin(a + side) * r * 0.32);
     }
+    ctx.stroke();
   }
   ctx.restore();
-  // The rim: a rolled edge.
-  solidRect(ctx, tone(WICKER, 0.1), x - 29, top - 3, 58, 6, 3);
+}
+
+/**
+ * The ice box (H3; H2a's basket): a chest with a lid and a handle on top, and how many things are in it on a printed tag
+ * (an empty one says 0). Switched on, a snowflake on its front, frost hanging from the lid's edge and a cool sheen; off,
+ * plain. On and off read by shape, not colour.
+ */
+export function drawIcebox(ctx: CanvasRenderingContext2D, x: number, count: number, on: boolean): void {
+  const top = FLOOR_Y - 34;
+  floorShadow(ctx, x, FLOOR_Y + 10, 31, 5);
+  // The chest.
+  solidRect(ctx, ICEBOX, x - 28, top + 4, 56, FLOOR_Y + 6 - top - 4, 5, { dark: 0.3 });
+  // The lid, a little wider, with its handle.
+  solidRect(ctx, tone(ICEBOX, 0.12), x - 31, top - 4, 62, 11, 4);
+  solidRect(ctx, tone(ICEBOX, -0.2), x - 9, top - 9, 18, 6, 3);
+  // The latch under the lid.
+  solidRect(ctx, tone(ICEBOX, -0.35), x - 4, top + 7, 8, 6, 2);
   // The tag with the count: a printed number, so it reads without colour.
-  ctx.strokeStyle = 'rgba(80,60,40,0.7)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(x - 4, top + 3);
-  ctx.lineTo(x, top + 7);
-  ctx.stroke();
-  solidRect(ctx, '#f6f0e2', x - 9, top + 7, 18, 17, 3, { dark: 0.12,  });
+  solidRect(ctx, '#f6f0e2', x + 8, top + 14, 16, 15, 3, { dark: 0.12 });
   ctx.fillStyle = '#3a3026';
-  ctx.font = '700 13px system-ui, sans-serif';
+  ctx.font = '700 12px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(count), x, top + 16);
+  ctx.fillText(String(count), x + 16, top + 22);
   ctx.textAlign = 'start';
   ctx.textBaseline = 'alphabetic';
-  ctx.lineCap = 'butt';
+  if (!on) return;
+  // On: a cool sheen down the front, frost teeth under the lid, and the snowflake.
+  ctx.save();
+  ctx.globalAlpha = 0.28;
+  solidRect(ctx, '#ffffff', x - 26, top + 9, 12, FLOOR_Y - top - 8, 4, { dark: 0 });
+  ctx.restore();
+  ctx.fillStyle = 'rgba(246,251,255,0.92)';
+  for (let k = -3; k <= 3; k++) {
+    const fx = x + k * 8.5;
+    ctx.beginPath();
+    ctx.moveTo(fx - 3.5, top + 6);
+    ctx.lineTo(fx + 3.5, top + 6);
+    ctx.lineTo(fx, top + 6 + (k % 2 === 0 ? 7 : 4.5));
+    ctx.closePath();
+    ctx.fill();
+  }
+  snowflake(ctx, x - 12, top + 22, 8);
 }
 
 /** One of H2a's things, drawn; false if it isn't one (so the caller draws it its own way). */
@@ -321,7 +328,7 @@ export function drawSourceThing(ctx: CanvasRenderingContext2D, s: SimState, o: S
   if (o.kind === 'bread') drawLoaf(ctx, x, o.state);
   else if (o.kind === 'breadbox') drawBreadBox(ctx, x, o.state, time);
   else if (o.kind === 'fountain') drawFountain(ctx, x, time);
-  else if (o.kind === 'basket') drawBasket(ctx, x, s.basket?.length ?? 0);
+  else if (o.kind === 'icebox') drawIcebox(ctx, x, s.icebox?.length ?? 0, o.state === 'on');
   else return false;
   return true;
 }
@@ -331,6 +338,6 @@ export function onSourceThing(kind: string, dx: number, y: number): boolean | un
   if (kind === 'bread') return dx < 30 && y > FLOOR_Y - 42;
   if (kind === 'breadbox') return dx < 32 && y > FLOOR_Y - 62;
   if (kind === 'fountain') return dx < 34 && y > FLOOR_Y - 80;
-  if (kind === 'basket') return dx < 30 && y > FLOOR_Y - 62;
+  if (kind === 'icebox') return dx < 32 && y > FLOOR_Y - 50;
   return undefined;
 }

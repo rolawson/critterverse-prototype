@@ -8,7 +8,7 @@ import { wordsCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { cryOf, inDoubt } from './language.ts';
 import { createSim, deserialize, run, serialize, step } from './sim.ts';
-import { NOTICE_SEC, knows, noDeath, provokeYelp, runUntil, teachNoun, teachVerbByPat, ticks, typeAndSay } from './testkit.ts';
+import { NOTICE_SEC, knows, noDeath, provokeYelp, runUntil, teachNoun, teachVerbByPat, ticks, typeAndSay, preH3Layout } from './testkit.ts';
 import { DEC } from './brain.ts';
 import type { SimEvent, SimState, VerbName, YelpName } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
@@ -33,7 +33,7 @@ function pair(s: SimState, cry: YelpName, text: string, max = 8): number {
 }
 
 function petWith(seed: number, words: Partial<Record<YelpName, string>>): SimState {
-  const s = createSim(seed, noDeath(defaultGenome()), 'full');
+  const s = preH3Layout(createSim(seed, noDeath(defaultGenome()), 'full'));
   run(s, ticks(5));
   for (const [cry, text] of Object.entries(words) as [YelpName, string][]) expect(pair(s, cry, text), `${text} (seed ${seed})`).toBeGreaterThan(0);
   run(s, ticks(10));

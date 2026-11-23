@@ -2404,6 +2404,7 @@ else if (onlySection === 'r1') r1Pass();
 else if (onlySection === 'h1') h1Pass();
 else if (onlySection === 'h2') h2Pass();
 else if (onlySection === 'h2b') h2bPass();
+else if (onlySection === 'h3') h3Pass();
 else if (onlySection === 'wl') await wlPass();
 else if (onlySection === 'ninth') {
   candleAndJack();
@@ -2466,7 +2467,7 @@ function h2Pass(): void {
   console.log(
     `defaults: a loaf is 3 bites of ${w.breadBiteFill} hunger (the apple was 0.45), each easing tiredness ${w.breadBiteRest}; ` +
       `the box's press pays ${w.breadboxFun} boredom; the fountain fills the urn within ${w.fountainFillRange} steps in ${w.fountainFillSec} s, ` +
-      `its look eases boredom ${w.fountainLookPerSec}, its sound (within ${w.fountainSoundRange}) tires ${w.fountainDrowsyPerSec} a second; the basket holds ${w.basketHolds}`,
+      `its look eases boredom ${w.fountainLookPerSec}, its sound (within ${w.fountainSoundRange}) tires ${w.fountainDrowsyPerSec} a second; the icebox holds ${w.iceboxHolds}`,
   );
 
   // 1. B4's question, without you: a hungry newborn, no loaf out, 10 minutes alone (death off).
@@ -3088,4 +3089,101 @@ function h2bPass(): void {
       );
     }
   }
+}
+
+/**
+ * H3: the ice box, cold water, the fountain's lull and the fan bot (11/22). `npm run measure -- h3` (about a minute).
+ * Not part of the full run. Newborns in the full room, 30 each, death off: how a tired one sleeps in the bed by the
+ * fountain (the lull) and with the lull taken out, and how long a fever lasts held under the turning fan bot and held
+ * at the same spot with it off. The harshness call and teaching time are `-- h2b`'s. Reported, not tuned.
+ */
+function h3Pass(): void {
+  const g0 = defaultGenome();
+  const TIRED = DRIVES.indexOf('tiredness');
+  console.log('\n== H3: the fountain\'s lull and the fan bot (full room, 30 pets) ==');
+  console.log(
+    `defaults: within ${g0.world.fountainLullRange} steps of the fountain it sleeps once tiredness is past ${g0.body.lullSleepShare} of the usual line ` +
+      `and sleep rests it x${g0.body.lullSleepTimes}; the fan bot cools the air below it by ${g0.heat.fanCold} within ${g0.heat.fanRange} steps, ` +
+      `flies ${g0.world.fanSpeed} steps a second, blows out a flame within ${g0.world.fanBlowRange}`,
+  );
+
+  // 1. A newborn put in the bed (20 steps from the fountain, inside its lull), 10 minutes alone: a little tired (between
+  // the lulled line and the usual one) and tired (past both).
+  const sleepRun = (label: string, tired: number, lull: boolean): void => {
+    let slept = 0;
+    const firstAt: number[] = [];
+    const firstLong: number[] = [];
+    const wokeTired: number[] = [];
+    let asleepSec = 0;
+    for (const seed of SEEDS) {
+      const g = noDeath();
+      if (!lull) {
+        g.body.lullSleepShare = 1;
+        g.body.lullSleepTimes = 1;
+      }
+      const s = createSim(seed, g, 'full');
+      const me = s.critters[0];
+      const bed = s.objects.find((o) => o.kind === 'bed')!;
+      me.pet.x = bed.x;
+      me.chem.drives[TIRED] = tired;
+      let fellAt = -1;
+      let length = -1;
+      for (let t = 0; t < ticks(600); t++) {
+        for (const e of step(s)) {
+          if (e.type !== 'sleep') continue;
+          if (e.asleep && fellAt < 0) fellAt = s.tick;
+          if (!e.asleep && fellAt >= 0 && length < 0) {
+            length = (s.tick - fellAt) / TICK_HZ;
+            wokeTired.push(me.chem.drives[TIRED]);
+          }
+        }
+        if (me.pet.asleep) asleepSec += 1 / TICK_HZ;
+      }
+      if (fellAt >= 0) {
+        slept++;
+        firstAt.push(fellAt / TICK_HZ);
+        if (length >= 0) firstLong.push(length);
+      }
+    }
+    console.log(
+      `  ${label}: fell asleep ${slept}/30` +
+        (slept ? `, first at median ${fmt(median(firstAt))} s (range ${range(firstAt)}); first sleep median ${fmt(median(firstLong))} s, woke with tiredness ${fmt(mean(wokeTired), 2)}` : '') +
+        `; asleep ${fmt((100 * asleepSec) / 30 / 600, 1)}% of the 10 minutes`,
+    );
+  };
+  const line = g0.body.sleepAbove;
+  const between = Math.round(((line * g0.body.lullSleepShare + line) / 2) * 100) / 100;
+  console.log(`a newborn put in the bed, 10 minutes alone, death off (it sleeps past ${line} tired, by the fountain past ${fmt(line * g0.body.lullSleepShare, 2)}):`);
+  sleepRun(`a little tired (${between}), by the fountain (as it starts)`, between, true);
+  sleepRun(`a little tired (${between}), the lull taken out`, between, false);
+  sleepRun('tired (0.75), by the fountain (as it starts)', 0.75, true);
+  sleepRun('tired (0.75), the lull taken out', 0.75, false);
+
+  // 2. A fever caught at 5 s, held under the fan bot (on) and at the same spot with it off.
+  const feverRun = (label: string, fanOn: boolean): void => {
+    const secs: number[] = [];
+    const peak: number[] = [];
+    for (const seed of SEEDS) {
+      const s = createSim(seed, noDeath(), 'full');
+      run(s, ticks(5));
+      const me = s.critters[0];
+      const fan = s.objects.find((o) => o.kind === 'fan')!;
+      if (fanOn) step(s, [{ type: 'toggle', id: fan.id }]);
+      me.pet.fever = g0.sick.fever.lastsSec;
+      const start = s.tick;
+      let top = me.pet.temp;
+      for (let t = 0; t < ticks(600); t++) {
+        me.pet.x = fan.x;
+        step(s);
+        top = Math.max(top, me.pet.temp);
+        if (me.pet.fever <= 0) break;
+      }
+      secs.push((s.tick - start) / TICK_HZ);
+      peak.push(top);
+    }
+    console.log(`  ${label}: lasts median ${fmt(median(secs))} s (range ${range(secs)}); its temperature peaks at ${fmt(mean(peak), 2)}`);
+  };
+  console.log('a fever caught at 5 s, held where the fan bot hangs (death off):');
+  feverRun('the fan bot on', true);
+  feverRun('the fan bot off', false);
 }

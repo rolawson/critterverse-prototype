@@ -161,7 +161,8 @@ export interface ClassDef {
  *   eye up to `lights` more, the nearer the more; rest and sleep ease tiredness at only `restShare` of the rate; and it
  *   won't go to sleep there by itself. (Where two lights overlap, the stronger counts.)
  * - `sound`: it makes a sound. The sound catches the eye (`pull`), and within `keepsAwake` steps it won't go to sleep by
- *   itself. (It hears about as far as it sees; what the sound does to its feelings is the thing's own, like the music's.)
+ *   itself; within `lulls` steps it sleeps more easily (H3: the fountain's). (It hears about as far as it sees; what the
+ *   sound does to its feelings is the thing's own, like the music's.)
  * - `smell`: it smells (the full soup bowl): it catches the eye this much.
  * - `colour`: its looks alone catch the eye this much (the flower).
  *
@@ -211,6 +212,11 @@ export interface Light {
 export interface Sound {
   pull: number;
   keepsAwake: number;
+  /**
+   * (H3, Rob 11/22: near the fountain it sleeps more easily.) Within this many steps it can go to sleep a little less tired
+   * than elsewhere, and sleeps its tiredness off faster (`body.lullSleepShare`, `body.lullSleepTimes`). 0 or missing: no.
+   */
+  lulls?: number;
 }
 
 /** The senses of a thing in the state it is in now (its class). */
@@ -279,7 +285,13 @@ export function sensesLines(g: Genome, senses: Senses): string[] {
   }
   const sound = senses.sound?.(g);
   if (sound) {
-    lines.push(`makes a sound: catches its eye (+${sound.pull})` + (quiet ? `; it won't go to sleep by itself within ${sound.keepsAwake} steps (told "sleep", it will)` : ''));
+    lines.push(
+      `makes a sound: catches its eye (+${sound.pull})` +
+        (quiet && sound.keepsAwake > 0 ? `; it won't go to sleep by itself within ${sound.keepsAwake} steps (told "sleep", it will)` : '') +
+        (sound.lulls && sound.lulls > 0
+          ? `; within ${sound.lulls} steps it sleeps more easily: it can go to sleep at ${Math.round(g.body.lullSleepShare * 100)}% of the tiredness it needs elsewhere, and sleep there eases tiredness ${g.body.lullSleepTimes} times as fast`
+          : ''),
+    );
   }
   const smell = senses.smell?.(g);
   if (smell) lines.push(`smells: catches its eye (+${smell})`);
@@ -766,7 +778,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     extras: (g) => [
       `a press (you press its button, or it pushes or hits it) while no loaf is out: a loaf comes out ${g.world.breadOutSide} steps beside it and catches its eye (+${g.world.fillCatch}, fading)`,
-      'only one loaf at a time, even a half-eaten one, or one in the basket: pressed while a loaf is out, it clunks and gives nothing',
+      'only one loaf out at a time, even a half-eaten one (one kept in the ice box doesn\'t count): pressed while a loaf is out, it clunks and gives nothing',
       'a loaf is three bites; the last bite finishes it, and the box is ready again',
     ],
   },
@@ -783,34 +795,61 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     senses: {
       moves: 'its water spills and splashes',
-      // (Its sound keeps it awake nowhere: Rob's default, it doesn't stop sleep.)
-      sound: (g) => ({ pull: g.world.fountainSoundPull, keepsAwake: 0 }),
+      // (Its sound keeps it awake nowhere: Rob's default, it doesn't stop sleep. H3, Rob 11/22: near it, it sleeps more
+      // easily.)
+      sound: (g) => ({ pull: g.world.fountainSoundPull, keepsAwake: 0, lulls: g.world.fountainLullRange }),
       // (Its splashing and its sound are small: they catch the eye as far as its sound reaches. From anywhere, an always
       // moving thing pulled its eyes across the whole room, and teaching took 13.3 s, 45 of 330 lessons failing.)
       within: (g) => g.world.fountainSoundRange,
     },
     extras: (g) => [
-      `put the water urn within ${g.world.fountainFillRange} steps of it (you, or it puts it down there): it fills with tepid water, from empty to full in about ${g.world.fountainFillSec} s`,
+      `put the water urn within ${g.world.fountainFillRange} steps of it (you, or it puts it down there): it fills with cold water, from empty to full in about ${g.world.fountainFillSec} s; the water is tepid about 2 minutes later`,
       `within ${g.world.fountainSoundRange} steps, awake, its sound makes it a little sleepy: tiredness +${g.world.fountainDrowsyPerSec} a second (not unpleasant), less as it gets used to it (one more go every ${g.world.fountainUsedEverySec} s it hears it)`,
       'it can\'t be switched off (for now)',
     ],
   },
-  // The basket (H2a, Rob's TE12): a box that keeps things. What is in it can't be seen or smelled, and the critter can't
-  // open it (yet): only you put things in and take them out, by dragging (things/basket.ts).
-  basket: {
+  // The ice box (H3, Rob 11/22: the basket of H2a and the ice box are one thing). A box that keeps things, switched on
+  // or off. What is in it can't be seen or smelled, and the critter can't open it (Rob, 11/22: his alone): only you put
+  // things in and take them out (things/icebox.ts). On, it cools what is in it; off, it only keeps things.
+  'ice box': {
     returnsAfterSec: 0,
     affordances: {
-      push: { physical: 'nudge', note: 'nudged the basket' },
-      hit: { physical: 'nudge', note: 'knocked the basket' },
-      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the basket (wicker, yuck)' }),
+      push: { physical: 'nudge', note: 'nudged the ice box' },
+      hit: { physical: 'nudge', note: 'knocked the ice box' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the ice box (yuck)' }),
     },
     extras: (g) => [
-      `it holds ${g.world.basketHolds} things: drag a small thing onto it to put it in, and drag from the basket to take the last one out`,
-      'what is in it is out of its sight and out of reach, and can\'t be smelled; it can\'t open it (for now)',
+      `it holds ${g.world.iceboxHolds} things: drag a small thing (or the soup bowl) onto it to put it in; each thing in it has its own button that takes it out`,
+      `switched on, it cools what is in it: soup and water in it are cold in about ${Math.round(g.heat.iceboxHalfLifeSec * 1.8)} s, and a kept fruit neither ripens nor spoils`,
+      'a loaf kept in it isn\'t out in the room, so the bread box can make another',
+      'switched off, it only keeps things: what is in it goes to the warmth of the room, and kept fruit ripens as on the floor',
+      'what is in it is out of its sight and out of reach, and can\'t be smelled; it can\'t open it',
+    ],
+  },
+  // The fan bot (H3, Rob's TE11): an orb with two propellers, in the air and out of every critter's reach. Still, it is
+  // something to look at and no more. Its button cycles it off, on (turning where it hangs) and flying (things/fan.ts).
+  'fan bot': {
+    returnsAfterSec: 0,
+    affordances: {},
+    extras: () => ['it hangs in the air, out of its reach: you press its button (off, on, flying) and drag it where you like', 'off, its propellers are still, and it does nothing'],
+  },
+  // The fan bot turning (H3): on where it hangs, or flying slowly to the end of the room and back. It cools the air below
+  // it, and blows out a lit candle or the lit torch it comes over (not the cauldron: its fire is under a pot).
+  'turning fan bot': {
+    returnsAfterSec: 0,
+    affordances: {},
+    senses: {
+      moves: 'its propellers turn',
+      heat: (g) => ({ strength: -g.heat.fanCold, range: g.heat.fanRange }),
+    },
+    extras: (g) => [
+      `on, it cools the air below it; flying, it goes ${g.world.fanSpeed} steps a second to the end of the room and back`,
+      `it blows out a lit candle or the lit torch within ${g.world.fanBlowRange} steps along the room (not the cauldron)`,
+      'a feverish critter under it cools down faster',
     ],
   },
   // The plant's fruit (H2b, Rob's TE14): it falls from the plant ripe, and eaten fills more than a whole loaf. It can be
-  // carried, thrown and put in the basket. Left on the floor it goes overripe, then is gone.
+  // carried, thrown and put in the ice box. Left on the floor it goes overripe, then is gone.
   fruit: {
     returnsAfterSec: 0,
     affordances: {
@@ -950,11 +989,14 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   cauldron: { states: ['out', 'lit'], classFor: (state) => (state === 'lit' ? 'lit cauldron' : 'cauldron') },
   // H2a. The loaf, by its bites left ('food' to the critter in every state); the bread box, 'ready' with no loaf out and
   // 'given' while one is (it looks the same both ways; 'given' first, since a new room has a loaf out, and 'ready' last, so
-  // its card shows a press that pays); the fountain; the basket.
+  // its card shows a press that pays); the fountain; the ice box.
   bread: { states: [...LOAF_STATES], classFor: () => 'food' },
   breadbox: { states: ['given', 'ready'], classFor: () => 'bread box' },
   fountain: { states: [], classFor: () => 'fountain' },
-  basket: { states: [], classFor: () => 'basket' },
+  // (H3: the ice box, off or on. It looks the same to the critter either way: it can't see inside or feel it cool.)
+  icebox: { states: ['off', 'on'], classFor: () => 'ice box' },
+  // (H3: the fan bot, off, on where it hangs, or flying.)
+  fan: { states: ['off', 'on', 'flying'], classFor: (state) => (state === 'off' ? 'fan bot' : 'turning fan bot') },
   // H2b: the plant's fruit, away until the plant drops it; ripe, then overripe (a different sight to it).
   fruit: { states: ['ripe', 'overripe'], classFor: (state) => (state === 'overripe' ? 'overripe fruit' : 'fruit'), away: true },
 };
@@ -975,8 +1017,12 @@ export interface RoomDef {
    * one). Before, the page drew them where it liked; they are at the places it drew them.
    */
   windows: [number, number][];
-  /** `on`: the level it starts on, when it isn't the floor (H1: the torch on the first wall spot; H2a: the basket on the low shelf). */
-  things: { kind: KindName; x: number; on?: number }[];
+  /**
+   * `on`: the level it starts on, when it isn't the floor (H1: the torch on the first wall spot; H2a: the basket, now the
+   * ice box, on the low shelf; H3: the lamp and the jambox on the high shelf, the fan bot in the air). `away`: it starts
+   * out of the room (H3: the spare loaves), as a kind that is always away does (the fruit).
+   */
+  things: { kind: KindName; x: number; on?: number; away?: boolean }[];
   /**
    * The stretch of the room it lives in: its width before R1. What was reckoned as a share of the room's width still is
    * a share of this, so the full room getting wider changed none of it: how far it sees from the floor (`sightShare` of
@@ -1037,6 +1083,12 @@ export const WALL_SPOT_HEIGHT = 30;
 export const WALL_SPOT = -5;
 /** How far a wall spot's bracket holds a thing each side of its middle. */
 export const WALL_SPOT_HALF = 2;
+/**
+ * The air (H3): the fan bot's level, and only the fan bot's. It hangs at `AIR_HEIGHT`, anywhere along the room, out of
+ * every critter's reach. (Below the wall spots' ids, which run from -5 to -12.)
+ */
+export const AIR = -13;
+export const AIR_HEIGHT = 24;
 /** Which of the room's wall spots a level is (0, 1), or -1 if it isn't one. */
 export function wallSpotIndex(on: number): number {
   return on <= WALL_SPOT && on > WALL_SPOT - 8 ? WALL_SPOT - on : -1;
@@ -1075,46 +1127,61 @@ export const ROOMS: Record<RoomName, RoomDef> = {
   // The windows stay where they were drawn, so the middle one is over the mat now and the plant a short drag from it.)
   // R1: 340, one wider room (Rob's RL1, on its default). Everything stays where it was. The new stretch past the jambox
   // has the stoop, the low shelf, the ladder and the high shelf, with floor between them for H1 and H2's things (the
-  // cauldron under the second wall spot, the bread box on the stoop, the fountain, the basket on a shelf). The first wall
+  // cauldron under the second wall spot, the bread box on the stoop, the fountain, the ice box on a shelf). The first wall
   // spot is between the candle and the jack, where H1's torch can light the candle.
+  // H3 (Rob, 11/22): the room laid out like a house, in areas, left to right in the order Rob picked: the bedroom (the
+  // bed, the candle), the lounge (the fountain, the plant under the first window, the torch on its wall spot), the hearth
+  // (the urn, the soup, the cauldron under the second wall spot, the bread box on the stoop, the ice box on the low shelf)
+  // and the play area (the trampoline, the jack-in-the-box, the mat with the ball, the doll, the floating platform with
+  // nothing on it, and the high shelf with the lava lamp and the jambox, the ladder against it). The fan bot hangs in the
+  // air between the hearth and the play area. The lamp and the jambox, which keep it awake, are furthest from the bed;
+  // the fountain, which helps it sleep, is by it. The windows stay where they were drawn. (Before H3 the full room ran
+  // bed, doll, lamp, urn, plant, mat, platform, candle, jack, trampoline, jambox, soup, cauldron, bread box, ice box,
+  // fountain: see git, R1 to H2b.)
   full: {
     width: 340,
-    petX: 122,
-    mat: [109, 135],
+    petX: 255,
+    mat: [240, 270],
     windows: [[42, 58], [116, 133], [191, 205]],
     livedSpan: 230,
-    structure: { stoop: 258, lowShelf: 292, ladder: 309, highShelf: 322 },
-    wallSpots: [176, 244],
+    structure: { stoop: 155, lowShelf: 180, ladder: 309, highShelf: 322 },
+    wallSpots: [85, 130],
     things: [
-      // (H2a, Rob's TE13: the loaf in place of the apple, which came back by itself 6 s after it was eaten. It starts out
-      // beside the bread box; after that the box is where a loaf comes from.)
-      { kind: 'bread', x: 271 },
-      { kind: 'ball', x: 122 },
-      { kind: 'bed', x: 14 },
-      { kind: 'candle', x: 167 },
-      { kind: 'jack', x: 185 },
-      { kind: 'doll', x: 32 },
-      { kind: 'lamp', x: 45 },
-      { kind: 'trampoline', x: 203 },
+      // (The first loaf starts out beside the bread box; the other three are away, for when Rob keeps loaves in the ice
+      // box: H3. A loaf kept there isn't out, so the box can make another.)
+      { kind: 'bread', x: 168 },
+      { kind: 'ball', x: 255 },
+      { kind: 'bed', x: 20 },
+      { kind: 'candle', x: 6 },
+      { kind: 'jack', x: 228 },
+      { kind: 'doll', x: 285 },
+      { kind: 'lamp', x: 315, on: HIGH_SHELF },
+      { kind: 'trampoline', x: 210 },
       // The player's hand: away until the pointer is over the room.
-      { kind: 'hand', x: 122 },
-      { kind: 'platform', x: 150 },
-      // (H1: beside the cauldron, which fills it. It was at 71, beside the apple.)
-      { kind: 'soup', x: 232 },
-      { kind: 'jambox', x: 221 },
-      { kind: 'plant', x: 97 },
-      { kind: 'urn', x: 84 },
-      // H1: the torch on the first wall spot, unlit, where it can light the candle; the cauldron under the second.
-      { kind: 'torch', x: 176, on: -5 },
-      { kind: 'cauldron', x: 244 },
-      // H2a (X3, things come from somewhere): the bread box on the stoop, the fountain on the floor under the high shelf,
-      // the basket on the low shelf. (Clear of 235 to 255, the cauldron's floor under the second wall spot: H1.)
-      { kind: 'breadbox', x: 258 },
-      { kind: 'fountain', x: 322 },
-      { kind: 'basket', x: 292, on: LOW_SHELF },
-      // H2b (TE14): the plant's two fruit, away until it drops them beside its pot.
-      { kind: 'fruit', x: 97 },
-      { kind: 'fruit', x: 97 },
+      { kind: 'hand', x: 255 },
+      { kind: 'platform', x: 292 },
+      // (Beside the cauldron, which fills it.)
+      { kind: 'soup', x: 116 },
+      { kind: 'jambox', x: 329, on: HIGH_SHELF },
+      { kind: 'plant', x: 54 },
+      { kind: 'urn', x: 98 },
+      // The torch on the lounge's wall spot, unlit; the cauldron under the hearth's.
+      { kind: 'torch', x: 85, on: -5 },
+      { kind: 'cauldron', x: 130 },
+      { kind: 'breadbox', x: 155 },
+      { kind: 'fountain', x: 38 },
+      { kind: 'icebox', x: 180, on: LOW_SHELF },
+      // The plant's fruit, away until it drops them beside its pot: two on the plant and three more, so it fruits on
+      // while Rob keeps some in the ice box (H3).
+      { kind: 'fruit', x: 54 },
+      { kind: 'fruit', x: 54 },
+      { kind: 'fruit', x: 54 },
+      { kind: 'fruit', x: 54 },
+      { kind: 'fruit', x: 54 },
+      { kind: 'bread', x: 155, away: true },
+      { kind: 'bread', x: 155, away: true },
+      { kind: 'bread', x: 155, away: true },
+      { kind: 'fan', x: 200, on: AIR },
     ],
   },
 };
@@ -1185,7 +1252,7 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
  */
 export const PLATFORM_HALF_WIDTH = 14;
 export function canGoOnPlatform(kind: KindName): boolean {
-  return kind !== 'bed' && kind !== 'trampoline' && kind !== 'platform' && kind !== 'hand' && kind !== 'critter' && kind !== 'cauldron';
+  return kind !== 'bed' && kind !== 'trampoline' && kind !== 'platform' && kind !== 'hand' && kind !== 'critter' && kind !== 'cauldron' && kind !== 'fan';
 }
 
 /** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */

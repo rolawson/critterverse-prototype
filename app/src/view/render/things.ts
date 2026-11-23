@@ -2,6 +2,7 @@
 // light, the doll and its squeak, the jack-in-the-box, the soup, the jambox and the lava lamp. `drawThing` picks the right one.
 // (Look Pass, 11/22: one finish for all of them, from finish.ts: no ink outlines, no comic words or notes.)
 
+import { drawFanBot } from './fan.ts';
 import type { SimState } from '../../core/index.ts';
 import { CLASSES, COLD, HOT, TICK_HZ, VERBS, cauldronWarmth, heightOf, traitOf, wallSpotIndex } from '../../core/index.ts';
 import { lightRangeOf } from '../../core/overrides.ts';
@@ -679,7 +680,7 @@ export function heldLift(s: SimState, o: SimState['objects'][number]): number {
 /** One thing in the room, standing on the floor at x (stage pixels). */
 export function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, time: number): void {
   const name = CLASSES[o.cls];
-  // (H2a: the loaf, the bread box, the fountain and the basket. The loaf is food, but not the apple.)
+  // (H2a: the loaf, the bread box, the fountain and the ice box. The loaf is food, but not the apple.)
   if (drawSourceThing(ctx, s, o, x, time)) {
     // (11/22: the loaf's wisp of steam while it is warm.)
     drawTraitMark(ctx, s, o, x, time);
@@ -703,6 +704,8 @@ export function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimStat
   else if (o.kind === 'cauldron') drawCauldron(ctx, x, o.state === 'lit', time);
   // (H2b: the plant's fruit, ripe or overripe.)
   else if (o.kind === 'fruit') drawFallenFruit(ctx, x, 0, o.state === 'overripe', time);
+  // (H3: the fan bot, in the air.)
+  else if (o.kind === 'fan') drawFanBot(ctx, x, o.state, o.dir === -1 ? -1 : 1, time);
   drawTraitMark(ctx, s, o, x, time);
   const squeakAt = Math.max(...s.critters.map((c) => c.pet.squeakAt));
   if (o.kind === 'doll' && squeakAt >= 0) drawSqueak(ctx, x, (s.tick - squeakAt) / TICK_HZ);

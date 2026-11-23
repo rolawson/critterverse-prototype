@@ -5,7 +5,7 @@ import { completeGenome } from './genome.ts';
 import type { Critter, KindName, SimState } from './types.ts';
 import { MAX_CRITTERS } from './base.ts';
 import { loadRoom } from './load.ts';
-import { fillCritter, upgradeOneCritterSave, upgradeToFruit, upgradeToHeat, upgradeToLevels, upgradeToWarmth } from './upgrade.ts';
+import { fillCritter, upgradeOneCritterSave, upgradeToFruit, upgradeToHeat, upgradeToIceBox, upgradeToLevels, upgradeToWarmth } from './upgrade.ts';
 
 export function serialize(s: SimState): string {
   return JSON.stringify(s);
@@ -37,6 +37,8 @@ export interface LoadNotes {
   eased: boolean;
   /** H2a: its apple became the loaf (the full room's food comes from the bread box now). Missing means no. */
   breadForApple?: boolean;
+  /** H3: the full room was laid out in Rob's areas, and its basket became the ice box. Missing means no. */
+  house?: boolean;
 }
 
 /**
@@ -67,7 +69,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   let respread = false;
   let capped = false;
   let s: SimState;
-  if (savedVersion === 14 || savedVersion === 15 || savedVersion === 16 || savedVersion === 17 || savedVersion === 18) {
+  if (savedVersion === 14 || savedVersion === 15 || savedVersion === 16 || savedVersion === 17 || savedVersion === 18 || savedVersion === 19) {
     s = raw as SimState;
     const ids = Array.isArray(s.critters) ? s.critters.map((c) => (c && typeof c === 'object' ? c.id : NaN)) : [];
     if (
@@ -98,8 +100,13 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   if ((s.version as number) === 16) upgradeToFruit(s);
   // (Version 17, before 11/22: the cauldron as warm as its fire, the loaf as warm as the room; no commands counted yet.)
   if ((s.version as number) === 17) upgradeToWarmth(s);
+  // (Version 18, before H3: the basket becomes the ice box, the fountain's water cold, the full room in Rob's areas.)
+  const house = (s.version as number) === 18 && s.room === 'full';
+  if ((s.version as number) === 18) upgradeToIceBox(s);
   if (s.glimmer && typeof s.glimmer === 'object') delete (s.glimmer as { habit?: unknown }).habit;
-  return loadRoom(s, savedVersion, respread, capped);
+  const done = loadRoom(s, savedVersion, respread, capped);
+  if (house) done.notes.house = true;
+  return done;
 }
 
 /**

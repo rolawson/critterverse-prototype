@@ -13,7 +13,7 @@ import type { Genome } from '../genome.ts';
 import { FLOOR, FRUIT_STAGES, PLANT_STAGES } from '../world.ts';
 import { clampRoom, onSurfaceX, setState, surfaceOf, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
-import { inBasket } from './basket.ts';
+import { inIcebox } from './icebox.ts';
 
 /**
  * Does the plant grow right now? Rob: only by day. There is no day and night until D1, so for now it is always day.
@@ -45,17 +45,17 @@ export function fruitsOf(s: SimState): WorldObject[] {
   return s.objects.filter((o) => o.kind === 'fruit');
 }
 
-/** A fruit that is off the plant: on the floor, held, or in the basket. */
+/** A fruit that is off the plant: on the floor, held, or in the ice box. */
 export function fallen(o: WorldObject): boolean {
   return typeof o.fellAt === 'number';
 }
 
 /**
  * The plant drops a fruit beside its pot (`side` +1 to its right, -1 to its left), ripe. It catches the eye as it falls.
- * If both fruit are still off the plant (one kept in the basket, say), there is none to drop: that fruit is lost.
+ * If both fruit are still off the plant (one kept in the ice box, say), there is none to drop: that fruit is lost.
  */
 export function dropFruit(s: SimState, plant: WorldObject, side: number, ev: SimEvent[]): void {
-  const fruit = fruitsOf(s).find((o) => !fallen(o) && !o.present && !inBasket(s, o.id));
+  const fruit = fruitsOf(s).find((o) => !fallen(o) && !o.present && !inIcebox(s, o.id));
   if (!fruit) return;
   const w = worldGenome(s).world;
   const surface = plant.on !== FLOOR ? surfaceOf(s, plant.on) : undefined;
@@ -72,11 +72,11 @@ export function dropFruit(s: SimState, plant: WorldObject, side: number, ev: Sim
   ev.push({ type: 'fruit', tick: s.tick, what: 'fell' });
 }
 
-/** A fruit put away again, ready for the plant's next: eaten, or gone. Out of every paw, your hand and the basket. */
+/** A fruit put away again, ready for the plant's next: eaten, or gone. Out of every paw, your hand and the ice box. */
 export function putAway(s: SimState, o: WorldObject): void {
   for (const c of s.critters) if (c.pet.holding === o.id) c.pet.holding = -1;
   if (s.youHold === o.id) s.youHold = -1;
-  if (s.basket) s.basket = s.basket.filter((id) => id !== o.id);
+  if (s.icebox) s.icebox = s.icebox.filter((id) => id !== o.id);
   o.present = false;
   o.vx = 0;
   o.on = FLOOR;
@@ -92,7 +92,7 @@ export function eatFruit(s: SimState, me: Critter, o: WorldObject): void {
 }
 
 /**
- * One tick of the fallen fruit, wherever it is (on the floor, held, or in the basket, which keeps it out of sight but not
+ * One tick of the fallen fruit, wherever it is (on the floor, held, or in the ice box, which keeps it out of sight but not
  * from ripening): ripe for `fruitRipeSec`, then overripe for `fruitRotSec`, then gone.
  */
 export function tickFruit(s: SimState, ev: SimEvent[]): void {
