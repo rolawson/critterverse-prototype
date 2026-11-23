@@ -98,6 +98,8 @@ export interface FeelingEffect {
   key?: string;
   /** The number as the affordance gives it, before the getting-used-to wear, in the unit of `field`. */
   given?: number;
+  /** For an action's variant by warmth: the note the game does it by, which its key is under. */
+  noteKey?: string;
   field?: EffectField;
 }
 
@@ -171,6 +173,11 @@ interface Extra {
   atMost?: (g: Genome) => DriveChanges;
   /** It empties and needs you to refill it, as the urn's own row does (H2b: the water's cold and warm rows). */
   empties?: boolean;
+  /**
+   * It is an action's own variant by warmth (things/affordance.ts), under this note: Rob can change its numbers as he can
+   * an action's. `sleepy` is the feeling that is its sleepiness.
+   */
+  variant?: { note: string; sleepy?: DriveName };
 }
 
 /** The flower comes round once it has grown again: by itself, sprout to flower (thirteenth pass). */
@@ -200,24 +207,24 @@ const EXTRAS: Extra[] = [
   { who: 'thing', kind: 'ball', how: 'holding or carrying it', per: 'second', changes: (g) => ({ boredom: -g.world.ballHoldFunPerSec }) },
   // H1, TE17: the soup by how hot it is. The hot bowl is the soup's own row in world.ts; these are the other two.
   {
-    who: 'thing', kind: 'soup', how: 'ate the tepid soup', per: 'go',
+    who: 'thing', kind: 'soup', how: 'ate the tepid soup', per: 'go', variant: { note: 'ate the tepid soup' },
     changes: (g) => ({ hunger: -g.world.soupFill, distress: -g.world.soupCalm, pain: -g.world.soupHeal, fear: -g.world.soupSoothe }),
     when: (g) => `a bowl between ${Math.round(g.heat.bandLow * 100)}% and ${Math.round(g.heat.bandHigh * 100)}% hot: no sleepiness, no fun`,
   },
   {
-    who: 'thing', kind: 'soup', how: 'ate the cold soup', per: 'go',
+    who: 'thing', kind: 'soup', how: 'ate the cold soup', per: 'go', variant: { note: 'ate the cold soup (refreshing)' },
     changes: (g) => ({ hunger: -g.world.soupFill, distress: -g.world.soupCalm, pain: -g.world.soupHeal, fear: -g.world.soupSoothe, boredom: g.heat.soupColdBored, tiredness: -g.heat.soupColdRefresh }),
     when: () => 'from the unlit cauldron, until it warms in the room',
   },
-  // H2b, TE18: water by how warm it is. Tepid is the urn's own row in world.ts; these are the other two. (Cooling it waits
-  // for the ice box, H3, so cold water is rare today; warm water comes of an urn by the lit torch or cauldron.)
+  // H2b, TE18: water by how warm it is. Tepid is the urn's own row in world.ts; these are the other two. (Since H3 it is
+  // cold from the fountain, and the ice box makes it cold again; warm water comes of an urn by the lit torch or cauldron.)
   {
-    who: 'thing', kind: 'urn', how: 'drank the cold water (refreshing)', per: 'go', empties: true,
+    who: 'thing', kind: 'urn', how: 'drank the cold water (refreshing)', per: 'go', empties: true, variant: { note: 'drank the cold water (refreshing)' },
     changes: (g) => ({ hunger: -g.world.waterFill, distress: -g.world.waterCalm, fear: -g.world.waterSoothe, tiredness: -g.world.waterRefresh }),
-    when: (g) => `water under ${Math.round(g.heat.bandLow * 100)}% hot: frost on the urn (the ice box, H3)`,
+    when: (g) => `water under ${Math.round(g.heat.bandLow * 100)}% hot: frost on the urn (fresh from the fountain, or the ice box)`,
   },
   {
-    who: 'thing', kind: 'urn', how: 'drank the warm water', per: 'go', empties: true,
+    who: 'thing', kind: 'urn', how: 'drank the warm water', per: 'go', empties: true, variant: { note: 'drank the warm water', sleepy: 'tiredness' },
     changes: (g) => ({ hunger: -g.world.waterFill, distress: -g.world.waterCalm, fear: -g.world.waterSoothe, tiredness: g.heat.waterWarmTires }),
     quiet: ['tiredness'],
     when: (g) => `water over ${Math.round(g.heat.bandHigh * 100)}% hot: steam over the urn, by the lit torch or the lit cauldron (it makes it sleepy; not unpleasant)`,
@@ -225,7 +232,7 @@ const EXTRAS: Extra[] = [
   // 11/22, warm bread: a bite of the loaf while it is warm (by the lit torch or the cauldron). The plain bite is the loaf's
   // own row in world.ts. It comes round only when you warm the loaf, so it is counted as rare.
   {
-    who: 'thing', kind: 'bread', how: 'ate a bite of the warm bread (warm and cosy)', per: 'go',
+    who: 'thing', kind: 'bread', how: 'ate a bite of the warm bread (warm and cosy)', per: 'go', variant: { note: 'ate a bite of the warm bread (warm and cosy)' },
     changes: (g) => ({ hunger: -g.world.breadBiteFill, tiredness: -g.world.breadBiteRest, distress: -g.world.appleCalm / 3 - g.heat.warmBreadCalm, boredom: -g.heat.warmBreadFun }),
     when: (g) => `a loaf over ${Math.round(g.heat.bandHigh * 100)}% hot: a wisp of steam over it, by the lit torch or the cauldron`,
     every: () => ({ min: 10, why: 'only when you warm the loaf by the lit torch or the cauldron' }),
@@ -465,6 +472,11 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
       const raw = x.changes(g);
       for (const r of out.slice(before)) if (typeof raw[r.feeling] === 'number') Object.assign(r, { field: 'nearby', given: raw[r.feeling] });
     }
+    // (And an action's variant by warmth, under the note the game does it by.)
+    if (x.variant) {
+      const raw = x.changes(g);
+      for (const r of out.slice(before)) if (typeof raw[r.feeling] === 'number') Object.assign(r, { field: r.feeling === x.variant.sleepy ? 'sleepy' : 'drives', given: raw[r.feeling], noteKey: x.variant.note });
+    }
   }
 
   // 5. Being low: each low state makes some other feelings build up (unpunished).
@@ -498,7 +510,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
   return out.map(({ sleep, needsYou, modifier, every, group: _, ...e }, i) => {
     const o = oftenOf({ ...e, sleep, needsYou, modifier, every });
     const sleepsElsewhere = sleep && !counted.has(i) && e.who !== 'you' && !modifier;
-    return { ...e, ...(e.field ? { key: effectKey(e.source, e.how, e.feeling, e.field) } : {}), counted: e.who === 'itself' || counted.has(i), often: o.often, oftenWhy: sleepsElsewhere ? `${o.oftenWhy}; it sleeps one place at a time` : o.oftenWhy };
+    return { ...e, ...(e.field ? { key: effectKey(e.source, e.noteKey ?? e.how, e.feeling, e.field) } : {}), counted: e.who === 'itself' || counted.has(i), often: o.often, oftenWhy: sleepsElsewhere ? `${o.oftenWhy}; it sleeps one place at a time` : o.oftenWhy };
   });
 }
 

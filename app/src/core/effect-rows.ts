@@ -82,13 +82,22 @@ export function actionEffectKeys(): Map<string, number> {
     const a: Affordance = typeof v.anywhere === 'function' ? v.anywhere(g) : v.anywhere;
     put(BODY_SOURCE, a.note, a);
   }
+  // An action's variants by warmth (cold soup, warm bread): under their own notes, any of the seven.
+  for (const e of feelingEffects(g)) {
+    if (!e.noteKey) continue;
+    for (const d of DRIVES) {
+      const k = effectKey(e.source, e.noteKey, d, 'drives');
+      if (e.feeling === d && e.field === 'drives' && typeof e.given === 'number') out.set(k, e.given);
+      else if (!out.has(k)) out.set(k, 0);
+    }
+  }
   // What a thing does to the feelings by being near (the game's own rows come with `effectRows`): any of the seven can be added.
   for (const [source, how] of Object.values(NEARBY)) for (const d of DRIVES) if (!out.has(effectKey(source, how, d, 'nearby'))) out.set(effectKey(source, how, d, 'nearby'), 0);
   return out;
 }
 
 /**
- * The numbers of what a thing gives off that Rob can set: a light's range and rest share, a sound's keep-awake distance. One row
+ * The numbers of what a thing gives off that Rob can set: a light's range and rest share, a sound's keep-awake distance, a heat's strength and reach. One row
  * for each thing that has it (every state of it shares the number), with the game's own number. Walked from `senses`, not listed.
  */
 export function senseRows(): { key: string; given: number }[] {
@@ -104,6 +113,11 @@ export function senseRows(): { key: string; given: number }[] {
       }
       const sound = sn?.sound?.(g);
       if (sound && sound.keepsAwake > 0) out.set(senseKey(kind, 'sound', 'keepsAwake'), sound.keepsAwake);
+      const heat = sn?.heat?.(g);
+      if (heat && !out.has(senseKey(kind, 'heat', 'strength'))) {
+        out.set(senseKey(kind, 'heat', 'strength'), heat.strength);
+        out.set(senseKey(kind, 'heat', 'range'), heat.range);
+      }
     }
   }
   // How near the fountain's sound and the jambox's music reach (the nearby effects' own distance).

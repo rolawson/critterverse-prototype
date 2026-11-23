@@ -77,13 +77,15 @@ export function setEffectOverrides(map: Readonly<Record<string, number>>): void 
 }
 
 /** What Rob can set on what a thing gives off (its `senses`): key `Lava lamp|light|range`. The same map and file as the feelings. */
-export type SenseField = 'range' | 'restShare' | 'keepsAwake';
+export type SenseField = 'range' | 'restShare' | 'keepsAwake' | 'strength';
 export const SENSE_LIMITS: Record<SenseField, { min: number; max: number }> = {
   range: { min: 0, max: 230 },
   restShare: { min: 0, max: 1 },
   keepsAwake: { min: 0, max: 230 },
+  // (A heat's: what it adds to the air right by it, 1 the whole bar; below 0 it cools.)
+  strength: { min: -1, max: 1 },
 };
-export function senseKey(kind: KindName, sense: 'light' | 'sound', field: SenseField): string {
+export function senseKey(kind: KindName, sense: 'light' | 'sound' | 'heat', field: SenseField): string {
   return `${KIND_NAMES[kind]}|${sense}|${field}`;
 }
 /** Is this key a sense number (three parts), and a number in its limits? */
@@ -92,7 +94,7 @@ export function senseKeyField(key: string): SenseField | null {
   return f.length === 3 && f[2] in SENSE_LIMITS ? (f[2] as SenseField) : null;
 }
 /** Rob's number for a sense of a thing, if he set one. */
-export function senseOverride(kind: KindName, sense: 'light' | 'sound', field: SenseField): number | undefined {
+export function senseOverride(kind: KindName, sense: 'light' | 'sound' | 'heat', field: SenseField): number | undefined {
   if (!any) return undefined;
   const v = overrides[senseKey(kind, sense, field)];
   return typeof v === 'number' ? v : undefined;

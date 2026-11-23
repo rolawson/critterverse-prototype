@@ -10,13 +10,15 @@
 
 import type { Genome } from './genome.ts';
 import type { Critter, DriveName, SimState, WorldObject } from './types.ts';
-import { DRIVES, TICK_HZ, TRAITS, VERBS } from './types.ts';
+import { CLASSES, DRIVES, TICK_HZ, TRAITS, VERBS } from './types.ts';
 import type { Heat } from './world.ts';
 import { FLOOR, sensesOf } from './world.ts';
 import { heightOf, worldGenome } from './room.ts';
 
 export const HOT = TRAITS.indexOf('hot');
 export const COLD = TRAITS.indexOf('cold');
+
+const LIT_CAULDRON = CLASSES.indexOf('lit cauldron');
 
 /** The middle of the bar: neither hot nor cold. */
 export const MIDDLE = 0.5;
@@ -51,7 +53,8 @@ export function cauldronSoup(s: SimState, o: WorldObject): number {
 export function heatOf(g: Genome, o: WorldObject): Heat | undefined {
   if (o.kind === 'cauldron') {
     const w = cauldronWarmth(o);
-    return w > 0 ? { strength: g.heat.cauldronHeat * w, range: g.heat.cauldronRange } : undefined;
+    const lit = sensesOf(LIT_CAULDRON).heat?.(g);
+    return lit && w > 0 ? { ...lit, strength: lit.strength * w } : undefined;
   }
   return sensesOf(o.cls).heat?.(g);
 }

@@ -244,7 +244,7 @@ function withSenseOverrides(cls: number, base: Senses): Senses {
   const have = wrapped.get(cls);
   if (have) return have;
   let out = base;
-  const kind = base.light || base.sound ? kindOfClass(cls) : null;
+  const kind = base.light || base.sound || base.heat ? kindOfClass(cls) : null;
   if (kind) {
     const range = senseOverride(kind, 'light', 'range');
     const rest = senseOverride(kind, 'light', 'restShare');
@@ -255,6 +255,13 @@ function withSenseOverrides(cls: number, base: Senses): Senses {
       out = { ...out, light: (g) => ({ ...light(g), ...(range !== undefined ? { range } : {}), ...(rest !== undefined ? { restShare: rest } : {}) }) };
     }
     if (sound && keeps !== undefined) out = { ...out, sound: (g) => ({ ...sound(g), keepsAwake: keeps }) };
+    // (The dashboard's Temperature tab: how much it warms or cools the air, and how far.)
+    const heat = base.heat;
+    const strength = senseOverride(kind, 'heat', 'strength');
+    const reach = senseOverride(kind, 'heat', 'range');
+    if (heat && (strength !== undefined || reach !== undefined)) {
+      out = { ...out, heat: (g) => ({ ...heat(g), ...(strength !== undefined ? { strength } : {}), ...(reach !== undefined ? { range: reach } : {}) }) };
+    }
   }
   wrapped.set(cls, out);
   return out;

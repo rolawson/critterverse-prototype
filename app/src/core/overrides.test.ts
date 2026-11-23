@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { actionEffectKeys, cleanEffects, effectRows, senseRows } from './effect-rows.ts';
 import { NEARBY, setEffectOverrides, withOverrides } from './overrides.ts';
 import { tickFountainSound } from './things/fountain.ts';
+import { airAt } from './heat.ts';
 import { BOREDOM, TIREDNESS } from './base.ts';
 import { defaultGenome } from './genome.ts';
 import { CLASSES, DRIVES } from './types.ts';
@@ -11,7 +12,7 @@ import { KIND_DEFS, affordanceFor } from './world.ts';
 import { affordanceFor as inPlay } from './things/affordance.ts';
 import { createSim, restShare, step, whyNoSleep } from './sim.ts';
 import { applyEffect } from './effects.ts';
-import type { KindName, WorldObject } from './types.ts';
+import type { DriveName, KindName, WorldObject } from './types.ts';
 
 afterEach(() => setEffectOverrides({}));
 
@@ -166,6 +167,65 @@ describe('what a thing gives off (senses)', () => {
     expect(whyNoSleep(s, me, me.pet.x)).not.toBe('jambox');
     setEffectOverrides({ 'Jambox|sound|keepsAwake': 60 });
     expect(whyNoSleep(s, me, me.pet.x)).toBe('jambox');
+  });
+
+  it("a thing's heat and how far it reaches change the air, the warm cauldron's too (the Temperature tab)", () => {
+    const s = createSim(1, undefined, 'full');
+    for (const o of s.objects) if (o.kind !== 'cauldron' && o.kind !== 'fan') o.present = false;
+    const g = s.critters[0].genome;
+    const fan = s.objects.find((o) => o.kind === 'fan')!;
+    const cauldron = s.objects.find((o) => o.kind === 'cauldron')!;
+    // (Out, and still at its hottest: its heat goes by its warmth, not its fire.)
+    cauldron.warmth = 1;
+    expect(airAt(s, g, cauldron.x, 0)).toBeCloseTo(g.heat.roomAir + g.heat.cauldronHeat);
+    setEffectOverrides({ 'Cauldron|heat|strength': 0.1 });
+    expect(airAt(s, g, cauldron.x, 0)).toBeCloseTo(g.heat.roomAir + 0.1);
+    setEffectOverrides({ 'Cauldron|heat|range': 0 });
+    expect(airAt(s, g, cauldron.x, 0)).toBeCloseTo(g.heat.roomAir);
+    setEffectOverrides({});
+    cauldron.present = false;
+    step(s, [{ type: 'toggle', id: fan.id }]);
+    const cooled = airAt(s, g, fan.x, 0);
+    expect(cooled).toBeLessThan(g.heat.bandLow);
+    setEffectOverrides({ 'Fan bot|heat|strength': 0.5 });
+    expect(airAt(s, g, fan.x, 0)).toBeGreaterThan(g.heat.bandHigh);
+    for (const k of ['Torch', 'Cauldron', 'Candle', 'Bed', 'Fan bot']) for (const f of ['strength', 'range']) expect(senseRows().some((r) => r.key === `${k}|heat|${f}`), `${k} ${f}`).toBe(true);
+    expect(cleanEffects({ 'Fan bot|heat|strength': -1 })).toEqual({ 'Fan bot|heat|strength': -1 });
+    expect(() => cleanEffects({ 'Fan bot|heat|strength': -1.5 })).toThrow(/Out of range/);
+  });
+
+  it('the cold, tepid and warm versions of a food take their own numbers (the Temperature tab)', () => {
+    const s = createSim(1, undefined, 'full');
+    const me = s.critters[0];
+    const soup = s.objects.find((o) => o.kind === 'soup')!;
+    const urn = s.objects.find((o) => o.kind === 'urn')!;
+    const loaf = s.objects.find((o) => o.kind === 'bread' && o.present)!;
+    for (const [o, state] of [[soup, 'full'], [urn, 'full']] as const) {
+      o.state = state;
+      o.cls = CLASSES.indexOf(KIND_DEFS[o.kind].classFor(state));
+    }
+    const at = (o: typeof soup, temp: number) => {
+      o.temp = temp;
+      return inPlay(s, me, 'eat', o)!;
+    };
+    const cases: [typeof soup, number, string, DriveName, 'drives' | 'sleepy'][] = [
+      [soup, 0.1, 'Soup|ate the cold soup (refreshing)', 'hunger', 'drives'],
+      [soup, 0.5, 'Soup|ate the tepid soup', 'hunger', 'drives'],
+      [urn, 0.1, 'Water urn|drank the cold water (refreshing)', 'tiredness', 'drives'],
+      [urn, 0.9, 'Water urn|drank the warm water', 'tiredness', 'sleepy'],
+      [loaf, 0.9, 'Bread|ate a bite of the warm bread (warm and cosy)', 'boredom', 'drives'],
+    ];
+    for (const [o, temp, name, feeling, field] of cases) {
+      const key = `${name}|${feeling}|${field}`;
+      setEffectOverrides({});
+      const was = at(o, temp);
+      const given = field === 'sleepy' ? was.sleepy : was.drives?.[feeling];
+      expect(effectRows().find((r) => r.key === key)?.given, key).toBeCloseTo(given!);
+      setEffectOverrides({ [key]: -0.123 });
+      const now = at(o, temp);
+      expect(field === 'sleepy' ? now.sleepy : now.drives?.[feeling], key).toBeCloseTo(-0.123);
+      expect(cleanEffects({ [key]: -0.123 })).toEqual({ [key]: -0.123 });
+    }
   });
 
   it("the save refuses numbers out of range and keys the game doesn't have", () => {
