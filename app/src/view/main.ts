@@ -36,6 +36,7 @@ import { badgeRules } from './render.ts';
 import { STAGE_H, STAGE_W, STAGE_W_NARROW, badgeScale, canGoUp, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, shownCards, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
 import { badgeOptions, iceboxAt, iceboxItemAt, clunk } from './render.ts';
+import { noteTap } from './render/reach.ts';
 import { canGoInIcebox, inIcebox } from '../core/index.ts';
 
 const SAVE_KEY = 'critters.save.v2';
@@ -642,6 +643,7 @@ function cardsNow(now: number): Set<number> {
   return new Set([...cardUntil].filter(([, until]) => now < until).map(([who]) => who));
 }
 function openBadgeFor(id: number): void {
+  noteTap(id);
   openBadge = latest && hasControl(latest, id) && !latest.critters.some((c) => c.pet.holding === id) ? { id, until: performance.now() + BADGE_MS } : null;
   patBadge = null;
 }
