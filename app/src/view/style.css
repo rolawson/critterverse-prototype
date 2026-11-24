@@ -1437,3 +1437,13 @@ a.devlink {
     max-width: none;
   }
 }
+
+.feelpop .htr {
+  flex: none;
+}
+
+@media (min-width: 881px) {
+  .tiles {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}

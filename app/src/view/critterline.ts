@@ -52,6 +52,7 @@ export class CritterUI {
   private showAll = false;
 
   constructor() {
+    document.getElementById('ageic')?.append(iconEl('clock', 22));
     document.getElementById('showall')?.addEventListener('click', () => {
       this.showAll = !this.showAll;
       document.getElementById('showall')!.textContent = this.showAll ? 'Show fewer' : 'Show all';

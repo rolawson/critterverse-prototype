@@ -4,12 +4,10 @@
 // mark for how fast it was learned against the test critters. Nothing told apart by colour alone.
 
 import type { Critter, MeaningKind, SimState, Thinking } from '../core/index.ts';
-import { FEELINGS } from '../core/index.ts';
 import { NORMS } from '../core/teaching.ts';
 import { classItem } from './critterline.ts';
 import { fillPercent, fmtLevel } from './feelmath.ts';
 import type { HintItem } from './hints.ts';
-import { iconEl } from './icons.ts';
 import { make, putItems } from './parts.ts';
 import { critterRef } from './picref.ts';
 import { critterSig } from './pictures.ts';
@@ -153,7 +151,5 @@ export class WordsUI {
       rowFor(`u${w.word}`, w.guess?.kind ?? 'noun', w.guess?.name ?? null, w.shown, w.sure, '?', `sure ${fmtLevel(w.sure)} · heard ${w.timesHeard}×`);
     }
     if (r.words.length === 0 && r.unsure.length === 0) list.append(make('div', 'empty', 'None yet'));
-    void iconEl;
-    void FEELINGS;
   }
 }
