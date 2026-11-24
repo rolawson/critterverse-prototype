@@ -2,9 +2,11 @@
 // and the Pat and Scold buttons beside a critter. Where each sits, and whether a point is on one.
 
 import type { Critter, SimState } from '../../core/index.ts';
-import { FLOOR_Y, PLATFORM_TOP, ellipse, roomToPx, standPx } from './stage.ts';
+import { FLOOR_Y, PLATFORM_TOP, ellipse, roomToPx, standPx, view } from './stage.ts';
 import { wallSpotIndex } from '../../core/index.ts';
 import { TORCH_HANG, heldLift } from './things.ts';
+import { iconSvg } from '../icons.ts';
+import type { IconName } from '../icons.ts';
 
 export const BADGE_R = 17;
 
@@ -194,16 +196,76 @@ export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number
   return null;
 }
 
+/** How many page pixels one stage pixel is (the page sets it each frame), so a button can be a finger's size on any screen. */
+export const badgeScale = { k: 1 };
+
+/** The Pat and Scold buttons are pills of an icon and a word, 44 page pixels high. */
+const PILL_H = 44;
+const PILL_W = 92;
+const PILL_GAP = 8;
+
+export interface Pill {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /**
- * Where the Pat and Scold buttons for a critter sit (stage pixels), shown after you tap it (C1a, UI3): Pat on its left,
- * Scold on its right, beside its body, so its speech bubble and its name over it never cover them.
+ * Where the Pat and Scold buttons for a critter sit (stage pixels, centred), shown after you tap it (C1a, UI3): Pat on its
+ * left, Scold on its right, beside its body, so its speech bubble and its name over it never cover them. Each is a pill with
+ * its icon and its word (SC), kept inside the window.
  */
-export function patBadgeSpot(me: Critter, petPx: number): { pat: { x: number; y: number }; scold: { x: number; y: number } } {
+export function patBadgeSpot(me: Critter, petPx: number): { pat: Pill; scold: Pill } {
   // (R1: as high as it stands: the platform, the high shelf, the ladder, the stoop.)
   const up = me.pet.perch >= 0 ? PLATFORM_TOP : standPx(me);
   const y = FLOOR_Y - 58 - up;
-  const side = 50 * me.genome.look.size + 30;
-  return { pat: { x: petPx - side, y }, scold: { x: petPx + side, y } };
+  const k = Math.max(0.2, badgeScale.k);
+  const w = PILL_W / k;
+  const h = PILL_H / k;
+  const half = 40 * me.genome.look.size + 10;
+  const lo = view.left + 4 + w / 2;
+  const hi = view.left + view.width - 4 - w / 2;
+  const pat = petPx - half - PILL_GAP / k - w / 2;
+  const scold = petPx + half + PILL_GAP / k + w / 2;
+  // (Near an edge there is room on one side only: both go there, Pat over Scold, so neither covers the critter's face.)
+  const step = h / 2 + 3 / k;
+  const side = pat < lo ? Math.min(hi, scold) : scold > hi ? Math.max(lo, pat) : null;
+  if (side !== null) return { pat: { x: side, y: y - step, w, h }, scold: { x: side, y: y + step, w, h } };
+  return { pat: { x: pat, y, w, h }, scold: { x: scold, y, w, h } };
+}
+
+const iconImages = new Map<IconName, HTMLImageElement>();
+function iconImage(name: IconName): HTMLImageElement | null {
+  let img = iconImages.get(name);
+  if (!img) {
+    img = new Image();
+    img.src = `data:image/svg+xml;utf8,${encodeURIComponent(iconSvg(name, 64))}`;
+    iconImages.set(name, img);
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+/** Draw one of the two pills: the icon, then the word. Blue for Pat and orange for Scold, and always the word as well. */
+export function drawPill(ctx: CanvasRenderingContext2D, p: Pill, which: 'pat' | 'scold', hot: boolean): void {
+  const k = Math.max(0.2, badgeScale.k);
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, 12 / k);
+  ctx.fillStyle = hot ? '#fff3dc' : '#fffdf8';
+  ctx.fill();
+  ctx.lineWidth = (hot ? 3.5 : 2) / k;
+  ctx.strokeStyle = which === 'pat' ? '#2f6fb5' : '#c25a0a';
+  ctx.stroke();
+  const img = iconImage(which);
+  const size = 32 / k;
+  if (img) ctx.drawImage(img, p.x - p.w / 2 + 5 / k, p.y - size / 2, size, size);
+  ctx.fillStyle = '#2f2a25';
+  ctx.font = `700 ${14 / k}px system-ui, sans-serif`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText(which === 'pat' ? 'Pat' : 'Scold', p.x - p.w / 2 + 5 / k + size + 4 / k, p.y + 1 / k);
+  ctx.restore();
 }
 
 /**
@@ -224,8 +286,9 @@ export function patBadgeAt(s: SimState, who: number, px: number, py: number): 'p
   const me = s.critters.find((c) => c.id === who);
   if (!me || me.pet.dead) return null;
   const b = patBadgeSpot(me, roomToPx(me.pet.x));
-  if (Math.hypot(px - b.pat.x, py - b.pat.y) < BADGE_R + 5) return 'pat';
-  if (Math.hypot(px - b.scold.x, py - b.scold.y) < BADGE_R + 5) return 'scold';
+  const on = (p: Pill): boolean => Math.abs(px - p.x) <= p.w / 2 + 4 && Math.abs(py - p.y) <= p.h / 2 + 4;
+  if (on(b.pat)) return 'pat';
+  if (on(b.scold)) return 'scold';
   return null;
 }
 

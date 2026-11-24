@@ -8,73 +8,66 @@
   </head>
   <body>
     <main class="app">
-      <section class="stage-col">
+      <section class="stage-col" id="stagecol">
         <header class="top">
-          <h1>Critterverse <span class="tag">prototype</span></h1>
-          <div class="tools">
-            <button id="pause" type="button" title="Pause or resume">Pause</button>
-            <button id="speed" type="button" title="Run the simulation faster">1×</button>
-            <button id="addcritter" type="button" title="Bring a second critter into the room: a newborn that knows no words">Add a critter</button>
-            <button id="newpet" type="button" title="Start again with a newborn">New pet</button>
+          <h1 class="title">Critterverse <span class="tag">prototype</span></h1>
+          <!-- One row of 44px buttons (SC): pause, speed, a second critter, the actions tray, the numbers. -->
+          <div class="menu" role="toolbar" aria-label="Game controls">
+            <button id="pause" type="button" class="mb" aria-label="Pause"></button>
+            <button id="speed" type="button" class="mb" aria-label="Speed, now 1 times">1×</button>
+            <button id="addcritter" type="button" class="mb grow">+ Critter</button>
+            <button id="actions" type="button" class="mb grow2" aria-expanded="false" aria-controls="tray">Actions ▾</button>
+            <button id="numbers" type="button" class="mb" aria-pressed="false" aria-label="Numbers for a thing">
+              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><circle cx="10" cy="6" r="1.3" fill="currentColor"></circle><rect x="9" y="8.6" width="2" height="6" fill="currentColor"></rect></svg>
+            </button>
           </div>
         </header>
 
-        <div class="stage-wrap">
-          <canvas id="stage" aria-label="The room, which scrolls sideways: your pet, an apple, a bowl of soup, a ball, a bed, a candle, a jack-in-the-box, a doll, a lava lamp, a floating platform, a trampoline, a jambox, a plant in a pot, a glass urn of water, and in the bigger room a loaf of bread in place of the apple, a bread box (press it and a loaf comes out, one at a time), a fountain that fills the urn put beside it, an ice box on the low shelf (drag things onto it to put them in, tap it for its switch and a button that takes out each thing in it), and a fan bot hanging in the air. Click a thing to point at it and see what you can do with it. Drag any thing to move it and show it to your pet, or drag the food to the pet to feed it by hand. Drag the empty floor to scroll. Tap the pet to say the next word is about the pet itself: its name, or once it has one, how it feels. Use the Pat button to pat it. Add a second critter with Add a critter: tap a critter to choose it, and Pat and Scold go to the one chosen, marked with a double ring at its feet and its name over it."></canvas>
+        <!-- The actions tray: hidden at first, and remembered. Pat and Scold, then a picture for each thing in this room. -->
+        <div id="tray" class="tray" hidden>
+          <div class="trayrow">
+            <img id="trayportrait" class="trayportrait" alt="" width="42" height="42" />
+            <button id="pat" type="button" class="act patbtn" aria-label="Pat"><span class="icslot" id="pat-ic"></span>Pat</button>
+            <button id="scold" type="button" class="act scoldbtn" aria-label="Scold"><span class="icslot" id="scold-ic"></span>Scold</button>
+          </div>
+          <div id="tiles" class="tiles"></div>
+        </div>
+
+        <div class="stage-wrap" id="stagewrap">
+          <canvas id="stage" aria-label="The room, which scrolls sideways. Tap a thing to point at it and see what you can do with it. Drag a thing to move it and show it to your pet, or drag the food to the pet to feed it by hand. Drag the empty floor to scroll. Tap a pet to choose it, then say the next word about it. Tap the mark over a pet to see how it feels."></canvas>
           <!-- The map of the whole room sits on the empty front of the floor (Rob, 11/22). -->
           <canvas id="minimap" class="minimap" aria-label="The whole room. Press or drag here to scroll the room to that spot."></canvas>
+          <!-- A feeling, tapped over a critter: its name, bar, number and time to its worst. -->
+          <div id="feelpop" class="feelpop" role="status" hidden></div>
         </div>
 
-        <div class="roomtools" aria-label="Pat, Scold and the things in the room">
-          <!-- Pat and Scold are square buttons in the same row as the things' buttons (Rob, 11/22). -->
-          <button id="pat" type="button" class="pat square" title="Reward: it will do more of what it just did. Just after a word, it means &quot;yes, that&quot;.">Pat</button>
-          <button id="scold" type="button" class="scold square" title="Punish: it will do less of what it just did. Just after a word, it means &quot;no, not that&quot;.">Scold</button>
-          <button id="candle" type="button" class="icon" title="Light the candle. A lit candle hurts to touch." aria-label="Candle flame" aria-pressed="false">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="9" y="10" width="6" height="11" rx="1.5" fill="#f2e6c9" stroke="#b8a37a" /><path class="wick" d="M12 10V7.5" fill="none" stroke="#5b4a38" stroke-width="1.4" stroke-linecap="round" /><path class="flame" d="M12 3c2.5 3 2.5 5 0 6.5C9.5 8 9.5 6 12 3z" fill="#ffa53b" /></svg>
-          </button>
-          <button id="jack" type="button" class="icon" title="Shut the jack-in-the-box" aria-label="Shut the jack-in-the-box" disabled>
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2" fill="#e5574a" /><path d="M8 7h8l-4 4z" fill="#c7493a" /><rect x="10.5" y="2" width="3" height="5" fill="#c7493a" /></svg>
-          </button>
-          <button id="doll" type="button" class="icon" title="Squeeze the doll: it squeaks" aria-label="Squeeze the doll">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3.5" fill="#f2c9a5" /><path d="M9 10l5 11H4z" fill="#7fb6a4" /><path d="M17 8a5 5 0 0 1 0 8M19.5 6a8 8 0 0 1 0 12" fill="none" stroke="#e2703a" stroke-width="1.8" stroke-linecap="round" /></svg>
-          </button>
-          <button id="soup" type="button" class="icon" title="Refill the soup bowl" aria-label="Refill the soup bowl" disabled>
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M3 12h18a9 7 0 0 1-18 0z" fill="#5f8fb8" /><ellipse cx="12" cy="12" rx="9" ry="2" fill="#e8a24a" /><path d="M9 4c1 2-1 3 0 5M14 3c1 2-1 3 0 5" fill="none" stroke="#b8a37a" stroke-width="1.5" stroke-linecap="round" /></svg>
-          </button>
-          <button id="jambox" type="button" class="icon" title="Play music for a minute" aria-label="Jambox music" aria-pressed="false">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="5" y="3" width="14" height="18" rx="3" fill="#4c5070" /><circle cx="12" cy="14" r="4" fill="#2a2d40" /><circle cx="12" cy="14" r="1.6" fill="#9fe0c8" /><circle cx="12" cy="7" r="1.8" fill="#2a2d40" /><g class="waves" fill="none" stroke="#e2703a" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 9a4 4 0 0 0 0 6M0.8 7a7 7 0 0 0 0 10" /><path d="M21.5 9a4 4 0 0 1 0 6M23.2 7a7 7 0 0 1 0 10" /></g></svg>
-          </button>
-          <button id="lamp" type="button" class="icon" title="Switch the lava lamp on" aria-label="Lava lamp switch" aria-pressed="false">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M9.5 4h5l2 13h-9z" fill="#ffd8e6" stroke="#9aa3ad" stroke-width="1.2" stroke-linejoin="round" /><circle class="blob" cx="12" cy="9" r="1.8" fill="#ef5f93" /><circle class="blob" cx="11" cy="14" r="2.2" fill="#ef5f93" /><path d="M7 17h10l1.5 4h-13z" fill="#9aa3ad" /></svg>
-          </button>
-          <button id="urn" type="button" class="icon" title="Refill the water urn" aria-label="Refill the water urn" disabled>
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M9 3h6v3c4 1 5 3 4.5 6l-1 8a1.5 1.5 0 0 1-1.5 1H8a1.5 1.5 0 0 1-1.5-1l-1-8C5 9 6 7 9 6z" fill="none" stroke="#6f93ab" stroke-width="1.6" stroke-linejoin="round" /><path d="M6.4 13h11.2l-.9 7a1 1 0 0 1-1 .8H8.3a1 1 0 0 1-1-.8z" fill="#5f9fd2" /></svg>
-          </button>
-          <button id="torch" type="button" class="icon" title="Light the torch. A lit torch lights the candle and the cauldron near it, and burns to touch." aria-label="Torch flame" aria-pressed="false">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M10 11h4l-1 11h-2z" fill="#9a6b42" stroke="#6e4a2c" stroke-width="1" stroke-linejoin="round" /><path d="M7 8h10l-2 3.5H9z" fill="#3d3a3a" /><path class="flame" d="M12 1c3 3 3.5 5.5 1.5 7h-3C8.5 6.5 9 4 12 1z" fill="#ff8a1f" /></svg>
-          </button>
-          <button id="breadbox" type="button" class="icon" title="Press the bread box: a loaf of bread comes out" aria-label="Press the bread box: a loaf of bread comes out" hidden>
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="3" y="9" width="18" height="12" rx="2.5" fill="#9c6b3f" stroke="#5e3d20" stroke-width="1.2" /><rect x="7" y="15" width="10" height="2.6" rx="1.2" fill="#3d2814" /><rect x="10.5" y="5.5" width="3" height="3.5" fill="#e8e0d2" stroke="#5e3d20" stroke-width="1" /><ellipse cx="12" cy="5.5" rx="3.6" ry="1.6" fill="#2f6fb5" stroke="#5e3d20" stroke-width="1" /></svg>
-          </button>
-          <span id="taphint" class="toolnote" hidden>Tap a thing to see what you can do with it.</span>
-          <label class="switch" title="Show what each thing does to your pet, in numbers. Click a thing to see its card.">
-            <input id="numbers" type="checkbox" /> Show the numbers
-          </label>
-        </div>
-
-        <section id="card" class="card" aria-live="polite" hidden>
-          <h3 id="cardtitle"></h3>
-          <ul id="cardlines"></ul>
-          <details id="bodycard">
-            <summary id="bodytitle">Its body and mind</summary>
-            <ul id="bodylines"></ul>
-          </details>
-          <details id="wordscard">
-            <summary id="wordstitle">How it learns words</summary>
-            <ul id="wordslines"></ul>
-          </details>
-          <p class="muted cardhelp">Click a thing in the room to see its card. Numbers are changes on a scale of 0 to 1. A fall in a feeling is a reward; a rise is a punishment.</p>
-        </section>
+        <!-- The text box: the microphone outside it at the left; inside, at the right, the last word said (tap: again; hold: the last six). -->
+        <form id="talk" class="talk" autocomplete="off">
+          <div class="saybox">
+            <button id="mic" type="button" class="mic" aria-pressed="false" aria-label="Microphone">
+              <svg viewBox="0 0 20 22" width="20" height="22" aria-hidden="true" focusable="false"><rect x="6.5" y="1" width="7" height="12" rx="3.5" fill="currentColor" /><path d="M3 10a7 7 0 0 0 14 0M10 17v4" fill="none" stroke="currentColor" stroke-width="1.8" /></svg>
+            </button>
+            <input
+              id="say"
+              type="text"
+              inputmode="text"
+              enterkeyhint="send"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              autocomplete="off"
+              data-1p-ignore
+              data-lpignore="true"
+              data-bwignore
+              data-form-type="other"
+              maxlength="40"
+              placeholder="Type a word"
+              aria-label="Say something to your pet"
+            />
+            <button id="again" type="button" class="again" hidden aria-label="Say it again"><span aria-hidden="true">↻</span> <span id="againword"></span></button>
+          </div>
+          <div id="recent" class="recentpop" role="listbox" aria-label="The last six words" hidden></div>
+        </form>
 
         <p id="notice" class="notice" role="status" hidden>
           <span id="noticetext"></span>
@@ -99,111 +92,112 @@
           <button id="reportyes" type="button" class="primary">Send them</button>
         </p>
 
-        <p id="hint" class="hint" aria-live="polite"></p>
+        <!-- The one next thing to try, as icons and pictures; the sentence only with Aa on (or for a warning). -->
+        <div id="hint" class="hint" aria-live="polite" hidden></div>
 
-        <form id="talk" class="talk" autocomplete="off">
-          <div class="saybox">
-            <input
-              id="say"
-              type="text"
-              inputmode="text"
-              enterkeyhint="send"
-              autocapitalize="off"
-              autocorrect="off"
-              spellcheck="false"
-              maxlength="40"
-              placeholder="Type a word, press Enter"
-              aria-label="Say something to your pet: type it and press Enter, or use the microphone"
-            />
-            <button id="mic" type="button" class="mic" aria-pressed="false" aria-label="Microphone" title="Microphone: tap to turn it on, then just say the words. Tap again to turn it off.">
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-                <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
-                <path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-              </svg>
-            </button>
-          </div>
-        </form>
+        <section id="card" class="card" aria-live="polite" hidden>
+          <h3 id="cardtitle"></h3>
+          <p id="cardtime" class="cardtime"></p>
+          <ul id="cardlines"></ul>
+          <details id="bodycard">
+            <summary id="bodytitle">Its body and mind</summary>
+            <ul id="bodylines"></ul>
+          </details>
+          <details id="wordscard">
+            <summary id="wordstitle">How it learns words</summary>
+            <ul id="wordslines"></ul>
+          </details>
+          <p class="muted cardhelp">Click a thing in the room to see its card. Numbers are changes on a scale of 0 to 1. A fall in a feeling is a reward; a rise is a punishment.</p>
+        </section>
 
-        <!-- What you said lately: tap one to say it again, without the keyboard (Rob, 11/22). -->
-        <div id="recent" class="recent" aria-label="Say again" hidden></div>
+        <!-- On a wide screen the log sits here; on a phone it is inside the critter section (main.ts moves it). -->
+        <div id="logdock" class="logdock"></div>
 
-        <ol id="log" class="log" aria-label="What just happened"></ol>
+        <footer class="pagefoot" id="pagefoot">
+          <button id="newpet" type="button" class="footbtn">Start over</button>
+        </footer>
       </section>
 
-      <aside class="panel" aria-label="What it's thinking">
-        <h2><canvas id="portrait" class="portrait" width="64" height="64" aria-hidden="true" hidden></canvas><span id="thinkingname">What it's thinking</span> <span id="age" class="muted"></span></h2>
-        <div id="affinity" class="affinity" aria-label="How much each critter likes the other" hidden></div>
-
-        <div class="now">
-          <div><span class="k">Looking at</span> <strong id="looking">nothing</strong></div>
-          <div><span class="k">Doing</span> <strong id="doing">nothing</strong></div>
-          <div class="why"><span class="k">Because</span> <span id="why">it's just been born</span></div>
-        </div>
-
-        <details class="chose" open>
-          <summary>How it chose <span class="muted">(scores from its last decision)</span></summary>
-          <h4>What to look at</h4>
-          <div id="attention" class="bars"></div>
-          <h4>What to do</h4>
-          <div id="actions" class="bars"></div>
+      <aside class="panel" aria-label="The critter">
+        <details id="critter" class="fold">
+          <summary id="critterline" class="foldhead">
+            <span id="cname" class="pill">It</span>
+            <span id="cparts" class="parts"></span>
+            <span id="cen" class="en"></span>
+            <span class="grow"></span>
+            <span class="chev" aria-hidden="true"></span>
+          </summary>
+          <div class="foldbody">
+            <div class="agerow">
+              <span id="ageic" class="icslot"></span><b id="age">0:00</b>
+              <span class="because" id="because">because <span id="why" class="whyparts"></span></span>
+              <span class="grow"></span>
+              <label class="aatoggle"><input type="checkbox" id="aa" aria-label="Show English" /><span class="tg">Aa</span></label>
+            </div>
+            <ol id="log" class="logrows" aria-label="What just happened"></ol>
+            <div id="affinity" class="affinity" aria-label="How much each critter likes the other" hidden></div>
+            <details id="chose" class="sub">
+              <summary><b>How it chose</b></summary>
+              <div id="chosebody">
+                <div id="attention" class="srows"></div>
+                <div id="actions-rows" class="srows"></div>
+                <button id="showall" type="button" class="linkbtn">Show all</button>
+                <div id="credit" class="landrow"></div>
+              </div>
+            </details>
+          </div>
         </details>
 
-        <div class="bars healthbar">
-          <div class="bar-row">
-            <span class="label">life</span><span class="track"><i id="health" class="fill good"></i></span
-            ><span id="healthnote" class="num"></span>
+        <!-- Feelings stay on the first screen: tap them for long bars, with reward and punishment. -->
+        <section id="feelings" class="feelings" aria-label="Feelings: tap for the long bars" tabindex="0" role="button" aria-expanded="false">
+          <div class="lifeline">
+            <span class="lifelabel"><span aria-hidden="true">♥</span> life</span>
+            <span id="lifetrack" class="ltrack"><i id="health" class="lfill"></i></span>
+            <span id="healthnote" class="lifenote"></span>
+            <span class="lifelabel heatlabel">heat</span>
+            <span id="temptrack" class="htrack" role="img" aria-label="Body heat"><i id="tempband" class="hband"></i><i id="tempmark" class="hmark"></i></span>
           </div>
-        </div>
-
-        <div class="tempbar" title="How warm its body is. Inside the middle third it is comfortable and its temperature changes nothing; hotter or colder, some feelings climb faster and some slower. It never dies of it.">
-          <div class="temp-row">
-            <span class="label">body heat</span><span class="temp-end">cold</span
-            ><span id="temptrack" class="ttrack" role="img" aria-label="Body heat"
-              ><i id="tempcold" class="tcold"></i><i id="temphot" class="thot"></i><i class="tmid"></i><i id="tempmark" class="tmark"></i></span
-            ><span class="temp-end">hot</span><span id="tempnum" class="num"></span>
+          <div id="meters" class="meters"></div>
+          <div id="longbars" class="longbars" hidden>
+            <div id="drives" class="hbars"></div>
+            <div class="chemrows">
+              <div class="hrow"><span class="hname">reward</span><span class="htr"><i id="reward" class="hfill"></i></span><em id="rewardnum"></em></div>
+              <div class="hrow"><span class="hname">punishment</span><span class="htr"><i id="punish" class="hfill"></i></span><em id="punishnum"></em></div>
+            </div>
+            <p id="tempnote" class="tempnote en"></p>
           </div>
-          <div id="tempnote" class="tempnote"></div>
-        </div>
+        </section>
 
-        <h3>Feelings <span class="muted">(drives)</span></h3>
-        <div id="drives" class="bars"></div>
-        <div class="chem">
-          <div class="bar-row"><span class="label">reward</span><span class="track"><i id="reward" class="fill good"></i></span></div>
-          <div class="bar-row"><span class="label">punishment</span><span class="track"><i id="punish" class="fill bad"></i></span></div>
-        </div>
-
-        <h3>A pat or scold now lands on</h3>
-        <div id="credit" class="bars credit"></div>
-
-        <h3>Words <span id="wordcount" class="muted"></span>
-          <label class="switch small" title="Debugging tools: a × beside each word wipes it from its memory. To fix a wrong word, scold it when it gets it wrong and pat it when it gets it right."><input id="debug" type="checkbox" /> debug</label></h3>
-        <div id="words" class="words"></div>
-
-        <details id="taught" class="taught" open>
-          <summary>How well is it taught <span class="muted">(against the game's test critters)</span></summary>
-          <div id="taughtsum" class="taught-sum"></div>
-          <div class="obey" title="Each time you say a word it knows for an action, it counts as done if it starts doing it within 10 seconds. The latest 20 count.">
-            <span class="label">did as told</span
-            ><span id="obeytrack" class="track obey-track" role="img" aria-label="Did as told"><i id="obeyfill" class="fill good"></i><i id="obeynorm" class="obey-norm"></i></span
-            ><span id="obeynum" class="num"></span>
+        <details id="wordsfold" class="fold">
+          <summary class="foldhead"><b>Words</b><span id="wordcount" class="count"></span><span class="chev" aria-hidden="true"></span></summary>
+          <div class="foldbody">
+            <div id="words" class="wordrows"></div>
+            <label class="switch small" title="Debugging tools: a × beside each word wipes it from its memory, and the candle, soup and urn get buttons in the tray."><input id="debug" type="checkbox" /> debug</label>
           </div>
-          <div id="obeynote" class="taught-note"></div>
-          <ul id="taughtwords" class="taught-words"></ul>
-          <h4 id="unsurehead" hidden>Wrong or unsure</h4>
-          <ul id="unsurewords" class="taught-words"></ul>
-          <div id="taughtnorms" class="taught-note"></div>
         </details>
 
-        <details id="playreports" class="reports">
-          <summary>Play reports <span class="muted">(what this page keeps about each critter)</span></summary>
-          <p class="taught-note">Kept in this browser for each critter: which version of the game, what kind of device and browser, when it was played, how long it lived, what it died of, its feelings as they changed, its falls, and how often it was fed, patted, scolded, spoken to and learned a word, and how long there was nothing to eat. Not its name, not the words, and nothing you said to it.</p>
-          <p id="reportown" class="taught-note" hidden>On your own copy it also sends each critter's name and words, and a copy of the save, where only you can read them.</p>
-          <label id="reportsendrow" class="switch small" hidden><input id="reportsend" type="checkbox" /> send them to the game's maker</label>
-          <p id="reportstatus" class="taught-note">This page can't send them by itself. Copy one below and paste it to whoever gave you the game.</p>
-          <button id="reportcopy" type="button">Copy play report</button>
-          <textarea id="reporttext" class="reporttext" readonly rows="4" aria-label="The play report, to copy" hidden></textarea>
+        <details id="taught" class="fold">
+          <summary class="foldhead"><b>How well it's taught</b><span id="taughtcount" class="count"></span><span class="chev" aria-hidden="true"></span></summary>
+          <div class="foldbody">
+            <div id="obeywrap" class="obeywrap">
+              <span id="obeymark" class="obeymark" aria-hidden="true">▾</span>
+              <span id="obeytrack" class="otrack" role="img" aria-label="Did as told"><i id="obeyfill" class="ofill"></i><i id="obeynorm" class="onorm"></i></span>
+            </div>
+            <div id="taughtwords" class="taughtrows"></div>
+          </div>
         </details>
 
+        <details id="playreports" class="fold reports">
+          <summary class="foldhead"><b>Play reports</b><span class="chev" aria-hidden="true"></span></summary>
+          <div class="foldbody">
+            <p class="taught-note">Kept in this browser for each critter: which version of the game, what kind of device and browser, when it was played, how long it lived, what it died of, its feelings as they changed, its falls, and how often it was fed, patted, scolded, spoken to and learned a word, and how long there was nothing to eat. Not its name, not the words, and nothing you said to it.</p>
+            <p id="reportown" class="taught-note" hidden>On your own copy it also sends each critter's name and words, and a copy of the save, where only you can read them.</p>
+            <label id="reportsendrow" class="switch small" hidden><input id="reportsend" type="checkbox" /> send them to the game's maker</label>
+            <p id="reportstatus" class="taught-note">This page can't send them by itself. Copy one below and paste it to whoever gave you the game.</p>
+            <button id="reportcopy" type="button">Copy play report</button>
+            <textarea id="reporttext" class="reporttext" readonly rows="4" aria-label="The play report, to copy" hidden></textarea>
+          </div>
+        </details>
       </aside>
     </main>
     <script type="module" src="/src/view/main.ts"></script>

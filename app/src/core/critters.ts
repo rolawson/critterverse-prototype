@@ -8,7 +8,7 @@ import { BODY_FEELS, CLASSES, DRIVES, TICK_HZ, TRAITS, VERBS, WHO, YELPS } from 
 import { zeros } from './base.ts';
 
 /** A newborn critter with these genes, at x: no words, nothing learned but its instincts. */
-export function newborn(id: number, genome: Genome, x: number): Critter {
+export function newborn(id: number, genome: Genome, x: number, born = 0): Critter {
   // Copy the genome so the critter owns its own, and so it is plain data like everything else.
   const g = JSON.parse(JSON.stringify(genome)) as Genome;
   const attention = newTract(ATT.size, CLASSES.length);
@@ -16,6 +16,7 @@ export function newborn(id: number, genome: Genome, x: number): Critter {
   applyInstincts(g, attention, decision);
   return {
     id,
+    born,
     genome: g,
     chem: {
       drives: DRIVES.map((d) => g.chem.drives[d].start),

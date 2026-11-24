@@ -128,5 +128,5 @@ export function asOneCritterSave(s: SimState): ReturnType<typeof JSON.parse> {
 function oneCritterRoom(flat: OneCritterSave): SimState {
   const { genome, chem, brain, lang, pet, ...room } = flat;
   // (Version 14, the first with critters; brought up to 15 with every other version 14 save.)
-  return { ...room, version: 14 as unknown as SimState['version'], critters: [{ id: 0, genome, chem, brain, lang, pet, social: { affinity: genome.social.affinityStart } }], selected: 0 };
+  return { ...room, version: 14 as unknown as SimState['version'], critters: [{ id: 0, born: 0, genome, chem, brain, lang, pet, social: { affinity: genome.social.affinityStart } }], selected: 0 };
 }

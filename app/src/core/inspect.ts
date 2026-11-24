@@ -40,6 +40,8 @@ export interface ThinkingWord {
 
 export interface Thinking {
   seconds: number;
+  /** This critter's own age in seconds (SC): from its birth tick, not the room's start. */
+  age: number;
   drives: { name: DriveName; level: number }[];
   reward: number;
   punishment: number;
@@ -69,9 +71,9 @@ export interface Thinking {
   attention: { name: ClassName; score: number; visible: boolean; chosen: boolean }[];
   actions: { name: VerbName; score: number; chosen: boolean }[];
   /** The inputs that pushed hardest for (or against) the chosen action. */
-  why: { label: string; amount: number }[];
+  why: { label: string; /** The input's own name ('feel:hunger+see:ball'), for the page to draw as pictures. */ raw: string; amount: number }[];
   /** What a pat or a scolding would land on if it came right now. */
-  credit: { label: string; share: number }[];
+  credit: { label: string; /** Which action and which class of thing (indexes into VERBS and CLASSES), for the page's icons. */ verb: VerbName; cls: ClassName; share: number }[];
   words: ThinkingWord[];
   /** The word it is trying things to work out, if any. */
   guessing: string | null;
@@ -136,7 +138,7 @@ export function inspect(s: SimState, me: Critter): Thinking {
   const V = VERBS.length;
   const decision = me.brain.decision;
 
-  const why: { label: string; amount: number }[] = [];
+  const why: Thinking['why'] = [];
   if (pet.attention >= 0) {
     const x = decisionInputs(s, me);
     const labels = decisionInputLabels();
@@ -144,17 +146,17 @@ export function inspect(s: SimState, me: Critter): Thinking {
       if (x[i] === 0) continue;
       const k = i * V + pet.action;
       const amount = x[i] * (decision.excFast[k] - decision.inhFast[k]);
-      if (Math.abs(amount) >= 0.05) why.push({ label: describeInput(labels[i]), amount });
+      if (Math.abs(amount) >= 0.05) why.push({ label: describeInput(labels[i]), raw: labels[i], amount });
     }
     why.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
     why.length = Math.min(why.length, 3);
   }
 
-  const credit: { label: string; share: number }[] = [];
+  const credit: Thinking['credit'] = [];
   for (let c = 0; c < CLASSES.length; c++) {
     for (let v = 0; v < V; v++) {
       const share = decision.responsible[(DEC.see + c) * V + v];
-      if (share >= 0.08) credit.push({ label: `${VERBS[v]} ${CLASSES[c]}`, share });
+      if (share >= 0.08) credit.push({ label: `${VERBS[v]} ${CLASSES[c]}`, verb: VERBS[v], cls: CLASSES[c], share });
     }
   }
   credit.sort((a, b) => b.share - a.share);
@@ -244,6 +246,7 @@ export function inspect(s: SimState, me: Critter): Thinking {
 
   return {
     seconds: s.tick / TICK_HZ,
+    age: Math.max(0, s.tick - me.born) / TICK_HZ,
     drives: DRIVES.map((name, d) => ({ name, level: me.chem.drives[d] })),
     reward: me.chem.reward,
     punishment: me.chem.punishment,
