@@ -10,11 +10,19 @@ import { inSight, sightShareNow } from './sight.ts';
 import type { Critter, SimState, WorldObject } from './types.ts';
 import { HEARD_QUIET } from './world.ts';
 
-/** What a gesture on a thing did to it: no notice, a look, going there (a tap's doing), coming (a Snap's). */
+/** What a gesture on a thing did to it: a tap was ignored, got a look, or drew it there; a Snap brought it, got a look, or was ignored. */
 export const IGNORED = 0;
 export const LOOKS = 1;
 export const GOES = 2;
 export const COMES = 3;
+export const SNAP_LOOKS = 4;
+export const SNAP_IGNORED = 5;
+
+/** Did it notice? */
+export const noticed = (drawn: number): boolean => drawn !== IGNORED && drawn !== SNAP_IGNORED;
+/** Was the last gesture a Snap? */
+export const wasSnap = (drawn: number): boolean => drawn >= COMES;
+const isLook = (drawn: number): boolean => drawn === LOOKS || drawn === SNAP_LOOKS;
 
 /** A word this fresh (about 4 s) still goes with the tap: "eat" said with the bread tapped is about the bread. */
 const WORD_FRESH = 0.35;
@@ -47,8 +55,8 @@ export function gestureChances(s: SimState, me: Critter, how: 'tap' | 'snap', x:
 export function rollGesture(s: SimState, me: Critter, how: 'tap' | 'snap', x: number): number {
   const c = gestureChances(s, me, how, x);
   const u = nextRandom(s);
-  if (u < c.go) return how === 'snap' ? COMES : GOES;
-  return u < c.look ? LOOKS : IGNORED;
+  if (how === 'snap') return u < c.go ? COMES : u < c.look ? SNAP_LOOKS : SNAP_IGNORED;
+  return u < c.go ? GOES : u < c.look ? LOOKS : IGNORED;
 }
 
 /** Is a word of yours still on its mind that a tap (or the thing in your hand) would go with? */
@@ -61,14 +69,14 @@ export function spokenTo(s: SimState, me: Critter, cls: number): boolean {
 export function drawnEye(s: SimState, me: Critter, cls: number): number {
   const p = me.brain.pointed[cls];
   if (!(p > 0)) return 0;
-  if (me.brain.drawn >= GOES || spokenTo(s, me, cls)) return p;
-  return me.brain.drawn === LOOKS && p >= me.genome.brain.tapLooksTo ? p : 0;
+  if (me.brain.drawn === GOES || me.brain.drawn === COMES || spokenTo(s, me, cls)) return p;
+  return isLook(me.brain.drawn) && p >= me.genome.brain.tapLooksTo ? p : 0;
 }
 
 /** Is it just to look at the thing it has in its eyes: a tap it noticed, nothing said? */
 export function justLooking(s: SimState, me: Critter): boolean {
   const cls = me.pet.attention;
-  return cls >= 0 && me.brain.drawn === LOOKS && me.brain.pointed[cls] >= me.genome.brain.tapLooksTo && !spokenTo(s, me, cls);
+  return cls >= 0 && isLook(me.brain.drawn) && me.brain.pointed[cls] >= me.genome.brain.tapLooksTo && !spokenTo(s, me, cls);
 }
 
 /**

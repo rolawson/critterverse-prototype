@@ -495,7 +495,8 @@ export interface Critter {
     /** The player pointing at a class. Fades. */
     pointed: number[];
     /**
-     * What the last tap or Snap on a thing did to it (TP): 0 it took no notice, 1 it looks, 2 it goes (a tap), 3 it comes (a Snap). The thing is still
+     * What the last tap or Snap on a thing did to it (TP): for a tap, 0 it took no notice, 1 it looks,
+     * 2 it goes; for a Snap, 3 it comes, 4 it looks, 5 it took no notice (`gesture.ts`). The thing is still
      * what you singled out (`pointed`), so a word said then is about it either way.
      */
     drawn: number;

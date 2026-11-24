@@ -16,7 +16,7 @@ import { holdByHand, letGo, movePiece, moveThing } from './movement.ts';
 import { LADDER } from './world.ts';
 import { addCritter, sawPatted } from './pair.ts';
 import { clampRoom, objectOfClass, onSurfaceX, perchOf, setState, worldGenome } from './room.ts';
-import { COMES, IGNORED, dropGesture, rollGesture } from './gesture.ts';
+import { COMES, dropGesture, noticed, rollGesture, wasSnap } from './gesture.ts';
 import { catchEye, inSight } from './sight.ts';
 import { patWhileAsleep } from './sleep.ts';
 import { squeak } from './things/doll.ts';
@@ -265,13 +265,16 @@ function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[], how: '
   if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
   // What the gesture does to it, by how far it is from the thing (TP). The same gesture again straight away is the same
   // gesture: tapping over and over doesn't roll it again.
-  const was = me.brain.drawn;
-  const again = how !== 'name' && me.brain.pointed[cls] >= SAME_GESTURE && (how === 'tap' || was === COMES);
+  // (A Snap after a tap is a new gesture. A Snap again doesn't keep the first one fresh, so 2 s on it can be tried again.)
+  const fresh = me.brain.pointed[cls];
+  // (One already answering a Snap isn't put off by another, or by a tap on the same thing.)
+  const answering = me.brain.drawn === COMES && fresh >= STILL_COMING;
+  const again = how !== 'name' && (answering || (fresh >= SAME_GESTURE && (how === 'tap' || wasSnap(me.brain.drawn))));
   if (!again) dropGesture(me);
   if (how !== 'name' && !again) me.brain.drawn = rollGesture(s, me, how, target.x);
   me.brain.pointed.fill(0);
   me.brain.shown.fill(0);
-  me.brain.pointed[cls] = 1;
+  me.brain.pointed[cls] = again && how === 'snap' && !answering ? fresh : 1;
   me.brain.called = 0;
   me.brain.selected = 0;
   // If the player had already started typing, the point changes what the word is about:
@@ -279,11 +282,14 @@ function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[], how: '
   const note = me.lang.listening;
   if (note.tick >= 0 && s.tick - note.tick <= g.lang.listenWindowSec * TICK_HZ) startListening(s, me);
   // (Not noticed, it carries on with what it was doing.)
-  if (how === 'name' || me.brain.drawn !== IGNORED) scheduleRedecide(s, me, g.brain.reactionSec);
+  if (how === 'name' || noticed(me.brain.drawn)) scheduleRedecide(s, me, g.brain.reactionSec);
 }
 
 /** A tap this fresh on the same thing (about 2 s) is still the same tap. */
 const SAME_GESTURE = 0.63;
+
+/** A Snap this fresh (about 7 s) is still being answered. */
+const STILL_COMING = 0.2;
 
 /**
  * Snap on a thing (TU, TP, Rob): "come to this". A point at it, and, if it answers (by how far off it is: `rollGesture`),

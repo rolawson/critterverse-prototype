@@ -2512,7 +2512,7 @@ Rob, 11/24: "critters still walk directly up to any object I merely tap". TU had
 | A Snap | always comes | it comes 100% within 12 steps, to 15% at the edge of its sight (`snapComeNear/Far`); else a look, down to 50%. Heard, so facing doesn't matter |
 | Out of its sight, or asleep | Snap woke it | neither does anything, and the Snap and Wag buttons don't show |
 | Sight | a set share of the room | the same, and the lights move it out, so a gesture as far off works better with them on |
-| Tapping again within about 2 s | a new tap | the same tap, not rolled again |
+| The same gesture again within about 2 s | a new one | the same one, not rolled again; pressing Snap over and over tries again about every 2 s. One already coming isn't put off by another |
 | Pressing 0.4 s or more without moving | a tap | a grab: nothing is tapped (`GRAB_MS` in `main.ts`). A press beside a thing is a tap when the finger lifts |
 | A thing in your hand | its moving and being held up drew the eye | no critter sees it, or your hand carrying it, or it being set down (`unnoticedInHand`). Say its name, or an action word while it sees you holding it, and it does. A Snap for it stands while you carry it; a tap is taken back |
 | A word with a tap | | as before, in full (`spokenTo`), whether or not it noticed the tap, so naming is untouched |

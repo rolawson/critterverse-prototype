@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import type { Critter, SimState, WorldObject } from './types.ts';
-import { COMES, GOES, IGNORED, LOOKS, gestureChances, rollGesture } from './gesture.ts';
+import { COMES, GOES, IGNORED, LOOKS, SNAP_IGNORED, SNAP_LOOKS, gestureChances, rollGesture } from './gesture.ts';
 import { leavesTaken, takenByOther } from './crowd.ts';
 import { objectOfClass } from './room.ts';
 import { SHARED } from './world.ts';
@@ -66,7 +66,7 @@ describe('TP: a tap and a Snap work by distance and sight', () => {
     const ball = thing(s, 'ball');
     set(me, ball, 150);
     for (const how of ['tap', 'snap'] as const) expect(gestureChances(s, me, how, ball.x)).toEqual({ go: 0, look: 0 });
-    for (let i = 0; i < 100; i++) expect(rollGesture(s, me, 'snap', ball.x)).toBe(IGNORED);
+    for (let i = 0; i < 100; i++) expect(rollGesture(s, me, 'snap', ball.x)).toBe(SNAP_IGNORED);
     step(s, [{ type: 'snap', cls: BALL }]);
     expect(me.brain.heardVerb[COME]).toBe(0);
     expect(me.brain.pointed[BALL]).toBe(0);
@@ -104,11 +104,12 @@ describe('TP: a tap and a Snap work by distance and sight', () => {
     const me = s.critters[0];
     const ball = thing(s, 'ball');
     set(me, ball, 60);
-    const got = { tap: [0, 0, 0, 0], snap: [0, 0, 0, 0] };
+    const got = { tap: [0, 0, 0, 0, 0, 0], snap: [0, 0, 0, 0, 0, 0] };
     for (const how of ['tap', 'snap'] as const) for (let i = 0; i < 400; i++) got[how][rollGesture(s, me, how, ball.x)]++;
     expect(got.snap[COMES]).toBeGreaterThan(160);
     expect(got.snap[COMES]).toBeLessThan(320);
-    expect(got.snap[GOES]).toBe(0);
+    expect(got.snap[GOES] + got.snap[LOOKS] + got.snap[IGNORED]).toBe(0);
+    expect(got.snap[SNAP_LOOKS]).toBeGreaterThan(20);
     expect(got.tap[COMES]).toBe(0);
     expect(got.tap[GOES]).toBeLessThan(got.snap[COMES] / 2);
     expect(got.tap[LOOKS]).toBeGreaterThan(got.tap[GOES]);
@@ -127,6 +128,27 @@ describe('TP: a tap and a Snap work by distance and sight', () => {
         expect(me.brain.drawn).toBe(first);
       }
     }
+  });
+
+  it('nor does pressing Snap over and over, until about 2 s on; a Snap after a tap is a new try', () => {
+    let tried = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = room(seed);
+      const me = s.critters[0];
+      set(me, thing(s, 'ball'), 60);
+      step(s, [{ type: 'point', cls: BALL }]);
+      step(s, [{ type: 'snap', cls: BALL }]);
+      const first = me.brain.drawn;
+      expect(first).toBeGreaterThanOrEqual(COMES);
+      for (let i = 0; i < ticks(1); i++) {
+        step(s, [{ type: 'snap', cls: BALL }]);
+        expect(me.brain.drawn).toBe(first);
+      }
+      // Pressed on past 2 s, it is tried again: some that failed now come.
+      for (let i = 0; i < ticks(6) && me.brain.drawn === first; i++) step(s, [{ type: 'snap', cls: BALL }]);
+      if (first !== COMES && me.brain.drawn === COMES) tried++;
+    }
+    expect(tried).toBeGreaterThan(0);
   });
 
   it('a tap it took no notice of still says what a word is about', () => {
@@ -285,7 +307,7 @@ describe('TP: saves', () => {
     const raw = JSON.parse(serialize(s));
     delete raw.critters[0].brain.drawn;
     expect(deserialize(JSON.stringify(raw)).critters[0].brain.drawn).toBe(0);
-    raw.critters[0].brain.drawn = 7;
+    raw.critters[0].brain.drawn = 6;
     expect(() => deserialize(JSON.stringify(raw))).toThrow();
   });
 });

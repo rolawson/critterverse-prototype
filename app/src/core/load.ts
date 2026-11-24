@@ -145,7 +145,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     numbers(me.brain.pointed, C) &&
     int(me.brain.drawn) &&
     me.brain.drawn >= 0 &&
-    me.brain.drawn <= 3 &&
+    me.brain.drawn <= 5 &&
     numbers(me.brain.shown, C) &&
     whole(me.brain.called) &&
     whole(me.brain.selected) &&
