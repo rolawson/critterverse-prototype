@@ -80,6 +80,35 @@ export function upHigh(me: Critter): boolean {
   return me.pet.perch !== FLOOR;
 }
 
+/** How far it stands from the nearer end of the high surface it is up on (FL); no end near at all off it, or on the ladder. */
+function edgeGap(s: SimState, me: Critter): number {
+  const p = perchOf(s, me);
+  return p ? Math.min(me.pet.x - onSurfaceX(s, p, -Infinity), onSurfaceX(s, p, Infinity) - me.pet.x) : Infinity;
+}
+
+/** Is it by an edge up high (FL): on the platform or the high shelf, within `edgeNear` of an end? The only place it can fall. */
+export function atEdge(s: SimState, me: Critter): boolean {
+  return edgeGap(s, me) <= me.genome.world.edgeNear;
+}
+
+/** Where stepping back from the edge takes it (FL): the nearest spot up there clear of both ends (a narrow one, its middle). */
+export function stepBackX(s: SimState, me: Critter): number {
+  const p = perchOf(s, me);
+  if (!p) return me.pet.x;
+  const w = me.genome.world;
+  const [left, right] = [onSurfaceX(s, p, -Infinity), onSurfaceX(s, p, Infinity)];
+  const clear = Math.min((right - left) / 2, w.edgeNear + w.edgeClear);
+  return Math.min(right - clear, Math.max(left + clear, me.pet.x));
+}
+
+/** The end of the surface it is nearer: where it goes over (FL), and which way that is. */
+export function nearerEnd(s: SimState, me: Critter): { x: number; dir: 1 | -1 } {
+  const p = perchOf(s, me);
+  if (!p) return { x: me.pet.x, dir: me.pet.facing >= 0 ? 1 : -1 };
+  const [left, right] = [onSurfaceX(s, p, -Infinity), onSurfaceX(s, p, Infinity)];
+  return me.pet.x - left <= right - me.pet.x ? { x: left, dir: -1 } : { x: right, dir: 1 };
+}
+
 export function onLadder(me: Critter): boolean {
   return me.pet.perch === LADDER;
 }

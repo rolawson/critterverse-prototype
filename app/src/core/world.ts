@@ -568,7 +568,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       'up there: it sees the whole room, far things as well as near ones',
       `up there: boredom −${g.world.platformFunPerSec} a second, for as long as it stays`,
       'you can put things on it (drag them onto it); it can only reach them from up there',
-      `up there it may fall: about ${Math.round(g.world.fallChancePerSec * 60 * 10) / 10} times a minute keeping still, ${g.world.fallBusyTimes} times as often bouncing, pushing or hitting; a fall: soreness +${g.world.fallHurt}, fear +${g.world.fallScare}, upset +${g.world.fallUpset}`,
+      `within ${g.world.edgeNear} steps of an end, and only there, it may fall (the high shelf too): about ${Math.round(g.world.fallChancePerSec * 60 * 10) / 10} times a minute keeping still, ${g.world.fallBusyTimes} times as often bouncing, pushing or hitting; a fall: soreness +${g.world.fallHurt}, fear +${g.world.fallScare}, upset +${g.world.fallUpset}`,
     ],
   },
   // A bowl of soup (eleventh pass): less filling than the apple, but a comfort. It empties when eaten (or knocked
@@ -1139,7 +1139,8 @@ export const PIECE_DEFS: Record<PieceName, { half: number; height: number; name:
   // Things put on it can be reached from the floor. The critter can't stand on it.
   lowShelf: { half: 9, height: 9, name: 'low shelf' },
   // Out of reach from the floor, unless the ladder stands at it. The critter can climb up to it and walk along it.
-  highShelf: { half: 10, height: 22, name: 'high shelf' },
+  // (FL: 26 wide, was 20: room to stand clear of both ends. It is as long as the wall beside it and the platform allow.)
+  highShelf: { half: 13, height: 22, name: 'high shelf' },
 };
 
 /**

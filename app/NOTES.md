@@ -2660,3 +2660,109 @@ Rob, 11/23: "hot water can be made into very medicinal tea". His calls: a leaf, 
 - **By thing:** 130 px pictures of the looks that change what a thing does, with the game's own action drawings (`view/icons.ts`) before each line. **By feeling:** each thing is a small picture with a short name. **The room:** one label a thing, in rows that never meet, and each thing in the picture can be tapped.
 - **Temperatures:** six can be set in edit mode (hot soup, chilled soup, the room's air, fountain water, the ice box, a fever), saved in `effects.json` as `Temperature|hotSoup` and so on, and read through `tempOf` (`core/overrides.ts`), so they reach saved critters. A fresh loaf and soup from a pot left alone follow the room's air. Nothing changes until one is set. A room's first soup, water and bread, and a newborn's body, still start at the middle.
 - **Edit mode** is only in the game's own copy (`npm run dev`, then `/dashboard/`); elsewhere the page now says it is look-only.
+
+## FL: falls only near the edge (11/24, merged into main 11/24)
+
+Rob, 11/23: players' critters die too fast, worst while being taught; "before we do falls". Falls off the high shelf were what killed taught critters.
+
+**What changed (save version unchanged; old saves load and get the new pulls; numbers in `genome.ts`, `world`):**
+
+- **A fall only by an edge:** within `edgeNear` of an end of the high shelf or the platform, at the chances there were (1% a second, 6 times that busy). Elsewhere up there, never. It goes over the end it is by. The ladder slips as before (no end to it, so no edge).
+- **It senses the edge** (a new brain input, `at edge`) and the scare is short: up to `edgeFearMax` in all, quiet, all given back once it steps away, gets down or falls (`pet.edgeScare`), so it can't pile up.
+- **Stepping back:** up high, by an edge, `leave` means step back (it was shut up there). An inborn pull to it, 0.9. A word for `leave` does it too.
+- **The lesson sticks to that place:** two new inputs, `on floating platform` and `on high shelf` (the ladder is the shelf's). A fall's punishment (`chem.fallLesson`) reaches only those. It still cries out and frowns. Before, it taught every height, and the floor it landed on.
+- **The bed** lets a quarter of a fall land (within `bedCatch` of its middle, not in your hand). The pouf can join in `landOn`.
+- **The high shelf is 26 wide** (was 20), as long as the wall and the platform beside it allow. A shelf the player put against the wall comes in on load. The platform stays 28: it climbs onto the middle and never came near its ends.
+- **Hungry, it comes down** (an inborn pull, 0.6; not in HQ's design). See below.
+
+**Staying high, worked out first (HQ's point 5).** Up there boredom falls 0.03 a second and nothing calls it down (-0.6 against coming down), so staying outpaid falls 2 to 9 times. With no falls in the middle, staying costs nothing at all: left alone, time up high went from 6% to 15%, and they starved up there (7.6 of 30 dead by 20 minutes; 5.9 before, on TU alone). So hunger now calls it down. What is left: while taught it's up high 60% of the time (41% before), and one stayed 37 minutes. Why that one stayed wasn't checked (an earlier version of this note said it was hand-fed there: a guess).
+
+**Measured** (full room, harm dial 75%, Rob's effect numbers, same seeds 1 to 300; before is main dad897a, with TP in; `node scripts/fl.ts`). The stand-in player teaches twelve words nonstop and cares 25 s after a feeling goes low.
+
+| | before | FL |
+|---|---|---|
+| Taught nonstop: half are dead at | 15.6 min | **29.7 min** |
+| ... dead by 10 / 20 / 40 min, of 30 | 0.6 / 24.2 / 28.8 | 0 / 5.2 / 20.2 |
+| ... falls a critter (high shelf, platform, ladder) | 9.1 | 3.2 over twice the life |
+| ... up high / near an edge, of its life | 41% / 17% | 60% / 6% |
+| Alone: half are dead at | just over 40 min | 39.2 min |
+| ... dead by 10 / 20 / 40 min, of 30 (Rob's target: 2 to 6 by 20) | 1.9 / 5.2 / 14.2 | 1.3 / **5.5** / 15.5 |
+| ... falls a critter | 2.7 | 0.5 |
+| ... up high | 6.5% | 5.4% |
+| Six words, a critter on its own, n = 100 | 599 of 600, 6.6 s median (push 7.6, jump 7.7, come 12.9) | 599 of 600, 6.4 s (push 9.8, jump 5.4, come 13.7) |
+
+Alone, FL changes nothing worth the name: they starve, as before. Taught, what kills now is soreness (11.7 of 30 in 40 minutes, 21.9 before) and boredom (8.5, 6.9 before). Soreness has no natural healing: that is the soothing pass.
+
+**Defaults for Rob to check:**
+
+| Number | Default |
+|---|---|
+| `edgeNear`, how near an end counts as the edge | 4 steps |
+| `edgeClear`, how much further it steps back | 1.5 |
+| `edgeScarePerSec`, `edgeFearMax`, `edgeEasePerSec` | 0.05 a second, to 0.25, then 0.1 a second back |
+| Pull to step back at an edge | 0.9 |
+| Pull to come down when hungry (0.4 left 6.3 of 30 dead alone) | 0.6 |
+| `bedFallShare`, how much of a fall lands on the bed; `bedCatch` | a quarter; 8 steps |
+| The high shelf's width | 26 (20) |
+| Fall chance near the edge | as it was: 1% a second, 6 times busy |
+| The ladder | slips as it did, anywhere on it |
+
+**Rules I chose where HQ's design was open:** the scare teaches nothing (quiet, as a stranger's is); a fall's lesson leaves out the thing it was looking at; the fall chance itself is not cut.
+
+**Not seen, or shaky:** the fall and the bed are tested in the sim, not watched on screen; the longer shelf was looked at in the running game (the page in grayscale and a red-green simulation too, without the shelf in frame). Nothing new is drawn. A pair is measured under CN.
+
+## CN: Caution (11/24, merged into main 11/24)
+
+Rob, 11/24: critters act more on what scares them and loop on the ladder. "Adrenaline + Wariness perhaps can be a single 'thing', Caution. When active, represent symbolically in the sore/scared feeling bars."
+
+**What it does** (`caution.ts`; numbers in `genome.ts`, `caution`; it changes no feeling and no learning, and uses no random numbers while off):
+
+- **Starts** when scared or sore jumps (0.12 within about a second), when a push takes either over its low line (0.7), or at a fall of any size. A high level, or a slow drift, never starts it.
+- **What from:** the thing it acted on in the last 3 s; the jack, doll or jambox that startled it; the shelf or platform it fell from or came down from.
+- **First 6 s, the jolt:** it moves away, a bit faster (1.25 times). Carrying the thing, it puts it down. Up high, it steps back from the edge and doesn't take the ladder. Asleep, nothing.
+- **Then to 20 s in all, wary, fading:** it looks at it less, acts on it less, keeps back, and is less likely to climb back up.
+- **Climbing down** from the shelf or platform starts the wary part only. It doesn't wear thin with use. Shown on the scared bar.
+- **Ends early:** a need at 0.7 or more that the thing eases wins; a pat ends it; the thing leaving the room ends it. Being asked by word beats it. Repeats wear thin, by the mind's own rule.
+- **The mark** (`view/cautionmark.ts`): Rob's yield sign with "!", ink only. Solid in the jolt, outlined while wary. On the small bars, the long bars and the popover, for the feeling that rose. Read aloud: "cautious, 12 seconds left". Nothing drains.
+- **Saves:** still version 20. `pet.caution` and its helpers are filled in on load (off) and checked; an older build can't read a save made since.
+
+**Measured** (full room, harm dial 75%, Rob's effect numbers, same seeds; before is FL with main dad897a in). The ladder and same-thing rows ran on the final code; the rest on the first CN commit, which plays the same (the 300 alone, rerun on the final code, came out identical). The dashboard's 30 newborns show 9 dead alone at 20 minutes (3 before): 30 is few, and the 300 say 5.0.
+
+| | before | CN |
+|---|---|---|
+| 2nd to 8th act after a hurt or scare is on that thing (100 newborns, 15 min) | 33.7% (by chance 16.6%), n 224 | **0.9%** (14.2%), n 170 |
+| ... near it, looking at it | 56%, 32% | 9%, 10% |
+| Back up the ladder within 10 s / 20 s of coming down | 52.6% / 59.7%, n 350 | **9.8%** / 23.5%, n 183 |
+| Taught nonstop (300): half are dead at | 29.7 min | 30.0 min |
+| ... dead by 10 / 20 / 40 min, of 30 | 0 / 5.2 / 20.2 | 0 / 5.3 / 20.5 |
+| ... falls a critter; up high | 3.2; 60% | 2.8; 59% |
+| Alone (300): dead by 10 / 20 / 40 min, of 30 | 1.3 / 5.5 / 15.5 | 0.9 / 5.0 / 13.9 |
+| ... falls a critter; up high | 0.55; 5.4% | 0.35; 3.4% |
+| Six words (100) | 599 of 600, 6.4 s median (mean 9.4) | 600 of 600, 6.4 s (9.1) |
+| Pairs (60): died, of 120; falls; within 30 steps | 49; 70; 46% | 43; 37; 42% |
+| One critter, candle kept lit (40): died; burns in 10 min | 11; 3.75 | 5; 3.81 |
+| "No" learned from three scoldings (40 seeds) | 40 | 38 |
+
+Time with it on: 6.8% alone (the jolt 1.3%), 9.8% in a pair, 14.1% beside a candle kept lit (HQ's line was about 15%). Starts in 10 minutes alone: 2.6 (climb-down from the shelf 1.1, doll 0.7, jack 0.6, climb-down from the platform 0.2, fall 0.1).
+
+**It is stronger than HQ's aim.** The aim was no more than chance (17%); it comes to about 1%. `look` and `act` soften it. Left as is for Rob's look.
+
+**For Rob to call:**
+
+- **A Snap, a tap and a scolding raise neither scared nor sore today** (a scolding raises upset), so none of them starts it. Nothing was built for Snap.
+- **Small hurts don't start it:** most are about 0.08. Alone, sore starts it only at a fall or a lit flame. `painJolt` is the number.
+
+| Number (`genome.ts`, `caution`) | Default |
+|---|---|
+| `fearJolt`, `painJolt`: the jump that starts it | 0.12, 0.12 |
+| `crossJolt`: the push that counts when it crosses its low line | 0.02 |
+| `fleeSec`, `lastsSec`: the jolt, and all of it (0: off) | 6 s, 20 s |
+| `flee`, `walk`: pull to move away, walking speed | 1, 1.25 times |
+| `look`, `act`, `back`: less looking, less acting, keeping back | 0.5, 0.8, 0.3 |
+| `near`: how near it keeps back from | 25 steps |
+| `blameSec`: how long after acting on a thing it gets the blame | 3 s |
+| `least`: worn thinner than this, it doesn't start | 0.25 |
+
+**Tests changed:** seeds in `h2b.test.ts` and `crywords.test.ts`, and the jack test in `ninth.test.ts` reads 40 seeds, all because play goes differently now. New: `caution.test.ts` (21), `cautionmark.test.ts`.
+
+**Checked:** the mark in the running game at phone and desktop size, solid and outlined, on the small bars, with the low orange bar and without, in color, grayscale and a red-green simulation; the long bars on the phone, solid. **Not seen:** the popover's mark, a real iPhone, and a fall, a bed landing or the moving away itself on screen (tested in the sim).

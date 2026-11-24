@@ -15,6 +15,8 @@ import { crownY, markAt } from './feelhit.ts';
 import { Again } from './again.ts';
 import { CritterUI, clock } from './critterline.ts';
 import { DictationWatch, DICTATION_QUIET_MS } from './dictation.ts';
+import { cautionLook, cautionSaid } from './cautionmark.ts';
+import { cautionNow } from '../core/index.ts';
 import { Feelings, feelPopContent } from './feelings.ts';
 import { mapEvent, micNote, noticeRow, youSaid } from './logmap.ts';
 import type { LogCtx, LogRow, Tone } from './logmap.ts';
@@ -1512,7 +1514,7 @@ function refreshFeelPop(s: SimState): void {
   const me = s.critters.find((c) => c.id === feelPop!.who && !c.pet.dead);
   if (!me) return hideFeelPop();
   const d = feelPop.drive;
-  popBox.replaceChildren(feelPopContent(FEELINGS[DRIVES[d]], me.chem.drives[d], me.genome.low.above, (me.pet.low?.[d] ?? 0) > 0, feelings.minutes(me, d)));
+  popBox.replaceChildren(feelPopContent(FEELINGS[DRIVES[d]], me.chem.drives[d], me.genome.low.above, (me.pet.low?.[d] ?? 0) > 0, feelings.minutes(me, d), cautionLook(cautionNow(me), DRIVES[d]), cautionSaid(cautionNow(me))));
   popBox.hidden = false;
   const cw = canvas.clientWidth;
   const x = ((roomToPx(me.pet.x) - camX) / viewW) * cw;

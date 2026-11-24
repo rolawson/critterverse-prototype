@@ -12,6 +12,7 @@ import { COME, HIDDEN_SCORE, LEAVE, LOOK, SELF, WAIT } from './base.ts';
 import { CRITTER } from './others.ts';
 import { VERB_DEFS } from './world.ts';
 import { leavesTaken } from './crowd.ts';
+import { waryDo, waryLook } from './caution.ts';
 import { drawnEye, justLooking, spokenTo, unnoticedInHand } from './gesture.ts';
 import { say } from './critters.ts';
 import { objectOfClass } from './room.ts';
@@ -85,7 +86,9 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
       tractScore(me.brain.attention, xa, c) +
       visibility(s, me, obj) +
       ((c === CRITTER ? 0 : g.pointPull * drawnEye(s, me, c)) + (me.brain.shown[c] > 0 && spokenTo(s, me, c) ? g.showPull * me.brain.shown[c] : 0)) * mods.answers -
-      leavesTaken(s, me, obj) * me.genome.social.takenEye +
+      leavesTaken(s, me, obj) * me.genome.social.takenEye -
+      // (CN: wary of it, it looks at it less.)
+      waryLook(s, me, obj) +
       (c === pet.attention ? g.attentionStickiness : 0) -
       me.brain.attentionFatigue[c] +
       g.attentionNoise * mods.attentionNoise * nextNoise(s);
@@ -119,6 +122,8 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
       (guessing ? me.brain.tried[v] : 0) +
       (v === WAIT ? mods.doesLess : v === LEAVE ? mods.avoids : v === LOOK ? looking : 0) -
       (taken > 0 && (v === COME || VERB_DEFS[VERBS[v]].needsContact) ? taken : 0) +
+      // (CN: away from what hurt or scared it, and less to do with it.)
+      waryDo(s, me, eyed, v) +
       g.decisionNoise * noiseGain * mods.decisionNoise * nextNoise(s);
     // (The noise is drawn either way, so what it can do doesn't change the random sequence.)
     if (!canDo(s, me, v)) {

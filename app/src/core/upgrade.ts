@@ -8,6 +8,7 @@ import type { Critter, ClassName, KindName, Layout, LayoutKey, SimState, Tract, 
 import { BODY_FEELS, CLASSES, DRIVES, RENAMED, RETIRED, RETIRED_KINDS, TRAITS, YELPS, currentLayout } from './types.ts';
 import { FLOOR, KIND_DEFS, ROOMS, ROOM_MARGIN, affordanceFor as affordanceFrom, DOLL_SQUEAK, JACK_POP, MAT_LEFT, MAT_RIGHT, PLATFORM_HEIGHT, classIndexFor } from './world.ts';
 import { HIDDEN_SCORE, JAM_MINUTES, zeros } from './base.ts';
+import { noCaution } from './caution.ts';
 import { newGlimmer, newStructure, newWallSpots } from './room.ts';
 import type { OneCritterSave } from './save.ts';
 import { notASave } from './save.ts';
@@ -222,7 +223,9 @@ export function instinctsNewSince(from: Layout): Genome['brain']['instincts'] {
     label === 'bias'
       ? []
       : label.split('+').map((part) => part.slice(part.indexOf(':') + 1));
-  return defaultGenome().brain.instincts.filter((g) => [...names(g.input), g.output].some((n) => !known.has(n)));
+  // (FL: hungry, it comes down, which came in with the edge; it names nothing new, so it is asked for by name.)
+  const comesDown = (g: Genome['brain']['instincts'][number]): boolean => g.input === 'feel:hunger' && g.output === 'descend' && !known.has('at edge');
+  return defaultGenome().brain.instincts.filter((g) => [...names(g.input), g.output].some((n) => !known.has(n)) || comesDown(g));
 }
 
 /**
@@ -424,6 +427,17 @@ export function fillCritter(s: SimState, me: Critter): void {
   }
   // (No yuck's lesson under way: thirteenth pass, section 7.)
   if (me.chem && typeof me.chem === 'object' && typeof me.chem.yuck !== 'number') me.chem.yuck = 0;
+  // (FL: no fall's lesson under way, and no scare from an edge to give back.)
+  if (me.chem && typeof me.chem === 'object' && typeof me.chem.fallLesson !== 'number') me.chem.fallLesson = 0;
+  if (me.pet && typeof me.pet === 'object' && me.pet.edgeScare === undefined) me.pet.edgeScare = 0;
+  // (CN: not wary of anything, and nothing has just hurt or scared it.)
+  if (me.pet && typeof me.pet === 'object') {
+    if (me.pet.caution === undefined) me.pet.caution = noCaution();
+    if (me.pet.jolt === undefined) me.pet.jolt = [0, 0];
+    if (me.pet.rose === undefined) me.pet.rose = 0;
+    if (me.pet.blame === undefined) me.pet.blame = { thing: -1, place: -1 };
+    if (me.pet.actedOnThing === undefined) me.pet.actedOnThing = { id: -1, tick: -1 };
+  }
   // (Getting used to things is one rule since 11/21: a save from before carries its counts for the squeak, the jack's pop
   // and each glimmer over into it. Not used to the jack's pop yet, if it had no count for it.)
   if (me.pet && typeof me.pet === 'object' && !me.pet.used) {

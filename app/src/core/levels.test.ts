@@ -211,7 +211,7 @@ describe('R1: up high it sees further, and it can fall', () => {
     expect(me.pet.up).toBe(0);
   });
 
-  it('may fall off the high shelf by itself, as off the platform', () => {
+  it('may fall off the high shelf by itself, by its edge (FL), as off the platform', () => {
     let falls = 0;
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const s = full(seed);
@@ -219,8 +219,9 @@ describe('R1: up high it sees further, and it can fall', () => {
       for (let t = 0; t < ticks(120); t++) {
         if (me.pet.perch === FLOOR && me.pet.ladder === 0) {
           me.pet.perch = HIGH_SHELF;
-          me.pet.x = 322;
         }
+        // (FL: kept by its end, the only place it can fall.)
+        if (me.pet.perch === HIGH_SHELF) me.pet.x = 322 + PIECE_DEFS.highShelf.half - 1;
         for (const e of step(s)) if (e.type === 'fell' && e.from === 'high shelf') falls++;
       }
     }

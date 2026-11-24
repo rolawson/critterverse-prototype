@@ -11,6 +11,7 @@ import { DOLL_SQUEAK, HIGH_SHELF } from '../world.ts';
 import { beginAction } from '../action.ts';
 import { FEAR, secToTicks } from '../base.ts';
 import { scheduleRedecide } from '../critters.ts';
+import { blameThing } from '../caution.ts';
 import { frightWakes, wakeUp } from '../sleep.ts';
 import { getUsedTo, usedTo } from '../used.ts';
 
@@ -40,6 +41,8 @@ export function squeak(s: SimState, me: Critter, ev: SimEvent[], by: 'you' | 'it
   if (doll) startle(s, me, ev, doll);
   else if (pet.asleep) wakeUp(s, me, ev, 'you');
   const fear = me.chem.drives[FEAR];
+  const noisy = s.objects.find((o) => o.kind === 'doll' && o.present);
+  if (noisy && fright > 0) blameThing(me, noisy.id);
   applyDriveChanges(s, me, heard, 1, 'the doll squeaked', ev);
   frightWakes(me, me.chem.drives[FEAR] - fear);
   ev.push({ type: 'squeak', tick: s.tick, by, fright });

@@ -19,6 +19,7 @@ import { caughtRolling, downFromShelf, letGo } from './movement.ts';
 import { touchOther } from './pair.ts';
 import { clampRoom, onSurfaceX, roomWidth, setState, surfaceOf } from './room.ts';
 import { catchEye } from './sight.ts';
+import { cameDownFrom } from './caution.ts';
 import { frightWakes } from './sleep.ts';
 import { squeak } from './things/doll.ts';
 import { switchLamp } from './things/light.ts';
@@ -181,6 +182,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   if (aff.physical === 'descend') {
     // (From the high shelf: down the ladder, or a hop down that is a knock. R1.)
     if (me.pet.perch === HIGH_SHELF) return downFromShelf(s, me, ev);
+    cameDownFrom(me, me.pet.perch);
     me.pet.perch = -1;
     me.pet.x = clampRoom(s, me.pet.x + me.pet.facing * me.genome.body.reach * me.genome.body.standOff);
     return;

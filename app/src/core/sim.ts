@@ -33,6 +33,7 @@ import { tickBodyHeat, tickFoodHeat } from './heat.ts';
 import { syncBreadBox, tickBread } from './things/bread.ts';
 import { tickFountain, tickFountainSound } from './things/fountain.ts';
 import { tickFruit } from './things/fruit.ts';
+import { tickCaution } from './caution.ts';
 import { tickFan } from './things/fan.ts';
 import { tickIcebox } from './things/icebox.ts';
 import { tickFever } from './fever.ts';
@@ -170,6 +171,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     tickSocial(s, me, ev);
   });
   tickMusic(s, ev);
+  // (CN: after everything this tick that could hurt or frighten it, before it decides.)
+  eachLiving(s, ev, (me) => tickCaution(s, me, ev));
   eachLiving(s, ev, (me) => {
     // (On the ladder a decision waits until it is off it, as NOTES says: R1 review, 11/21.)
     if (me.brain.redecideAt >= 0 && s.tick >= me.brain.redecideAt && !tilting.get(me.id) && me.pet.perch !== LADDER) {

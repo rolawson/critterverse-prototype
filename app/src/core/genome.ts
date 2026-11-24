@@ -641,6 +641,20 @@ export interface Genome {
     knockHurt: number;
     knockScare: number;
     /**
+     * FL (11/24): falls only near an edge. Within `edgeNear` steps of an end of the high shelf or the platform it may fall
+     * (the two chances above); anywhere else up there, never. By the edge it gets a little scared, `edgeScarePerSec` a
+     * second to no more than `edgeFearMax` in all, and the scare the edge gave it goes again, `edgeEasePerSec`, once it
+     * steps back or gets down. Stepping back takes it `edgeNear` and `edgeClear` more from the end.
+     */
+    edgeNear: number;
+    edgeClear: number;
+    edgeScarePerSec: number;
+    edgeFearMax: number;
+    edgeEasePerSec: number;
+    /** FL: a fall that lands within `bedCatch` steps of the bed's middle is softer: this share of it lands. */
+    bedCatch: number;
+    bedFallShare: number;
+    /**
      * The soup (eleventh pass): it fills less than the apple, but it is a comfort: warm and calming (upset down) and
      * sleepy (tiredness up, unpunished, like walking). The bowl stays empty until the player refills it.
      */
@@ -1145,6 +1159,30 @@ export interface Genome {
     };
   };
 
+  /**
+   * Caution (CN, Rob 11/24: "Adrenaline + Wariness perhaps can be a single 'thing', Caution"; caution.ts). It starts when
+   * scared rises `fearJolt`, or sore `painJolt`, in about a second, or when a rise of `crossJolt` takes either over its low
+   * line, or it falls. For `fleeSec` it moves away from what it came from (`flee` added to leaving, `walk` times as fast);
+   * over `lastsSec` in all, fading, it looks at it less (`look` off its pull on the eye), acts on it less (`act` off the
+   * score) and keeps back when within `near` steps of it (`back` added to leaving). Who to blame: what it acted on in the
+   * last `blameSec`. Repeats wear thin, by the mind's rule; worn to under `least` it doesn't start. `lastsSec` 0: off.
+   */
+  caution: {
+    fearJolt: number;
+    painJolt: number;
+    crossJolt: number;
+    fleeSec: number;
+    lastsSec: number;
+    flee: number;
+    walk: number;
+    look: number;
+    act: number;
+    back: number;
+    near: number;
+    blameSec: number;
+    least: number;
+  };
+
   /** Appearance (C1b: the colours, size, roundness, ear count and eye size, and the lab's six shape genes). Only the view reads these. */
   look: LookGenes;
 }
@@ -1434,6 +1472,11 @@ export function defaultGenome(): Genome {
         // Up on the platform it likes it there, and is in no hurry to come down (Rob, 11/20: "make it linger"). (+0.2,
         // a pull to come down, in the first round of the eleventh pass: it stayed about 2 s.)
         { tract: 'decision', input: 'is:on platform', output: 'descend', weight: -0.6 },
+        // FL: by an edge up high, a pull to step back from it (`leave`, up there, is stepping back).
+        { tract: 'decision', input: 'is:at edge', output: 'leave', weight: 0.9 },
+        // FL: hungry, it comes down. Falls used to bring it down; without them it liked it up there till it starved (left
+        // alone 20 minutes, 7.6 of 30 died, and 5.3 with this; 5.9 before FL, all on TU). Not hungry, it lingers as before.
+        { tract: 'decision', input: 'feel:hunger', output: 'descend', weight: 0.6 },
         // A few starting hunches. Weak on purpose: experience should matter more.
         { tract: 'decision', input: 'feel:boredom+see:ball', output: 'push', weight: 0.3 },
         { tract: 'decision', input: 'feel:boredom', output: 'jump', weight: 0.2 },
@@ -1695,6 +1738,14 @@ export function defaultGenome(): Genome {
       // (R1: half the platform's fall, and no upset: "a small knock".)
       knockHurt: 0.1,
       knockScare: 0.12,
+      // (FL: every number here is a default for Rob to check.)
+      edgeNear: 4,
+      edgeClear: 1.5,
+      edgeScarePerSec: 0.05,
+      edgeFearMax: 0.25,
+      edgeEasePerSec: 0.1,
+      bedCatch: 8,
+      bedFallShare: 0.25,
       soupFill: 0.3,
       soupCalm: 0.12,
       soupSleepy: 0.06,
@@ -1837,6 +1888,23 @@ export function defaultGenome(): Genome {
     },
 
     // (C1a, 11/21: defaults, not tuned. Company numbers as your hand's; close is a little over three reaches.)
+    // (CN: every number here is a default for Rob to check.)
+    caution: {
+      fearJolt: 0.12,
+      painJolt: 0.12,
+      crossJolt: 0.02,
+      fleeSec: 6,
+      lastsSec: 20,
+      flee: 1,
+      walk: 1.25,
+      look: 0.5,
+      act: 0.8,
+      back: 0.3,
+      near: 25,
+      blameSec: 3,
+      least: 0.25,
+    },
+
     social: {
       affinityStart: 0.1,
       closeRange: 30,

@@ -25,6 +25,8 @@ import type { Genome, InstinctGene } from './genome.ts';
 import type { Critter, Layout, SimState, Tract } from './types.ts';
 import { CLASSES, DRIVES, STATES, TICK_HZ, VERBS, currentLayout } from './types.ts';
 import { lowMods } from './low.ts';
+import { atEdge } from './room.ts';
+import { HIGH_SHELF, LADDER } from './world.ts';
 
 const C = CLASSES.length;
 const D = DRIVES.length;
@@ -134,18 +136,22 @@ export function decisionInputs(s: SimState, me: Critter): number[] {
     if (seen >= 0) x[DEC.pair + d * C + seen] = level;
   }
   for (let v = 0; v < V; v++) x[DEC.hear + v] = me.brain.heardVerb[v] * me.genome.brain.wordPull;
-  for (let st = 0; st < S; st++) x[DEC.state + st] = petStateActive(me, STATES[st]) ? me.genome.brain.seeActivity : 0;
+  for (let st = 0; st < S; st++) x[DEC.state + st] = petStateActive(s, me, STATES[st]) ? me.genome.brain.seeActivity : 0;
   const held = heldClass(s, me);
   if (held >= 0) x[DEC.hold + held] = me.genome.brain.seeActivity;
   return x;
 }
 
 /** Is this true of the pet right now? (Perceived like seeing a thing, at the same strength.) */
-export function petStateActive(me: Critter, state: string): boolean {
+export function petStateActive(s: SimState, me: Critter, state: string): boolean {
   if (state === 'holding') return me.pet.holding >= 0;
   if (state === 'asleep') return me.pet.asleep;
   // (Up high: on the platform, and since R1 on the high shelf or the ladder too, so what it learned up there carries.)
   if (state === 'on platform') return me.pet.perch !== -1;
+  // (FL: by an edge up there; and which high place. The ladder is the high shelf's.)
+  if (state === 'at edge') return atEdge(s, me);
+  if (state === 'on floating platform') return me.pet.perch >= 0;
+  if (state === 'on high shelf') return me.pet.perch === HIGH_SHELF || me.pet.perch === LADDER;
   return false;
 }
 
@@ -203,6 +209,11 @@ export function punishOnly(t: Tract, punishment: number, learnRate: number, aim:
  */
 export function aboutTheThing(i: number): boolean {
   return (i >= DEC.see && i < DEC.feel) || (i >= DEC.pair && i < DEC.hear);
+}
+
+/** Is this decision input about which high place it is up on (FL)? A fall's lesson reaches only these. */
+export function aboutTheHighPlace(i: number): boolean {
+  return i === DEC.state + STATES.indexOf('on floating platform') || i === DEC.state + STATES.indexOf('on high shelf');
 }
 
 /**

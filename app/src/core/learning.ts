@@ -1,7 +1,7 @@
 // Remembering and learning: what fades each tick, what is in its mind for a word to be pinned on, and the brain learning
 // from each reward and punishment.
 
-import { attentionInputs, decisionInputs, fadeFraction, fadeResponsible, markResponsible, reinforce, punishOnly, aboutTheThing, settle } from './brain.ts';
+import { attentionInputs, decisionInputs, fadeFraction, fadeResponsible, markResponsible, reinforce, punishOnly, aboutTheThing, aboutTheHighPlace, settle } from './brain.ts';
 import { fadePerTick } from './chemistry.ts';
 import { isGuessing, pendingLive } from './language.ts';
 import type { Critter, SimState, VerbName } from './types.ts';
@@ -87,6 +87,13 @@ export function tickLearning(s: SimState, me: Critter): void {
     punishOnly(decision, me.chem.yuck, g.learnRate, aboutTheThing);
     me.chem.yuck *= fadePerTick(me.genome.chem.punishmentHalfLifeSec);
     if (me.chem.yuck < 1e-6) me.chem.yuck = 0;
+  }
+
+  // A fall's lesson reaches only what is about the high place it fell from (FL): not every height, nor the floor.
+  if (me.chem.fallLesson > 0) {
+    punishOnly(decision, me.chem.fallLesson, g.learnRate, aboutTheHighPlace);
+    me.chem.fallLesson *= fadePerTick(me.genome.chem.punishmentHalfLifeSec);
+    if (me.chem.fallLesson < 1e-6) me.chem.fallLesson = 0;
   }
 
   const fade = fadeFraction(g.fastWeightFadeHalfLifeSec);

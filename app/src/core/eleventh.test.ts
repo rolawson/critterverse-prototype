@@ -85,7 +85,7 @@ describe('the floating platform', () => {
     expect(visibility(up, up.critters[0], thing(up, 'bed'))).toBeCloseTo(visibility(up, up.critters[0], thing(up, 'candle')), 6);
   });
 
-  it('it may fall: rarely keeping still, far more often bouncing; a fall is sore, scary and upsetting', () => {
+  it('by an edge (FL) it may fall: rarely keeping still, far more often bouncing; a fall is sore, scary and upsetting', () => {
     const w = defaultGenome().world;
     const fallsPerMinute = (verb: string): number => {
       let falls = 0;
@@ -97,7 +97,8 @@ describe('the floating platform', () => {
             falls++;
             break;
           }
-          // Keep it at one thing up there.
+          // Keep it at one thing up there, by the edge.
+          s.critters[0].pet.x = thing(s, 'platform').x + 13;
           s.critters[0].pet.action = V(verb);
           s.critters[0].pet.phase = 'act';
           s.critters[0].brain.redecideAt = s.tick + 10;
@@ -114,6 +115,7 @@ describe('the floating platform', () => {
     const s = upOnPlatform(5);
     const ev: SimEvent[] = [];
     for (let t = 0; t < ticks(600) && s.critters[0].pet.perch >= 0; t++) {
+      s.critters[0].pet.x = thing(s, 'platform').x + 13;
       s.critters[0].pet.action = V('jump');
       s.critters[0].pet.phase = 'act';
       s.critters[0].brain.redecideAt = s.tick + 10;

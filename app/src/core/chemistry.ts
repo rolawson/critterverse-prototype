@@ -38,6 +38,16 @@ export function watchDrives(f: DriveWatcher | null): void {
   watcher = f;
 }
 
+const SCARED = DRIVES.indexOf('fear');
+const SORE = DRIVES.indexOf('pain');
+
+/** Something raised scared or sore (CN): added up for Caution (caution.ts), which looks for a sudden rise. A drift isn't. */
+function jolt(me: Critter, i: number, from: number, to: number): void {
+  me.pet.jolt[i] += to - from;
+  me.pet.rose |= 1 << i;
+  if (from < me.genome.low.above && to >= me.genome.low.above) me.pet.rose |= 4 << i;
+}
+
 /**
  * Push a drive up, by as much of `amount` as the harm dial lets land (harm.ts). Returns the punishment released, which
  * is what it would be with the dial at 1: a softer hurt still teaches as much.
@@ -49,6 +59,7 @@ export function raiseDrive(s: SimState, me: Critter, drive: number, amount: numb
   const actual = Math.min(1 - level, full * harmDial());
   me.chem.drives[drive] = level + actual;
   watcher?.(s.tick, drive, actual, source);
+  if (drive === SCARED || drive === SORE) jolt(me, drive === SCARED ? 0 : 1, level, level + actual);
   const released = full * me.genome.chem.punishmentPerDriveRise;
   me.chem.punishment = clamp01(me.chem.punishment + released);
   if (ev && released >= EVENT_FLOOR) ev.push({ type: 'punishment', tick: s.tick, amount: released, source });

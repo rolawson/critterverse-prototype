@@ -304,6 +304,10 @@ const EXTRAS: Extra[] = [
   // platform's fall is: once a minute.
   { who: 'body', how: 'a knock: fell off the ladder or the high shelf, or hopped down from it', per: 'go', changes: (g) => ({ pain: g.world.knockHurt, fear: g.world.knockScare }) },
   { who: 'body', how: 'a knock: the fright wakes it up', per: 'go', changes: (g) => ({ tiredness: -g.world.knockScare * g.world.frightWakes }), quiet: ['tiredness'] },
+  // FL (11/24): by an edge up high, a small capped scare that is given back as it steps away, so it comes to nothing over a
+  // stay; and the bed, which lets only a share of a fall land.
+  { who: 'thing', kind: 'platform', how: 'by its edge, or the high shelf’s', per: 'second', modifier: true, quiet: ['fear'], changes: (g) => ({ fear: g.world.edgeScarePerSec }), when: (g) => `within ${g.world.edgeNear} steps of an end, to no more than ${g.world.edgeFearMax}; eases ${g.world.edgeEasePerSec} a second once away` },
+  { who: 'thing', kind: 'bed', how: 'breaking a fall from the platform: what still lands', per: 'go', modifier: true, changes: (g) => ({ pain: g.world.fallHurt * g.world.bedFallShare, fear: g.world.fallScare * g.world.bedFallShare, distress: g.world.fallUpset * g.world.bedFallShare }), when: (g) => `landing within ${g.world.bedCatch} steps of it` },
   { who: 'thing', kind: 'jack', how: 'the pop’s fright wakes it up', per: 'go', changes: (g) => ({ tiredness: -g.world.jackFright * g.world.frightWakes }), quiet: ['tiredness'], when: () => 'less as it gets used to the pop' },
   { who: 'thing', kind: 'doll', how: 'a squeak’s fright wakes it up', per: 'go', changes: (g) => ({ tiredness: -g.world.squeakFright * g.world.frightWakes }), quiet: ['tiredness'], when: () => 'less each time it hears it' },
   // Asleep on the bed with the doll beside it: the best sleep (thirteenth pass).

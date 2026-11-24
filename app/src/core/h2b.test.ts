@@ -107,7 +107,8 @@ describe('H2b, TE14: the plant fruits after the flower, and starts again from th
 
 describe('H2b: the fruit, ripe and overripe', () => {
   it('fallen, it is ripe, then overripe (a different sight), then gone; nothing brings it back but the plant', () => {
-    const s = full();
+    // (Seed 2, was 1: since CN seed 1's critter finds the flower and eats it.)
+    const s = full(2);
     const w = s.critters[0].genome.world;
     const plant = inFlower(s);
     dropFruit(s, plant, 1, []);
@@ -395,7 +396,8 @@ describe('H2b, TE18: water hot, tepid or cold', () => {
 describe('H2b: saves (version 17)', () => {
   it('a fever under way, fruit on the plant, an overripe fruit on the floor and a warm urn carry on identically after a reload', () => {
     for (const two of [false, true]) {
-      const s = full(two ? 4 : 3);
+      // (Seeds 6 and 5, were 4 and 3: since CN one of them eats the overripe fruit first.)
+      const s = full(two ? 6 : 5);
       run(s, ticks(5));
       if (two) step(s, [{ type: 'add' }]);
       const plant = inFlower(s);
@@ -421,7 +423,8 @@ describe('H2b: saves (version 17)', () => {
   });
 
   it('a version 16 save loads with no fever, tepid water, words with a link for feeling sick, and the fruit added (named once)', () => {
-    const s = full();
+    // (Seed 3, was 1: as above.)
+    const s = full(3);
     run(s, ticks(5));
     teachNameByTap(s, 'mo');
     setState(thing(s, 'plant'), 'flower');
