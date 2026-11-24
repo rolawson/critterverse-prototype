@@ -66,7 +66,7 @@ export function togethers(s: SimState): Together[] {
   const w = worldGenome(s).world;
   const h = worldGenome(s).heat;
   const urn = s.objects.find((o) => o.kind === 'urn' && o.present);
-  if (urn && !heldBy(s, urn) && urn.vx === 0 && s.urn.drinks < w.urnDrinks) {
+  if (urn && !heldBy(s, urn) && urn.vx === 0 && urn.state !== 'tea' && s.urn.drinks < w.urnDrinks) {
     const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && Math.abs(o.x - urn.x) <= w.fountainFillRange);
     if (fountain) out.push({ kind: 'urn and fountain', a: urn.id, b: fountain.id });
   }

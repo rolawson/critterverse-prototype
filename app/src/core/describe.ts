@@ -62,6 +62,9 @@ export const THING_NAMES: Record<KindName, string> = {
   fruit: 'Fruit',
   // H3.
   fan: 'Fan bot',
+  // TE.
+  leaf: 'Leaf',
+  flower: 'Flower',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -78,6 +81,7 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'plant in flower': 'in flower',
   water: 'with water',
   'empty urn': 'empty',
+  tea: 'with tea',
   lamp: 'off',
   'glowing lamp': 'on',
   // (H1.)
@@ -98,7 +102,8 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
 const KIND_EXTRAS: Partial<Record<KindName, (g: Genome) => string[]>> = {
   bread: (g) => [
     `how warm it is: a fresh loaf is as warm as the room; by the lit torch or the cauldron it warms (a wisp of steam over it), and away from them it cools again, the gap to the air halving every ${g.heat.foodHalfLifeSec} s`,
-    `a bite of warm bread: upset −${g.heat.warmBreadCalm} and boredom −${g.heat.warmBreadFun} more (warm and cosy), and it warms its body by ${g.heat.foodWarms} of how far past the middle the loaf is; tepid, it just fills`,
+    `a bite of warm bread: upset −${g.heat.hotBreadCalm} and boredom −${g.heat.hotBreadFun} more (warm and cosy), and it warms its body by ${g.heat.foodWarms} of how far past the middle the loaf is; tepid, it just fills`,
+    `it goes stale (cracked, with crumbs round it) after ${g.world.breadStaleSec / 60} minutes; a cold loaf ages ${g.world.breadColdAges} times as fast, and one in the ice box, switched on, not at all; a bite of stale bread fills ${Math.round(g.world.breadStaleShare * 100)}% as much as a fresh one and eases nothing else, at any warmth`,
     'a warm loaf is hot to it: "hot" said at it counts as one more hot thing',
   ],
 };

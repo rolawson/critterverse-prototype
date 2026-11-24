@@ -508,6 +508,7 @@ export function appleInstead(s: SimState): WorldObject {
   o.kind = 'food';
   o.state = '';
   o.cls = CLASSES.indexOf('food');
+  delete o.agedSec;
   o.x = 58;
   o.homeX = 58;
   o.on = -1;
@@ -593,6 +594,7 @@ export function asVersion8Save(s: SimState): string {
     if (o.kind !== 'bread') continue;
     o.kind = 'food';
     o.state = '';
+    delete o.agedSec;
   }
   delete copy.icebox;
   delete copy.fountain;
@@ -708,6 +710,7 @@ export function asR1Save(s: SimState): string {
     if (o.kind !== 'bread') continue;
     o.kind = 'food';
     o.state = '';
+    delete o.agedSec;
   }
   delete (copy as { basket?: unknown }).basket;
   delete copy.fountain;
@@ -753,7 +756,9 @@ export function preH3Layout(s: SimState): SimState {
 }
 
 /** The classes as version 18 had them (11/22, before H3): the ice box was the basket, and there was no fan bot. */
-const V18_CLASSES: string[] = (CLASSES as readonly string[]).filter((c) => c !== 'fan bot' && c !== 'turning fan bot').map((c) => (c === 'ice box' ? 'basket' : c));
+/** (TE's classes, newer still, are in no old save.) */
+const TE_CLASSES: string[] = ['leaf', 'picked flower', 'tea'];
+const V18_CLASSES: string[] = (CLASSES as readonly string[]).filter((c) => c !== 'fan bot' && c !== 'turning fan bot' && !TE_CLASSES.includes(c)).map((c) => (c === 'ice box' ? 'basket' : c));
 
 /**
  * A save as the build of 11/22 before H3 wrote it (version 18): the basket (holding up to 4, its kind and class
@@ -769,7 +774,7 @@ export function asVersion18Save(s: SimState): string {
   let loaves = 0;
   let fruit = 0;
   copy.objects = copy.objects.filter((o) => {
-    if (o.kind === 'fan') return false;
+    if (o.kind === 'fan' || o.kind === 'leaf' || o.kind === 'flower') return false;
     const away = !o.present && !kept.has(o.id) && !held.has(o.id) && copy.youHold !== o.id;
     if (o.kind === 'bread') return ++loaves <= 1 || !away ? true : (loaves--, false);
     if (o.kind === 'fruit') return o.fellAt !== undefined || !away || ++fruit <= 2 - copy.objects.filter((t) => t.kind === 'fruit' && t.fellAt !== undefined).length;
@@ -777,6 +782,7 @@ export function asVersion18Save(s: SimState): string {
   });
   for (const o of copy.objects) {
     delete o.dir;
+    if (o.kind === 'urn' && o.state === 'tea') o.state = 'full';
     if (o.kind !== 'icebox') continue;
     (o as { kind: string }).kind = 'basket';
     o.state = '';
@@ -784,16 +790,16 @@ export function asVersion18Save(s: SimState): string {
   if (copy.icebox) (copy as { basket?: number[] }).basket = copy.icebox;
   delete copy.icebox;
   for (const c of copy.critters) {
-    if (c.pet.attention >= 0 && (CLASSES[c.pet.attention] === 'fan bot' || CLASSES[c.pet.attention] === 'turning fan bot')) c.pet.attention = -1;
+    if (c.pet.attention >= 0 && (CLASSES[c.pet.attention] === 'fan bot' || CLASSES[c.pet.attention] === 'turning fan bot' || TE_CLASSES.includes(CLASSES[c.pet.attention]))) c.pet.attention = -1;
   }
   const cur = currentLayout();
-  const old = { ...cur, classes: cur.classes.filter((x) => x !== 'fan bot' && x !== 'turning fan bot') };
+  const old = { ...cur, classes: cur.classes.filter((x) => x !== 'fan bot' && x !== 'turning fan bot' && !TE_CLASSES.includes(x)) };
   upgradeLayout(copy, cur, old);
   (copy as { layout: unknown }).layout = { ...old, classes: old.classes.map((x) => (x === 'ice box' ? 'basket' : x)) };
   for (const o of copy.objects) o.cls = V18_CLASSES.indexOf(CLASSES[o.cls] === 'ice box' ? 'basket' : CLASSES[o.cls]);
   for (const c of copy.critters) {
     c.genome.brain.instincts = c.genome.brain.instincts
-      .filter((g) => !['fan bot', 'turning fan bot'].some((n) => g.input.endsWith(`:${n}`) || g.output === n))
+      .filter((g) => !['fan bot', 'turning fan bot', ...TE_CLASSES].some((n) => g.input.endsWith(`:${n}`) || g.output === n))
       .map((g) => ({ ...g, input: g.input.replace(':ice box', ':basket'), output: g.output === 'ice box' ? 'basket' : g.output }));
     const w = c.genome.world as Partial<Genome['world']> & { basketHolds?: number };
     w.basketHolds = 4;
@@ -828,7 +834,7 @@ export function asVersion17Save(s: SimState): string {
     }
     // (Nor the genome numbers this pass added: a save fills them from the defaults.)
     const h = c.genome.heat as Partial<Genome['heat']>;
-    for (const k of ['warmPerSec', 'warmFull', 'warmUpTo', 'bedBlanket', 'cauldronHeatSec', 'cauldronCoolHalfSec', 'warmBreadCalm', 'warmBreadFun', 'torchSight'] as const) delete h[k];
+    for (const k of ['warmPerSec', 'warmFull', 'warmUpTo', 'bedBlanket', 'cauldronHeatSec', 'cauldronCoolHalfSec', 'hotBreadCalm', 'hotBreadFun', 'torchSight'] as const) delete h[k];
     delete (c.genome.world as Partial<Genome['world']>).lampSight;
     delete (c.genome.world as Partial<Genome['world']>).candleSight;
     delete (c.genome.lang as Partial<Genome['lang']>).obeyWithinSec;

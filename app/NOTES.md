@@ -2499,3 +2499,52 @@ Rob, 11/23: "sleeping with doll should reduce tiredness and loneliness and scare
 - **For Rob to decide:** (1) D1 says a lit torch or candle is how you play at night; a lit candle now keeps them awake only within 10 steps (the torch is as it was). (2) His own number for the doll's scared while asleep, −0.011, still wins on the floor; with the doll on the bed it is −0.02.
 - **Checked:** 843 tests (8 new, `sl.test.ts`), the dashboard's 24. The built game opened in a browser with an older save: it loads and takes the new numbers. Nothing drawn changed; no sleep was watched on screen.
 - **Not changed:** bread, the plant and tea (other passes), Rob's `effects.json`, falls, where things stand.
+
+## FD: food that ages, and the plant as a cure (11/24, merged into main 11/24)
+
+Rob, 11/23: "cold bread stays fresher longer before going bad"; "fruit and flower from the plant are superfoods that heal all ailments over time, regardless of their temp. cold fruit stays fresher longer before going overripe"; "hot bread makes critters more happy".
+
+**Try it (3 minutes):** leave a loaf out; after 10 minutes it sinks and cracks, with crumbs round it. Put the next one in the ice box and switch it on: it stays fresh. Frost shows on a loaf while it's cold.
+
+| What | Was | Now (HQ's default) |
+|---|---|---|
+| Bread going stale | never | after 10 minutes out of the box (`breadStaleSec` 600) |
+| A cold loaf (frost on it) | no difference | ages a quarter as fast (`breadColdAges` 0.25) |
+| A loaf in the ice box, on | no difference | doesn't age, as a plum doesn't |
+| A bite of stale bread | | fills three quarters as much as a fresh one (`breadStaleShare`), eases nothing else, at any warmth; no sickness, no upset; it stays until eaten and still counts as the one loaf out |
+| Hot bread, a bite | upset −0.02, boredom −0.03 more | upset −0.06, boredom −0.08 more (`hotBreadCalm`, `hotBreadFun`; HC hadn't done it) |
+| A ripe fruit or a flower | only filled; the flower cured only while low | for 60 s after: every feeling −0.002 a second (no lower than 0.3), each low state 0.5% a second nearer its end, a fever passes twice as fast. Quiet. The flower's own cure while low is on top, and it's still bitter while well |
+| An overripe fruit | a fever | a fever, no cure |
+
+- **Cold fruit** already kept: the ice box, on, stops its clock (H3). A fruit carries no temperature of its own, so nothing else makes one cold.
+- **To the critter** stale bread is still 'food' (no new class), so it can't learn "no" for it.
+- **Saves:** still version 20. A loaf's age and the slow cure are filled in on load. The hot bread numbers have new names, so a saved critter gets the new ones.
+- **Code:** `things/bread.ts` (`tickBread`, `staleLoaf`), `things/plant.ts` (`tickPlantCure`), `things/affordance.ts` (`staleBite`), `fever.ts`. Tests: `fd.test.ts` (11).
+- **Measured** (600 newborns alone, 20 minutes, the same seeds, Rob's numbers and the dial): 108 die, 5.40 of 30 (121, 6.05 before; 108 with bread never going stale). 339 loaves went stale; of 2,664 bites 346 were stale.
+- **Tried first and dropped:** stale at 5 minutes, a stale bite 0.1: 157 of 600 died (7.85 of 30). A stale loaf that fills little still keeps the box from giving a fresh one.
+- **Checked:** the full tests, the build and the dashboard's tests; the loaf fresh, cold, hot and stale in the running game and on a sheet, in color, grayscale and a red-green simulation (sunken, cracked, crumbs; frost; steam).
+
+## TE: tea (11/24, merged into main 11/24)
+
+Rob, 11/23: "hot water can be made into very medicinal tea". His calls: a leaf, fruit or flower dropped on hot water is used up with the water and makes tea; the best remedy for soreness; leaves are pulled off the plant, up to 3; plant parts and tea go in the ice box; cold tea soothes soreness a little less but upset and boredom more.
+
+**Try it (4 minutes):** stand the urn by the lit torch until it steams. Tap the plant (leafy or bigger), then the leaf over it: a leaf comes off beside the pot. Drag it onto the urn: dark tea with leaves floating in it. Put it in the ice box, on, for cold tea (frost).
+
+| What | HQ's default |
+|---|---|
+| Who pulls | you, by the plant's picture buttons (a leaf; the flower while it's out). The critter can't, but it can pick parts up, eat them, throw them, and make tea by putting one down at the hot urn |
+| Leaves | once the plant is leafy; up to 3 off it at a time (one kept in the ice box counts); one used up grows back in 2 minutes (`leafGrowsSec` 120); the plant shows a gap for each |
+| The flower | one at a time; picked, the plant is spent (it buds again as after fruiting) and any fruit on it falls. Eaten, it is the plant's flower: medicine while low, bitter while well, and the slow cure |
+| A leaf eaten raw | hunger −0.05, no cure |
+| Leaf and picked flower | don't go bad and have no temperature |
+| Hot water | the urn past the hot line (steam), a part put down within 6 steps on the same level (`teaRange`). Every drink left becomes tea. All three parts make the same tea; an overripe fruit makes none |
+| Tea, hot or tepid, a drink | soreness −0.6, upset −0.1, boredom −0.05, hunger and fear as water; mends a low state half way (as hot soup); starts the slow cure |
+| Cold tea | soreness −0.45, upset −0.2, boredom −0.15; it doesn't refresh as cold water does, and hot tea doesn't tire it as hot water does |
+| Once it's tea | the fountain adds nothing, it doesn't water the plant, it stays tea until drunk or spilled |
+
+- **The best remedy:** one drink of hot tea (−0.6) beats everything else in one go, with Rob's own numbers too: cold tea 0.45, the flower while low 0.3, hot soup 0.25.
+- **To the critter:** three new sights (leaf, picked flower, tea), each with its own word.
+- **Saves:** still version 20. The new things come into a saved room, away on the plant (12 rooms of 1 and 2 critters saved by HC's build loaded and ran on). An older build can't read a save made since.
+- **Code:** `things/tea.ts`; `waterByWarmth` in `things/affordance.ts`; the buttons are `iceboxItemSpots` in `render/overlays.ts`; art in `render/garden.ts`. Tests: `te.test.ts` (16).
+- **Measured:** 600 newborns alone, 20 minutes: 108 die, 5.40 of 30, each one the same as with FD (6.05 at HC). With nobody to pull a leaf nothing changes. The dashboard's 30: 7 alone, 0 with a light touch (5 and 0 at HC; 30 is few). Not measured: how often a critter makes tea by itself.
+- **Checked:** the full tests, the build, the dashboard's tests. In the running game: two leaves and the flower pulled by their buttons, its plum falling, a leaf dragged onto the steaming urn, the log rows. A sheet of every look in color, grayscale and a red-green simulation: tea is darker, with pale leaves floating in it; steam and frost as on water. Not seen: the phone.

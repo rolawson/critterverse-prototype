@@ -4,11 +4,13 @@
 // (H3: and shows a snowflake and frost while it is on).
 // (Look Pass, 11/22: no ink outlines, and a jolt for "clunk": each in the room's soft light, from finish.ts.)
 
+import { staleLoaf } from '../../core/index.ts';
 import type { SimState } from '../../core/index.ts';
 import { floorShadow, solid, solidEllipse, solidRect, tone } from './finish.ts';
 import { FLOOR_Y, ellipse } from './stage.ts';
 
 const CRUST = '#bb7a3e';
+const STALE_CRUST = '#a5886a';
 const CRUMB = '#efdcb8';
 const WOOD_BOX = '#9c6c42';
 const STONE = '#b7b0a4';
@@ -19,14 +21,17 @@ const ICEBOX = '#a9b9c2';
 /** When the bread box last clunked (pressed with a loaf out), in the page's seconds; the page sets it on the event. */
 export const clunk = { at: -Infinity };
 
-/** A loaf of bread on the floor at x: whole, bitten (one end gone), or its last bite (a heel). */
-export function drawLoaf(ctx: CanvasRenderingContext2D, x: number, state: string): void {
+/**
+ * A loaf of bread on the floor at x: whole, bitten (one end gone), or its last bite (a heel). Stale (FD): sunken, its crust
+ * cracked across in jagged lines where the pale scores were, and crumbs on the floor round it (by shape, X2).
+ */
+export function drawLoaf(ctx: CanvasRenderingContext2D, x: number, state: string, stale = false): void {
   const bites = state === 'last bite' ? 2 : state === 'bitten' ? 1 : 0;
   // It is eaten from the right: the right end comes in a third at a time, leaving a bitten face of pale crumb.
   const left = x - 26;
   const end = x + 26;
   const right = end - bites * 16;
-  const top = FLOOR_Y - 32;
+  const top = FLOOR_Y - (stale ? 23 : 32);
   const base = FLOOR_Y + 6;
   floorShadow(ctx, (left + right) / 2, FLOOR_Y + 10, (right - left) / 2 + 6, 6);
   const crust = (): void => {
@@ -53,14 +58,14 @@ export function drawLoaf(ctx: CanvasRenderingContext2D, x: number, state: string
     ctx.closePath();
     ctx.clip();
   }
-  solid(ctx, CRUST, { x: left, y: top, w: end - left, h: base - top }, crust, { light: 0.34, dark: 0.36 });
+  solid(ctx, stale ? STALE_CRUST : CRUST, { x: left, y: top, w: end - left, h: base - top }, crust, stale ? { light: 0.14, dark: 0.3 } : { light: 0.34, dark: 0.36 });
   ctx.save();
   crust();
   ctx.clip();
   // The darker bottom crust where it sat in the tin, and a sheen along the top of the dome.
   ctx.fillStyle = tone(CRUST, -0.32);
   ctx.fillRect(left - 4, base - 6, end - left + 8, 8);
-  ctx.strokeStyle = 'rgba(255,240,215,0.55)';
+  ctx.strokeStyle = stale ? 'rgba(0,0,0,0)' : 'rgba(255,240,215,0.55)';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.moveTo(left + 3, top + 12);
@@ -90,6 +95,7 @@ export function drawLoaf(ctx: CanvasRenderingContext2D, x: number, state: string
   }
   ctx.restore();
   ctx.restore();
+  if (stale) return drawStale(ctx, left, right, top, base, bites);
   // The scores across the crust, as many as are left: a pale, opened edge over a dark cut.
   ctx.lineCap = 'round';
   for (let k = 0; k < 3 - bites; k++) {
@@ -108,6 +114,31 @@ export function drawLoaf(ctx: CanvasRenderingContext2D, x: number, state: string
     ctx.stroke();
   }
   ctx.lineCap = 'butt';
+}
+
+/** Stale bread's marks (FD): jagged cracks down the crust, one for each bite left, and crumbs fallen round it. */
+function drawStale(ctx: CanvasRenderingContext2D, left: number, right: number, top: number, base: number, bites: number): void {
+  ctx.save();
+  ctx.strokeStyle = tone(STALE_CRUST, -0.62);
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'miter';
+  for (let k = 0; k < 3 - bites; k++) {
+    const sx = left + 10 + k * 15;
+    ctx.beginPath();
+    ctx.moveTo(sx, top + 4);
+    ctx.lineTo(sx + 5, top + 9);
+    ctx.lineTo(sx + 1, top + 14);
+    ctx.lineTo(sx + 6, top + 21);
+    ctx.moveTo(sx + 5, top + 9);
+    ctx.lineTo(sx + 10, top + 7);
+    ctx.stroke();
+  }
+  ctx.fillStyle = tone(STALE_CRUST, -0.3);
+  for (const [dx, dy, r] of [[-7, 2, 2], [-12, 4, 1.4], [5, 5, 1.8], [11, 3, 1.3], [16, 5, 1.6]] as const) {
+    ellipse(ctx, (dx < 0 ? left : right) + dx, base + dy, r, r * 0.7);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /**
@@ -325,7 +356,7 @@ export function drawIcebox(ctx: CanvasRenderingContext2D, x: number, count: numb
 
 /** One of H2a's things, drawn; false if it isn't one (so the caller draws it its own way). */
 export function drawSourceThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, time: number): boolean {
-  if (o.kind === 'bread') drawLoaf(ctx, x, o.state);
+  if (o.kind === 'bread') drawLoaf(ctx, x, o.state, staleLoaf(s.critters[0].genome, o));
   else if (o.kind === 'breadbox') drawBreadBox(ctx, x, o.state, time);
   else if (o.kind === 'fountain') drawFountain(ctx, x, time);
   else if (o.kind === 'icebox') drawIcebox(ctx, x, s.icebox?.length ?? 0, o.state === 'on');

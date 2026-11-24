@@ -2,6 +2,7 @@
 // plant under a window.
 
 import { driftDrive } from '../chemistry.ts';
+import { mend } from '../health.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
 import { DRIVES, TICK_HZ } from '../types.ts';
 import { PLANT_STAGES, fruitOnPlant, plantStageSec, underWindow } from '../world.ts';
@@ -63,6 +64,35 @@ export function tickCure(s: SimState, me: Critter): void {
   }
 }
 
+/** It ate a ripe fruit or a flower (FD): the slow cure starts, or starts again. */
+export function startPlantCure(s: SimState, me: Critter): void {
+  me.pet.plantCureUntil = s.tick + secToTicks(me.genome.world.plantCureSec);
+}
+
+/** Is the plant's slow cure under way? */
+export function plantCuring(s: SimState, me: Critter): boolean {
+  return me.pet.plantCureUntil > s.tick;
+}
+
+/**
+ * The plant's slow cure (FD, Rob 11/23: superfoods that heal all ailments over time, whatever their temperature): every
+ * feeling eases a little, quietly, down to a floor; each low state is brought nearer its end. (A fever's clock runs faster
+ * too: fever.ts.)
+ */
+export function tickPlantCure(s: SimState, me: Critter, ev: SimEvent[]): void {
+  if (me.pet.plantCureUntil < 0) return;
+  if (!plantCuring(s, me)) {
+    me.pet.plantCureUntil = -1;
+    return;
+  }
+  const w = me.genome.world;
+  for (let d = 0; d < DRIVES.length; d++) {
+    const room = me.chem.drives[d] - w.plantCureFloor;
+    if (room > 0) driftDrive(me, d, -Math.min(room, w.plantCurePerSec / TICK_HZ));
+  }
+  if (me.pet.ill) mend(s, me, w.plantCureMends / TICK_HZ, ev);
+}
+
 /** One drink of water used (a drink, or watering the plant). The last one leaves it empty. */
 export function useWater(s: SimState, urn: WorldObject): void {
   s.urn.drinks = Math.max(0, s.urn.drinks - 1);
@@ -75,7 +105,7 @@ export function useWater(s: SimState, urn: WorldObject): void {
  */
 export function water(s: SimState, maker: Critter | null, urn: WorldObject, ev: SimEvent[]): void {
   const plant = presentKind(s, 'plant');
-  if (!plant || urn.kind !== 'urn' || s.urn.drinks <= 0 || !together(s, urn, plant)) return;
+  if (!plant || urn.kind !== 'urn' || urn.state === 'tea' || s.urn.drinks <= 0 || !together(s, urn, plant)) return;
   const fresh = !plantWatered(s);
   useWater(s, urn);
   s.plant.wateredUntil = s.tick + secToTicks(worldGenome(s).world.plantWaterSec);

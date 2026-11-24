@@ -9,6 +9,7 @@ import { presentKind, setState, together, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
 import { water } from './plant.ts';
 import { getUsedTo, usedTo } from '../used.ts';
+import { brew } from './tea.ts';
 
 /** The pairs whose glimmer pays, in the order the old saves' `glimmer.habit` had them. (The plant and a window only ever hint.) */
 export const GLIMMER_PAIRS: readonly GlimmerPair[] = ['doll and bed', 'water and plant'];
@@ -55,6 +56,8 @@ export function placed(s: SimState, maker: Critter | null, o: WorldObject, ev: S
   if (maker?.pet.dead || !o.present) return;
   if (o.kind === 'doll') dollMeetsBed(s, maker, o, ev);
   else if (o.kind === 'urn') water(s, maker, o, ev);
+  // (TE: a part of the plant, put down at hot water.)
+  else brew(s, maker, o, ev);
 }
 
 /**

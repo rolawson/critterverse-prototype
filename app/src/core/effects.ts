@@ -23,11 +23,12 @@ import { frightWakes } from './sleep.ts';
 import { squeak } from './things/doll.ts';
 import { switchLamp } from './things/light.ts';
 import { pressJambox } from './things/music.ts';
-import { useWater } from './things/plant.ts';
+import { startPlantCure, useWater } from './things/plant.ts';
 import { biteLoaf, pressBreadBox } from './things/bread.ts';
 import { getUsedTo, usedTo } from './used.ts';
 import { foodHeat, warmBy } from './heat.ts';
 import { eatFruit } from './things/fruit.ts';
+import { usePart } from './things/tea.ts';
 import { catchSickness } from './fever.ts';
 
 /**
@@ -257,6 +258,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       switchLamp(s, obj, 'it', ev);
       break;
     case 'drink':
+      // (TE: tea starts the plant's slow cure.)
+      if (obj.state === 'tea') startPlantCure(s, me);
       useWater(s, obj);
       break;
     case 'spill':
@@ -272,7 +275,11 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       break;
     // H2b: the fruit, eaten up (things/fruit.ts); nothing brings it back but the plant.
     case 'finish':
+      // (FD: a ripe one heals every ailment, slowly.)
+      if (obj.kind === 'fruit' && obj.state === 'ripe') startPlantCure(s, me);
       if (obj.kind === 'fruit') eatFruit(s, me, obj);
+      // (TE.)
+      if (obj.kind === 'leaf') usePart(s, obj);
       break;
     case 'dispense':
     case 'clunk':
@@ -281,11 +288,14 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
     case 'flower': {
       // The flower is eaten. Low, it is cured at a rate for a minute (the bite itself was the first part); either way
       // the plant is cut back to a sprout.
+      startPlantCure(s, me);
       const low = DRIVES.map((_, d) => (me.pet.low[d] > 0 ? 1 : 0));
       if (low.some((v) => v > 0)) {
         me.pet.cureUntil = s.tick + secToTicks(me.genome.world.flowerCureSec);
         me.pet.cureDrives = low;
       }
+      // (TE: picked, only the flower is gone.)
+      if (obj.kind === 'flower') usePart(s, obj);
       if (obj.kind === 'plant') {
         setState(obj, PLANT_STAGES[0]);
         s.plant.grownSec = 0;

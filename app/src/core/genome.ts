@@ -809,6 +809,42 @@ export interface Genome {
     fruitFill: number;
     fruitCalm: number;
     fruitDrawsEye: number;
+    /**
+     * FD (Rob, 11/23; the numbers are HQ's defaults). Bread goes stale `breadStaleSec` after it came out of the box; a cold
+     * loaf ages `breadColdAges` times as fast, and one kept in the ice box, switched on, not at all (as a fruit). Stale, a
+     * bite fills `breadStaleShare` of what a fresh one does (Rob's own number for it, if he set one) and eases nothing else.
+     */
+    breadStaleSec: number;
+    breadColdAges: number;
+    breadStaleShare: number;
+    /**
+     * FD (Rob, 11/23: fruit and flower "heal all ailments over time, regardless of their temp"). For `plantCureSec` after
+     * eating a ripe fruit or a flower: every feeling eases `plantCurePerSec`, no lower than `plantCureFloor` (quiet), each
+     * low state comes `plantCureMends` a second nearer its end, and a fever's clock runs `plantCureFeverTimes` as fast. The
+     * flower's own cure while low (above) is on top.
+     */
+    plantCureSec: number;
+    plantCurePerSec: number;
+    plantCureFloor: number;
+    plantCureMends: number;
+    plantCureFeverTimes: number;
+    /**
+     * TE (Rob, 11/23; the numbers are HQ's defaults). A leaf used up grows back on the plant after `leafGrowsSec`; eaten raw
+     * it fills `leafFill`. A leaf, ripe fruit or flower put down within `teaRange` steps of the urn's hot water makes tea. A
+     * drink of it fills as water does (`waterFill`, `waterSoothe`), mends a low state `teaMends` and starts the plant's slow
+     * cure; hot or tepid, soreness −`teaSore`, upset −`teaCalm` and boredom −`teaFun`; cold, soreness −`teaColdSore`, upset
+     * −`teaColdCalm` and boredom −`teaColdFun`.
+     */
+    leafGrowsSec: number;
+    leafFill: number;
+    teaRange: number;
+    teaSore: number;
+    teaCalm: number;
+    teaFun: number;
+    teaColdSore: number;
+    teaColdCalm: number;
+    teaColdFun: number;
+    teaMends: number;
     overripeFill: number;
     overripeSmell: number;
     /**
@@ -1037,10 +1073,12 @@ export interface Genome {
     /**
      * Warm bread (Rob, 11/22). The loaf carries a temperature like the soup (a fresh one from the box is the room's air) and
      * warms by the torch or the cauldron. A bite of warm bread (past the band) is a small comfort, like hot soup but less:
-     * upset −`warmBreadCalm` and boredom −`warmBreadFun`; and, like all food, it warms the body. Tepid or cold, it just fills.
+     * upset −`hotBreadCalm` and boredom −`hotBreadFun`
+     * (FD, Rob 11/23: "hot bread makes critters more happy"; they were `warmBreadCalm` 0.02 and `warmBreadFun` 0.03, and
+     * a new name gives every saved critter the new numbers); and, like all food, it warms the body. Tepid or cold, it just fills.
      */
-    warmBreadCalm: number;
-    warmBreadFun: number;
+    hotBreadCalm: number;
+    hotBreadFun: number;
   };
 
   /**
@@ -1359,6 +1397,10 @@ export function defaultGenome(): Genome {
         // H2b: a word for the fruit, ripe or overripe, turns its head to it.
         { tract: 'attention', input: 'hear:fruit', output: 'fruit', weight: 0.9 },
         { tract: 'attention', input: 'hear:overripe fruit', output: 'overripe fruit', weight: 0.9 },
+        // TE: a word for the leaf, the picked flower or the tea turns its head to it.
+        { tract: 'attention', input: 'hear:leaf', output: 'leaf', weight: 0.9 },
+        { tract: 'attention', input: 'hear:picked flower', output: 'picked flower', weight: 0.9 },
+        { tract: 'attention', input: 'hear:tea', output: 'tea', weight: 0.9 },
       ],
     },
 
@@ -1702,6 +1744,26 @@ export function defaultGenome(): Genome {
       fruitFill: 0.55,
       fruitCalm: 0.04,
       fruitDrawsEye: 0.08,
+      // (FD, 11/23: defaults, not tuned.)
+      breadStaleSec: 600,
+      breadColdAges: 0.25,
+      breadStaleShare: 0.75,
+      plantCureSec: 60,
+      plantCurePerSec: 0.002,
+      plantCureFloor: 0.3,
+      plantCureMends: 0.005,
+      plantCureFeverTimes: 2,
+      // (TE, 11/24: defaults, not tuned.)
+      leafGrowsSec: 120,
+      leafFill: 0.05,
+      teaRange: 6,
+      teaSore: 0.6,
+      teaCalm: 0.1,
+      teaFun: 0.05,
+      teaColdSore: 0.45,
+      teaColdCalm: 0.2,
+      teaColdFun: 0.15,
+      teaMends: 0.5,
       overripeFill: 0.3,
       overripeSmell: 0.12,
       glimmerPay: 0.1,
@@ -1825,8 +1887,8 @@ export function defaultGenome(): Genome {
       heldFillSec: 2,
       iceboxChill: 0.15,
       iceboxChillRange: 15,
-      warmBreadCalm: 0.02,
-      warmBreadFun: 0.03,
+      hotBreadCalm: 0.06,
+      hotBreadFun: 0.08,
     },
 
     // (H2b, 11/21: HQ's defaults from SK3, not tuned: about 3 minutes, sore and tired 1.5 times as fast, half way to hot.)

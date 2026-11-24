@@ -349,7 +349,7 @@ describe('real saves from the ninth-pass build', () => {
     expect(notes.forgotWords).toEqual([]);
     // (H1: the torch and the cauldron. H2a: and the bread box, the fountain and the ice box. H2b: the plant's fruit, named once.)
     // (H3: and the fan bot, and the spare loaves.)
-    expect(notes.addedThings.sort()).toEqual(['bread', 'breadbox', 'cauldron', 'fan', 'fountain', 'fruit', 'hand', 'icebox', 'jambox', 'plant', 'soup', 'torch', 'trampoline', 'urn']);
+    expect(notes.addedThings.sort()).toEqual(['bread', 'breadbox', 'cauldron', 'fan', 'flower', 'fountain', 'fruit', 'hand', 'icebox', 'jambox', 'leaf', 'plant', 'soup', 'torch', 'trampoline', 'urn']);
     expect(notes.respread).toBe(true);
     expect(notes.addedInstincts).toContain('hear:wake up -> wake up');
     expect(knows(state, 'spot', 'who', 'itself')).toBe(true);

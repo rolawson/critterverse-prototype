@@ -84,6 +84,9 @@ const MINIMAP_COLOURS: Record<string, string> = {
   // (H3.)
   fan: '#8c97a3',
   fruit: '#5b5fa6',
+  // (TE.)
+  leaf: '#62905a',
+  flower: '#e7b25a',
 };
 
 /**

@@ -5,6 +5,7 @@ import { DRIVES } from '../types.ts';
 import type { Affordance } from '../world.ts';
 import { affordanceFor as affordanceFrom } from '../world.ts';
 import { dollBeside } from './doll.ts';
+import { staleLoaf } from './bread.ts';
 import { withOverrides } from '../overrides.ts';
 
 /** What the verb does to the thing for this critter, with Rob's own numbers from the dashboard's edit mode swapped in last (overrides.ts). */
@@ -39,9 +40,11 @@ function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldO
   // reward, so it can learn the flower helps; the rest of the cure follows, quietly). While it is well, it's bitter.
   if (a && verb === 'eat' && a.physical === 'flower') {
     const w = me.genome.world;
+    // (TE: picked, it says so, so the two are counted apart.)
+    const what = obj?.kind === 'flower' ? 'picked flower' : 'flower';
     const low = DRIVES.filter((_, d) => me.pet.low[d] > 0);
-    if (low.length > 0) return { ...a, drives: Object.fromEntries(low.map((d) => [d, -w.flowerBite])), note: 'ate the flower (it feels better)' };
-    return { ...a, drives: { distress: w.flowerBitter }, note: 'ate the flower (bitter)' };
+    if (low.length > 0) return { ...a, drives: Object.fromEntries(low.map((d) => [d, -w.flowerBite])), note: `ate the ${what} (it feels better)` };
+    return { ...a, drives: { distress: w.flowerBitter }, note: `ate the ${what} (bitter)` };
   }
   // Soup by how hot it is (H1, TE17; HC): hot is the soup's own row (warm and cosy: medicine, it makes it sleepy, and eases
   // boredom); tepid only fills, with a small calm; cold too, and bores it a little and refreshes it (tiredness down).
@@ -56,22 +59,40 @@ function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldO
 /** The note a bite of warm bread reports under (11/22). Tepid or cold it is the row's own, "ate a bite of the bread". */
 export const BREAD_WARM = 'ate a bite of the warm bread (warm and cosy)';
 
-/** What a bite of the loaf does at its warmth (11/22): warm, like hot soup but less (upset and boredom ease a little). */
+/** The note a bite of stale bread reports under, at any warmth (FD). */
+export const BREAD_STALE = 'ate a bite of the stale bread';
+
+/** A bite of stale bread (FD): a share of what a fresh bite fills, by Rob's own number for that if he set one, and no more. */
+function staleBite(me: Critter, obj: WorldObject, a: Affordance): Affordance {
+  const share = me.genome.world.breadStaleShare;
+  const fresh = withOverrides(a, obj.kind, obj.state, 'eat') ?? a;
+  return { ...a, drives: { hunger: (fresh.drives?.hunger ?? 0) * share }, worthwhileAbove: (a.worthwhileAbove ?? 0) * share, note: BREAD_STALE };
+}
+
+/** What a bite of the loaf does at its age and warmth (11/22): warm, like hot soup but less (upset and boredom ease). FD: stale, it only fills a little. */
 export function breadByWarmth(me: Critter, obj: WorldObject, a: Affordance): Affordance {
+  if (staleLoaf(me.genome, obj)) return staleBite(me, obj, a);
   const h = me.genome.heat;
   if (!(typeof obj.temp === 'number' && obj.temp > h.bandHigh)) return a;
   const d = a.drives ?? {};
-  return { ...a, drives: { ...d, distress: (d.distress ?? 0) - h.warmBreadCalm, boredom: (d.boredom ?? 0) - h.warmBreadFun }, note: BREAD_WARM };
+  return { ...a, drives: { ...d, distress: (d.distress ?? 0) - h.hotBreadCalm, boredom: (d.boredom ?? 0) - h.hotBreadFun }, note: BREAD_WARM };
 }
 
 /** The notes the urn's cold and warm water report under (H2b). Tepid is the row's own, "drank the water". */
 export const WATER_COLD = 'drank the cold water (refreshing)';
 export const WATER_WARM = 'drank the warm water';
+/** Cold tea's (TE). Hot or tepid is the row's own, "drank the tea (soothing)". */
+export const TEA_COLD = 'drank the cold tea (soothing)';
 
 /** What a drink of water does at its warmth (H2b, TE18). */
 export function waterByWarmth(me: Critter, obj: WorldObject, a: Affordance): Affordance {
   const h = me.genome.heat;
   const t = typeof obj.temp === 'number' ? obj.temp : h.fountainWater;
+  // (TE, Rob 11/23: "cold tea soothes sore a little less but upset and boredom more".)
+  if (obj.state === 'tea') {
+    const w = me.genome.world;
+    return t < h.bandLow ? { ...a, drives: { ...a.drives, pain: -w.teaColdSore, distress: -w.teaColdCalm, boredom: -w.teaColdFun }, note: TEA_COLD } : a;
+  }
   if (t < h.bandLow) return { ...a, drives: { ...a.drives, tiredness: -me.genome.world.waterRefresh }, note: WATER_COLD };
   // (Warm, it makes it a little sleepy, as hot soup does: not unpleasant, so unpunished.)
   if (t > h.bandHigh) return { ...a, sleepy: h.waterWarmTires, note: WATER_WARM };

@@ -101,6 +101,12 @@ export function thingPicture(s: SimState, wanted: KindName, wantedLook = ''): st
       o.cls = cls;
     }
   }
+  // (FD: a loaf's picture is of a fresh one at the room's warmth, or, for the look 'stale', of a stale one.)
+  if (kind === 'bread') {
+    o.temp = 0.5;
+    o.agedSec = look === 'stale' ? Infinity : 0;
+    if (look === 'stale') o.state = 'whole';
+  }
   const src = grab((ctx, x) => {
     if (kind === 'food') drawPlate(ctx, x);
     drawThing(ctx, s, o, x, 1.35);

@@ -8,11 +8,13 @@
 // pay is whether it can see a loaf. Whether a hungry critter learns to press the box and then eat is B4's question,
 // measured in `npm run measure -- h2`, not written here.
 
+import type { Genome } from '../genome.ts';
 import type { SimEvent, SimState, WorldObject } from '../types.ts';
+import { TICK_HZ } from '../types.ts';
 import { FLOOR, ROOM_MARGIN } from '../world.ts';
 import { clampRoom, onSurfaceX, roomWidth, setState, surfaceOf, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
-import { inIcebox } from './icebox.ts';
+import { iceboxOn, inIcebox } from './icebox.ts';
 
 /** The room's first loaf, if it has one (the full room, H2a). Out or not. */
 export function loafOf(s: SimState): WorldObject | undefined {
@@ -71,6 +73,8 @@ export function pressBreadBox(s: SimState, box: WorldObject, by: 'you' | 'it', e
   setState(loaf, 'whole');
   // (11/22: a fresh loaf is as warm as the room.)
   loaf.temp = worldGenome(s).heat.roomAir;
+  // (FD: and as fresh as bread gets.)
+  loaf.agedSec = 0;
   catchEye(s, loaf, worldGenome(s).world.fillCatch);
   syncBreadBox(s);
   ev.push({ type: 'pressed', tick: s.tick, by, gave: true });
@@ -89,9 +93,33 @@ export function biteLoaf(s: SimState, loaf: WorldObject): void {
     loaf.vx = 0;
     loaf.on = FLOOR;
     loaf.returnsAt = -1;
+    delete loaf.agedSec;
     setState(loaf, 'whole');
   }
   syncBreadBox(s);
+}
+
+/** Has this loaf gone stale (FD)? */
+export function staleLoaf(g: Genome, o: WorldObject): boolean {
+  return o.kind === 'bread' && (o.agedSec ?? 0) >= g.world.breadStaleSec;
+}
+
+/**
+ * One tick of every loaf that is out or kept (FD, Rob 11/23: "cold bread stays fresher longer before going bad"): it ages,
+ * a cold one more slowly, and one in the switched-on ice box not at all, as a kept fruit. Stale, it stays until it is eaten.
+ */
+export function tickBread(s: SimState, ev: SimEvent[]): void {
+  const g = worldGenome(s);
+  for (const o of s.objects) {
+    if (o.kind !== 'bread') continue;
+    const kept = inIcebox(s, o.id);
+    if (!o.present && !kept) continue;
+    const was = staleLoaf(g, o);
+    if (was || (kept && iceboxOn(s))) continue;
+    const cold = typeof o.temp === 'number' && o.temp < g.heat.bandLow;
+    o.agedSec = (o.agedSec ?? 0) + (cold ? g.world.breadColdAges : 1) / TICK_HZ;
+    if (staleLoaf(g, o)) ev.push({ type: 'stale', tick: s.tick });
+  }
 }
 
 /** The box's state follows the loaf: 'given' while one exists, 'ready' when none does. */

@@ -380,7 +380,7 @@ describe('saves (version 18)', () => {
       const { state, notes } = deserializeWithNotes(JSON.stringify(old));
       expect(state.version).toBe(20);
       // (H3's new things: the spare loaves, the spare fruit and the fan bot.)
-      expect(notes.addedThings.sort()).toEqual(['bread', 'fan', 'fruit']);
+      expect(notes.addedThings.sort()).toEqual(['bread', 'fan', 'flower', 'fruit', 'leaf']);
       expect(thing(state, 'cauldron').warmth).toBe(lit ? 1 : 0.5);
       expect(thing(state, 'bread').temp).toBe(MIDDLE);
       const me = state.critters[0];

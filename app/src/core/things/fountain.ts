@@ -33,7 +33,8 @@ export function tickFountain(s: SimState, ev: SimEvent[]): void {
   const water = worldGenome(s).heat.fountainWater;
   const full = s.urn.drinks >= w.urnDrinks;
   const stale = yours && full && typeof urn.temp === 'number' && Math.abs(urn.temp - water) > 0.15;
-  if (!fountain || !urn.present || held || urn.vx !== 0 || (full && !stale)) {
+  // (TE: tea stays tea; the fountain adds nothing to it.)
+  if (!fountain || !urn.present || urn.state === 'tea' || held || urn.vx !== 0 || (full && !stale)) {
     if (s.fountain && s.fountain.fillSec !== 0) s.fountain.fillSec = 0;
     return;
   }

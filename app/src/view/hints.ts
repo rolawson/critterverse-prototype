@@ -140,7 +140,7 @@ const REMEDY: Record<string, string> = {
   boredom: 'Give it something to do: the ball, *switch the lava lamp on*, or *press the jambox*.',
   loneliness: '*Pat it*, hold your pointer by it, or *squeeze the doll*.',
   distress: 'Soup calms it, and so do a squeak of the doll, the trampoline and music.',
-  pain: 'Soup is the best thing for it. Resting on the bed helps slowly.',
+  pain: 'Tea is the best thing for it (put a leaf, fruit or flower in hot water). Hot soup helps, and resting on the bed, slowly.',
   fear: '*Pat it*, or hold your pointer by it. Cuddling the doll, sleep and soup help too.',
 };
 
@@ -208,7 +208,7 @@ const REMEDY_SEQ: Record<string, HintItem[]> = {
   boredom: [pic('ball'), pic('lamp', 'on'), pic('jambox', 'playing')],
   loneliness: [ico('pat'), ico('hand'), pic('doll')],
   distress: [pic('soup', 'full'), pic('doll'), pic('trampoline'), pic('jambox', 'playing')],
-  pain: [pic('soup', 'full'), pic('bed')],
+  pain: [pic('urn', 'tea'), pic('soup', 'full'), pic('bed')],
   fear: [ico('pat'), ico('hand'), pic('doll'), pic('soup', 'full')],
 };
 
