@@ -78,8 +78,8 @@ export class Tray {
       this.buttons.set(t.kind, { button, img, key: '' });
     }
     // Pat and Scold get their icons once.
-    document.getElementById('pat-ic')?.append(iconEl('pat', 24));
-    document.getElementById('scold-ic')?.append(iconEl('scold', 24));
+    document.getElementById('pat-ic')?.append(iconEl('pat', 38));
+    document.getElementById('scold-ic')?.append(iconEl('scold', 38));
   }
 
   get open(): boolean {

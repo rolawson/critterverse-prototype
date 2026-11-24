@@ -21,8 +21,9 @@ describe('SC: Pat and Scold over a critter', () => {
           // (Clear of the middle of its body.)
           expect(Math.abs(p.x - px) - p.w / 2).toBeGreaterThan(30);
         }
-        // (About as big as a speech bubble, not a panel: 28 page pixels high.)
-        expect(b.pat.h * badgeScale.k).toBeCloseTo(28);
+        // (About as big as a speech bubble, not a panel: 36 page pixels each way, a drawing and no word.)
+        expect(b.pat.h * badgeScale.k).toBeCloseTo(36);
+        expect(b.pat.w * badgeScale.k).toBeCloseTo(36);
         // (One beside the other, or one over the other: never on top of each other.)
         expect(Math.abs(b.pat.x - b.scold.x) >= b.pat.w || Math.abs(b.pat.y - b.scold.y) >= b.pat.h).toBe(true);
       }
