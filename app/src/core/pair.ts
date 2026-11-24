@@ -28,7 +28,7 @@ export function addCritter(s: SimState, ev: SimEvent[] = []): Critter | null {
   // (The middle of the stretch it lives in: R1's new stretch has only the room's structure.)
   const middle = livedSpan(s) / 2;
   const x = clampRoom(s, first.pet.x + (first.pet.x <= middle ? 1 : -1) * NEWCOMER_APART);
-  const me = newborn(id, worldGenome(s), x);
+  const me = newborn(id, worldGenome(s), x, s.tick);
   // The newcomer is a stranger to the one that stayed: it forgets how much it liked a critter that died, and the word it
   // had for that one's name, which would now name this one.
   first.social.affinity = first.genome.social.affinityStart;

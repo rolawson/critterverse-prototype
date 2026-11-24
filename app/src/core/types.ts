@@ -450,6 +450,11 @@ export interface WordEntry {
 export interface Critter {
   /** Its number in the room: 0 for the first, 1 for the second. It never changes. */
   id: number;
+  /**
+   * The tick it was born (SC): 0 for one made with the room, the tick it came in for one added later. Its age is the room's
+   * tick less this. A save from before this counts from 0, the start of the room.
+   */
+  born: number;
   genome: Genome;
   chem: {
     /** Drive levels, same order as DRIVES. */

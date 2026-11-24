@@ -379,6 +379,8 @@ export function upgradeOneCritterSave(flat: OneCritterSave): { respread: boolean
  * critter): what it acted on, its doubts and aim (pass 15), a yuck's lesson, what it is used to and expects (11/21).
  */
 export function fillCritter(s: SimState, me: Critter): void {
+  // (SC: a save from before birth ticks counts each critter's age from 0, the start of the room.)
+  if (typeof me.born !== 'number' || !Number.isFinite(me.born) || me.born < 0) me.born = 0;
   // (C1a: it has only ever known itself, so it starts out liking another critter as little as a newborn does.)
   if (!me.social || typeof me.social !== 'object') me.social = { affinity: me.genome?.social?.affinityStart ?? 0.1 };
   // (Pass 15: nothing it acted on yet, no word in doubt, no "no candle" on its way, not tilting its head. Filled for a

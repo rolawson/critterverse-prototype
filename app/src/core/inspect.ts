@@ -40,6 +40,8 @@ export interface ThinkingWord {
 
 export interface Thinking {
   seconds: number;
+  /** This critter's own age in seconds (SC): from its birth tick, not the room's start. */
+  age: number;
   drives: { name: DriveName; level: number }[];
   reward: number;
   punishment: number;
@@ -244,6 +246,7 @@ export function inspect(s: SimState, me: Critter): Thinking {
 
   return {
     seconds: s.tick / TICK_HZ,
+    age: Math.max(0, s.tick - me.born) / TICK_HZ,
     drives: DRIVES.map((name, d) => ({ name, level: me.chem.drives[d] })),
     reward: me.chem.reward,
     punishment: me.chem.punishment,
