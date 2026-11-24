@@ -222,7 +222,9 @@ export function instinctsNewSince(from: Layout): Genome['brain']['instincts'] {
     label === 'bias'
       ? []
       : label.split('+').map((part) => part.slice(part.indexOf(':') + 1));
-  return defaultGenome().brain.instincts.filter((g) => [...names(g.input), g.output].some((n) => !known.has(n)));
+  // (FL: hungry, it comes down, which came in with the edge; it names nothing new, so it is asked for by name.)
+  const comesDown = (g: Genome['brain']['instincts'][number]): boolean => g.input === 'feel:hunger' && g.output === 'descend' && !known.has('at edge');
+  return defaultGenome().brain.instincts.filter((g) => [...names(g.input), g.output].some((n) => !known.has(n)) || comesDown(g));
 }
 
 /**

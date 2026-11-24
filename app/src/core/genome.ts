@@ -1340,6 +1340,9 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'is:on platform', output: 'descend', weight: -0.6 },
         // FL: by an edge up high, a pull to step back from it (`leave`, up there, is stepping back).
         { tract: 'decision', input: 'is:at edge', output: 'leave', weight: 0.9 },
+        // FL: hungry, it comes down. Falls used to bring it down; without them it liked it up there till it starved (left
+        // alone 20 minutes, 7.6 of 30 died, and 5.3 with this; 5.9 before FL). Not hungry, it lingers as before.
+        { tract: 'decision', input: 'feel:hunger', output: 'descend', weight: 0.6 },
         // A few starting hunches. Weak on purpose: experience should matter more.
         { tract: 'decision', input: 'feel:boredom+see:ball', output: 'push', weight: 0.3 },
         { tract: 'decision', input: 'feel:boredom', output: 'jump', weight: 0.2 },

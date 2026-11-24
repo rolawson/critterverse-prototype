@@ -11,7 +11,7 @@ import { deserialize, serialize } from './save.ts';
 import { createSim, run, step } from './sim.ts';
 import { noDeath, ticks } from './testkit.ts';
 import type { Critter, SimEvent, SimState } from './types.ts';
-import { CLASSES, DRIVES, STATES, VERBS } from './types.ts';
+import { CLASSES, DRIVES, STATES, TICK_HZ, VERBS } from './types.ts';
 import { FLOOR, HIGH_SHELF, LADDER, PIECE_DEFS } from './world.ts';
 
 const V = (v: string): number => VERBS.indexOf(v as never);
@@ -192,6 +192,26 @@ describe('FL: stepping back', () => {
   });
 });
 
+describe('FL: hungry, it comes down', () => {
+  it('up on the platform, a hungry one is down far sooner than one that is not', () => {
+    const downIn = (hunger: number): number => {
+      let sec = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        const { s, me } = up(seed, 'platform', 0);
+        me.brain.redecideAt = s.tick;
+        for (let i = 0; i < ticks(60) && me.pet.perch !== FLOOR; i++) {
+          me.chem.drives.fill(0.1);
+          me.chem.drives[D('hunger')] = hunger;
+          step(s);
+          sec += 1 / TICK_HZ;
+        }
+      }
+      return sec / 20;
+    };
+    expect(downIn(0.9)).toBeLessThan(downIn(0.1) * 0.7);
+  });
+});
+
 describe('FL: the lesson sticks to that shelf or platform', () => {
   it('a fall holds back what it was doing on that shelf only: not every height, nor the floor, nor the thing', () => {
     const { s, me } = up(3, 'shelf', PIECE_DEFS.highShelf.half - 1);
@@ -269,7 +289,7 @@ describe('FL: saves', () => {
       delete (c.chem as Partial<Critter['chem']>).fallLesson;
       delete (c.pet as Partial<Critter['pet']>).edgeScare;
       for (const k of ['edgeNear', 'edgeClear', 'edgeScarePerSec', 'edgeFearMax', 'edgeEasePerSec', 'bedCatch', 'bedFallShare']) delete (c.genome.world as unknown as Record<string, unknown>)[k];
-      c.genome.brain.instincts = c.genome.brain.instincts.filter((i) => i.input !== 'is:at edge');
+      c.genome.brain.instincts = c.genome.brain.instincts.filter((i) => i.input !== 'is:at edge' && !(i.input === 'feel:hunger' && i.output === 'descend'));
     }
     old.structure!.highShelf = 325;
     const loaded = deserialize(JSON.stringify(old));
@@ -281,6 +301,7 @@ describe('FL: saves', () => {
     const k = (DEC.state + STATES.indexOf('at edge')) * VERBS.length + V('leave');
     expect(me.brain.decision.excFast[k]).toBeCloseTo(0.9, 9);
     expect(me.genome.brain.instincts.some((i) => i.input === 'is:at edge' && i.output === 'leave')).toBe(true);
+    expect(me.genome.brain.instincts.some((i) => i.input === 'feel:hunger' && i.output === 'descend')).toBe(true);
     expect(loaded.structure!.highShelf).toBe(340 - 5 - PIECE_DEFS.highShelf.half);
     run(loaded, ticks(30));
     expect(serialize(deserialize(serialize(loaded)))).toBe(serialize(loaded));
