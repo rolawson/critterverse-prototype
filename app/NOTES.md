@@ -920,7 +920,7 @@ P4 holds and is faster. P2's drop is section 3: a tap at a thing out of its sigh
 
 ### Section 7's "eat" fix: a yuck teaches "not that" (11/20, its own commit)
 
-From the section 7 session's note (`research/teaching-three-words.md`, branch `claude/pass-13-words-00db3f`), items 2 to 6 of "The proposed change, in full". Rob said yes to it on 11/20. Item 1, the eyes-shut line for "sleep", is left out (Rob: "Not now").
+From the section 7 session's note (`research/teaching-three-words.md`), items 2 to 6 of "The proposed change, in full". Rob said yes to it on 11/20. Item 1, the eyes-shut line for "sleep", is left out (Rob: "Not now").
 
 - **What it does.** Biting the ball or chewing the bed (any of 14 yucks) still upsets it as before, and now also teaches a lesson of its own, about that thing only: "not that", not "don't eat". The lesson is a punishment on a channel of its own (`chem.yuck`), 6 times the punishment the bite's upset gives (`world.yuckLesson`). It fades like punishment and changes no feeling. It reaches the attention layer, and only the decision layer's connections about the thing (seeing it, and each feeling paired with seeing it: `aboutTheThing` in `brain.ts`). Those are the cells a burn spreads on in section 6. Hunger itself and the bias aren't touched.
 - **The 14 yucks** are the note's 12 (biting the ball, chewing and hitting the bed, biting the candle, the jack in both states, the doll, the lamp, the trampoline, the platform, the jambox in both states), plus two this pass made: the lamp switched on is its own class now, and the plant bitten before it flowers. **Default I set:** the flower bitten while it is well is not a yuck, though it is bitter. The same bite is the cure when it is low, and a lesson about the plant in flower would teach it to leave the cure alone too. The tummy ache isn't a yuck either, as the note says.
@@ -2420,7 +2420,7 @@ Rob's play notes of 11/23, layout 1 of the mockups with his changes, then "Yes, 
 - The mic on claude.ai: it isn't in the list of things a page there may ask for (read again 11/23, contract 0.2.47), though that guide's own summary mentions one, so a newer contract may have it. Until then the mic hides itself after the first refused tap, and comes back with the next load.
 - `npm run measure` beyond the balance.
 
-## RS: how far things reach, and sparkles where things go together (11/24)
+## RS: how far things reach, and sparkles where things go together (11/24, merged into main 11/24)
 
 Screen only. The sim, its numbers and the saves are as before (`reach.test.ts` runs a seeded room with and without asking, and gets the same critter).
 
@@ -2444,7 +2444,7 @@ Screen only. The sim, its numbers and the saves are as before (`reach.test.ts` r
 - **Aa is at the foot of the page, at the right**, beside Start over. It sat after "because", whose length changes all the time. That line is one line now, whatever it says (two with Aa on), so nothing under it moves. Watched for about 40 s of play, Aa moved only when the hint row came or went, or while the log was still filling its seven rows.
 - With Aa on, the English in the critter line no longer runs over the picture.
 
-## HC: hot, tepid and cold, part 1 (11/23, built on `hot-cold-2`)
+## HC: hot, tepid and cold, part 1 (11/23, merged into main 11/24)
 
 Rob played on his phone and his two critters were cold, hungry, tired and languid. Read from his play records and his save (30 minutes, two critters), then his save run forward with nobody playing:
 
