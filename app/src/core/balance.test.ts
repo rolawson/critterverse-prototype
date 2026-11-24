@@ -38,6 +38,8 @@ const NOT_FEELINGS = [
   'heat.warmPerSec', 'heat.warmFull', 'heat.warmUpTo', 'heat.bedBlanket', 'heat.cauldronHeatSec', 'heat.cauldronCoolHalfSec',
   // (HC: how near the fan chills the cauldron, how fast a thing you hold fills, the ice box's cold: temperature again.)
   'heat.fanChillsWithin', 'heat.heldFillSec', 'heat.iceboxChill', 'heat.iceboxChillRange',
+  // (FD: when bread goes stale and how a cold loaf ages; and what the slow cure does to low states and a fever's clock.)
+  'world.breadStaleSec', 'world.breadColdAges', 'world.plantCureMends', 'world.plantCureFeverTimes',
   'heat.torchSight', 'world.lampSight', 'world.candleSight',
   // (H3: the fan bot's flight and how near a flame it blows out; how cold the ice box makes what is in it and how fast; the
   // fan bot's cold and its reach: temperature, not a feeling; and how tired it needs to be to sleep by the fountain,

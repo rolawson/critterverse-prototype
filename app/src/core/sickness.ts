@@ -126,7 +126,7 @@ export function feverOf(g: Genome): Sickness {
     effects: { ...NO_EFFECT, climbs, builds: f.aches ? { pain: f.aches } : {}, temperature: f.warmShare, walk: f.walk, doesLess: f.doesLess },
     looks: 'the feverish face: it sways, its eyes are spirals, a thermometer sticks out of its mouth and a drop of sweat is on its brow; the card prints a thermometer and "feverish"; its temperature bar goes toward the hot end',
     ends: `by itself, after about ${Math.round(f.lastsSec / 60)} minutes (${f.restTimes} times as fast while it rests, ${f.byFireTimes} times by a fire); then the warmth it brought goes again`,
-    helps: ['rest', 'cold: a cool spot (away from a fire for now; the fan and the ice box, H3)'],
+    helps: ['rest', 'a ripe fruit or a flower (the plant\'s slow cure)', 'cold: a cool spot (away from a fire for now; the fan and the ice box, H3)'],
     spreads: false,
   };
 }

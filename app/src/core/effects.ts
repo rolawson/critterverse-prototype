@@ -23,7 +23,7 @@ import { frightWakes } from './sleep.ts';
 import { squeak } from './things/doll.ts';
 import { switchLamp } from './things/light.ts';
 import { pressJambox } from './things/music.ts';
-import { useWater } from './things/plant.ts';
+import { startPlantCure, useWater } from './things/plant.ts';
 import { biteLoaf, pressBreadBox } from './things/bread.ts';
 import { getUsedTo, usedTo } from './used.ts';
 import { foodHeat, warmBy } from './heat.ts';
@@ -272,6 +272,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       break;
     // H2b: the fruit, eaten up (things/fruit.ts); nothing brings it back but the plant.
     case 'finish':
+      // (FD: a ripe one heals every ailment, slowly.)
+      if (obj.kind === 'fruit' && obj.state === 'ripe') startPlantCure(s, me);
       if (obj.kind === 'fruit') eatFruit(s, me, obj);
       break;
     case 'dispense':
@@ -281,6 +283,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
     case 'flower': {
       // The flower is eaten. Low, it is cured at a rate for a minute (the bite itself was the first part); either way
       // the plant is cut back to a sprout.
+      startPlantCure(s, me);
       const low = DRIVES.map((_, d) => (me.pet.low[d] > 0 ? 1 : 0));
       if (low.some((v) => v > 0)) {
         me.pet.cureUntil = s.tick + secToTicks(me.genome.world.flowerCureSec);

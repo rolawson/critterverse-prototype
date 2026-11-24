@@ -796,6 +796,25 @@ export interface Genome {
     fruitFill: number;
     fruitCalm: number;
     fruitDrawsEye: number;
+    /**
+     * FD (Rob, 11/23; the numbers are HQ's defaults). Bread goes stale `breadStaleSec` after it came out of the box; a cold
+     * loaf ages `breadColdAges` times as fast, and one kept in the ice box, switched on, not at all (as a fruit). Stale, a
+     * bite fills `breadStaleFill` and eases nothing else.
+     */
+    breadStaleSec: number;
+    breadColdAges: number;
+    breadStaleFill: number;
+    /**
+     * FD (Rob, 11/23: fruit and flower "heal all ailments over time, regardless of their temp"). For `plantCureSec` after
+     * eating a ripe fruit or a flower: every feeling eases `plantCurePerSec`, no lower than `plantCureFloor` (quiet), each
+     * low state comes `plantCureMends` a second nearer its end, and a fever's clock runs `plantCureFeverTimes` as fast. The
+     * flower's own cure while low (above) is on top.
+     */
+    plantCureSec: number;
+    plantCurePerSec: number;
+    plantCureFloor: number;
+    plantCureMends: number;
+    plantCureFeverTimes: number;
     overripeFill: number;
     overripeSmell: number;
     /**
@@ -1024,10 +1043,12 @@ export interface Genome {
     /**
      * Warm bread (Rob, 11/22). The loaf carries a temperature like the soup (a fresh one from the box is the room's air) and
      * warms by the torch or the cauldron. A bite of warm bread (past the band) is a small comfort, like hot soup but less:
-     * upset −`warmBreadCalm` and boredom −`warmBreadFun`; and, like all food, it warms the body. Tepid or cold, it just fills.
+     * upset −`hotBreadCalm` and boredom −`hotBreadFun`
+     * (FD, Rob 11/23: "hot bread makes critters more happy"; they were `warmBreadCalm` 0.02 and `warmBreadFun` 0.03, and
+     * a new name gives every saved critter the new numbers); and, like all food, it warms the body. Tepid or cold, it just fills.
      */
-    warmBreadCalm: number;
-    warmBreadFun: number;
+    hotBreadCalm: number;
+    hotBreadFun: number;
   };
 
   /**
@@ -1659,6 +1680,15 @@ export function defaultGenome(): Genome {
       fruitFill: 0.55,
       fruitCalm: 0.04,
       fruitDrawsEye: 0.08,
+      // (FD, 11/23: defaults, not tuned.)
+      breadStaleSec: 300,
+      breadColdAges: 0.25,
+      breadStaleFill: 0.1,
+      plantCureSec: 60,
+      plantCurePerSec: 0.002,
+      plantCureFloor: 0.3,
+      plantCureMends: 0.005,
+      plantCureFeverTimes: 2,
       overripeFill: 0.3,
       overripeSmell: 0.12,
       glimmerPay: 0.1,
@@ -1782,8 +1812,8 @@ export function defaultGenome(): Genome {
       heldFillSec: 2,
       iceboxChill: 0.15,
       iceboxChillRange: 15,
-      warmBreadCalm: 0.02,
-      warmBreadFun: 0.03,
+      hotBreadCalm: 0.06,
+      hotBreadFun: 0.08,
     },
 
     // (H2b, 11/21: HQ's defaults from SK3, not tuned: about 3 minutes, sore and tired 1.5 times as fast, half way to hot.)

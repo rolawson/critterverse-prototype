@@ -5,6 +5,7 @@ import { DRIVES } from '../types.ts';
 import type { Affordance } from '../world.ts';
 import { affordanceFor as affordanceFrom } from '../world.ts';
 import { dollBeside } from './doll.ts';
+import { staleLoaf } from './bread.ts';
 import { withOverrides } from '../overrides.ts';
 
 /** What the verb does to the thing for this critter, with Rob's own numbers from the dashboard's edit mode swapped in last (overrides.ts). */
@@ -42,12 +43,16 @@ function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldO
 /** The note a bite of warm bread reports under (11/22). Tepid or cold it is the row's own, "ate a bite of the bread". */
 export const BREAD_WARM = 'ate a bite of the warm bread (warm and cosy)';
 
-/** What a bite of the loaf does at its warmth (11/22): warm, like hot soup but less (upset and boredom ease a little). */
+/** The note a bite of stale bread reports under, at any warmth (FD). */
+export const BREAD_STALE = 'ate a bite of the stale bread';
+
+/** What a bite of the loaf does at its age and warmth (11/22): warm, like hot soup but less (upset and boredom ease). FD: stale, it only fills a little. */
 export function breadByWarmth(me: Critter, obj: WorldObject, a: Affordance): Affordance {
+  if (staleLoaf(me.genome, obj)) return { ...a, drives: { hunger: -me.genome.world.breadStaleFill }, worthwhileAbove: 0.05, note: BREAD_STALE };
   const h = me.genome.heat;
   if (!(typeof obj.temp === 'number' && obj.temp > h.bandHigh)) return a;
   const d = a.drives ?? {};
-  return { ...a, drives: { ...d, distress: (d.distress ?? 0) - h.warmBreadCalm, boredom: (d.boredom ?? 0) - h.warmBreadFun }, note: BREAD_WARM };
+  return { ...a, drives: { ...d, distress: (d.distress ?? 0) - h.hotBreadCalm, boredom: (d.boredom ?? 0) - h.hotBreadFun }, note: BREAD_WARM };
 }
 
 /** The notes the urn's cold and warm water report under (H2b). Tepid is the row's own, "drank the water". */

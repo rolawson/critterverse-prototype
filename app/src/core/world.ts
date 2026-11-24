@@ -659,6 +659,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     extras: (g) => [
       `eat the flower while it is in a low state: each feeling it is low in −${g.world.flowerBite} at once, then −${g.world.flowerCurePerSec} a second for ${g.world.flowerCureSec} s, no lower than ${g.world.flowerCureFloor} (quietly)`,
       `eat it while it is well: bitter, upset +${g.world.flowerBitter}`,
+      slowCureLine(g),
       'either way the plant is cut back to a sprout and grows again (any fruit still on it goes too)',
     ],
   },
@@ -878,6 +879,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     // (X1: it shows. Round and smooth, with a leaf on its stalk: its colour catches the eye, as the flower's does.)
     senses: { colour: (g) => g.world.fruitDrawsEye },
     extras: (g) => [
+      slowCureLine(g),
       `it grows on the plant after the flower and falls beside the pot (${g.world.fruitFallSide} steps); there are two, one after the other`,
       `on the floor it is ripe for ${g.world.fruitRipeSec / 60} minutes, then overripe for ${g.world.fruitRotSec / 60} minutes, then gone; nothing brings it back but the plant`,
     ],
@@ -944,6 +946,12 @@ export const DOLL_SQUEAK = 'the doll squeaking';
 /** "the fright 75% as much each time, forgotten by half every 90 s" (the mind's one rule, for a card). */
 function usedLine(g: Genome): string {
   return `${Math.round(g.mind.getsUsed * 100)}% as much each time (the fright and the fun; not the company), forgotten by half every ${g.mind.forgetHalfLifeSec} s`;
+}
+
+/** The plant's slow cure (FD), for a card. */
+function slowCureLine(g: Genome): string {
+  const w = g.world;
+  return `eaten, at any temperature, it heals every ailment a little for ${w.plantCureSec} s: each feeling −${w.plantCurePerSec} a second, no lower than ${w.plantCureFloor} (quietly), each low state ${Math.round(w.plantCureMends * w.plantCureSec * 100)}% nearer its end, and a fever passes ${w.plantCureFeverTimes} times as fast`;
 }
 
 function plantExtras(g: Genome): string[] {

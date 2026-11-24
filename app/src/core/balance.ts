@@ -234,9 +234,24 @@ const EXTRAS: Extra[] = [
   // own row in world.ts. It comes round only when you warm the loaf, so it is counted as rare.
   {
     who: 'thing', kind: 'bread', how: 'ate a bite of the warm bread (warm and cosy)', per: 'go', variant: { note: 'ate a bite of the warm bread (warm and cosy)' },
-    changes: (g) => ({ hunger: -g.world.breadBiteFill, tiredness: -g.world.breadBiteRest, distress: -g.world.appleCalm / 3 - g.heat.warmBreadCalm, boredom: -g.heat.warmBreadFun }),
+    changes: (g) => ({ hunger: -g.world.breadBiteFill, tiredness: -g.world.breadBiteRest, distress: -g.world.appleCalm / 3 - g.heat.hotBreadCalm, boredom: -g.heat.hotBreadFun }),
     when: (g) => `a loaf over ${Math.round(g.heat.bandHigh * 100)}% hot: a wisp of steam over it, by the lit torch or the cauldron`,
     every: () => ({ min: 10, why: 'only when you warm the loaf by the lit torch or the cauldron' }),
+  },
+  // FD: stale bread, a bite at any warmth; and the plant's slow cure, after a ripe fruit or a flower.
+  {
+    who: 'thing', kind: 'bread', how: 'ate a bite of the stale bread', per: 'go', variant: { note: 'ate a bite of the stale bread' },
+    changes: (g) => ({ hunger: -g.world.breadStaleFill }),
+    when: (g) => `a loaf ${Math.round(g.world.breadStaleSec / 60)} minutes old (a cold one ages ${g.world.breadColdAges} times as fast, one in the ice box switched on not at all): cracked, with crumbs round it`,
+    every: () => ({ min: 10, why: 'only when a loaf is left uneaten that long' }),
+  },
+  {
+    who: 'thing', kind: 'fruit', how: 'ate the fruit: the slow cure that follows', per: 'second', lastsSec: (g) => g.world.plantCureSec, quiet: [...DRIVES],
+    changes: (g) => ALL(-g.world.plantCurePerSec), floors: (g) => ALL(g.world.plantCureFloor), every: fruitEvery,
+  },
+  {
+    who: 'thing', kind: 'plant', how: 'ate the flower: the slow cure that follows', per: 'second', lastsSec: (g) => g.world.plantCureSec, quiet: [...DRIVES],
+    changes: (g) => ALL(-g.world.plantCurePerSec), floors: (g) => ALL(g.world.plantCureFloor), every: flowerEvery,
   },
   // H2b, SK3: a fever (from eating overripe fruit). It aches a little, quietly, for as long as it lasts; and sore and
   // tired climb faster by themselves, which changes how fast they build rather than doing anything itself: listed, not

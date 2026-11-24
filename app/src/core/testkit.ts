@@ -508,6 +508,7 @@ export function appleInstead(s: SimState): WorldObject {
   o.kind = 'food';
   o.state = '';
   o.cls = CLASSES.indexOf('food');
+  delete o.agedSec;
   o.x = 58;
   o.homeX = 58;
   o.on = -1;
@@ -593,6 +594,7 @@ export function asVersion8Save(s: SimState): string {
     if (o.kind !== 'bread') continue;
     o.kind = 'food';
     o.state = '';
+    delete o.agedSec;
   }
   delete copy.icebox;
   delete copy.fountain;
@@ -708,6 +710,7 @@ export function asR1Save(s: SimState): string {
     if (o.kind !== 'bread') continue;
     o.kind = 'food';
     o.state = '';
+    delete o.agedSec;
   }
   delete (copy as { basket?: unknown }).basket;
   delete copy.fountain;
@@ -828,7 +831,7 @@ export function asVersion17Save(s: SimState): string {
     }
     // (Nor the genome numbers this pass added: a save fills them from the defaults.)
     const h = c.genome.heat as Partial<Genome['heat']>;
-    for (const k of ['warmPerSec', 'warmFull', 'warmUpTo', 'bedBlanket', 'cauldronHeatSec', 'cauldronCoolHalfSec', 'warmBreadCalm', 'warmBreadFun', 'torchSight'] as const) delete h[k];
+    for (const k of ['warmPerSec', 'warmFull', 'warmUpTo', 'bedBlanket', 'cauldronHeatSec', 'cauldronCoolHalfSec', 'hotBreadCalm', 'hotBreadFun', 'torchSight'] as const) delete h[k];
     delete (c.genome.world as Partial<Genome['world']>).lampSight;
     delete (c.genome.world as Partial<Genome['world']>).candleSight;
     delete (c.genome.lang as Partial<Genome['lang']>).obeyWithinSec;

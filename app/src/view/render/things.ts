@@ -4,7 +4,7 @@
 
 import { drawFanBot } from './fan.ts';
 import type { SimState } from '../../core/index.ts';
-import { CLASSES, COLD, HOT, TICK_HZ, VERBS, heightOf, potHeat, traitOf, wallSpotIndex } from '../../core/index.ts';
+import { CLASSES, COLD, HOT, TICK_HZ, VERBS, heightOf, potHeat, traitOf, wallSpotIndex, staleLoaf } from '../../core/index.ts';
 import { lightRangeOf } from '../../core/overrides.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawFallenFruit } from './fruit.ts';
@@ -607,6 +607,14 @@ export function drawTraitMark(ctx: CanvasRenderingContext2D, s: SimState, o: Sim
 
 /** Warm bread (11/22): a wisp of steam over the loaf while it is warm (by shape, never colour). */
 function drawWarmLoaf(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, time: number): void {
+  // (FD: and frost along a cold loaf's top: it keeps longer.)
+  const stale = staleLoaf(s.critters[0].genome, o);
+  if (traitOf(s, o) === COLD) {
+    const left = o.state === 'last bite' ? 1 : o.state === 'bitten' ? 2 : 3;
+    const y = FLOOR_Y - (stale ? 21 : 30);
+    for (let k = 0; k < left; k++) drawFrostLine(ctx, x - 24 + k * 16, y + (k === 0 ? 6 : 1), x - 16 + k * 16, y, x - 10 + k * 16, y + 3);
+    return;
+  }
   if (traitOf(s, o) !== HOT) return;
   // (Over its middle as it is eaten from the right: see drawLoaf.)
   const bites = o.state === 'last bite' ? 2 : o.state === 'bitten' ? 1 : 0;

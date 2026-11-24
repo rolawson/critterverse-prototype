@@ -50,3 +50,5 @@ export { HOT, COLD, airFor, bodyTrait, bodyStrength, traitOf, cauldronWarmth, po
 export { feverish, feverPace, sickStrength, SICK } from './fever.ts';
 export { BODY_FEELS } from './types.ts';
 export { inFlower, fruitOnPlant } from './world.ts';
+// (FD: stale bread.)
+export { staleLoaf } from './things/bread.ts';

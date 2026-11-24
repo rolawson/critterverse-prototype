@@ -236,6 +236,8 @@ export interface WorldObject {
    * `fruitRotSec`, then gone. Missing while it is on the plant (away).
    */
   fellAt?: number;
+  /** The loaf (FD): seconds it has aged since it came out of the box (slower cold, not at all in the ice box switched on). Missing: none. */
+  agedSec?: number;
   /** The fan bot (H3) while it flies: the way it is going along the room, 1 or -1. Missing while it isn't flying. */
   dir?: number;
 }
@@ -360,6 +362,8 @@ export interface PetState {
    */
   cureUntil: number;
   cureDrives: number[];
+  /** The plant's slow cure (FD): until this tick every ailment eases a little (a ripe fruit or a flower eaten). -1 when not. */
+  plantCureUntil: number;
   /**
    * What it has come to expect (Rob, 11/21: disappointment; see `mind` in the genome): for each thing it has done
    * something to ("eat soup", "jump bed"), how much that eased each feeling, by drive, before it got used to it; and for
@@ -759,6 +763,8 @@ type SimEventOf =
   | { type: 'urnFilled'; tick: number }
   /** You put a thing in the ice box, or took one out (H2a). */
   | { type: 'icebox'; tick: number; kind: KindName; put: boolean }
+  /** A loaf went stale (FD). */
+  | { type: 'stale'; tick: number }
   /** The plant dropped a fruit, a fruit went overripe, or an overripe one was gone (H2b, TE14). */
   | { type: 'fruit'; tick: number; what: 'fell' | 'overripe' | 'gone' }
   /** The fan bot blew out a lit candle or the lit torch (H3). */
