@@ -7,7 +7,7 @@ import type { Thinking } from '../core/index.ts';
 type Caution = Thinking['caution'];
 
 const NS = 'http://www.w3.org/2000/svg';
-const SIGN = 'M1 1 H13 L7 12.4 Z';
+const SIGN = 'M1 1 H13 L7 12.2 Z';
 
 function shape(tag: string, attrs: Record<string, string>): SVGElement {
   const n = document.createElementNS(NS, tag);
@@ -16,8 +16,8 @@ function shape(tag: string, attrs: Record<string, string>): SVGElement {
 }
 
 const bang = (color: string): SVGElement[] => [
-  shape('path', { d: 'M7 3.1 V6.1', stroke: color, 'stroke-width': '1.7', 'stroke-linecap': 'round' }),
-  shape('circle', { cx: '7', cy: '8.5', r: '1', fill: color }),
+  shape('path', { d: 'M7 3 V5.9', stroke: color, 'stroke-width': '1.6', 'stroke-linecap': 'round' }),
+  shape('circle', { cx: '7', cy: '8.1', r: '0.95', fill: color }),
 ];
 
 /** What the mark looks like for this feeling now: none, solid (moving away) or outlined (wary). */
@@ -32,9 +32,9 @@ export function cautionSaid(c: Caution): string {
   return `cautious, ${sec} ${sec === 1 ? 'second' : 'seconds'} left`;
 }
 
-/** The mark itself, about 12 pixels across. Hidden until `setCautionMark`. */
+/** The mark itself, drawn 1:1 in the small bars. Hidden until `setCautionMark`. */
 export function cautionMark(): SVGElement {
-  const svg = shape('svg', { class: 'cmark', viewBox: '-1 -1 16 15.4', width: '14', height: '13.5', 'aria-hidden': 'true', hidden: '' });
+  const svg = shape('svg', { class: 'cmark', viewBox: '-1 -1 16 15.4', width: '16', height: '15.4', 'aria-hidden': 'true', hidden: '' });
   svg.dataset.look = 'none';
   return svg;
 }
