@@ -185,7 +185,12 @@ describe('TE: making tea', () => {
     step(s, [{ type: 'toggle', id: torch.id }]);
     step(s, [{ type: 'move', id: urn.id, x: torch.x }]);
     step(s, [{ type: 'move', id: torch.id, x: urn.x }]);
-    expect(runUntil(s, () => traitOf(s, urn) === HOT, ticks(400))).toBe(true);
+    // (TP: the critter is kept at the far end, as it may otherwise carry the urn off before it is hot.)
+    const hot = (): boolean => {
+      me0(s).pet.x = 335;
+      return traitOf(s, urn) === HOT;
+    };
+    expect(runUntil(s, hot, ticks(400))).toBe(true);
     // (Whatever it did with the urn meanwhile.)
     me0(s).pet.holding = -1;
     urn.on = -1;

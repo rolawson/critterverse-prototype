@@ -657,7 +657,8 @@ function canGesture(id: number): boolean {
   const o = latest?.objects.find((t) => t.id === id);
   if (!latest || !o || !o.present || o.kind === 'hand' || latest.critters.some((c) => c.pet.holding === id)) return false;
   const me = selectedCritter(latest);
-  return !me.pet.dead && inSight(latest, me, o.x);
+  // (Nor while it sleeps, its eyes shut: TP.)
+  return !me.pet.dead && !me.pet.asleep && inSight(latest, me, o.x);
 }
 function gestureNow(now: number): number | null {
   return gestureBadge && now < gestureBadge.until ? gestureBadge.id : null;
@@ -798,7 +799,13 @@ let press: {
   /** For a piece pressed by touch: when, and where on the page (a quick swipe scrolls the room instead). */
   touchAt?: number;
   startClientX?: number;
+  /** For a thing: when it was pressed. Held this long, it is a grab, not a tap (TP). */
+  at?: number;
+  /** Pressed beside the thing, not on it: a tap still finds it, but it can't be dragged from there. */
+  beside?: boolean;
 } | null = null;
+/** A press this long on a thing is a grab (Rob, 11/24: "tap and hold"): let go without moving it, nothing was tapped. */
+const GRAB_MS = 400;
 /** On a touch screen, hold a piece this long before dragging it; a quicker swipe over it scrolls the room (R1 review). */
 const PIECE_HOLD_MS = 300;
 let dragging: { id: number; x: number; y: number } | null = null;
@@ -936,7 +943,7 @@ canvas.addEventListener('pointerdown', (e) => {
     // pointer moves or lets go.
     // (H2a: or the loaf.)
     const fruit = food ? latest.objects.find((o) => (o.kind === 'food' || o.kind === 'bread') && o.present) : undefined;
-    press = { startX: p.x, startY: p.y, cls: fruit?.cls ?? hit.cls, id: fruit?.id ?? hit.id, food, dragging: false };
+    press = { startX: p.x, startY: p.y, cls: fruit?.cls ?? hit.cls, id: fruit?.id ?? hit.id, food, dragging: false, at: performance.now() };
     // (H2a: a drag from the ice box takes out what is in it.)
     pressFromIcebox = !fruit && latest.objects.find((o) => o.id === hit.id)?.kind === 'icebox';
     canvas.setPointerCapture(e.pointerId);
@@ -952,10 +959,10 @@ canvas.addEventListener('pointerdown', (e) => {
     patBadge = { who: hit.who, until: performance.now() + BADGE_MS };
     showCardOf(hit.who);
   } else {
-    client.send({ type: 'point', cls: hit.cls });
-    cardKind = latest.objects.find((o) => o.id === hit.id)?.kind ?? cardKind;
-    openBadgeFor(hit.id);
-    hintForTapped(hit.id);
+    // (TP: a tap once the finger lifts, as on the thing itself. Until then it may be a grab that missed.)
+    press = { startX: p.x, startY: p.y, cls: hit.cls, id: hit.id, food: false, dragging: false, at: performance.now(), beside: true };
+    canvas.setPointerCapture(e.pointerId);
+    return;
   }
   cursorAfterTap(e);
 });
@@ -977,6 +984,11 @@ canvas.addEventListener('pointermove', (e) => {
   // (A piece of the room's structure shows it can be dragged: R1.)
   canvas.classList.toggle('onpiece', !press && !!latest && hitTest(latest, p.x, p.y)?.kind === 'piece');
   if (!press) return;
+  if (press.beside) {
+    // (Moved off it, it is no tap: nothing is picked up, and nothing is pointed at.)
+    if (Math.hypot(p.x - press.startX, p.y - press.startY) > DRAG_PX) press = null;
+    return;
+  }
   if (
     press.piece &&
     press.touchAt !== undefined &&
@@ -1038,8 +1050,8 @@ function onBadge(s: SimState, x: number, y: number): boolean {
   return who !== null && patBadgeAt(s, who, x, y) !== null;
 }
 
-// While you drag a thing it is in your hand in the room: it moves with the hand, so the pet sees it move, and holding it
-// up in its sight shows it to the pet (twelfth pass). Only news is sent: a hand at rest needs none.
+// While you drag a thing it is in your hand in the room, and it moves with the hand. No critter's eye follows it (TP, Rob);
+// a word said while you hold it up in its sight is about it. Only news is sent: a hand at rest needs none.
 let heldSent: { id: number; x: number; at: number } | null = null;
 function holdAt(id: number, px: number): void {
   const x = pxToRoom(px);
@@ -1087,6 +1099,8 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
     return;
   }
   const p = stagePoint(e);
+  // (TP: your hand doesn't stay where it set the thing down, to be looked at. A mouse brings it back when it moves.)
+  if (done.dragging) handAway();
   if (done.dragging) {
     // Food let go over the pet: it takes it from your hand. Anything else (food included) is put down where you let go.
     // Let go over the floating platform's top, it is put up there (anything but the furniture). Over a shelf, on the
@@ -1106,6 +1120,11 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
   // A click on a thing: point at it, so the next word is its name, and show its button if it has one. (And its card,
   // if the numbers are on.)
   if (wasHeld) client.send({ type: 'hold', id: -1 });
+  // (TP, Rob: held, it was a grab, and a grab tells no critter anything.)
+  if (done.at !== undefined && performance.now() - done.at >= GRAB_MS) {
+    closeBadges();
+    return;
+  }
   client.send({ type: 'point', cls: done.cls });
   cardKind = latest.objects.find((o) => o.id === done.id)?.kind ?? cardKind;
   openBadgeFor(done.id);

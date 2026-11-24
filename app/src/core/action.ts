@@ -8,6 +8,7 @@ import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import { FLOOR, GRABBABLE, HEARD_QUIET, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, VERB_DEFS, classIndexFor } from './world.ts';
 import { SLEEP, TIREDNESS, secToTicks } from './base.ts';
 import { noteActedOn } from './cries.ts';
+import { setOff } from './crowd.ts';
 import { startedAction } from './teaching.ts';
 import { heldByOther } from './critters.ts';
 import { CRITTER } from './others.ts';
@@ -281,6 +282,8 @@ export function beginAction(s: SimState, me: Critter, ev: SimEvent[]): void {
     if ((VERB_DEFS[verb].needsContact || goesOnto) && (Math.abs(standSpot(s, me, obj, verb) - pet.x) > 0.5 || needsLadder(s, me, obj, verb))) pet.phase = 'approach';
     else if (verb !== 'leave' && obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
   }
+  // (TP: the other, walking to the same thing from further off, thinks again.)
+  setOff(s, me);
   ev.push({ type: 'decided', tick: s.tick, verb, target: CLASSES[pet.attention] as ClassName });
   noteActedOn(s, me);
   // (11/22: and, for the teaching report, whether this carries out what it was told.)

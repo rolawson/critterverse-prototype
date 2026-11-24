@@ -34,6 +34,7 @@ export function newborn(id: number, genome: Genome, x: number, born = 0): Critte
       heardNoun: zeros(CLASSES.length),
       heardVerb: zeros(VERBS.length),
       pointed: zeros(CLASSES.length),
+      drawn: 0,
       shown: zeros(CLASSES.length),
       called: 0,
       selected: 0,

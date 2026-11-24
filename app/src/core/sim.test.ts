@@ -192,8 +192,9 @@ describe('the player', () => {
     expect(s.critters[0].brain.pointed[CLASSES.indexOf('food')]).toBe(0);
   });
 
-  it('draws the pet\'s eye by pointing', () => {
-    let looked = 0;
+  it('draws the pet\'s eye by snapping, and less often by pointing (TP, Rob: a tap is much weaker than a Snap)', () => {
+    const looked = { point: 0, snap: 0 };
+    for (const how of ['point', 'snap'] as const)
     for (let seed = 1; seed <= 20; seed++) {
       const s = createSim(seed);
       run(s, ticks(8));
@@ -201,10 +202,12 @@ describe('the player', () => {
       // You can't point at an empty plate: wait for the food to come back. (Thirteenth pass: nor at a thing it can't see
       // from where it is, so wait for that too, as a person told "it can't see that from here" would.)
       for (let i = 0; i < 600 && !(s.objects[target].present && inSight(s, s.critters[0], s.objects[target].x)); i++) step(s);
-      step(s, [{ type: 'point', cls: target }]);
+      step(s, [{ type: how, cls: target }]);
       run(s, ticks(1));
-      if (s.critters[0].pet.attention === target) looked++;
+      if (s.critters[0].pet.attention === target) looked[how]++;
     }
-    expect(looked).toBeGreaterThanOrEqual(17);
+    expect(looked.snap).toBeGreaterThanOrEqual(14);
+    expect(looked.point).toBeLessThan(looked.snap);
+    expect(looked.point).toBeGreaterThanOrEqual(6);
   });
 });

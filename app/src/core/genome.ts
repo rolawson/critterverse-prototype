@@ -158,8 +158,26 @@ export interface Genome {
     /** The player pointing at something draws the eye. */
     pointPull: number;
     pointHalfLifeSec: number;
-    /** A tap on a thing, with no word for an action ringing, is "look at this": looking counts this much more (TU). */
-    tapLook: number;
+    /** A tap it noticed, with nothing said, is "look at this": for that moment looking counts this much more (TU, TP). */
+    lookAtTap: number;
+    /**
+     * TP (Rob, 11/24): a tap or a Snap on a thing works by how far the critter is from it and how far it sees now, and
+     * never out of its sight. Within `gestureNear` of the thing it is the `Near` chance, falling in a straight line to the
+     * `Far` chance at the edge of its sight (which the lights move out). `snapCome`: it comes. `snapLook`: it looks, at
+     * least. `tapGo`: the tap draws it as a Snap does (no "come" in it). `tapSee`: it looks, at least. A tap makes no
+     * sound: on a thing behind its back it counts `tapBehind` as much.
+     */
+    gestureNear: number;
+    snapComeNear: number;
+    snapComeFar: number;
+    snapLookFar: number;
+    tapGoNear: number;
+    tapGoFar: number;
+    tapSeeNear: number;
+    tapSeeFar: number;
+    tapBehind: number;
+    /** A look at a thing you tapped lasts while the tap is at least this fresh (it starts at 1 and fades). Then its eye is its own. */
+    tapLooksTo: number;
     /**
      * The player showing it a thing (holding it up in its sight) draws the eye this much, and for this long after it is
      * put down (twelfth pass). Separate from pointing, so the two can be measured apart.
@@ -957,6 +975,16 @@ export interface Genome {
     pullMost: number;
     followFrom: number;
     /**
+     * TP (Rob, 11/24): what the other critter is using, or is nearer to on its way there, catches its eye this much less
+     * and is this much less worth touching, so the two don't do the same thing at once or fight over food. Not for what
+     * shares well (`SHARED`), and not when you told it. In full while its strongest feeling is at `takenCalm` or less, not at
+     * all at `takenDesperate` or more.
+     */
+    takenEye: number;
+    takenDo: number;
+    takenCalm: number;
+    takenDesperate: number;
+    /**
      * C2 (MC4, MC5): talking to each other. It hears what the other says within `hearRange` steps, awake. A word the
      * other says about what both are looking at (or doing), or the other's name for itself while it looks at the other,
      * teaches it at `hearShare` of the rate your words do. It warns the other off a thing that hurt it ("no candle") at
@@ -1342,7 +1370,17 @@ export function defaultGenome(): Genome {
       seenShare: 0.5,
       pointPull: 2.0,
       pointHalfLifeSec: 3,
-      tapLook: 0.8,
+      lookAtTap: 1.2,
+      gestureNear: 12,
+      snapComeNear: 1,
+      snapComeFar: 0.15,
+      snapLookFar: 0.5,
+      tapGoNear: 0.45,
+      tapGoFar: 0.05,
+      tapSeeNear: 0.95,
+      tapSeeFar: 0.2,
+      tapBehind: 0.6,
+      tapLooksTo: 0.5,
       showPull: 2.0,
       showHalfLifeSec: 3,
       sightShare: 0.5,
@@ -1852,6 +1890,10 @@ export function defaultGenome(): Genome {
       pullFull: 0.5,
       pullMost: 1.25,
       followFrom: 0.3,
+      takenEye: 0.5,
+      takenDo: 0.4,
+      takenCalm: 0.3,
+      takenDesperate: 0.7,
       // (C2, 11/22: defaults, not tuned. Hearing about a third of the room; half the learning of your words, since
       // nobody pats.)
       hearRange: 120,

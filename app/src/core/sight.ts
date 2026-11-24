@@ -3,6 +3,7 @@
 
 import { applyDriveChanges, driftDrive } from './chemistry.ts';
 import type { Genome } from './genome.ts';
+import { COMES } from './gesture.ts';
 import { felt, sourceOf } from './mind.ts';
 import { lowMods } from './low.ts';
 import { otherOf } from './others.ts';
@@ -63,7 +64,10 @@ export function inEarshot(s: SimState, me: Critter, x: number): boolean {
 export function showThing(me: Critter, cls: number): void {
   me.brain.shown.fill(0);
   me.brain.shown[cls] = 1;
+  // (TP: a Snap on this thing stands while you carry it.)
+  const snapped = me.brain.drawn === COMES ? me.brain.pointed[cls] : 0;
   me.brain.pointed.fill(0);
+  me.brain.pointed[cls] = snapped;
   me.brain.called = 0;
   me.brain.selected = 0;
 }
