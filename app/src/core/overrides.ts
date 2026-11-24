@@ -103,6 +103,31 @@ export function senseOverride(kind: KindName, sense: 'light' | 'sound' | 'heat',
 export function lightRangeOf(kind: KindName, given: number): number {
   return senseOverride(kind, 'light', 'range') ?? given;
 }
+/**
+ * How hot things are (Rob, 11/24: the temperatures should be editable), 0 coldest to 1 hottest: key `Temperature|hotSoup`.
+ * The game's own numbers are the genome's (`heat`, and `sick.fever` for a fever); these are swapped in where they're read,
+ * so they reach saved critters too.
+ */
+export const TEMP_NAMES = ['hotSoup', 'coldSoup', 'roomAir', 'fountainWater', 'iceboxCold', 'fever'] as const;
+export type TempName = (typeof TEMP_NAMES)[number];
+export const TEMP_LIMITS = { min: 0, max: 1 };
+/** (A fever only warms: its lowest is the middle of the bar, no fever heat at all.) */
+export const tempLimits = (name: TempName): { min: number; max: number } => (name === 'fever' ? { min: 0.5, max: 1 } : TEMP_LIMITS);
+export const tempKey = (name: TempName): string => `Temperature|${name}`;
+/** Is this key a temperature, and which? */
+export function tempKeyName(key: string): TempName | null {
+  return TEMP_NAMES.find((n) => tempKey(n) === key) ?? null;
+}
+/** Rob's temperature if he set one, else the game's. */
+export function tempOf(name: TempName, given: number): number {
+  if (!any) return given;
+  const v = overrides[tempKey(name)];
+  return typeof v === 'number' ? v : given;
+}
+/** How far from the middle to hot a fever warms the body (`warmShare`), from Rob's temperature if he set one. */
+export function feverShare(given: number): number {
+  return (tempOf('fever', 0.5 + given * 0.5) - 0.5) / 0.5;
+}
 /** Bumped whenever the numbers change, so world.ts's wrapped senses are rebuilt. */
 let version = 0;
 export const overridesVersion = (): number => version;

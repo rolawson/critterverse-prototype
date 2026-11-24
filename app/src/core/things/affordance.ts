@@ -6,7 +6,7 @@ import type { Affordance } from '../world.ts';
 import { affordanceFor as affordanceFrom } from '../world.ts';
 import { dollBeside } from './doll.ts';
 import { staleLoaf } from './bread.ts';
-import { withOverrides } from '../overrides.ts';
+import { withOverrides, tempOf } from '../overrides.ts';
 
 /** What the verb does to the thing for this critter, with Rob's own numbers from the dashboard's edit mode swapped in last (overrides.ts). */
 export function affordanceFor(s: SimState, me: Critter, verb: VerbName, obj: WorldObject | null): Affordance | null {
@@ -87,7 +87,7 @@ export const TEA_COLD = 'drank the cold tea (soothing)';
 /** What a drink of water does at its warmth (H2b, TE18). */
 export function waterByWarmth(me: Critter, obj: WorldObject, a: Affordance): Affordance {
   const h = me.genome.heat;
-  const t = typeof obj.temp === 'number' ? obj.temp : h.fountainWater;
+  const t = typeof obj.temp === 'number' ? obj.temp : tempOf('fountainWater', h.fountainWater);
   // (TE, Rob 11/23: "cold tea soothes sore a little less but upset and boredom more".)
   if (obj.state === 'tea') {
     const w = me.genome.world;

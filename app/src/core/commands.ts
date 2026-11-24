@@ -27,6 +27,7 @@ import { pressBreadBox } from './things/bread.ts';
 import { putInIcebox, switchIcebox, takeFromIcebox } from './things/icebox.ts';
 import { switchFan } from './things/fan.ts';
 import { pull } from './things/tea.ts';
+import { tempOf } from './overrides.ts';
 
 /**
  * What the player did, for every critter it reaches (C1a, MC9): every critter hears words, and anything done to the room
@@ -418,7 +419,7 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
     s.urn.drinks = g.world.urnDrinks;
     setState(o, 'full');
     // (H2b: a debug refill, as the fountain's: cold since H3.)
-    o.temp = g.heat.fountainWater;
+    o.temp = tempOf('fountainWater', g.heat.fountainWater);
     catchEye(s, o, g.world.fillCatch);
     ev.push({ type: 'toggled', tick: s.tick, kind: o.kind, state: o.state });
     return;

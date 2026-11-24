@@ -14,6 +14,7 @@ import { CLASSES, DRIVES, TICK_HZ, TRAITS, VERBS } from './types.ts';
 import type { Heat } from './world.ts';
 import { FLOOR, sensesOf } from './world.ts';
 import { heightOf, worldGenome } from './room.ts';
+import { tempOf } from './overrides.ts';
 
 export const HOT = TRAITS.indexOf('hot');
 export const COLD = TRAITS.indexOf('cold');
@@ -43,7 +44,8 @@ export function cauldronWarmth(o: WorldObject): number {
 /** The warmth a cauldron left alone settles at (HC): its soup as warm as the room's air, neither hot nor cold. */
 export function potRest(g: Genome): number {
   const h = g.heat;
-  return Math.min(1, Math.max(0, (h.roomAir - h.coldSoup) / Math.max(1e-6, h.hotSoup - h.coldSoup)));
+  const cold = tempOf('coldSoup', h.coldSoup);
+  return Math.min(1, Math.max(0, (tempOf('roomAir', h.roomAir) - cold) / Math.max(1e-6, tempOf('hotSoup', h.hotSoup) - cold)));
 }
 
 /** How far from the room's warmth a cauldron is: 1 at its hottest, 0 as warm as the room, -1 at its coldest (HC). */
@@ -56,7 +58,8 @@ export function potHeat(g: Genome, o: WorldObject): number {
 /** The soup this cauldron fills a bowl with now (11/22): from cold soup to hot soup, by its warmth (H1: by its fire). */
 export function cauldronSoup(s: SimState, o: WorldObject): number {
   const h = worldGenome(s).heat;
-  return h.coldSoup + (h.hotSoup - h.coldSoup) * cauldronWarmth(o);
+  const cold = tempOf('coldSoup', h.coldSoup);
+  return cold + (tempOf('hotSoup', h.hotSoup) - cold) * cauldronWarmth(o);
 }
 
 /**
@@ -96,7 +99,7 @@ export function warmthAt(s: SimState, g: Genome, x: number, up: number, skip = -
  * Not clamped: right by a fire the air is hotter than any body can get.
  */
 export function airAt(s: SimState, g: Genome, x: number, up: number, skip = -1): number {
-  return g.heat.roomAir + warmthAt(s, g, x, up, skip);
+  return tempOf('roomAir', g.heat.roomAir) + warmthAt(s, g, x, up, skip);
 }
 
 /** Resting or asleep on the bed (11/22): its blanket. On the floor, within the bed's warmth. */

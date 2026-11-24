@@ -1,10 +1,10 @@
 // The dashboard edit mode's layer: Rob's numbers swap in by the same key the dashboard carries, and are off unless something sets them.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { actionEffectKeys, cleanEffects, effectRows, senseRows } from './effect-rows.ts';
-import { NEARBY, setEffectOverrides, withOverrides } from './overrides.ts';
+import { actionEffectKeys, cleanEffects, effectRows, senseRows, tempRows } from './effect-rows.ts';
+import { NEARBY, TEMP_NAMES, feverShare, setEffectOverrides, tempKey, withOverrides } from './overrides.ts';
 import { tickFountainSound } from './things/fountain.ts';
-import { airAt } from './heat.ts';
+import { airAt, cauldronSoup } from './heat.ts';
 import { BOREDOM, TIREDNESS } from './base.ts';
 import { defaultGenome } from './genome.ts';
 import { CLASSES, DRIVES } from './types.ts';
@@ -294,5 +294,27 @@ describe('nearby effects', () => {
     expect(() => cleanEffects({ [KEY]: 5 })).toThrow(/Out of range/);
     expect(() => cleanEffects({ 'Fountain|nearby|range': 300 })).toThrow(/Out of range/);
     expect(() => cleanEffects({ 'Ball|hearing the fountain|tiredness|nearby': 0.1 })).toThrow(/Not an effect/);
+  });
+});
+
+describe('how hot things are (Rob, 11/24: editable)', () => {
+  afterEach(() => setEffectOverrides({}));
+  it('each temperature is a known key with the game\'s own number, kept in its limits', () => {
+    expect(tempRows().map((r) => r.key)).toEqual(TEMP_NAMES.map(tempKey));
+    expect(cleanEffects({ 'Temperature|hotSoup': 0.8 })).toEqual({ 'Temperature|hotSoup': 0.8 });
+    expect(() => cleanEffects({ 'Temperature|hotSoup': 1.2 })).toThrow();
+    expect(() => cleanEffects({ 'Temperature|fever': 0.4 })).toThrow();
+    expect(() => cleanEffects({ 'Temperature|nothing': 0.4 })).toThrow();
+  });
+  it('a temperature he sets is the one the game uses, on a critter already alive', () => {
+    const s = createSim(1, undefined, 'full');
+    const pot = s.objects.find((o) => o.kind === 'cauldron')!;
+    pot.warmth = 1;
+    expect(cauldronSoup(s, pot)).toBeCloseTo(s.critters[0].genome.heat.hotSoup);
+    const far = airAt(s, s.critters[0].genome, 200, 0);
+    setEffectOverrides({ 'Temperature|hotSoup': 0.7, 'Temperature|roomAir': 0.6, 'Temperature|fever': 1 });
+    expect(cauldronSoup(s, pot)).toBeCloseTo(0.7);
+    expect(airAt(s, s.critters[0].genome, 200, 0) - far).toBeCloseTo(0.1);
+    expect(feverShare(0.5)).toBeCloseTo(1);
   });
 });

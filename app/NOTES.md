@@ -2654,3 +2654,9 @@ Rob, 11/23: "hot water can be made into very medicinal tea". His calls: a leaf, 
 - **Code:** `things/tea.ts`; `waterByWarmth` in `things/affordance.ts`; the buttons are `iceboxItemSpots` in `render/overlays.ts`; art in `render/garden.ts`. Tests: `te.test.ts` (16).
 - **Measured:** 600 newborns alone, 20 minutes: 108 die, 5.40 of 30, each one the same as with FD (6.05 at HC). With nobody to pull a leaf nothing changes. The dashboard's 30: 7 alone, 0 with a light touch (5 and 0 at HC; 30 is few). Not measured: how often a critter makes tea by itself.
 - **Checked:** the full tests, the build, the dashboard's tests. In the running game: two leaves and the flower pulled by their buttons, its plum falling, a leaf dragged onto the steaming urn, the log rows. A sheet of every look in color, grayscale and a red-green simulation: tea is darker, with pale leaves floating in it; steam and frost as on water. Not seen: the phone.
+
+## Dashboard: looks, cues and temperatures (Rob, 11/24)
+
+- **By thing:** 130 px pictures of the looks that change what a thing does, with the game's own action drawings (`view/icons.ts`) before each line. **By feeling:** each thing is a small picture with a short name. **The room:** one label a thing, in rows that never meet, and each thing in the picture can be tapped.
+- **Temperatures:** six can be set in edit mode (hot soup, chilled soup, the room's air, fountain water, the ice box, a fever), saved in `effects.json` as `Temperature|hotSoup` and so on, and read through `tempOf` (`core/overrides.ts`), so they reach saved critters. A fresh loaf and soup from a pot left alone follow the room's air. Nothing changes until one is set. A room's first soup, water and bread, and a newborn's body, still start at the middle.
+- **Edit mode** is only in the game's own copy (`npm run dev`, then `/dashboard/`); elsewhere the page now says it is look-only.
