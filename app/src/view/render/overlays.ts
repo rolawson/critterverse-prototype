@@ -2,7 +2,7 @@
 // and the Pat and Scold buttons beside a critter. Where each sits, and whether a point is on one.
 
 import type { Critter, SimState } from '../../core/index.ts';
-import { FLOOR_Y, PLATFORM_TOP, ellipse, roomToPx, standPx, view } from './stage.ts';
+import { FLOOR_Y, PLATFORM_TOP, STAGE_H, ellipse, roomToPx, standPx, view } from './stage.ts';
 import { wallSpotIndex } from '../../core/index.ts';
 import { TORCH_HANG, heldLift } from './things.ts';
 import { iconSvg } from '../icons.ts';
@@ -239,6 +239,34 @@ export function patBadgeSpot(me: Critter, petPx: number): { pat: Pill; scold: Pi
   return { pat: { x: pat, y, w, h }, scold: { x: scold, y, w, h } };
 }
 
+/**
+ * Snap ("come to this") and Wag ("stay off this") for a thing you tapped (TU, Rob: on the thing, with Pat and Scold staying
+ * on the critter), each side of it, under it, so neither covers what it looks like nor its own button. Kept inside the window.
+ */
+export function gestureSpot(s: SimState, o: SimState['objects'][number], x: number): { snap: Pill; wag: Pill } | null {
+  if (!o.present || o.kind === 'hand') return null;
+  const k = Math.max(0.2, badgeScale.k);
+  const w = PILL_W / k;
+  const h = PILL_H / k;
+  const side = w / 2 + PILL_GAP / 2 / k;
+  // (The fan's own button is below it.)
+  const y = Math.min(STAGE_H - h / 2 - 4 / k, FLOOR_Y + (o.kind === 'fan' ? 66 : 42) - heldLift(s, o));
+  const lo = view.left + 4 + w + PILL_GAP / 2 / k;
+  const hi = view.left + view.width - 4 - w - PILL_GAP / 2 / k;
+  const mid = Math.min(Math.max(x, Math.min(lo, hi)), Math.max(lo, hi));
+  return { snap: { x: mid - side, y, w, h }, wag: { x: mid + side, y, w, h } };
+}
+
+/** Is this point on the Snap or the Wag of the thing you tapped? Which, or null. */
+export function gestureAt(s: SimState, id: number | null | undefined, px: number, py: number): 'snap' | 'wag' | null {
+  const o = id === null || id === undefined ? undefined : s.objects.find((t) => t.id === id);
+  const b = o ? gestureSpot(s, o, roomToPx(o.x)) : null;
+  if (!b) return null;
+  const k = Math.max(0.2, badgeScale.k);
+  const on = (p: Pill): boolean => Math.abs(px - p.x) <= p.w / 2 + 2 / k && Math.abs(py - p.y) <= Math.max(p.h, PILL_REACH / k) / 2;
+  return on(b.snap) ? 'snap' : on(b.wag) ? 'wag' : null;
+}
+
 const iconImages = new Map<IconName, HTMLImageElement>();
 function iconImage(name: IconName): HTMLImageElement | null {
   let img = iconImages.get(name);
@@ -251,7 +279,9 @@ function iconImage(name: IconName): HTMLImageElement | null {
 }
 
 /** Draw one of the two pills: the icon, then the word. Blue for Pat and orange for Scold, and always the word as well. */
-export function drawPill(ctx: CanvasRenderingContext2D, p: Pill, which: 'pat' | 'scold', hot: boolean): void {
+const PILL_WORD = { pat: 'Pat', scold: 'Scold', snap: 'Snap', wag: 'Wag' };
+
+export function drawPill(ctx: CanvasRenderingContext2D, p: Pill, which: 'pat' | 'scold' | 'snap' | 'wag', hot: boolean): void {
   const k = Math.max(0.2, badgeScale.k);
   ctx.save();
   ctx.beginPath();
@@ -259,7 +289,7 @@ export function drawPill(ctx: CanvasRenderingContext2D, p: Pill, which: 'pat' | 
   ctx.fillStyle = hot ? '#fff3dc' : '#fffdf8';
   ctx.fill();
   ctx.lineWidth = (hot ? 2.5 : 1.5) / k;
-  ctx.strokeStyle = which === 'pat' ? '#2f6fb5' : '#c25a0a';
+  ctx.strokeStyle = which === 'pat' || which === 'snap' ? '#2f6fb5' : '#c25a0a';
   ctx.stroke();
   const img = iconImage(which);
   const size = 20 / k;
@@ -268,7 +298,7 @@ export function drawPill(ctx: CanvasRenderingContext2D, p: Pill, which: 'pat' | 
   ctx.font = `700 ${12 / k}px system-ui, sans-serif`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillText(which === 'pat' ? 'Pat' : 'Scold', p.x - p.w / 2 + 5 / k + size + 4 / k, p.y + 1 / k);
+  ctx.fillText(PILL_WORD[which], p.x - p.w / 2 + 5 / k + size + 4 / k, p.y + 1 / k);
   ctx.restore();
 }
 
