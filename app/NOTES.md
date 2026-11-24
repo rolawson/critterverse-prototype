@@ -920,7 +920,7 @@ P4 holds and is faster. P2's drop is section 3: a tap at a thing out of its sigh
 
 ### Section 7's "eat" fix: a yuck teaches "not that" (11/20, its own commit)
 
-From the section 7 session's note (`research/teaching-three-words.md`, branch `claude/pass-13-words-00db3f`), items 2 to 6 of "The proposed change, in full". Rob said yes to it on 11/20. Item 1, the eyes-shut line for "sleep", is left out (Rob: "Not now").
+From the section 7 session's note (`research/teaching-three-words.md`), items 2 to 6 of "The proposed change, in full". Rob said yes to it on 11/20. Item 1, the eyes-shut line for "sleep", is left out (Rob: "Not now").
 
 - **What it does.** Biting the ball or chewing the bed (any of 14 yucks) still upsets it as before, and now also teaches a lesson of its own, about that thing only: "not that", not "don't eat". The lesson is a punishment on a channel of its own (`chem.yuck`), 6 times the punishment the bite's upset gives (`world.yuckLesson`). It fades like punishment and changes no feeling. It reaches the attention layer, and only the decision layer's connections about the thing (seeing it, and each feeling paired with seeing it: `aboutTheThing` in `brain.ts`). Those are the cells a burn spreads on in section 6. Hunger itself and the bias aren't touched.
 - **The 14 yucks** are the note's 12 (biting the ball, chewing and hitting the bed, biting the candle, the jack in both states, the doll, the lamp, the trampoline, the platform, the jambox in both states), plus two this pass made: the lamp switched on is its own class now, and the plant bitten before it flowers. **Default I set:** the flower bitten while it is well is not a yuck, though it is bitter. The same bite is the cure when it is low, and a lesson about the plant in flower would teach it to leave the cure alone too. The tummy ache isn't a yuck either, as the note says.
@@ -2420,6 +2420,20 @@ Rob's play notes of 11/23, layout 1 of the mockups with his changes, then "Yes, 
 - The mic on claude.ai: it isn't in the list of things a page there may ask for (read again 11/23, contract 0.2.47), though that guide's own summary mentions one, so a newer contract may have it. Until then the mic hides itself after the first refused tap, and comes back with the next load.
 - `npm run measure` beyond the balance.
 
+## RS: how far things reach, and sparkles where things go together (11/24, merged into main 11/24)
+
+Screen only. The sim, its numbers and the saves are as before (`reach.test.ts` runs a seeded room with and without asking, and gets the same critter).
+
+- **What's drawn, and its true edge** (`app/src/core/reach.ts` says what and how far; `app/src/view/render/reach.ts` draws it, once per frame from `draw()`):
+  - **Music (jambox, while it plays):** thin waves and small notes (a single note, a pair) both ways, fading out to the distance a critter can hear it (`brain.sightShare` of the lived span, the sim's `inEarshot`; 115 steps in the full room). The best distance, `jamNearRange`, keeps them full.
+  - **Smell (soup, while the bowl is full):** rising curls both ways, fading out at **25 steps**. The sim has no distance for smell (a full bowl catches the eye from anywhere), so 25 is only the picture's: `SOUP_SMELL_REACH`. Behaviour is unchanged.
+  - **Light (the lava lamp, while it is on):** four-pointed pink sparkles, fading out at the light's own `range` (35 steps, Rob's override included). The torch and candle show nothing new: board 7 only draws the lamp.
+  - Faint by default; full for 3 s after you tap the thing, or when it starts (not at load). Off, empty, or off the screen: nothing is drawn. Marks past the room's walls aren't drawn.
+- **Sparkles where things go together** (extends the doll-by-the-bed and urn-by-the-plant glimmer, which still pays and still catches the eye): a ring of cream stars with a thin dark edge over both things for 3 s after they come within range of each other. Each pair is read with the sim's own test (`togethers()`): urn and fountain (`fountainFillRange`, urn not full, still, not held), bowl and cauldron (`heat.fillRange`, bowl empty), torch and candle and torch and cauldron (`heat.lightsWithin`, torch lit). Food into the ice box: the ice box sparkles while a thing you are holding is over it (the same test that puts it in). It only hints: it pays nothing and nothing in the sim reads it.
+- **Never told apart by colour**: notes and waves, curls, stars: three shapes, dark ink on the pale wall. Checked at 393 and 1000 wide, in normal colour, grayscale and the red-green filter.
+- **Cost**: a fixed handful of marks per thing, shapes built once (`Path2D`), flat colours, no gradients, off-screen marks skipped. Drawing the whole room at 393 wide with the jambox, lamp and soup going: 0.35 ms a frame with it, 0.34 ms without (400 frames, Chrome; the two cameras: jambox and lamp, soup; JS time of `draw()`, not paint).
+- **Left alone**: whether the music's waves should also reach a critter up high (the sim hears it from the whole room there; the picture stops at the lived range). The fountain's sound and the lights of the torch and candle have no picture yet.
+
 ### Rob's first look (11/23, after the merge)
 
 - **Pat and Scold were too big.** Over a critter they are 66 by 28 page pixels now (92 by 44), about a speech bubble; a tap counts within 44. In Actions they are tiles the size of the pictures beside them, so the tray is two rows (128 px; it was about 215), and with it open the feelings still end on the first screen.
@@ -2430,7 +2444,7 @@ Rob's play notes of 11/23, layout 1 of the mockups with his changes, then "Yes, 
 - **Aa is at the foot of the page, at the right**, beside Start over. It sat after "because", whose length changes all the time. That line is one line now, whatever it says (two with Aa on), so nothing under it moves. Watched for about 40 s of play, Aa moved only when the hint row came or went, or while the log was still filling its seven rows.
 - With Aa on, the English in the critter line no longer runs over the picture.
 
-## HC: hot, tepid and cold, part 1 (11/23, built on `hot-cold-2`)
+## HC: hot, tepid and cold, part 1 (11/23, merged into main 11/24)
 
 Rob played on his phone and his two critters were cold, hungry, tired and languid. Read from his play records and his save (30 minutes, two critters), then his save run forward with nobody playing:
 
