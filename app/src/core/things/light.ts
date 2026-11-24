@@ -5,7 +5,7 @@ import { driftChanges } from '../chemistry.ts';
 import type { Genome } from '../genome.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
 import { CLASSES, TICK_HZ } from '../types.ts';
-import type { Affordance } from '../world.ts';
+import type { Affordance, Light } from '../world.ts';
 import { sensesOf } from '../world.ts';
 import { lightRangeOf, nearbyChanges } from '../overrides.ts';
 import { setState, upHigh, worldGenome } from '../room.ts';
@@ -34,8 +34,8 @@ function givesLight(cls: number): boolean {
 }
 
 /**
- * Light spoils rest and sleep (thirteenth pass, Rob): within any thing's light (a lit candle, the lava lamp while it is
- * on: its `senses`), tiredness eases at only that light's share of the rate. (Where two lights overlap, the stronger one
+ * Light spoils rest and sleep (thirteenth pass, Rob): within any thing's light (the lava lamp while it is on, a lit
+ * candle close by: its `senses`), tiredness eases at only that light's share of the rate. (Where two lights overlap, the stronger one
  * counts.) 1 when nothing spoils it.
  */
 export function restShare(s: SimState, me: Critter): number {
@@ -43,9 +43,25 @@ export function restShare(s: SimState, me: Critter): number {
   for (const c of s.objects) {
     if (!c.present || me.pet.holding === c.id) continue;
     const light = sensesOf(c.cls).light?.(me.genome);
-    if (light && Math.abs(c.x - me.pet.x) <= light.range) share = Math.min(share, light.restShare);
+    if (light && Math.abs(c.x - me.pet.x) <= wakesWithin(light)) share = Math.min(share, light.restShare);
   }
   return share;
+}
+
+/** How near a light keeps it awake and spoils its rest (SL): all of it, or only `wakes` steps (the candle's). */
+export function wakesWithin(light: Light): number {
+  return light.wakes !== undefined ? Math.min(light.wakes, light.range) : light.range;
+}
+
+/** Is this spot where a light soothes (SL): in its light, but past where it keeps it awake (the candle's outer glow)? */
+export function soothedAt(s: SimState, me: Critter, x: number): boolean {
+  if (upHigh(me)) return false;
+  return s.objects.some((c) => {
+    if (!c.present || me.pet.holding === c.id) return false;
+    const light = sensesOf(c.cls).light?.(me.genome);
+    const d = Math.abs(c.x - x);
+    return !!light && light.wakes !== undefined && d > wakesWithin(light) && d <= light.range;
+  });
 }
 
 /**
@@ -79,21 +95,21 @@ export function switchLamp(s: SimState, o: WorldObject, by: 'you' | 'it', ev: Si
 }
 
 /**
- * A lit candle's glow makes it drowsy (tiredness up, unpunished, like walking); right by the flame it perks up
- * (tiredness down, unrewarded, so it isn't drawn to the flame by it). Rob, 11/20: "drowsy in the glow".
+ * A lit candle (SL, Rob 11/23; until then its whole glow made it drowsy): close to the flame it perks up (tiredness down,
+ * unrewarded, so it isn't drawn to the flame by it); farther out in its glow it soothes: tired, scared and upset ease a
+ * little, quietly.
  */
 export function tickCandle(s: SimState, me: Critter): void {
   const w = me.genome.world;
-  const reach = me.genome.body.reach;
   for (const c of s.objects) {
     if (!c.present || c.kind !== 'candle' || c.state !== 'lit' || me.pet.holding === c.id) continue;
     // (Up on the platform, the high shelf or the ladder it is above the glow.)
     if (upHigh(me)) continue;
     const d = Math.abs(c.x - me.pet.x);
-    if (d <= reach) driftChanges(me, nearbyChanges('flame', { tiredness: -w.candlePerkPerSec }), 1 / TICK_HZ);
+    // (Asleep that close, it doesn't perk up: its sleep just eases it less, `restShare`.)
+    if (d <= w.candleWakesWithin) { if (!me.pet.asleep) driftChanges(me, nearbyChanges('flame', { tiredness: -w.candlePerkPerSec }), 1 / TICK_HZ); }
     else if (d <= lightRangeOf('candle', w.candleLightRange)) {
-      // Drowsy in the glow, and calmer (thirteenth pass), quietly, so it isn't drawn to the flame by it.
-      driftChanges(me, nearbyChanges('glow', { tiredness: w.candleDrowsyPerSec, distress: -w.candleGlowCalmPerSec }), 1 / TICK_HZ);
+      driftChanges(me, nearbyChanges('glow', { tiredness: -w.candleRestPerSec, fear: -w.candleGlowBravePerSec, distress: -w.candleGlowCalmPerSec }), 1 / TICK_HZ);
     }
   }
 }

@@ -5,11 +5,13 @@ import { driftDrive } from './chemistry.ts';
 import { lowMods } from './low.ts';
 import type { Critter, KindName, SimEvent, SimState, WorldObject } from './types.ts';
 import { DRIVES } from './types.ts';
+import type { DriveChanges } from './world.ts';
 import { ROOMS, sensesOf } from './world.ts';
 import { beginAction } from './action.ts';
 import { TIREDNESS, WAKE_UP, secToTicks } from './base.ts';
 import { letGo } from './movement.ts';
 import { affordanceFor } from './things/affordance.ts';
+import { soothedAt, wakesWithin } from './things/light.ts';
 
 /** A pat while it sleeps: one doesn't wake it, a few in quick succession do (thirteenth pass, Rob). */
 export function patWhileAsleep(s: SimState, me: Critter, ev: SimEvent[]): void {
@@ -21,8 +23,8 @@ export function patWhileAsleep(s: SimState, me: Critter, ev: SimEvent[]): void {
 }
 
 /**
- * Would it go to sleep here by itself (Rob, 11/20)? Not within a lit candle's light or the lava lamp's while it is on, not
- * near the jambox while it plays, and not near a window. (Told "sleep", it sleeps anywhere: see `canDo`.)
+ * Would it go to sleep here by itself (Rob, 11/20)? Not close to a lit candle (SL: `candleWakesWithin`), not
+ * within the lit torch's light or the lava lamp's while it is on, not near the jambox while it plays, and not near a window. (Told "sleep", it sleeps anywhere: see `canDo`.)
  */
 export function quietForSleep(s: SimState, me: Critter, x: number): boolean {
   return whyNoSleep(s, me, x) === null;
@@ -40,7 +42,7 @@ export function whyNoSleep(s: SimState, me: Critter, x: number): KindName | 'win
     const d = Math.abs(o.x - x);
     const senses = sensesOf(o.cls);
     const light = senses.light?.(me.genome);
-    if (light && d <= light.range) return o.kind;
+    if (light && d <= wakesWithin(light)) return o.kind;
     const sound = senses.sound?.(me.genome);
     if (sound && d <= sound.keepsAwake) return o.kind;
   }
@@ -66,9 +68,23 @@ export function sleepLine(s: SimState, me: Critter, x: number): number {
   return lulledAt(s, me, x) ? b.sleepAbove * b.lullSleepShare : b.sleepAbove;
 }
 
-/** How much faster sleep eases tiredness here (H3): `lullSleepTimes` where a sound lulls it, else 1. */
+/**
+ * How much faster sleep eases tiredness here (H3): `lullSleepTimes` where a sound lulls it, or (SL) in the candle's outer
+ * glow; else 1. (Both at once count once.)
+ */
 export function lullTimes(s: SimState, me: Critter): number {
-  return lulledAt(s, me, me.pet.x) ? me.genome.body.lullSleepTimes : 1;
+  return lulledAt(s, me, me.pet.x) || soothedAt(s, me, me.pet.x) ? me.genome.body.lullSleepTimes : 1;
+}
+
+/** A sleep's drive changes with the tiredness it eases `times` as fast (H3: where the fountain lulls it; SL: the candle's glow). */
+export function lulled(perSec: DriveChanges, times: number): DriveChanges {
+  return times !== 1 && (perSec.tiredness ?? 0) < 0 ? { ...perSec, tiredness: (perSec.tiredness ?? 0) * times } : perSec;
+}
+
+/** What the fountain's sound gives a sleeper a second (SL, Rob 11/23: "sleeping by fountain should reduce tiredness and upset faster"). */
+export function lullCalm(s: SimState, me: Critter): DriveChanges | undefined {
+  const calm = me.genome.world.lullCalmPerSec;
+  return calm > 0 && lulledAt(s, me, me.pet.x) ? { distress: -calm } : undefined;
 }
 
 /** A fright wakes it up (thirteenth pass, Rob): tiredness falls by as much as fear rose, quietly (no reward). */

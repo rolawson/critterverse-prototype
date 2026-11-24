@@ -17,7 +17,21 @@ function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldO
   // Asleep on the bed with the doll beside it (within its reach), it sleeps best of all (thirteenth pass, Rob). The doll
   // just has to be there: you can drag it over.
   if (a && verb === 'sleep' && obj?.kind === 'bed' && a.drivesPerSec && dollBeside(s, me)) {
-    return { ...a, drivesPerSec: { ...a.drivesPerSec, tiredness: -me.genome.world.sleepBedDollPerSec }, note: 'slept on the bed with the doll' };
+    // (SL, Rob 11/23: and the doll's comfort too: scared, upset, and lonely once it has heard it squeak, as with the doll
+    // alone.)
+    const w = me.genome.world;
+    const per = a.drivesPerSec;
+    return {
+      ...a,
+      drivesPerSec: {
+        ...per,
+        tiredness: -w.sleepBedDollPerSec,
+        ...(me.pet.squeaksHeard > 0 ? { loneliness: (per.loneliness ?? 0) - w.dollSleepPerSec } : {}),
+        fear: Math.min(per.fear ?? 0, -w.dollSleepBravePerSec),
+        distress: (per.distress ?? 0) - w.dollSleepCalmPerSec,
+      },
+      note: 'slept on the bed with the doll',
+    };
   }
   // (The jack's pop frightening it less each time was its own rule here until 11/21: getting used to things is the mind's
   // one rule now, in applyEffect.)
