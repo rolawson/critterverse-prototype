@@ -393,7 +393,7 @@ describe('H3: saves (version 19)', () => {
     for (const o of old.objects) if (o.kind === 'bed') o.x = 14;
     old.critters[0].genome.heat.fountainWater = 0.5;
     const { state, notes } = deserializeWithNotes(JSON.stringify(old));
-    expect(state.version).toBe(19);
+    expect(state.version).toBe(20);
     const box = thing(state, 'icebox');
     expect(box.state).toBe('off');
     expect(CLASSES[box.cls]).toBe('ice box');

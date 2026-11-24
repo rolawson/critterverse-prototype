@@ -5,19 +5,31 @@
 // stays out until the torch goes and comes back), and keeps the cauldron lit while it stays that close. The cauldron
 // fills an empty soup bowl standing beside it, and never runs out: hot soup while it is lit, cold while it is not.
 // Since 11/22 (Rob: "the cauldron should stay warm for quite a while") it has a warmth of its own: it heats while lit and
-// cools slowly once the torch goes, and its soup, its heat and its look follow that warmth, not the fire.
+// cools slowly once the torch goes, and its soup, its heat and its look follow that warmth, not the fire. HC (Rob, 11/23):
+// left alone it settles at tepid, not cold; the turning fan chills it as the torch heats it; and the bowl fills in your
+// hand, held by it.
 
 import type { SimEvent, SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import { secToTicks } from '../base.ts';
-import { cauldronSoup, cauldronWarmth } from '../heat.ts';
+import { MIDDLE, cauldronSoup, cauldronWarmth, potRest } from '../heat.ts';
 import { setState, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
+import { fanOf, fanTurning } from './fan.ts';
+
+/** A held bowl is swapped for fresh once its soup is this far from the pot's (HC). */
+const STALE_BY = 0.15;
 
 /** Is a lit torch within `lightsWithin` steps of this thing, along the room? */
 export function torchNear(s: SimState, o: WorldObject): boolean {
   const within = worldGenome(s).heat.lightsWithin;
   return s.objects.some((t) => t.present && t.kind === 'torch' && t.state === 'lit' && t.id !== o.id && Math.abs(t.x - o.x) <= within);
+}
+
+/** Is the fan turning within `fanChillsWithin` steps of this thing, along the room (HC)? */
+export function fanNear(s: SimState, o: WorldObject): boolean {
+  const fan = fanOf(s);
+  return !!fan && fan.present && fanTurning(fan) && Math.abs(fan.x - o.x) <= worldGenome(s).heat.fanChillsWithin;
 }
 
 /** Rob lights the torch, or puts it out (its button). */
@@ -49,27 +61,36 @@ export function tickFire(s: SimState, ev: SimEvent[]): void {
         setState(o, lit ? 'lit' : 'out');
         ev.push({ type: 'fire', tick: s.tick, kind: o.kind, lit });
       }
-      // (11/22: its own warmth. Lit, it heats to full in `cauldronHeatSec`; out, it cools by half every
-      // `cauldronCoolHalfSec`, and a sliver is cold.)
+      // (11/22: its own warmth. Lit, it heats from tepid to full in `cauldronHeatSec`; under the turning fan it chills to
+      // its coldest as fast (HC); both, it stays. Neither, the gap to tepid halves every `cauldronCoolHalfSec`, and a
+      // sliver is tepid.)
       const w = cauldronWarmth(o);
-      if (lit) o.warmth = Math.min(1, w + 1 / (Math.max(0.1, h.cauldronHeatSec) * TICK_HZ));
-      else {
-        const cooled = w * Math.pow(0.5, 1 / (Math.max(0.1, h.cauldronCoolHalfSec) * TICK_HZ));
-        o.warmth = cooled < 1e-3 ? 0 : cooled;
+      const rest = potRest(worldGenome(s));
+      const fan = fanNear(s, o);
+      const per = 1 / (Math.max(0.1, h.cauldronHeatSec) * TICK_HZ);
+      if (lit && !fan) o.warmth = Math.min(1, w + (1 - rest) * per);
+      else if (fan && !lit) o.warmth = Math.max(0, w - rest * per);
+      else if (!lit) {
+        const gap = (w - rest) * Math.pow(0.5, 1 / (Math.max(0.1, h.cauldronCoolHalfSec) * TICK_HZ));
+        o.warmth = Math.abs(gap) < 1e-3 ? rest : rest + gap;
       }
     }
   }
-  // The cauldron fills a bowl beside it (on the floor, not in anybody's paws or hand).
+  // The cauldron fills an empty bowl beside it (on the floor, not in anybody's paws). In your hand (HC), held by it, it
+  // fills sooner, and a full bowl is swapped for fresh if the pot's soup is hotter or colder than what is in it.
   const pots = s.objects.filter((o) => o.present && o.kind === 'cauldron');
   for (const bowl of s.objects) {
     if (!bowl.present || bowl.kind !== 'soup') continue;
-    const held = s.critters.some((c) => c.pet.holding === bowl.id) || s.youHold === bowl.id;
-    const pot = pots.find((p) => p.on === bowl.on && Math.abs(p.x - bowl.x) <= h.fillRange);
-    if (bowl.state !== 'empty' || held || !pot) {
+    const held = s.critters.some((c) => c.pet.holding === bowl.id);
+    const yours = s.youHold === bowl.id;
+    const pot = pots.find((p) => (yours || p.on === bowl.on) && Math.abs(p.x - bowl.x) <= h.fillRange);
+    const stale = yours && !!pot && Math.abs((bowl.temp ?? MIDDLE) - cauldronSoup(s, pot)) > STALE_BY;
+    if ((bowl.state !== 'empty' && !stale) || held || !pot) {
       delete bowl.fillsAt;
       continue;
     }
-    if (typeof bowl.fillsAt !== 'number') bowl.fillsAt = s.tick + secToTicks(h.fillSec);
+    const by = s.tick + secToTicks(yours ? h.heldFillSec : h.fillSec);
+    if (typeof bowl.fillsAt !== 'number' || (yours && bowl.fillsAt > by)) bowl.fillsAt = by;
     if (s.tick < bowl.fillsAt) continue;
     delete bowl.fillsAt;
     // (11/22: as warm as the cauldron is: hot from a hot pot, tepid from a cooling one, cold from a cold one.)

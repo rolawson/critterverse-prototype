@@ -59,11 +59,13 @@ describe('effort rows and one converter (Rob, 11/21)', () => {
   it('a bounce on the bed is charged once: the jump row, nothing of the bed\'s own', () => {
     const g = defaultGenome();
     const go = oneGo('bed', 'jump');
-    expect(go.tired).toBeCloseTo(g.body.effort.jump * g.body.tirePerEffort, 3);
-    expect(go.hungry).toBeCloseTo(g.body.effort.jump * g.body.hungerPerEffort, 3);
+    // (HC: a plain jump is light; the bed's bounce is a hard burst, as every jump was.)
+    expect(g.body.effort.jump * g.world.bedJumpEffort).toBeCloseTo(1, 9);
+    expect(go.tired).toBeCloseTo(g.body.tirePerEffort, 3);
+    expect(go.hungry).toBeCloseTo(g.body.hungerPerEffort, 3);
   });
 
-  it('a thing that makes an action harder says so as a multiplier: the trampoline ×1.5, the ball ×5, a heavy push ×5', () => {
+  it('a thing that makes an action harder says so as a multiplier: the trampoline ×10 (HC, of a light jump), the ball ×5, a heavy push ×5', () => {
     const g = defaultGenome();
     const tire = (effort: number) => effort * g.body.tirePerEffort;
     expect(oneGo('trampoline', 'jump').tired).toBeCloseTo(tire(g.body.effort.jump * g.world.trampolineJumpEffort), 3);
@@ -123,7 +125,9 @@ describe('effort rows and one converter (Rob, 11/21)', () => {
       return isExercise(g, effortOf(g, verb, a?.effortTimes));
     };
     expect(ex('jump', 'bed')).toBe(true);
-    expect(ex('jump', null)).toBe(true);
+    expect(ex('jump', 'trampoline')).toBe(true);
+    // (HC: a jump on nothing is light.)
+    expect(ex('jump', null)).toBe(false);
     expect(ex('throw', 'ball')).toBe(true);
     expect(ex('climb', 'platform')).toBe(true);
     expect(ex('push', 'ball')).toBe(true);
@@ -132,11 +136,11 @@ describe('effort rows and one converter (Rob, 11/21)', () => {
     expect(ex('eat', 'food')).toBe(false);
   });
 
-  it('the cards say it: the bed\'s bounce once, the trampoline ×1.5, and the body\'s own card has every row', () => {
+  it('the cards say it: the bed\'s bounce once, the trampoline ×10, and the body\'s own card has every row', () => {
     const g = defaultGenome();
     const line = (kind: (typeof KINDS)[number], start: string) => thingCard(g, kind).lines.find((l) => l.startsWith(start)) ?? '';
-    expect(line('bed', 'jump on it')).toContain(`exercise: tiredness +${g.body.effort.jump * g.body.tirePerEffort}`);
-    expect(line('trampoline', 'jump on it')).toContain('×1.5 here');
+    expect(line('bed', 'jump on it')).toContain(`exercise, ×6.67 here: tiredness +${g.body.tirePerEffort}`);
+    expect(line('trampoline', 'jump on it')).toContain('×10 here');
     expect(line('ball', 'push')).toContain('×5 here');
     expect(line('bed', 'push')).toContain('×5 here');
     const body = bodyCard(g);

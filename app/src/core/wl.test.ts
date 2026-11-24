@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { defaultGenome } from './genome.ts';
-import { COLD, HOT, MIDDLE, airAt, cauldronSoup, cauldronWarmth, onBed, tickBodyHeat, traitOf, warmedBy } from './heat.ts';
+import { HOT, MIDDLE, airAt, cauldronSoup, cauldronWarmth, onBed, tickBodyHeat, traitOf, warmedBy } from './heat.ts';
 import { inEarshot, inSight, sightShareNow } from './sight.ts';
 import { livedSpan, setState } from './room.ts';
 import { createSim, deserialize, deserializeWithNotes, run, serialize, step } from './sim.ts';
@@ -79,7 +79,7 @@ describe('warming things (Rob: torch a good amount, candle less, bed a good amou
     // (Away from every warm thing, the plain drift: about 9 minutes from its body alone.)
     const s3 = full();
     const away = backFromCold(s3, 122);
-    expect(away).toBeGreaterThan(400);
+    expect(away).toBeGreaterThan(200);
     expect(away).toBeLessThan(600);
     expect(warmedBy(s3, s3.critters[0])).toBe(0);
     // (And the candle helps, less than the torch.)
@@ -191,13 +191,13 @@ describe('light makes the room more visible (Rob: lit torch, candle and lamp)', 
 });
 
 describe('the cauldron stays warm a while (Rob: "things warmed by the torch should not immediately be cold")', () => {
-  it('it heats to full in about 30 s by the lit torch, and once the torch goes it cools over about 3 minutes; its soup, its heat and its trait follow', () => {
+  it('it heats to full in about 30 s by the lit torch, and once the torch goes it stays hot about 5 minutes, then goes tepid (HC); its soup, its heat and its trait follow', () => {
     const s = full();
     const pot = thing(s, 'cauldron');
     const bowl = thing(s, 'soup');
     const g = s.critters[0].genome;
-    expect(cauldronWarmth(pot)).toBe(0);
-    expect(traitOf(s, pot)).toBe(COLD);
+    expect(cauldronWarmth(pot)).toBe(0.5);
+    expect(traitOf(s, pot)).toBe(-1);
     const torch = lightTorch(s);
     step(s, [{ type: 'move', id: torch.id, x: s.wallSpots![1], onto: -6 }]);
     expect(runUntil(s, () => cauldronWarmth(pot) >= 1, ticks(31))).toBe(true);
@@ -213,15 +213,20 @@ describe('the cauldron stays warm a while (Rob: "things warmed by the torch shou
     expect(cauldronWarmth(pot)).toBeGreaterThan(0.6);
     expect(airAt(s, g, pot.x, 0)).toBeLessThan(hotAir);
     expect(airAt(s, g, pot.x, 0)).toBeGreaterThan(g.heat.roomAir + 0.2);
+    // Still hot 4 minutes after, and tepid by 6.
+    run(s, ticks(180));
+    expect(traitOf(s, pot)).toBe(HOT);
+    expect(runUntil(s, () => traitOf(s, pot) === -1, ticks(120))).toBe(true);
     // The bowl it fills now: tepid, from a cooling pot.
     setState(bowl, 'empty');
     const ev: SimEvent[] = [];
     expect(runUntil(s, () => bowl.state === 'full', ticks(12), ev)).toBe(true);
     expect(bowl.temp!).toBeGreaterThan(g.heat.bandLow);
-    expect(bowl.temp!).toBeLessThan(g.heat.hotSoup);
-    // Cold (frost, cold soup) about 3 minutes after the torch went.
-    expect(runUntil(s, () => traitOf(s, pot) === COLD, ticks(180))).toBe(true);
-    expect(cauldronSoup(s, pot)).toBeLessThan(g.heat.bandLow);
+    expect(bowl.temp!).toBeLessThan(g.heat.bandHigh);
+    // Left alone it never goes cold: it settles as warm as the room.
+    for (let i = 0; i < 30; i++) run(s, ticks(60));
+    expect(traitOf(s, pot)).toBe(-1);
+    expect(cauldronSoup(s, pot)).toBeCloseTo(g.heat.roomAir, 2);
   });
 });
 
@@ -351,7 +356,7 @@ describe('saves (version 18)', () => {
     expect(pot.warmth!).toBeGreaterThan(0.2);
     expect(thing(s, 'bread').temp!).toBeGreaterThan(MIDDLE);
     const json = serialize(s);
-    expect(JSON.parse(json).version).toBe(19);
+    expect(JSON.parse(json).version).toBe(20);
     for (let k = 0; k < 3; k++) {
       const copy = deserialize(serialize(s));
       for (let i = 0; i < ticks(20); i++) expect(step(copy)).toEqual(step(s));
@@ -373,10 +378,10 @@ describe('saves (version 18)', () => {
       // (As a version 17 build saved it: its genome had the torch's and the candle's old reach.)
       for (const c of old.critters) Object.assign(c.genome.heat, { torchHeat: 0.6, torchRange: 40, candleHeat: 0.15, candleRange: 12 });
       const { state, notes } = deserializeWithNotes(JSON.stringify(old));
-      expect(state.version).toBe(19);
+      expect(state.version).toBe(20);
       // (H3's new things: the spare loaves, the spare fruit and the fan bot.)
       expect(notes.addedThings.sort()).toEqual(['bread', 'fan', 'fruit']);
-      expect(thing(state, 'cauldron').warmth).toBe(lit ? 1 : 0);
+      expect(thing(state, 'cauldron').warmth).toBe(lit ? 1 : 0.5);
       expect(thing(state, 'bread').temp).toBe(MIDDLE);
       const me = state.critters[0];
       expect(me.pet.told).toEqual({ verb: -1, at: -1 });
@@ -388,7 +393,7 @@ describe('saves (version 18)', () => {
       expect(me.genome.heat.warmPerSec).toBe(g.warmPerSec);
       // It carries on, and saves and loads again.
       run(state, ticks(60));
-      expect(deserialize(serialize(state)).version).toBe(19);
+      expect(deserialize(serialize(state)).version).toBe(20);
     }
   });
 

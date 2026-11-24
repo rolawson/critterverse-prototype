@@ -253,7 +253,7 @@ describe('rest and sleep rest it more (section 5)', () => {
     delete old.pet.patsAsleep;
     old.genome.world.sleepBedPerSec = 0.03;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(19);
+    expect(loaded.version).toBe(20);
     expect(loaded.critters[0].pet.patsAsleep).toEqual([]);
     expect(loaded.critters[0].genome.world.sleepBedPerSec).toBe(defaultGenome().world.sleepBedPerSec);
   });
@@ -632,7 +632,7 @@ describe('fitting them in (sections 8, 9 and 11)', () => {
     const s = createSim(5, undefined, 'full');
     run(s, ticks(20));
     const { state: loaded, notes } = deserializeWithNotes(asVersion11Save(s));
-    expect(loaded.version).toBe(19);
+    expect(loaded.version).toBe(20);
     expect(notes.addedThings).toEqual(expect.arrayContaining(['plant', 'urn']));
     expect(thing(loaded, 'plant').state).toBe('sprout');
     expect(thing(loaded, 'urn').state).toBe('full');
@@ -886,8 +886,9 @@ describe('getting about tires it (section 15)', () => {
     const g = defaultGenome();
     // (Since 11/21 the body's effort rows, through its converter: the same amounts.)
     const tire = (effort: number): number => effort * g.body.tirePerEffort;
-    expect(tire(g.body.walkEffortPerUnit)).toBeCloseTo(0.0002, 10);
-    expect(tire(g.body.effort.jump)).toBeCloseTo(0.03, 10);
+    // (HC, 11/23: walking half of that again, and a plain jump light.)
+    expect(tire(g.body.walkEffortPerUnit)).toBeCloseTo(0.0001, 10);
+    expect(tire(g.body.effort.jump)).toBeCloseTo(0.0045, 10);
     expect(tire(g.body.effort.climb)).toBeCloseTo(0.03, 10);
     expect(tire(g.body.effort.grab)).toBeCloseTo(0.01, 10);
     expect(tire(g.body.carryEffortPerUnit)).toBeCloseTo(0.0001, 10);

@@ -209,13 +209,13 @@ const EXTRAS: Extra[] = [
   // H1, TE17: the soup by how hot it is. The hot bowl is the soup's own row in world.ts; these are the other two.
   {
     who: 'thing', kind: 'soup', how: 'ate the tepid soup', per: 'go', variant: { note: 'ate the tepid soup' },
-    changes: (g) => ({ hunger: -g.world.soupFill, distress: -g.world.soupCalm, pain: -g.world.soupHeal, fear: -g.world.soupSoothe }),
-    when: (g) => `a bowl between ${Math.round(g.heat.bandLow * 100)}% and ${Math.round(g.heat.bandHigh * 100)}% hot: no sleepiness, no fun`,
+    changes: (g) => ({ hunger: -g.world.soupFill, distress: -g.heat.soupPlainCalm }),
+    when: (g) => `a bowl between ${Math.round(g.heat.bandLow * 100)}% and ${Math.round(g.heat.bandHigh * 100)}% hot (from a cauldron left alone): it only fills`,
   },
   {
     who: 'thing', kind: 'soup', how: 'ate the cold soup', per: 'go', variant: { note: 'ate the cold soup (refreshing)' },
-    changes: (g) => ({ hunger: -g.world.soupFill, distress: -g.world.soupCalm, pain: -g.world.soupHeal, fear: -g.world.soupSoothe, boredom: g.heat.soupColdBored, tiredness: -g.heat.soupColdRefresh }),
-    when: () => 'from the unlit cauldron, until it warms in the room',
+    changes: (g) => ({ hunger: -g.world.soupFill, distress: -g.heat.soupPlainCalm, boredom: g.heat.soupColdBored, tiredness: -g.heat.soupColdRefresh }),
+    when: () => 'from a cauldron the fan has chilled, or the ice box, until it warms in the room',
   },
   // H2b, TE18: water by how warm it is. Tepid is the urn's own row in world.ts; these are the other two. (Since H3 it is
   // cold from the fountain, and the ice box makes it cold again; warm water comes of an urn by the lit torch or cauldron.)

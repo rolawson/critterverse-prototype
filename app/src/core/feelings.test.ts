@@ -496,9 +496,9 @@ describe('saving and loading', () => {
     const s = hungryPet(3);
     teachFeeling(s, 'hunger', 'hungry', { company: true });
     teachYelp(s, 'hurt', 'ouch');
-    expect(s.version).toBe(19);
+    expect(s.version).toBe(20);
     const copy = deserialize(serialize(s));
-    expect(copy.version).toBe(19);
+    expect(copy.version).toBe(20);
     for (let t = 0; t < ticks(60); t++) {
       expect(JSON.stringify(step(copy, t === 20 ? [{ type: 'scold' }] : []))).toBe(JSON.stringify(step(s, t === 20 ? [{ type: 'scold' }] : [])));
     }
@@ -531,7 +531,7 @@ describe('saving and loading', () => {
     for (const key of ['selectedFeelDrop', 'selectedRampShare', 'selectedNameBelow']) delete old.genome.lang[key];
     delete old.genome.body.handFedSec;
     const loaded = deserialize(JSON.stringify(old));
-    expect(loaded.version).toBe(19);
+    expect(loaded.version).toBe(20);
     expect(loaded.critters[0].brain.selected).toBe(0);
     expect(loaded.critters[0].pet.handFed).toBe(false);
     expect(loaded.critters[0].genome.lang.feelAbove.hunger).toBe(defaultGenome().lang.feelAbove.hunger);

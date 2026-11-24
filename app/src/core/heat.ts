@@ -33,11 +33,24 @@ function heightOfThing(s: SimState, o: WorldObject): number {
 }
 
 /**
- * The cauldron's warmth (11/22): 0 cold to 1 at its hottest. A save or a room from before it had one is as its fire is:
- * lit, full; out, cold.
+ * The cauldron's warmth (11/22): 0 cold to 1 at its hottest, tepid in the middle (HC, 11/23). A room from before it had
+ * one is as its fire is: lit, full; out, tepid.
  */
 export function cauldronWarmth(o: WorldObject): number {
-  return typeof o.warmth === 'number' && Number.isFinite(o.warmth) ? Math.min(1, Math.max(0, o.warmth)) : o.state === 'lit' ? 1 : 0;
+  return typeof o.warmth === 'number' && Number.isFinite(o.warmth) ? Math.min(1, Math.max(0, o.warmth)) : o.state === 'lit' ? 1 : MIDDLE;
+}
+
+/** The warmth a cauldron left alone settles at (HC): its soup as warm as the room's air, neither hot nor cold. */
+export function potRest(g: Genome): number {
+  const h = g.heat;
+  return Math.min(1, Math.max(0, (h.roomAir - h.coldSoup) / Math.max(1e-6, h.hotSoup - h.coldSoup)));
+}
+
+/** How far from the room's warmth a cauldron is: 1 at its hottest, 0 as warm as the room, -1 at its coldest (HC). */
+export function potHeat(g: Genome, o: WorldObject): number {
+  const w = cauldronWarmth(o);
+  const rest = potRest(g);
+  return w >= rest ? (w - rest) / Math.max(1e-6, 1 - rest) : (w - rest) / Math.max(1e-6, rest);
 }
 
 /** The soup this cauldron fills a bowl with now (11/22): from cold soup to hot soup, by its warmth (H1: by its fire). */
@@ -48,14 +61,16 @@ export function cauldronSoup(s: SimState, o: WorldObject): number {
 
 /**
  * The heat a thing gives off now: its senses' (by its class), but the cauldron's by its own warmth (11/22): it stays
- * warm a while after its fire goes out, so lit or not, it warms the air by the lit cauldron's heat times its warmth.
+ * warm a while after its fire goes out, so lit or not, it warms the air by the lit cauldron's heat times its warmth, and
+ * a pot the fan has chilled cools it as much (HC). The ice box cools the air only while it is on.
  */
 export function heatOf(g: Genome, o: WorldObject): Heat | undefined {
   if (o.kind === 'cauldron') {
-    const w = cauldronWarmth(o);
+    const w = potHeat(g, o);
     const lit = sensesOf(LIT_CAULDRON).heat?.(g);
-    return lit && w > 0 ? { ...lit, strength: lit.strength * w } : undefined;
+    return lit && w !== 0 ? { ...lit, strength: lit.strength * w } : undefined;
   }
+  if (o.kind === 'icebox' && o.state !== 'on') return undefined;
   return sensesOf(o.cls).heat?.(g);
 }
 
@@ -103,6 +118,12 @@ export function warmedBy(s: SimState, me: Critter): number {
   return Math.min(1, warmth / Math.max(1e-6, h.warmFull));
 }
 
+/** How much a cold thing (the fan, a chilled pot) is cooling it right now, 0 to 1 (HC): as `warmedBy`, the other way. */
+export function cooledBy(s: SimState, me: Critter): number {
+  const cold = Math.max(0, -warmthAt(s, me.genome, me.pet.x, me.pet.up));
+  return Math.min(1, cold / Math.max(1e-6, me.genome.heat.warmFull));
+}
+
 /** The air where this critter stands. */
 export function airFor(s: SimState, me: Critter): number {
   return airAt(s, me.genome, me.pet.x, me.pet.up);
@@ -121,8 +142,8 @@ export function clampTemp(t: number): number {
 }
 
 /**
- * One tick of its body's temperature (TE2, TE5): toward the air where it stands, slowly (a quarter of the slowest
- * feeling's own climb, at most). Exercise and food warm it where they happen (`warmBy`). And (11/22, Rob's warming
+ * One tick of its body's temperature (TE2, TE5): toward the air where it stands, slowly (half the slowest feeling's own
+ * climb, at most). Exercise and food warm it where they happen (`warmBy`). And (11/22, Rob's warming
  * things) a cold body in a warm thing's heat, or lying on the bed, warms faster, up to the middle (`warmPerSec`).
  */
 export function tickBodyHeat(s: SimState, me: Critter): void {
@@ -137,6 +158,12 @@ export function tickBodyHeat(s: SimState, me: Critter): void {
     const share = warmedBy(s, me);
     if (share > 0) me.pet.temp = toward(me.pet.temp, upTo, h.warmPerSec * share, h.bodyFullGap);
   }
+  // (HC, Rob 11/23: "fan should be great at cooling down". A hot body in a cold thing's cold cools as fast, to the middle.)
+  const downTo = Math.max(air, h.warmUpTo);
+  if (me.pet.temp > downTo && h.warmPerSec > 0) {
+    const share = cooledBy(s, me);
+    if (share > 0) me.pet.temp = toward(me.pet.temp, downTo, h.warmPerSec * share, h.bodyFullGap);
+  }
 }
 
 /** Its body warms by this much (cools, if negative): exercise, food. */
@@ -145,8 +172,9 @@ export function warmBy(me: Critter, amount: number): void {
   me.pet.temp = clampTemp((me.pet.temp ?? MIDDLE) + amount);
 }
 
-/** Eating something this warm moves its body this much (TE6): hot food warms it, cold food cools it. */
+/** Eating something this warm moves its body this much (TE6): hot food warms it, cold food cools it, tepid does nothing (HC). */
 export function foodHeat(g: Genome, foodTemp: number): number {
+  if (foodTemp >= g.heat.bandLow && foodTemp <= g.heat.bandHigh) return 0;
   return (foodTemp - MIDDLE) * g.heat.foodWarms;
 }
 
@@ -203,13 +231,13 @@ export function bodyStrength(me: Critter, trait: number): number {
 
 /**
  * The trait a thing shows (TR1, X1): `HOT`, `COLD` or -1 for neither. A lit torch, cauldron or candle is hot (a flame);
- * the unlit cauldron holds cold soup (frost on it); a full bowl is as warm as its soup, and (H2b) the urn as its water;
+ * a hot cauldron steams and one the fan has chilled has frost on it; a full bowl is as warm as its soup, and (H2b) the urn as its water;
  * anything else shows nothing.
  */
 export function traitOf(s: SimState, o: WorldObject): number {
   const g = worldGenome(s);
   if (o.kind === 'torch' || o.kind === 'candle') return o.state === 'lit' ? HOT : -1;
-  // (11/22: the cauldron by its own warmth, as the soup it would fill: steam while hot, frost once cold, neither between.)
+  // (11/22: the cauldron by its own warmth, as the soup it would fill: steam while hot, frost while cold, neither between.)
   if (o.kind === 'cauldron') return tempTrait(g, cauldronSoup(s, o));
   // (11/22: warm bread. A loaf from before it had a temperature is the room's.)
   if (o.kind === 'bread') return typeof o.temp === 'number' ? tempTrait(g, o.temp) : -1;

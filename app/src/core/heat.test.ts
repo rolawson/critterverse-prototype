@@ -65,10 +65,10 @@ describe('H1, TE2 and TE5: heat is a sense, and the body drifts toward the air',
     expect(airAt(s, g, 40, 0)).toBe(g.heat.roomAir);
   });
 
-  it('the body goes toward the air about 4 times slower than the slowest feeling climbs, and the bed warms a little', () => {
+  it('the body goes toward the air about twice as slow as the slowest feeling climbs (4 times until HC), and the bed warms a little', () => {
     const g = defaultGenome();
     const slowest = Math.min(...Object.values(g.chem.drives).map((d) => d.driftPerSec).filter((v) => v > 0));
-    expect(g.heat.bodyPerSec).toBeCloseTo(slowest / 4, 9);
+    expect(g.heat.bodyPerSec).toBeCloseTo(slowest / 2, 9);
     const s = full();
     lightEverything(s);
     const me = s.critters[0];
@@ -228,7 +228,7 @@ describe('H1, TE7 and TE8: the torch and the cauldron', () => {
     expect(g.heat.torchBurn).toBeGreaterThan(g.world.candleBurn);
   });
 
-  it('the cauldron fills the bowl beside it, cold while it is unlit and hot while it is lit, and never runs out', () => {
+  it('the cauldron fills the bowl beside it, tepid while it is unlit and hot while it is lit, and never runs out', () => {
     const s = full();
     const bowl = thing(s, 'soup');
     const fills: boolean[] = [];
@@ -246,9 +246,11 @@ describe('H1, TE7 and TE8: the torch and the cauldron', () => {
 });
 
 describe('H1, TR1 to TR4: hot and cold as words', () => {
-  it('a thing shows its trait: a flame is hot, the unlit cauldron cold, the bowl by its soup', () => {
+  it('a thing shows its trait: a flame is hot, the unlit cauldron neither (HC), the bowl by its soup', () => {
     const s = full();
     expect(traitOf(s, thing(s, 'torch'))).toBe(-1);
+    expect(traitOf(s, thing(s, 'cauldron'))).toBe(-1);
+    thing(s, 'cauldron').warmth = 0;
     expect(traitOf(s, thing(s, 'cauldron'))).toBe(COLD);
     expect(traitOf(s, thing(s, 'soup'))).toBe(-1);
     lightEverything(s);
@@ -322,7 +324,7 @@ describe('H1: saves (version 16)', () => {
     step(s, [{ type: 'move', id: torch.id, x: s.wallSpots![1], onto: -6 }]);
     const json = serialize(s);
     const loaded = deserialize(json);
-    expect(loaded.version).toBe(19);
+    expect(loaded.version).toBe(20);
     expect(loaded.wallSpots).toEqual(s.wallSpots);
     expect(thing(loaded, 'torch').on).toBe(-6);
     const bad = JSON.parse(json) as SimState;
@@ -352,7 +354,7 @@ describe('H1: saves (version 16)', () => {
       }
     }
     const { state, notes } = deserializeWithNotes(JSON.stringify(old));
-    expect(state.version).toBe(19);
+    expect(state.version).toBe(20);
     expect(state.critters[0].pet.temp).toBe(MIDDLE);
     expect(state.wallSpots).toEqual(ROOMS.full.wallSpots);
     expect(notes.addedThings).toEqual(expect.arrayContaining(['torch', 'cauldron']));
