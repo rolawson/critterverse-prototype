@@ -15,7 +15,7 @@ import { maybeSpeak } from './decide.ts';
 import { applyDrifts, applyEffect, finishAction } from './effects.ts';
 import { letGo, needsLadder, standSpot, startClimb, walkToward } from './movement.ts';
 import { atEdge, clampRoom, ladderReaches, ladderTopX, objectOfClass, roomWidth, stepBackX } from './room.ts';
-import { fallAsleep, lullTimes, quietForSleep, sleepLine, tooHungryToSleep, wakeUp } from './sleep.ts';
+import { fallAsleep, lullCalm, lulled, lullTimes, quietForSleep, sleepLine, tooHungryToSleep, wakeUp } from './sleep.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { spoiled } from './things/light.ts';
 import { usedTo } from './used.ts';
@@ -183,6 +183,8 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
     // (A light it lies in spoils the sleep: it eases tiredness more slowly, but the sleep lasts no longer for it. H3: the
     // fountain's sound lulls it: it eases tiredness faster, and the sleep is that much shorter: see fallAsleep.)
     if (sleeping?.drivesPerSec) applyDriveChanges(s, me, lulled(spoiled(s, me, sleeping.drivesPerSec), lullTimes(s, me)), 1 / TICK_HZ, sleeping.note, ev);
+    // (SL: and its upset, by the fountain.)
+    applyDriveChanges(s, me, lullCalm(s, me), 1 / TICK_HZ, 'slept by the fountain', ev);
     if (sleeping?.drifts) applyDrifts(me, sleeping.drifts);
     // (A hungry pet wakes up: Rob, 11/21.)
     if (s.tick >= pet.wakeAt || tooHungryToSleep(me)) wakeUp(s, me, ev, 'itself');
@@ -286,7 +288,3 @@ export function beginAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   maybeSpeak(s, me, ev);
 }
 
-/** A sleep's drive changes with the tiredness it eases `times` as fast (H3: where the fountain lulls it). */
-function lulled(perSec: Record<string, number | undefined>, times: number): typeof perSec {
-  return times !== 1 && (perSec.tiredness ?? 0) < 0 ? { ...perSec, tiredness: (perSec.tiredness ?? 0) * times } : perSec;
-}

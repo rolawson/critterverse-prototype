@@ -555,8 +555,15 @@ export interface Genome {
     sleepBedDollPerSec: number;
     /** Asleep anywhere else (on the floor, or curled up with the doll), tiredness eased per second. */
     sleepFloorPerSec: number;
-    /** Asleep with the doll, loneliness eased per second too. */
+    /**
+     * Asleep with the doll, loneliness eased per second too, and (SL, Rob 11/23) upset, and fear more than any sleep does;
+     * on the bed with the doll beside it, the same.
+     */
     dollSleepPerSec: number;
+    dollSleepCalmPerSec: number;
+    dollSleepBravePerSec: number;
+    /** Asleep where the fountain lulls it, upset eased per second too (SL, Rob 11/23). */
+    lullCalmPerSec: number;
     /**
      * Jumping on the bed: boredom and upset it eases, and how many times a plain jump's effort it takes (HC, Rob 11/23:
      * a jump tires it "a little tiny bit" unless an object is involved).
@@ -656,10 +663,16 @@ export interface Genome {
     candleLightPull: number;
     candleLightRange: number;
     /**
-     * In the candle's glow (within its light, beyond its reach) it gets drowsy: tiredness up this much a second,
-     * unpunished. Right by the flame (within its reach) it perks up: tiredness down this much a second, unrewarded.
+     * The lit candle (SL, Rob 11/23: "it should make it harder to sleep when it's close. but it should reduce tiredness
+     * and scared and upset when it's a little farther"). Within `candleWakesWithin` steps it keeps it awake and perks it up:
+     * tiredness down this much a second. Farther, within its light, its glow soothes: tiredness down `candleRestPerSec`,
+     * fear `candleGlowBravePerSec` and upset `candleGlowCalmPerSec` a second, and a sleep there eases faster
+     * (`body.lullSleepTimes`). All quietly, unrewarded, so the flame doesn't draw it. (Until SL the whole glow both made it
+     * drowsy and kept it awake.)
      */
-    candleDrowsyPerSec: number;
+    candleWakesWithin: number;
+    candleRestPerSec: number;
+    candleGlowBravePerSec: number;
     candlePerkPerSec: number;
     /** The jack-in-the-box popping also upsets it this much (twelfth pass). */
     jackUpset: number;
@@ -714,8 +727,8 @@ export interface Genome {
     handCalm: number;
     candleGlowCalmPerSec: number;
     /**
-     * A lit candle's light spoils sleep (thirteenth pass, Rob: "like sleeping with the lights on"): within its light, a
-     * rest or a sleep eases tiredness at this share of the rate. The sleep is no longer for it, so it wakes less rested.
+     * A lit candle's light spoils sleep (thirteenth pass, Rob: "like sleeping with the lights on"): close to it (SL: within
+     * `candleWakesWithin`, was its whole light), a rest or a sleep eases tiredness at this share of the rate. The sleep is no longer for it, so it wakes less rested.
      */
     candleSleepShare: number;
     /** Lit, its light widens how far every critter sees from the floor by this share of the lived span each way (11/22). */
@@ -1175,6 +1188,27 @@ export const RETUNED_V19: readonly string[] = [
   'body.walkEffortPerUnit',
 ];
 
+/**
+ * Numbers retuned by SL (Rob, 11/23: what helps it sleep), from what they were. A saved critter that still has the old
+ * number takes today's on load; one someone changed by hand stays. (By value, not by save version: another pass was being
+ * built at the same time.)
+ */
+export const RETUNED_SL: readonly (readonly [string, number])[] = [
+  ['world.sleepDollPerSec', 0.035],
+  ['world.candleGlowCalmPerSec', 0.001],
+  ['body.sleepMinSec', 20],
+];
+
+/** Take today's number for each of these paths that still has its old one. */
+export function retuneFrom(g: Genome, from: Genome, olds: readonly (readonly [string, number])[]): void {
+  for (const [path, old] of olds) {
+    const keys = path.split('.');
+    const last = keys[keys.length - 1];
+    const at = keys.slice(0, -1).reduce<Record<string, unknown> | undefined>((o, k) => o?.[k] as Record<string, unknown> | undefined, g as unknown as Record<string, unknown>);
+    if (at && at[last] === old) retune(g, from, [path]);
+  }
+}
+
 /** Set each of these genome paths to its value in `from`. */
 export function retune(g: Genome, from: Genome, paths: readonly string[]): void {
   for (const path of paths) {
@@ -1512,7 +1546,9 @@ export function defaultGenome(): Genome {
       lullSleepTimes: 1.25,
       sleepWakeBelow: 0.06,
       hungerWakesAbove: 0.8,
-      sleepMinSec: 20,
+      // (SL, Rob 11/23: "critters should sleep less on average". Was 20: a nap that had slept its tiredness off in 10 s
+      // went on to 20.)
+      sleepMinSec: 12,
       sleepMaxSec: 60,
       throwSpeed: 25,
       patsToWake: 3,
@@ -1560,12 +1596,16 @@ export function defaultGenome(): Genome {
       bedRestSorePerSec: 0.01,
       bedBoredPerSec: 0.003,
       bedHungryPerSec: 0.001,
-      sleepDollPerSec: 0.035,
+      // (SL: was 0.035, hardly more than the floor's 0.03.)
+      sleepDollPerSec: 0.045,
       sleepCalmsFearPerSec: 0.01,
       sleepBedPerSec: 0.05,
       sleepBedDollPerSec: 0.07,
       sleepFloorPerSec: 0.03,
       dollSleepPerSec: 0.01,
+      dollSleepCalmPerSec: 0.01,
+      dollSleepBravePerSec: 0.02,
+      lullCalmPerSec: 0.01,
       bedJumpFun: 0.2,
       bedJumpCalm: 0.1,
       bedJumpEffort: 1 / 0.15,
@@ -1615,7 +1655,9 @@ export function defaultGenome(): Genome {
       squeakHalfLifeSec: 4,
       candleLightPull: 0.25,
       candleLightRange: 30,
-      candleDrowsyPerSec: 0.002,
+      candleWakesWithin: 10,
+      candleRestPerSec: 0.002,
+      candleGlowBravePerSec: 0.004,
       candlePerkPerSec: 0.004,
       jackUpset: 0.1,
       squeakCalm: 0.05,
@@ -1646,7 +1688,8 @@ export function defaultGenome(): Genome {
       bedCalmPerSec: 0.002,
       lampCalmPerSec: 0.01,
       handCalm: 0.04,
-      candleGlowCalmPerSec: 0.001,
+      // (SL: was 0.001.)
+      candleGlowCalmPerSec: 0.004,
       candleSleepShare: 0.5,
       candleSight: 0.1,
       plantFirstStageSec: 120,

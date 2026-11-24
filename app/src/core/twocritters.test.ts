@@ -136,8 +136,10 @@ describe('C1a: two critters live in one room, and the same seed gives the same r
     alone.critters[0].pet.x = a.pet.x;
     alone.critters[0].pet.facing = a.pet.facing;
     expect(thingsInView(s, a)).toBe(thingsInView(alone, alone.critters[0]) + 1);
-    // Left together, they go to each other, and nuzzle and swat each other, and never pick each other up.
+    // Left together, two that like each other go to each other (TU: strangers don't, by themselves), and nuzzle and swat
+    // each other, and never pick each other up.
     const t = pair(5, noDeath());
+    for (const c of t.critters) c.social.affinity = 0.6;
     const ev = run(t, ticks(10 * 60));
     const notes = new Set(ev.filter((e) => e.type === 'effect' && e.target === 'critter').map((e) => (e.type === 'effect' ? e.note : '')));
     expect(notes.has('came to the other critter')).toBe(true);

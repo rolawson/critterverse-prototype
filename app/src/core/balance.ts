@@ -259,10 +259,10 @@ const EXTRAS: Extra[] = [
     when: (g) => `past ${Math.round(g.heat.bandHigh * 100)}% hot, up to ×${1 + g.heat.endTimes} or ×${1 - g.heat.endTimes} at the end (upset and soreness: their own climb too, once set off); at the cold end the other way round`,
   },
   {
-    who: 'thing', kind: 'candle', how: 'in the lit candle’s glow', per: 'second', changes: (g) => ({ tiredness: g.world.candleDrowsyPerSec, distress: -g.world.candleGlowCalmPerSec }),
-    quiet: ['tiredness', 'distress'], when: (g) => `within ${g.world.candleLightRange} steps, beyond its reach`,
+    who: 'thing', kind: 'candle', how: 'in the lit candle’s glow', per: 'second', changes: (g) => ({ tiredness: -g.world.candleRestPerSec, fear: -g.world.candleGlowBravePerSec, distress: -g.world.candleGlowCalmPerSec }),
+    quiet: ['tiredness', 'fear', 'distress'], when: (g) => `from ${g.world.candleWakesWithin} to ${g.world.candleLightRange} steps`,
   },
-  { who: 'thing', kind: 'candle', how: 'right by the lit flame', per: 'second', changes: (g) => ({ tiredness: -g.world.candlePerkPerSec }), quiet: ['tiredness'], when: (g) => `within reach (${g.body.reach} steps)` },
+  { who: 'thing', kind: 'candle', how: 'right by the lit flame', per: 'second', changes: (g) => ({ tiredness: -g.world.candlePerkPerSec }), quiet: ['tiredness'], when: (g) => `within ${g.world.candleWakesWithin} steps` },
   { who: 'thing', kind: 'platform', how: 'being up there', per: 'second', changes: (g) => ({ boredom: -g.world.platformFunPerSec }) },
   { who: 'thing', kind: 'platform', how: 'falling off', per: 'go', changes: (g) => ({ pain: g.world.fallHurt, fear: g.world.fallScare, distress: g.world.fallUpset }) },
   // A fright wakes it up (thirteenth pass): tiredness falls by as much as fear rises, quietly.
@@ -280,13 +280,13 @@ const EXTRAS: Extra[] = [
   // Asleep on the bed with the doll beside it: the best sleep (thirteenth pass).
   {
     who: 'thing', kind: 'bed', how: 'slept on the bed with the doll beside it', per: 'second', lastsSec: (g) => g.body.actSeconds.sleep, sleep: true,
-    changes: (g) => ({ tiredness: -g.world.sleepBedDollPerSec }), when: (g) => `the doll within its reach (${g.body.reach} steps)${g.body.hungerWakesAbove > 0 ? `; it wakes if hunger passes ${g.body.hungerWakesAbove}` : ''}`,
+    changes: (g) => ({ tiredness: -g.world.sleepBedDollPerSec, loneliness: -g.world.dollSleepPerSec, fear: -Math.max(g.world.sleepCalmsFearPerSec, g.world.dollSleepBravePerSec), distress: -g.world.bedCalmPerSec - g.world.dollSleepCalmPerSec }), when: (g) => `the doll within its reach (${g.body.reach} steps); lonely only once it has heard the doll squeak${g.body.hungerWakesAbove > 0 ? `; it wakes if hunger passes ${g.body.hungerWakesAbove}` : ''}`,
   },
   // A light spoils rest and sleep (thirteenth pass): what it loses, on the bed.
   {
     who: 'thing', kind: 'candle', how: 'resting or sleeping in the lit candle’s light: tiredness eases more slowly', per: 'second', modifier: true,
     lastsSec: (g) => g.body.actSeconds.sleep, changes: (g) => ({ tiredness: g.world.sleepBedPerSec * (1 - g.world.candleSleepShare) }),
-    when: (g) => `within ${g.world.candleLightRange} steps: ${Math.round(g.world.candleSleepShare * 100)}% of the rate (here, a sleep on the bed)`,
+    when: (g) => `within ${g.world.candleWakesWithin} steps: ${Math.round(g.world.candleSleepShare * 100)}% of the rate (here, a sleep on the bed); farther in its light, ${g.body.lullSleepTimes} times the rate`,
   },
   // Disappointment (Rob, 11/21; it took over the let-down): an action that paid before pays nothing now. Sized by what
   // it expected; shown with a bounce on the bed that pays nothing. As upset only if the genome says so: by default it is a
@@ -304,6 +304,11 @@ const EXTRAS: Extra[] = [
     who: 'thing', kind: 'fountain', how: 'sleeping near the fountain: tiredness eases faster', per: 'second', modifier: true,
     lastsSec: (g) => g.body.actSeconds.sleep, changes: (g) => ({ tiredness: -g.world.sleepBedPerSec * (g.body.lullSleepTimes - 1) }),
     when: (g) => `within ${g.world.fountainLullRange} steps: ${g.body.lullSleepTimes} times the rate, and it can go to sleep there at ${Math.round(g.body.lullSleepShare * 100)}% of the tiredness it needs elsewhere (here, a sleep on the bed, which is 18 steps from the fountain)`,
+  },
+  // (SL, Rob 11/23: and upset.)
+  {
+    who: 'thing', kind: 'fountain', how: 'slept by the fountain', per: 'second', lastsSec: (g) => g.body.actSeconds.sleep, sleep: true,
+    changes: (g) => ({ distress: -g.world.lullCalmPerSec }), when: (g) => `within ${g.world.fountainLullRange} steps, on top of what the sleep itself eases`,
   },
   {
     who: 'thing', kind: 'lamp', how: 'resting or sleeping in the lava lamp’s light: tiredness eases more slowly', per: 'second', modifier: true,

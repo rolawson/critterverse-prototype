@@ -2479,7 +2479,30 @@ Rob's answer, 11/23: "unlit pot is tepid. but the fan should make it go cold, ju
 - **Checked:** 825 tests (13 new, `hc.test.ts`), the dashboard's 24; the built game in a browser: the pot cold (ice), hot (steam, embers), and an empty bowl filled in the hand over it. The marks are shapes (steam, ice, embers), not colour. Not seen: the phone, the urn at the fountain on screen (tested in the sim).
 - **Fixed on the way:** the urn's card said the fountain's water is tepid; it has been cold since H3. The dashboard's picture of the unlit pot had ice on it.
 
-## TU: tuned to one critter (11/24, branch `tu-tuned`, Rob hasn't seen it)
+## SL: sleep objects, part 2 of Rob's 11/23 list (11/24, merged into main 11/24)
+
+Rob, 11/23: "sleeping with doll should reduce tiredness and loneliness and scared and upset faster · sleeping by fountain should reduce tiredness and upset faster · lit candle is weird. I think it should make it harder to sleep when it's close. but it should reduce tiredness and scared and upset when it's a little farther", and "critters should sleep less on average".
+
+| What | Was | Now |
+|---|---|---|
+| Lit candle, within 10 steps (`candleWakesWithin`) | within 30: won't nod off, sleep at half rate; within reach (9): tired −0.004 a second | within 10: all three (the perk only while awake) |
+| Lit candle, 10 to 30 steps | won't nod off, half rate, tired +0.002, upset −0.001 | it can sleep there, 1.25 times as fast (as by the fountain; both at once count once); tired −0.002, scared −0.004, upset −0.004 a second, quietly |
+| Asleep with the doll | tired −0.035, lonely −0.01, scared −0.01 | tired −0.045, lonely −0.01 (from its first squeak on, as before), scared −0.02, upset −0.01 |
+| Asleep on the bed, doll beside it | tired −0.07, the rest as the bed | the same, and the doll's lonely, scared and upset |
+| Asleep by the fountain | tired 1.25 times as fast | and upset −0.01 (its own row, "slept by the fountain") |
+| Shortest nap (`sleepMinSec`) | 20 s | 12 s |
+
+- **The bed is as it was** (tired −0.05, upset, scared): still the best single place. A nap used to run to 20 s even when 10 s had slept it off.
+- **Saves** stay at version 20: a critter still on an old number takes today's on load (`RETUNED_SL`, by value); one changed by hand keeps it.
+- **Measured** (harm dial 75%, nobody playing, HC first): Rob's save, 30 runs of 15 minutes: asleep 11% to 8%, languor 1% to 1%. 40 newborn pairs, 20 minutes: asleep 8% to 6%, languor 6% to 5%, 30 to 31 of 80 die. **With the candle lit:** languor 22% to 4%, asleep 6% to 4%, 44 to 36 of 80 die (Rob's save, candle lit: 7% asleep, 1% languor). Alone, 300 newborns: 55 die (52; 5.5 of 30). Pairs alone 49 of 120 (53). A word every 30 s with care: 0 of 30. Taught nonstop: 21 of 30 (21). The dashboard's 30: 2 alone (5; luck), 0 light touch.
+- **Naps of 12 s** do most of the "sleep less": with 20 s naps and the rest of SL, Rob's room is back at 11% and newborns at 8%. They nod off a little more often (0.30 to 0.33 a minute in Rob's room) for a shorter time. In the classic room more are past 0.7 tired at 6 minutes, 14 of 90 against 11 (luck could do that); `health.test.ts` allows 2 of its 10 now, was 1.
+- **For Rob to decide:** (1) D1 says a lit torch or candle is how you play at night; a lit candle now keeps them awake only within 10 steps (the torch is as it was). (2) His own number for the doll's scared while asleep, −0.011, still wins on the floor; with the doll on the bed it is −0.02.
+- **Checked:** 843 tests (8 new, `sl.test.ts`), the dashboard's 24. The built game opened in a browser with an older save: it loads and takes the new numbers. Nothing drawn changed; no sleep was watched on screen.
+- **Not changed:** bread, the plant and tea (other passes), Rob's `effects.json`, falls, where things stand.
+
+## TU: tuned to one critter (11/24, merged into main 11/24)
+
+Rob played it on his Mac (11/24, 01:20: "feels better"), then "Yes, merge it". The numbers below were measured against main 7fa5d87, before SL.
 
 Rob, 11/24: "spacing is fine but not the core issue"; following each other more when they like each other more is fine; "if they dont like each other they shouldnt be following each other". And on 11/23, the calls: Snap and Wag on the tapped thing (Rob, 11/24: yes), words heard by all and acted on by the tuned one.
 
@@ -2508,5 +2531,6 @@ Rob, 11/24: "spacing is fine but not the core issue"; following each other more 
 - **"Push" is slower with a second critter in the room** (9.8 s to 11.9 s, 2 to 7 failures of 150); alone it's the same. An earlier run on the branch had the same shape (10.1 to 11.3). Switching the liking rule off brought it back (10.4 s, 1 failure, earlier run), so the likeliest cause is that the two no longer wander to each other while you teach; not proven.
 - **Time within 30 steps while left alone barely moved** (61% to 57%): the rule is about not following, and they come to like each other by being close.
 - The going-to-it-by-liking numbers in chat were taken before main was merged in (0%, 0.4%, 9%, 18% for liking under 0.1, 0.1 to 0.3, 0.3 to 0.5, over 0.5).
+- Left alone 10 minutes, 19 of 30 pairs come to each other (30 of 30 on main): strangers don't go over by themselves. All 30 still meet or nuzzle. `twocritters.test.ts`'s pair is started liking each other (0.6), since its test is about going to each other.
 - `twocritters.test.ts`: the test that words without a name reach both critters now says the tuned one hears them as its own and the other overhears. Changed on purpose.
 - Not built: a thing in use pulling less, and each critter's own curiosity and reaction time (rule 4 of the plan), spacing, holding Snap to call everyone. C2 calls from far off land about 4 times in 10 for a critter that likes the caller, the same on main; left alone.

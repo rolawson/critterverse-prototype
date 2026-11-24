@@ -159,8 +159,9 @@ describe('health', () => {
       if (s.critters[0].chem.drives[TIRED] >= 0.7) over++;
     }
     // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet, and the classic room's window is in its
-    // middle, so a tired pet sometimes has to go and find a spot. Over 30 pets, 1 is past 0.7 after six minutes; 0 before.)
-    expect(over).toBeLessThanOrEqual(1);
+    // middle, so a tired pet sometimes has to go and find a spot. Over 30 pets, 1 is past 0.7 after six minutes; 0 before.
+    // SL: a nap may be 12 s, was 20: over 90 pets, 14 are past 0.7 then, and 11 with 20 s naps.)
+    expect(over).toBeLessThanOrEqual(2);
   });
 
   it('eats the food when told to', () => {

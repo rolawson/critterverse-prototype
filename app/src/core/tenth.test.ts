@@ -201,13 +201,13 @@ describe('sleep', () => {
     expect(canDo(s, s.critters[0], SLEEP)).toBe(true);
   });
 
-  it('a long state of 20 to 60 seconds (twelfth pass: was 30) that it perceives; asleep it can only sleep on or wake up; it wakes by itself', () => {
+  it('a long state of 12 to 60 seconds (SL: was 20; twelfth pass: was 30) that it perceives; asleep it can only sleep on or wake up; it wakes by itself', () => {
     for (const seed of [1, 2, 3, 4, 5]) {
       const s = asleepOnBed(seed);
       expect(s.critters[0].pet.asleep).toBe(true);
       const fell = s.tick;
       const length = (s.critters[0].pet.wakeAt - fell) / 10;
-      expect(length).toBeGreaterThanOrEqual(20);
+      expect(length).toBeGreaterThanOrEqual(12);
       expect(length).toBeLessThanOrEqual(60);
       const labels = decisionInputLabels();
       expect(decisionInputs(s, s.critters[0])[labels.indexOf('is:asleep')]).toBeGreaterThan(0);
@@ -215,7 +215,7 @@ describe('sleep', () => {
       const events: SimEvent[] = [];
       runUntil(s, () => !s.critters[0].pet.asleep, ticks(65), events);
       expect(s.critters[0].pet.asleep).toBe(false);
-      expect((s.tick - fell) / 10).toBeGreaterThanOrEqual(20);
+      expect((s.tick - fell) / 10).toBeGreaterThanOrEqual(12);
       expect(events.find((e) => e.type === 'sleep')).toMatchObject({ asleep: false, by: 'itself' });
       // Getting up is the "wake up" action (a stretch), and it has slept its tiredness off.
       expect(s.critters[0].pet.action).toBe(WAKE);
