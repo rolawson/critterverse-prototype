@@ -172,7 +172,7 @@ export class CritterUI {
     this.bodyKey = key;
     why.textContent = '';
     const otherRef = other ? { id: other.id, sig: critterSig(other) } : null;
-    if (t.why.length === 0) why.append(make('span', 'en', 'no strong reason: it is just trying things'), iconEl('doubt', 20));
+    if (t.why.length === 0) why.append(iconEl('doubt', 20), make('span', 'en', 'no strong reason: it is just trying things'));
     for (const w of t.why.slice(0, 2)) {
       const wrap = make('span', 'whyparts');
       putItems(wrap, s, inputItems(w.raw, otherRef), { icon: 20, pic: 24, labelClass: 'wl' });

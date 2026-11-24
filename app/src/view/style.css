@@ -740,26 +740,66 @@ body.aa .en.block {
   display: block;
 }
 
+/* In the critter line the name and the pictures keep their size; the English takes what's left. */
+#cname,
+#cparts {
+  flex: none;
+}
+
+#cen {
+  flex: 100 1 0;
+  min-width: 0;
+  line-height: 1.2;
+  max-height: 2.4em;
+  overflow: hidden;
+}
+
 .agerow {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 15px;
-  flex-wrap: wrap;
+  height: 30px;
 }
 
+/* One line, always: a second reason that doesn't fit wraps out of sight, so nothing under it moves. */
 .because {
-  display: inline-flex;
+  display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 6px;
   padding-left: 10px;
-  flex-wrap: wrap;
 }
 
 .whyparts {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  height: 30px;
+}
+
+#why {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 4px;
+  overflow: hidden;
+}
+
+/* The English is longer: two lines. */
+body.aa .agerow {
+  height: 64px;
+}
+
+body.aa #why {
+  height: 64px;
+  align-content: center;
+}
+
+#why > .en {
+  flex: 1 1 0;
 }
 
 .whyparts img {
@@ -773,6 +813,9 @@ body.aa .en.block {
 }
 
 .aatoggle {
+  position: relative;
+  margin-left: auto;
+  flex: none;
   cursor: pointer;
 }
 
@@ -1110,6 +1153,26 @@ body.aa .en.block {
   flex: none;
 }
 
+/* Too cold at the left, too hot at the right: told by the side, the dotted line and the shade as well as the color. */
+.hcold,
+.hhot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.hcold {
+  left: 0;
+  background: #7fb0e3;
+  border-radius: 5.5px 0 0 5.5px;
+}
+
+.hhot {
+  right: 0;
+  background: #f3a35f;
+  border-radius: 0 5.5px 5.5px 0;
+}
+
 .hband {
   position: absolute;
   top: 0;
@@ -1122,12 +1185,13 @@ body.aa .en.block {
 
 .hmark {
   position: absolute;
-  top: -4px;
-  width: 4px;
-  height: 17px;
-  margin-left: -2px;
+  top: -5px;
+  width: 6px;
+  height: 19px;
+  margin-left: -3px;
   background: var(--ink);
-  border-radius: 2px;
+  border: 1.5px solid #fff;
+  border-radius: 3px;
 }
 
 .meters {
