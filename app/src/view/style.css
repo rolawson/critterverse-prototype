@@ -1163,7 +1163,8 @@ body.aa #why {
 
 .hcold {
   left: 0;
-  background: #7fb0e3;
+  /* Much darker than --blue, which means "well" on the bars beside it (Rob, 11/24). */
+  background: #1f4e96;
   border-radius: 5.5px 0 0 5.5px;
 }
 
