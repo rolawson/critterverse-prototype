@@ -83,7 +83,7 @@ describe('FD: bread goes stale', () => {
     for (const t of [0.1, 0.5, 0.9]) {
       loaf.temp = t;
       const a = affordanceFor(s, me0(s), 'eat', loaf)!;
-      expect(a.drives).toEqual({ hunger: -g0(s).world.breadStaleFill });
+      expect(a.drives).toEqual({ hunger: fresh.drives!.hunger! * g0(s).world.breadStaleShare });
       expect(-a.drives!.hunger!).toBeLessThan(-fresh.drives!.hunger!);
       expect(a.physical).toBe('bite');
       expect(a.sickens).toBeUndefined();
@@ -190,7 +190,7 @@ describe('FD: saves', () => {
     h.heat.warmBreadFun = 0.03;
     const up = deserialize(JSON.stringify(old));
     expect(up.critters[0].pet.plantCureUntil).toBe(-1);
-    expect(up.critters[0].genome.world.breadStaleSec).toBe(300);
+    expect(up.critters[0].genome.world.breadStaleSec).toBe(600);
     expect(up.critters[0].genome.heat.hotBreadFun).toBe(0.08);
     run(up, 20);
     expect(CLASSES.length).toBe(up.critters[0].brain.attentionScores.length);

@@ -46,9 +46,16 @@ export const BREAD_WARM = 'ate a bite of the warm bread (warm and cosy)';
 /** The note a bite of stale bread reports under, at any warmth (FD). */
 export const BREAD_STALE = 'ate a bite of the stale bread';
 
+/** A bite of stale bread (FD): a share of what a fresh bite fills, by Rob's own number for that if he set one, and no more. */
+function staleBite(me: Critter, obj: WorldObject, a: Affordance): Affordance {
+  const share = me.genome.world.breadStaleShare;
+  const fresh = withOverrides(a, obj.kind, obj.state, 'eat') ?? a;
+  return { ...a, drives: { hunger: (fresh.drives?.hunger ?? 0) * share }, worthwhileAbove: (a.worthwhileAbove ?? 0) * share, note: BREAD_STALE };
+}
+
 /** What a bite of the loaf does at its age and warmth (11/22): warm, like hot soup but less (upset and boredom ease). FD: stale, it only fills a little. */
 export function breadByWarmth(me: Critter, obj: WorldObject, a: Affordance): Affordance {
-  if (staleLoaf(me.genome, obj)) return { ...a, drives: { hunger: -me.genome.world.breadStaleFill }, worthwhileAbove: 0.05, note: BREAD_STALE };
+  if (staleLoaf(me.genome, obj)) return staleBite(me, obj, a);
   const h = me.genome.heat;
   if (!(typeof obj.temp === 'number' && obj.temp > h.bandHigh)) return a;
   const d = a.drives ?? {};

@@ -356,7 +356,7 @@ function mapInner(e: SimEvent, ctx: LogCtx): LogRow | null {
     case 'blownOut':
       return row('blownOut', { icons: ['hit', 'gone'], pics: [thing('fan', 'on'), thing(e.kind === 'torch' ? 'torch' : 'candle', 'out')], english: `The fan bot blew out the ${e.kind === 'torch' ? 'torch' : 'candle'}.` });
     case 'stale':
-      return row('stale', { icons: ['arrow'], pics: [thing('bread')], english: 'The loaf has gone stale: sunken and cracked, with crumbs round it.' });
+      return row('stale', { icons: ['arrow'], pics: [thing('bread', 'stale')], english: 'The loaf has gone stale: sunken and cracked, with crumbs round it.' });
     case 'fruit':
       return row('fruit', {
         icons: e.what === 'gone' ? ['gone'] : ['arrow'],

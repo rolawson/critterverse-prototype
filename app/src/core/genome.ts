@@ -799,11 +799,11 @@ export interface Genome {
     /**
      * FD (Rob, 11/23; the numbers are HQ's defaults). Bread goes stale `breadStaleSec` after it came out of the box; a cold
      * loaf ages `breadColdAges` times as fast, and one kept in the ice box, switched on, not at all (as a fruit). Stale, a
-     * bite fills `breadStaleFill` and eases nothing else.
+     * bite fills `breadStaleShare` of what a fresh one does (Rob's own number for it, if he set one) and eases nothing else.
      */
     breadStaleSec: number;
     breadColdAges: number;
-    breadStaleFill: number;
+    breadStaleShare: number;
     /**
      * FD (Rob, 11/23: fruit and flower "heal all ailments over time, regardless of their temp"). For `plantCureSec` after
      * eating a ripe fruit or a flower: every feeling eases `plantCurePerSec`, no lower than `plantCureFloor` (quiet), each
@@ -1681,9 +1681,9 @@ export function defaultGenome(): Genome {
       fruitCalm: 0.04,
       fruitDrawsEye: 0.08,
       // (FD, 11/23: defaults, not tuned.)
-      breadStaleSec: 300,
+      breadStaleSec: 600,
       breadColdAges: 0.25,
-      breadStaleFill: 0.1,
+      breadStaleShare: 0.75,
       plantCureSec: 60,
       plantCurePerSec: 0.002,
       plantCureFloor: 0.3,

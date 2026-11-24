@@ -241,7 +241,7 @@ const EXTRAS: Extra[] = [
   // FD: stale bread, a bite at any warmth; and the plant's slow cure, after a ripe fruit or a flower.
   {
     who: 'thing', kind: 'bread', how: 'ate a bite of the stale bread', per: 'go', variant: { note: 'ate a bite of the stale bread' },
-    changes: (g) => ({ hunger: -g.world.breadStaleFill }),
+    changes: (g) => ({ hunger: -g.world.breadBiteFill * g.world.breadStaleShare }),
     when: (g) => `a loaf ${Math.round(g.world.breadStaleSec / 60)} minutes old (a cold one ages ${g.world.breadColdAges} times as fast, one in the ice box switched on not at all): cracked, with crumbs round it`,
     every: () => ({ min: 10, why: 'only when a loaf is left uneaten that long' }),
   },
