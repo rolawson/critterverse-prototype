@@ -181,7 +181,7 @@ function candle(): void {
         } else if (m >= 5) others[e.target] = (others[e.target] ?? 0) + 1;
       }
       const d = Math.abs(c.x - s.critters[0].pet.x);
-      if (lit && d > s.critters[0].genome.body.reach && d <= s.critters[0].genome.world.candleLightRange && s.critters[0].pet.perch < 0) glowSec += 1 / TICK_HZ;
+      if (lit && d > s.critters[0].genome.world.candleWakesWithin && d <= s.critters[0].genome.world.candleLightRange && s.critters[0].pet.perch < 0) glowSec += 1 / TICK_HZ;
     }
     return { touches, others, byVerb, burns, glowSec };
   };

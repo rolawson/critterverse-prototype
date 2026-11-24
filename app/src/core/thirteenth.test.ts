@@ -99,7 +99,7 @@ describe('more things ease upset, a little (section 2)', () => {
     holdStill(s);
     step(s, [{ type: 'pat' }]);
     expect(s.critters[0].chem.drives[D('distress')]).toBeCloseTo(0.2 - g.chem.patUpsetRelief, 6);
-    // In the glow: within its light, beyond its reach.
+    // In the glow: within its light, past where it keeps it awake.
     const t = createSim(3, stillGenome(), 'full');
     const candle = thing(t, 'candle');
     step(t, [{ type: 'toggle', id: candle.id }]);
@@ -193,7 +193,7 @@ describe('waking up (section 4)', () => {
     const a = asleepOnBed(5);
     const b = asleepOnBed(5);
     const candle = thing(b, 'candle');
-    step(b, [{ type: 'move', id: candle.id, x: b.critters[0].pet.x + 20 }, { type: 'toggle', id: candle.id }]);
+    step(b, [{ type: 'move', id: candle.id, x: b.critters[0].pet.x + 5 }, { type: 'toggle', id: candle.id }]);
     run(a, 1);
     expect(restShare(b, b.critters[0])).toBe(g.world.candleSleepShare);
     expect(b.critters[0].pet.wakeAt).toBe(a.critters[0].pet.wakeAt);
@@ -203,7 +203,6 @@ describe('waking up (section 4)', () => {
     run(b, ticks(5));
     const eased = (ta - a.critters[0].chem.drives[D('tiredness')]);
     const easedLit = (tb - b.critters[0].chem.drives[D('tiredness')]);
-    // (The glow also makes it a little drowsy.)
     expect(easedLit).toBeLessThan(eased * 0.6);
     expect(easedLit).toBeGreaterThan(eased * 0.3);
   });
@@ -790,7 +789,7 @@ describe('the lava lamp turns on and off (section 12)', () => {
     expect(restShare(s, s.critters[0])).toBe(Math.min(s.critters[0].genome.world.lampSleepShare, s.critters[0].genome.world.candleSleepShare));
   });
 
-  it('it doesn’t make it drowsy, unlike the candle’s glow', () => {
+  it('it doesn’t make it drowsy', () => {
     const run10 = (on: boolean): number => {
       const s = createSim(2, stillGenome(), 'full');
       const lamp = thing(s, 'lamp');
@@ -1007,18 +1006,20 @@ describe('by itself it only goes to sleep somewhere dark and quiet (Rob, 11/20)'
     expect(canDo(s, s.critters[0], V('sleep'))).toBe(true);
   });
 
-  it('not within the lit candle\'s light, by the music, or near a window', () => {
+  it('not close to the lit candle, by the music, or near a window', () => {
     const s = createSim(3, undefined, 'full');
     const w = s.critters[0].genome.world;
     const candle = thing(s, 'candle');
     const jambox = thing(s, 'jambox');
-    // (The urn and the plant, between two windows, with nothing on: a fine spot. So are 20 steps from the candle and 6
+    // (The urn and the plant, between two windows, with nothing on: a fine spot. So are 8 steps from the candle and 6
     // from the jambox, while they are off.)
-    const byCandle = candle.x - 20;
+    const byCandle = candle.x - 8;
     const byJambox = jambox.x - 6;
     for (const x of [90, byCandle, byJambox]) expect(quietForSleep(s, s.critters[0], x), `${x}`).toBe(true);
     step(s, [{ type: 'toggle', id: candle.id }]);
-    expect(20).toBeLessThan(w.candleLightRange);
+    expect(8).toBeLessThan(w.candleWakesWithin);
+    // (SL: 20 steps off, in its light, is fine.)
+    expect(quietForSleep(s, s.critters[0], candle.x - 20)).toBe(true);
     expect(quietForSleep(s, s.critters[0], byCandle)).toBe(false);
     step(s, [{ type: 'toggle', id: jambox.id }]);
     expect(jambox.state).toBe('playing');

@@ -251,9 +251,10 @@ describe('H3: near the fountain it sleeps more easily (Rob, 11/22: "much like pr
     const g = defaultGenome();
     expect(near.perSec / far.perSec).toBeCloseTo(g.body.lullSleepTimes, 1);
     expect(near.sec).toBeLessThan(far.sec);
-    // The candle lit by the bed: no sleeping there by itself, fountain or not.
+    // The candle lit close to the bed: no sleeping there by itself, fountain or not.
     const s = full(12);
     setState(thing(s, 'candle'), 'lit');
+    thing(s, 'candle').x = thing(s, 'bed').x + 6;
     expect(quietForSleep(s, s.critters[0], thing(s, 'bed').x)).toBe(false);
   });
 });

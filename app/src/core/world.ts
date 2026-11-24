@@ -159,7 +159,8 @@ export interface ClassDef {
  *   (`brain.movementPull`), the same as a rolling ball. The text says what moves.
  * - `light`: it gives off light. The light itself catches the eye (`glow`). Within `range` steps, other things catch the
  *   eye up to `lights` more, the nearer the more; rest and sleep ease tiredness at only `restShare` of the rate; and it
- *   won't go to sleep there by itself. (Where two lights overlap, the stronger counts.)
+ *   won't go to sleep there by itself. (Where two lights overlap, the stronger counts.) With `wakes` (SL: the candle's),
+ *   that is only within `wakes` steps, and farther out in its light it soothes: a sleep there eases faster.
  * - `sound`: it makes a sound. The sound catches the eye (`pull`), and within `keepsAwake` steps it won't go to sleep by
  *   itself; within `lulls` steps it sleeps more easily (H3: the fountain's). (It hears about as far as it sees; what the
  *   sound does to its feelings is the thing's own, like the music's.)
@@ -201,6 +202,8 @@ export interface Light {
   range: number;
   lights: number;
   restShare: number;
+  /** (SL) It keeps it awake and spoils rest only within this many steps; farther in its light, it soothes. Missing: all its light. */
+  wakes?: number;
   /**
    * (11/22, Rob: lights make the room more visible.) While it is on, every critter sees further from the floor: this
    * share of the lived span more each way (`brain.sightShare` is the dark room's), up to the whole room.
@@ -285,8 +288,9 @@ export function sensesLines(g: Genome, senses: Senses): string[] {
   if (light) {
     lines.push(
       `gives off light: catches its eye (+${light.glow}); things within ${light.range} steps catch its eye up to +${light.lights} more, the nearer the more; ` +
-        `resting or sleeping there, tiredness eases at ${Math.round(light.restShare * 100)}% of the rate` +
+        `resting or sleeping ${light.wakes !== undefined ? `within ${light.wakes} steps` : 'there'}, tiredness eases at ${Math.round(light.restShare * 100)}% of the rate` +
         (quiet ? `, and it won't go to sleep there by itself (told "sleep", it will)` : '') +
+        (light.wakes !== undefined ? `; farther out in its light a sleep eases tiredness ${g.body.lullSleepTimes} times as fast` : '') +
         (light.widens > 0 ? `; while it is on, every critter sees ${Math.round(light.widens * 100)}% of the room further each way from the floor (all the lights on: the whole room)` : ''),
     );
   }
@@ -296,7 +300,7 @@ export function sensesLines(g: Genome, senses: Senses): string[] {
       `makes a sound: catches its eye (+${sound.pull})` +
         (quiet && sound.keepsAwake > 0 ? `; it won't go to sleep by itself within ${sound.keepsAwake} steps (told "sleep", it will)` : '') +
         (sound.lulls && sound.lulls > 0
-          ? `; within ${sound.lulls} steps it sleeps more easily: it can go to sleep at ${Math.round(g.body.lullSleepShare * 100)}% of the tiredness it needs elsewhere, and sleep there eases tiredness ${g.body.lullSleepTimes} times as fast`
+          ? `; within ${sound.lulls} steps it sleeps more easily: it can go to sleep at ${Math.round(g.body.lullSleepShare * 100)}% of the tiredness it needs elsewhere, and sleep there eases tiredness ${g.body.lullSleepTimes} times as fast and upset −${g.world.lullCalmPerSec} a second`
           : ''),
     );
   }
@@ -393,7 +397,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet. See `quietForSleep` in sim.ts.)
     extras: (g) =>
       g.body.sleepNeedsQuiet > 0
-        ? [`by itself it goes to sleep only somewhere dark and quiet: not within the lit candle's or the lit lamp's light, near the jambox while it plays, or within ${g.body.sleepWindowNear} steps of a window; told "sleep", it sleeps anywhere`]
+        ? [`by itself it goes to sleep only somewhere dark and quiet: not close to a lit candle (${g.world.candleWakesWithin} steps) or in the lit lamp's or torch's light, near the jambox while it plays, or within ${g.body.sleepWindowNear} steps of a window; told "sleep", it sleeps anywhere`]
         : [],
   },
   // An unlit candle is harmless: it can be nudged about, and biting it is waxy like biting anything that isn't food.
@@ -420,12 +424,12 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     // The flame's light (its flicker is in its glow: say if it should count as moving too).
     senses: {
-      light: (g) => ({ glow: g.world.flameDrawsEye, range: g.world.candleLightRange, lights: g.world.candleLightPull, restShare: g.world.candleSleepShare, widens: g.world.candleSight }),
+      light: (g) => ({ glow: g.world.flameDrawsEye, range: g.world.candleLightRange, lights: g.world.candleLightPull, restShare: g.world.candleSleepShare, wakes: g.world.candleWakesWithin, widens: g.world.candleSight }),
       // (H1, TE15: a little heat.)
       heat: (g) => ({ strength: g.heat.candleHeat, range: g.heat.candleRange }),
     },
     extras: (g) => [
-      `its glow: within ${g.world.candleLightRange} steps it gets drowsy (tiredness +${g.world.candleDrowsyPerSec} a second, not unpleasant) and calmer (upset −${g.world.candleGlowCalmPerSec} a second, quietly); right by the flame (within ${g.body.reach} steps) it perks up (tiredness −${g.world.candlePerkPerSec} a second)`,
+      `its glow: from ${g.world.candleWakesWithin} to ${g.world.candleLightRange} steps it soothes (a second, quietly: tiredness −${g.world.candleRestPerSec}, fear −${g.world.candleGlowBravePerSec}, upset −${g.world.candleGlowCalmPerSec}); close to the flame (within ${g.world.candleWakesWithin} steps) it keeps it awake and perks it up (tiredness −${g.world.candlePerkPerSec} a second)`,
     ],
   },
   // Turning the handle (push) or whacking it (hit) makes it pop: a fright that follows what it did. Since the twelfth
@@ -467,7 +471,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       }),
       // Asleep with the doll it sleeps better than on the floor, not as well as on the bed (Rob, 11/20).
       sleep: (g) => ({
-        drivesPerSec: { tiredness: -g.world.sleepDollPerSec, loneliness: -g.world.dollSleepPerSec, fear: -g.world.sleepCalmsFearPerSec },
+        drivesPerSec: { tiredness: -g.world.sleepDollPerSec, loneliness: -g.world.dollSleepPerSec, fear: -g.world.dollSleepBravePerSec, distress: -g.world.dollSleepCalmPerSec },
         note: 'slept with the doll',
       }),
       grab: { physical: 'grab', note: 'picked up the doll for a hug' },

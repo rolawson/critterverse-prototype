@@ -99,7 +99,7 @@ export function senseOverride(kind: KindName, sense: 'light' | 'sound' | 'heat',
   const v = overrides[senseKey(kind, sense, field)];
   return typeof v === 'number' ? v : undefined;
 }
-/** How far a thing's light reaches (Rob's number if set, else the game's): for the glow drawn and the candle's drowsy zone. */
+/** How far a thing's light reaches (Rob's number if set, else the game's): for the glow drawn and the candle's soothing glow. */
 export function lightRangeOf(kind: KindName, given: number): number {
   return senseOverride(kind, 'light', 'range') ?? given;
 }
