@@ -6,7 +6,7 @@
 // "the fountain's sound" for every `fountainUsedEverySec` it hears it. Its sound doesn't keep it from sleeping.
 
 import { driftChanges } from '../chemistry.ts';
-import { nearRangeOf, nearbyChanges } from '../overrides.ts';
+import { nearRangeOf, nearbyChanges, tempOf } from '../overrides.ts';
 import { freshness } from '../mind.ts';
 import type { Critter, SimEvent, SimState } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
@@ -30,7 +30,7 @@ export function tickFountain(s: SimState, ev: SimEvent[]): void {
   // (HC, Rob 11/23: in your hand, held by it, it fills sooner, and a full urn gone warm is swapped for fresh.)
   const yours = s.youHold === urn.id;
   const held = s.critters.some((c) => !c.pet.dead && c.pet.holding === urn.id);
-  const water = worldGenome(s).heat.fountainWater;
+  const water = tempOf('fountainWater', worldGenome(s).heat.fountainWater);
   const full = s.urn.drinks >= w.urnDrinks;
   const stale = yours && full && typeof urn.temp === 'number' && Math.abs(urn.temp - water) > 0.15;
   // (TE: tea stays tea; the fountain adds nothing to it.)

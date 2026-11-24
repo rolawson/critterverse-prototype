@@ -58,7 +58,7 @@ function dashboardEdit(): Plugin {
                 /* none yet */
               }
               const rows = m.effectRows().map((r: any) => ({ key: r.key, given: r.given, genes: r.genes }));
-              for (const r of [...m.senseRows(), m.harmRow()]) rows.push({ key: r.key, given: r.given, genes: false });
+              for (const r of [...m.senseRows(), ...m.tempRows(), m.harmRow()]) rows.push({ key: r.key, given: r.given, genes: false });
               // A feeling Rob added to an action is a key with no game number (0); the page makes the others up as he adds them.
               const more = m.actionEffectKeys();
               const have = new Set(rows.map((r: any) => r.key));

@@ -15,6 +15,7 @@ import { FLOOR, ROOM_MARGIN } from '../world.ts';
 import { clampRoom, onSurfaceX, roomWidth, setState, surfaceOf, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
 import { iceboxOn, inIcebox } from './icebox.ts';
+import { tempOf } from '../overrides.ts';
 
 /** The room's first loaf, if it has one (the full room, H2a). Out or not. */
 export function loafOf(s: SimState): WorldObject | undefined {
@@ -72,7 +73,7 @@ export function pressBreadBox(s: SimState, box: WorldObject, by: 'you' | 'it', e
   loaf.returnsAt = -1;
   setState(loaf, 'whole');
   // (11/22: a fresh loaf is as warm as the room.)
-  loaf.temp = worldGenome(s).heat.roomAir;
+  loaf.temp = tempOf('roomAir', worldGenome(s).heat.roomAir);
   // (FD: and as fresh as bread gets.)
   loaf.agedSec = 0;
   catchEye(s, loaf, worldGenome(s).world.fillCatch);

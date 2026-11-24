@@ -18,6 +18,7 @@ import { takenFrom } from '../movement.ts';
 import { roomWidth, setState, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
 import { clampTemp } from '../heat.ts';
+import { tempOf } from '../overrides.ts';
 
 /** The room's ice box, if it has one. */
 export function iceboxOf(s: SimState): WorldObject | undefined {
@@ -109,7 +110,7 @@ export function tickIcebox(s: SimState): void {
   if (!box || !s.icebox?.length) return;
   const h = worldGenome(s).heat;
   const on = box.state === 'on';
-  const target = on ? h.iceboxCold : h.roomAir;
+  const target = on ? tempOf('iceboxCold', h.iceboxCold) : tempOf('roomAir', h.roomAir);
   const keep = Math.pow(0.5, 1 / (Math.max(0.1, on ? h.iceboxHalfLifeSec : h.foodHalfLifeSec) * TICK_HZ));
   for (const id of s.icebox) {
     const o = s.objects.find((t) => t.id === id);

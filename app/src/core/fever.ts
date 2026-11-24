@@ -12,6 +12,7 @@ import type { Critter, SimEvent, SimState } from './types.ts';
 import { DRIVES, TICK_HZ, VERBS } from './types.ts';
 import { BODY_FEELS, TRAITS } from './types.ts';
 import { airFor, bodyStrength, clampTemp, tempTrait, HOT, COLD } from './heat.ts';
+import { feverShare } from './overrides.ts';
 
 /** Has it a fever now? */
 export function feverish(me: Critter): boolean {
@@ -77,7 +78,7 @@ export function tickFever(s: SimState, me: Critter, ev: SimEvent[]): void {
   const step = f.warmPerSec / TICK_HZ;
   if (pet.fever > 0) {
     pet.fever = Math.max(0, pet.fever - feverPace(s, me) / TICK_HZ);
-    const add = Math.max(0, Math.min(step, f.warmShare * 0.5 - pet.feverWarmth, 1 - pet.temp));
+    const add = Math.max(0, Math.min(step, feverShare(f.warmShare) * 0.5 - pet.feverWarmth, 1 - pet.temp));
     pet.temp = clampTemp(pet.temp + add);
     pet.feverWarmth += add;
     if (pet.fever <= 0) ev.push({ type: 'sick', tick: s.tick, sickness: 'fever', on: false });
