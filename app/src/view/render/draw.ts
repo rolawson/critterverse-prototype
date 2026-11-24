@@ -7,7 +7,7 @@ import { drawCard, drawPet, drawSelectedRing, drawSparkles, layoutCards, poseFor
 import type { Card } from './critter.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawGlimmer, glimmerHeight } from './garden.ts';
-import { ITEM_R, badgeSpot, controlAt, drawBadge, drawPill, iceboxItemSpots, patBadgeSpot } from './overlays.ts';
+import { ITEM_R, badgeSpot, controlAt, drawBadge, drawPill, gestureSpot, iceboxItemSpots, patBadgeSpot } from './overlays.ts';
 import type { Pill } from './overlays.ts';
 import { drawAttentionRing, drawRoom } from './room.ts';
 import { drawReach } from './reach.ts';
@@ -42,6 +42,8 @@ export interface DrawOptions {
    * working out a word. Null for none.
    */
   patBadge?: number | null;
+  /** The thing whose Snap and Wag show under it (you tapped it: TU), or null. */
+  gesture?: number | null;
   /** Each critter's name, by id, for the one marked as selected (C1a, UI2). Only drawn with two in the room. */
   names?: Record<number, string>;
   /** The critters whose card (name and feeling) shows now. None if missing. */
@@ -187,6 +189,16 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
       }
     }
   });
+  // Snap and Wag, under the thing you tapped (TU).
+  const gestured = typeof opt.gesture === 'number' ? s.objects.findIndex((o) => o.id === opt.gesture) : -1;
+  if (gestured >= 0 && s.objects[gestured].id !== dragged) {
+    const b = gestureSpot(s, s.objects[gestured], objPx[gestured]);
+    if (b) {
+      const hot = (q: Pill): boolean => !!opt.hover && Math.abs(opt.hover.x - q.x) <= q.w / 2 && Math.abs(opt.hover.y - q.y) <= q.h / 2;
+      drawPill(ctx, b.snap, 'snap', hot(b.snap));
+      drawPill(ctx, b.wag, 'wag', hot(b.wag));
+    }
+  }
   // A small card over a critter for a moment, when you tap it or it falls ill (Rob, 11/23; with two, it was always there):
   // its name and its strongest feeling, as a printed mark and a word (C1b, UI6 layout c). The selected one's is dark, and it has the ring at its feet as well (C1a, UI2). Then the Pat
   // and Scold buttons over the critter you tapped (UI3).

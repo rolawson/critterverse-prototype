@@ -10,7 +10,7 @@ export type { Previous } from './render/stage.ts';
 export { drawRoom, drawMinimap } from './render/room.ts';
 export { drawPlate, drawLampLight, drawCandleLight, drawThing } from './render/things.ts';
 export { poseFor, drawPet, stateOf, wordOf } from './render/critter.ts';
-export { badgeSpot, controlAt, iceboxItemAt, patBadgeAt, hasControl } from './render/overlays.ts';
+export { badgeSpot, controlAt, gestureAt, iceboxItemAt, patBadgeAt, hasControl } from './render/overlays.ts';
 export { badgeRules, badgeScale } from './render/overlays.ts';
 export { platformAt, surfaceAt, pieceAt, canGoUp, hitTest, nearPet, onPet, onFood } from './render/hit.ts';
 export { drawStructure } from './render/structure.ts';

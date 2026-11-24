@@ -8,6 +8,7 @@ import type { Critter, SimState, VerbName } from './types.ts';
 import { TICK_HZ, VERBS } from './types.ts';
 import { inSight } from './sight.ts';
 import { forgetUsed } from './used.ts';
+import { selectedCritter } from './critters.ts';
 
 function scale(values: number[], factor: number): void {
   for (let i = 0; i < values.length; i++) {
@@ -30,7 +31,8 @@ export function tickFading(s: SimState, me: Critter): void {
   forgetUsed(me);
   // A thing you hold up in its sight stays shown for as long as you hold it there.
   const held = s.youHold >= 0 ? s.objects.find((o) => o.id === s.youHold && o.present) : undefined;
-  const heldInSight = !!held && inSight(s, me, held.x);
+  // (TU: shown to the critter you are tuned to, as a tap is.)
+  const heldInSight = !!held && selectedCritter(s) === me && inSight(s, me, held.x);
   if (held && heldInSight) me.brain.shown[held.cls] = 1;
   // While it waits to hear whether it got a name right, it keeps hold of what you singled out.
   if (pendingLive(s, me) && !me.lang.pending.guessing) return;

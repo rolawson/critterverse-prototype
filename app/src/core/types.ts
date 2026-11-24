@@ -646,6 +646,9 @@ export type Command =
   | { type: 'pat'; /** The critter it is for (C1a); the selected one if missing. */ who?: number }
   | { type: 'scold'; who?: number }
   | { type: 'point'; cls: number }
+  /** TU: Snap, "come to this", and Wag, "stay off this", both on a thing, both for the selected critter. */
+  | { type: 'snap'; cls: number }
+  | { type: 'wag'; cls: number }
   /** Get the pet's attention: "hey, you". The next word is taken as its name. */
   | { type: 'call'; who?: number }
   /** Tap the pet: the next word is about the pet itself. Its name, until it has one; after that its name or how it feels. */

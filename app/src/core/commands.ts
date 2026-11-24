@@ -5,13 +5,13 @@
 import { driftDrive, injectPunishment, injectReward, raiseDrive, reduceDrive } from './chemistry.ts';
 import { lowMods } from './low.ts';
 import { CRITTER, otherOf } from './others.ts';
-import { actionInFocus, aimedAtOther, confirmPending, denyPending, echoFor, forgetWord, hear, pendingLive, startListening } from './language.ts';
+import { actionInFocus, aimedAtOther, aimedAtSelf, confirmPending, denyPending, echoFor, forgetWord, hear, pendingLive, startListening, startsKnown } from './language.ts';
 import type { Critter, Command, SimEvent, SimState } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import { beginAction } from './action.ts';
-import { DELIGHTED, DISTRESS, EAT, FEAR, FOOD, HURT, LONELINESS, SLEEP, TIREDNESS, WAIT, WAKE_UP, secToTicks } from './base.ts';
+import { COME, DELIGHTED, DISTRESS, EAT, FEAR, FOOD, HURT, LONELINESS, SLEEP, TIREDNESS, WAIT, WAKE_UP, secToTicks } from './base.ts';
 import { backCryWords, correctWord, cryWordsSaid, quietYelps } from './cries.ts';
-import { eachLiving, forCritter, living, say, scheduleRedecide, targetOf } from './critters.ts';
+import { eachLiving, forCritter, living, say, scheduleRedecide, selectedCritter, targetOf } from './critters.ts';
 import { holdByHand, letGo, movePiece, moveThing } from './movement.ts';
 import { LADDER } from './world.ts';
 import { addCritter, sawPatted } from './pair.ts';
@@ -28,9 +28,11 @@ import { switchFan } from './things/fan.ts';
 import { pull } from './things/tea.ts';
 
 /**
- * What the player did, for every critter it reaches (C1a, MC9): words reach every critter, and so does anything done to
- * the room (a thing moved, lit, squeezed, pointed at). A pat, a scolding, a tap, "Name it" and feeding by hand go to one:
- * the one the command names, or the selected one.
+ * What the player did, for every critter it reaches (C1a, MC9): every critter hears words, and anything done to the room
+ * (a thing moved, lit, squeezed) reaches every critter whose own senses catch it. A pat, a scolding, a tap, "Name it" and
+ * feeding by hand go to one: the one the command names, or the selected one. So do your gestures (TU, Rob 11/23: "tuned
+ * to the last one tapped"): pointing, holding a thing up, Snap and Wag. And only the selected one acts on your words
+ * (`forIt`); the other overhears them.
  */
 export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
   switch (c.type) {
@@ -53,7 +55,13 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       break;
     }
     case 'point':
-      eachLiving(s, ev, (me) => pointedAt(s, me, c.cls, ev));
+      forTuned(s, ev, (me) => pointedAt(s, me, c.cls, ev));
+      break;
+    case 'snap':
+      forTuned(s, ev, (me) => snapped(s, me, c.cls, ev));
+      break;
+    case 'wag':
+      forTuned(s, ev, (me) => wagged(s, me, c.cls, ev));
       break;
     case 'select': {
       const me = targetOf(s, c.who);
@@ -61,6 +69,7 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       s.selected = me.id;
       forCritter(me, ev, () => tapped(s, me));
       // The other one, if it can see it, takes the tap as a point at this critter: what you say next is its name (MC2).
+      // (TU: for its ears only. It doesn't draw its eye, so it no longer comes over: decide.ts.)
       for (const other of living(s)) {
         if (other !== me && inSight(s, other, me.pet.x)) forCritter(other, ev, () => pointedAt(s, other, CRITTER, ev));
       }
@@ -130,12 +139,31 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
   }
 }
 
+/** A gesture reaches only the critter you are tuned to (TU): the selected one, if it is alive. */
+function forTuned(s: SimState, ev: SimEvent[], act: (me: Critter) => void): void {
+  const me = selectedCritter(s);
+  if (me && !me.pet.dead) forCritter(me, ev, () => act(me));
+}
+
+/**
+ * Is this said to it (TU)? Alone, always. With another in the room: if it starts with its own name; or if you are tuned
+ * to it and it doesn't start with the other's. The other overhears. (Just after you tapped the other, a word it doesn't
+ * know may be the other's name: it hears that in full, so it learns the name in one go, as before: MC2.)
+ */
+function forIt(s: SimState, me: Critter, text: string): boolean {
+  const other = otherOf(s, me);
+  if (!other || aimedAtSelf(me, text)) return true;
+  if (aimedAtOther(me, text, CRITTER) || aimedAtSelf(other, text)) return false;
+  if (selectedCritter(s) === me) return true;
+  return me.brain.pointed[CRITTER] >= me.genome.lang.namingAbove && !startsKnown(me, text);
+}
+
 /** It hears what the player said. */
 function heardSaid(s: SimState, me: Critter, text: string, ev: SimEvent[]): void {
   const g = me.genome;
-  // Words aimed at the other critter by name ("mo eat", and Mo is the other): it only overhears them (MC9). They
-  // still teach it, and your voice is still company.
-  if (otherOf(s, me) && aimedAtOther(me, text, CRITTER)) {
+  // Words for the other critter ("mo eat", and Mo is the other; or, since TU, any, while you are tuned to the other): it
+  // only overhears them (MC9). They still teach it, and your voice is still company.
+  if (!forIt(s, me, text)) {
     hear(s, me, text, ev, true);
     reduceDrive(s, me, LONELINESS, g.chem.voiceLonelinessRelief, 'your voice');
     return;
@@ -243,6 +271,37 @@ function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void 
   // take the note again so it includes the pointing.
   const note = me.lang.listening;
   if (note.tick >= 0 && s.tick - note.tick <= g.lang.listenWindowSec * TICK_HZ) startListening(s, me);
+  scheduleRedecide(s, me, g.brain.reactionSec);
+}
+
+/**
+ * Snap on a thing (TU, Rob): "come to this". A point at it, and the call "come", as if it knew the word. No reward in it:
+ * pat it for coming. (Asleep, a call wakes it, as a word it knows does.)
+ */
+function snapped(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void {
+  pointedAt(s, me, cls, ev);
+  if (!(me.brain.pointed[cls] > 0)) return;
+  me.brain.heardVerb[COME] = 1;
+  if (me.pet.asleep) me.brain.heardVerb[WAKE_UP] = 1;
+}
+
+/**
+ * Wag on a thing (TU, Rob): "stay off this". The lesson "no candle" teaches (`tickAim`): about that thing only, whether or
+ * not it is touching it, with no word needed. The tap that opened the button was not "look at this", so that goes.
+ */
+function wagged(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void {
+  const g = me.genome;
+  const target = Number.isInteger(cls) && cls >= 0 && cls < CLASSES.length ? objectOfClass(s, me, cls) : null;
+  if (!target) return;
+  me.brain.pointed.fill(0);
+  me.brain.shown.fill(0);
+  if (!inSight(s, me, target.x)) {
+    ev.push({ type: 'unseen', tick: s.tick, kind: target.kind });
+    return;
+  }
+  const amount = Math.min(1, g.lang.scoldWordPunishment * lowMods(me).answers);
+  me.lang.aim = { at: s.tick + Math.max(1, secToTicks(g.lang.scoldAimSec)), cls, amount };
+  // It stops in its tracks, as for a scolding.
   scheduleRedecide(s, me, g.brain.reactionSec);
 }
 

@@ -1012,6 +1012,21 @@ export function aimedAtOther(me: Critter, text: string, otherCls: number): boole
   return !!m && m.kind === 'noun' && m.index === otherCls;
 }
 
+/** Does this start with its own name (TU)? Then it is for it, whichever critter you are tuned to. */
+export function aimedAtSelf(me: Critter, text: string): boolean {
+  const first = unitsOf(me, text)[0];
+  const w = first === undefined ? null : findWord(me, first);
+  if (!w || !w.known || cryOf(w) >= 0) return false;
+  const m = meaningOf(w);
+  return !!m && m.kind === 'who' && m.index === SELF;
+}
+
+/** Does this start with a word it knows (TU)? One it doesn't may be a name you are giving the other. */
+export function startsKnown(me: Critter, text: string): boolean {
+  const first = unitsOf(me, text)[0];
+  return first !== undefined && !!findWord(me, first)?.known;
+}
+
 /** The thing your hand is on or right by (within `nameNearRange`), if any: the nearest one. Never the hand itself. */
 export function thingNearHand(s: SimState, me: Critter, x: number): WorldObject | null {
   let best: WorldObject | null = null;

@@ -118,7 +118,14 @@ export function visibility(s: SimState, me: Critter, obj: WorldObject): number {
   }
   // Something that just happened to it: dropped, thrown, popped, filled, bounced on, music started (twelfth pass).
   v += catchLeft(s, me.genome, obj);
-  return v;
+  // (TU: the other critter catches its eye as much as it likes it.)
+  return obj.kind === 'critter' ? v * likedPull(me) : v;
+}
+
+/** How much of its pull the other critter has on its eye, by how much it likes it (TU). */
+export function likedPull(me: Critter): number {
+  const g = me.genome.social;
+  return Math.max(0, Math.min(g.pullMost, (me.social.affinity - g.pullFrom) / Math.max(0.01, g.pullFull - g.pullFrom)));
 }
 
 /**

@@ -241,6 +241,43 @@ export function patBadgeSpot(me: Critter, petPx: number): { pat: Pill; scold: Pi
   return { pat: { x: pat, y, w, h }, scold: { x: scold, y, w, h } };
 }
 
+/** Half a thing's drawn width, for the buttons beside it (stage pixels): the wide ones; the rest are about 34. */
+const THING_HALF: Partial<Record<string, number>> = { bed: 78, trampoline: 78, platform: 100, fountain: 62, cauldron: 48, breadbox: 46, icebox: 46, plant: 40, soup: 38 };
+
+/**
+ * Snap ("come to this") and Wag ("stay off this") for a thing you tapped (TU, Rob: on the thing, with Pat and Scold staying
+ * on the critter): Snap on its left, Wag on its right, low, clear of its picture and its own button. Near an edge of the
+ * window both go on the open side, Snap over Wag, as Pat and Scold do.
+ */
+export function gestureSpot(s: SimState, o: SimState['objects'][number], x: number): { snap: Pill; wag: Pill } | null {
+  if (!o.present || o.kind === 'hand') return null;
+  const k = Math.max(0.2, badgeScale.k);
+  const w = PILL_W / k;
+  const h = PILL_H / k;
+  const half = THING_HALF[o.kind] ?? 34;
+  const y = FLOOR_Y - 6 - heldLift(s, o);
+  const lo = view.left + 4 + w / 2;
+  const hi = view.left + view.width - 4 - w / 2;
+  const snap = x - half - PILL_GAP / k - w / 2;
+  const wag = x + half + PILL_GAP / k + w / 2;
+  const step = h / 2 + 4 / k;
+  const side = snap < lo ? Math.min(hi, wag) : wag > hi ? Math.max(lo, snap) : null;
+  // (Stacked, they stand higher, off the small map, and a little further out, off the thing's own button.)
+  const out = side === null ? 0 : Math.sign(side - x) * 14;
+  if (side !== null) return { snap: { x: Math.min(hi, Math.max(lo, side + out)), y: y - 2 * step, w, h }, wag: { x: Math.min(hi, Math.max(lo, side + out)), y, w, h } };
+  return { snap: { x: snap, y, w, h }, wag: { x: wag, y, w, h } };
+}
+
+/** Is this point on the Snap or the Wag of the thing you tapped? Which, or null. */
+export function gestureAt(s: SimState, id: number | null | undefined, px: number, py: number): 'snap' | 'wag' | null {
+  const o = id === null || id === undefined ? undefined : s.objects.find((t) => t.id === id);
+  const b = o ? gestureSpot(s, o, roomToPx(o.x)) : null;
+  if (!b) return null;
+  const k = Math.max(0.2, badgeScale.k);
+  const on = (p: Pill): boolean => Math.abs(px - p.x) <= p.w / 2 + 2 / k && Math.abs(py - p.y) <= Math.max(p.h, PILL_REACH / k) / 2;
+  return on(b.snap) ? 'snap' : on(b.wag) ? 'wag' : null;
+}
+
 const iconImages = new Map<IconName, HTMLImageElement>();
 function iconImage(name: IconName): HTMLImageElement | null {
   let img = iconImages.get(name);
@@ -253,7 +290,9 @@ function iconImage(name: IconName): HTMLImageElement | null {
 }
 
 /** Draw one of the two pills: the icon, then the word. Blue for Pat and orange for Scold, and always the word as well. */
-export function drawPill(ctx: CanvasRenderingContext2D, p: Pill, which: 'pat' | 'scold', hot: boolean): void {
+const PILL_WORD = { pat: 'Pat', scold: 'Scold', snap: 'Snap', wag: 'Wag' };
+
+export function drawPill(ctx: CanvasRenderingContext2D, p: Pill, which: 'pat' | 'scold' | 'snap' | 'wag', hot: boolean): void {
   const k = Math.max(0.2, badgeScale.k);
   ctx.save();
   ctx.beginPath();
@@ -261,7 +300,7 @@ export function drawPill(ctx: CanvasRenderingContext2D, p: Pill, which: 'pat' | 
   ctx.fillStyle = hot ? '#fff3dc' : '#fffdf8';
   ctx.fill();
   ctx.lineWidth = (hot ? 2.5 : 1.5) / k;
-  ctx.strokeStyle = which === 'pat' ? '#2f6fb5' : '#c25a0a';
+  ctx.strokeStyle = which === 'pat' || which === 'snap' ? '#2f6fb5' : '#c25a0a';
   ctx.stroke();
   const img = iconImage(which);
   const size = 20 / k;
@@ -270,7 +309,7 @@ export function drawPill(ctx: CanvasRenderingContext2D, p: Pill, which: 'pat' | 
   ctx.font = `700 ${12 / k}px system-ui, sans-serif`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillText(which === 'pat' ? 'Pat' : 'Scold', p.x - p.w / 2 + 5 / k + size + 4 / k, p.y + 1 / k);
+  ctx.fillText(PILL_WORD[which], p.x - p.w / 2 + 5 / k + size + 4 / k, p.y + 1 / k);
   ctx.restore();
 }
 

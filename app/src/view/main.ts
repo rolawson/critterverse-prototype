@@ -1,6 +1,6 @@
 // The thin browser layer: wires the page to the simulation and draws what it reports.
 
-import { DRIVES, FEELINGS, KINDS, MAX_CRITTERS, TICK_HZ, bodyCard, deserialize, living, meaningOf, selectedCritter, thingCard, wordsCard } from '../core/index.ts';
+import { DRIVES, FEELINGS, KINDS, MAX_CRITTERS, TICK_HZ, bodyCard, deserialize, inSight, living, meaningOf, selectedCritter, thingCard, wordsCard } from '../core/index.ts';
 import type { KindName, PieceName } from '../core/index.ts';
 import type { Critter, SimEvent, SimState } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
@@ -33,7 +33,7 @@ import { startCloud } from './cloud.ts';
 import type { Cloud, CloudStatus, KeptCopy } from './cloud.ts';
 import { Lives, hashText, whereFrom } from './lives.ts';
 import { badgeRules } from './render.ts';
-import { STAGE_H, STAGE_W, STAGE_W_NARROW, badgeScale, canGoUp, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, shownCards, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
+import { STAGE_H, STAGE_W, STAGE_W_NARROW, badgeScale, canGoUp, controlAt, gestureAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, shownCards, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
 import { badgeOptions, iceboxAt, iceboxItemAt, clunk } from './render.ts';
 import { noteTap } from './render/reach.ts';
@@ -631,6 +631,8 @@ el('addcritter').addEventListener('click', () => {
 let openBadge: { id: number; until: number } | null = null;
 /** The Pat and Scold buttons over a critter, after you tap it (C1a, UI3): which one, and until when. */
 let patBadge: { who: number; until: number } | null = null;
+/** The thing whose Snap and Wag show under it, after you tap it (TU): which one, and until when. */
+let gestureBadge: { id: number; until: number } | null = null;
 const BADGE_MS = 6000;
 /**
  * The card over a critter (its name and how it feels) shows for a moment: when you tap it, when it falls ill, and when it
@@ -648,10 +650,22 @@ function openBadgeFor(id: number): void {
   noteTap(id);
   openBadge = latest && hasControl(latest, id) && !latest.critters.some((c) => c.pet.holding === id) ? { id, until: performance.now() + BADGE_MS } : null;
   patBadge = null;
+  gestureBadge = canGesture(id) ? { id, until: performance.now() + BADGE_MS } : null;
+}
+/** Snap and Wag are for the critter you are tuned to, about a thing it can see and that no critter holds (TU). */
+function canGesture(id: number): boolean {
+  const o = latest?.objects.find((t) => t.id === id);
+  if (!latest || !o || !o.present || o.kind === 'hand' || latest.critters.some((c) => c.pet.holding === id)) return false;
+  const me = selectedCritter(latest);
+  return !me.pet.dead && inSight(latest, me, o.x);
+}
+function gestureNow(now: number): number | null {
+  return gestureBadge && now < gestureBadge.until ? gestureBadge.id : null;
 }
 function closeBadges(): void {
   openBadge = null;
   patBadge = null;
+  gestureBadge = null;
 }
 el('scold').addEventListener('click', () => client.send({ type: 'scold' }));
 
@@ -746,6 +760,7 @@ function pressesSomething(p: { x: number; y: number }): boolean {
   if (controlAt(latest, p.x, p.y, badge) !== null || iceboxItemAt(latest, p.x, p.y, badge) !== null) return true;
   const badged = badgeNow(latest, performance.now());
   if (badged !== null && patBadgeAt(latest, badged, p.x, p.y)) return true;
+  if (gestureAt(latest, gestureNow(performance.now()), p.x, p.y)) return true;
   return hitTest(latest, p.x, p.y) !== null;
 }
 
@@ -867,6 +882,15 @@ canvas.addEventListener('pointerdown', (e) => {
     if (patBadge && patBadge.who === badged) patBadge.until = performance.now() + BADGE_MS;
     return;
   }
+  // Snap or Wag under the thing you tapped (TU): for the critter you are tuned to, about that thing.
+  const gesturing = gestureNow(performance.now());
+  const gesture = gestureAt(latest, gesturing, p.x, p.y);
+  const about = gesture && latest.objects.find((o) => o.id === gesturing);
+  if (gesture && about) {
+    client.send({ type: gesture, cls: about.cls });
+    gestureBadge = { id: about.id, until: performance.now() + BADGE_MS };
+    return;
+  }
   // The mark or the card over a critter (SC): its feeling, in a popover. Tapping it again, or anywhere else, puts it away.
   const under = hitTest(latest, p.x, p.y);
   const marked = markAt(latest, p.x, p.y, shownCards.list, under?.kind === 'object');
@@ -924,6 +948,7 @@ canvas.addEventListener('pointerdown', (e) => {
     // how it feels. Pat and Scold show over it, for "tap the pet, say the word, press Pat".
     client.send({ type: 'select', who: hit.who });
     openBadge = null;
+    gestureBadge = null;
     patBadge = { who: hit.who, until: performance.now() + BADGE_MS };
     showCardOf(hit.who);
   } else {
@@ -1748,6 +1773,7 @@ function onFrame(frame: Frame): void {
     viewW,
     openBadge: openBadge && now < openBadge.until ? openBadge.id : null,
     patBadge: badgeNow(frame.state, now),
+    gesture: gestureNow(now),
     names: namesOf(frame.state),
     cards: cardsNow(now),
     thrown: thrownSeconds(now),
