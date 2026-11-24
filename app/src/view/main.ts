@@ -192,7 +192,7 @@ function nameOf(s: SimState, c: Critter, ever = false): string {
 
 /** Every critter's name, by id, for the drawing. */
 function namesOf(s: SimState): Record<number, string> {
-  return Object.fromEntries(s.critters.map((c) => [c.id, nameOf(s, c)]));
+  return Object.fromEntries(s.critters.map((c) => [c.id, ownName(c) ?? `Critter ${c.id + 1}`]));
 }
 
 // --- Canvas ------------------------------------------------------------------------------
@@ -424,16 +424,18 @@ try {
   // Storage is unavailable or the list unreadable: start with none.
 }
 
+/** Say a word with one tap (the box's ↻, or a hint's button). */
+function sayAgain(text: string): void {
+  // Said now, so the pet notes what it is looking at and doing now (as a typed word does at its first key).
+  client.send({ type: 'listen' });
+  sayToPet(text, true);
+}
 const again = new Again({
   button: el<HTMLButtonElement>('again'),
   word: el('againword'),
   picker: el('recent'),
   input,
-  say: (text) => {
-    // Said now, so the pet notes what it is looking at and doing now (as a typed word does at its first key).
-    client.send({ type: 'listen' });
-    sayToPet(text, true);
-  },
+  say: sayAgain,
 });
 again.set(recent);
 
@@ -461,7 +463,7 @@ input.addEventListener('keydown', (e) => {
 // Pat, Scold, the things' pictures and a tap in the room (and the box's own ↻, in again.ts) don't take the cursor from the box, so
 // on a phone the keyboard stays up and nothing on the page moves (Rob, 11/22: every Pat closed the keyboard and the page
 // jumped). On an iPhone it is the mouse press Safari makes up after a tap that moves the cursor, so both are held back.
-for (const area of [el('tray'), canvas]) {
+for (const area of [el('tray'), el('hint'), canvas]) {
   for (const type of ['pointerdown', 'mousedown'] as const) {
     area?.addEventListener(type, (e) => {
       const onButton = area === canvas || (e.target instanceof Element && e.target.closest('button') !== null);
@@ -628,6 +630,18 @@ let openBadge: { id: number; until: number } | null = null;
 /** The Pat and Scold buttons over a critter, after you tap it (C1a, UI3): which one, and until when. */
 let patBadge: { who: number; until: number } | null = null;
 const BADGE_MS = 6000;
+/**
+ * The card over a critter (its name and how it feels) shows for a moment: when you tap it, when it falls ill, and when it
+ * can't take much more (Rob, 11/23: "too much permanent text"). Until when, by critter.
+ */
+const cardUntil = new Map<number, number>();
+const CARD_MS = 4000;
+function showCardOf(who: number): void {
+  cardUntil.set(who, performance.now() + CARD_MS);
+}
+function cardsNow(now: number): Set<number> {
+  return new Set([...cardUntil].filter(([, until]) => now < until).map(([who]) => who));
+}
 function openBadgeFor(id: number): void {
   noteTap(id);
   openBadge = latest && hasControl(latest, id) && !latest.critters.some((c) => c.pet.holding === id) ? { id, until: performance.now() + BADGE_MS } : null;
@@ -907,6 +921,7 @@ canvas.addEventListener('pointerdown', (e) => {
     client.send({ type: 'select', who: hit.who });
     openBadge = null;
     patBadge = { who: hit.who, until: performance.now() + BADGE_MS };
+    showCardOf(hit.who);
   } else {
     client.send({ type: 'point', cls: hit.cls });
     cardKind = latest.objects.find((o) => o.id === hit.id)?.kind ?? cardKind;
@@ -1124,6 +1139,7 @@ function newPet(): void {
   stopTune();
   el('death').hidden = true;
   critterUI.clearRows();
+  cardUntil.clear();
   try {
     localStorage.removeItem(SAVE_KEY);
   } catch {
@@ -1187,6 +1203,13 @@ function logEvents(events: SimEvent[]): void {
           stopTune();
           showDeath(s);
         }
+        break;
+      case 'low':
+      case 'sick':
+        if (e.on) showCardOf(typeof e.who === 'number' ? e.who : s.selected);
+        break;
+      case 'dying':
+        showCardOf(typeof e.who === 'number' ? e.who : s.selected);
         break;
       case 'music':
         if (e.on) {
@@ -1405,13 +1428,15 @@ let lastHintKey = '';
 function showHint(h: Hint | null, s: SimState): void {
   const box = el('hint');
   const withText = !!h && (h.always || englishOn());
+  // (Nothing to show: all is well, and only Aa has a sentence for that.)
+  if (h && h.seq.length === 0 && !withText) h = null;
   const key = h ? `${JSON.stringify(h.seq)}|${withText}|${withText ? h.text : ''}` : '';
   if (key === lastHintKey) return;
   lastHintKey = key;
   box.textContent = '';
   box.hidden = !h;
   if (!h) return;
-  putItems(box, s, h.seq, { icon: 28, pic: 36, wordClass: 'hw', labelClass: 'hl' });
+  putItems(box, s, h.seq, { icon: 28, pic: 36, wordClass: 'hw', labelClass: 'hl', onSay: sayAgain, onPress: (what) => client.send({ type: what }) });
   if (withText) {
     const text = make('span', 'htext');
     h.text.split('*').forEach((part, i) => {
@@ -1720,6 +1745,7 @@ function onFrame(frame: Frame): void {
     openBadge: openBadge && now < openBadge.until ? openBadge.id : null,
     patBadge: badgeNow(frame.state, now),
     names: namesOf(frame.state),
+    cards: cardsNow(now),
     thrown: thrownSeconds(now),
     english: englishOn(),
   });

@@ -2433,3 +2433,13 @@ Screen only. The sim, its numbers and the saves are as before (`reach.test.ts` r
 - **Never told apart by colour**: notes and waves, curls, stars: three shapes, dark ink on the pale wall. Checked at 393 and 1000 wide, in normal colour, grayscale and the red-green filter.
 - **Cost**: a fixed handful of marks per thing, shapes built once (`Path2D`), flat colours, no gradients, off-screen marks skipped. Drawing the whole room at 393 wide with the jambox, lamp and soup going: 0.35 ms a frame with it, 0.34 ms without (400 frames, Chrome; the two cameras: jambox and lamp, soup; JS time of `draw()`, not paint).
 - **Left alone**: whether the music's waves should also reach a critter up high (the sim hears it from the whole room there; the picture stops at the lived range). The fountain's sound and the lights of the torch and candle have no picture yet.
+
+### Rob's first look (11/23, after the merge)
+
+- **Pat and Scold were too big.** Over a critter they are 66 by 28 page pixels now (92 by 44), about a speech bubble; a tap counts within 44. In Actions they are tiles the size of the pictures beside them, so the tray is two rows (128 px; it was about 215), and with it open the feelings still end on the first screen.
+- **"Too much permanent text."** The card over a critter (name and feeling) shows for 4 s when you tap it, when it falls ill (a low state or a fever) and when it can't take much more; with one critter too. The mark over its head is as before, and opens the feeling when tapped.
+- **No words under the things in Actions**, whatever was taught ("lamp" and "fan" were words the critter had learned).
+- **The row under the text box:** only what can be tapped is boxed. A word it knows is a button with a speech bubble that says it; Pat is a button that pats; a word it is trying to work out is plain, beside its face, with a "?". When it knows a name, a thing and an action and wants nothing, the row goes away.
+- **The heat bar's colors are back** (11/24): dark blue (`#1f4e96`) on the too-cold side, orange on the too-hot side, each as wide as its part of the scale (33% and 33%, checked). The side, the dotted lines and the outlined mark say the same without color (looked at in grayscale and under a red-green simulation). Cold is not the blue of a healthy bar (Rob, 11/24): lightness 34 against 72.
+- **Aa is at the foot of the page, at the right**, beside Start over. It sat after "because", whose length changes all the time. That line is one line now, whatever it says (two with Aa on), so nothing under it moves. Watched for about 40 s of play, Aa moved only when the hint row came or went, or while the log was still filling its seven rows.
+- With Aa on, the English in the critter line no longer runs over the picture.

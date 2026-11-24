@@ -44,6 +44,8 @@ export interface DrawOptions {
   patBadge?: number | null;
   /** Each critter's name, by id, for the one marked as selected (C1a, UI2). Only drawn with two in the room. */
   names?: Record<number, string>;
+  /** The critters whose card (name and feeling) shows now. None if missing. */
+  cards?: ReadonlySet<number>;
   /** Things the pet threw a moment ago, by id, and how many seconds ago: they fly in an arc before they roll. */
   thrown?: Map<number, number>;
   /** Aa is on: things may be named in English on the canvas (the ice box's take-out buttons). Off, they are pictures only. */
@@ -183,10 +185,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
       }
     }
   });
-  // With two in the room, a small card over each critter: its name and its strongest feeling, as a printed mark and a
-  // word (C1b, UI6 layout c). The selected one's is dark, and it has the ring at its feet as well (C1a, UI2). Then the Pat
+  // A small card over a critter for a moment, when you tap it or it falls ill (Rob, 11/23; with two, it was always there):
+  // its name and its strongest feeling, as a printed mark and a word (C1b, UI6 layout c). The selected one's is dark, and it has the ring at its feet as well (C1a, UI2). Then the Pat
   // and Scold buttons over the critter you tapped (UI3).
-  shownCards.list = two ? layoutCards(ctx, s, poses, opt.names ?? {}) : [];
+  shownCards.list = opt.cards?.size ? layoutCards(ctx, s, poses, opt.names ?? {}, opt.cards) : [];
   for (const card of shownCards.list) drawCard(ctx, card, opt.time);
   const badged = typeof opt.patBadge === 'number' ? s.critters.find((c) => c.id === opt.patBadge && !c.pet.dead) : undefined;
   if (badged) {
