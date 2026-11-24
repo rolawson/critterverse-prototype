@@ -132,6 +132,7 @@ export const SIM_NOTES: ({ note: string } & SourceWay)[] = [
   // the one a critter left alone can make; the urn by the plant is rarer. Naming the pair in sim.ts would split them.
   { note: 'a glimmer', source: 'Doll', how: 'put down by the bed: a glimmer' },
   { note: 'slept on the bed with the doll', source: 'Bed', how: 'slept on the bed with the doll beside it', elseHow: 'slept on the bed' },
+  { note: 'slept by the fountain', source: 'Fountain', how: 'slept by the fountain' },
   // The plant's look is one note at every stage, where balance.ts has a row a stage; its uses go on the middle stage's
   // row (the size a use is measured, so it shows what the looks really eased). The flower has its own note.
   { note: 'looked at the plant', source: 'Plant', how: 'looked at the plant (leafy)' },

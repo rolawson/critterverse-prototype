@@ -17,7 +17,7 @@ const NOT_FEELINGS = [
   // (A yuck's lesson, as a multiple of its upset's punishment: it teaches, but changes no feeling. Thirteenth pass, section 7.)
   'world.yuckLesson',
   // (Where it goes to sleep by itself, not how much a sleep eases: Rob, 11/20.)
-  'body.sleepNeedsQuiet', 'body.sleepWindowNear',
+  'body.sleepNeedsQuiet', 'body.sleepWindowNear', 'world.candleWakesWithin',
   // (Disappointment's when and how fast, and how long its frown shows: not how much. Rob, 11/21.)
   'mind.expectLearns', 'mind.disappointShowSec',
   // (Whether a go counts as exercise: a label for cards, worked out from the effort. Rob, 11/21.)

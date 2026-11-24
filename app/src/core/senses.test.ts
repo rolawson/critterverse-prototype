@@ -8,6 +8,7 @@ import { watchDrives } from './chemistry.ts';
 import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { createSim, restShare, run, step, visibility, whyNoSleep } from './sim.ts';
+import { wakesWithin } from './things/light.ts';
 import { noWidening, ticks } from './testkit.ts';
 import type { KindName, SimState, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ } from './types.ts';
@@ -41,14 +42,14 @@ describe('senses', () => {
     }
   });
 
-  it('within any light, rest and sleep ease tiredness at that light’s share, and it won’t go to sleep there by itself', () => {
+  it('within any light (the candle’s only close to it: SL), rest and sleep ease tiredness at that light’s share, and it won’t go to sleep there by itself', () => {
     const g = defaultGenome();
     for (const kind of ['candle', 'lamp'] as const) {
       const s = createSim(1, undefined, 'full');
       toggle(s, kind);
       const src = thing(s, kind);
       const light = sensesOf(src.cls).light!(g);
-      s.critters[0].pet.x = src.x + light.range / 2;
+      s.critters[0].pet.x = src.x + wakesWithin(light) / 2;
       expect(restShare(s, s.critters[0]), kind).toBe(light.restShare);
       expect(whyNoSleep(s, s.critters[0], s.critters[0].pet.x), kind).toBe(kind);
       s.critters[0].pet.x = src.x + light.range + 20;
