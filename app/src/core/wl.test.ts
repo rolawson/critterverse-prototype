@@ -220,6 +220,8 @@ describe('the cauldron stays warm a while (Rob: "things warmed by the torch shou
     expect(traitOf(s, pot)).toBe(HOT);
     expect(runUntil(s, () => traitOf(s, pot) === -1, ticks(120))).toBe(true);
     // The bowl it fills now: tepid, from a cooling pot.
+    // (Put back beside it: in the minutes before, the critter may have nudged it out of the pot's reach.)
+    bowl.x = pot.x - 10;
     setState(bowl, 'empty');
     const ev: SimEvent[] = [];
     expect(runUntil(s, () => bowl.state === 'full', ticks(12), ev)).toBe(true);
