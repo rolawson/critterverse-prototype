@@ -2479,7 +2479,7 @@ Rob's answer, 11/23: "unlit pot is tepid. but the fan should make it go cold, ju
 - **Checked:** 825 tests (13 new, `hc.test.ts`), the dashboard's 24; the built game in a browser: the pot cold (ice), hot (steam, embers), and an empty bowl filled in the hand over it. The marks are shapes (steam, ice, embers), not colour. Not seen: the phone, the urn at the fountain on screen (tested in the sim).
 - **Fixed on the way:** the urn's card said the fountain's water is tepid; it has been cold since H3. The dashboard's picture of the unlit pot had ice on it.
 
-## SL: sleep objects, part 2 of Rob's 11/23 list (11/24)
+## SL: sleep objects, part 2 of Rob's 11/23 list (11/24, merged into main 11/24)
 
 Rob, 11/23: "sleeping with doll should reduce tiredness and loneliness and scared and upset faster · sleeping by fountain should reduce tiredness and upset faster · lit candle is weird. I think it should make it harder to sleep when it's close. but it should reduce tiredness and scared and upset when it's a little farther", and "critters should sleep less on average".
 
