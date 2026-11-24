@@ -1,0 +1,87 @@
+// Reach (RS, board 7): how far what a thing gives off carries, and which things are close enough to go together. The
+// screen draws from this, nothing in the sim reads it: the same seed gives the same run. Each distance is the one the sim
+// itself uses (named beside each), so a drawing ends where the game's effect does.
+
+import { livedSpan, presentKind, worldGenome } from './room.ts';
+import { torchNear } from './things/fire.ts';
+import { nearRangeOf } from './overrides.ts';
+import type { SimState, WorldObject } from './types.ts';
+import { sensesOf } from './world.ts';
+
+/** How far a bowl of soup smells, for the drawing (RS). The sim has no smell range (a full bowl catches the eye from anywhere), so this is only the picture's. */
+export const SOUP_SMELL_REACH = 25;
+
+export type GiveSense = 'sound' | 'smell' | 'light';
+
+/** What a thing gives off right now, and how far (steps along the room, each way). */
+export interface Gives {
+  sense: GiveSense;
+  /** Where it fades to nothing. */
+  range: number;
+  /** Out to here it is at its strongest (the music's best distance; 0 for the others). */
+  full: number;
+}
+
+/**
+ * What this thing gives off right now that the screen draws: the playing jambox's music, a full soup bowl's smell, the
+ * lava lamp's light. Null when it is off, empty or away.
+ * - Music: the sim's `inEarshot`, as far as a critter sees in the dark room (`brain.sightShare` of the lived span; the
+ *   widest of the living critters), with its best distance `jamNearRange` (music.ts `hearMusic`).
+ * - Light: the light's own `range` (light.ts), with Rob's override.
+ */
+export function givesOff(s: SimState, o: WorldObject): Gives | null {
+  if (!o.present) return null;
+  const senses = sensesOf(o.cls);
+  const g = worldGenome(s);
+  if (o.kind === 'jambox' && senses.sound) {
+    const share = Math.max(0, ...s.critters.filter((c) => !c.pet.dead).map((c) => c.genome.brain.sightShare));
+    return { sense: 'sound', range: share * livedSpan(s), full: nearRangeOf('jambox', g.world.jamNearRange) };
+  }
+  if (o.kind === 'lamp' && senses.light) return { sense: 'light', range: senses.light(g).range, full: 0 };
+  if (o.kind === 'soup' && senses.smell) return { sense: 'smell', range: SOUP_SMELL_REACH, full: 0 };
+  return null;
+}
+
+/** Two things close enough that the game does something with them (a hint on the screen, nothing more). */
+export type TogetherKind = 'urn and fountain' | 'bowl and cauldron' | 'torch and candle' | 'torch and cauldron';
+
+export interface Together {
+  kind: TogetherKind;
+  /** The two things' ids: the one that is acted on first (the urn, the bowl, the candle, the cauldron), then the other. */
+  a: number;
+  b: number;
+}
+
+const heldBy = (s: SimState, o: WorldObject): boolean => s.youHold === o.id || s.critters.some((c) => c.pet.holding === o.id);
+
+/**
+ * The pairs that are right now close enough to be refilled or lit, by the sim's own tests:
+ * - urn and fountain: within `fountainFillRange`, same level, the urn not full, still and in no one's hands (fountain.ts);
+ * - bowl and cauldron: within `heat.fillRange`, same level, the bowl empty and in no one's hands (fire.ts);
+ * - torch and candle, torch and cauldron: the torch lit and within `heat.lightsWithin`, a candle not held (fire.ts `torchNear`).
+ * A handful of fixed pairs, so the work does not grow with the room.
+ */
+export function togethers(s: SimState): Together[] {
+  const out: Together[] = [];
+  const w = worldGenome(s).world;
+  const h = worldGenome(s).heat;
+  const urn = s.objects.find((o) => o.kind === 'urn' && o.present);
+  if (urn && !heldBy(s, urn) && urn.vx === 0 && s.urn.drinks < w.urnDrinks) {
+    const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && Math.abs(o.x - urn.x) <= w.fountainFillRange);
+    if (fountain) out.push({ kind: 'urn and fountain', a: urn.id, b: fountain.id });
+  }
+  const pot = presentKind(s, 'cauldron');
+  for (const bowl of s.objects) {
+    if (!bowl.present || bowl.kind !== 'soup' || bowl.state !== 'empty' || heldBy(s, bowl)) continue;
+    if (pot && pot.on === bowl.on && Math.abs(pot.x - bowl.x) <= h.fillRange) out.push({ kind: 'bowl and cauldron', a: bowl.id, b: pot.id });
+  }
+  const torch = s.objects.find((o) => o.kind === 'torch' && o.present && o.state === 'lit');
+  if (torch) {
+    for (const o of s.objects) {
+      if (!o.present || o.id === torch.id) continue;
+      if (o.kind === 'candle' && !heldBy(s, o) && torchNear(s, o)) out.push({ kind: 'torch and candle', a: o.id, b: torch.id });
+      else if (o.kind === 'cauldron' && torchNear(s, o)) out.push({ kind: 'torch and cauldron', a: o.id, b: torch.id });
+    }
+  }
+  return out;
+}
