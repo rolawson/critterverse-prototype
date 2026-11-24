@@ -1,13 +1,12 @@
-// The actions tray (SC): Pat and Scold, then a picture for each thing in this room that has a button. Each tile is the game's
-// own drawing of the thing in the look it has, with the player's own word for it under it once the chosen critter has
-// learned one; a thing that is on has a thick outline and a dot, never colour alone.
+// The actions tray (SC): the chosen critter, Pat and Scold, then a picture for each thing in this room that has a button, all
+// one size. Each is the game's own drawing of the thing in the look it has, and no word (Rob, 11/23); a thing that is on has
+// a thick outline and a dot, never colour alone.
 
 import type { KindName, SimState } from '../core/index.ts';
 import { selectedCritter } from '../core/index.ts';
 import { iconEl } from './icons.ts';
 import { make } from './parts.ts';
 import { critterPicture, critterSig, lookOf, thingPicture } from './pictures.ts';
-import { knownWordForKind } from './wordsfor.ts';
 
 type Obj = SimState['objects'][number];
 
@@ -53,7 +52,7 @@ function heldBy(s: SimState, o: Obj): boolean {
 }
 
 export class Tray {
-  private readonly buttons = new Map<KindName, { button: HTMLButtonElement; img: HTMLImageElement; word: HTMLSpanElement; key: string }>();
+  private readonly buttons = new Map<KindName, { button: HTMLButtonElement; img: HTMLImageElement; key: string }>();
   private portraitKey = '';
 
   private readonly root: HTMLElement;
@@ -71,17 +70,16 @@ export class Tray {
       button.hidden = true;
       const img = make('img');
       img.alt = '';
-      const word = make('span', 'tw');
       const dot = make('i');
       dot.hidden = true;
-      button.append(img, word, dot);
+      button.append(img, dot);
       button.addEventListener('click', () => press(t.kind));
       this.tiles.append(button);
-      this.buttons.set(t.kind, { button, img, word, key: '' });
+      this.buttons.set(t.kind, { button, img, key: '' });
     }
     // Pat and Scold get their icons once.
-    document.getElementById('pat-ic')?.append(iconEl('pat', 32));
-    document.getElementById('scold-ic')?.append(iconEl('scold', 32));
+    document.getElementById('pat-ic')?.append(iconEl('pat', 24));
+    document.getElementById('scold-ic')?.append(iconEl('scold', 24));
   }
 
   get open(): boolean {
@@ -119,8 +117,6 @@ export class Tray {
           slot.key = k;
         }
       }
-      const word = knownWordForKind(me, t.kind) ?? '';
-      if (slot.word.textContent !== word) slot.word.textContent = word;
       const on = t.on(o);
       slot.button.classList.toggle('on', on);
       slot.button.querySelector('i')!.hidden = !on;

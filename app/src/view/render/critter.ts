@@ -345,14 +345,14 @@ function cardScale(): number {
  * The cards over the critters (layout c, UI6): a small one over each, with its name and its strongest feeling as a printed
  * mark and a word (shape plus word, never colour). The selected one is dark with light writing and the other light with
  * dark, and the selected one also has the ring at its feet. They are kept apart, so two critters close together do not
- * hide each other's.
+ * hide each other's. `only` is the critters whose card shows (every one's if missing).
  */
-export function layoutCards(ctx: CanvasRenderingContext2D, s: SimState, poses: PetPose[], names: Record<number, string>): Card[] {
+export function layoutCards(ctx: CanvasRenderingContext2D, s: SimState, poses: PetPose[], names: Record<number, string>, only?: ReadonlySet<number>): Card[] {
   const k = cardScale();
   const sel = selectedOf(s);
   const cards: Card[] = [];
   s.critters.forEach((me, i) => {
-    if (me.pet.dead) return;
+    if (me.pet.dead || (only && !only.has(me.id))) return;
     const pose = poses[i];
     const state = pose.puppet.state;
     const name = names[me.id] ?? '';

@@ -174,8 +174,11 @@ const capFirst = (text: string): string => text.replace(/^(\*?)(.)/, (_, star: s
 
 // --- The hint as icons and pictures (SC) -------------------------------------------------------
 
-/** One step of a hint: an icon, a picture, a word of the player's own, or a feeling's label (feelings keep their English). */
-export type HintItem = { icon: IconName } | { pic: PicRef } | { word: string } | { label: string };
+/**
+ * One step of a hint: an icon, a picture, a word of the player's own, a feeling's label (feelings keep their English), or a
+ * button: `say` says the words, `press` is Pat or Scold (Rob, 11/23: words below the box looked like buttons and weren't).
+ */
+export type HintItem = { icon: IconName } | { pic: PicRef } | { word: string } | { label: string } | { say: string } | { press: 'pat' | 'scold' };
 
 export interface Hint {
   /** The steps, in order: critter, speech, Pat. */
@@ -195,6 +198,8 @@ export interface HintCtx {
 const ico = (icon: IconName): HintItem => ({ icon });
 const pic = (kind: KindName, look = ''): HintItem => ({ pic: thingRef(kind, look) });
 const ARROW = ico('arrow');
+/** Pat, as a button: pressing it is the step. */
+const PAT: HintItem = { press: 'pat' };
 
 /** What helps each feeling, as pictures. */
 const REMEDY_SEQ: Record<string, HintItem[]> = {
@@ -226,43 +231,43 @@ export function hint(t: Thinking, c: HintCtx): Hint {
   }
   if (t.guessing) {
     const feed = level('hunger') >= 0.6 && !wordFor('verb', 'eat');
-    return mk([{ word: t.guessing }, ARROW, ico('pat'), ...(feed ? [pic('food'), ARROW, me] : [])]);
+    return mk([me, { word: `${t.guessing} ?` }, ARROW, PAT, ...(feed ? [pic('food'), ARROW, me] : [])]);
   }
-  if (t.unsureOf) return mk([{ word: t.unsureOf }, ARROW, ico('pat')]);
+  if (t.unsureOf) return mk([me, { word: `${t.unsureOf} ?` }, ARROW, PAT]);
   if (t.asleepFor !== null) {
     const wake = wordFor('verb', 'wake up');
-    return mk(wake ? [ico('sleep'), { word: wake }, ARROW, ico('wake up')] : [ico('sleep'), ico('say'), ARROW, ico('pat')]);
+    return mk(wake ? [ico('sleep'), { say: wake }, ARROW, ico('wake up')] : [ico('sleep'), ico('say'), ARROW, PAT]);
   }
   if (t.selected) {
     const feel = name && t.feeling ? t.feeling.adjective : null;
-    return mk([me, ARROW, ...(feel ? [{ label: feel }] : []), ico('say'), ARROW, ico('pat')]);
+    return mk([me, ARROW, ...(feel ? [{ label: feel }] : []), ico('say'), ARROW, PAT]);
   }
   const anyFeelingWord = known.some((w) => w.meaning?.kind === 'feel');
   const plainFeeling = name && t.feeling && t.feeling.plain && !t.feeling.wordKnown && !anyFeelingWord ? t.feeling : null;
   if (level('hunger') >= (t.ill ? 0.5 : 0.6) && !(t.doing === 'eat' && t.lookingAt === 'food')) {
     const eat = wordFor('verb', 'eat');
     const food = wordFor('noun', 'food');
-    if (eat && food) return mk([{ word: eat }, { word: food }]);
-    if (eat) return mk([{ word: eat }, pic('food'), ARROW, me]);
+    if (eat && food) return mk([{ say: `${eat} ${food}` }]);
+    if (eat) return mk([{ say: eat }, pic('food'), ARROW, me]);
     return mk([pic('food'), ARROW, me]);
   }
   if (level('tiredness') >= (t.ill ? 0.5 : 0.75) && !(t.doing === 'rest' || t.doing === 'sleep')) {
     const sleep = wordFor('verb', 'sleep') ?? wordFor('verb', 'rest');
-    if (t.bedKeptAwakeBy && t.bedKeptAwakeBy !== 'window') return mk([pic(t.bedKeptAwakeBy), ico('gone'), ...(sleep ? [{ word: sleep }, pic('bed')] : [])]);
+    if (t.bedKeptAwakeBy && t.bedKeptAwakeBy !== 'window') return mk([pic(t.bedKeptAwakeBy), ico('gone'), ...(sleep ? [{ say: sleep }, pic('bed')] : [])]);
     if (t.bedKeptAwakeBy) return mk([pic('bed'), ico('look')]);
-    return mk(sleep ? [{ word: sleep }, pic('bed')] : [ico('sleep'), ico('say'), ARROW, ico('pat')]);
+    return mk(sleep ? [{ say: sleep }, pic('bed')] : [ico('sleep'), ico('say'), ARROW, PAT]);
   }
   const low = t.lows.find((l) => l.drive !== 'hunger' && l.drive !== 'tiredness' && level(l.drive) > 0.6);
   if (low) return mk([{ label: low.state }, ARROW, ...(REMEDY_SEQ[low.drive] ?? [ico('pat')])]);
   if (t.yelp && !t.yelp.wordKnown && t.yelp.recent && known.length > 0 && !t.ill) return mk([ico('cry'), ARROW, ico('say'), ARROW, ico(t.yelp.name === 'hurt' ? 'scold' : 'pat')]);
-  if (level('loneliness') >= 0.6 && name && !t.ill && t.lookingAt !== 'hand') return mk([ico('hand'), { word: name.shown }]);
+  if (level('loneliness') >= 0.6 && name && !t.ill && t.lookingAt !== 'hand') return mk([ico('hand'), { say: name.shown }]);
   if (t.ill) return mk([ico('heart'), ico('clock')]);
-  if (known.length === 0 || !name) return mk([me, ARROW, ico('say'), ARROW, ico('pat')]);
-  if (nouns.length === 0) return mk([pic('ball'), ARROW, ico('say'), ARROW, ico('pat')]);
-  if (verbs.length === 0) return mk([ico('say'), ARROW, ico('pat')]);
-  if (plainFeeling) return mk([me, ARROW, { label: plainFeeling.adjective }, ARROW, ico('pat')]);
-  if (nouns.length > 0) return mk([{ word: name.shown }, { word: verbs[0].shown }, { word: nouns[0].shown }]);
-  return mk([ico('say'), ARROW, ico('pat')]);
+  if (known.length === 0 || !name) return mk([me, ARROW, ico('say'), ARROW, PAT]);
+  if (nouns.length === 0) return mk([pic('ball'), ARROW, ico('say'), ARROW, PAT]);
+  if (verbs.length === 0) return mk([ico('say'), ARROW, PAT]);
+  if (plainFeeling) return mk([me, ARROW, { label: plainFeeling.adjective }, ARROW, ico('say'), ARROW, PAT]);
+  // (It knows a name, a thing and an action and wants nothing: the row goes away. Aa still has its sentence.)
+  return mk([]);
 }
 
 /** A tap on the empty soup bowl or urn: bring it to what refills it, as picture, arrow, picture. */

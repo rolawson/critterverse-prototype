@@ -2419,3 +2419,10 @@ Rob's play notes of 11/23, layout 1 of the mockups with his changes, then "Yes, 
 - Rob's own phone: the keyboard's dictation key, 1Password, and how the page feels on the claude.ai page itself.
 - The mic on claude.ai: it isn't in the list of things a page there may ask for (read again 11/23, contract 0.2.47), though that guide's own summary mentions one, so a newer contract may have it. Until then the mic hides itself after the first refused tap, and comes back with the next load.
 - `npm run measure` beyond the balance.
+
+### Rob's first look (11/23, after the merge)
+
+- **Pat and Scold were too big.** Over a critter they are 66 by 28 page pixels now (92 by 44), about a speech bubble; a tap counts within 44. In Actions they are tiles the size of the pictures beside them, so the tray is two rows (128 px; it was about 215), and with it open the feelings still end on the first screen.
+- **"Too much permanent text."** The card over a critter (name and feeling) shows for 4 s when you tap it, when it falls ill (a low state or a fever) and when it can't take much more; with one critter too. The mark over its head is as before, and opens the feeling when tapped.
+- **No words under the things in Actions**, whatever was taught ("lamp" and "fan" were words the critter had learned).
+- **The row under the text box:** only what can be tapped is boxed. A word it knows is a button with a speech bubble that says it; Pat is a button that pats; a word it is trying to work out is plain, beside its face, with a "?". When it knows a name, a thing and an action and wants nothing, the row goes away.

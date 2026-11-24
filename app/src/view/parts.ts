@@ -30,12 +30,27 @@ export function picEl(s: SimState, ref: PicRef, className = '', px?: number): HT
 }
 
 /** Icons, pictures, the player's words and feeling labels, in order, into `parent`. */
-export function putItems(parent: HTMLElement, s: SimState, items: readonly HintItem[], opts: { wordClass?: string; labelClass?: string; icon?: number; pic?: number } = {}): void {
+export function putItems(parent: HTMLElement, s: SimState, items: readonly HintItem[], opts: { wordClass?: string; labelClass?: string; icon?: number; pic?: number; onSay?: (text: string) => void; onPress?: (what: 'pat' | 'scold') => void } = {}): void {
   for (const item of items) {
     if ('icon' in item) parent.append(iconEl(item.icon, opts.icon ?? 24));
     else if ('pic' in item) {
       const img = picEl(s, item.pic, '', opts.pic);
       if (img) parent.append(img);
+    } else if ('say' in item) {
+      // (A button, and it looks like one: a speech bubble and the words. Plain words are never boxed.)
+      const b = make('button', 'hsay');
+      b.type = 'button';
+      b.append(iconEl('say', 20), make('span', '', item.say));
+      b.setAttribute('aria-label', `Say ${item.say}`);
+      b.addEventListener('click', () => opts.onSay?.(item.say));
+      parent.append(b);
+    } else if ('press' in item) {
+      const b = make('button', `hpress ${item.press}`);
+      b.type = 'button';
+      b.append(iconEl(item.press, 26));
+      b.setAttribute('aria-label', item.press === 'pat' ? 'Pat' : 'Scold');
+      b.addEventListener('click', () => opts.onPress?.(item.press));
+      parent.append(b);
     } else if ('word' in item) parent.append(make('span', opts.wordClass ?? 'hw', item.word));
     else parent.append(make('span', opts.labelClass ?? 'hl', item.label));
   }
