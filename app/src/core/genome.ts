@@ -1159,6 +1159,30 @@ export interface Genome {
     };
   };
 
+  /**
+   * Caution (CN, Rob 11/24: "Adrenaline + Wariness perhaps can be a single 'thing', Caution"; caution.ts). It starts when
+   * scared rises `fearJolt`, or sore `painJolt`, in about a second, or when a rise of `crossJolt` takes either over its low
+   * line, or it falls. For `fleeSec` it moves away from what it came from (`flee` added to leaving, `walk` times as fast);
+   * over `lastsSec` in all, fading, it looks at it less (`look` off its pull on the eye), acts on it less (`act` off the
+   * score) and keeps back when within `near` steps of it (`back` added to leaving). Who to blame: what it acted on in the
+   * last `blameSec`. Repeats wear thin, by the mind's rule; worn to under `least` it doesn't start. `lastsSec` 0: off.
+   */
+  caution: {
+    fearJolt: number;
+    painJolt: number;
+    crossJolt: number;
+    fleeSec: number;
+    lastsSec: number;
+    flee: number;
+    walk: number;
+    look: number;
+    act: number;
+    back: number;
+    near: number;
+    blameSec: number;
+    least: number;
+  };
+
   /** Appearance (C1b: the colours, size, roundness, ear count and eye size, and the lab's six shape genes). Only the view reads these. */
   look: LookGenes;
 }
@@ -1864,6 +1888,23 @@ export function defaultGenome(): Genome {
     },
 
     // (C1a, 11/21: defaults, not tuned. Company numbers as your hand's; close is a little over three reaches.)
+    // (CN: every number here is a default for Rob to check.)
+    caution: {
+      fearJolt: 0.12,
+      painJolt: 0.12,
+      crossJolt: 0.02,
+      fleeSec: 6,
+      lastsSec: 20,
+      flee: 1,
+      walk: 1.25,
+      look: 0.5,
+      act: 0.8,
+      back: 0.3,
+      near: 25,
+      blameSec: 3,
+      least: 0.25,
+    },
+
     social: {
       affinityStart: 0.1,
       closeRange: 30,

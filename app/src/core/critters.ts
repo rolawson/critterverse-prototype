@@ -100,6 +100,11 @@ export function newborn(id: number, genome: Genome, x: number, born = 0): Critte
       up: 0,
       ladder: 0,
       edgeScare: 0,
+      caution: null,
+      jolt: [0, 0],
+      rose: 0,
+      blame: null,
+      actedOnThing: { id: -1, tick: -1 },
       // (H1: born neither hot nor cold.)
       temp: 0.5,
       fever: 0,

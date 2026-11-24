@@ -2,6 +2,7 @@
 // right now.
 
 import { applyDriveChanges } from './chemistry.ts';
+import { awayFrom } from './caution.ts';
 import { felt, sourceOf } from './mind.ts';
 import type { Critter, ClassName, KindName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
@@ -212,7 +213,8 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
     // Up high, leaving is stepping back from the edge (FL), whatever it is looking at.
     if (walkToward(s, me, stepBackX(s, me))) return finishAction(s, me);
   } else if (verb === 'leave' && obj) {
-    const dir = pet.x >= obj.x ? 1 : -1;
+    // (CN: in the jolt, away from what caused it, whatever it is looking at.)
+    const dir = awayFrom(s, me) || (pet.x >= obj.x ? 1 : -1);
     walkToward(s, me, clampRoom(s, pet.x + dir * 100));
   } else if (verb === 'carry') {
     // It picks the thing up straight away (or finds out it can't: a lit candle burns), then walks off with it.

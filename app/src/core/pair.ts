@@ -2,7 +2,8 @@
 // one means to the other, a second of company, and one critter coming to, nuzzling or swatting the other.
 
 import { applyDriveChanges, driftDrive, fadePerTick } from './chemistry.ts';
-import { CRITTER, closeTo, coolTo, otherOf, tickAffinity, warmTo } from './others.ts';
+import { blameThing } from './caution.ts';
+import { BODY_ID, CRITTER, closeTo, coolTo, otherOf, tickAffinity, warmTo } from './others.ts';
 import { hashSeed, lookApart } from './look.ts';
 import { confirmPending, echoFor, forgetWord, meaningOf, pendingLive } from './language.ts';
 import type { Critter, SimEvent, SimState } from './types.ts';
@@ -104,6 +105,7 @@ export function touchOther(s: SimState, me: Critter, other: Critter, how: 'meet'
   coolTo(other, g.hitDrop);
   forCritter(other, ev, () => {
     if (!upHigh(other)) other.pet.x = clampRoom(s, other.pet.x + away * me.genome.social.swatShove);
+    blameThing(other, BODY_ID + me.id);
     applyDriveChanges(s, other, { pain: g.swatHurt, fear: g.swatScare }, 1, 'swatted by the other critter', ev);
     if (other.pet.asleep) wakeUp(s, other, ev, 'other');
   });

@@ -14,6 +14,7 @@ import { FEAR, TIREDNESS } from './base.ts';
 import { critterById, eachLiving, living, scheduleRedecide, selectedCritter, tag } from './critters.ts';
 import { exert, finishAction } from './effects.ts';
 import { atEdge, clampRoom, ladderReaches, ladderTopX, nearerEnd, offSurface, onSurfaceX, perchOf, roomWidth, settleUp, surfaceOf, worldGenome } from './room.ts';
+import { blamePlace, cameDownFrom, cautionWalk } from './caution.ts';
 import { COMES, dropGesture } from './gesture.ts';
 import { catchEye, inSight, showThing } from './sight.ts';
 import { frightWakes, wakeUp } from './sleep.ts';
@@ -247,7 +248,7 @@ export function walkToward(s: SimState, me: Critter, x: number): boolean {
   const perch = perchOf(s, me);
   if (perch) x = onSurfaceX(s, perch, x);
   // (Slower in some low states: hungry, tired or sore.)
-  const stepSize = (me.genome.body.walkSpeed * lowMods(me).walk * (pet.holding >= 0 ? me.genome.body.carrySpeed : 1)) / TICK_HZ;
+  const stepSize = (me.genome.body.walkSpeed * lowMods(me).walk * cautionWalk(me) * (pet.holding >= 0 ? me.genome.body.carrySpeed : 1)) / TICK_HZ;
   const dx = x - pet.x;
   if (Math.abs(dx) <= stepSize) {
     pet.x = x;
@@ -361,6 +362,7 @@ function tickUpHigh(s: SimState, me: Critter, ev: SimEvent[]): void {
     pet.x = over.x;
     return knock(s, me, ev, 'high shelf');
   }
+  blamePlace(me, pet.perch);
   pet.perch = -1;
   pet.x = clampRoom(s, over.x + over.dir * me.genome.body.reach * me.genome.body.standOff);
   const onBed = landOn(s, me, { pain: w.fallHurt, fear: w.fallScare, distress: w.fallUpset }, 'fell off the platform (ow!)', ev);
@@ -435,6 +437,7 @@ function tickLadder(s: SimState, me: Critter, ev: SimEvent[]): void {
   } else if (pet.ladder < 0 && pet.up <= 0) {
     pet.perch = FLOOR;
     pet.ladder = 0;
+    cameDownFrom(me, HIGH_SHELF);
     ev.push({ type: 'climbed', tick: s.tick, up: false });
   }
 }
@@ -446,6 +449,7 @@ function tickLadder(s: SimState, me: Critter, ev: SimEvent[]): void {
 export function knock(s: SimState, me: Critter, ev: SimEvent[], from: 'ladder' | 'high shelf' | 'hop'): void {
   const pet = me.pet;
   const w = me.genome.world;
+  blamePlace(me, HIGH_SHELF);
   pet.perch = FLOOR;
   pet.ladder = 0;
   settleUp(s, me);

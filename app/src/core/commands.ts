@@ -15,6 +15,7 @@ import { eachLiving, forCritter, living, say, scheduleRedecide, selectedCritter,
 import { holdByHand, letGo, movePiece, moveThing } from './movement.ts';
 import { LADDER } from './world.ts';
 import { addCritter, sawPatted } from './pair.ts';
+import { endCaution } from './caution.ts';
 import { clampRoom, objectOfClass, onSurfaceX, perchOf, setState, worldGenome } from './room.ts';
 import { COMES, dropGesture, noticed, rollGesture, wasSnap } from './gesture.ts';
 import { catchEye, inSight } from './sight.ts';
@@ -216,6 +217,8 @@ function patted(s: SimState, me: Critter, ev: SimEvent[]): void {
   driftDrive(me, DISTRESS, -g.chem.patUpsetRelief * answers);
   injectReward(me, g.chem.patRewardFloor * answers);
   me.pet.lastPattedAt = s.tick;
+  // (CN: a pat ends its Caution.)
+  endCaution(me);
   // (A pat backs its praise word, if it was said a moment ago: pass 15.)
   backCryWords(s, me, DELIGHTED);
   ev.push({ type: 'reward', tick: s.tick, amount: fromDrive + g.chem.patRewardFloor * answers, source: 'a pat' });

@@ -9,6 +9,7 @@ import { FEAR, JAM_MINUTES, secToTicks } from '../base.ts';
 import { eachLiving } from '../critters.ts';
 import { livedSpan, roomWidth, setState, upHigh, worldGenome } from '../room.ts';
 import { catchEye, inEarshot } from '../sight.ts';
+import { blameThing } from '../caution.ts';
 import { frightWakes, wakeUp } from '../sleep.ts';
 
 /** Seconds the jambox has played in the last ten minutes. */
@@ -84,6 +85,7 @@ function hearMusic(s: SimState, me: Critter, box: WorldObject, ev: SimEvent[]): 
   const d = Math.abs(box.x - me.pet.x);
   if (d <= reach && !upHigh(me)) {
     const fear = me.chem.drives[FEAR];
+    blameThing(me, box.id);
     applyDriveChanges(s, me, nearbyChanges('musicClose', { fear: w.jamLoudFearPerSec }), 1 / TICK_HZ, 'the music, too loud', ev);
     frightWakes(me, me.chem.drives[FEAR] - fear);
     return;
