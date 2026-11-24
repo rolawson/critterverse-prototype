@@ -208,9 +208,11 @@ describe('C1a: each learns the other\'s name in one go, as with a thing (MC2)', 
     // The first isn't called over to the other, nor told to jump.
     expect(a.brain.heardNoun[CRITTER]).toBe(0);
     expect(Math.max(...a.brain.heardVerb)).toBe(0);
-    // Without a name in front, both hear it as theirs.
-    const both = step(s, [{ type: 'say', text: 'hello' }]);
-    expect(both.filter((e) => e.type === 'heard' && !e.overheard).length).toBe(2);
+    // Without a name in front, the one you are tuned to hears it as its own, and the other overhears (TU).
+    const plain = step(s, [{ type: 'say', text: 'hello' }]);
+    const said = plain.filter((e) => e.type === 'heard');
+    expect(said.filter((e) => !e.overheard).map((e) => e.who)).toEqual([1]);
+    expect(said.filter((e) => e.overheard).map((e) => e.who)).toEqual([0]);
   });
 });
 

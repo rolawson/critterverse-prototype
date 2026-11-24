@@ -21,6 +21,8 @@ export const PAIN = DRIVES.indexOf('pain');
 export const LEAVE = VERBS.indexOf('leave');
 
 export const WAIT = VERBS.indexOf('wait');
+export const COME = VERBS.indexOf('come');
+export const LOOK = VERBS.indexOf('look');
 
 export const SLEEP = VERBS.indexOf('sleep');
 

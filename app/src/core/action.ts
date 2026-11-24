@@ -23,6 +23,15 @@ import { usedTo } from './used.ts';
 /** Actions that need the thing it holds back on the floor first. */
 const PUT_DOWN_FIRST: readonly VerbName[] = ['come', 'leave', 'push', 'hit', 'rest', 'sleep'];
 
+/** Actions that take it over to the thing (TU). */
+const GO_TO: readonly VerbName[] = ['come', 'push', 'hit', 'eat'];
+
+/** Is the player asking it for the other critter, or for this action: its word, or the action's, still ringing? */
+function askedFor(me: Critter, v: number): boolean {
+  const b = me.brain;
+  return b.heardNoun[CRITTER] >= HEARD_QUIET || b.heardVerb[v] >= HEARD_QUIET;
+}
+
 /**
  * Can it do this right now? Drop needs something held; grab and carry need something it can pick up in front of it.
  * It never chooses what it can't do, so these actions don't add to what it has to guess from when it can't.
@@ -35,6 +44,8 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
   if (obj?.kind === 'critter' && VERB_DEFS[verb].needsGrabbable) return false;
   // (A thing the other critter holds is not to be taken, carried, thrown or eaten out of its mouth.)
   if (obj && (verb === 'grab' || verb === 'carry' || verb === 'throw' || verb === 'eat') && heldByOther(s, me, obj)) return false;
+  // (TU: it doesn't go over to one it doesn't like by itself, whatever for; named or told, it does.)
+  if (obj?.kind === 'critter' && GO_TO.includes(verb) && me.social.affinity < me.genome.social.followFrom && Math.abs(obj.x - pet.x) > me.genome.body.reach && !askedFor(me, v)) return false;
   // Asleep, all it can do is sleep on, or wake up. Awake, it can't wake up, and it only sleeps when tired enough.
   if (pet.asleep) return verb === 'sleep' || verb === 'wake up';
   if (verb === 'wake up') return false;
