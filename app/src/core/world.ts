@@ -1367,6 +1367,9 @@ export const NUDGE_LIMIT = 4;
 export const SELF_CARE_RELIEF = 0.2;
 /** A heard word or a pointing fainter than this is no longer what is driving it. */
 export const HEARD_QUIET = 0.05;
+
+/** Things two critters can use at once without being in each other's way (TP): light, warmth, music, water, company. */
+export const SHARED: readonly KindName[] = ['fountain', 'lamp', 'jambox', 'hand', 'critter', 'torch', 'cauldron', 'platform', 'fan', 'plant'];
 /** Relief smaller than this counts as "nothing was relieved". */
 export const NO_RELIEF_BELOW = 0.01;
 /**

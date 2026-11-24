@@ -16,6 +16,7 @@ import { holdByHand, letGo, movePiece, moveThing } from './movement.ts';
 import { LADDER } from './world.ts';
 import { addCritter, sawPatted } from './pair.ts';
 import { clampRoom, objectOfClass, onSurfaceX, perchOf, setState, worldGenome } from './room.ts';
+import { COMES, IGNORED, dropGesture, rollGesture } from './gesture.ts';
 import { catchEye, inSight } from './sight.ts';
 import { patWhileAsleep } from './sleep.ts';
 import { squeak } from './things/doll.ts';
@@ -55,7 +56,7 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       break;
     }
     case 'point':
-      forTuned(s, ev, (me) => pointedAt(s, me, c.cls, ev));
+      forTuned(s, ev, (me) => pointedAt(s, me, c.cls, ev, 'tap'));
       break;
     case 'snap':
       forTuned(s, ev, (me) => snapped(s, me, c.cls, ev));
@@ -247,7 +248,7 @@ function scolded(s: SimState, me: Critter, ev: SimEvent[]): void {
 }
 
 /** The player tapped a thing in the room: for this critter, a point at it, if it can see it. */
-function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void {
+function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[], how: 'tap' | 'snap' | 'name' = 'name'): void {
   const g = me.genome;
   // You can only point at something that is there, and (thirteenth pass, Rob) that it can see from where it is. A tap
   // on a thing out of its sight makes no point and takes back any earlier one; the page says it can't see that.
@@ -262,6 +263,12 @@ function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void 
   // A click means this thing and nothing else. If a word was waiting for a "yes" about
   // something else, the player has moved on.
   if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
+  // What the gesture does to it, by how far it is from the thing (TP). The same gesture again straight away is the same
+  // gesture: tapping over and over doesn't roll it again.
+  const was = me.brain.drawn;
+  const again = how !== 'name' && me.brain.pointed[cls] >= SAME_GESTURE && (how === 'tap' || was === COMES);
+  if (!again) dropGesture(me);
+  if (how !== 'name' && !again) me.brain.drawn = rollGesture(s, me, how, target.x);
   me.brain.pointed.fill(0);
   me.brain.shown.fill(0);
   me.brain.pointed[cls] = 1;
@@ -271,18 +278,20 @@ function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void 
   // take the note again so it includes the pointing.
   const note = me.lang.listening;
   if (note.tick >= 0 && s.tick - note.tick <= g.lang.listenWindowSec * TICK_HZ) startListening(s, me);
-  scheduleRedecide(s, me, g.brain.reactionSec);
+  // (Not noticed, it carries on with what it was doing.)
+  if (how === 'name' || me.brain.drawn !== IGNORED) scheduleRedecide(s, me, g.brain.reactionSec);
 }
 
+/** A tap this fresh on the same thing (about 2 s) is still the same tap. */
+const SAME_GESTURE = 0.63;
+
 /**
- * Snap on a thing (TU, Rob): "come to this". A point at it, and the call "come", as if it knew the word. No reward in it:
- * pat it for coming. (Asleep, a call wakes it, as a word it knows does.)
+ * Snap on a thing (TU, TP, Rob): "come to this". A point at it, and, if it answers (by how far off it is: `rollGesture`),
+ * the call "come", as if it knew the word. No reward in it: pat it for coming. Asleep, or out of its sight, it does nothing.
  */
 function snapped(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void {
-  pointedAt(s, me, cls, ev);
-  if (!(me.brain.pointed[cls] > 0)) return;
-  me.brain.heardVerb[COME] = 1;
-  if (me.pet.asleep) me.brain.heardVerb[WAKE_UP] = 1;
+  pointedAt(s, me, cls, ev, 'snap');
+  if (me.brain.pointed[cls] > 0 && me.brain.drawn === COMES) me.brain.heardVerb[COME] = 1;
 }
 
 /**
