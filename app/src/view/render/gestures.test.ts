@@ -16,6 +16,8 @@ describe('TU: Snap and Wag under a tapped thing', () => {
         if (!o.present || o.kind === 'hand') continue;
         const x = roomToPx(o.x);
         view.left = Math.max(0, x - 280);
+        for (const left of [view.left, Math.max(0, x - 40), Math.max(0, x - 520)]) {
+          view.left = left;
         const b = gestureSpot(s, o, x)!;
         for (const p of [b.snap, b.wag]) {
           expect(p.x - p.w / 2).toBeGreaterThanOrEqual(view.left);
@@ -24,11 +26,13 @@ describe('TU: Snap and Wag under a tapped thing', () => {
           const badge = badgeSpot(s, o, x);
           if (badge) expect(Math.abs(badge.x - p.x) > p.w / 2 + 4 || Math.abs(badge.y - p.y) > p.h / 2 + 4, `${o.kind}'s own button`).toBe(true);
         }
-        expect(b.wag.x - b.snap.x).toBeGreaterThanOrEqual(b.snap.w);
+        // (Beside each other, or one over the other: never overlapping.)
+        expect(Math.abs(b.wag.x - b.snap.x) >= b.snap.w || Math.abs(b.wag.y - b.snap.y) >= b.snap.h).toBe(true);
         expect(gestureAt(s, o.id, b.snap.x, b.snap.y)).toBe('snap');
         expect(gestureAt(s, o.id, b.wag.x, b.wag.y)).toBe('wag');
         expect(gestureAt(s, o.id, b.snap.x, b.snap.y - 200)).toBe(null);
         expect(gestureAt(s, null, b.snap.x, b.snap.y)).toBe(null);
+        }
       }
     } finally {
       view.left = was.left;
