@@ -2767,7 +2767,7 @@ Time with it on: 6.8% alone (the jolt 1.3%), 9.8% in a pair, 14.1% beside a cand
 
 **Checked:** the mark in the running game at phone and desktop size, solid and outlined, on the small bars, with the low orange bar and without, in color, grayscale and a red-green simulation; the long bars on the phone, solid. **Not seen:** the popover's mark, a real iPhone, and a fall, a bed landing or the moving away itself on screen (tested in the sim).
 
-## WG: Wag backs it off (11/24)
+## WG: Wag backs it off (11/24, merged into main 11/24)
 
 Rob, 11/24: "wagging didn't seem to do much when i tapped the cauldron. the critters literally gathered as close to the cauldron as they could and kept touching it." Then "Yes, back away", and "Only the tuned one".
 
