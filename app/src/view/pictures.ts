@@ -5,6 +5,7 @@
 import { CLASSES, KIND_DEFS } from '../core/index.ts';
 import type { Critter, KindName, SimState } from '../core/index.ts';
 import { STAGE_H, drawPlate, drawThing } from './render.ts';
+import { drawnAs } from './picref.ts';
 import { drawPuppet } from './puppet.ts';
 
 /** What a picture shows: a kind of thing in a look ('lit', 'open', ''), or one critter. */
@@ -12,7 +13,7 @@ export type PicRef = { type: 'thing'; kind: KindName; look: string } | { type: '
 
 /** The pictures that are made: key to data address. */
 const made = new Map<string, string>();
-/** Things that cannot be drawn (not in this room): asked for once, not again. */
+/** Looks that draw nothing: asked for once, not again. */
 const missing = new Set<string>();
 
 const SCALE = 2;
@@ -82,16 +83,15 @@ function grab(paint: (ctx: CanvasRenderingContext2D, x: number) => void): string
  * A kind of thing in a look, from the room as it is now: its own drawing. Null when this room has no such thing (nothing is
  * drawn for it). The same picture comes back for the same kind and look.
  */
-export function thingPicture(s: SimState, kind: KindName, look = ''): string | null {
+export function thingPicture(s: SimState, wanted: KindName, wantedLook = ''): string | null {
+  const { kind, look } = drawnAs(wanted, wantedLook, s.objects.map((o) => o.kind));
   const key = thingKey(kind, look);
   const have = made.get(key);
   if (have) return have;
   if (missing.has(key)) return null;
   const base = s.objects.find((o) => o.kind === kind && lookOf(o) === look) ?? s.objects.find((o) => o.kind === kind);
-  if (!base) {
-    missing.add(key);
-    return null;
-  }
+  // (Not remembered as missing: the next room may have one.)
+  if (!base) return null;
   const o = { ...base, present: true, on: -1 as number };
   if (lookOf(o) !== look && look !== '') {
     const def = (KIND_DEFS as Record<string, { classFor: (state: string) => (typeof CLASSES)[number] }>)[kind];

@@ -6,7 +6,7 @@ import type { KindName, SimState } from '../core/index.ts';
 import { selectedCritter } from '../core/index.ts';
 import { iconEl } from './icons.ts';
 import { make } from './parts.ts';
-import { critterPicture, lookOf, thingPicture } from './pictures.ts';
+import { critterPicture, critterSig, lookOf, thingPicture } from './pictures.ts';
 import { knownWordForKind } from './wordsfor.ts';
 
 type Obj = SimState['objects'][number];
@@ -95,7 +95,7 @@ export class Tray {
   update(s: SimState, debug: boolean): void {
     if (this.root.hidden) return;
     const me = selectedCritter(s);
-    const key = `${me.id}|${JSON.stringify(me.genome.look).length}`;
+    const key = critterSig(me);
     if (this.portraitKey !== key || !this.portrait.src) {
       const src = critterPicture(me);
       if (src) {

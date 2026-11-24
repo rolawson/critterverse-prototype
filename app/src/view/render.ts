@@ -14,7 +14,7 @@ export { badgeSpot, controlAt, iceboxItemAt, patBadgeAt, hasControl } from './re
 export { badgeRules, badgeScale } from './render/overlays.ts';
 export { platformAt, surfaceAt, pieceAt, canGoUp, hitTest, nearPet, onPet, onFood } from './render/hit.ts';
 export { drawStructure } from './render/structure.ts';
-export { draw } from './render/draw.ts';
+export { draw, shownCards } from './render/draw.ts';
 // (H2a: the bread box's clunk, the debug switch for the urn's button, and the ice box as a place to drop things.)
 export { clunk } from './render/sources.ts';
 export { badgeOptions } from './render/overlays.ts';

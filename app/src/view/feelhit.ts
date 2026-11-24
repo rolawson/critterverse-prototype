@@ -22,15 +22,33 @@ export function crownY(me: Critter): number {
   return FLOOR_Y + 8 - box.top - standPx(me);
 }
 
-/** The critter whose mark (or card) is at this point, with the feeling it shows, or null. */
-export function markAt(s: SimState, px: number, py: number): { who: number; drive: number } | null {
+/** Where a card over a critter was drawn (stage pixels). */
+export interface CardBox {
+  me: Critter;
+  left: number;
+  top: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * The critter whose card or mark is at this point, with the feeling it shows, or null. A card is drawn over everything, so
+ * it takes the tap. The mark over a head is small, and a thing under the finger (`onThing`) comes before it, so a thing on
+ * a shelf over a critter can still be tapped.
+ */
+export function markAt(s: SimState, px: number, py: number, cards: readonly CardBox[], onThing: boolean): { who: number; drive: number } | null {
+  for (let i = cards.length - 1; i >= 0; i--) {
+    const c = cards[i];
+    if (px < c.left || px > c.left + c.w || py < c.top || py > c.top + c.h) continue;
+    const drive = markedFeeling(s, c.me);
+    return drive === null ? null : { who: c.me.id, drive };
+  }
+  if (onThing) return null;
   for (const me of s.critters) {
     const drive = markedFeeling(s, me);
     if (drive === null) continue;
-    const x = roomToPx(me.pet.x);
     const crown = crownY(me);
-    // (The mark is just over the head; the card, with two, a little higher.)
-    if (Math.abs(px - x) <= 46 && py >= crown - 84 && py <= crown + 4) return { who: me.id, drive };
+    if (Math.abs(px - roomToPx(me.pet.x)) <= 46 && py >= crown - 44 && py <= crown + 4) return { who: me.id, drive };
   }
   return null;
 }

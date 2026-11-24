@@ -75,7 +75,7 @@ export class WordsUI {
     const count = t.words.length ? (unsure.length ? `${known} · ${unsure.length} ?` : `${known}`) : '';
     const countEl = document.getElementById('wordcount')!;
     if (countEl.textContent !== count) countEl.textContent = count;
-    const key = `${debug}|${other?.id}|${t.words.map((w) => `${w.shown}|${w.known}|${w.meaning?.name}|${w.meaning?.kind}|${w.otherGuess?.name}|${w.inDoubt}|${w.both}`).join(';')}`;
+    const key = `${debug}|${critterSig(me)}|${other?.id}|${t.words.map((w) => `${w.shown}|${w.known}|${w.meaning?.name}|${w.meaning?.kind}|${w.otherGuess?.name}|${w.inDoubt}|${w.both}`).join(';')}`;
     if (key === this.wordsKey) return;
     this.wordsKey = key;
     const box = document.getElementById('words')!;
@@ -115,7 +115,7 @@ export class WordsUI {
     const count = r.obeyed.told ? `${r.obeyed.did} of ${r.obeyed.told}` : '–';
     const countEl = document.getElementById('taughtcount')!;
     if (countEl.textContent !== count) countEl.textContent = count;
-    const key = JSON.stringify([r, [...this.open]]);
+    const key = JSON.stringify([r, critterSig(me), [...this.open]]);
     if (key === this.taughtKey) return;
     this.taughtKey = key;
     const share = r.obeyed.told ? r.obeyed.did / r.obeyed.told : 0;

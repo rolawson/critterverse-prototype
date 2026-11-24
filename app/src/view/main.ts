@@ -33,7 +33,7 @@ import { startCloud } from './cloud.ts';
 import type { Cloud, CloudStatus, KeptCopy } from './cloud.ts';
 import { Lives, hashText, whereFrom } from './lives.ts';
 import { badgeRules } from './render.ts';
-import { STAGE_H, STAGE_W, STAGE_W_NARROW, badgeScale, canGoUp, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
+import { STAGE_H, STAGE_W, STAGE_W_NARROW, badgeScale, canGoUp, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, shownCards, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
 import { badgeOptions, iceboxAt, iceboxItemAt, clunk } from './render.ts';
 import { canGoInIcebox, inIcebox } from '../core/index.ts';
@@ -337,6 +337,8 @@ function clearHeard(): void {
 /** Keyboard dictation: a multi-letter insert nothing follows for a moment is sent (dictation.ts). */
 const dictation = new DictationWatch();
 let dictationTimer = 0;
+/** How long what is in the box was at the last input, so an input can be told by how much it added. */
+let saidLength = 0;
 function checkDictation(): void {
   if (!dictation.due(performance.now(), input.value)) {
     if (dictation.waiting) dictationTimer = window.setTimeout(checkDictation, 250);
@@ -348,7 +350,8 @@ function checkDictation(): void {
 input.addEventListener('input', (e) => {
   if (e instanceof InputEvent) {
     recentAt = -1; // a real keystroke ends stepping through what you said
-    dictation.input(e.inputType, e.data, performance.now());
+    dictation.input(e.inputType, e.data, input.value.length - saidLength, performance.now());
+    saidLength = input.value.length;
     window.clearTimeout(dictationTimer);
     if (dictation.waiting) dictationTimer = window.setTimeout(checkDictation, DICTATION_QUIET_MS);
   }
@@ -391,6 +394,7 @@ function submitSaid(): void {
   typing = false;
   recentAt = -1;
   dictation.reset();
+  saidLength = input.value.length;
   window.clearTimeout(dictationTimer);
   // (A word sent by dictation leaves the keyboard as it was; Enter keeps the cursor in the box.)
   if (document.activeElement !== input && !narrowScreen.matches) input.focus();
@@ -844,7 +848,8 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   // The mark or the card over a critter (SC): its feeling, in a popover. Tapping it again, or anywhere else, puts it away.
-  const marked = markAt(latest, p.x, p.y);
+  const under = hitTest(latest, p.x, p.y);
+  const marked = markAt(latest, p.x, p.y, shownCards.list, under?.kind === 'object');
   if (marked) {
     const same = feelPop && feelPop.who === marked.who && feelPop.drive === marked.drive;
     if (same) hideFeelPop();
@@ -855,7 +860,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   hideFeelPop();
-  const hit = hitTest(latest, p.x, p.y);
+  const hit = under;
   // A piece of the room's structure (R1, RL4): drag it along the room. A click on it does nothing.
   if (hit?.kind === 'piece') {
     closeBadges();
@@ -1727,7 +1732,8 @@ function onFrame(frame: Frame): void {
     feelings.track(s);
     feelings.update(me, frame.thinking);
     const pairs = other ? [{ a: me, b: other, value: me.social.affinity }, { a: other, b: me, value: other.social.affinity }] : [];
-    critterUI.update(s, frame.thinking, me, nameOf(s, me), now, pairs);
+    // (Alone and unnamed it is "It" in a sentence, and Critter 1 on its own line.)
+    critterUI.update(s, frame.thinking, me, ownName(me) ?? `Critter ${me.id + 1}`, now, pairs);
     wordsUI.update(s, frame.thinking, me, other, debugBox.checked, (word) => client.send({ type: 'forget', word }));
     updateRoomTools(s);
     syncTune();

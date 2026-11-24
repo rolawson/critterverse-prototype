@@ -2,6 +2,7 @@
 // tests and the log mapper can use it. (pictures.ts draws them.)
 
 import { CLASSES, KIND_DEFS, KINDS } from '../core/index.ts';
+import { LOAF_STATES } from '../core/world.ts';
 import type { ClassName, KindName } from '../core/index.ts';
 
 /** What a picture shows: a kind of thing in a look ('lit', 'open', ''), or one critter. */
@@ -31,6 +32,11 @@ export function classRef(name: ClassName): PicRef | null {
   return r ? thingRef(r.kind, r.look) : null;
 }
 
+/** What is drawn for a kind in a room with these kinds: in the bigger room the food is the loaf (a critter sees either as food). */
+export function drawnAs(kind: KindName, look: string, kinds: readonly KindName[]): { kind: KindName; look: string } {
+  return kind === 'food' && !kinds.includes('food') && kinds.includes('bread') ? { kind: 'bread', look: LOAF_STATES[0] } : { kind, look };
+}
+
 /** The kind a class of thing belongs to (for a tray tile's word), or null. */
 export function kindOfClassName(name: ClassName): KindName | null {
   return CLASS_REFS.get(name)?.kind ?? null;
@@ -38,5 +44,7 @@ export function kindOfClassName(name: ClassName): KindName | null {
 
 /** Every class that belongs to a kind (the candle and the lit candle are both the candle). */
 export function classesOfKind(kind: KindName): ClassName[] {
-  return CLASSES.filter((c) => CLASS_REFS.get(c)?.kind === kind);
+  // (The loaf is food to a critter, as the apple is.)
+  const k = kind === 'bread' ? 'food' : kind;
+  return CLASSES.filter((c) => CLASS_REFS.get(c)?.kind === k);
 }

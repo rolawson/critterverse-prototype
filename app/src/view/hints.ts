@@ -218,7 +218,12 @@ export function hint(t: Thinking, c: HintCtx): Hint {
   const name = known.find((w) => w.meaning?.kind === 'who');
   const wordFor = (kind: 'noun' | 'verb', what: string): string | null => known.find((w) => w.meaning?.kind === kind && w.meaning.name === what)?.shown ?? null;
   const level = (drive: string): number => t.drives.find((d) => d.name === drive)?.level ?? 0;
-  if (t.dead || t.dying) return mk([ico('gone')], true);
+  if (t.dead) return mk([ico('gone')], true);
+  // (What helps, as pictures, and how long: the sentence names things, so it waits for Aa. The life bar says the seconds too.)
+  if (t.dying) {
+    const left = `${Math.max(1, Math.ceil(t.dying.secondsLeft))} s`;
+    return mk([{ label: t.dying.feeling }, ico('clock'), { label: left }, ARROW, ...(REMEDY_SEQ[t.dying.drive] ?? [ico('pat')])]);
+  }
   if (t.guessing) {
     const feed = level('hunger') >= 0.6 && !wordFor('verb', 'eat');
     return mk([{ word: t.guessing }, ARROW, ico('pat'), ...(feed ? [pic('food'), ARROW, me] : [])]);

@@ -4,6 +4,7 @@
 import type { SimState } from '../../core/index.ts';
 import { CLASSES, ROOMS, THING_NAMES, TICK_HZ, living } from '../../core/index.ts';
 import { drawCard, drawPet, drawSelectedRing, drawSparkles, layoutCards, poseFor, selectedOf } from './critter.ts';
+import type { Card } from './critter.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawGlimmer, glimmerHeight } from './garden.ts';
 import { ITEM_R, badgeSpot, controlAt, drawBadge, drawPill, iceboxItemSpots, patBadgeSpot } from './overlays.ts';
@@ -13,6 +14,9 @@ import type { Previous } from './stage.ts';
 import { FLOOR_Y, PLATFORM_TOP, STAGE_H, STAGE_W, TRAMPOLINE_TOP, ellipse, lerp, roomToPx, view, worldWidthPx } from './stage.ts';
 import { drawStructure } from './structure.ts';
 import { drawCandleLight, drawLampLight, drawPlate, drawThing, drawTorchLight, heldLift } from './things.ts';
+
+/** The cards over the critters as they were last drawn, so a tap can tell whose it is on (SC). */
+export const shownCards: { list: Card[] } = { list: [] };
 
 export interface DrawOptions {
   /** A thing the player is dragging (its id), and where the pointer is, in stage pixels. Null when nothing is. */
@@ -179,9 +183,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   // With two in the room, a small card over each critter: its name and its strongest feeling, as a printed mark and a
   // word (C1b, UI6 layout c). The selected one's is dark, and it has the ring at its feet as well (C1a, UI2). Then the Pat
   // and Scold buttons over the critter you tapped (UI3).
-  if (two) {
-    for (const card of layoutCards(ctx, s, poses, opt.names ?? {})) drawCard(ctx, card, opt.time);
-  }
+  shownCards.list = two ? layoutCards(ctx, s, poses, opt.names ?? {}) : [];
+  for (const card of shownCards.list) drawCard(ctx, card, opt.time);
   const badged = typeof opt.patBadge === 'number' ? s.critters.find((c) => c.id === opt.patBadge && !c.pet.dead) : undefined;
   if (badged) {
     const b = patBadgeSpot(badged, petPxs[s.critters.indexOf(badged)]);

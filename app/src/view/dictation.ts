@@ -6,17 +6,18 @@
 /** How long the box must stay quiet after a dictated insert before it is sent. */
 export const DICTATION_QUIET_MS = 1500;
 
-/** The kinds of input the browser reports that are text going in (not deleting, not a line break). */
-const INSERTS = new Set(['insertText', 'insertFromDictation', 'insertReplacementText', 'insertCompositionText']);
+/** The kinds of input the browser reports that are text going in (not deleting, a paste, or a word swapped for another). */
+const INSERTS = new Set(['insertText', 'insertFromDictation', 'insertCompositionText']);
 
 /**
  * Is this input a dictated one: text of more than one character put in at once, by something other than a paste or a drop?
- * A letter typed (even on a phone, where `data` is one character) is not.
+ * A letter typed is not. `grew` is how many characters longer the box is for it: an Android keyboard reports the whole word
+ * so far with every letter, and only the one letter is new.
  */
-export function isDictatedInsert(inputType: string, data: string | null): boolean {
+export function isDictatedInsert(inputType: string, data: string | null, grew: number): boolean {
   if (!INSERTS.has(inputType)) return false;
   if (typeof data !== 'string') return false;
-  return [...data.trim()].length > 1;
+  return [...data.trim()].length > 1 && grew > 1;
 }
 
 /**
@@ -27,14 +28,14 @@ export class DictationWatch {
   private lastAt = -Infinity;
   private armed = false;
 
-  input(inputType: string, data: string | null, now: number): void {
-    if (isDictatedInsert(inputType, data)) {
+  input(inputType: string, data: string | null, grew: number, now: number): void {
+    if (isDictatedInsert(inputType, data, grew)) {
       this.armed = true;
       this.lastAt = now;
       return;
     }
     // Anything else (a letter typed, a delete, a paste) puts the box in the player's hands.
-    if (this.armed && inputType !== 'insertCompositionText') this.armed = false;
+    this.armed = false;
     this.lastAt = now;
   }
 
