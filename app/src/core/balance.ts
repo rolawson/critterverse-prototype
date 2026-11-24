@@ -188,6 +188,8 @@ const flowerEvery = (g: Genome): { min: number; why: string } => {
   return { min: plain, why: `once a flowering, about every ${Math.round(plain)} min by itself (under a window and watered, about ${Math.round(best)}; it is watered for ${g.world.plantWaterSec / 60} min at a time)` };
 };
 /** A fruit comes round twice a fruiting (H2b): the plant's two, about every half of its cycle by itself. */
+/** The picked flower (TE): only when you pick it, and it is the plant's own flower, counted there. */
+const PICKED = (): { min: number; why: string } => ({ min: 0, why: 'only when you pick it; counted as the plant\u2019s own flower' });
 const fruitEvery = (g: Genome): { min: number; why: string } => {
   const cycle = fruitCycleMin(g);
   return { min: cycle / 2, why: `two fruit a fruiting, about every ${Math.round(cycle)} min by itself once it has flowered (the first flower takes about ${Math.round(plantFlowerMin(g))})` };
@@ -253,6 +255,22 @@ const EXTRAS: Extra[] = [
     who: 'thing', kind: 'plant', how: 'ate the flower: the slow cure that follows', per: 'second', lastsSec: (g) => g.world.plantCureSec, quiet: [...DRIVES],
     changes: (g) => ALL(-g.world.plantCurePerSec), floors: (g) => ALL(g.world.plantCureFloor), every: flowerEvery,
   },
+  // TE: cold tea, tea's slow cure, and the flower once picked (the plant's own flower is what counts: it is one flower).
+  {
+    who: 'thing', kind: 'urn', how: 'drank the cold tea (soothing)', per: 'go', empties: true, variant: { note: 'drank the cold tea (soothing)' },
+    changes: (g) => ({ hunger: -g.world.waterFill, distress: -g.world.teaColdCalm, pain: -g.world.teaColdSore, fear: -g.world.waterSoothe, boredom: -g.world.teaColdFun }),
+    when: (g) => `tea under ${Math.round(g.heat.bandLow * 100)}% hot: frost on the urn (the ice box, or the fan)`,
+  },
+  {
+    who: 'thing', kind: 'urn', how: 'drank the tea: the slow cure that follows', per: 'second', lastsSec: (g) => g.world.plantCureSec, quiet: [...DRIVES], empties: true,
+    changes: (g) => ALL(-g.world.plantCurePerSec), floors: (g) => ALL(g.world.plantCureFloor),
+  },
+  { who: 'thing', kind: 'flower', how: 'ate the picked flower while low: a bite', per: 'go', changes: (g) => ALL(-g.world.flowerBite), when: () => 'each feeling it is low in; its own cure follows, as on the plant', every: PICKED },
+  {
+    who: 'thing', kind: 'flower', how: 'ate the picked flower: the slow cure that follows', per: 'second', lastsSec: (g) => g.world.plantCureSec, quiet: [...DRIVES],
+    changes: (g) => ALL(-g.world.plantCurePerSec), floors: (g) => ALL(g.world.plantCureFloor), every: PICKED,
+  },
+  { who: 'thing', kind: 'flower', how: 'ate the picked flower while well: bitter', per: 'go', changes: (g) => ({ distress: g.world.flowerBitter }), when: () => 'only while it is in no low state', every: PICKED },
   // H2b, SK3: a fever (from eating overripe fruit). It aches a little, quietly, for as long as it lasts; and sore and
   // tired climb faster by themselves, which changes how fast they build rather than doing anything itself: listed, not
   // counted. It comes round only when it eats an overripe fruit.
@@ -438,7 +456,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
         const length = g.body.actSeconds[verb as VerbName];
         // (A thing that empties until you fill it: the urn once its few drinks are gone. Not the soup since H1: the cauldron.)
         // (H2b: the fruit only comes when the plant drops it.)
-        const often = { verb, empties: (a.physical === 'empty' || a.physical === 'drink') && def.returnsAfterSec === 0 && kind !== 'soup', every: kind === 'fruit' ? fruitEvery(g) : undefined };
+        const often = { verb, empties: (a.physical === 'empty' || a.physical === 'drink') && def.returnsAfterSec === 0 && kind !== 'soup', every: kind === 'fruit' ? fruitEvery(g) : kind === 'leaf' ? { min: 0, why: 'only when you pull one off the plant' } : undefined };
         add(who, source, how, a.drives, 'go', 0, [], '', a.floors, { ...often, field: 'drives', worn: true });
         add(who, source, how, a.drivesPerSec, 'second', length, [], '', a.floors, { ...often, field: 'drivesPerSec', worn: true });
         // Having it in its eyes without stopping to look (11/21: `tickSeen` in sim.ts), a glance as long as a look.

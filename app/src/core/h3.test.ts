@@ -403,7 +403,7 @@ describe('H3: saves (version 19)', () => {
     expect(state.critters[0].genome.heat.fountainWater).toBe(defaultGenome().heat.fountainWater);
     expect(thing(state, 'bed').x).toBe(ROOMS.full.things.find((r) => r.kind === 'bed')!.x);
     expect(state.structure).toEqual(ROOMS.full.structure);
-    expect(notes.addedThings.sort()).toEqual(['bread', 'fan', 'fruit']);
+    expect(notes.addedThings.sort()).toEqual(['bread', 'fan', 'flower', 'fruit', 'leaf']);
     // What it learned about the basket is what it knows about the ice box.
     expect(state.layout.classes).toContain('ice box');
     expect(state.layout.classes).not.toContain('basket');

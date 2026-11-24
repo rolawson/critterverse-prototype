@@ -815,6 +815,23 @@ export interface Genome {
     plantCureFloor: number;
     plantCureMends: number;
     plantCureFeverTimes: number;
+    /**
+     * TE (Rob, 11/23; the numbers are HQ's defaults). A leaf used up grows back on the plant after `leafGrowsSec`; eaten raw
+     * it fills `leafFill`. A leaf, ripe fruit or flower put down within `teaRange` steps of the urn's hot water makes tea. A
+     * drink of it fills as water does (`waterFill`, `waterSoothe`), mends a low state `teaMends` and starts the plant's slow
+     * cure; hot or tepid, soreness −`teaSore`, upset −`teaCalm` and boredom −`teaFun`; cold, soreness −`teaColdSore`, upset
+     * −`teaColdCalm` and boredom −`teaColdFun`.
+     */
+    leafGrowsSec: number;
+    leafFill: number;
+    teaRange: number;
+    teaSore: number;
+    teaCalm: number;
+    teaFun: number;
+    teaColdSore: number;
+    teaColdCalm: number;
+    teaColdFun: number;
+    teaMends: number;
     overripeFill: number;
     overripeSmell: number;
     /**
@@ -1346,6 +1363,10 @@ export function defaultGenome(): Genome {
         // H2b: a word for the fruit, ripe or overripe, turns its head to it.
         { tract: 'attention', input: 'hear:fruit', output: 'fruit', weight: 0.9 },
         { tract: 'attention', input: 'hear:overripe fruit', output: 'overripe fruit', weight: 0.9 },
+        // TE: a word for the leaf, the picked flower or the tea turns its head to it.
+        { tract: 'attention', input: 'hear:leaf', output: 'leaf', weight: 0.9 },
+        { tract: 'attention', input: 'hear:picked flower', output: 'picked flower', weight: 0.9 },
+        { tract: 'attention', input: 'hear:tea', output: 'tea', weight: 0.9 },
       ],
     },
 
@@ -1689,6 +1710,17 @@ export function defaultGenome(): Genome {
       plantCureFloor: 0.3,
       plantCureMends: 0.005,
       plantCureFeverTimes: 2,
+      // (TE, 11/24: defaults, not tuned.)
+      leafGrowsSec: 120,
+      leafFill: 0.05,
+      teaRange: 6,
+      teaSore: 0.6,
+      teaCalm: 0.1,
+      teaFun: 0.05,
+      teaColdSore: 0.45,
+      teaColdCalm: 0.2,
+      teaColdFun: 0.15,
+      teaMends: 0.5,
       overripeFill: 0.3,
       overripeSmell: 0.12,
       glimmerPay: 0.1,

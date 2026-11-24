@@ -28,6 +28,8 @@ const ctx = (over: Partial<LogCtx> = {}): LogCtx => ({
 const T = 100;
 /** One event of every kind the game makes (the type makes sure none is left out). */
 const SAMPLES: Record<SimEvent['type'], SimEvent[]> = {
+  pulled: [{ type: 'pulled', tick: T, kind: 'leaf' }, { type: 'pulled', tick: T, kind: 'flower' }],
+  tea: [{ type: 'tea', tick: T, by: 'you', part: 'leaf' }, { type: 'tea', tick: T, by: 'it', part: 'fruit', who: 0 }],
   stale: [{ type: 'stale', tick: T }],
   heard: [{ type: 'heard', tick: T, words: [] }],
   learned: [

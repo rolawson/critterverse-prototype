@@ -7,6 +7,9 @@ import { FLOOR_Y, ellipse } from './stage.ts';
 
 const LEAF = '#62905a';
 const PETAL = '#e7b25a';
+// (Pale against the dark tea, so it shows in grayscale.)
+const TEA_LEAF = '#cfdcab';
+const TEA = '#7c4f22';
 const POT = '#b86e4b';
 
 /** How tall the plant's stem is at each stage (stage pixels above the soil). */
@@ -20,17 +23,17 @@ export function plantStage(state: string): number {
 }
 
 /** One leaf: a pointed oval from the stem, out to one side, with a paler midrib. */
-function leaf(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, side: number, tilt: number): void {
+function leaf(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, side: number, tilt: number, color = LEAF): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(side * (0.9 - tilt));
-  solid(ctx, LEAF, { x: Math.min(0, side * len), y: -len * 0.45, w: len, h: len * 0.75 }, () => {
+  solid(ctx, color, { x: Math.min(0, side * len), y: -len * 0.45, w: len, h: len * 0.75 }, () => {
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.quadraticCurveTo(side * len * 0.5, -len * 0.45, side * len, 0);
     ctx.quadraticCurveTo(side * len * 0.5, len * 0.3, 0, 0);
   }, { dark: 0.24 });
-  ctx.strokeStyle = tone(LEAF, 0.25);
+  ctx.strokeStyle = tone(color, 0.25);
   ctx.lineWidth = 0.9;
   ctx.beginPath();
   ctx.moveTo(side * 1.5, -0.5);
@@ -44,7 +47,7 @@ function leaf(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, 
  * stage is taller with more leaves, so the stages are told apart by shape and size, not colour. Watered, its soil is dark
  * and shines.
  */
-export function drawPlant(ctx: CanvasRenderingContext2D, x: number, state: string, watered: boolean, time: number): void {
+export function drawPlant(ctx: CanvasRenderingContext2D, x: number, state: string, watered: boolean, time: number, pulled = 0): void {
   const stage = plantStage(state);
   const soil = FLOOR_Y - 34;
   floorShadow(ctx, x, FLOOR_Y + 10, 22, 5);
@@ -64,8 +67,9 @@ export function drawPlant(ctx: CanvasRenderingContext2D, x: number, state: strin
     const ly = soil - PLANT_STEM[stage] * t;
     const lx = x + sway * t;
     const len = stage === 0 ? 8 : 12 + stage * 3 - k * 2;
-    leaf(ctx, lx, ly, len, -1, k * 0.15);
-    leaf(ctx, lx, ly, len, 1, k * 0.15);
+    // (TE: a leaf pulled off leaves a gap, from the bottom up, right then left.)
+    if (!(stage >= 2 && pulled > 2 * k + 1)) leaf(ctx, lx, ly, len, -1, k * 0.15);
+    if (!(stage >= 2 && pulled > 2 * k)) leaf(ctx, lx, ly, len, 1, k * 0.15);
   }
   if (state === 'spent') {
     // Spent (H2b): the flower gone, a bare stalk with a dry, drooping tip where it was.
@@ -139,7 +143,7 @@ export function drawPlant(ctx: CanvasRenderingContext2D, x: number, state: strin
  * The glass urn of water (thirteenth pass): a clear jar, filled to how many drinks are left. Empty, it is just the glass,
  * so it plainly looks empty.
  */
-export function drawUrn(ctx: CanvasRenderingContext2D, x: number, share: number, time: number): void {
+export function drawUrn(ctx: CanvasRenderingContext2D, x: number, share: number, time: number, tea = false): void {
   const base = FLOOR_Y + 8;
   const shoulder = FLOOR_Y - 38;
   const neck = FLOOR_Y - 50;
@@ -176,13 +180,18 @@ export function drawUrn(ctx: CanvasRenderingContext2D, x: number, share: number,
       ctx.lineTo(x - 22, base + 2);
       ctx.closePath();
     };
-    solid(ctx, '#7fa9c8', { x: x - 18, y: level, w: 36, h: base - level }, () => surface(0), { dark: 0.2 });
+    solid(ctx, tea ? TEA : '#7fa9c8', { x: x - 18, y: level, w: 36, h: base - level }, () => surface(0), { dark: 0.2 });
     ctx.strokeStyle = 'rgba(235,245,252,0.9)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(x - 22, level + Math.sin(time * 2) * 1.2);
     ctx.quadraticCurveTo(x, level - 2 + Math.sin(time * 2 + 1) * 1.5, x + 22, level + Math.sin(time * 2 + 2) * 1.2);
     ctx.stroke();
+    // (TE: tea is darker, and a leaf floats on it: by shape and lightness, not colour.)
+    if (tea) {
+      leaf(ctx, x - 10, level + 5 + Math.sin(time * 2) * 1.2, 13, 1, 0.9, TEA_LEAF);
+      if (share > 0.4) leaf(ctx, x + 8, level + 17 + Math.sin(time * 1.4) * 1.5, 11, -1, 0.5, TEA_LEAF);
+    }
     ctx.restore();
   }
   // The glass's edge: a thin grey-blue line, darker on the shadow side.
@@ -208,6 +217,48 @@ export function drawUrn(ctx: CanvasRenderingContext2D, x: number, share: number,
   ctx.lineTo(x - 9.5, base - 8);
   ctx.stroke();
   ctx.lineCap = 'butt';
+}
+
+/** A leaf pulled off the plant (TE), lying on the floor: a pointed oval with its stalk and midrib. */
+export function drawPulledLeaf(ctx: CanvasRenderingContext2D, x: number): void {
+  const y = FLOOR_Y + 1;
+  floorShadow(ctx, x, FLOOR_Y + 8, 17, 3.5);
+  ctx.save();
+  ctx.strokeStyle = tone(LEAF, -0.3);
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - 21, y + 5);
+  ctx.quadraticCurveTo(x - 17, y + 2, x - 12, y);
+  ctx.stroke();
+  ctx.restore();
+  leaf(ctx, x - 14, y + 1, 33, 1, 1.15);
+}
+
+/** The flower picked off the plant (TE): on its side on the floor, its stem along it with one small leaf. */
+export function drawPickedFlower(ctx: CanvasRenderingContext2D, x: number): void {
+  floorShadow(ctx, x, FLOOR_Y + 9, 22, 4);
+  const fx = x + 9;
+  const fy = FLOOR_Y - 7;
+  ctx.save();
+  ctx.strokeStyle = tone(LEAF, -0.12);
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - 23, FLOOR_Y + 6);
+  ctx.quadraticCurveTo(x - 8, FLOOR_Y + 6, fx, fy + 3);
+  ctx.stroke();
+  ctx.restore();
+  leaf(ctx, x - 12, FLOOR_Y + 5, 12, -1, 0.2);
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * Math.PI * 2 + 0.4;
+    ctx.save();
+    ctx.translate(fx + Math.cos(a) * 8.5, fy + Math.sin(a) * 7.5);
+    ctx.rotate(a);
+    solid(ctx, PETAL, { x: -8, y: -6.5, w: 16, h: 13 }, () => ellipse(ctx, 0, 0, 7.6, 6), { round: true, dark: 0.22 });
+    ctx.restore();
+  }
+  solidEllipse(ctx, '#6f4a2c', fx, fy, 5, 4.6);
 }
 
 /** One four-pointed star (a glimmer's sparkle). */

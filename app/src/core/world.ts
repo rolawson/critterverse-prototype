@@ -884,6 +884,56 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       `on the floor it is ripe for ${g.world.fruitRipeSec / 60} minutes, then overripe for ${g.world.fruitRotSec / 60} minutes, then gone; nothing brings it back but the plant`,
     ],
   },
+  // A leaf pulled off the plant (TE): for tea. Raw it is a nibble.
+  leaf: {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: (g) => ({ drives: { hunger: -g.world.leafFill }, physical: 'finish', note: 'nibbled the leaf' }),
+      push: { physical: 'nudge', note: 'nudged the leaf' },
+      hit: { physical: 'nudge', note: 'knocked the leaf' },
+    },
+    extras: (g) => [
+      `you pull it off the plant, once it is leafy (tap the plant, then the leaf's button): up to ${ROOMS.full.things.filter((t) => t.kind === 'leaf').length} at a time; one used up grows back in ${g.world.leafGrowsSec / 60} minutes; it doesn't go bad`,
+      teaLine(g),
+    ],
+  },
+  // The flower picked off the plant (TE): eaten, it is what it was on the plant.
+  'picked flower': {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: { physical: 'flower', note: 'ate the picked flower' },
+      push: { physical: 'nudge', note: 'nudged the flower' },
+      hit: { physical: 'nudge', note: 'knocked the flower' },
+    },
+    senses: { colour: (g) => g.world.flowerDrawsEye },
+    extras: (g) => [
+      'you pick it off the plant in flower (tap the plant, then the flower\'s button): the plant is spent, and buds again; any fruit on it falls',
+      `eaten, as on the plant: while low, each feeling it is low in −${g.world.flowerBite} at once and its own cure; while well, bitter, upset +${g.world.flowerBitter}`,
+      slowCureLine(g),
+      teaLine(g),
+    ],
+  },
+  // The urn with tea in it (TE). Hot or tepid this; cold, `waterByWarmth` in things/affordance.ts.
+  tea: {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: (g) => ({
+        drives: { hunger: -g.world.waterFill, distress: -g.world.teaCalm, pain: -g.world.teaSore, fear: -g.world.waterSoothe, boredom: -g.world.teaFun },
+        ifNoRelief: { distress: g.world.soupAche },
+        worthwhileAbove: g.world.soupWorthAbove,
+        mends: g.world.teaMends,
+        physical: 'drink',
+        note: 'drank the tea (soothing)',
+      }),
+      push: { physical: 'nudge', note: 'nudged the urn' },
+      hit: { physical: 'spill', note: 'knocked the urn over (tea everywhere)' },
+    },
+    extras: (g) => [
+      `cold (frost on it: the ice box, or the fan): soreness −${g.world.teaColdSore}, upset −${g.world.teaColdCalm}, boredom −${g.world.teaColdFun}; hot (steam) or tepid, as above; hot and cold move its body as soup does`,
+      slowCureLine(g),
+      'it stays tea until it is drunk or spilled: the fountain adds nothing to it, and it doesn\'t water the plant',
+    ],
+  },
   // Overripe (H2b): wrinkled and dark, with flies over it and a stink line (by shape, X2), and it smells, so it catches the
   // eye. A different sight from the ripe fruit, so it can learn "no" for this one and still eat the other. Eaten, it fills
   // less and brings on a fever (SK3: core/fever.ts), which shows only later: nothing tells it at the time.
@@ -948,6 +998,11 @@ function usedLine(g: Genome): string {
   return `${Math.round(g.mind.getsUsed * 100)}% as much each time (the fright and the fun; not the company), forgotten by half every ${g.mind.forgetHalfLifeSec} s`;
 }
 
+/** How tea is made (TE), for a card. */
+function teaLine(g: Genome): string {
+  return `put down within ${g.world.teaRange} steps of the urn while its water is hot (by you, or it), it is used up and the water is tea`;
+}
+
 /** The plant's slow cure (FD), for a card. */
 function slowCureLine(g: Genome): string {
   const w = g.world;
@@ -1000,7 +1055,10 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   jambox: { states: ['off', 'playing'], classFor: (state) => (state === 'playing' ? 'playing jambox' : 'jambox') },
   // (H2b: and after the flower, its fruit stages; in flower while the flower is out.)
   plant: { states: [...PLANT_STAGES, ...FRUIT_STAGES], classFor: (state) => (inFlower(state) ? 'plant in flower' : 'plant') },
-  urn: { states: ['full', 'empty'], classFor: (state) => (state === 'empty' ? 'empty urn' : 'water') },
+  // (TE: and tea.)
+  urn: { states: ['full', 'empty', 'tea'], classFor: (state) => (state === 'empty' ? 'empty urn' : state === 'tea' ? 'tea' : 'water') },
+  leaf: { states: [], classFor: () => 'leaf', away: true },
+  flower: { states: [], classFor: () => 'picked flower', away: true },
   // (C1a: the other critter, as each critter sees it. Never one of the room's things: see others.ts.)
   critter: { states: [], classFor: () => 'critter', away: true },
   // (H1.)
@@ -1197,6 +1255,11 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'fruit', x: 54 },
       { kind: 'fruit', x: 54 },
       { kind: 'fruit', x: 54 },
+      // (TE: three leaves and the flower, away on the plant until pulled.)
+      { kind: 'leaf', x: 54 },
+      { kind: 'leaf', x: 54 },
+      { kind: 'leaf', x: 54 },
+      { kind: 'flower', x: 54 },
       { kind: 'bread', x: 155, away: true },
       { kind: 'bread', x: 155, away: true },
       { kind: 'bread', x: 155, away: true },
@@ -1276,7 +1339,7 @@ export function canGoOnPlatform(kind: KindName): boolean {
 }
 
 /** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */
-export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn', 'bread', 'fruit'];
+export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn', 'bread', 'fruit', 'leaf', 'flower'];
 
 /** Is this spot under one of the room's windows? */
 export function underWindow(room: RoomName, x: number): number {

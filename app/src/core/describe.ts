@@ -62,6 +62,9 @@ export const THING_NAMES: Record<KindName, string> = {
   fruit: 'Fruit',
   // H3.
   fan: 'Fan bot',
+  // TE.
+  leaf: 'Leaf',
+  flower: 'Flower',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -78,6 +81,7 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'plant in flower': 'in flower',
   water: 'with water',
   'empty urn': 'empty',
+  tea: 'with tea',
   lamp: 'off',
   'glowing lamp': 'on',
   // (H1.)

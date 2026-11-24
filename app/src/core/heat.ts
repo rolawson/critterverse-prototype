@@ -243,7 +243,7 @@ export function traitOf(s: SimState, o: WorldObject): number {
   if (o.kind === 'bread') return typeof o.temp === 'number' ? tempTrait(g, o.temp) : -1;
   if (o.kind === 'soup') return o.state === 'full' && typeof o.temp === 'number' ? tempTrait(g, o.temp) : -1;
   // (H2b, TE18: the urn's water, as warm as it is: steam over warm water, frost on cold.)
-  if (o.kind === 'urn') return o.state === 'full' && typeof o.temp === 'number' ? tempTrait(g, o.temp) : -1;
+  if (o.kind === 'urn') return o.state !== 'empty' && typeof o.temp === 'number' ? tempTrait(g, o.temp) : -1;
   return -1;
 }
 

@@ -4,11 +4,11 @@
 
 import { drawFanBot } from './fan.ts';
 import type { SimState } from '../../core/index.ts';
-import { CLASSES, COLD, HOT, TICK_HZ, VERBS, heightOf, potHeat, traitOf, wallSpotIndex, staleLoaf } from '../../core/index.ts';
+import { CLASSES, COLD, HOT, TICK_HZ, VERBS, heightOf, potHeat, traitOf, wallSpotIndex, staleLoaf, leavesOff } from '../../core/index.ts';
 import { lightRangeOf } from '../../core/overrides.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawFallenFruit } from './fruit.ts';
-import { drawPlant, drawUrn } from './garden.ts';
+import { drawPlant, drawUrn, drawPulledLeaf, drawPickedFlower } from './garden.ts';
 import { drawSourceThing } from './sources.ts';
 import { drawFlame, drawFrostLine, drawGlow, drawIcicles, drawSoundRings, drawWisps, floorShadow, shadeOver, shine, solid, solidEllipse, solidRect, tone } from './finish.ts';
 import { FLOOR_Y, PLATFORM_TOP, PX_PER_UNIT, ellipse, levelPx, standPx } from './stage.ts';
@@ -707,8 +707,11 @@ export function drawThing(ctx: CanvasRenderingContext2D, s: SimState, o: SimStat
   else if (name === 'platform') drawPlatform(ctx, x, time);
   else if (name === 'soup' || name === 'empty bowl') drawSoup(ctx, x, name === 'soup', time);
   else if (name === 'jambox' || name === 'playing jambox') drawJambox(ctx, x, name === 'playing jambox', time);
-  else if (o.kind === 'plant') drawPlant(ctx, x, o.state, s.tick < s.plant.wateredUntil, time);
-  else if (o.kind === 'urn') drawUrn(ctx, x, s.urn.drinks / Math.max(1, s.critters[0].genome.world.urnDrinks), time);
+  else if (o.kind === 'plant') drawPlant(ctx, x, o.state, s.tick < s.plant.wateredUntil, time, leavesOff(s));
+  else if (o.kind === 'urn') drawUrn(ctx, x, s.urn.drinks / Math.max(1, s.critters[0].genome.world.urnDrinks), time, o.state === 'tea');
+  // (TE.)
+  else if (o.kind === 'leaf') drawPulledLeaf(ctx, x);
+  else if (o.kind === 'flower') drawPickedFlower(ctx, x);
   // (H1.)
   else if (o.kind === 'torch') drawTorch(ctx, x, o.state === 'lit', wallSpotIndex(o.on) >= 0, time);
   else if (o.kind === 'cauldron') drawCauldron(ctx, x, o.state === 'lit', time);

@@ -105,7 +105,7 @@ export function useWater(s: SimState, urn: WorldObject): void {
  */
 export function water(s: SimState, maker: Critter | null, urn: WorldObject, ev: SimEvent[]): void {
   const plant = presentKind(s, 'plant');
-  if (!plant || urn.kind !== 'urn' || s.urn.drinks <= 0 || !together(s, urn, plant)) return;
+  if (!plant || urn.kind !== 'urn' || urn.state === 'tea' || s.urn.drinks <= 0 || !together(s, urn, plant)) return;
   const fresh = !plantWatered(s);
   useWater(s, urn);
   s.plant.wateredUntil = s.tick + secToTicks(worldGenome(s).world.plantWaterSec);

@@ -48,6 +48,8 @@ export const CLASSES = [
   'fruit', 'overripe fruit',
   // H3 (11/22): the fan bot, still, and with its propellers turning (on, or flying along the room).
   'fan bot', 'turning fan bot',
+  // TE (11/24): a leaf pulled off the plant, the flower picked off it, and the urn with tea in it.
+  'leaf', 'picked flower', 'tea',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -138,7 +140,9 @@ export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', '
   // Rob keeps some in the ice box).
   'fruit',
   // H3 (11/22): the fan bot, in the air.
-  'fan'] as const;
+  'fan',
+  // TE (11/24): the leaf and the flower, away on the plant until pulled.
+  'leaf', 'flower'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -238,6 +242,8 @@ export interface WorldObject {
   fellAt?: number;
   /** The loaf (FD): seconds it has aged since it came out of the box (slower cold, not at all in the ice box switched on). Missing: none. */
   agedSec?: number;
+  /** A leaf used up (TE): the tick another has grown on the plant in its place. Missing: it is on the plant, or in the room. */
+  growsAt?: number;
   /** The fan bot (H3) while it flies: the way it is going along the room, 1 or -1. Missing while it isn't flying. */
   dir?: number;
 }
@@ -669,7 +675,9 @@ export type Command =
   /** Bring another critter into the room (C1a, UI9): a newborn with no words. Never more than two. */
   | { type: 'add' }
   /** Put a thing in the ice box (H2a), or take it out (put false: it comes out at the ice box, in your hand if you then hold it). */
-  | { type: 'icebox'; id: number; put: boolean };
+  | { type: 'icebox'; id: number; put: boolean }
+  /** Pull a leaf or the flower off the plant (TE), by its id. */
+  | { type: 'pull'; id: number };
 
 export interface HeardWord {
   text: string;
@@ -763,6 +771,10 @@ type SimEventOf =
   | { type: 'urnFilled'; tick: number }
   /** You put a thing in the ice box, or took one out (H2a). */
   | { type: 'icebox'; tick: number; kind: KindName; put: boolean }
+  /** You pulled a leaf or the flower off the plant (TE). */
+  | { type: 'pulled'; tick: number; kind: KindName }
+  /** A part of the plant was put in the urn's hot water and made tea (TE). */
+  | { type: 'tea'; tick: number; by: 'it' | 'you'; part: KindName }
   /** A loaf went stale (FD). */
   | { type: 'stale'; tick: number }
   /** The plant dropped a fruit, a fruit went overripe, or an overripe one was gone (H2b, TE14). */

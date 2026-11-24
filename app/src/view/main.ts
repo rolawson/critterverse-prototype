@@ -147,6 +147,8 @@ if (saveRefused) {
     icebox: 'an ice box on the low shelf (drag a thing onto it to put it in; tap it for its switch and a button for each thing in it; switched on, it keeps fruit from spoiling and makes soup and water cold)',
     bread: 'more loaves for the bread box (one kept in the ice box lets it make another)',
     fan: 'a fan bot in the air (tap it, then its button: on, it cools the air below it; flying, it goes along the room and back; it blows out a candle or torch it comes over)',
+    leaf: 'leaves on the plant (tap it once it is leafy, then the leaf, to pull one off; put one down at the urn while its water is hot and it makes tea)',
+    flower: 'the plant\'s flower can be picked (tap the plant in flower, then the flower)',
     fruit: 'fruit on the plant once it has flowered (it falls ripe; left a few minutes it goes overripe, and an overripe one brings on a fever)',
   };
   const and = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
@@ -843,7 +845,9 @@ canvas.addEventListener('pointerdown', (e) => {
   // (H3: a button for one of the things in the ice box takes that thing out, and the buttons stay up.)
   const kept = iceboxItemAt(latest, p.x, p.y, openBadge?.id);
   if (kept !== null && openBadge) {
-    client.send({ type: 'icebox', id: kept, put: false });
+    // (TE: the plant's buttons pull a leaf or the flower off it.)
+    if (latest.objects.find((o) => o.id === openBadge!.id)?.kind === 'plant') client.send({ type: 'pull', id: kept });
+    else client.send({ type: 'icebox', id: kept, put: false });
     client.send({ type: 'unpoint' });
     openBadge = { id: openBadge.id, until: performance.now() + BADGE_MS };
     return;

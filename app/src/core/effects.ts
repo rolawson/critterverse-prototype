@@ -28,6 +28,7 @@ import { biteLoaf, pressBreadBox } from './things/bread.ts';
 import { getUsedTo, usedTo } from './used.ts';
 import { foodHeat, warmBy } from './heat.ts';
 import { eatFruit } from './things/fruit.ts';
+import { usePart } from './things/tea.ts';
 import { catchSickness } from './fever.ts';
 
 /**
@@ -257,6 +258,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       switchLamp(s, obj, 'it', ev);
       break;
     case 'drink':
+      // (TE: tea starts the plant's slow cure.)
+      if (obj.state === 'tea') startPlantCure(s, me);
       useWater(s, obj);
       break;
     case 'spill':
@@ -275,6 +278,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       // (FD: a ripe one heals every ailment, slowly.)
       if (obj.kind === 'fruit' && obj.state === 'ripe') startPlantCure(s, me);
       if (obj.kind === 'fruit') eatFruit(s, me, obj);
+      // (TE.)
+      if (obj.kind === 'leaf') usePart(s, obj);
       break;
     case 'dispense':
     case 'clunk':
@@ -289,6 +294,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
         me.pet.cureUntil = s.tick + secToTicks(me.genome.world.flowerCureSec);
         me.pet.cureDrives = low;
       }
+      // (TE: picked, only the flower is gone.)
+      if (obj.kind === 'flower') usePart(s, obj);
       if (obj.kind === 'plant') {
         setState(obj, PLANT_STAGES[0]);
         s.plant.grownSec = 0;
