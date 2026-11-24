@@ -10,6 +10,7 @@ import { drawGlimmer, glimmerHeight } from './garden.ts';
 import { ITEM_R, badgeSpot, controlAt, drawBadge, drawPill, iceboxItemSpots, patBadgeSpot } from './overlays.ts';
 import type { Pill } from './overlays.ts';
 import { drawAttentionRing, drawRoom } from './room.ts';
+import { drawReach } from './reach.ts';
 import type { Previous } from './stage.ts';
 import { FLOOR_Y, PLATFORM_TOP, STAGE_H, STAGE_W, TRAMPOLINE_TOP, ellipse, lerp, roomToPx, view, worldWidthPx } from './stage.ts';
 import { drawStructure } from './structure.ts';
@@ -163,6 +164,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
     const win = ROOMS[s.room].windows[g.window];
     if (win) drawGlimmer(ctx, (roomToPx(win[0]) + roomToPx(win[1])) / 2, 150, left, opt.time);
   }
+  // What things give off (music, smell, light) and where two things go together (RS).
+  drawReach(ctx, s, objPx, opt.time, opt.dragging);
   // The button of the thing you tapped, on the thing itself (twelfth pass: only after a tap).
   s.objects.forEach((o, i) => {
     if (o.id === dragged || o.id !== opt.openBadge) return;
