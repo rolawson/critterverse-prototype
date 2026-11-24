@@ -3,7 +3,7 @@
 
 import { attentionInputLabels, decisionInputLabels, remapTract } from './brain.ts';
 import type { Genome } from './genome.ts';
-import { RETUNED_V11, RETUNED_V12, completeGenome, defaultGenome, retune } from './genome.ts';
+import { RETUNED_V11, RETUNED_V12, RETUNED_V19, completeGenome, defaultGenome, retune } from './genome.ts';
 import type { Critter, ClassName, KindName, Layout, LayoutKey, SimState, Tract, WorldObject } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, RENAMED, RETIRED, RETIRED_KINDS, TRAITS, YELPS, currentLayout } from './types.ts';
 import { FLOOR, KIND_DEFS, ROOMS, ROOM_MARGIN, affordanceFor as affordanceFrom, DOLL_SQUEAK, JACK_POP, MAT_LEFT, MAT_RIGHT, PLATFORM_HEIGHT, classIndexFor } from './world.ts';
@@ -457,6 +457,22 @@ export function fillCritter(s: SimState, me: Critter): void {
       p.expects = fresh;
     }
     if (!p.letDown || typeof p.letDown !== 'object') p.letDown = { kind: '', drive: -1, until: -1 };
+  }
+}
+
+/**
+ * A version 19 save (SC and before) up to version 20 (HC, Rob 11/23): the cauldron's warmth ran from cold, where it
+ * settled, to hottest; now tepid, the middle, is where it settles. One still cooling carries on as hot as it was; one
+ * gone cold is tepid. Each critter gets today's numbers for what HC retuned.
+ */
+export function upgradeToTepid(s: SimState): void {
+  (s as { version: number }).version = 20;
+  for (const me of Array.isArray(s.critters) ? s.critters : []) if (me?.genome) retune(me.genome, defaultGenome(), RETUNED_V19);
+  if (!Array.isArray(s.objects)) return;
+  for (const o of s.objects) {
+    if (!o || typeof o !== 'object' || o.kind !== 'cauldron') continue;
+    if (typeof o.warmth === 'number' && o.warmth >= 0 && o.warmth <= 1) o.warmth = Math.max(0.5, o.warmth);
+    else if (o.warmth === undefined) o.warmth = o.state === 'lit' ? 1 : 0.5;
   }
 }
 

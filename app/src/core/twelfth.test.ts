@@ -62,6 +62,8 @@ describe('feelings that hold (section 1)', () => {
 
   it('the soup eases upset and sore (the best way to ease sore)', () => {
     const s = createSim(2, undefined, 'full');
+    // (HC, 11/23: hot soup. Tepid and cold only fill.)
+    s.objects.find((o) => o.kind === 'soup')!.temp = s.critters[0].genome.heat.hotSoup;
     s.critters[0].chem.drives[D('hunger')] = 0.5;
     s.critters[0].chem.drives[D('distress')] = 0.5;
     s.critters[0].chem.drives[D('pain')] = 0.5;
@@ -217,7 +219,7 @@ describe('death (section 2, Rob\'s rule)', () => {
 describe('saves from the eleventh pass', () => {
   it('a pet left alone too long loads as version 11, eased just inside its low states, alive, with a jambox', () => {
     const { state, notes } = deserializeWithNotes(ELEVENTH_PASS_ALONE);
-    expect(state.version).toBe(19);
+    expect(state.version).toBe(20);
     expect(notes.eased).toBe(true);
     expect(notes.addedThings).toContain('jambox');
     expect(state.critters[0].pet.dead).toBe(false);
@@ -453,8 +455,8 @@ describe('exercise (section 10, Rob)', () => {
       const effect = ev.find((e) => e.type === 'effect' && e.verb === verb);
       expect(effect, `${verb} ${cls}`).toBeDefined();
       const hungerUp = s.critters[0].chem.drives[D('hunger')] - before[0];
-      // (Since 11/21 through the body's effort rows: exercise is effort of a jump or more.)
-      const jumpHunger = g.body.effort.jump * g.body.hungerPerEffort;
+      // (Since 11/21 through the body's effort rows: exercise is effort of a hard burst or more.)
+      const jumpHunger = g.body.exerciseAt * g.body.hungerPerEffort;
       if (exercise) expect(hungerUp, `${verb} ${cls}`).toBeGreaterThan(jumpHunger * 0.9);
       else expect(hungerUp, `${verb} ${cls}`).toBeLessThan(jumpHunger * 0.5);
       // Not a punishment: no punishment event names the exercise.

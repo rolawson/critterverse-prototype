@@ -27,20 +27,30 @@ export function tickFountain(s: SimState, ev: SimEvent[]): void {
   const urn = s.objects.find((o) => o.kind === 'urn');
   if (!urn) return;
   const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && Math.abs(o.x - urn.x) <= w.fountainFillRange);
-  const held = s.youHold === urn.id || s.critters.some((c) => !c.pet.dead && c.pet.holding === urn.id);
-  if (!fountain || !urn.present || held || urn.vx !== 0 || s.urn.drinks >= w.urnDrinks) {
+  // (HC, Rob 11/23: in your hand, held by it, it fills sooner, and a full urn gone warm is swapped for fresh.)
+  const yours = s.youHold === urn.id;
+  const held = s.critters.some((c) => !c.pet.dead && c.pet.holding === urn.id);
+  const water = worldGenome(s).heat.fountainWater;
+  const full = s.urn.drinks >= w.urnDrinks;
+  const stale = yours && full && typeof urn.temp === 'number' && Math.abs(urn.temp - water) > 0.15;
+  if (!fountain || !urn.present || held || urn.vx !== 0 || (full && !stale)) {
     if (s.fountain && s.fountain.fillSec !== 0) s.fountain.fillSec = 0;
     return;
   }
   s.fountain ??= { fillSec: 0 };
   s.fountain.fillSec += 1 / TICK_HZ;
-  const perDrink = w.fountainFillSec / Math.max(1, w.urnDrinks);
+  const perDrink = yours ? worldGenome(s).heat.heldFillSec / (stale ? 1 : Math.max(1, w.urnDrinks)) : w.fountainFillSec / Math.max(1, w.urnDrinks);
   // (Whole ticks, so a drink lands on the same tick every run.)
   if (s.fountain.fillSec + 1e-9 < perDrink) return;
   s.fountain.fillSec = 0;
-  // (H2b, TE18: the fountain's water is tepid, mixed with what is in the urn already.)
+  if (stale) {
+    urn.temp = water;
+    catchEye(s, urn, w.fillCatch);
+    ev.push({ type: 'urnFilled', tick: s.tick });
+    return;
+  }
+  // (H2b, TE18: the fountain's water, mixed with what is in the urn already.)
   const had = s.urn.drinks;
-  const water = worldGenome(s).heat.fountainWater;
   urn.temp = had > 0 && typeof urn.temp === 'number' ? (urn.temp * had + water) / (had + 1) : water;
   s.urn.drinks = Math.min(w.urnDrinks, s.urn.drinks + 1);
   if (urn.state === 'empty') setState(urn, 'full');

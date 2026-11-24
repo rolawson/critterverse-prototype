@@ -382,7 +382,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       }),
       // Bouncing on the bed: fun, and it catches the eye, briefly. Tiring as any jump is (the body's, 11/21: it used to be
       // charged twice, the bed's own 0.03 and the jump's).
-      jump: (g) => ({ drives: { boredom: -g.world.bedJumpFun }, onIt: true, catches: g.world.bounceCatch, note: 'bounced on the bed' }),
+      jump: (g) => ({ drives: { boredom: -g.world.bedJumpFun, distress: -g.world.bedJumpCalm }, effortTimes: g.world.bedJumpEffort, onIt: true, catches: g.world.bounceCatch, note: 'bounced on the bed' }),
       eat: (g) => ({ drives: { distress: g.world.bedChew }, yuck: true, note: 'chewed the bed (yuck)' }),
       hit: (g) => ({ drives: { distress: g.world.bedHit }, yuck: true, note: 'hit the bed (ow)' }),
       // (Heavy: straining at it, `heavyPushEffort` times a push. It used to cost 0.03 tiredness of its own, punished.)
@@ -591,9 +591,9 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     // Its smell stands in for a sense of smell for now: a full bowl catches the eye a little (and a lot just after you fill it).
     senses: { smell: (g) => g.world.soupSmellDrawsEye },
     extras: (g) => [
-      `how hot it is: hot (steam rises from it) as above; tepid (it shows nothing), the same but not sleepy and no boredom eased; cold (frost on it), not sleepy, boredom +${g.heat.soupColdBored} and tiredness −${g.heat.soupColdRefresh}`,
-      `eaten, it warms its body by ${g.heat.foodWarms} of how far past the middle the soup is (cold soup cools it); in the room it drifts toward the air where it stands, the gap halving every ${g.heat.foodHalfLifeSec} s (hot to tepid in about 2 minutes, unless it stands by a fire)`,
-      `the cauldron fills it, when it stands empty within ${g.heat.fillRange} steps of it: hot while the cauldron is lit, cold while it isn't`,
+      `how hot it is: hot (steam rises from it) as above; the only one that heals; tepid (it shows nothing), it fills and upset −${g.heat.soupPlainCalm}; cold (frost on it), as tepid, and boredom +${g.heat.soupColdBored}, tiredness −${g.heat.soupColdRefresh}`,
+      `eaten hot, it warms its body by ${g.heat.foodWarms} of how far past the middle the soup is (cold soup cools it as much, tepid does neither); in the room it drifts toward the air where it stands, the gap halving every ${g.heat.foodHalfLifeSec} s (hot to tepid in about 2 minutes, unless it stands by a fire)`,
+      `the cauldron fills it, when it stands empty within ${g.heat.fillRange} steps of it, or while you hold it there (${g.heat.heldFillSec} s, and a full bowl is swapped for fresh): hot from a hot pot, tepid from one left alone, cold from one the fan has chilled`,
     ],
   },
   'empty bowl': {
@@ -681,11 +681,11 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: { physical: 'spill', note: 'knocked the urn over (water everywhere)' },
     },
     extras: (g) => [
-      `it holds ${g.world.urnDrinks} drinks; a drink or watering the plant uses one; empty, it stays empty until you put it beside the fountain`,
+      `it holds ${g.world.urnDrinks} drinks; a drink or watering the plant uses one; empty, it stays empty until you put it beside the fountain, or hold it there (${g.heat.heldFillSec} s, and a full one gone warm is swapped for fresh)`,
       'thrown, it spills where it lands',
       `put down within reach of the plant (${g.body.reach} steps), by it or by you, it waters the plant: it grows ${g.world.plantWaterTimes} times as fast for ${g.world.plantWaterSec / 60} minutes`,
       `how warm it is: tepid (it shows nothing), as above; cold (frost on it), tiredness −${g.world.waterRefresh} too; warm (steam rises from it), tiredness +${g.heat.waterWarmTires}`,
-      `the fountain's water is tepid; in the urn it drifts toward the air where it stands, the gap halving every ${g.heat.foodHalfLifeSec} s, so by the lit torch or the lit cauldron it warms (cooling it waits for the ice box)`,
+      `the fountain's water is cold; in the urn it drifts toward the air where it stands, the gap halving every ${g.heat.foodHalfLifeSec} s, so by the lit torch or the lit cauldron it warms (and in the ice box it cools)`,
     ],
   },
   'empty urn': {
@@ -757,9 +757,11 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       eat: { note: 'licked the rim of the cauldron (it can\'t reach the soup)' },
     },
     extras: (g) => [
-      `it fills an empty soup bowl within ${g.heat.fillRange} steps of it ${g.heat.fillSec} s after the bowl gets there, and never runs out: the soup is as warm as the pot (hot from a hot pot, tepid as it cools, cold from a cold one)`,
+      `it fills an empty soup bowl within ${g.heat.fillRange} steps of it ${g.heat.fillSec} s after the bowl gets there, and never runs out: the soup is as warm as the pot (hot from a hot pot, tepid from one left alone, cold from one the fan has chilled)`,
+      `hold the bowl over it and it fills in ${g.heat.heldFillSec} s; a full bowl is swapped for fresh`,
       `it is lit while the lit torch is within ${g.heat.lightsWithin} steps of it along the room (on the wall spot above it, say), and goes out when the torch goes`,
-      `the pot heats to full in ${g.heat.cauldronHeatSec} s while lit, and once its fire is out it cools slowly (by half every ${g.heat.cauldronCoolHalfSec} s: cold after about ${Math.round((Math.log2(1 / ((1 / 3 - g.heat.coldSoup) / Math.max(1e-6, g.heat.hotSoup - g.heat.coldSoup))) * g.heat.cauldronCoolHalfSec) / 60 * 10) / 10} minutes); its heat in the air (up to +${g.heat.cauldronHeat} within ${g.heat.cauldronRange} steps) follows its warmth, and a cooling pot shows glowing embers under it and less steam`,
+      `the pot heats to full in ${g.heat.cauldronHeatSec} s while lit, and the turning fan within ${g.heat.fanChillsWithin} steps chills it to its coldest as fast; left alone it goes back to tepid, the gap halving every ${g.heat.cauldronCoolHalfSec} s (hot for about ${Math.round(Math.log2((g.heat.hotSoup - g.heat.roomAir) / Math.max(1e-6, g.heat.bandHigh - g.heat.roomAir)) * g.heat.cauldronCoolHalfSec / 60)} minutes, then tepid for good)`,
+      `its heat in the air (up to +${g.heat.cauldronHeat} within ${g.heat.cauldronRange} steps) follows its warmth, a chilled pot cooling it as much; a cooling pot shows glowing embers under it and less steam`,
     ],
   },
   // Lit: less heat than the torch, and it burns more than the candle or the torch.
@@ -825,9 +827,11 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: { physical: 'nudge', note: 'knocked the ice box' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the ice box (yuck)' }),
     },
+    // (HC, Rob 11/23: on, it gives off a little cold. Off, none: `heatOf` in heat.ts.)
+    senses: { heat: (g) => ({ strength: -g.heat.iceboxChill, range: g.heat.iceboxChillRange }) },
     extras: (g) => [
       `it holds ${g.world.iceboxHolds} things: drag a small thing (or the soup bowl) onto it to put it in; each thing in it has its own button that takes it out`,
-      `switched on, it cools what is in it: soup and water in it are cold in about ${Math.round(g.heat.iceboxHalfLifeSec * 1.8)} s, and a kept fruit neither ripens nor spoils`,
+      `switched on, it cools what is in it: soup and water in it are cold in about ${Math.round(g.heat.iceboxHalfLifeSec * 1.8)} s, and a kept fruit neither ripens nor spoils; it cools the air a little too (−${g.heat.iceboxChill} within ${g.heat.iceboxChillRange} steps)`,
       'a loaf kept in it isn\'t out in the room, so the bread box can make another',
       'switched off, it only keeps things: what is in it goes to the warmth of the room, and kept fruit ripens as on the floor',
       'what is in it is out of its sight and out of reach, and can\'t be smelled; it can\'t open it',
@@ -1235,7 +1239,8 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
     }),
   },
   // (Not bored, a jump used to tire it for nothing, 0.03: a disappointment since 11/21, the mind's.)
-  jump: { needsContact: false, anywhere: { drives: { boredom: -0.08 }, note: 'jumped' } },
+  // (HC, Rob 11/23: a plain jump is a little fun and tires it a tiny bit; bouncing on a thing is the real play. Was 0.08.)
+  jump: { needsContact: false, anywhere: { drives: { boredom: -0.02 }, note: 'jumped' } },
   look: { needsContact: false, anywhere: { drives: { boredom: -0.04 }, note: 'had a good look' } },
   grab: { needsContact: true, needsGrabbable: true, anywhere: { physical: 'grab', note: 'picked up the {thing}' } },
   carry: { needsContact: true, needsGrabbable: true, anywhere: { physical: 'grab', note: 'carried the {thing} about' } },

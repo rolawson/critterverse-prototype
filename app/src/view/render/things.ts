@@ -4,7 +4,7 @@
 
 import { drawFanBot } from './fan.ts';
 import type { SimState } from '../../core/index.ts';
-import { CLASSES, COLD, HOT, TICK_HZ, VERBS, cauldronWarmth, heightOf, traitOf, wallSpotIndex } from '../../core/index.ts';
+import { CLASSES, COLD, HOT, TICK_HZ, VERBS, heightOf, potHeat, traitOf, wallSpotIndex } from '../../core/index.ts';
 import { lightRangeOf } from '../../core/overrides.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawFallenFruit } from './fruit.ts';
@@ -616,16 +616,18 @@ function drawWarmLoaf(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['o
 
 /**
  * The cauldron by its own warmth (11/22): hot, full steam (lit) or less steam (cooling, its fire out); cooling, embers
- * glow under it, dimmer and fewer as it cools; cold, ice on its rim. Shape and lightness, never colour alone.
+ * glow under it, dimmer and fewer as it cools; tepid (HC), nothing; chilled by the fan, ice on its rim. Shape and
+ * lightness, never colour alone.
  */
 function drawCauldronWarmth(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, time: number): void {
   const t = traitOf(s, o);
-  const w = cauldronWarmth(o);
+  // (From 0, as warm as the room, to 1, its hottest. Below 0 it is chilled.)
+  const w = potHeat(s.critters[0].genome, o);
   const y = FLOOR_Y - TOP_OF.cauldron;
   const lit = o.state === 'lit';
   if (!lit && w > 0.02) drawEmbers(ctx, x, w, time);
   // (Cold: ice on the rim, as on a cold bowl. Hot: the Look Pass's soft wisps, full while lit, fewer as it cools.
-  // Just lit, it is still cold soup for a few seconds while it heats: no ice over a fire, so nothing until it steams.)
+  // Just lit, it is tepid, or still chilled, while it heats: no ice over a fire, so nothing until it steams.)
   if (t === COLD) {
     if (lit) return;
     const [up, half, ry] = RIM_OF.cauldron;
@@ -633,7 +635,7 @@ function drawCauldronWarmth(ctx: CanvasRenderingContext2D, s: SimState, o: SimSt
   }
   if (t === HOT) return lit ? drawWisps(ctx, x, y - 4, time) : drawWisps(ctx, x, y - 2, time, 7, 24);
   // (Warm, no longer hot: a thin, short wisp.)
-  if (w > 0.3) drawWisps(ctx, x, y - 2, time, 3, 16);
+  if (w > 0.15) drawWisps(ctx, x, y - 2, time, 3, 16);
 }
 
 /** Embers under a cooling cauldron (11/22): round coals with a pale glowing middle; fewer and dimmer as it cools. */

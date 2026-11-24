@@ -180,7 +180,7 @@ describe('H2a: bread in place of the apple (TE13)', () => {
     run(s, ticks(20));
     const { state: loaded, notes } = deserializeWithNotes(asR1Save(s));
     // (Brought up to H1's version 16 on the way, with its torch and cauldron, and to H2b's 17, with the plant's fruit.)
-    expect(loaded.version).toBe(19);
+    expect(loaded.version).toBe(20);
     expect(notes.breadForApple).toBe(true);
     // (H3: and the fan bot, and the spare loaves.)
     expect(notes.addedThings.sort()).toEqual(['bread', 'breadbox', 'cauldron', 'fan', 'fountain', 'fruit', 'icebox', 'torch']);
