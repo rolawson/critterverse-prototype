@@ -4,7 +4,7 @@
 
 import type { VerbName } from '../core/index.ts';
 
-export type IconName = VerbName | 'clock' | 'heart' | 'squeeze' | 'scold' | 'pat' | 'say' | 'learn' | 'doubt' | 'cry' | 'gone' | 'music' | 'hand' | 'unseen' | 'arrow' | 'sound';
+export type IconName = VerbName | 'clock' | 'heart' | 'squeeze' | 'scold' | 'pat' | 'snap' | 'wag' | 'say' | 'learn' | 'doubt' | 'cry' | 'gone' | 'music' | 'hand' | 'unseen' | 'arrow' | 'sound';
 
 interface Drawing {
   vb: string;
@@ -33,6 +33,8 @@ const DRAWINGS: Record<string, Drawing> = {
   'heart': { vb: '0 0 24 24', body: '<path d="M12 21C2 14 3 5 8 5q3 0 4 3 1-3 4-3c5 0 6 9-4 16z" fill="#2f2a25"/>' },
   'squeeze': { vb: '0 0 24 24', body: '<path fill="none" stroke="#2f2a25" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 8v8M6.500 10v4M21 8v8M17.500 10v4"/><circle cx="12" cy="12" r="3.400" fill="#2f2a25"/>' },
   'scold': { vb: '0 0 32 32', body: '<path d="M16 2l3 4.500 5-3 .500 5.500 5.500.500-2.500 5 3.500 4-5 2.200.500 5.300-5.500-.800L18 29.500l-4-3.800-5 2.800-.800-5.500-5.500-.800 2.800-4.700L2 13.500l5-2-.300-5.500 5.300.800z" fill="#fffdf8" stroke="#2f2a25" stroke-width="1.800" stroke-linejoin="round"/><path d="M16 9.500v8" fill="none" stroke="#2f2a25" stroke-width="3.400" stroke-linecap="round"/><circle cx="16" cy="22.600" r="2" fill="#2f2a25"/>' },
+  'snap': { vb: '0 0 32 32', body: '<path d="M10 31v-6c-4-2-5-6-3-9l5-5c1.500-1.500 4-.500 3.500 1.500L14.500 16l8-6c2-1.500 4 .500 3 2.500l-5 7.500V31z" fill="#fffdf8" stroke="#2f2a25" stroke-width="1.800" stroke-linejoin="round"/><path d="M14 2v4M20 3l-1.500 4M8 4l2 3.500" fill="none" stroke="#2f2a25" stroke-width="1.800" stroke-linecap="round"/>' },
+  'wag': { vb: '0 0 32 32', body: '<path d="M12 31v-7c-3-1.500-4-4.500-3-7.500l2-1 1 2V6.500a2.700 2.700 0 0 1 5.400 0v8.500l5 1c2 .500 2.800 2 2.600 4L23.500 31z" fill="#fffdf8" stroke="#2f2a25" stroke-width="1.800" stroke-linejoin="round"/><path d="M6 6q-4 5 0 10M27 6q4 5 0 10" fill="none" stroke="#2f2a25" stroke-width="1.800" stroke-linecap="round"/>' },
   'pat': { vb: '0 0 32 32', body: '<path d="M5 31a11 10.500 0 0 1 22 0z" fill="#fffdf8" stroke="#2f2a25" stroke-width="1.800" stroke-linejoin="round"/><circle cx="12.500" cy="27" r="1.500" fill="#2f2a25"/><circle cx="19.500" cy="27" r="1.500" fill="#2f2a25"/><path d="M26 4.500H13q-2.500 0-3 1.500-4 0-4.500 2.500-2.800.500-2.500 2.800.300 2.200 3 2.200l5.500.500q6 1.500 10.500.500h4z" fill="#fffdf8" stroke="#2f2a25" stroke-width="1.800" stroke-linejoin="round"/><path d="M10 6q3 .500 5 .500M5.500 8.500q5 1 8.500.500M6 11.800l7-.300" fill="none" stroke="#2f2a25" stroke-width="1.500" stroke-linecap="round"/><rect x="25.500" y="2.500" width="5.500" height="13.500" rx="1.500" fill="#2f2a25"/><path d="M3.500 18.500q-1.500 2.500-.500 5M28.500 18.500q1.500 2.500.500 5" fill="none" stroke="#2f2a25" stroke-width="2" stroke-linecap="round"/>' },
   // A speech bubble: something said.
   say: { vb: '0 0 24 24', body: '<path d="M3 5h18v11H12l-5 4v-4H3z" fill="none" stroke="#2f2a25" stroke-width="2" stroke-linejoin="round"/>' },

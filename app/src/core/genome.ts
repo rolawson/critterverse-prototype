@@ -158,6 +158,8 @@ export interface Genome {
     /** The player pointing at something draws the eye. */
     pointPull: number;
     pointHalfLifeSec: number;
+    /** A tap on a thing, with no word for an action ringing, is "look at this": looking counts this much more (TU). */
+    tapLook: number;
     /**
      * The player showing it a thing (holding it up in its sight) draws the eye this much, and for this long after it is
      * put down (twelfth pass). Separate from pointing, so the two can be measured apart.
@@ -896,6 +898,15 @@ export interface Genome {
     swatScare: number;
     voiceCatch: number;
     /**
+     * TU (Rob, 11/24: "if they dont like each other they shouldnt be following each other"). How much of its pull the
+     * other has on its eye, by how much it likes it: none at `pullFrom`, all of it at `pullFull`, up to `pullMost` times
+     * above that. Under `followFrom` it doesn't go to the other by itself at all, only when you tap, name or tell it.
+     */
+    pullFrom: number;
+    pullFull: number;
+    pullMost: number;
+    followFrom: number;
+    /**
      * C2 (MC4, MC5): talking to each other. It hears what the other says within `hearRange` steps, awake. A word the
      * other says about what both are looking at (or doing), or the other's name for itself while it looks at the other,
      * teaches it at `hearShare` of the rate your words do. It warns the other off a thing that hurt it ("no candle") at
@@ -1279,6 +1290,7 @@ export function defaultGenome(): Genome {
       seenShare: 0.5,
       pointPull: 2.0,
       pointHalfLifeSec: 3,
+      tapLook: 0.8,
       showPull: 2.0,
       showHalfLifeSec: 3,
       sightShare: 0.5,
@@ -1746,6 +1758,11 @@ export function defaultGenome(): Genome {
       swatHurt: 0,
       swatScare: 0,
       voiceCatch: 0.5,
+      // (TU, 11/24: defaults, not tuned.)
+      pullFrom: 0.1,
+      pullFull: 0.5,
+      pullMost: 1.25,
+      followFrom: 0.3,
       // (C2, 11/22: defaults, not tuned. Hearing about a third of the room; half the learning of your words, since
       // nobody pats.)
       hearRange: 120,

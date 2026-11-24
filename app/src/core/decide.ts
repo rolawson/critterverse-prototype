@@ -8,7 +8,9 @@ import { nextNoise, nextRandom } from './rng.ts';
 import type { Critter, SimEvent, SimState } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import { beginAction, canDo } from './action.ts';
-import { HIDDEN_SCORE, LEAVE, SELF, WAIT } from './base.ts';
+import { HIDDEN_SCORE, LEAVE, LOOK, SELF, WAIT } from './base.ts';
+import { CRITTER, otherOf } from './others.ts';
+import { HEARD_QUIET } from './world.ts';
 import { say } from './critters.ts';
 import { objectOfClass } from './room.ts';
 import { visibility } from './sight.ts';
@@ -79,7 +81,7 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
     const score =
       tractScore(me.brain.attention, xa, c) +
       visibility(s, me, obj) +
-      (g.pointPull * me.brain.pointed[c] + g.showPull * me.brain.shown[c]) * mods.answers +
+      ((c === CRITTER ? 0 : g.pointPull * me.brain.pointed[c]) + g.showPull * me.brain.shown[c]) * mods.answers +
       (c === pet.attention ? g.attentionStickiness : 0) -
       me.brain.attentionFatigue[c] +
       g.attentionNoise * mods.attentionNoise * nextNoise(s);
@@ -99,6 +101,9 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
   // 2. Decision: one cell per action. Experience for this situation, minus boredom with
   //    repeating itself, plus a little randomness. Strongest wins.
   const xd = decisionInputs(s, me);
+  // (TU, Rob: "a tap shouldn't force" it over. A tap with no word for an action is "look at this"; Snap is "come". Only
+  // with another critter in the room: alone, a tap does what it always did, so a lone critter's numbers don't move.)
+  const tapped = !otherOf(s, me) || guessing || me.brain.heardVerb.some((h) => h >= HEARD_QUIET) ? 0 : g.tapLook * (me.brain.pointed[pet.attention] ?? 0);
   let chosen = 0;
   let chosenScore = -Infinity;
   for (let v = 0; v < VERBS.length; v++) {
@@ -106,7 +111,7 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
       tractScore(me.brain.decision, xd, v) -
       me.brain.actionFatigue[v] -
       (guessing ? me.brain.tried[v] : 0) +
-      (v === WAIT ? mods.doesLess : v === LEAVE ? mods.avoids : 0) +
+      (v === WAIT ? mods.doesLess : v === LEAVE ? mods.avoids : v === LOOK ? tapped : 0) +
       g.decisionNoise * noiseGain * mods.decisionNoise * nextNoise(s);
     // (The noise is drawn either way, so what it can do doesn't change the random sequence.)
     if (!canDo(s, me, v)) {

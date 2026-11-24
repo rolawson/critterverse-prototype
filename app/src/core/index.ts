@@ -25,6 +25,7 @@ export { defaultGenome } from './genome.ts';
 export type { Genome, InstinctGene, DriveGene } from './genome.ts';
 export { createSim, step, run, serialize, deserialize, deserializeWithNotes, letDownBy, objectOfClass, roomWidth, visibility, addCritter, living, critterById, selectedCritter, MAX_CRITTERS } from './sim.ts';
 export { otherOf, closeTo } from './others.ts';
+export { inSight } from './sight.ts';
 export type { LoadNotes } from './sim.ts';
 export { inspect, describeInput, strongestFeeling } from './inspect.ts';
 export type { Thinking, ThinkingWord } from './inspect.ts';
