@@ -12,7 +12,7 @@
   "Bread|ate a bite of the bread|hunger|drives": -0.29,
   "Soup|ate the hot soup (warm and cosy)|hunger|drives": -0.2,
   "Fruit|ate the overripe fruit|hunger|drives": -0.12,
-  "Fountain|watched the fountain|hunger|drivesPerSec": 0.02,
+  "Fountain|watched the fountain|hunger|drivesPerSec": 0.002,
   "Bread box|pressed the bread box (clunk: nothing came out)|hunger|drives": 0.04,
   "Bread box|whacked the bread box (clunk: nothing came out)|hunger|drives": 0.04,
   "Cauldron|pushed the cauldron (it did not move)|hunger|drives": 0.02,
