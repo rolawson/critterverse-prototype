@@ -6,9 +6,11 @@ The game's title is **Critterverse**. **Critters** is the codename; existing not
 - Nothing is deployed, published or paid for without Rob's go.
 - Rob writes design notes in SideNotes, in the Critters folder. `/crittersync` (a user skill in `~/.claude/skills/crittersync`) shows what changed there since the last check and how each change compares with the game. It reads no other folder and changes nothing.
 
-## Phone copy: republish after every merge into main
+## Phone copies: republish after every merge into main
 
-Standing go from Rob (11/22): after every merge into `main` that Claude does, republish the phone copy as the last step, without asking. Build in `app/` (`npm run build`), then Artifact-publish `app/dist/index.html` plus its `assets/` files to the existing private link, setting the previous build's asset paths to `null`. Steps, the link and the quirks are in the memory note `phone-build-artifact`. Say in one line that it went up. This covers only that private link: GitHub, Pages and anything else public still need Rob's go. Skip it if the build or tests fail, and say so.
+Standing go from Rob (11/22): after every merge into `main` that Claude does, republish the phone copy as the last step, without asking. Build in `app/` (`npm run build`), then Artifact-publish `app/dist/index.html` plus its `assets/` files to the existing private link, setting the previous build's asset paths to `null`. Steps, the link and the quirks are in the memory note `phone-build-artifact`. Say in one line that it went up. This covers only that private link and the Vercel copy below: GitHub, Pages and anything else public still need Rob's go. Skip it if the build or tests fail, and say so.
+
+**The Vercel copy too** (standing go from Rob, 11/24: "Yes, keep it current"). It's the one where the mic works: [a private test copy], behind the Vercel login. After the same merges, deploy the same build there as a **preview** and point that address at it; steps in the memory note `phone-mic-plan`. Never `--prod`: that address is public. Afterwards check, signed out, that the page and its script both redirect to the Vercel login; if either doesn't, say so at once. Say in one line that it went up.
 
 ## Keep the status current
 
