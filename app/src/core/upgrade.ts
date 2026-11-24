@@ -8,6 +8,7 @@ import type { Critter, ClassName, KindName, Layout, LayoutKey, SimState, Tract, 
 import { BODY_FEELS, CLASSES, DRIVES, RENAMED, RETIRED, RETIRED_KINDS, TRAITS, YELPS, currentLayout } from './types.ts';
 import { FLOOR, KIND_DEFS, ROOMS, ROOM_MARGIN, affordanceFor as affordanceFrom, DOLL_SQUEAK, JACK_POP, MAT_LEFT, MAT_RIGHT, PLATFORM_HEIGHT, classIndexFor } from './world.ts';
 import { HIDDEN_SCORE, JAM_MINUTES, zeros } from './base.ts';
+import { noCaution } from './caution.ts';
 import { newGlimmer, newStructure, newWallSpots } from './room.ts';
 import type { OneCritterSave } from './save.ts';
 import { notASave } from './save.ts';
@@ -431,10 +432,10 @@ export function fillCritter(s: SimState, me: Critter): void {
   if (me.pet && typeof me.pet === 'object' && me.pet.edgeScare === undefined) me.pet.edgeScare = 0;
   // (CN: not wary of anything, and nothing has just hurt or scared it.)
   if (me.pet && typeof me.pet === 'object') {
-    if (me.pet.caution === undefined) me.pet.caution = null;
+    if (me.pet.caution === undefined) me.pet.caution = noCaution();
     if (me.pet.jolt === undefined) me.pet.jolt = [0, 0];
     if (me.pet.rose === undefined) me.pet.rose = 0;
-    if (me.pet.blame === undefined) me.pet.blame = null;
+    if (me.pet.blame === undefined) me.pet.blame = { thing: -1, place: -1 };
     if (me.pet.actedOnThing === undefined) me.pet.actedOnThing = { id: -1, tick: -1 };
   }
   // (Getting used to things is one rule since 11/21: a save from before carries its counts for the squeak, the jack's pop

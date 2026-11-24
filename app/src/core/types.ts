@@ -342,14 +342,14 @@ export interface PetState {
   edgeScare: number;
   /**
    * Caution (CN; caution.ts): what it is wary of (a thing's id, or a high place, or else a spot), ticks left of how many,
-   * ticks of the jolt left, and which bars it shows on. Null when it isn't.
+   * ticks of the jolt left, and which bars it shows on. `left` 0 when it isn't.
    */
-  caution: { thing: number; place: number; x: number; left: number; total: number; flee: number; fear: boolean; pain: boolean } | null;
+  caution: { thing: number; place: number; x: number; left: number; total: number; flee: number; fear: boolean; pain: boolean };
   /** Its recent rises in scared and sore, fading in about a second; which rose this tick, and which crossed the low line (bits). */
   jolt: number[];
   rose: number;
-  /** What this tick's rise came from, where the code says. */
-  blame: { thing: number; place: number } | null;
+  /** What this tick's rise came from, where the code says (-1 and -1 where it doesn't). */
+  blame: { thing: number; place: number };
   /** The last thing it was acting on, and when. */
   actedOnThing: { id: number; tick: number };
   /**

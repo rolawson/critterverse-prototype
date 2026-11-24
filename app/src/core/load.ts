@@ -9,7 +9,7 @@ import { BODY_FEELS, CLASSES, DRIVES, KINDS, TRAITS, VERBS, WHO, YELPS, currentL
 import { AIR, FLOOR, GRABBABLE, KIND_DEFS, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, ROOM_MARGIN, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
 import { JAM_MINUTES, USED_MAX, USED_NAME_MAX } from './base.ts';
 import { newObject, setState, settleUp, surfaceOf } from './room.ts';
-import { sourceInRoom } from './caution.ts';
+import { noCaution, sourceInRoom } from './caution.ts';
 import type { LoadNotes } from './save.ts';
 import { notASave } from './save.ts';
 import { instinctsNewSince, renameOldNames, retireOldThings, retiredName, upgradeLayout } from './upgrade.ts';
@@ -111,7 +111,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     if (held && (!GRABBABLE.includes(held.kind) || held.present !== true)) me.pet.holding = -1;
     if (me.pet.asleep === true && me.pet.perch !== FLOOR) me.pet.asleep = false;
     // (CN: wary of a thing no longer in the save: it isn't any more.)
-    if (me.pet.caution && Number.isInteger(me.pet.caution.thing) && !sourceInRoom(s, me.pet.caution.thing)) me.pet.caution = null;
+    if (me.pet.caution && Number.isInteger(me.pet.caution.thing) && !sourceInRoom(s, me.pet.caution.thing)) me.pet.caution = noCaution();
     // (An action pinned to a thing no longer in the save, one an upgrade took out: it finds its thing by class again.)
     if (Number.isInteger(me.pet.target) && me.pet.target >= 0 && !s.objects.some((o) => o?.id === me.pet.target)) me.pet.target = -1;
   }
@@ -129,11 +129,13 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     const p = me.pet;
     const c = p.caution;
     return (
-      (c === null ||
-        (!!c && typeof c === 'object' && int(c.thing) && int(c.place) && whole(c.x) && int(c.left) && c.left >= 0 && int(c.total) && c.total >= 1 && c.left <= c.total && c.total <= 36000 && int(c.flee) && c.flee >= 0 && c.flee <= c.total && typeof c.fear === 'boolean' && typeof c.pain === 'boolean')) &&
+      !!c &&
+      (typeof c === 'object' && int(c.thing) && int(c.place) && whole(c.x) && int(c.left) && c.left >= 0 && int(c.total) && c.total >= 1 && c.left <= c.total && c.total <= 36000 && int(c.flee) && c.flee >= 0 && c.flee <= c.total && typeof c.fear === 'boolean' && typeof c.pain === 'boolean') &&
       numbers(p.jolt, 2) &&
       int(p.rose) &&
-      (p.blame === null || (!!p.blame && int(p.blame.thing) && int(p.blame.place))) &&
+      !!p.blame &&
+      int(p.blame.thing) &&
+      int(p.blame.place) &&
       !!p.actedOnThing &&
       int(p.actedOnThing.id) &&
       int(p.actedOnThing.tick)

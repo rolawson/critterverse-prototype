@@ -137,7 +137,8 @@ describe('the jack-in-the-box', () => {
   it('a pet whose jack is shut again after each pop learns to leave it alone', () => {
     let early = 0;
     let late = 0;
-    for (const seed of SEEDS) {
+    // (40 seeds, were 10: since CN it touches it less from the first fright on, so there are fewer touches to count.)
+    for (let seed = 1; seed <= 40; seed++) {
       const s = createSim(seed, undefined, 'full');
       removeThing(candleOf(s));
       const j = jackOf(s);

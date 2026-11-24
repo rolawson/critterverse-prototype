@@ -6,6 +6,7 @@ import type { Genome } from './genome.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, TICK_HZ, TRAITS, VERBS, WHO, YELPS } from './types.ts';
 import { zeros } from './base.ts';
+import { noCaution } from './caution.ts';
 
 /** A newborn critter with these genes, at x: no words, nothing learned but its instincts. */
 export function newborn(id: number, genome: Genome, x: number, born = 0): Critter {
@@ -100,10 +101,10 @@ export function newborn(id: number, genome: Genome, x: number, born = 0): Critte
       up: 0,
       ladder: 0,
       edgeScare: 0,
-      caution: null,
+      caution: noCaution(),
       jolt: [0, 0],
       rose: 0,
-      blame: null,
+      blame: { thing: -1, place: -1 },
       actedOnThing: { id: -1, tick: -1 },
       // (H1: born neither hot nor cold.)
       temp: 0.5,
