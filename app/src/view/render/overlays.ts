@@ -202,12 +202,13 @@ export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number
 export const badgeScale = { k: 1 };
 
 /**
- * The Pat and Scold buttons are pills of an icon and a word, about as big as a speech bubble (Rob, 11/23: they were far
- * bigger than the other writing). A tap counts a little outside them, so they are still a finger's size.
+ * The Pat, Scold, Snap and Wag buttons are a drawing each, no word (WB, Rob, 11/24), about as big as a speech bubble (Rob,
+ * 11/23: they were far bigger than the other writing). A tap counts a little outside them, so they are still a finger's size.
  */
-const PILL_H = 28;
-const PILL_W = 66;
+const PILL_H = 36;
+const PILL_W = 36;
 const PILL_GAP = 6;
+const PILL_ICON = 28;
 const PILL_REACH = 44;
 
 export interface Pill {
@@ -219,8 +220,8 @@ export interface Pill {
 
 /**
  * Where the Pat and Scold buttons for a critter sit (stage pixels, centred), shown after you tap it (C1a, UI3): Pat on its
- * left, Scold on its right, beside its body, so its speech bubble and its name over it never cover them. Each is a pill with
- * its icon and its word (SC), kept inside the window.
+ * left, Scold on its right, beside its body, so its speech bubble and its name over it never cover them. Each is its
+ * drawing (SC, WB), kept inside the window.
  */
 export function patBadgeSpot(me: Critter, petPx: number): { pat: Pill; scold: Pill } {
   // (R1: as high as it stands: the platform, the high shelf, the ladder, the stoop.)
@@ -274,7 +275,7 @@ export function gestureAt(s: SimState, id: number | null | undefined, px: number
   const b = o ? gestureSpot(s, o, roomToPx(o.x)) : null;
   if (!b) return null;
   const k = Math.max(0.2, badgeScale.k);
-  const on = (p: Pill): boolean => Math.abs(px - p.x) <= p.w / 2 + 2 / k && Math.abs(py - p.y) <= Math.max(p.h, PILL_REACH / k) / 2;
+  const on = (p: Pill): boolean => Math.abs(px - p.x) <= Math.max(p.w, PILL_REACH / k) / 2 && Math.abs(py - p.y) <= Math.max(p.h, PILL_REACH / k) / 2;
   return on(b.snap) ? 'snap' : on(b.wag) ? 'wag' : null;
 }
 
@@ -283,33 +284,26 @@ function iconImage(name: IconName): HTMLImageElement | null {
   let img = iconImages.get(name);
   if (!img) {
     img = new Image();
-    img.src = `data:image/svg+xml;utf8,${encodeURIComponent(iconSvg(name, 64))}`;
+    img.src = `data:image/svg+xml;utf8,${encodeURIComponent(iconSvg(name, 128))}`;
     iconImages.set(name, img);
   }
   return img.complete && img.naturalWidth > 0 ? img : null;
 }
 
-/** Draw one of the two pills: the icon, then the word. Blue for Pat and orange for Scold, and always the word as well. */
-const PILL_WORD = { pat: 'Pat', scold: 'Scold', snap: 'Snap', wag: 'Wag' };
-
+/** Draw one of the four buttons: its drawing. Blue round the two "do"s and orange round the two "don't"s, never the colour alone. */
 export function drawPill(ctx: CanvasRenderingContext2D, p: Pill, which: 'pat' | 'scold' | 'snap' | 'wag', hot: boolean): void {
   const k = Math.max(0.2, badgeScale.k);
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, 9 / k);
+  ctx.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, 10 / k);
   ctx.fillStyle = hot ? '#fff3dc' : '#fffdf8';
   ctx.fill();
   ctx.lineWidth = (hot ? 2.5 : 1.5) / k;
   ctx.strokeStyle = which === 'pat' || which === 'snap' ? '#2f6fb5' : '#c25a0a';
   ctx.stroke();
   const img = iconImage(which);
-  const size = 20 / k;
-  if (img) ctx.drawImage(img, p.x - p.w / 2 + 5 / k, p.y - size / 2, size, size);
-  ctx.fillStyle = '#2f2a25';
-  ctx.font = `700 ${12 / k}px system-ui, sans-serif`;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillText(PILL_WORD[which], p.x - p.w / 2 + 5 / k + size + 4 / k, p.y + 1 / k);
+  const size = PILL_ICON / k;
+  if (img) ctx.drawImage(img, p.x - size / 2, p.y - size / 2, size, size);
   ctx.restore();
 }
 
@@ -332,7 +326,7 @@ export function patBadgeAt(s: SimState, who: number, px: number, py: number): 'p
   if (!me || me.pet.dead) return null;
   const b = patBadgeSpot(me, roomToPx(me.pet.x));
   const k = Math.max(0.2, badgeScale.k);
-  const on = (p: Pill): boolean => Math.abs(px - p.x) <= p.w / 2 + 4 / k && Math.abs(py - p.y) <= Math.max(p.h, PILL_REACH / k) / 2;
+  const on = (p: Pill): boolean => Math.abs(px - p.x) <= Math.max(p.w, PILL_REACH / k) / 2 && Math.abs(py - p.y) <= Math.max(p.h, PILL_REACH / k) / 2;
   // (One over the other, both can be in reach: the nearer one it is.)
   const pat = on(b.pat);
   const scold = on(b.scold);
