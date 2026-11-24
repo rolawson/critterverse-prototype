@@ -274,7 +274,7 @@ export function hint(t: Thinking, c: HintCtx): Hint {
 export function refillHint(kind: 'soup' | 'urn'): Hint {
   return {
     seq: kind === 'soup' ? [pic('soup', 'empty'), ARROW, pic('cauldron', 'lit')] : [pic('urn', 'empty'), ARROW, pic('fountain')],
-    text: kind === 'soup' ? 'Empty: drag it right next to the cauldron and it refills in a few seconds.' : 'Empty: drag it next to the fountain, by the bed, to refill it.',
+    text: kind === 'soup' ? 'Empty: hold it over the cauldron for 2 seconds, or drag it right next to it, and it refills.' : 'Empty: hold it over the fountain for 2 seconds, or drag it next to it, to refill it.',
     always: false,
   };
 }

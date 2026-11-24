@@ -566,7 +566,7 @@ export interface Social {
 }
 
 export interface SimState {
-  version: 19;
+  version: 20;
   /** The names its arrays are laid out by, so a save can be upgraded by name when the world grows. */
   layout: Layout;
   /** Which room it lives in. A save is given any thing of its room it is missing when it loads. */

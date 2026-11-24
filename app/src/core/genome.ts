@@ -557,8 +557,13 @@ export interface Genome {
     sleepFloorPerSec: number;
     /** Asleep with the doll, loneliness eased per second too. */
     dollSleepPerSec: number;
-    /** Jumping on the bed: boredom it eases. (Its effort is the body's: `body.effort.jump`.) */
+    /**
+     * Jumping on the bed: boredom and upset it eases, and how many times a plain jump's effort it takes (HC, Rob 11/23:
+     * a jump tires it "a little tiny bit" unless an object is involved).
+     */
     bedJumpFun: number;
+    bedJumpCalm: number;
+    bedJumpEffort: number;
     /** Bouncing on the trampoline eases boredom and upset (distress)... */
     trampolineFun: number;
     trampolineCalm: number;
@@ -925,8 +930,9 @@ export interface Genome {
    * Food and drink carry their temperature (TE6): a bowl drifts toward the air where it is, the gap halving every
    * `foodHalfLifeSec` (hot soup is tepid in about 2 minutes, unless it stands by a fire). The cauldron's soup is `hotSoup`
    * while it is lit and `coldSoup` while it is not. Soup by its warmth (TE17): hot is today's soup and also eases boredom
-   * `soupHotFun`; tepid and cold are today's soup without its sleepiness, and cold also bores it `soupColdBored` and
-   * refreshes it (tiredness −`soupColdRefresh`).
+   * `soupHotFun`, and (HC, Rob 11/23: "hot soup is medicinal") only hot soup heals soreness and fear and mends a low state.
+   * Tepid and cold fill as much, with a small calm (`soupPlainCalm`), and cold also bores it `soupColdBored` and refreshes
+   * it (tiredness −`soupColdRefresh`).
    *
    * The torch (TE7) and the cauldron (TE8): a lit torch within `lightsWithin` steps along the room lights a candle as it
    * comes close, and keeps the cauldron lit while it stays close. An empty bowl within `fillRange` of the cauldron is filled
@@ -951,6 +957,8 @@ export interface Genome {
     soupHotFun: number;
     soupColdBored: number;
     soupColdRefresh: number;
+    /** Tepid or cold soup calms it this much (HC): the hot bowl's calm is the soup's own (`world.soupCalm`). */
+    soupPlainCalm: number;
     torchHeat: number;
     torchRange: number;
     cauldronHeat: number;
@@ -1005,12 +1013,25 @@ export interface Genome {
     bedBlanket: number;
     /**
      * The cauldron has a temperature of its own (Rob, 11/22: "the cauldron should stay warm for quite a while"): its
-     * warmth, 0 cold to 1 at its hottest. While the lit torch is near (its fire lit) it heats to full in `cauldronHeatSec`;
-     * once the torch goes, it cools by half every `cauldronCoolHalfSec`. Its heat in the air, the soup it fills (from
+     * warmth, 0 cold to 1 at its hottest. Left alone it is as warm as the room, tepid (HC, Rob 11/23: "unlit pot is tepid.
+     * but the fan should make it go cold, just as the torch makes it go hot"; `potRest`). While the lit torch is near (its
+     * fire lit) it heats to full in `cauldronHeatSec`; while the turning fan is within `fanChillsWithin` steps it cools to
+     * its coldest as fast; both at once, it stays as it is. Once they go, the gap to the room halves every
+     * `cauldronCoolHalfSec`. Its heat in the air, the soup it fills (from
      * `coldSoup` to `hotSoup`) and how it looks all follow its warmth.
      */
     cauldronHeatSec: number;
     cauldronCoolHalfSec: number;
+    /** How near along the room the turning fan chills the cauldron (HC): as near as the torch heats it. */
+    fanChillsWithin: number;
+    /**
+     * You hold the bowl by the cauldron, or the urn by the fountain (HC, Rob 11/23: "dispensers should work when i'm
+     * holding an object"): it fills in this many seconds, and a full one is swapped for fresh.
+     */
+    heldFillSec: number;
+    /** The ice box switched on gives off a little cold (HC): it cools the air by this, to nothing at its range. */
+    iceboxChill: number;
+    iceboxChillRange: number;
     /**
      * Warm bread (Rob, 11/22). The loaf carries a temperature like the soup (a fresh one from the box is the room's air) and
      * warms by the torch or the cauldron. A bite of warm bread (past the band) is a small comfort, like hot soup but less:
@@ -1122,6 +1143,22 @@ export const RETUNED_V12: readonly string[] = [
   'world.sleepFloorPerSec',
   // (Getting about tiring it more, section 15, was 'body.walkTirePerUnit' and 'body.exerciseTire' here. Since 11/21 those
   // are the body's effort rows, which an older save doesn't have, so it gets today's.)
+];
+
+/**
+ * Numbers retuned by HC (Rob, 11/23: hot, tepid and cold, and what tires it). A critter saved before gets today's values
+ * for these on load, so Rob's own critters live by them too.
+ */
+export const RETUNED_V19: readonly string[] = [
+  'heat.foodWarms',
+  'heat.bodyPerSec',
+  'heat.cauldronBurn',
+  'heat.cauldronCoolHalfSec',
+  'world.bedJumpFun',
+  'world.trampolineFun',
+  'world.trampolineJumpEffort',
+  'body.effort.jump',
+  'body.walkEffortPerUnit',
 ];
 
 /** Set each of these genome paths to its value in `from`. */
@@ -1404,7 +1441,8 @@ export function defaultGenome(): Genome {
         hit: 0.2,
         eat: 0,
         rest: 0,
-        jump: 1,
+        // (HC, 11/23: was 1. 19 of 20 jumps in Rob's room were at nothing bouncy, and were half of all its tiredness.)
+        jump: 0.15,
         look: 0,
         grab: 1 / 3,
         carry: 1 / 3,
@@ -1415,7 +1453,8 @@ export function defaultGenome(): Genome {
         descend: 0,
         throw: 5 / 3,
       },
-      walkEffortPerUnit: 0.0002 / 0.03,
+      // (HC, 11/23: was 0.0002 / 0.03. Playing with things tires it, getting about less so.)
+      walkEffortPerUnit: 0.0001 / 0.03,
       carryEffortPerUnit: 0.0001 / 0.03,
       tirePerEffort: 0.03,
       hungerPerEffort: 0.003,
@@ -1508,12 +1547,15 @@ export function defaultGenome(): Genome {
       sleepBedDollPerSec: 0.07,
       sleepFloorPerSec: 0.03,
       dollSleepPerSec: 0.01,
-      bedJumpFun: 0.08,
-      trampolineFun: 0.15,
+      bedJumpFun: 0.2,
+      bedJumpCalm: 0.1,
+      bedJumpEffort: 1 / 0.15,
+      trampolineFun: 0.35,
       trampolineCalm: 0.15,
       trampolineSore: 0.03,
       trampolineScare: 0.03,
-      trampolineJumpEffort: 1.5,
+      // (Of a plain jump's effort: 1.5 of a hard burst, as it was before plain jumps were made light.)
+      trampolineJumpEffort: 1.5 / 0.15,
       ballPlayEffort: 5,
       heavyPushEffort: 5,
       handComfortAbove: 0.4,
@@ -1695,16 +1737,20 @@ export function defaultGenome(): Genome {
       bandHigh: 2 / 3,
       endTimes: 0.5,
       climbs: { hunger: -1, tiredness: 1, boredom: -1, loneliness: -1, distress: 1, pain: 1, fear: 1 },
-      bodyPerSec: 0.00025,
+      // (HC, 11/23: was 0.00025, a quarter of the slowest feeling's climb.)
+      bodyPerSec: 0.0005,
       bodyFullGap: 0.1,
       perEffort: 0.001,
-      foodWarms: 0.1,
+      // (HC, 11/23: was 0.1, so each bowl moved its body 0.04 and took 160 s or more to wear off; critters by the unlit pot
+      // ate one a minute and were cold 67% of the time.)
+      foodWarms: 0.04,
       foodHalfLifeSec: 90,
       hotSoup: 0.9,
       coldSoup: 0.1,
       soupHotFun: 0.08,
       soupColdBored: 0.05,
       soupColdRefresh: 0.08,
+      soupPlainCalm: 0.04,
       // (11/22: was 0.6 to 40; on its wall spot it warmed the floor only 26 steps either side, to 0.69 under it. Now about
       // 46 either side, 0.73 under it.)
       torchHeat: 0.55,
@@ -1717,7 +1763,8 @@ export function defaultGenome(): Genome {
       bedHeat: 0.12,
       bedRange: 8,
       torchBurn: 0.75,
-      cauldronBurn: 0.9,
+      // (HC, 11/23: was 0.9, nearly the whole bar, right by where its soup is.)
+      cauldronBurn: 0.3,
       torchGlow: 0.3,
       torchLightRange: 32,
       torchLightPull: 0.3,
@@ -1744,9 +1791,14 @@ export function defaultGenome(): Genome {
       warmFull: 0.25,
       warmUpTo: 0.5,
       bedBlanket: 0.3,
-      // (Full in 30 s by the torch; cold (its soup under the band) about 3 minutes after the torch goes.)
+      // (Full in 30 s by the torch. HC, 11/23: was half every 100 s, down to cold: hot for 50 s, tepid 2 minutes. Now its
+      // soup is hot for about 5 minutes after the torch goes, then tepid for good; cold from the fan, the same way round.)
       cauldronHeatSec: 30,
-      cauldronCoolHalfSec: 100,
+      cauldronCoolHalfSec: 240,
+      fanChillsWithin: 12,
+      heldFillSec: 2,
+      iceboxChill: 0.15,
+      iceboxChillRange: 15,
       warmBreadCalm: 0.02,
       warmBreadFun: 0.03,
     },

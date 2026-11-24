@@ -411,7 +411,7 @@ describe('H2b: saves (version 17)', () => {
       expect(me.pet.feverWarmth).toBeGreaterThan(0);
       expect(fruits(s).some((o) => o.state === 'overripe' && o.present)).toBe(true);
       const json = serialize(s);
-      expect(JSON.parse(json).version).toBe(19);
+      expect(JSON.parse(json).version).toBe(20);
       for (let k = 0; k < 3; k++) {
         const copy = deserialize(serialize(s));
         for (let i = 0; i < ticks(30); i++) expect(step(copy)).toEqual(step(s));
@@ -426,7 +426,7 @@ describe('H2b: saves (version 17)', () => {
     teachNameByTap(s, 'mo');
     setState(thing(s, 'plant'), 'flower');
     const { state, notes } = deserializeWithNotes(asVersion16Save(s));
-    expect(state.version).toBe(19);
+    expect(state.version).toBe(20);
     expect(state.critters[0].pet.fever).toBe(0);
     expect(state.critters[0].pet.feverWarmth).toBe(0);
     expect(thing(state, 'urn').temp).toBe(MIDDLE);

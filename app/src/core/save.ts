@@ -5,7 +5,7 @@ import { completeGenome } from './genome.ts';
 import type { Critter, KindName, SimState } from './types.ts';
 import { MAX_CRITTERS } from './base.ts';
 import { loadRoom } from './load.ts';
-import { fillCritter, upgradeOneCritterSave, upgradeToFruit, upgradeToHeat, upgradeToIceBox, upgradeToLevels, upgradeToWarmth } from './upgrade.ts';
+import { fillCritter, upgradeOneCritterSave, upgradeToFruit, upgradeToHeat, upgradeToIceBox, upgradeToTepid, upgradeToLevels, upgradeToWarmth } from './upgrade.ts';
 
 export function serialize(s: SimState): string {
   return JSON.stringify(s);
@@ -69,7 +69,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   let respread = false;
   let capped = false;
   let s: SimState;
-  if (savedVersion === 14 || savedVersion === 15 || savedVersion === 16 || savedVersion === 17 || savedVersion === 18 || savedVersion === 19) {
+  if (savedVersion === 14 || savedVersion === 15 || savedVersion === 16 || savedVersion === 17 || savedVersion === 18 || savedVersion === 19 || savedVersion === 20) {
     s = raw as SimState;
     const ids = Array.isArray(s.critters) ? s.critters.map((c) => (c && typeof c === 'object' ? c.id : NaN)) : [];
     if (
@@ -103,6 +103,8 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   // (Version 18, before H3: the basket becomes the ice box, the fountain's water cold, the full room in Rob's areas.)
   const house = (s.version as number) === 18 && s.room === 'full';
   if ((s.version as number) === 18) upgradeToIceBox(s);
+  // (Version 19, before HC: the cauldron's warmth was 0 left alone, where tepid is the middle now; some numbers retuned.)
+  if ((s.version as number) === 19) upgradeToTepid(s);
   if (s.glimmer && typeof s.glimmer === 'object') delete (s.glimmer as { habit?: unknown }).habit;
   const done = loadRoom(s, savedVersion, respread, capped);
   if (house) done.notes.house = true;

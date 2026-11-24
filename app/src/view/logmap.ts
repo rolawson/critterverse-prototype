@@ -278,7 +278,7 @@ function mapInner(e: SimEvent, ctx: LogCtx): LogRow | null {
         return row('fire', {
           icons: e.lit ? ['arrow'] : ['arrow', 'gone'],
           pics: e.lit ? [thing('torch', 'lit'), thing('cauldron', 'lit')] : [thing('cauldron', 'out')],
-          english: e.lit ? 'The cauldron is lit: the torch is close.' : "The cauldron's fire went out: the lit torch is too far from it. The pot stays warm a while, then cools.",
+          english: e.lit ? 'The cauldron is lit: the torch is close.' : "The cauldron's fire went out: the lit torch is too far from it. The pot stays hot a while, then goes tepid.",
         });
       }
       return null;
@@ -286,7 +286,7 @@ function mapInner(e: SimEvent, ctx: LogCtx): LogRow | null {
       return row('filled', {
         icons: ['arrow'],
         pics: [thing('cauldron', e.hot ? 'lit' : 'out'), thing('soup', 'full')],
-        english: e.hot ? 'The cauldron filled the soup bowl: hot soup.' : (e.temp ?? 0) >= ctx.tepidFrom ? 'The cauldron filled the soup bowl: tepid soup (the pot is cooling).' : 'The cauldron filled the soup bowl: cold soup (the pot is cold).',
+        english: e.hot ? 'The cauldron filled the soup bowl: hot soup.' : (e.temp ?? 0) >= ctx.tepidFrom ? 'The cauldron filled the soup bowl: tepid soup.' : 'The cauldron filled the soup bowl: cold soup (the pot is chilled).',
       });
     case 'grew': {
       const plant = (look: string): PicRef[] => [thing('plant', look)];

@@ -36,6 +36,8 @@ const NOT_FEELINGS = [
   // (11/22: how fast a warm thing or the bed warms a cold body and how far, how the cauldron heats and cools, and how far
   // each light widens its sight: temperature and sight, not a feeling. Warm bread's comfort is read: balance.ts.)
   'heat.warmPerSec', 'heat.warmFull', 'heat.warmUpTo', 'heat.bedBlanket', 'heat.cauldronHeatSec', 'heat.cauldronCoolHalfSec',
+  // (HC: how near the fan chills the cauldron, how fast a thing you hold fills, the ice box's cold: temperature again.)
+  'heat.fanChillsWithin', 'heat.heldFillSec', 'heat.iceboxChill', 'heat.iceboxChillRange',
   'heat.torchSight', 'world.lampSight', 'world.candleSight',
   // (H3: the fan bot's flight and how near a flame it blows out; how cold the ice box makes what is in it and how fast; the
   // fan bot's cold and its reach: temperature, not a feeling; and how tired it needs to be to sleep by the fountain,

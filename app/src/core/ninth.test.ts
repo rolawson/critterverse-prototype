@@ -197,7 +197,7 @@ describe('old saves in the new room', () => {
       expect(old.brain.decision.nOut).toBe(9);
       expect(old.chem.drives.length).toBe(5);
       const { state, notes } = deserializeWithNotes(json);
-      expect(state.version).toBe(19);
+      expect(state.version).toBe(20);
       expect(state.room).toBe('full');
       // (H1: the torch and the cauldron. H2a: and the bread box, the fountain and the ice box; its apple is the loaf now.
       // H2b: the plant's fruit.)

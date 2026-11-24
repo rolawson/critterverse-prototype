@@ -29,8 +29,8 @@ function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldO
     if (low.length > 0) return { ...a, drives: Object.fromEntries(low.map((d) => [d, -w.flowerBite])), note: 'ate the flower (it feels better)' };
     return { ...a, drives: { distress: w.flowerBitter }, note: 'ate the flower (bitter)' };
   }
-  // Soup by how hot it is (H1, TE17): hot is the soup's own row (warm and cosy: it makes it sleepy, and eases boredom);
-  // tepid is the same without the sleepiness or the fun; cold bores it a little and refreshes it (tiredness down).
+  // Soup by how hot it is (H1, TE17; HC): hot is the soup's own row (warm and cosy: medicine, it makes it sleepy, and eases
+  // boredom); tepid only fills, with a small calm; cold too, and bores it a little and refreshes it (tiredness down).
   if (a && verb === 'eat' && obj?.kind === 'soup' && a.physical === 'empty') return soupByWarmth(me, obj, a);
   // Water by how warm it is (H2b, TE18): tepid only fills (the row as it is); cold eases tiredness too, warm tires it.
   if (a && verb === 'eat' && obj?.kind === 'urn' && a.physical === 'drink') return waterByWarmth(me, obj, a);
@@ -73,7 +73,8 @@ export function soupByWarmth(me: Critter, obj: WorldObject, a: Affordance): Affo
   const h = me.genome.heat;
   const t = typeof obj.temp === 'number' ? obj.temp : 0.5;
   if (t > h.bandHigh) return a;
-  const { boredom: _, ...rest } = a.drives ?? {};
-  if (t < h.bandLow) return { ...a, drives: { ...rest, boredom: h.soupColdBored, tiredness: -h.soupColdRefresh }, sleepy: 0, note: SOUP_COLD };
-  return { ...a, drives: rest, sleepy: 0, note: SOUP_TEPID };
+  // (HC, Rob 11/23: "hot soup is medicinal". Only hot heals soreness and fear and mends; the rest fill, with a small calm.)
+  const plain = { hunger: a.drives?.hunger ?? 0, distress: -h.soupPlainCalm };
+  if (t < h.bandLow) return { ...a, drives: { ...plain, boredom: h.soupColdBored, tiredness: -h.soupColdRefresh }, sleepy: 0, mends: 0, note: SOUP_COLD };
+  return { ...a, drives: plain, sleepy: 0, mends: 0, note: SOUP_TEPID };
 }

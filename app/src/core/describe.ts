@@ -83,7 +83,7 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   // (H1.)
   torch: 'unlit',
   'lit torch': 'lit',
-  cauldron: 'unlit (its soup as warm as the pot: cold once it has cooled)',
+  cauldron: 'unlit (its soup as warm as the pot: tepid left alone, hot a while after the torch, cold under the fan)',
   'lit cauldron': 'lit (heating: hot soup in it once hot)',
   // (H2b.)
   fruit: 'ripe',
@@ -175,7 +175,7 @@ export function describeAffordance(a: Affordance, returnsAfterSec = 0, verb: Ver
       parts.push('it squeaks (see below)');
       break;
     case 'empty':
-      parts.push('the bowl is empty until the cauldron beside it fills it again');
+      parts.push('the bowl is empty until the cauldron beside it fills it again, or you hold it there');
       break;
     case 'throw':
       parts.push('it picks it up and throws it: it flies and rolls, and catches its eye');

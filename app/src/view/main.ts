@@ -36,6 +36,7 @@ import { badgeRules } from './render.ts';
 import { STAGE_H, STAGE_W, STAGE_W_NARROW, badgeScale, canGoUp, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, shownCards, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
 import { badgeOptions, iceboxAt, iceboxItemAt, clunk } from './render.ts';
+import { noteTap } from './render/reach.ts';
 import { canGoInIcebox, inIcebox } from '../core/index.ts';
 
 const SAVE_KEY = 'critters.save.v2';
@@ -135,12 +136,12 @@ if (saveRefused) {
     trampoline: 'a trampoline',
     hand: 'your hand (the pointer, while it is over the room; call its name and it comes to it)',
     platform: 'a floating platform (it can climb up, and fall off)',
-    soup: 'a bowl of soup (the cauldron beside it fills it when it is empty)',
+    soup: 'a bowl of soup (the cauldron fills it: put it beside it empty, or hold it over it)',
     jambox: 'a jambox on the high shelf, at the far right (tap it, then its button, to turn music on for a minute, and again to turn it off)',
     plant: 'a plant in a pot (it grows while the game is open, faster under a window and when watered; it flowers, then fruits, then starts again from the bud)',
-    urn: 'a glass urn of water (it drinks from it; put it by the plant to water it; put it beside the fountain to refill it)',
+    urn: 'a glass urn of water (it drinks from it; put it by the plant to water it; put it beside the fountain, or hold it there, to refill it)',
     torch: 'a torch on the wall (tap it, then its button, to light it; a lit torch lights the candle and the cauldron near it, and it burns to touch)',
-    cauldron: 'a cauldron on the floor (lit while the lit torch is close, and it fills the soup bowl beside it: hot soup when lit, cold when not)',
+    cauldron: 'a cauldron on the floor (lit while the lit torch is close, and it fills the soup bowl beside it or held over it: hot soup after the torch, tepid left alone, cold under the fan)',
     breadbox: 'a bread box (press it, or tap it and then its button, and a loaf of bread comes out; only one loaf at a time)',
     fountain: 'a fountain in the lounge, by the bed (put the water urn beside it and it fills it with cold water in about 10 seconds; near it the critter sleeps more easily)',
     icebox: 'an ice box on the low shelf (drag a thing onto it to put it in; tap it for its switch and a button for each thing in it; switched on, it keeps fruit from spoiling and makes soup and water cold)',
@@ -642,6 +643,7 @@ function cardsNow(now: number): Set<number> {
   return new Set([...cardUntil].filter(([, until]) => now < until).map(([who]) => who));
 }
 function openBadgeFor(id: number): void {
+  noteTap(id);
   openBadge = latest && hasControl(latest, id) && !latest.critters.some((c) => c.pet.holding === id) ? { id, until: performance.now() + BADGE_MS } : null;
   patBadge = null;
 }
