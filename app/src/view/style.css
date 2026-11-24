@@ -187,29 +187,26 @@ h1.title {
   gap: 7px;
 }
 
-.trayrow {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-}
-
 .trayportrait {
   width: 42px;
   height: 42px;
-  flex: none;
+  align-self: center;
+  justify-self: center;
 }
 
+/* Pat and Scold are the size of the pictures beside them (Rob, 11/23: they were much bigger). */
 .act {
-  flex: 1;
-  height: 44px;
-  min-height: 44px;
+  height: 52px;
+  min-height: 52px;
   padding: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 0;
   font-weight: 600;
-  font-size: 15px;
+  font-size: 12px;
+  line-height: 1.2;
   border-radius: 11px;
 }
 
@@ -236,13 +233,13 @@ h1.title {
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .th {
-  height: 70px;
-  min-height: 70px;
+  height: 52px;
+  min-height: 52px;
   padding: 0;
   border: 1.5px solid var(--line);
   border-radius: 11px;
@@ -259,13 +256,9 @@ h1.title {
 }
 
 .th img {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   display: block;
-}
-
-.th .tw {
-  min-height: 15px;
 }
 
 .th.on {
@@ -550,21 +543,44 @@ button.again {
   height: 36px;
 }
 
+/* Words on their own are plain: only what can be tapped is boxed (Rob, 11/23). */
 .hint .hw {
   font-weight: 700;
   font-size: 16px;
-  background: #eef4fb;
-  border: 1.5px solid var(--blue2);
-  border-radius: 9px;
-  padding: 2px 9px;
 }
 
 .hint .hl {
   font-weight: 700;
   font-size: 14px;
-  border: 1.5px solid var(--ink2);
+}
+
+.hsay,
+.hpress {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  min-width: 44px;
+  padding: 0 10px;
   border-radius: 9px;
-  padding: 2px 8px;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.hsay {
+  border: 1.5px solid var(--blue2);
+  background: #eef4fb;
+}
+
+.hpress.pat {
+  border: 1.5px solid var(--blue2);
+  background: #eef4fb;
+}
+
+.hpress.scold {
+  border: 1.5px solid var(--orange2);
+  background: #fff3e6;
 }
 
 .hint .htext {
@@ -724,26 +740,66 @@ body.aa .en.block {
   display: block;
 }
 
+/* In the critter line the name and the pictures keep their size; the English takes what's left. */
+#cname,
+#cparts {
+  flex: none;
+}
+
+#cen {
+  flex: 100 1 0;
+  min-width: 0;
+  line-height: 1.2;
+  max-height: 2.4em;
+  overflow: hidden;
+}
+
 .agerow {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 15px;
-  flex-wrap: wrap;
+  height: 30px;
 }
 
+/* One line, always: a second reason that doesn't fit wraps out of sight, so nothing under it moves. */
 .because {
-  display: inline-flex;
+  display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 6px;
   padding-left: 10px;
-  flex-wrap: wrap;
 }
 
 .whyparts {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  height: 30px;
+}
+
+#why {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 4px;
+  overflow: hidden;
+}
+
+/* The English is longer: two lines. */
+body.aa .agerow {
+  height: 64px;
+}
+
+body.aa #why {
+  height: 64px;
+  align-content: center;
+}
+
+#why > .en {
+  flex: 1 1 0;
 }
 
 .whyparts img {
@@ -757,6 +813,9 @@ body.aa .en.block {
 }
 
 .aatoggle {
+  position: relative;
+  margin-left: auto;
+  flex: none;
   cursor: pointer;
 }
 
@@ -845,9 +904,6 @@ body.aa .en.block {
 .logrows .fl {
   font-weight: 700;
   font-size: 13px;
-  border: 1.5px solid var(--ink2);
-  border-radius: 8px;
-  padding: 1px 6px;
 }
 
 .logrows li.bad .yw {
@@ -1097,6 +1153,27 @@ body.aa .en.block {
   flex: none;
 }
 
+/* Too cold at the left, too hot at the right: told by the side, the dotted line and the shade as well as the color. */
+.hcold,
+.hhot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.hcold {
+  left: 0;
+  /* Much darker than --blue, which means "well" on the bars beside it (Rob, 11/24). */
+  background: #1f4e96;
+  border-radius: 5.5px 0 0 5.5px;
+}
+
+.hhot {
+  right: 0;
+  background: #f3a35f;
+  border-radius: 0 5.5px 5.5px 0;
+}
+
 .hband {
   position: absolute;
   top: 0;
@@ -1109,12 +1186,13 @@ body.aa .en.block {
 
 .hmark {
   position: absolute;
-  top: -4px;
-  width: 4px;
-  height: 17px;
-  margin-left: -2px;
+  top: -5px;
+  width: 6px;
+  height: 19px;
+  margin-left: -3px;
   background: var(--ink);
-  border-radius: 2px;
+  border: 1.5px solid #fff;
+  border-radius: 3px;
 }
 
 .meters {
@@ -1446,6 +1524,6 @@ a.devlink {
 
 @media (min-width: 881px) {
   .tiles {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, 56px);
   }
 }

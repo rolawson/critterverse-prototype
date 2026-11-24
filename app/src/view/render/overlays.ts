@@ -199,10 +199,14 @@ export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number
 /** How many page pixels one stage pixel is (the page sets it each frame), so a button can be a finger's size on any screen. */
 export const badgeScale = { k: 1 };
 
-/** The Pat and Scold buttons are pills of an icon and a word, 44 page pixels high. */
-const PILL_H = 44;
-const PILL_W = 92;
-const PILL_GAP = 8;
+/**
+ * The Pat and Scold buttons are pills of an icon and a word, about as big as a speech bubble (Rob, 11/23: they were far
+ * bigger than the other writing). A tap counts a little outside them, so they are still a finger's size.
+ */
+const PILL_H = 28;
+const PILL_W = 66;
+const PILL_GAP = 6;
+const PILL_REACH = 44;
 
 export interface Pill {
   x: number;
@@ -229,7 +233,7 @@ export function patBadgeSpot(me: Critter, petPx: number): { pat: Pill; scold: Pi
   const pat = petPx - half - PILL_GAP / k - w / 2;
   const scold = petPx + half + PILL_GAP / k + w / 2;
   // (Near an edge there is room on one side only: both go there, Pat over Scold, so neither covers the critter's face.)
-  const step = h / 2 + 3 / k;
+  const step = h / 2 + 5 / k;
   const side = pat < lo ? Math.min(hi, scold) : scold > hi ? Math.max(lo, pat) : null;
   if (side !== null) return { pat: { x: side, y: y - step, w, h }, scold: { x: side, y: y + step, w, h } };
   return { pat: { x: pat, y, w, h }, scold: { x: scold, y, w, h } };
@@ -251,17 +255,17 @@ export function drawPill(ctx: CanvasRenderingContext2D, p: Pill, which: 'pat' | 
   const k = Math.max(0.2, badgeScale.k);
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, 12 / k);
+  ctx.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, 9 / k);
   ctx.fillStyle = hot ? '#fff3dc' : '#fffdf8';
   ctx.fill();
-  ctx.lineWidth = (hot ? 3.5 : 2) / k;
+  ctx.lineWidth = (hot ? 2.5 : 1.5) / k;
   ctx.strokeStyle = which === 'pat' ? '#2f6fb5' : '#c25a0a';
   ctx.stroke();
   const img = iconImage(which);
-  const size = 32 / k;
+  const size = 20 / k;
   if (img) ctx.drawImage(img, p.x - p.w / 2 + 5 / k, p.y - size / 2, size, size);
   ctx.fillStyle = '#2f2a25';
-  ctx.font = `700 ${14 / k}px system-ui, sans-serif`;
+  ctx.font = `700 ${12 / k}px system-ui, sans-serif`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.fillText(which === 'pat' ? 'Pat' : 'Scold', p.x - p.w / 2 + 5 / k + size + 4 / k, p.y + 1 / k);
@@ -286,10 +290,13 @@ export function patBadgeAt(s: SimState, who: number, px: number, py: number): 'p
   const me = s.critters.find((c) => c.id === who);
   if (!me || me.pet.dead) return null;
   const b = patBadgeSpot(me, roomToPx(me.pet.x));
-  const on = (p: Pill): boolean => Math.abs(px - p.x) <= p.w / 2 + 4 && Math.abs(py - p.y) <= p.h / 2 + 4;
-  if (on(b.pat)) return 'pat';
-  if (on(b.scold)) return 'scold';
-  return null;
+  const k = Math.max(0.2, badgeScale.k);
+  const on = (p: Pill): boolean => Math.abs(px - p.x) <= p.w / 2 + 4 / k && Math.abs(py - p.y) <= Math.max(p.h, PILL_REACH / k) / 2;
+  // (One over the other, both can be in reach: the nearer one it is.)
+  const pat = on(b.pat);
+  const scold = on(b.scold);
+  if (pat && scold) return Math.hypot(px - b.pat.x, py - b.pat.y) <= Math.hypot(px - b.scold.x, py - b.scold.y) ? 'pat' : 'scold';
+  return pat ? 'pat' : scold ? 'scold' : null;
 }
 
 /** Does this thing have a button right now (so a tap on it opens one)? */

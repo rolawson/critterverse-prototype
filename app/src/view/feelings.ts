@@ -106,8 +106,10 @@ export class Feelings {
     const noteEl = this.root.querySelector<HTMLElement>('#healthnote')!;
     if (noteEl.textContent !== note) noteEl.textContent = note;
     noteEl.classList.toggle('low', lowLife || t.dead !== null);
-    // Heat: the comfortable band, and where it is now.
+    // Heat: too cold (blue, at the left), the comfortable band, too hot (orange, at the right), and where it is now.
     const h = t.temperature;
+    this.root.querySelector<HTMLElement>('#tempcold')!.style.width = `${fillPercent(h.bandLow)}%`;
+    this.root.querySelector<HTMLElement>('#temphot')!.style.width = `${fillPercent(1 - h.bandHigh)}%`;
     const band = this.root.querySelector<HTMLElement>('#tempband')!;
     band.style.left = `${fillPercent(h.bandLow)}%`;
     band.style.width = `${fillPercent(h.bandHigh - h.bandLow)}%`;

@@ -25,12 +25,11 @@
 
         <!-- The actions tray: hidden at first, and remembered. Pat and Scold, then a picture for each thing in this room. -->
         <div id="tray" class="tray" hidden>
-          <div class="trayrow">
+          <div id="tiles" class="tiles">
             <img id="trayportrait" class="trayportrait" alt="" width="42" height="42" />
             <button id="pat" type="button" class="act patbtn" aria-label="Pat"><span class="icslot" id="pat-ic"></span>Pat</button>
             <button id="scold" type="button" class="act scoldbtn" aria-label="Scold"><span class="icslot" id="scold-ic"></span>Scold</button>
           </div>
-          <div id="tiles" class="tiles"></div>
         </div>
 
         <div class="stage-wrap" id="stagewrap">
@@ -115,6 +114,8 @@
 
         <footer class="pagefoot" id="pagefoot">
           <button id="newpet" type="button" class="footbtn">Start over</button>
+          <!-- English on or off. At the foot, where nothing beside it changes length (Rob, 11/24: it "keeps bouncing around"). -->
+          <label class="aatoggle"><input type="checkbox" id="aa" aria-label="Show English" /><span class="tg">Aa</span></label>
         </footer>
       </section>
 
@@ -131,8 +132,6 @@
             <div class="agerow">
               <span id="ageic" class="icslot"></span><b id="age">0:00</b>
               <span class="because" id="because">because <span id="why" class="whyparts"></span></span>
-              <span class="grow"></span>
-              <label class="aatoggle"><input type="checkbox" id="aa" aria-label="Show English" /><span class="tg">Aa</span></label>
             </div>
             <ol id="log" class="logrows" aria-label="What just happened"></ol>
             <div id="affinity" class="affinity" aria-label="How much each critter likes the other" hidden></div>
@@ -155,7 +154,7 @@
             <span id="lifetrack" class="ltrack"><i id="health" class="lfill"></i></span>
             <span id="healthnote" class="lifenote"></span>
             <span class="lifelabel heatlabel">heat</span>
-            <span id="temptrack" class="htrack" role="img" aria-label="Body heat"><i id="tempband" class="hband"></i><i id="tempmark" class="hmark"></i></span>
+            <span id="temptrack" class="htrack" role="img" aria-label="Body heat"><i id="tempcold" class="hcold"></i><i id="temphot" class="hhot"></i><i id="tempband" class="hband"></i><i id="tempmark" class="hmark"></i></span>
           </div>
           <div id="meters" class="meters"></div>
           <div id="longbars" class="longbars" hidden>
