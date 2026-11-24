@@ -226,15 +226,12 @@ export function patBadgeSpot(me: Critter, petPx: number): { pat: Pill; scold: Pi
   const half = 40 * me.genome.look.size + 10;
   const lo = view.left + 4 + w / 2;
   const hi = view.left + view.width - 4 - w / 2;
-  let pat = petPx - half - PILL_GAP / k - w / 2;
-  let scold = petPx + half + PILL_GAP / k + w / 2;
-  // (Near an edge a pill slides in over the critter's own body rather than off the screen.)
-  pat = Math.min(hi, Math.max(lo, pat));
-  scold = Math.min(hi, Math.max(lo, scold));
-  if (scold - pat < w + 4 / k) {
-    if (pat <= lo) scold = pat + w + 4 / k;
-    else pat = scold - w - 4 / k;
-  }
+  const pat = petPx - half - PILL_GAP / k - w / 2;
+  const scold = petPx + half + PILL_GAP / k + w / 2;
+  // (Near an edge there is room on one side only: both go there, Pat over Scold, so neither covers the critter's face.)
+  const step = h / 2 + 3 / k;
+  const side = pat < lo ? Math.min(hi, scold) : scold > hi ? Math.max(lo, pat) : null;
+  if (side !== null) return { pat: { x: side, y: y - step, w, h }, scold: { x: side, y: y + step, w, h } };
   return { pat: { x: pat, y, w, h }, scold: { x: scold, y, w, h } };
 }
 

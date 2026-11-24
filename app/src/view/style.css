@@ -1101,8 +1101,10 @@ body.aa .en.block {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1.5px dotted var(--ink2);
-  border-right: 1.5px dotted var(--ink2);
+  /* Two dotted lines. (Painted, not a dotted border: on a bar this short Safari draws only the first dot.) */
+  background:
+    linear-gradient(var(--ink2) 55%, transparent 0) left top / 1.5px 3px repeat-y,
+    linear-gradient(var(--ink2) 55%, transparent 0) right top / 1.5px 3px repeat-y;
 }
 
 .hmark {
