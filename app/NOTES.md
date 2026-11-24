@@ -2661,7 +2661,7 @@ Rob, 11/23: "hot water can be made into very medicinal tea". His calls: a leaf, 
 - **Temperatures:** six can be set in edit mode (hot soup, chilled soup, the room's air, fountain water, the ice box, a fever), saved in `effects.json` as `Temperature|hotSoup` and so on, and read through `tempOf` (`core/overrides.ts`), so they reach saved critters. A fresh loaf and soup from a pot left alone follow the room's air. Nothing changes until one is set. A room's first soup, water and bread, and a newborn's body, still start at the middle.
 - **Edit mode** is only in the game's own copy (`npm run dev`, then `/dashboard/`); elsewhere the page now says it is look-only.
 
-## FL: falls only near the edge (11/24, branch `claude/adoring-kepler-8448c3`, on TU, Rob hasn't seen it)
+## FL: falls only near the edge (11/24, merged into main 11/24)
 
 Rob, 11/23: players' critters die too fast, worst while being taught; "before we do falls". Falls off the high shelf were what killed taught critters.
 
@@ -2711,7 +2711,7 @@ Alone, FL changes nothing worth the name: they starve, as before. Taught, what k
 
 **Not seen, or shaky:** the fall and the bed are tested in the sim, not watched on screen; the longer shelf was looked at in the running game (the page in grayscale and a red-green simulation too, without the shelf in frame). Nothing new is drawn. A pair is measured under CN.
 
-## CN: Caution (11/24, branch `claude/adoring-kepler-8448c3`, on FL and WB, Rob hasn't seen it)
+## CN: Caution (11/24, merged into main 11/24)
 
 Rob, 11/24: critters act more on what scares them and loop on the ladder. "Adrenaline + Wariness perhaps can be a single 'thing', Caution. When active, represent symbolically in the sore/scared feeling bars."
 
