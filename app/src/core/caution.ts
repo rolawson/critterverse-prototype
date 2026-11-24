@@ -78,10 +78,10 @@ export function endCaution(me: Critter): void {
   me.pet.jolt = [0, 0];
 }
 
-/** Its Caution as the page shows it: how much is left (0 to 1), in seconds, and which bars; null when none. */
-export function cautionNow(me: Critter): { share: number; secLeft: number; fear: boolean; pain: boolean } | null {
+/** Its Caution as the page shows it: seconds left, moving away (the jolt) or only wary, and which bars; null when none. */
+export function cautionNow(me: Critter): { secLeft: number; away: boolean; fear: boolean; pain: boolean } | null {
   const c = me.pet.caution;
-  return wary(me) && !me.pet.dead ? { share: c.left / c.total, secLeft: c.left / TICK_HZ, fear: c.fear, pain: c.pain } : null;
+  return wary(me) && !me.pet.dead ? { secLeft: c.left / TICK_HZ, away: c.flee > 0, fear: c.fear, pain: c.pain } : null;
 }
 
 /** Is it in the jolt: the first seconds, moving away? */

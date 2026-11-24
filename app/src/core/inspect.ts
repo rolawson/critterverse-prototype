@@ -2,6 +2,7 @@
 // A read-only summary of the pet's state in plain terms. It changes nothing.
 // This is the first "kit": a view on numbers the simulation already holds.
 
+import { cautionNow } from './caution.ts';
 import { DEC, decisionInputLabels, decisionInputs } from './brain.ts';
 import { feelStrength, inDoubt, isGuessing, meaningName, meaningOf, shownOf, shownText } from './language.ts';
 import { HIDDEN_SCORE, musicPlayedSec, tooMuchMusic, whyNoSleep } from './sim.ts';
@@ -47,6 +48,8 @@ export interface Thinking {
   punishment: number;
   /** How much life it has left, 0 to 1: 1 until a feeling sits at its worst. */
   health: number;
+  /** Caution (CN): what is left of it, whether it is moving away or only wary, and which bars it shows on. Null when none. */
+  caution: ReturnType<typeof cautionNow>;
   /** In any low state. */
   ill: boolean;
   /** The low states it is in, strongest cause first: the feeling, the state's name, and how deep (1 while the feeling is still high). */
@@ -251,6 +254,7 @@ export function inspect(s: SimState, me: Critter): Thinking {
     reward: me.chem.reward,
     punishment: me.chem.punishment,
     health: me.chem.health,
+    caution: cautionNow(me),
     ill: me.pet.ill,
     lows,
     dying,

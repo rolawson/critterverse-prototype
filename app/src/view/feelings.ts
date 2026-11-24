@@ -1,11 +1,13 @@
 // The feelings, always on the first screen (SC): the life bar and its state word, the heat bar, and seven upright meters
 // with the number above, an outlined empty track, a fill from the bottom, a dotted line where the game turns a feeling low,
-// and the label under. A low feeling has a thick outline, orange, a "!" and bold type, so it does not rest on colour. Tap
+// and the label under. A low feeling has a thick outline, orange, a "!" and bold type, so it does not rest on colour. Caution (CN)
+// is a yield sign in the top of the sore or scared track (cautionmark.ts). Tap
 // the block for long bars, with reward and punishment. Every fill is exactly as long as its number.
 
 import { DRIVES, FEELINGS, TICK_HZ } from '../core/index.ts';
 import type { Critter, SimState, Thinking } from '../core/index.ts';
 import { RiseTracker, fillPercent, fmtLevel, minutesToWorst } from './feelmath.ts';
+import { cautionMark, cautionSaid, cautionLook, setCautionMark } from './cautionmark.ts';
 import { iconEl } from './icons.ts';
 import { make } from './parts.ts';
 
@@ -15,6 +17,7 @@ interface Meter {
   fill: HTMLElement;
   line: HTMLElement;
   label: HTMLElement;
+  mark: SVGElement;
 }
 
 interface LongRow {
@@ -23,6 +26,7 @@ interface LongRow {
   fill: HTMLElement;
   line: HTMLElement;
   num: HTMLElement;
+  mark: SVGElement;
 }
 
 export class Feelings {
@@ -42,21 +46,24 @@ export class Feelings {
       const t = make('span', 't');
       const fill = make('span', 'f');
       const line = make('span', 'l');
-      t.append(fill, line);
+      // (CN: the Caution mark, inside the top of the track, centered, so the level still shows on both sides.)
+      const mark = cautionMark();
+      t.append(fill, line, mark);
       const m = make('div', 'm');
       m.append(num, t, label);
       meters.append(m);
-      this.meters.push({ root: m, num, fill, line, label });
+      this.meters.push({ root: m, num, fill, line, label, mark });
       const name = make('span', 'hname', FEELINGS[d]);
       const tr = make('b', 'htr');
       const hf = make('i', 'hfill');
       const u = make('u');
-      tr.append(hf, u);
+      const longMark = cautionMark();
+      tr.append(hf, u, longMark);
       const n = make('em');
       const row = make('div', 'hrow');
       row.append(name, tr, n);
       drives.append(row);
-      this.rows.push({ root: row, name, fill: hf, line: u, num: n });
+      this.rows.push({ root: row, name, fill: hf, line: u, num: n, mark: longMark });
     }
     const toggle = (): void => this.setOpen(!this.openBars);
     root.addEventListener('click', toggle);
@@ -119,12 +126,15 @@ export class Feelings {
     t.drives.forEach((d, i) => {
       const low = (me.pet.low?.[i] ?? 0) > 0;
       const text = fmtLevel(d.level) + (low ? ' !' : '');
+      const look = cautionLook(t.dead ? null : t.caution, d.name);
       const m = this.meters[i];
+      setCautionMark(m.mark, look);
+      setCautionMark(this.rows[i].mark, look);
       m.root.classList.toggle('low', low);
       if (m.num.textContent !== text) m.num.textContent = text;
       m.fill.style.height = `${fillPercent(d.level)}%`;
       m.line.style.top = `${fillPercent(1 - above)}%`;
-      m.root.setAttribute('aria-label', `${FEELINGS[d.name]} ${d.level.toFixed(2)}${low ? ', low' : ''}`);
+      m.root.setAttribute('aria-label', `${FEELINGS[d.name]} ${d.level.toFixed(2)}${low ? ', low' : ''}${look === 'none' ? '' : `, ${cautionSaid(t.caution)}`}`);
       const r = this.rows[i];
       r.root.classList.toggle('low', low);
       r.fill.style.width = `${fillPercent(d.level)}%`;
@@ -145,7 +155,7 @@ export class Feelings {
 }
 
 /** The popover over a critter for one feeling: its name, a bar, its number, and a clock with minutes to its worst while it rises. */
-export function feelPopContent(label: string, level: number, above: number, low: boolean, minutes: number | null): DocumentFragment {
+export function feelPopContent(label: string, level: number, above: number, low: boolean, minutes: number | null, look: ReturnType<typeof cautionLook> = 'none', said = ''): DocumentFragment {
   const frag = document.createDocumentFragment();
   const head = make('div', 'fh');
   head.append(make('span', '', label), make('span', '', fmtLevel(level) + (low ? '!' : '')));
@@ -157,6 +167,13 @@ export function feelPopContent(label: string, level: number, above: number, low:
   const u = make('u');
   u.style.left = `${fillPercent(above)}%`;
   bar.append(fill, u);
+  if (look !== 'none') {
+    const mark = cautionMark();
+    setCautionMark(mark, look);
+    bar.append(mark);
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', said);
+  }
   frag.append(head, bar);
   if (minutes !== null) {
     const clock = make('div', 'fclock');

@@ -55,3 +55,4 @@ export { inFlower, fruitOnPlant } from './world.ts';
 export { pullable, leavesOff, brewable, TEA_PARTS } from './things/tea.ts';
 // (FD: stale bread.)
 export { staleLoaf } from './things/bread.ts';
+export { cautionNow } from './caution.ts';
