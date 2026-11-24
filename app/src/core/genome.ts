@@ -1166,6 +1166,7 @@ export interface Genome {
    * over `lastsSec` in all, fading, it looks at it less (`look` off its pull on the eye), acts on it less (`act` off the
    * score) and keeps back when within `near` steps of it (`back` added to leaving). Who to blame: what it acted on in the
    * last `blameSec`. Repeats wear thin, by the mind's rule; worn to under `least` it doesn't start. `lastsSec` 0: off.
+   * A Wag starts it too (WG), about the thing wagged at: `toldSec` in all, and no wearing thin. `toldSec` 0: it doesn't.
    */
   caution: {
     fearJolt: number;
@@ -1181,6 +1182,7 @@ export interface Genome {
     near: number;
     blameSec: number;
     least: number;
+    toldSec: number;
   };
 
   /** Appearance (C1b: the colours, size, roundness, ear count and eye size, and the lab's six shape genes). Only the view reads these. */
@@ -1903,6 +1905,8 @@ export function defaultGenome(): Genome {
       near: 25,
       blameSec: 3,
       least: 0.25,
+      // (WG, 11/24: HQ's default, not Rob's number.)
+      toldSec: 40,
     },
 
     social: {

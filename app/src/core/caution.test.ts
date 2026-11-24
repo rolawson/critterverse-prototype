@@ -325,3 +325,135 @@ describe('CN: saves', () => {
     expect(() => deserialize(JSON.stringify(gone))).toThrow();
   });
 });
+
+describe('WG: a Wag starts it (Rob, 11/24: "Yes, back away"; "Only the tuned one")', () => {
+  /** By the cauldron with nothing else on its mind, looking at it, wagged at. */
+  function byPot(seed: number, with2 = false): { s: SimState; me: Critter; pot: WorldObject } {
+    const s = createSim(seed, noDeath(), 'full');
+    if (with2) addCritter(s);
+    const pot = thing(s, 'cauldron');
+    for (const [i, c] of s.critters.entries()) {
+      c.pet.x = pot.x + (i ? 8 : -8);
+      c.pet.facing = i ? -1 : 1;
+      c.pet.perch = FLOOR;
+    }
+    s.selected = s.critters[0].id;
+    return { s, me: s.critters[0], pot };
+  }
+  const wag = (s: SimState, pot: WorldObject) => step(s, [{ type: 'point', cls: pot.cls }, { type: 'wag', cls: pot.cls }]);
+
+  it('only the tuned one, about that object, with no sore or scared in it, and it shows on the scared bar', () => {
+    const { s, me, pot } = byPot(2, true);
+    const was = [me.chem.drives[FEAR], me.chem.drives[PAIN]];
+    wag(s, pot);
+    expect(me.pet.caution.thing).toBe(pot.id);
+    expect(fleeing(me)).toBe(true);
+    expect(cautionNow(me)).toMatchObject({ away: true, fear: true, pain: false });
+    expect(me.chem.drives[FEAR]).toBeLessThanOrEqual(was[0] + 0.01);
+    expect(me.chem.drives[PAIN]).toBeLessThanOrEqual(was[1] + 0.01);
+    expect(wary(s.critters[1])).toBe(false);
+  });
+
+  it('it goes away from it: nearly all are further off in 5 s, where without it most are not', () => {
+    const further = (told: number): number => {
+      let n = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        const { s, me, pot } = byPot(seed);
+        me.genome.caution.toldSec = told;
+        wag(s, pot);
+        run(s, ticks(5));
+        if (Math.abs(me.pet.x - pot.x) > me.genome.caution.near) n++;
+      }
+      return n;
+    };
+    const on = further(defaultGenome().caution.toldSec);
+    expect(on).toBeGreaterThanOrEqual(17);
+    expect(further(0)).toBeLessThan(on);
+  });
+
+  it('whatever state the thing is in: it stays wary of the pot as it is lit and goes out', () => {
+    const { s, me, pot } = byPot(3);
+    wag(s, pot);
+    pot.state = 'lit';
+    step(s);
+    expect(me.pet.caution.thing).toBe(pot.id);
+    expect(waryDo(s, me, pot, V('push'))).toBeLessThan(0);
+  });
+
+  it('a Snap, a word and the thing in its paws go with it', () => {
+    const { s, me, pot } = byPot(4);
+    step(s, [{ type: 'snap', cls: pot.cls }]);
+    me.brain.heardNoun[pot.cls] = 1;
+    me.brain.heardVerb[V('push')] = 1;
+    wag(s, pot);
+    expect(me.brain.heardVerb[V('come')]).toBe(0);
+    expect(me.brain.heardVerb[V('push')]).toBe(0);
+    expect(waryDo(s, me, pot, V('push'))).toBeLessThan(0);
+    const b = room(4);
+    const ball = thing(b.s, 'ball');
+    b.me.pet.x = ball.x;
+    b.me.pet.facing = 1;
+    b.me.pet.holding = ball.id;
+    step(b.s, [{ type: 'wag', cls: ball.cls }]);
+    expect(b.me.pet.holding).toBe(-1);
+  });
+
+  it('while it backs off it doesn’t go to what is beside it or past it, unless it badly needs to; later it may; a fright’s may', () => {
+    const { s, me, pot } = byPot(5);
+    const soup = thing(s, 'soup');
+    const far = thing(s, 'ball');
+    soup.state = 'full';
+    soup.x = pot.x - 3;
+    far.x = pot.x + 80;
+    wag(s, pot);
+    me.chem.drives[D('hunger')] = 0.5;
+    expect(waryDo(s, me, soup, V('eat'))).toBeLessThan(0);
+    expect(waryDo(s, me, far, V('come'))).toBeLessThan(0);
+    me.chem.drives[D('hunger')] = 0.9;
+    expect(waryDo(s, me, soup, V('eat'))).toBe(0);
+    me.chem.drives[D('hunger')] = 0.5;
+    me.pet.caution.flee = 0;
+    expect(waryDo(s, me, soup, V('eat'))).toBe(0);
+    me.pet.caution.flee = 20;
+    me.pet.caution.fear = true;
+    expect(waryDo(s, me, far, V('come'))).toBe(0);
+  });
+
+  it('wagging again and again never wears it thin; a pat ends it', () => {
+    const { s, me, pot } = byPot(6);
+    for (let i = 0; i < 12; i++) {
+      me.pet.x = pot.x - 8;
+      me.pet.facing = 1;
+      wag(s, pot);
+      expect(me.pet.caution.total).toBe(ticks(me.genome.caution.toldSec));
+      expect(fleeing(me)).toBe(true);
+      run(s, 5);
+    }
+    step(s, [{ type: 'pat' }]);
+    expect(wary(me)).toBe(false);
+  });
+
+  it('asleep, out of its sight, or switched off, it doesn’t start', () => {
+    const a = byPot(7);
+    a.me.pet.asleep = true;
+    wag(a.s, a.pot);
+    expect(wary(a.me)).toBe(false);
+    const b = byPot(7);
+    b.me.pet.x = b.pot.x + 190;
+    wag(b.s, b.pot);
+    expect(wary(b.me)).toBe(false);
+    const c = byPot(7);
+    c.me.genome.caution.toldSec = 0;
+    wag(c.s, c.pot);
+    expect(wary(c.me)).toBe(false);
+  });
+
+  it('saved while backing off, it carries on identically', () => {
+    const { s, pot } = byPot(8);
+    wag(s, pot);
+    const t = deserialize(serialize(s))!;
+    run(s, 100);
+    run(t, 100);
+    expect(serialize(t)).toBe(serialize(s));
+  });
+});
