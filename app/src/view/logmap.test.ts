@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CLASSES, KINDS, VERBS } from '../core/index.ts';
 import type { SimEvent } from '../core/index.ts';
 import { KIND_NAMES } from '../core/kindnames.ts';
-import { describeMeaning } from './panel.ts';
+import { describeMeaning } from './meaning.ts';
 import { feelingWord, mapEvent, micNote, noticeRow, visibleText, youSaid } from './logmap.ts';
 import type { LogCtx } from './logmap.ts';
 

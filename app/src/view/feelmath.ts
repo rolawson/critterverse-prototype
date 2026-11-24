@@ -30,7 +30,10 @@ export function minutesToWorst(level: number, perSec: number): number | null {
  */
 export class RiseTracker {
   private readings: { t: number; v: number }[] = [];
-  constructor(private readonly windowSec = 20) {}
+  private readonly windowSec: number;
+  constructor(windowSec = 20) {
+    this.windowSec = windowSec;
+  }
 
   push(t: number, v: number): void {
     const last = this.readings[this.readings.length - 1];

@@ -17,6 +17,8 @@ export interface LogRow {
   tone: Tone;
   /** The critter that did it, when two are alive and it was one of them (shown as its portrait). Null for you or the room. */
   actor: number | null;
+  /** The critter the event says it happened to (alone too), or null: for the critter line to know whose moment it is. */
+  who: number | null;
   /** Icons first: the action, or a mark such as a speech bubble. */
   icons: IconName[];
   /** A word of the player's own (or one it said): made up, never English. */
@@ -68,7 +70,7 @@ export function feelingWord(drive: string): string {
 }
 
 function row(key: string, p: Partial<LogRow> & { english: string }): LogRow {
-  return { key, tone: '', actor: null, icons: [], word: null, feel: null, pics: [], notice: null, notable: false, ...p };
+  return { key, tone: '', actor: null, who: null, icons: [], word: null, feel: null, pics: [], notice: null, notable: false, ...p };
 }
 
 /** Does the row's text show with Aa off? Only the made-up word, a feeling's label and a system notice. */
@@ -93,6 +95,12 @@ function about(ctx: LogCtx, who: number | undefined, text: string, ever = false)
  * came with your own move is not told twice).
  */
 export function mapEvent(e: SimEvent, ctx: LogCtx): LogRow | null {
+  const r = mapInner(e, ctx);
+  if (r) r.who = typeof e.who === 'number' ? e.who : null;
+  return r;
+}
+
+function mapInner(e: SimEvent, ctx: LogCtx): LogRow | null {
   const who = typeof e.who === 'number' ? e.who : undefined;
   const actor = ctx.two && who !== undefined ? who : null;
   const thing = (kind: KindName, look?: string): PicRef => thingRef(kind, look ?? ctx.thingLook(kind));

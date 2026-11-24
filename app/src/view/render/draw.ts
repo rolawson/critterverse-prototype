@@ -2,11 +2,12 @@
 // player said. `draw` is the one door; the rest of render/ is what it calls.
 
 import type { SimState } from '../../core/index.ts';
-import { CLASSES, DRIVES, ROOMS, THING_NAMES, TICK_HZ, living } from '../../core/index.ts';
+import { CLASSES, ROOMS, THING_NAMES, TICK_HZ, living } from '../../core/index.ts';
 import { drawCard, drawPet, drawSelectedRing, drawSparkles, layoutCards, poseFor, selectedOf } from './critter.ts';
 import { drawBed, drawPlatform, drawTrampoline } from './furniture.ts';
 import { drawGlimmer, glimmerHeight } from './garden.ts';
-import { BADGE_R, ITEM_R, badgeSpot, controlAt, drawBadge, iceboxItemSpots, patBadgeSpot } from './overlays.ts';
+import { ITEM_R, badgeSpot, controlAt, drawBadge, drawPill, iceboxItemSpots, patBadgeSpot } from './overlays.ts';
+import type { Pill } from './overlays.ts';
 import { drawAttentionRing, drawRoom } from './room.ts';
 import type { Previous } from './stage.ts';
 import { FLOOR_Y, PLATFORM_TOP, STAGE_H, STAGE_W, TRAMPOLINE_TOP, ellipse, lerp, roomToPx, view, worldWidthPx } from './stage.ts';
@@ -40,6 +41,8 @@ export interface DrawOptions {
   names?: Record<number, string>;
   /** Things the pet threw a moment ago, by id, and how many seconds ago: they fly in an arc before they roll. */
   thrown?: Map<number, number>;
+  /** Aa is on: things may be named in English on the canvas (the ice box's take-out buttons). Off, they are pictures only. */
+  english?: boolean;
 }
 
 export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOptions): void {
@@ -169,7 +172,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
         const kept = s.objects.find((t) => t.id === spot.id);
         if (!kept) continue;
         const over = !!opt.hover && Math.hypot(opt.hover.x - spot.x, opt.hover.y - spot.y) < ITEM_R + 6;
-        drawItemButton(ctx, s, kept, spot.x, spot.y, over, opt.time);
+        drawItemButton(ctx, s, kept, spot.x, spot.y, over, opt.time, !!opt.english);
       }
     }
   });
@@ -182,9 +185,9 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   const badged = typeof opt.patBadge === 'number' ? s.critters.find((c) => c.id === opt.patBadge && !c.pet.dead) : undefined;
   if (badged) {
     const b = patBadgeSpot(badged, petPxs[s.critters.indexOf(badged)]);
-    const hot = (q: { x: number; y: number }): boolean => !!opt.hover && Math.hypot(opt.hover.x - q.x, opt.hover.y - q.y) < BADGE_R + 4;
-    drawBadge(ctx, b.pat.x, b.pat.y, 'pat', hot(b.pat));
-    drawBadge(ctx, b.scold.x, b.scold.y, 'scold', hot(b.scold));
+    const hot = (q: Pill): boolean => !!opt.hover && Math.abs(opt.hover.x - q.x) <= q.w / 2 && Math.abs(opt.hover.y - q.y) <= q.h / 2;
+    drawPill(ctx, b.pat, 'pat', hot(b.pat));
+    drawPill(ctx, b.scold, 'scold', hot(b.scold));
   }
   // The thing in the player's hand follows the pointer.
   const inHand = opt.dragging ? s.objects.find((o) => o.id === dragged && o.present) : undefined;
@@ -199,55 +202,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
 
   ctx.restore();
 
-  // A small meter in the corner of the window, so it can be seen without the panel: its life (full until a feeling
-  // sits at its worst), and the low state it is in, by name.
-  {
-    const w = 120;
-    const x = viewW - w - 22;
-    const y = 22;
-    const lowNames: string[] = [];
-    for (let d = 0; d < DRIVES.length; d++) {
-      if ((sel.pet.low?.[d] ?? 0) <= 0) continue;
-      const name = sel.genome.low.states[DRIVES[d]].name;
-      if (!lowNames.includes(name)) lowNames.push(name);
-    }
-    const named = two ? opt.names?.[sel.id] : undefined;
-    const state = sel.pet.dead ? 'gone' : lowNames.join(', ');
-    // (With two, whose meter it is: the selected one's, the one the panel follows.)
-    const label = named ? (state ? `${named}: ${state}` : named) : state;
-    ctx.font = '600 14px system-ui, sans-serif';
-    const lw = label ? ctx.measureText(label).width + 12 : 0;
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.beginPath();
-    ctx.roundRect(x - 34 - lw, y - 9, w + 46 + lw, 30, 15);
-    ctx.fill();
-    if (label) {
-      ctx.fillStyle = '#2f2a25';
-      ctx.fillText(label, x - 28 - lw, y + 11);
-    }
-    // Life: an outlined track (empty looks empty) and a fill exactly as long as its health. Blue while all is well and
-    // orange once it is below full, never red against green (Rob is red-green colour blind); the label says why.
-    ctx.font = '18px system-ui, sans-serif';
-    ctx.fillStyle = '#3a2a22';
-    ctx.fillText(sel.pet.dead ? '♡' : '♥', x - 26, y + 12);
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, 12, 6);
-    ctx.fill();
-    const life = sel.pet.dead ? 0 : Math.max(0, Math.min(1, sel.chem.health));
-    if (life > 0) {
-      ctx.fillStyle = sel.chem.health < 0.999 || sel.pet.ill ? '#e0791a' : '#2f6fb5';
-      ctx.beginPath();
-      ctx.roundRect(x, y, w * life, 12, Math.min(6, (w * life) / 2));
-      ctx.fill();
-    }
-    ctx.strokeStyle = '#3a2a22';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, 12, 6);
-    ctx.stroke();
-  }
-
+  // (The life meter that sat in the corner is on the page now, with the feelings: SC.)
   if (opt.playerSaid && opt.playerSaid.age < 2.5) {
     const text = `You: ${opt.playerSaid.text}`;
     ctx.font = '600 20px system-ui, sans-serif';
@@ -269,7 +224,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
  * (H3) One of the ice box's buttons: a round button with a small picture of the kept thing (its frost too, if it is cold),
  * and its name under it, printed, so it reads without colour. Tapped, it takes that thing out.
  */
-function drawItemButton(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, y: number, hot: boolean, time: number): void {
+function drawItemButton(ctx: CanvasRenderingContext2D, s: SimState, o: SimState['objects'][number], x: number, y: number, hot: boolean, time: number, english: boolean): void {
   ctx.save();
   ctx.fillStyle = hot ? '#fff3dc' : 'rgba(255,250,242,0.95)';
   ctx.strokeStyle = hot ? '#e2703a' : '#d9c7ab';
@@ -286,14 +241,17 @@ function drawItemButton(ctx: CanvasRenderingContext2D, s: SimState, o: SimState[
   ctx.translate(-x, -(FLOOR_Y - 28));
   drawThing(ctx, s, { ...o, present: true, on: -1 }, x, time);
   ctx.restore();
-  const name = (THING_NAMES[o.kind] ?? o.kind).replace(/^(Bowl of |Glass urn of |Loaf of )/, '');
-  ctx.font = '600 11px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = 'rgba(255,250,242,0.9)';
-  ctx.strokeText(name, x, y + ITEM_R + 3);
-  ctx.fillStyle = '#3a3026';
-  ctx.fillText(name, x, y + ITEM_R + 3);
+  // (Its name only with Aa on: the picture is what tells it apart.)
+  if (english) {
+    const name = (THING_NAMES[o.kind] ?? o.kind).replace(/^(Bowl of |Glass urn of |Loaf of )/, '');
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,250,242,0.9)';
+    ctx.strokeText(name, x, y + ITEM_R + 3);
+    ctx.fillStyle = '#3a3026';
+    ctx.fillText(name, x, y + ITEM_R + 3);
+  }
   ctx.restore();
 }

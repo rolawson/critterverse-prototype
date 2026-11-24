@@ -1,16 +1,31 @@
 // The thin browser layer: wires the page to the simulation and draws what it reports.
 
-import { KINDS, MAX_CRITTERS, TICK_HZ, bodyCard, deserialize, living, meaningOf, selectedCritter, thingCard, wordsCard } from '../core/index.ts';
+import { DRIVES, FEELINGS, KINDS, MAX_CRITTERS, TICK_HZ, bodyCard, deserialize, living, meaningOf, selectedCritter, thingCard, wordsCard } from '../core/index.ts';
 import type { KindName, PieceName } from '../core/index.ts';
-import type { Critter, SimEvent, SimState, Thinking } from '../core/index.ts';
+import type { Critter, SimEvent, SimState } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
 import { setEffectOverrides } from '../core/overrides.ts';
 import { harmFrom, setHarmDial } from '../core/harm.ts';
 // Rob's own effect numbers, saved from the dashboard's edit mode (/dashboard/ on the dev server). Vite reloads this tab when the file changes.
 import effectNumbers from '../../effects.json';
 import type { Frame } from './client.ts';
-import { Panel, describeMeaning } from './panel.ts';
-import { drawPuppet } from './puppet.ts';
+import { describeMeaning } from './meaning.ts';
+import { applyEnglish, englishOn, onEnglish } from './aa.ts';
+import { crownY, markAt } from './feelhit.ts';
+import { Again } from './again.ts';
+import { CritterUI, clock } from './critterline.ts';
+import { DictationWatch, DICTATION_QUIET_MS } from './dictation.ts';
+import { Feelings, feelPopContent } from './feelings.ts';
+import { mapEvent, micNote, noticeRow, youSaid } from './logmap.ts';
+import type { LogCtx, LogRow, Tone } from './logmap.ts';
+import { hint as buildHint, refillHint, unseenHint } from './hints.ts';
+import type { Hint } from './hints.ts';
+import { make, putItems } from './parts.ts';
+import { critterSig, lookOf } from './pictures.ts';
+import { SPEEDS, START_SPEED_INDEX, nextSpeedIndex, speedLabel, speedSpoken } from './speeds.ts';
+import { Tray } from './tray.ts';
+import { WordsUI } from './wordsui.ts';
+import { critterFor, knownWordForKind, knownWordForVerb } from './wordsfor.ts';
 import { createVoice } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
@@ -18,7 +33,7 @@ import { startCloud } from './cloud.ts';
 import type { Cloud, CloudStatus, KeptCopy } from './cloud.ts';
 import { Lives, hashText, whereFrom } from './lives.ts';
 import { badgeRules } from './render.ts';
-import { STAGE_H, STAGE_W, STAGE_W_NARROW, canGoUp, stateOf, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
+import { STAGE_H, STAGE_W, STAGE_W_NARROW, badgeScale, canGoUp, controlAt, draw, drawMinimap, hasControl, hitTest, nearPet, onFood, patBadgeAt, pxToRoom, roomToPx, snapshotPositions, surfaceAt, worldWidthPx } from './render.ts';
 import type { Previous } from './render.ts';
 import { badgeOptions, iceboxAt, iceboxItemAt, clunk } from './render.ts';
 import { canGoInIcebox, inIcebox } from '../core/index.ts';
@@ -319,8 +334,24 @@ function clearHeard(): void {
   }
 }
 
+/** Keyboard dictation: a multi-letter insert nothing follows for a moment is sent (dictation.ts). */
+const dictation = new DictationWatch();
+let dictationTimer = 0;
+function checkDictation(): void {
+  if (!dictation.due(performance.now(), input.value)) {
+    if (dictation.waiting) dictationTimer = window.setTimeout(checkDictation, 250);
+    return;
+  }
+  submitSaid();
+}
+
 input.addEventListener('input', (e) => {
-  if (e instanceof InputEvent) recentAt = -1; // a real keystroke ends stepping through what you said
+  if (e instanceof InputEvent) {
+    recentAt = -1; // a real keystroke ends stepping through what you said
+    dictation.input(e.inputType, e.data, performance.now());
+    window.clearTimeout(dictationTimer);
+    if (dictation.waiting) dictationTimer = window.setTimeout(checkDictation, DICTATION_QUIET_MS);
+  }
   // Typing over what the microphone heard: the keystroke replaces it, it is the player's text now.
   window.clearTimeout(heardTimer);
   if (input.classList.contains('heard')) {
@@ -344,13 +375,12 @@ function sayToPet(text: string, again = false): void {
   if (handX !== null && !overRoom) handLingers();
   client.send({ type: 'say', text });
   playerSaid = { text, at: performance.now() };
-  addLog(`You: ${text}`, 'you');
+  addRow(youSaid(text));
   if (!again) rememberSaid(text);
 }
 
-// Enter sends. (The box is the form's only field, so Enter submits it.)
-el<HTMLFormElement>('talk').addEventListener('submit', (e) => {
-  e.preventDefault();
+/** What is in the box goes to the pet: Enter, or a dictated word left alone for a moment. */
+function submitSaid(): void {
   if (input.classList.contains('heard')) return clearHeard(); // already sent by the microphone
   const text = input.value.trim();
   if (!text) return;
@@ -360,17 +390,25 @@ el<HTMLFormElement>('talk').addEventListener('submit', (e) => {
   input.value = '';
   typing = false;
   recentAt = -1;
-  input.focus();
+  dictation.reset();
+  window.clearTimeout(dictationTimer);
+  // (A word sent by dictation leaves the keyboard as it was; Enter keeps the cursor in the box.)
+  if (document.activeElement !== input && !narrowScreen.matches) input.focus();
+}
+// Enter sends. (The box is the form's only field, so Enter submits it.)
+el<HTMLFormElement>('talk').addEventListener('submit', (e) => {
+  e.preventDefault();
+  submitSaid();
+  if (narrowScreen.matches ? document.activeElement === input : true) input.focus();
 });
 
-// --- Say it again (Rob, 11/22: "I'm constantly retyping") ---------------------------------------------------------
-// What you said lately, newest first, one tap each under the buttons; and Up and Down in the box step through them. A
-// word said again from the row keeps its place, so the row doesn't shift under your finger; saying it by typing brings it
-// to the front. Kept in this browser between visits.
+// --- Say it again (Rob, 11/22: "I'm constantly retyping"; SC: the last word sits in the text box) -------------------------
+// What you said lately, newest first, kept in this browser. The box's ↻ says the newest again (tap) or offers the last six
+// (hold): again.ts. Up and Down in the box step through them. A word said again keeps its place; saying it by typing brings
+// it to the front.
 
 const RECENT_KEY = 'critters.recent';
 const RECENT_MAX = 6;
-const recentRow = el('recent');
 let recent: string[] = [];
 /** Where Up and Down have got to in `recent` (-1: not stepping). */
 let recentAt = -1;
@@ -381,6 +419,19 @@ try {
   // Storage is unavailable or the list unreadable: start with none.
 }
 
+const again = new Again({
+  button: el<HTMLButtonElement>('again'),
+  word: el('againword'),
+  picker: el('recent'),
+  input,
+  say: (text) => {
+    // Said now, so the pet notes what it is looking at and doing now (as a typed word does at its first key).
+    client.send({ type: 'listen' });
+    sayToPet(text, true);
+  },
+});
+again.set(recent);
+
 function rememberSaid(text: string): void {
   recent = [text, ...recent.filter((t) => t.toLowerCase() !== text.toLowerCase())].slice(0, RECENT_MAX);
   try {
@@ -388,29 +439,8 @@ function rememberSaid(text: string): void {
   } catch {
     // Not remembered: fine.
   }
-  drawRecent();
+  again.set(recent);
 }
-
-function drawRecent(): void {
-  recentRow.hidden = recent.length === 0;
-  const k = document.createElement('span');
-  k.className = 'k';
-  k.textContent = 'Say again:';
-  const buttons = recent.map((text) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = text;
-    b.title = `Say "${text}" again`;
-    b.addEventListener('click', () => {
-      // Said now, so the pet notes what it is looking at and doing now (as a typed word does at its first key).
-      client.send({ type: 'listen' });
-      sayToPet(text, true);
-    });
-    return b;
-  });
-  recentRow.replaceChildren(k, ...buttons);
-}
-drawRecent();
 
 input.addEventListener('keydown', (e) => {
   if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || recent.length === 0) return;
@@ -423,10 +453,10 @@ input.addEventListener('keydown', (e) => {
   input.dispatchEvent(new Event('input')); // counts as typing it
 });
 
-// Pat, Scold, the things' buttons, the words to say again and a tap in the room don't take the cursor from the box, so
+// Pat, Scold, the things' pictures and a tap in the room (and the box's own ↻, in again.ts) don't take the cursor from the box, so
 // on a phone the keyboard stays up and nothing on the page moves (Rob, 11/22: every Pat closed the keyboard and the page
 // jumped). On an iPhone it is the mouse press Safari makes up after a tap that moves the cursor, so both are held back.
-for (const area of [document.querySelector<HTMLElement>('.roomtools'), recentRow, canvas]) {
+for (const area of [el('tray'), canvas]) {
   for (const type of ['pointerdown', 'mousedown'] as const) {
     area?.addEventListener(type, (e) => {
       const onButton = area === canvas || (e.target instanceof Element && e.target.closest('button') !== null);
@@ -437,7 +467,7 @@ for (const area of [document.querySelector<HTMLElement>('.roomtools'), recentRow
 
 // --- Voice: the same words, said out loud -----------------------------------------------------
 
-const TYPE_PROMPT = 'Type a word, press Enter';
+const TYPE_PROMPT = 'Type a word';
 const MIC_PROMPT = 'Listening… just say the words';
 const micButton = el<HTMLButtonElement>('mic');
 let hearing = false;
@@ -485,7 +515,7 @@ const voice = createVoice({
     const wrote = text.toLowerCase();
     const picked = pickHeard(alternatives?.length ? alternatives : [text], known);
     const said = picked.changed && picked.text ? picked.text : wrote;
-    if (said !== wrote) addLog(`The mic wrote "${wrote}". Taken as "${said}".`);
+    if (said !== wrote) addRow(micNote(wrote, said));
     // The words stay in the box for a moment after they are sent, so you can see what it heard.
     showHeard(said);
     sayToPet(said);
@@ -498,33 +528,21 @@ const voice = createVoice({
     input.placeholder = on ? MIC_PROMPT : TYPE_PROMPT;
     if (!on) clearHeard();
     if (problem) addLog(problem, 'bad');
+    // Blocked or missing: no mic to tap (SC). It comes back with the next page load, if it was allowed meanwhile.
+    if (problem && /blocked|No microphone/.test(problem)) micButton.hidden = true;
   },
 });
 
-if (!voice.supported) {
-  micButton.disabled = true;
-  micButton.title = 'Voice input needs Chrome, Edge or Safari';
-}
+if (!voice.supported) micButton.hidden = true;
 micButton.addEventListener('click', () => voice.toggle());
 
 // The bar's Pat and Scold go to the selected critter, and say which (C1a, UI4: "Pat Mo").
 el('pat').addEventListener('click', () => client.send({ type: 'pat' }));
 
-// --- Things in the room: light the candle, shut the jack-in-the-box --------------------------------
+// --- The actions tray: a picture for each thing in the room that has a button (SC) -----------------------------------
 
 function thingOf(kind: string): SimState['objects'][number] | undefined {
   return latest?.objects.find((o) => o.kind === kind && o.present);
-}
-// One icon per thing you can do something to (twelfth pass: icons, with the words in the tooltip). The same as the
-// thing's own button in the room.
-for (const kind of ['candle', 'jack', 'doll', 'soup', 'jambox', 'urn', 'lamp', 'torch'] as const) {
-  el(kind).addEventListener('click', () => {
-    const o = thingOf(kind);
-    // (H1: you light the candle with the torch, and the cauldron fills the bowl. The candle's light and the bowl's refill
-    // are debugging tools now.)
-    if (!debugOn() && ((kind === 'candle' && o?.state !== 'lit') || kind === 'soup')) return;
-    if (o && latest && living(latest).length > 0) client.send({ type: 'toggle', id: o.id });
-  });
 }
 /** Is the debug switch on (H1: the candle's light and the soup's refill are behind it)? */
 function debugOn(): boolean {
@@ -535,126 +553,68 @@ function label(button: HTMLElement, text: string): void {
   if (button.title !== text) button.title = text;
   if (button.getAttribute('aria-label') !== text) button.setAttribute('aria-label', text);
 }
-/** Set only a button's tooltip (for a toggle, whose aria-label never changes). */
-function tip(button: HTMLElement, text: string): void {
-  if (button.title !== text) button.title = text;
+/** A tile in the tray is pressed: the same as the thing's own button in the room. */
+function pressTile(kind: KindName): void {
+  const o = thingOf(kind);
+  // (H1: you light the candle with the torch, and the cauldron fills the bowl. The candle's light and the bowl's refill
+  // are debugging tools now.)
+  if (!debugOn() && ((kind === 'candle' && o?.state !== 'lit') || kind === 'soup')) return;
+  if (o && latest && living(latest).length > 0) client.send({ type: 'toggle', id: o.id });
 }
+const tray = new Tray(el('tray'), el('tiles'), el<HTMLImageElement>('trayportrait'), pressTile);
+
+const TRAY_KEY = 'critters.tray';
+const actionsButton = el<HTMLButtonElement>('actions');
+function setTray(open: boolean, remember = true): void {
+  tray.show(open);
+  actionsButton.setAttribute('aria-expanded', String(open));
+  actionsButton.textContent = open ? 'Actions ▴' : 'Actions ▾';
+  if (open && latest) tray.update(latest, debugOn());
+  if (!remember) return;
+  try {
+    localStorage.setItem(TRAY_KEY, open ? '1' : '0');
+  } catch {
+    // The Claude app forgets storage: the tray just starts shut next time.
+  }
+}
+actionsButton.addEventListener('click', () => setTray(!tray.open));
+{
+  let remembered = false;
+  try {
+    remembered = localStorage.getItem(TRAY_KEY) === '1';
+  } catch {
+    // Storage is unavailable: shut.
+  }
+  setTray(remembered, false);
+}
+
 function updateRoomTools(s: SimState): void {
-  const find = (kind: string): SimState['objects'][number] | undefined => s.objects.find((o) => o.kind === kind);
-  const c = find('candle');
-  const j = find('jack');
-  const d = find('doll');
-  const b = find('soup');
-  const m = find('jambox');
-  const u = find('urn');
-  const l = find('lamp');
-  const candle = el<HTMLButtonElement>('candle');
-  const jack = el<HTMLButtonElement>('jack');
-  const doll = el<HTMLButtonElement>('doll');
-  const soup = el<HTMLButtonElement>('soup');
-  const jam = el<HTMLButtonElement>('jambox');
-  const urn = el<HTMLButtonElement>('urn');
-  const lamp = el<HTMLButtonElement>('lamp');
-  const torch = el<HTMLButtonElement>('torch');
-  const t = find('torch');
   const debug = debugOn();
   badgeRules.debug = debug;
-  torch.hidden = !t;
-  const flaming = t?.state === 'lit';
-  torch.setAttribute('aria-pressed', String(flaming));
-  tip(torch, flaming ? 'Put the torch out' : 'Light the torch. A lit torch lights the candle and the cauldron near it, and burns to touch.');
-  candle.hidden = !c;
-  jack.hidden = !j;
-  doll.hidden = !d;
-  soup.hidden = !b || !debug;
-  // (The icon buttons' own display outranks [hidden] in style.css, so say it here too.)
-  soup.style.display = soup.hidden ? 'none' : '';
-  jam.hidden = !m;
-  urn.hidden = !u;
-  lamp.hidden = !l;
-  const glowing = l?.state === 'on';
-  lamp.setAttribute('aria-pressed', String(glowing));
-  tip(lamp, glowing ? 'Switch the lava lamp off (its light makes rest and sleep near it poorer)' : 'Switch the lava lamp on');
-  // A toggle keeps one constant accessible name with aria-pressed for its state; the tooltip says what a press will do.
-  const lit = c?.state === 'lit';
-  tip(candle, lit ? 'Blow the candle out' : debug ? 'Light the candle (debug). A lit candle hurts to touch.' : 'Blow the candle out. (It is out: bring the lit torch close to it to light it.)');
-  candle.setAttribute('aria-pressed', String(lit));
-  candle.disabled = !lit && !debug;
-  const shut = j?.state !== 'open';
-  jack.disabled = shut;
-  // A switched-off button says why, so a press that does nothing isn't a mystery.
-  label(jack, shut ? "Shut the jack-in-the-box. It's shut now: it pops when your pet pushes, hits or picks it up." : 'Shut the jack-in-the-box: it popped!');
-  const dollHeld = s.critters.some((c) => c.pet.holding === d?.id);
-  doll.disabled = !d?.present || dollHeld;
-  label(doll, dollHeld ? "Squeeze the doll (not while it's holding it)" : 'Squeeze the doll: it squeaks');
-  soup.disabled = b?.state !== 'empty';
-  label(soup, b?.state === 'empty' ? 'Refill the soup bowl (debug)' : 'Refill the soup bowl (debug; it is full)');
-  const playing = m?.state === 'playing';
-  jam.setAttribute('aria-pressed', String(playing));
-  tip(jam, playing ? 'Turn the music off' : 'Play music for a minute');
-  const full = !u || s.urn.drinks >= s.critters[0].genome.world.urnDrinks;
-  urn.disabled = full;
-  label(urn, full ? 'Refill the water urn (it is full)' : s.urn.drinks === 0 ? 'Refill the water urn (it is empty)' : 'Top up the water urn');
+  badgeOptions.debug = debug;
+  tray.update(s, debug);
   updateWhoTools(s);
 }
 
 /**
- * The parts of the page that say which critter (C1a): the bar's "Pat Mo" and "Scold Mo" (UI4), the Add a critter button
- * (UI9: switched off, and looking it, at two), the panel's heading and the affinity line each way (UI7).
+ * The parts of the page that say which critter (C1a): Pat and Scold's labels (UI4), and the + Critter button (UI9: switched off,
+ * and looking it, at two).
  */
 function updateWhoTools(s: SimState): void {
   const two = living(s).length > 1;
-  const sel = selectedCritter(s);
-  const name = nameOf(s, sel);
-  const pat = el<HTMLButtonElement>('pat');
-  const scold = el<HTMLButtonElement>('scold');
-  // The buttons are square now (Rob, 11/22), so they keep their one word; with two critters the name is in their label
-  // (and the ring at the chosen one's feet shows who).
-  if (pat.textContent !== 'Pat') pat.textContent = 'Pat';
-  if (scold.textContent !== 'Scold') scold.textContent = 'Scold';
-  pat.setAttribute('aria-label', two ? `Pat ${name}` : 'Pat');
-  scold.setAttribute('aria-label', two ? `Scold ${name}` : 'Scold');
+  const name = nameOf(s, selectedCritter(s));
+  el('pat').setAttribute('aria-label', two ? `Pat ${name}` : 'Pat');
+  el('scold').setAttribute('aria-label', two ? `Scold ${name}` : 'Scold');
   const add = el<HTMLButtonElement>('addcritter');
   const alive = living(s).length;
-  add.disabled = alive >= MAX_CRITTERS || alive === 0;
-  label(add, alive >= MAX_CRITTERS ? 'Two critters: the most a room holds for now' : alive === 0 ? 'Start a new pet first' : 'Bring a second critter into the room: a newborn that knows no words');
-  const heading = two ? `What ${name} is thinking` : "What it's thinking";
-  const h = el('thinkingname');
-  if (h.textContent !== heading) h.textContent = heading;
-  // Each critter's liking for the other, each way, as an outlined bar and words (UI7). The selected one's is first.
-  const rows: { label: string; value: number; words: string }[] = [];
-  if (two) {
-    const first = sel;
-    const second = s.critters.find((x) => x !== sel && !x.pet.dead);
-    for (const [a, b] of second ? [[first, second], [second, first]] : []) {
-      rows.push({ label: `${nameOf(s, a)} → ${nameOf(s, b)}`, value: a.social.affinity, words: affinityWords(a.social.affinity) });
-    }
-  }
-  panelAffinity(rows);
+  add.disabled = alive >= MAX_CRITTERS;
+  label(add, alive >= MAX_CRITTERS ? 'Two critters: the most a room holds for now' : alive === 0 ? 'Start a newborn' : 'Bring a second critter into the room: a newborn that knows no words');
 }
-
-/** The panel is made after the functions above, so they reach it through this. */
-function panelAffinity(rows: { label: string; value: number; words: string }[]): void {
-  panel.setAffinity(rows);
-}
-
-/** How much it likes the other critter, in words. */
-function affinityWords(a: number): string {
-  return a < 0.2 ? 'a stranger to it' : a < 0.4 ? 'getting to know it' : a < 0.6 ? 'likes it' : a < 0.8 ? 'likes it a lot' : 'its best friend';
-}
-el('addcritter').addEventListener('click', () => client.send({ type: 'add' }));
-
-/** The selected critter's small portrait at the head of its panel, with two in the room (C1b): its look and its face now. */
-const portrait = el<HTMLCanvasElement>('portrait');
-const pctx = portrait.getContext('2d')!;
-function drawPortrait(s: SimState, time: number): void {
-  const show = twoAlive(s);
-  portrait.hidden = !show;
-  if (!show) return;
-  const me = selectedCritter(s);
-  pctx.clearRect(0, 0, portrait.width, portrait.height);
-  drawPuppet(pctx, me.genome.look, { state: stateOf(s, me), time, facing: 1 }, 32, 58, 0.36);
-}
+el('addcritter').addEventListener('click', () => {
+  if (!latest) return;
+  if (living(latest).length === 0) newPet();
+  else client.send({ type: 'add' });
+});
 
 // --- Buttons in the room: a thing's button shows once you tap the thing (Rob, 11/20) ---------------------------------
 
@@ -663,26 +623,9 @@ let openBadge: { id: number; until: number } | null = null;
 /** The Pat and Scold buttons over a critter, after you tap it (C1a, UI3): which one, and until when. */
 let patBadge: { who: number; until: number } | null = null;
 const BADGE_MS = 6000;
-const TAP_HINT_KEY = 'critters.taphint';
-let tapHintDone = false;
-try {
-  tapHintDone = localStorage.getItem(TAP_HINT_KEY) === '1';
-} catch {
-  // Storage is unavailable: the hint shows until the first tap.
-}
-el('taphint').hidden = tapHintDone;
 function openBadgeFor(id: number): void {
   openBadge = latest && hasControl(latest, id) && !latest.critters.some((c) => c.pet.holding === id) ? { id, until: performance.now() + BADGE_MS } : null;
   patBadge = null;
-  if (openBadge && !tapHintDone) {
-    tapHintDone = true;
-    el('taphint').hidden = true;
-    try {
-      localStorage.setItem(TAP_HINT_KEY, '1');
-    } catch {
-      // Not remembered: fine.
-    }
-  }
 }
 function closeBadges(): void {
   openBadge = null;
@@ -705,18 +648,23 @@ function badgeNow(s: SimState, now: number): number | null {
 // --- Info cards: what each thing does, in numbers, behind a switch (off unless turned on) ------------------------
 
 const NUMBERS_KEY = 'critters.numbers';
-const numbersBox = el<HTMLInputElement>('numbers');
+const numbersButton = el<HTMLButtonElement>('numbers');
+let numbersOn = false;
 try {
-  numbersBox.checked = localStorage.getItem(NUMBERS_KEY) === '1';
+  numbersOn = localStorage.getItem(NUMBERS_KEY) === '1';
 } catch {
   // Storage is unavailable: the switch starts off.
 }
+numbersButton.setAttribute('aria-pressed', String(numbersOn));
 /** The thing whose card is showing: the last one clicked, or else whatever the pet is looking at. */
 let cardKind: KindName | null = null;
 let cardKey = '';
-numbersBox.addEventListener('change', () => {
+numbersButton.addEventListener('click', () => {
+  numbersOn = !numbersOn;
+  numbersButton.setAttribute('aria-pressed', String(numbersOn));
+  cardKey = '';
   try {
-    localStorage.setItem(NUMBERS_KEY, numbersBox.checked ? '1' : '0');
+    localStorage.setItem(NUMBERS_KEY, numbersOn ? '1' : '0');
   } catch {
     // Storage is unavailable: the switch just won't be remembered.
   }
@@ -724,8 +672,10 @@ numbersBox.addEventListener('change', () => {
 });
 function updateCard(): void {
   const box = el('card');
-  box.hidden = !numbersBox.checked || !latest;
+  box.hidden = !numbersOn || !latest;
   if (box.hidden || !latest) return;
+  // (Game time shows here, in the numbers: SC.)
+  el('cardtime').textContent = `Game time ${clock(latest.tick / TICK_HZ)}`;
   const sel = selectedCritter(latest);
   const looking = latest.objects.find((o) => o.cls === sel.pet.attention && o.present)?.kind ?? null;
   const kind = cardKind ?? looking ?? 'food';
@@ -893,6 +843,18 @@ canvas.addEventListener('pointerdown', (e) => {
     if (patBadge && patBadge.who === badged) patBadge.until = performance.now() + BADGE_MS;
     return;
   }
+  // The mark or the card over a critter (SC): its feeling, in a popover. Tapping it again, or anywhere else, puts it away.
+  const marked = markAt(latest, p.x, p.y);
+  if (marked) {
+    const same = feelPop && feelPop.who === marked.who && feelPop.drive === marked.drive;
+    if (same) hideFeelPop();
+    else {
+      feelPop = { who: marked.who, drive: marked.drive, until: performance.now() + FEELPOP_MS };
+      refreshFeelPop(latest);
+    }
+    return;
+  }
+  hideFeelPop();
   const hit = hitTest(latest, p.x, p.y);
   // A piece of the room's structure (R1, RL4): drag it along the room. A click on it does nothing.
   if (hit?.kind === 'piece') {
@@ -1109,20 +1071,37 @@ canvas.addEventListener('lostpointercapture', (e) => {
 });
 
 let paused = false;
+const PAUSE_ICON = iconSvgPause();
+const PLAY_ICON = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2l10 6-10 6z" fill="currentColor"></path></svg>';
+function iconSvgPause(): string {
+  return '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" fill="currentColor"></rect><rect x="9.5" y="2" width="3.5" height="12" fill="currentColor"></rect></svg>';
+}
+function showPaused(): void {
+  const b = el('pause');
+  b.innerHTML = paused ? PLAY_ICON : PAUSE_ICON;
+  b.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+}
+showPaused();
 el('pause').addEventListener('click', () => {
   paused = !paused;
   client.setPaused(paused);
-  el('pause').textContent = paused ? 'Resume' : 'Pause';
+  showPaused();
   syncTune();
 });
 
-const SPEEDS = [1, 2, 4];
-let speedIndex = 0;
+// Speed cycles .5×, 1×, 2×, 4× and starts at 1× (speeds.ts).
+let speedIndex = START_SPEED_INDEX;
+function showSpeed(): void {
+  const b = el('speed');
+  b.textContent = speedLabel(SPEEDS[speedIndex]);
+  b.setAttribute('aria-label', speedSpoken(SPEEDS[speedIndex]));
+}
+showSpeed();
 el('speed').addEventListener('click', () => {
-  speedIndex = (speedIndex + 1) % SPEEDS.length;
+  speedIndex = nextSpeedIndex(speedIndex);
   client.setSpeed(SPEEDS[speedIndex]);
   tellOdd();
-  el('speed').textContent = `${SPEEDS[speedIndex]}×`;
+  showSpeed();
 });
 
 function newPet(): void {
@@ -1137,7 +1116,7 @@ function newPet(): void {
   closeBadges();
   stopTune();
   el('death').hidden = true;
-  el('log').textContent = '';
+  critterUI.clearRows();
   try {
     localStorage.removeItem(SAVE_KEY);
   } catch {
@@ -1161,248 +1140,104 @@ function showDeath(s: SimState): void {
   el('death').hidden = false;
 }
 
-// --- Log ---------------------------------------------------------------------------------
+// --- Log: picture rows (SC) ----------------------------------------------------------------
 
+/** The critter section: its line, and the log inside it (critterline.ts). */
+const critterUI = new CritterUI();
+
+/** A row of the log: the game seconds it happened at, and what happened. */
+function addRow(row: LogRow, at = latest ? latest.tick / TICK_HZ : 0): void {
+  critterUI.add(row, at, latest?.selected ?? 0, performance.now());
+}
+
+/** A line the page itself has to say, in words: a notice (a blocked microphone, a pet that could not be loaded). */
 function addLog(text: string, cls = ''): void {
-  const log = el('log');
-  const li = document.createElement('li');
-  li.textContent = text;
-  if (cls) li.className = cls;
-  log.prepend(li);
-  while (log.children.length > 7) log.lastElementChild!.remove();
+  addRow(noticeRow(text, (cls === 'bad' || cls === 'you' || cls === 'learned' || cls === 'pet' ? cls : '') as Tone));
 }
 
 /** The last pull seen of each of its cry words, so the log says once when one has worn thin. */
 const cryPull = new Map<string, number>();
 
-/**
- * A log line about a critter, starting with its name (C1a, UI5): "It ..." becomes "Mo ...", and "the other critter" the
- * other's name. Alone and unnamed, it stays "It".
- */
-function about(e: SimEvent, text: string, ever = false): string {
-  const s = latest;
-  const me = s && typeof e.who === 'number' ? s.critters.find((c) => c.id === e.who) : undefined;
-  if (!s || !me) return text;
-  const other = s.critters.find((c) => c !== me);
-  let out = text.replace(/^It\b/, nameOf(s, me, ever));
-  if (other) out = out.replace(/the other critter/g, nameOf(s, other));
-  return out;
-}
-
-/** The critter an event happened to, if it says. */
-function critterOf(e: SimEvent): Critter | undefined {
-  return latest && typeof e.who === 'number' ? latest.critters.find((c) => c.id === e.who) : undefined;
-}
-
 function logEvents(events: SimEvent[]): void {
-  // (A squeak every critter hears is one squeak: logged, and played, once.)
+  const s = latest;
+  if (!s) return;
   let squeaked = false;
+  const youActed = events.some((x) => x.type === 'moved' || x.type === 'toggled');
+  const now = performance.now();
   for (const e of events) {
+    let worn = false;
+    // What an event does besides being told: sounds, the death notice, the hints.
     switch (e.type) {
-      case 'said': {
-        // "Mo: no candle" (UI5). Alone and unnamed, as before.
-        const me = critterOf(e);
-        // (C2: said to the other critter, "Mo to Bo: no candle".)
-        const to = latest && typeof e.to === 'number' ? latest.critters.find((c) => c.id === e.to) : undefined;
-        if (me && latest && to) addLog(`${nameOf(latest, me)} to ${nameOf(latest, to)}: ${e.text}`, 'pet');
-        else addLog(me && latest && (twoAlive(latest) || ownName(me)) ? `${nameOf(latest, me)}: ${e.text}` : `It said: ${e.text}`, 'pet');
-        break;
-      }
-      case 'followed':
-        addLog(about(e, e.how === 'warn' ? 'It did what the other critter said and left it alone.' : 'It came when the other critter called.'), 'learned');
-        break;
-      case 'arrived':
-        addLog('A second critter has come into the room, a newborn. Tap it, say a name, then press Pat.', 'learned');
-        break;
-      case 'learned':
-        if (e.kind === 'who') addLog(about(e, `It learned its name: "${e.shown}"`), 'learned');
-        else if (e.kind === 'noun' && e.name === 'critter') addLog(about(e, `It learned "${e.shown}" is the other critter's name`), 'learned');
-        else addLog(about(e, `It learned "${e.shown}" = ${describeMeaning(e.kind, e.name, true)}`), 'learned');
-        break;
-      case 'doubt':
-        // Scolded right after it acted on a word it knew (pass 15): the word is in doubt now.
-        addLog(
-          about(
-            e,
-            e.known
-              ? `It isn't so sure "${e.shown}" means ${describeMeaning(e.kind, e.name, true)} now.`
-              : `It no longer thinks "${e.shown}" means ${describeMeaning(e.kind, e.name, true)}.`,
-          ),
-          'bad',
-        );
-        break;
-      case 'tilt':
-        addLog(about(e, `It tilted its head: it isn't sure what "${e.shown}" means.`), 'pet');
-        break;
       case 'cryword': {
-        // Its word for a cry ("good", "no"), heard: a little of the feeling, fading if you never back it with Pat or Scold.
-        // Said once, the first time it has worn below half.
         const was = cryPull.get(e.word) ?? 1;
         cryPull.set(e.word, e.pull);
-        if (e.pull < 0.5 && was >= 0.5) addLog(`"${e.shown}" means less to it now: back it up with ${e.kind === 'hurt' ? 'Scold' : 'Pat'} now and then.`);
+        worn = e.pull < 0.5 && was >= 0.5;
         break;
       }
-      case 'yelped':
-        // (With a word for the cry, the "It said: ouch!" line already says it.)
-        if (!e.word) addLog(about(e, e.kind === 'hurt' ? 'It yelped: that hurt.' : 'It squealed with delight.'), e.kind === 'hurt' ? 'bad' : 'learned');
-        break;
-      case 'effect':
-        addLog(about(e, `It ${e.note}.`));
-        break;
-      case 'health':
-        if (!e.ill) addLog(about(e, 'It is well again.'), 'learned');
-        break;
-      case 'low':
-        if (e.on) addLog(about(e, `It has sunk into ${e.state}: it has been ${FEELING_WORDS[e.drive] ?? e.drive} too long.`), 'bad');
-        else addLog(about(e, `It is over its ${e.state}.`), 'learned');
-        break;
-      case 'dying':
-        addLog(about(e, `It can't take much more: it is as ${FEELING_WORDS[e.drive] ?? e.drive} as it can be.`), 'bad');
-        break;
       case 'died':
-        addLog(about(e, 'It has died.', true), 'bad');
         // (With two, the notice waits until the last has gone: C1a.)
-        if (latest && living(latest).length === 0) {
+        if (living(s).length === 0) {
           stopTune();
-          showDeath(latest);
+          showDeath(s);
         }
-        break;
-      case 'sob':
-        addLog(about(e, 'It sobbed.'), 'pet');
         break;
       case 'music':
         if (e.on) {
-          addLog(e.by === 'you' ? 'You pressed the jambox: music!' : about(e, 'It pressed the jambox: music!'), e.by === 'you' ? 'you' : 'learned');
           if (!paused) playTune();
-        } else {
-          if (e.by === 'you') addLog('You turned the jambox off.', 'you');
-          else if (e.by === 'it') addLog(about(e, 'It turned the jambox off.'), 'learned');
-          else addLog('The music stopped.');
-          stopTune();
-        }
+        } else stopTune();
         break;
       case 'thrown':
-        if (latest) thrownAt.set(latest.objects.find((o) => o.kind === e.kind)?.id ?? -1, performance.now());
-        break;
-      case 'selfcare':
-        if (e.verb === 'eat') addLog(about(e, 'It was hungry and fed itself, without being told.'), 'learned');
-        break;
-      case 'sleep':
-        if (e.asleep) addLog(about(e, 'It fell asleep.'), 'pet');
-        else if (e.by === 'you') addLog(latest && twoAlive(latest) ? `You woke ${nameOf(latest, critterOf(e) ?? latest.critters[0])} up.` : 'You woke it up.', 'you');
-        else if (e.by === 'other') addLog(about(e, 'It was woken by the other critter.'), 'bad');
-        break;
-      case 'handfed':
-        addLog(latest && twoAlive(latest) ? `You held the food out and ${nameOf(latest, critterOf(e) ?? latest.critters[0])} took it from your hand.` : 'You held the food out and it took it from your hand.', 'you');
-        break;
-      case 'moved': {
-        const name = thingWord(e.kind);
-        const up = e.on;
-        // (R1: or on a shelf.)
-        addLog(up ? `You put the ${name} up on the platform.` : e.shelf ? `You put the ${name} on the ${e.shelf} shelf.` : e.wall ? `You put the ${name} in the ring on the wall.` : `You moved the ${name}.`, 'you');
-        break;
-      }
-      case 'holding':
-        // (Not when it is you who took it: "You moved the..." says so.)
-        if (!e.held && !events.some((x) => x.type === 'moved' || x.type === 'toggled')) addLog(about(e, `It let go of the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind}.`));
-        break;
-      case 'toggled':
-        if (e.kind === 'candle') addLog(e.state === 'lit' ? 'You lit the candle.' : 'You blew the candle out.', 'you');
-        else if (e.kind === 'jack') addLog('You shut the jack-in-the-box.', 'you');
-        else if (e.kind === 'soup') addLog('You filled the soup bowl.', 'you');
-        else if (e.kind === 'urn') addLog('You filled the water urn.', 'you');
-        else if (e.kind === 'torch') addLog(e.state === 'lit' ? 'You lit the torch.' : 'You put the torch out.', 'you');
-        // (When it switches the lamp itself, its own line says so.)
-        else if (e.kind === 'lamp' && e.by !== 'it') addLog(e.state === 'on' ? 'You switched the lava lamp on.' : 'You switched the lava lamp off.', 'you');
-        // (H3.)
-        else if (e.kind === 'icebox') addLog(e.state === 'on' ? 'You switched the ice box on: it cools what is in it.' : 'You switched the ice box off: it only keeps things now.', 'you');
-        else if (e.kind === 'fan') addLog(e.state === 'on' ? 'You switched the fan bot on: it cools the air below it.' : e.state === 'flying' ? 'The fan bot is flying along the room.' : 'You switched the fan bot off.', 'you');
-        break;
-      case 'fire':
-        // (H1: the lit torch lights the candle as it comes close, and keeps the cauldron lit while it stays.)
-        if (e.kind === 'candle') addLog('The torch lit the candle.');
-        else if (e.kind === 'cauldron') addLog(e.lit ? 'The cauldron is lit: the torch is close.' : 'The cauldron\'s fire went out: the lit torch is too far from it. The pot stays warm a while, then cools.');
-        break;
-      case 'filled':
-        // (11/22: the soup is as warm as the pot: hot, tepid from a cooling pot, or cold.)
-        addLog(e.hot ? 'The cauldron filled the soup bowl: hot soup.' : (e.temp ?? 0) >= (latest?.critters[0]?.genome.heat.bandLow ?? 1 / 3) ? 'The cauldron filled the soup bowl: tepid soup (the pot is cooling).' : 'The cauldron filled the soup bowl: cold soup (the pot is cold).');
-        break;
-      case 'grew':
-        // (Cut back to a sprout, it ate the flower: the meal's own line says so.)
-        if (e.stage === 'flower') addLog('The plant is in flower!', 'learned');
-        // (H2b: its fruit, and the flower going.)
-        else if (e.stage === 'one fruit') addLog('A fruit is growing on the plant.');
-        else if (e.stage === 'two fruit') addLog('A second fruit is growing on the plant.');
-        else if (e.stage === 'spent') addLog('The flower is over: the plant will bud again.');
-        else if (e.stage === 'one fruit left') break;
-        else if (e.stage !== 'sprout') addLog(`The plant grew: it is ${e.stage === 'leafy' ? 'leafy' : `a ${e.stage}`} now.`);
-        break;
-      case 'watered':
-        addLog(e.by === 'you' ? 'You watered the plant.' : about(e, 'It watered the plant!'), e.by === 'you' ? 'you' : 'learned');
-        break;
-      case 'glimmer':
-        // Two things that go together: the log says so once it was the critter's doing, or the plant under a window.
-        if (e.pair === 'plant and window') addLog('The plant glimmers under the window: it grows faster there.');
-        else if (e.pair === 'doll and bed' && e.by === 'it') addLog(about(e, 'It put the doll by the bed. They glimmer.'), 'learned');
-        else if (e.pair === 'doll and bed') addLog('The doll and the bed glimmer: they go together.');
-        break;
-      case 'squeak':
-        // (Every critter hears a squeak: once is enough in the log, the selected one's start, or the first's.)
-        if (squeaked) break;
-        squeaked = true;
-        playSqueak();
-        addLog(
-          `${e.by === 'you' ? 'You squeezed the doll.' : 'The doll squeaked.'} ${e.fright >= 0.15 ? 'It jumped!' : e.fright >= 0.05 ? 'It flinched.' : 'It barely noticed.'}`,
-          e.by === 'you' ? 'you' : undefined,
-        );
-        break;
-      case 'fell':
-        // (R1: or off the ladder or the high shelf, a small knock.)
-        addLog(about(e, `It fell off the ${e.from ?? 'platform'}!`), 'bad');
+        thrownAt.set(s.objects.find((o) => o.kind === e.kind)?.id ?? -1, now);
         break;
       case 'unseen':
-        // A tap on a thing it can't see from where it is: no pointing (thirteenth pass). Its button still works.
-        // (With two, only the selected one's says so: the other may see it, or not.)
-        if (latest && typeof e.who === 'number' && e.who !== latest.selected) break;
-        unseenHintUntil = performance.now() + UNSEEN_HINT_MS;
-        addLog(about(e, `It can't see the ${thingWord(e.kind)} from here.`));
+        // A tap on a thing it can't see from where it is: no pointing (thirteenth pass). Its button still works. (With two,
+        // only the selected one's says so: the other may see it, or not.)
+        if (typeof e.who !== 'number' || e.who === s.selected) {
+          unseenHintUntil = now + UNSEEN_HINT_MS;
+          unseenKind = e.kind;
+        }
         break;
-      case 'reward':
-        if (e.source === 'a pat') addLog(latest && twoAlive(latest) ? `You patted ${nameOf(latest, critterOf(e) ?? latest.critters[0])}.` : 'You patted it.');
-        break;
-      case 'punishment':
-        if (e.source === 'a scolding') addLog(latest && twoAlive(latest) ? `You scolded ${nameOf(latest, critterOf(e) ?? latest.critters[0])}.` : 'You scolded it.', 'bad');
-        break;
-      // (H2a: the bread box, the fountain and the ice box.)
       case 'pressed':
-        if (!e.gave) clunk.at = performance.now() / 1000;
-        if (e.by === 'you') addLog(e.gave ? 'You pressed the bread box, and out came a loaf of bread.' : 'You pressed the bread box: clunk. A loaf is already out.', 'you');
-        else addLog(e.gave ? 'It pressed the bread box, and out came a loaf of bread!' : 'It pressed the bread box: clunk, nothing came out.', e.gave ? 'learned' : undefined);
+        if (!e.gave) clunk.at = now / 1000;
         break;
-      case 'urnFilled':
-        addLog('The fountain filled the water urn.');
-        break;
-      case 'icebox':
-        addLog(e.put ? `You put the ${thingWord(e.kind)} in the ice box.` : `You took the ${thingWord(e.kind)} out of the ice box.`, 'you');
-        break;
-      // (H3: the fan bot blowing out a flame it came over.)
-      case 'blownOut':
-        addLog(`The fan bot blew out the ${e.kind === 'torch' ? 'torch' : 'candle'}.`);
-        break;
-      // (H2b: the fruit falling, going overripe and going; a fever coming on and passing.)
-      case 'fruit':
-        addLog(e.what === 'fell' ? 'A ripe fruit fell from the plant.' : e.what === 'overripe' ? 'A fruit has gone overripe: wrinkled, with flies over it.' : 'The overripe fruit is gone.');
-        break;
-      case 'sick':
-        addLog(about(e, e.on ? 'It has a fever: it feels hot and achy. Rest, away from the fire, helps.' : 'Its fever is over.'), e.on ? 'bad' : undefined);
+      case 'squeak':
+        // (Every critter hears a squeak: once is enough.)
+        if (!squeaked) playSqueak();
         break;
     }
+    const row = mapEvent(e, logCtx(s, youActed, squeaked, worn));
+    if (e.type === 'squeak') squeaked = true;
+    if (row) critterUI.add(row, e.tick / TICK_HZ, s.selected, now);
   }
 }
 
-/** What the log calls a thing. */
-function thingWord(kind: string): string {
-  return kind === 'jack' ? 'jack-in-the-box' : kind === 'lamp' ? 'lava lamp' : kind === 'food' ? 'apple' : kind === 'soup' ? 'soup bowl' : kind === 'urn' ? 'water urn' : kind === 'breadbox' ? 'bread box' : kind;
+/** What the log mapper needs to know about the room now (logmap.ts). */
+function logCtx(s: SimState, youActed: boolean, squeaked: boolean, worn: boolean): LogCtx {
+  const byId = (id: number | undefined): Critter | undefined => (typeof id === 'number' ? s.critters.find((c) => c.id === id) : undefined);
+  return {
+    two: twoAlive(s),
+    selected: s.selected,
+    nameOf: (id, ever) => {
+      const c = byId(id);
+      return c ? nameOf(s, c, ever) : 'It';
+    },
+    thingLook: (kind) => {
+      const o = s.objects.find((x) => x.kind === kind);
+      return o ? lookOf(o) : '';
+    },
+    wordForThing: (id, kind) => knownWordForKind(critterFor(s, id), kind),
+    wordForVerb: (id, verb) => knownWordForVerb(critterFor(s, id), verb),
+    sigOf: (id) => {
+      const c = byId(id);
+      return c ? critterSig(c) : '';
+    },
+    otherOf: (id) => s.critters.find((c) => c.id !== id && !c.pet.dead)?.id ?? null,
+    meaning: describeMeaning,
+    cryWornNow: () => worn,
+    youActed,
+    squeaked,
+    tepidFrom: s.critters[0]?.genome.heat.bandLow ?? 1 / 3,
+  };
 }
 
 // --- H2a: the bread box's button, the urn's (debug only now), and the ice box ---------------------------------
@@ -1417,67 +1252,25 @@ function fitsIcebox(s: SimState, id: number): boolean {
   return !!o && canGoInIcebox(o.kind) && !(o.kind === 'candle' && o.state === 'lit') && !inIcebox(s, id) && (s.icebox?.length ?? 0) < holds;
 }
 
-el('breadbox').addEventListener('click', () => {
-  const o = thingOf('breadbox');
-  if (o && latest && living(latest).length > 0) client.send({ type: 'toggle', id: o.id });
-});
+// --- Hint: the one next thing to try, as icons and pictures (hints.ts) ------------------------------------------
 
-/** The bread box's button, and the urn's: since H2a the fountain fills the urn, so its refill button is for debugging. */
-function updateSourceTools(s: SimState): void {
-  const debug = el<HTMLInputElement>('debug').checked;
-  badgeOptions.debug = debug;
-  const box = s.objects.find((o) => o.kind === 'breadbox');
-  const button = el<HTMLButtonElement>('breadbox');
-  button.hidden = !box;
-  label(button, box?.state === 'given' ? 'Press the bread box (a loaf is out, so it will only clunk)' : 'Press the bread box: a loaf of bread comes out');
-  if (s.objects.some((o) => o.kind === 'urn')) el<HTMLButtonElement>('urn').hidden = !debug;
-}
-
-// --- Hint: the one next thing to try ---------------------------------------------------------
-
-/** A tap on a thing out of its sight: the hint says so for a few seconds (thirteenth pass). */
-const UNSEEN_HINT = "It can't see that from here. Tap something nearer, or drag it closer. (Its button still works.)";
+/** A tap on a thing out of its sight: the hint says so for a few seconds (thirteenth pass): a crossed eye and the thing. */
 const UNSEEN_HINT_MS = 4000;
 let unseenHintUntil = 0;
+let unseenKind: KindName = 'food';
 
 /**
  * A tap on the empty soup bowl or the empty urn (11/22, Rob couldn't find how to refill them): the hint says where to take
- * it, for a few seconds. Their refill buttons are for debugging.
+ * it, for a few seconds, as picture, arrow, picture. Their refill buttons are for debugging.
  */
 const REFILL_HINT_MS = 7000;
-let refillHint = '';
+let refillNow: Hint | null = null;
 let refillHintUntil = 0;
 function hintForTapped(id: number): void {
   const o = latest?.objects.find((t) => t.id === id);
-  const text =
-    o?.kind === 'soup' && o.state === 'empty'
-      ? 'Empty: drag it right next to the cauldron and it refills in a few seconds.'
-      : o?.kind === 'urn' && o.state === 'empty'
-        ? 'Empty: drag it next to the fountain, by the bed, to refill it.'
-        : '';
-  refillHint = text;
-  refillHintUntil = text ? performance.now() + REFILL_HINT_MS : 0;
+  refillNow = o?.kind === 'soup' && o.state === 'empty' ? refillHint('soup') : o?.kind === 'urn' && o.state === 'empty' ? refillHint('urn') : null;
+  refillHintUntil = refillNow ? performance.now() + REFILL_HINT_MS : 0;
 }
-
-const DOING: Record<string, string> = {
-  wait: 'waiting',
-  come: 'coming over',
-  leave: 'walking away',
-  push: 'pushing',
-  hit: 'hitting',
-  eat: 'eating',
-  rest: 'resting',
-  jump: 'jumping',
-  look: 'having a look',
-  grab: 'picking something up',
-  carry: 'carrying something',
-  drop: 'putting something down',
-  sleep: 'going to sleep',
-  'wake up': 'waking up',
-  climb: 'climbing up',
-  descend: 'climbing down',
-  throw: 'throwing something',
-};
 
 /** Things it threw, and when (for the arc they fly in). */
 const thrownAt = new Map<number, number>();
@@ -1596,164 +1389,56 @@ function playSqueak(): void {
   }
 }
 
-/** The hint as plain text. Parts wrapped in *stars* are shown bold. */
-function hintFor(t: Thinking): string {
-  const known = t.words.filter((w) => w.known);
-  const nouns = known.filter((w) => w.meaning?.kind === 'noun');
-  const verbs = known.filter((w) => w.meaning?.kind === 'verb');
-  const name = known.find((w) => w.meaning?.kind === 'who');
-  const wordFor = (kind: 'noun' | 'verb', what: string): string | null =>
-    known.find((w) => w.meaning?.kind === kind && w.meaning.name === what)?.shown ?? null;
-  const level = (drive: string): number => t.drives.find((d) => d.name === drive)?.level ?? 0;
-  // Gone, or close to it: nothing else matters.
-  if (t.dead) return `It has died: it was too ${t.dead.feeling} for too long. Press *Start a new pet* when you're ready.`;
-  if (t.dying) {
-    return `It is as ${t.dying.feeling} as it can be, and can't take much more (about ${Math.max(1, Math.ceil(t.dying.secondsLeft))} s while you watch). ${remedy(t, t.dying.drive, wordFor('verb', 'sleep'))}`;
-  }
-  if (t.guessing) {
-    const feedTip = level('hunger') >= 0.6 && !wordFor('verb', 'eat') ? ' If you meant eating, *drag the food to it*.' : '';
-    return `It's trying things to work out "${t.guessing}". *Press Pat the moment it does what you meant.* Scold means "no, not that".${feedTip}`;
-  }
-  if (t.unsureOf) {
-    return `It's unsure about "${t.unsureOf}". *Press Pat* to say "yes, that". Or click the thing and say it once more.`;
-  }
-  // Asleep: a word or a pat stirs it, and it may get up. That is how "wake up" gets a meaning.
-  if (t.asleepFor !== null) {
-    const wake = wordFor('verb', 'wake up');
-    const left = Math.max(1, Math.round(t.asleepFor));
-    if (wake) return `It's asleep (it wakes by itself in about ${left} s). Say *${wake}* to wake it.`;
-    return `It's asleep (it wakes by itself in about ${left} s). To teach *wake up*: say *wake up*. Talking stirs it; if it gets up, press *Pat*. If it sleeps on, say it again.`;
-  }
-  // Tapped: the next word is about the pet itself. Until it has a name, that is its name, whatever it feels.
-  if (t.selected) {
-    if (!name) return 'You tapped it: the next word is *its name*. Say the name, then press *Pat*.';
-    return t.feeling
-      ? `You tapped it, and it is feeling ${t.feeling.adjective}. Say a word for that, then press *Pat*.`
-      : 'You tapped it: the next word is about the pet itself. Say it, then press *Pat*.';
-  }
-  const anyFeelingWord = known.some((w) => w.meaning?.kind === 'feel');
-  // "Plainly" is the pet's own level for treating a word as being about the feeling. A tap means its name until it has one.
-  const plainFeeling = name && t.feeling && t.feeling.plain && !t.feeling.wordKnown && !anyFeelingWord ? t.feeling : null;
-  const teachFeeling = plainFeeling
-    ? `*tap the pet*, say *${plainFeeling.adjective}*, then press *Pat*`
-    : '';
-  // A need comes before the next lesson.
-  // An ill pet only mends once its needs are well down, so the hints start sooner for it.
-  if (level('hunger') >= (t.ill ? 0.5 : 0.6) && !(t.doing === 'eat' && t.lookingAt === 'food')) {
-    const eat = wordFor('verb', 'eat');
-    const food = wordFor('noun', 'food');
-    const state = t.lows.some((l) => l.drive === 'hunger') ? "It's in a stupor because it has gone hungry too long." : "It's hungry. It will bite things to find out what is food.";
-    if (eat && food) {
-      const more = plainFeeling?.drive === 'hunger' ? ` Or teach it to say so: ${teachFeeling}.` : '';
-      return `${state} Tell it: *${eat} ${food}*.${more}`;
-    }
-    if (eat) return `${state} Tell it: *${eat}*. Or *drag the food to it*.`;
-    return `${state} *Drag the food to it* and it will eat from your hand. While it chews, say *eat* and press *Pat*.`;
-  }
-  if (level('tiredness') >= (t.ill ? 0.5 : 0.75) && !(t.doing === 'rest' || t.doing === 'sleep')) {
-    const sleep = wordFor('verb', 'sleep') ?? wordFor('verb', 'rest');
-    const bed = wordFor('noun', 'bed');
-    // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet. Say what is keeping it off the bed.)
-    if (t.bedKeptAwakeBy) {
-      const [reason, fix] = keptAwake(t.bedKeptAwakeBy);
-      const tell = sleep ? `tell it *${sleep}${bed ? ` ${bed}` : ''}*` : 'teach it a word for sleeping';
-      return `It's worn out, and it won't go to sleep on the bed by itself while ${reason}. ${capFirst(fix ? `${fix}, or ${tell}` : tell)}.`;
-    }
-    if (sleep) {
-      const more = plainFeeling?.drive === 'tiredness' ? ` Or teach it to say so: ${teachFeeling}.` : '';
-      return `It's worn out. Tell it: *${sleep}${bed ? ` ${bed}` : ''}*.${more}`;
-    }
-    return "It's worn out. Teach it a word for sleeping: say *sleep* with nothing clicked, and *pat it the moment it curls up to sleep*.";
-  }
-  // In a low state (other than from hunger or tiredness, which have their own hints above): what helps.
-  const low = t.lows.find((l) => l.drive !== 'hunger' && l.drive !== 'tiredness' && level(l.drive) > 0.6);
-  if (low) return `It's in ${low.state}: it has been ${low.feeling} too long. ${remedy(t, low.drive, wordFor('verb', 'sleep'))}`;
-  // It just cried out and has no word for that cry: a word said now, and a pat, becomes its word for it.
-  if (t.yelp && !t.yelp.wordKnown && t.yelp.recent && known.length > 0 && !t.ill) {
-    const hurt = t.yelp.name === 'hurt';
-    // (Pass 15: no pat needed. Said straight after the cry a few times, the word becomes its word for it, and then saying
-    // it works a little like the button. A word it doesn't know yet, since one it uses has to lose its meaning first.)
-    return `It just ${hurt ? 'yelped' : 'squealed'}. *Say a word it doesn't know right now* (like *${hurt ? 'no' : 'good'}*). Do it each time it ${hurt ? 'yelps' : 'squeals'}: after about three, saying it works a little like *${hurt ? 'Scold' : 'Pat'}*.`;
-  }
-  if (level('loneliness') >= 0.6 && name && !t.ill && t.lookingAt !== 'hand') {
-    return `It's lonely. Hold your pointer over the room (on a phone, touch the floor) and say *${name.shown}*: it comes to your hand. A pat helps too.`;
-  }
-  if (t.ill) {
-    const names = [...new Set(t.lows.map((l) => l.state))].join(' and ');
-    return `It's still in ${names}, but it has what it needs now. Give it a little while (soup helps it get over it faster).`;
-  }
-  if (known.length === 0) {
-    return 'It knows no words yet. Give it a name: *tap the pet*, say a name (type it and press Enter, or use the mic), then press *Pat*.';
-  }
-  if (!name) {
-    return 'Give it a name: *tap the pet*, say the name, then press *Pat*.';
-  }
-  if (nouns.length === 0) {
-    return `It knows its name, "${name.shown}". Now a thing: *click the ball*, say *ball*, then press *Pat*.`;
-  }
-  if (verbs.length === 0) {
-    return `It knows "${known[0].shown}". Now an action: *don't click anything*, just say a word like *push* or *sleep*. It will start trying things (right now it is ${DOING[t.doing] ?? t.doing}). *Pat it the moment it does what you meant.*`;
-  }
-  if (plainFeeling) {
-    return `It's feeling ${plainFeeling.adjective}. To teach it a word for that: ${teachFeeling}.`;
-  }
-  if (nouns.length > 0) {
-    return `Try *${name.shown} ${verbs[0].shown} ${nouns[0].shown}*. Two words can be one: try teaching *lie down* or *wake up*. Scold it when it does something you don't want.`;
-  }
-  return 'Click a thing and say its name. Say a word with no click to teach an action, then pat when it gets it right.';
-}
-
-/** What helps each feeling, for the hints. */
-const REMEDY: Record<string, string> = {
-  hunger: '*Drag the apple to it*, or give it soup.',
-  tiredness: 'Let it sleep: the bed is best. A *Pat* helps a little.',
-  boredom: 'Give it something to do: the ball, *switch the lava lamp on*, or *press the jambox*.',
-  loneliness: '*Pat it*, hold your pointer by it, or *squeeze the doll*.',
-  distress: 'Soup calms it, and so do a squeak of the doll, the trampoline and music.',
-  pain: 'Soup is the best thing for it. Resting on the bed helps slowly.',
-  fear: '*Pat it*, or hold your pointer by it. Cuddling the doll, sleep and soup help too.',
-};
 
 /**
- * What to do about a feeling. For tiredness, when something keeps it from going to sleep on the bed by itself (Rob,
- * 11/20: it only sleeps by itself somewhere dark and quiet), name it and say how to fix it.
+ * Show a hint: icons and pictures, and the sentence only while Aa is on (or for a warning or a death, which stay words).
+ * *Starred* parts of the sentence are bold, and player text is never treated as markup.
  */
-function remedy(t: Thinking, drive: string, sleepWord: string | null): string {
-  if (drive !== 'tiredness' || !t.bedKeptAwakeBy) return REMEDY[drive] ?? '';
-  const [reason, fix] = keptAwake(t.bedKeptAwakeBy);
-  const tell = sleepWord ? `say *${sleepWord}*` : 'teach it a word for sleep';
-  return `It won't go to sleep on the bed by itself while ${reason}: ${fix ? `${fix}, or ${tell}` : tell}. By itself it only sleeps somewhere dark and quiet.`;
-}
-
-/**
- * What keeps it from going to sleep on the bed by itself, in words, and what the player can do about it. (A thing's
- * light or sound does it, from its `senses`: a new thing that gives off either gets the plain words below until it has
- * its own here.)
- */
-const KEPT_AWAKE_BY: Partial<Record<NonNullable<Thinking['bedKeptAwakeBy']>, [string, string | null]>> = {
-  lamp: ["the lava lamp's light is on the bed", '*switch the lava lamp off*'],
-  candle: ["the candle's light reaches the bed", '*blow the candle out*'],
-  jambox: ['the music is playing near the bed', '*turn the jambox off*'],
-  window: ['the bed is by a window', null],
-};
-const keptAwake = (by: NonNullable<Thinking['bedKeptAwakeBy']>): [string, string | null] =>
-  KEPT_AWAKE_BY[by] ?? [`the ${by} is too near the bed`, `*move the ${by} away*`];
-
-/** "*switch it off*" → "*Switch it off*". */
-const capFirst = (text: string): string => text.replace(/^(\*?)(.)/, (_, star: string, c: string) => star + c.toUpperCase());
-
-/** Show a hint, turning *starred* parts bold without ever treating player text as HTML. */
-function showHint(text: string): void {
+let lastHintKey = '';
+function showHint(h: Hint | null, s: SimState): void {
   const box = el('hint');
+  const withText = !!h && (h.always || englishOn());
+  const key = h ? `${JSON.stringify(h.seq)}|${withText}|${withText ? h.text : ''}` : '';
+  if (key === lastHintKey) return;
+  lastHintKey = key;
   box.textContent = '';
-  text.split('*').forEach((part, i) => {
-    if (!part) return;
-    if (i % 2 === 1) {
-      const b = document.createElement('b');
-      b.textContent = part;
-      box.append(b);
-    } else box.append(part);
-  });
+  box.hidden = !h;
+  if (!h) return;
+  putItems(box, s, h.seq, { icon: 28, pic: 36, wordClass: 'hw', labelClass: 'hl' });
+  if (withText) {
+    const text = make('span', 'htext');
+    h.text.split('*').forEach((part, i) => {
+      if (!part) return;
+      if (i % 2 === 1) text.append(make('b', '', part));
+      else text.append(part);
+    });
+    box.append(text);
+  }
+}
+
+// --- The feeling over a critter, tapped (SC) --------------------------------------------------------------------
+
+/** The popover for a feeling: whose, which, and until when. */
+let feelPop: { who: number; drive: number; until: number } | null = null;
+const FEELPOP_MS = 8000;
+const popBox = el('feelpop');
+function hideFeelPop(): void {
+  feelPop = null;
+  popBox.hidden = true;
+}
+/** Fill and place the popover (called every panel update, so its number and its minutes are live). */
+function refreshFeelPop(s: SimState): void {
+  if (!feelPop || performance.now() > feelPop.until) return hideFeelPop();
+  const me = s.critters.find((c) => c.id === feelPop!.who && !c.pet.dead);
+  if (!me) return hideFeelPop();
+  const d = feelPop.drive;
+  popBox.replaceChildren(feelPopContent(FEELINGS[DRIVES[d]], me.chem.drives[d], me.genome.low.above, (me.pet.low?.[d] ?? 0) > 0, feelings.minutes(me, d)));
+  popBox.hidden = false;
+  const cw = canvas.clientWidth;
+  const x = ((roomToPx(me.pet.x) - camX) / viewW) * cw;
+  const y = (crownY(me) / STAGE_H) * canvas.clientHeight;
+  popBox.style.left = `${Math.round(Math.min(cw - popBox.offsetWidth - 4, Math.max(4, x - popBox.offsetWidth / 2)))}px`;
+  popBox.style.top = `${Math.round(Math.max(4, y - 88 - popBox.offsetHeight))}px`;
 }
 
 // --- Frames ------------------------------------------------------------------------------
@@ -1774,12 +1459,12 @@ debugBox.addEventListener('change', () => {
     // Not remembered: fine.
   }
 });
-const panel = new Panel((word) => client.send({ type: 'forget', word }), () => debugBox.checked);
+const feelings = new Feelings(el('feelings'));
+const wordsUI = new WordsUI();
 let previous: Previous | null = null;
 let current: Previous | null = null;
 let lastPanelAt = 0;
 let lastSaveAt = 0;
-let lastHint = '';
 
 function save(): void {
   try {
@@ -2011,6 +1696,7 @@ function onFrame(frame: Frame): void {
     else if (hover.x > camX + viewW - edge) setCam(camX + 12, true);
   }
   followPet(frame.state);
+  badgeScale.k = canvas.clientWidth > 0 ? canvas.clientWidth / viewW : 1;
   draw(ctx, frame.state, {
     time: now / 1000,
     alpha: frame.alpha,
@@ -2028,23 +1714,29 @@ function onFrame(frame: Frame): void {
     patBadge: badgeNow(frame.state, now),
     names: namesOf(frame.state),
     thrown: thrownSeconds(now),
+    english: englishOn(),
   });
   drawMinimap(mctx, frame.state, camX, viewW, minimap.clientWidth, minimap.clientHeight);
-  drawPortrait(frame.state, now / 1000);
 
   // The panel is text and bars: five updates a second is plenty.
   if (now - lastPanelAt > 200) {
     lastPanelAt = now;
-    panel.update(frame.thinking, (id) => nameOf(frame.state, frame.state.critters.find((c) => c.id === id) ?? frame.state.critters[0]));
-    updateRoomTools(frame.state);
-    updateSourceTools(frame.state);
+    const s = frame.state;
+    const me = selectedCritter(s);
+    const other = s.critters.find((c) => c !== me && !c.pet.dead);
+    feelings.track(s);
+    feelings.update(me, frame.thinking);
+    const pairs = other ? [{ a: me, b: other, value: me.social.affinity }, { a: other, b: me, value: other.social.affinity }] : [];
+    critterUI.update(s, frame.thinking, me, nameOf(s, me), now, pairs);
+    wordsUI.update(s, frame.thinking, me, other, debugBox.checked, (word) => client.send({ type: 'forget', word }));
+    updateRoomTools(s);
     syncTune();
     updateCard();
-    const hint = now < refillHintUntil ? refillHint : now < unseenHintUntil ? UNSEEN_HINT : hintFor(frame.thinking);
-    if (hint !== lastHint) {
-      lastHint = hint;
-      showHint(hint);
-    }
+    refreshFeelPop(s);
+    const sig = critterSig(me);
+    const hint =
+      now < refillHintUntil && refillNow ? refillNow : now < unseenHintUntil ? unseenHint(unseenKind, s.objects.find((o) => o.kind === unseenKind)?.state ?? '') : buildHint(frame.thinking, { me: me.id, sig });
+    showHint(hint, s);
   }
   if (now - lastSaveAt > 5000 && seedParam === null) {
     lastSaveAt = now;
@@ -2065,7 +1757,7 @@ if (import.meta.env.DEV) {
 
 // A small link to the dashboard's things tab (where the numbers can be edited) while the dev server is running (nothing of it in a built copy).
 if (import.meta.env.DEV) {
-  const tools = document.querySelector('.top .tools');
+  const tools = document.getElementById('pagefoot');
   if (tools) {
     const a = document.createElement('a');
     a.href = '/dashboard/#things';
@@ -2076,3 +1768,24 @@ if (import.meta.env.DEV) {
     tools.appendChild(a);
   }
 }
+
+// --- Aa, and where the log lives (SC) ----------------------------------------------------------------------------
+
+applyEnglish();
+onEnglish(() => {
+  critterUI.refresh();
+  lastHintKey = '';
+});
+
+// On a phone the log is inside the critter section; on a wide screen it sits under the room, on the left.
+const logBox = el('log');
+const critterBody = document.querySelector<HTMLElement>('#critter .foldbody')!;
+function placeLog(): void {
+  const home = narrowScreen.matches ? critterBody : el('logdock');
+  if (logBox.parentElement !== home) home.append(logBox);
+  logBox.classList.add('logrows');
+  // (The critter section starts open on a wide screen, where there is room for it, and folded on a phone.)
+}
+placeLog();
+narrowScreen.addEventListener('change', placeLog);
+el<HTMLDetailsElement>('critter').open = !narrowScreen.matches;

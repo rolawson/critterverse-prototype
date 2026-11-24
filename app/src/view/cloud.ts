@@ -23,7 +23,7 @@ import type { SimState } from '../core/index.ts';
 import { TICK_HZ, teachingReport } from '../core/index.ts';
 import type { LifeRecord, Lives } from './lives.ts';
 import { isRecord, stampOf, tidy } from './lives.ts';
-import { describeMeaning } from './panel.ts';
+import { describeMeaning } from './meaning.ts';
 
 /** The few calls this uses of the artifact's database (its full contract is the platform's db.d.ts). */
 interface Snap {
