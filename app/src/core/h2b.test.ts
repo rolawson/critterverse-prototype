@@ -434,7 +434,7 @@ describe('H2b: saves (version 17)', () => {
     // (H3: five fruit, and the spare loaves and the fan bot too.)
     expect(fruits(state)).toHaveLength(5);
     expect(fruits(state).every((o) => !o.present)).toBe(true);
-    expect(notes.addedThings.sort()).toEqual(['bread', 'fan', 'fruit']);
+    expect(notes.addedThings.sort()).toEqual(['bread', 'fan', 'flower', 'fruit', 'leaf']);
     expect(thing(state, 'plant').state).toBe('flower');
     // It carries on: the plant goes on to fruit. (Back where it stood before H3, away from the windows, as this test was
     // written for.)

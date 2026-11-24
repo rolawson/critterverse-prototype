@@ -507,7 +507,7 @@ describe('saves and cards', () => {
     // (Thirteenth pass: and the plant and the water urn. H1: the torch and the cauldron. H2a: and the bread box, the
     // fountain and the basket (the ice box since H3); its apple is the loaf now. H2b: the plant's fruit. H3: the fan bot
     // and the spare loaves.)
-    expect(notes.addedThings.sort()).toEqual(['bread', 'breadbox', 'cauldron', 'fan', 'fountain', 'fruit', 'icebox', 'jambox', 'plant', 'platform', 'soup', 'torch', 'urn']);
+    expect(notes.addedThings.sort()).toEqual(['bread', 'breadbox', 'cauldron', 'fan', 'flower', 'fountain', 'fruit', 'icebox', 'jambox', 'leaf', 'plant', 'platform', 'soup', 'torch', 'urn']);
     expect(notes.breadForApple).toBe(true);
     expect(loaded.objects.some((o) => o.kind === 'food')).toBe(false);
     // (One loaf out; H3's three spares away.)

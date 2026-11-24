@@ -25,6 +25,7 @@ import { toggleTorch } from './things/fire.ts';
 import { pressBreadBox } from './things/bread.ts';
 import { putInIcebox, switchIcebox, takeFromIcebox } from './things/icebox.ts';
 import { switchFan } from './things/fan.ts';
+import { pull } from './things/tea.ts';
 
 /**
  * What the player did, for every critter it reaches (C1a, MC9): every critter hears words, and anything done to the room
@@ -130,6 +131,10 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
         if (c.put) putInIcebox(s, c.id, ev);
         else takeFromIcebox(s, c.id, ev);
       }
+      break;
+    case 'pull':
+      // (TE: you pull a leaf or the flower off the plant.)
+      if (Number.isInteger(c.id)) pull(s, c.id, ev);
       break;
   }
 }

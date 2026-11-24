@@ -27,10 +27,10 @@ import { tickBareView, tickHand, tickSeen } from './sight.ts';
 import { tickGlimmer } from './things/glimmers.ts';
 import { tickCandle } from './things/light.ts';
 import { tickMusic } from './things/music.ts';
-import { tickCure, tickPlant } from './things/plant.ts';
+import { tickCure, tickPlant, tickPlantCure } from './things/plant.ts';
 import { tickFire } from './things/fire.ts';
 import { tickBodyHeat, tickFoodHeat } from './heat.ts';
-import { syncBreadBox } from './things/bread.ts';
+import { syncBreadBox, tickBread } from './things/bread.ts';
 import { tickFountain, tickFountainSound } from './things/fountain.ts';
 import { tickFruit } from './things/fruit.ts';
 import { tickFan } from './things/fan.ts';
@@ -148,7 +148,12 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   // (H2a: the fountain fills the urn by it; the bread box follows whether a loaf is out.)
   tickFountain(s, ev);
   syncBreadBox(s);
-  eachLiving(s, ev, (me) => tickCure(s, me));
+  // (FD: bread going stale; and the plant's slow cure.)
+  tickBread(s, ev);
+  eachLiving(s, ev, (me) => {
+    tickCure(s, me);
+    tickPlantCure(s, me, ev);
+  });
   tickGlimmer(s);
   // (Tilting its head over a word it is torn about, it holds still: pass 15.)
   const tilting = new Map<number, boolean>();

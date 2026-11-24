@@ -38,6 +38,7 @@ function roomWith(kind: string, state: string): SimState {
   // (H2a: the bread box is ready only while no loaf is out; it follows the loaf every tick.)
   if (kind === 'breadbox' && state === 'ready') s.objects.find((x) => x.kind === 'bread')!.present = false;
   // (H2b: the fruit is away on the plant until it falls: put it on the floor, fallen just now.)
+  if (kind === 'leaf' || kind === 'flower') s.objects.find((x) => x.kind === kind)!.present = true;
   if (kind === 'fruit') {
     o.present = true;
     o.fellAt = s.tick;

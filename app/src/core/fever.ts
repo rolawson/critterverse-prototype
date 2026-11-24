@@ -59,7 +59,8 @@ function resting(me: Critter): boolean {
 export function feverPace(s: SimState, me: Critter): number {
   const f = me.genome.sick.fever;
   const air = tempTrait(me.genome, airFor(s, me));
-  return (resting(me) ? f.restTimes : 1) * (air === HOT ? f.byFireTimes : air === COLD ? f.coolTimes : 1);
+  // (FD: and the plant's slow cure hurries it along.)
+  return (me.pet.plantCureUntil > s.tick ? me.genome.world.plantCureFeverTimes : 1) * (resting(me) ? f.restTimes : 1) * (air === HOT ? f.byFireTimes : air === COLD ? f.coolTimes : 1);
 }
 
 /**

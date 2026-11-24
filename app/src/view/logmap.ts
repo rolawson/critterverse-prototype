@@ -355,6 +355,19 @@ function mapInner(e: SimEvent, ctx: LogCtx): LogRow | null {
       });
     case 'blownOut':
       return row('blownOut', { icons: ['hit', 'gone'], pics: [thing('fan', 'on'), thing(e.kind === 'torch' ? 'torch' : 'candle', 'out')], english: `The fan bot blew out the ${e.kind === 'torch' ? 'torch' : 'candle'}.` });
+    case 'pulled':
+      return row('pulled', { tone: 'you', icons: ['hand', 'grab'], pics: [thing(e.kind), thing('plant', 'leafy')], english: `You pulled ${e.kind === 'leaf' ? 'a leaf' : 'the flower'} off the plant.` });
+    case 'tea':
+      return row('tea', {
+        tone: e.by === 'you' ? 'you' : 'learned',
+        actor: e.by === 'you' ? null : actor,
+        icons: e.by === 'you' ? ['hand', 'arrow'] : ['arrow'],
+        pics: [thing(e.part, e.part === 'fruit' ? 'ripe' : ''), thing('urn', 'tea')],
+        english: e.by === 'you' ? `You put the ${thingName(e.part)} in the hot water: tea.` : about(ctx, who, `It put the ${thingName(e.part)} in the hot water: tea!`),
+        notable: e.by === 'it',
+      });
+    case 'stale':
+      return row('stale', { icons: ['arrow'], pics: [thing('bread', 'stale')], english: 'The loaf has gone stale: sunken and cracked, with crumbs round it.' });
     case 'fruit':
       return row('fruit', {
         icons: e.what === 'gone' ? ['gone'] : ['arrow'],

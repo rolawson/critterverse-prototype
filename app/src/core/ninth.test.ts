@@ -201,7 +201,7 @@ describe('old saves in the new room', () => {
       expect(state.room).toBe('full');
       // (H1: the torch and the cauldron. H2a: and the bread box, the fountain and the ice box; its apple is the loaf now.
       // H2b: the plant's fruit.)
-      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox', 'plant', 'urn', 'torch', 'cauldron', 'breadbox', 'fountain', 'icebox', 'fruit', 'bread', 'fan']);
+      expect(notes.addedThings).toEqual(['candle', 'jack', 'doll', 'lamp', 'trampoline', 'hand', 'platform', 'soup', 'jambox', 'plant', 'urn', 'torch', 'cauldron', 'breadbox', 'fountain', 'icebox', 'fruit', 'leaf', 'flower', 'bread', 'fan']);
       // (Since the tenth pass the full room is wider, and its things have new places.)
       expect(notes.respread).toBe(true);
       expect(notes.gaveEatingUrge).toBe(false);

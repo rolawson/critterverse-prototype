@@ -324,6 +324,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     me.pet.patsAsleep.every((t) => Number.isInteger(t)) &&
     int(me.pet.cureUntil) &&
     numbers(me.pet.cureDrives, D) &&
+    int(me.pet.plantCureUntil) &&
     expectations(me.pet.expects, D) &&
     !!me.pet.letDown &&
     (me.pet.letDown.kind === '' || (KINDS as readonly string[]).includes(me.pet.letDown.kind)) &&
@@ -370,6 +371,10 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (o.temp === undefined || (whole(o.temp) && o.temp >= 0 && o.temp <= 1)) &&
         // (11/22: the cauldron's own warmth, 0 to 1. Only the cauldron has one.)
         (o.warmth === undefined || (o.kind === 'cauldron' && whole(o.warmth) && o.warmth >= 0 && o.warmth <= 1)) &&
+        // (TE: when a leaf used up has grown back. Only a leaf has one.)
+        (o.growsAt === undefined || (o.kind === 'leaf' && int(o.growsAt))) &&
+        // (FD: how long a loaf has aged. Only a loaf has one.)
+        (o.agedSec === undefined || (o.kind === 'bread' && whole(o.agedSec) && o.agedSec >= 0)) &&
         (o.byFire === undefined || typeof o.byFire === 'boolean') &&
         (o.fillsAt === undefined || int(o.fillsAt)) &&
         // (H2b: a fruit off the plant has the tick it fell, no later than now; one on the plant is away. Only fruit fall.)

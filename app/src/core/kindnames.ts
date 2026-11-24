@@ -29,6 +29,9 @@ export const KIND_NAMES: Record<KindName, string> = {
   icebox: 'Ice box',
   // H2b.
   fruit: 'Fruit',
+  // TE.
+  leaf: 'Leaf',
+  flower: 'Flower',
   // H3.
   fan: 'Fan bot',
 };

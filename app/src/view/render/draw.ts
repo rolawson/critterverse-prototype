@@ -174,11 +174,13 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
   s.objects.forEach((o, i) => {
     if (o.id === dragged || o.id !== opt.openBadge) return;
     const b = badgeSpot(s, o, objPx[i]);
-    if (!b) return;
-    const hot = !!opt.hover && controlAt(s, opt.hover.x, opt.hover.y, opt.openBadge) === o.id;
-    drawBadge(ctx, b.x, b.y, b.icon, hot);
+    if (b) {
+      const hot = !!opt.hover && controlAt(s, opt.hover.x, opt.hover.y, opt.openBadge) === o.id;
+      drawBadge(ctx, b.x, b.y, b.icon, hot);
+    }
     // (H3: the ice box's buttons for what is in it, a row above it, each with a small picture of the thing and its name.)
-    if (o.kind === 'icebox') {
+    // (TE: and the plant's, for what can be pulled off it.)
+    if (o.kind === 'icebox' || o.kind === 'plant') {
       for (const spot of iceboxItemSpots(s, o, objPx[i])) {
         const kept = s.objects.find((t) => t.id === spot.id);
         if (!kept) continue;
@@ -255,10 +257,12 @@ function drawItemButton(ctx: CanvasRenderingContext2D, s: SimState, o: SimState[
   ctx.save();
   ellipse(ctx, x, y, ITEM_R - 2, ITEM_R - 2);
   ctx.clip();
-  const k = 0.36;
+  // (TE: the leaf and the flower are small and low, so they are drawn bigger.)
+  const small = o.kind === 'leaf' || o.kind === 'flower';
+  const k = small ? 0.8 : 0.36;
   ctx.translate(x, y);
   ctx.scale(k, k);
-  ctx.translate(-x, -(FLOOR_Y - 28));
+  ctx.translate(-x, -(FLOOR_Y - (small ? (o.kind === 'leaf' ? -1 : 2) : 28)));
   drawThing(ctx, s, { ...o, present: true, on: -1 }, x, time);
   ctx.restore();
   // (Its name only with Aa on: the picture is what tells it apart.)

@@ -153,6 +153,15 @@ export const SIM_NOTES: ({ note: string } & SourceWay)[] = [
   // 11/22: warm bread. The plain bite is the loaf's own row; the warm one is worked out from it.
   { note: 'ate a bite of the warm bread (warm and cosy)', source: 'Bread', how: 'ate a bite of the warm bread (warm and cosy)' },
   { note: 'ate a bite of the warm bread (warm and cosy), for nothing', source: 'Bread', how: 'ate a bite of the bread, when it eases nothing' },
+  // TE: the picked flower.
+  { note: 'ate the picked flower (it feels better)', source: 'Flower', how: 'ate the picked flower while low: a bite' },
+  { note: 'ate the picked flower (bitter)', source: 'Flower', how: 'ate the picked flower while well: bitter' },
+  // TE: cold tea is worked out from the tea's own row.
+  { note: 'drank the cold tea (soothing)', source: 'Water urn', how: 'drank the cold tea (soothing)' },
+  { note: 'drank the cold tea (soothing), for nothing', source: 'Water urn', how: 'drank the tea (soothing), when it eases nothing' },
+  // FD: stale bread, and the plant's slow cure is quiet (a drift), so it has no note.
+  { note: 'ate a bite of the stale bread', source: 'Bread', how: 'ate a bite of the stale bread' },
+  { note: 'ate a bite of the stale bread, for nothing', source: 'Bread', how: 'ate a bite of the bread, when it eases nothing' },
   // (C1a: 'nuzzled by the other critter' and 'swatted by the other critter' happen only with two critters in the room,
   // which the score doesn't count yet: SCORED_KINDS in balance.ts.)
 ];

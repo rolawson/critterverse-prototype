@@ -1,6 +1,8 @@
 // The round buttons drawn over the room: a thing's button after you tap it (light it, shut it, squeeze it, play, fill, switch),
 // and the Pat and Scold buttons beside a critter. Where each sits, and whether a point is on one.
 
+import { pullable } from '../../core/index.ts';
+import { PLANT_STEM, plantStage } from './garden.ts';
 import type { Critter, SimState } from '../../core/index.ts';
 import { FLOOR_Y, PLATFORM_TOP, ellipse, roomToPx, standPx, view } from './stage.ts';
 import { wallSpotIndex } from '../../core/index.ts';
@@ -341,7 +343,8 @@ export function patBadgeAt(s: SimState, who: number, px: number, py: number): 'p
 /** Does this thing have a button right now (so a tap on it opens one)? */
 export function hasControl(s: SimState, id: number): boolean {
   const o = s.objects.find((t) => t.id === id);
-  return !!o && badgeSpot(s, o, roomToPx(o.x)) !== null;
+  // (TE: the plant has only its picture buttons.)
+  return !!o && (badgeSpot(s, o, roomToPx(o.x)) !== null || pullable(s, o).length > 0);
 }
 
 /** How far apart the ice box's item buttons sit, and how high above it (stage pixels). */
@@ -353,14 +356,20 @@ const ITEM_UP = 92;
  * above it, one for each thing, first put in on the left. Shown with its switch, after you tap it.
  */
 export function iceboxItemSpots(s: SimState, box: SimState['objects'][number], x: number): { x: number; y: number; id: number }[] {
-  const inside = s.icebox ?? [];
   const lift = heldLift(s, box);
+  // (TE: and the plant's, above its top: a leaf and the flower, whichever can be pulled.)
+  if (box.kind === 'plant') {
+    const parts = pullable(s, box);
+    const up = 34 + PLANT_STEM[plantStage(box.state)] + 46;
+    return parts.map((o, i) => ({ x: x + (i - (parts.length - 1) / 2) * ITEM_GAP, y: FLOOR_Y - up - lift, id: o.id }));
+  }
+  const inside = s.icebox ?? [];
   return inside.map((id, i) => ({ x: x + (i - (inside.length - 1) / 2) * ITEM_GAP, y: FLOOR_Y - ITEM_UP - lift, id }));
 }
 
 /** Is this point on one of the ice box's item buttons, while its buttons show (`open` is the ice box)? The thing's id. */
 export function iceboxItemAt(s: SimState, px: number, py: number, open: number | null | undefined): number | null {
-  const box = s.objects.find((o) => o.id === open && o.kind === 'icebox');
+  const box = s.objects.find((o) => o.id === open && (o.kind === 'icebox' || o.kind === 'plant'));
   if (!box) return null;
   for (const b of iceboxItemSpots(s, box, roomToPx(box.x))) if (Math.hypot(px - b.x, py - b.y) < ITEM_R + 6) return b.id;
   return null;

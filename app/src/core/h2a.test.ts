@@ -183,7 +183,7 @@ describe('H2a: bread in place of the apple (TE13)', () => {
     expect(loaded.version).toBe(20);
     expect(notes.breadForApple).toBe(true);
     // (H3: and the fan bot, and the spare loaves.)
-    expect(notes.addedThings.sort()).toEqual(['bread', 'breadbox', 'cauldron', 'fan', 'fountain', 'fruit', 'icebox', 'torch']);
+    expect(notes.addedThings.sort()).toEqual(['bread', 'breadbox', 'cauldron', 'fan', 'flower', 'fountain', 'fruit', 'icebox', 'leaf', 'torch']);
     expect(loaded.objects.some((o) => o.kind === 'food')).toBe(false);
     const loaf = thing(loaded, 'bread');
     expect(loaf.cls).toBe(C('food'));

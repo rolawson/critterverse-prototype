@@ -108,6 +108,7 @@ export function newborn(id: number, genome: Genome, x: number, born = 0): Critte
       patsAsleep: [],
       cureUntil: -1,
       cureDrives: zeros(DRIVES.length),
+      plantCureUntil: -1,
       expects: {},
       letDown: { kind: '', drive: -1, until: -1 },
       tiltUntil: -1,
