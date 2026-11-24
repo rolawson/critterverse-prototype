@@ -239,7 +239,9 @@ describe('what is sent, and by whom', () => {
     await settle();
     // The same slot and the same record go on: nothing new was made.
     expect([...docs.keys()].filter((k) => k.includes('/life/'))).toEqual([`lives/u_rob/life/${life}`]);
-    expect(docs.get(`saves/${before.lives.browser()}/parts/0`)!.text).toBe(serialize(after.s));
+    // (A save near 200 KB goes in more than one part: FL's made this one cross it.)
+    const parts = docs.get(`saves/${before.lives.browser()}`)!.parts as number;
+    expect(Array.from({ length: parts }, (_, i) => docs.get(`saves/${before.lives.browser()}/parts/${i}`)!.text).join('')).toBe(serialize(after.s));
   });
 
   it('nothing is sent while it looks, and an untouched newborn never stands in for a kept game', async () => {

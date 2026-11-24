@@ -2598,23 +2598,23 @@ Rob, 11/23: players' critters die too fast, worst while being taught; "before we
 - **The high shelf is 26 wide** (was 20), as long as the wall and the platform beside it allow. A shelf the player put against the wall comes in on load. The platform stays 28: it climbs onto the middle and never came near its ends.
 - **Hungry, it comes down** (an inborn pull, 0.6; not in HQ's design). See below.
 
-**Staying high, worked out first (HQ's point 5).** Up there boredom falls 0.03 a second and nothing calls it down (-0.6 against coming down), so staying outpaid falls 2 to 9 times. With no falls in the middle, staying costs nothing at all: left alone, time up high went from 6% to 15%, and they starved up there (7.6 of 30 dead by 20 minutes; 5.9 before). So hunger now calls it down. What is left: while taught it's up high 57% of the time (45% before), and one stayed 31 minutes, because you feed it by hand up there.
+**Staying high, worked out first (HQ's point 5).** Up there boredom falls 0.03 a second and nothing calls it down (-0.6 against coming down), so staying outpaid falls 2 to 9 times. With no falls in the middle, staying costs nothing at all: left alone, time up high went from 6% to 15%, and they starved up there (7.6 of 30 dead by 20 minutes; 5.9 before, on TU alone). So hunger now calls it down. What is left: while taught it's up high 56% of the time (45% before), and one stayed 31 minutes, because you feed it by hand up there.
 
-**Measured** (full room, harm dial 75%, Rob's effect numbers, same seeds 1 to 300; before is TU and main 6fb85f9 together; `node scripts/fl.ts`). The stand-in player teaches twelve words nonstop and cares 25 s after a feeling goes low.
+**Measured** (full room, harm dial 75%, Rob's effect numbers, same seeds 1 to 300; before is main 24b90c3 (TU, SL, FD and TE in); `node scripts/fl.ts`). The stand-in player teaches twelve words nonstop and cares 25 s after a feeling goes low.
 
 | | before | FL |
 |---|---|---|
 | Taught nonstop: half are dead at | 14.9 min | **30.3 min** |
-| ... dead by 10 / 20 / 40 min, of 30 | 1.1 / 24.9 / 29.2 | 0 / 4.2 / 20.5 |
+| ... dead by 10 / 20 / 40 min, of 30 | 1.1 / 24.9 / 29.2 | 0 / 4.3 / 20.6 |
 | ... falls a critter (high shelf, platform, ladder) | 9.6 (8.9, 0.3, 0.4) | 3.6 (2.8, 0, 0.8) over twice the life |
-| ... up high / near an edge, of its life | 45% / 19% | 57% / 7% |
-| Alone: half are dead at | over 40 min | over 40 min |
-| ... dead by 10 / 20 / 40 min, of 30 (Rob's target: 2 to 6 by 20) | 1.9 / 5.8 / 14.0 | 1.3 / **5.3** / 14.2 |
+| ... up high / near an edge, of its life | 45% / 19% | 56% / 7% |
+| Alone: half are dead at | just over 40 min | 39.2 min |
+| ... dead by 10 / 20 / 40 min, of 30 (Rob's target: 2 to 6 by 20) | 1.9 / 5.2 / 14.2 | 1.3 / **5.5** / 15.5 |
 | ... falls a critter | 2.7 | 0.5 |
-| ... up high | 6.6% | 5.2% |
+| ... up high | 6.5% (2.1 min) | 5.4% (1.7 min) |
 | Six words, a critter on its own, n = 100 | 598 of 600, 5.7 s median (push 7.0, jump 9.1, come 12.0) | 600 of 600, 5.6 s (push 6.8, jump 7.4, come 12.9) |
 
-Taught, what kills now is soreness (13 of 30 in 40 minutes, 22 before), from falls and the ladder, and boredom (7, unchanged). Soreness has no natural healing: that is the soothing pass.
+Alone, FL changes nothing worth the name: they starve, as before (5.3 against 5.8 on the same seeds before FD and TE came in; the two differences point opposite ways). Taught, what kills now is soreness (13 of 30 in 40 minutes, 22 before), from falls and the ladder, and boredom (7, unchanged). Soreness has no natural healing: that is the soothing pass.
 
 **Defaults for Rob to check:**
 
