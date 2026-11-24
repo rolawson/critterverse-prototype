@@ -2720,7 +2720,7 @@ Rob, 11/24: critters act more on what scares them and loop on the ladder. "Adren
 - **The mark** (`view/cautionmark.ts`): Rob's yield sign with "!", ink only. Solid in the jolt, outlined while wary. On the small bars, the long bars and the popover, for the feeling that rose. Read aloud: "cautious, 12 seconds left". Nothing drains.
 - **Saves:** still version 20. `pet.caution` and its helpers are filled in on load (off) and checked; an older build can't read a save made since.
 
-**Measured** (full room, harm dial 75%, Rob's effect numbers, same seeds; before is FL with main dad897a in). The ladder and same-thing rows ran on the final code; the rest on the first CN commit, which plays the same.
+**Measured** (full room, harm dial 75%, Rob's effect numbers, same seeds; before is FL with main dad897a in). The ladder and same-thing rows ran on the final code; the rest on the first CN commit, which plays the same (the 300 alone, rerun on the final code, came out identical). The dashboard's 30 newborns show 9 dead alone at 20 minutes (3 before): 30 is few, and the 300 say 5.0.
 
 | | before | CN |
 |---|---|---|
