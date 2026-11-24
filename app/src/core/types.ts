@@ -79,10 +79,11 @@ export const FEELINGS: Record<DriveName, string> = {
 
 /**
  * Things about the pet itself that it can perceive, each an input cell of the decision layer: holding something, and
- * (since the tenth pass) being asleep, and (eleventh) being up on the floating platform. Added to at the end; one taken
- * out is listed in RETIRED.
+ * (since the tenth pass) being asleep, and (eleventh) being up high ('on platform': any high place). Added to at the end;
+ * one taken out is listed in RETIRED. FL added being by an edge up there, and which high place it is up on, so that a
+ * fall's lesson sticks to that one.
  */
-export const STATES = ['holding', 'asleep', 'on platform'] as const;
+export const STATES = ['holding', 'asleep', 'on platform', 'at edge', 'on floating platform', 'on high shelf'] as const;
 export type StateName = (typeof STATES)[number];
 
 /** The names every array in a save is laid out by. A save carries its own, so an older one can be upgraded by name. */
@@ -329,6 +330,8 @@ export interface PetState {
   up: number;
   /** On the ladder (R1): 1 going up, -1 coming down. 0 when it is not on it. */
   ladder: number;
+  /** How much of its fear the edge it is by (or just was) gave it, still to be given back (FL). 0 when none. */
+  edgeScare: number;
   /**
    * Its body temperature (H1, TE1): 0 the cold end, 1 the hot end, 0.5 the middle. Inside the comfortable band (the
    * middle third) it changes nothing; outside it, it speeds or slows how fast each feeling climbs by itself (Rob's table,
@@ -466,6 +469,11 @@ export interface Critter {
      * bit, and fades like punishment. It changes no drive. Saves without it load it as 0.
      */
     yuck: number;
+    /**
+     * A fall's own lesson (FL): a punishment that reaches only the connections about the high place it fell from, and fades
+     * like punishment. Saves without it load it as 0.
+     */
+    fallLesson: number;
     /**
      * How much life it has left, 0 to 1 (twelfth pass). It stays at 1 until a feeling sits at its worst, then falls with
      * the death clock. (Until the eleventh pass this was a health level that fell while it went hungry or tired.)
@@ -743,7 +751,7 @@ type SimEventOf =
   /** Another critter came into the room (C1a): `who` is it. */
   | { type: 'arrived'; tick: number }
   /** It fell (R1: from the ladder or the high shelf too, or it hopped down with no ladder there: a small knock). */
-  | { type: 'fell'; tick: number; from?: 'platform' | 'ladder' | 'high shelf' }
+  | { type: 'fell'; tick: number; from?: 'platform' | 'ladder' | 'high shelf'; /** It landed on the bed (FL). */ onBed?: true }
   /** A fire came or went (H1): the lit torch lit a candle or the cauldron close by, or the cauldron went out without it. */
   | { type: 'fire'; tick: number; kind: KindName; lit: boolean }
   /** The cauldron filled the bowl beside it (H1, TE8): hot soup while it is lit, cold while it is not. */

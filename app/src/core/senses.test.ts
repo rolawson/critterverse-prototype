@@ -101,18 +101,17 @@ describe('in sight, not looking', () => {
     const LONELY = DRIVES.indexOf('loneliness');
     const seen: number[] = [];
     const looked: number[] = [];
-    let stage = 1;
+    // (Read as the change lands: the plant may have grown earlier in the same tick.)
+    let s = createSim(1, undefined, 'full');
+    const share = (): number => plantShare(g, thing(s, 'plant').state);
     watchDrives((_t, d, change, note) => {
       if (d !== LONELY) return;
-      if (note === 'had the plant in sight') seen.push(-change / stage);
-      if (note === 'looked at the plant') looked.push(-change / stage);
+      if (note === 'had the plant in sight') seen.push(-change / share());
+      if (note === 'looked at the plant') looked.push(-change / share());
     });
     for (let seed = 1; seed <= 8 && (seen.length === 0 || looked.length === 0); seed++) {
-      const s = createSim(seed, undefined, 'full');
-      for (let t = 0; t < ticks(300); t++) {
-        stage = plantShare(g, thing(s, 'plant').state);
-        step(s);
-      }
+      s = createSim(seed, undefined, 'full');
+      for (let t = 0; t < ticks(300); t++) step(s);
     }
     watchDrives(null);
     expect(seen.length).toBeGreaterThan(0);

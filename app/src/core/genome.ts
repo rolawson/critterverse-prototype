@@ -616,6 +616,20 @@ export interface Genome {
     knockHurt: number;
     knockScare: number;
     /**
+     * FL (11/24): falls only near an edge. Within `edgeNear` steps of an end of the high shelf or the platform it may fall
+     * (the two chances above); anywhere else up there, never. By the edge it gets a little scared, `edgeScarePerSec` a
+     * second to no more than `edgeFearMax` in all, and the scare the edge gave it goes again, `edgeEasePerSec`, once it
+     * steps back or gets down. Stepping back takes it `edgeNear` and `edgeClear` more from the end.
+     */
+    edgeNear: number;
+    edgeClear: number;
+    edgeScarePerSec: number;
+    edgeFearMax: number;
+    edgeEasePerSec: number;
+    /** FL: a fall that lands within `bedCatch` steps of the bed's middle is softer: this share of it lands. */
+    bedCatch: number;
+    bedFallShare: number;
+    /**
      * The soup (eleventh pass): it fills less than the apple, but it is a comfort: warm and calming (upset down) and
      * sleepy (tiredness up, unpunished, like walking). The bowl stays empty until the player refills it.
      */
@@ -1324,6 +1338,8 @@ export function defaultGenome(): Genome {
         // Up on the platform it likes it there, and is in no hurry to come down (Rob, 11/20: "make it linger"). (+0.2,
         // a pull to come down, in the first round of the eleventh pass: it stayed about 2 s.)
         { tract: 'decision', input: 'is:on platform', output: 'descend', weight: -0.6 },
+        // FL: by an edge up high, a pull to step back from it (`leave`, up there, is stepping back).
+        { tract: 'decision', input: 'is:at edge', output: 'leave', weight: 0.9 },
         // A few starting hunches. Weak on purpose: experience should matter more.
         { tract: 'decision', input: 'feel:boredom+see:ball', output: 'push', weight: 0.3 },
         { tract: 'decision', input: 'feel:boredom', output: 'jump', weight: 0.2 },
@@ -1575,6 +1591,14 @@ export function defaultGenome(): Genome {
       // (R1: half the platform's fall, and no upset: "a small knock".)
       knockHurt: 0.1,
       knockScare: 0.12,
+      // (FL: every number here is a default for Rob to check.)
+      edgeNear: 4,
+      edgeClear: 1.5,
+      edgeScarePerSec: 0.05,
+      edgeFearMax: 0.25,
+      edgeEasePerSec: 0.1,
+      bedCatch: 8,
+      bedFallShare: 0.25,
       soupFill: 0.3,
       soupCalm: 0.12,
       soupSleepy: 0.06,

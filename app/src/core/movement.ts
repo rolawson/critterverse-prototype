@@ -13,7 +13,7 @@ import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, VERB_DEFS, ca
 import { FEAR, TIREDNESS } from './base.ts';
 import { critterById, eachLiving, living, scheduleRedecide, selectedCritter, tag } from './critters.ts';
 import { exert, finishAction } from './effects.ts';
-import { clampRoom, ladderReaches, ladderTopX, offSurface, onSurfaceX, perchOf, roomWidth, settleUp, surfaceOf, worldGenome } from './room.ts';
+import { atEdge, clampRoom, ladderReaches, ladderTopX, nearerEnd, offSurface, onSurfaceX, perchOf, roomWidth, settleUp, surfaceOf, worldGenome } from './room.ts';
 import { catchEye, inSight, showThing } from './sight.ts';
 import { frightWakes, wakeUp } from './sleep.ts';
 import { affordanceFor } from './things/affordance.ts';
@@ -299,14 +299,35 @@ export function tickHolding(s: SimState, me: Critter, ev: SimEvent[]): void {
 /**
  * Up high (R1: the platform, the high shelf or the ladder) for a tick, then how high it stands now, from its place.
  *
- * Up on the floating platform or the high shelf it may fall: a small chance each tick, more while it bounces about,
- * pushes or hits. A fall from the platform makes it sore, scared and upset; from the high shelf (or the ladder) it is a
- * small knock. Either way the rises punish whatever it was doing up there.
+ * Up on the floating platform or the high shelf it may fall, only by an edge (FL): a small chance each tick, more while it
+ * bounces about, pushes or hits. A fall from the platform makes it sore, scared and upset; from the high shelf (or the ladder) it is a
+ * small knock. Either way the rises punish whatever it was doing on that shelf or platform, and only there (FL).
  */
 export function tickPerch(s: SimState, me: Critter, ev: SimEvent[]): void {
   if (me.pet.perch === LADDER) tickLadder(s, me, ev);
   else if (me.pet.perch !== FLOOR) tickUpHigh(s, me, ev);
+  tickEdge(s, me);
   settleUp(s, me);
+}
+
+/**
+ * By an edge up high (FL), a short, capped scare: fear rises a little a second, quietly, to no more than `edgeFearMax` in
+ * all. What the edge gave it goes again once it has stepped back, got down or fallen, so nothing piles up, however often
+ * it goes back.
+ */
+function tickEdge(s: SimState, me: Critter): void {
+  const w = me.genome.world;
+  const before = me.chem.drives[FEAR];
+  if (atEdge(s, me)) {
+    if (before < w.edgeFearMax) driftDrive(me, FEAR, Math.min(w.edgeScarePerSec / TICK_HZ, w.edgeFearMax - before));
+    me.pet.edgeScare += Math.max(0, me.chem.drives[FEAR] - before);
+  } else if (me.pet.edgeScare > 0) {
+    const eased = Math.min(me.pet.edgeScare, w.edgeEasePerSec / TICK_HZ);
+    driftDrive(me, FEAR, -eased);
+    me.pet.edgeScare -= eased;
+  }
+  // (Never more than the fear there is: a pat, or your hand, may have eased it already.)
+  me.pet.edgeScare = Math.min(me.pet.edgeScare, me.chem.drives[FEAR]);
 }
 
 function tickUpHigh(s: SimState, me: Critter, ev: SimEvent[]): void {
@@ -315,19 +336,41 @@ function tickUpHigh(s: SimState, me: Critter, ev: SimEvent[]): void {
   const shelf = pet.perch === HIGH_SHELF;
   // Being up there is fun in itself, for as long as it stays: so it lingers (Rob, 11/20). (Up on the high shelf too.)
   applyDriveChanges(s, me, { boredom: -w.platformFunPerSec }, 1 / TICK_HZ, shelf ? 'up on the high shelf' : 'up on the platform', ev);
+  // (FL: away from the edges, it never falls.)
+  if (!atEdge(s, me)) return;
   const verb = VERBS[pet.action] as VerbName;
   const busy = pet.phase === 'act' && (verb === 'jump' || verb === 'push' || verb === 'hit');
   const chance = (w.fallChancePerSec * (busy ? w.fallBusyTimes : 1)) / TICK_HZ;
   if (nextRandom(s) >= chance) return;
-  if (shelf) return knock(s, me, ev, 'high shelf');
+  // (Over the edge it is by: FL.)
+  const over = nearerEnd(s, me);
+  if (shelf) {
+    pet.x = over.x;
+    return knock(s, me, ev, 'high shelf');
+  }
   pet.perch = -1;
-  pet.x = clampRoom(s, pet.x + pet.facing * me.genome.body.reach * me.genome.body.standOff);
-  const fear = me.chem.drives[FEAR];
-  applyDriveChanges(s, me, { pain: w.fallHurt, fear: w.fallScare, distress: w.fallUpset }, 1, 'fell off the platform (ow!)', ev);
-  frightWakes(me, me.chem.drives[FEAR] - fear);
-  ev.push({ type: 'fell', tick: s.tick });
+  pet.x = clampRoom(s, over.x + over.dir * me.genome.body.reach * me.genome.body.standOff);
+  const onBed = landOn(s, me, { pain: w.fallHurt, fear: w.fallScare, distress: w.fallUpset }, 'fell off the platform (ow!)', ev);
+  ev.push({ type: 'fell', tick: s.tick, ...onBed });
   // Whatever it was doing up there is over.
   finishAction(s, me);
+}
+
+/**
+ * It lands (FL). On the floor the whole fall lands; on the bed, a share of it. What it learns is kept apart, and sticks to
+ * the shelf or platform it fell from (`fallLesson`): not to every height, nor to the floor it is on now.
+ */
+function landOn(s: SimState, me: Critter, hurt: { pain: number; fear: number; distress?: number }, note: string, ev: SimEvent[]): { onBed?: true } {
+  const w = me.genome.world;
+  const onBed = s.objects.some((o) => o.kind === 'bed' && o.present && o.id !== s.youHold && o.on === FLOOR && Math.abs(o.x - me.pet.x) <= w.bedCatch);
+  const fear = me.chem.drives[FEAR];
+  const punished = me.chem.punishment;
+  me.chem.punishment = 0;
+  applyDriveChanges(s, me, hurt, onBed ? w.bedFallShare : 1, note, ev);
+  me.chem.fallLesson = Math.max(me.chem.fallLesson, me.chem.punishment);
+  me.chem.punishment = punished;
+  frightWakes(me, me.chem.drives[FEAR] - fear);
+  return onBed ? { onBed: true } : {};
 }
 
 /**
@@ -393,11 +436,9 @@ export function knock(s: SimState, me: Critter, ev: SimEvent[], from: 'ladder' |
   pet.perch = FLOOR;
   pet.ladder = 0;
   settleUp(s, me);
-  const fear = me.chem.drives[FEAR];
   const note = from === 'hop' ? 'hopped down from the high shelf (ow!)' : `fell off the ${from} (ow!)`;
-  applyDriveChanges(s, me, { pain: w.knockHurt, fear: w.knockScare }, 1, note, ev);
-  frightWakes(me, me.chem.drives[FEAR] - fear);
-  ev.push({ type: 'fell', tick: s.tick, from: from === 'hop' ? 'high shelf' : from });
+  const onBed = landOn(s, me, { pain: w.knockHurt, fear: w.knockScare }, note, ev);
+  ev.push({ type: 'fell', tick: s.tick, from: from === 'hop' ? 'high shelf' : from, ...onBed });
   finishAction(s, me);
 }
 

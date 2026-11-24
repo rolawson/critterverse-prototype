@@ -6,7 +6,7 @@ import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
 import type { Critter, KindName, Layout, LayoutKey, SimState, Tract } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, KINDS, TRAITS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
-import { AIR, FLOOR, GRABBABLE, KIND_DEFS, LADDER, LOW_SHELF, PIECES, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
+import { AIR, FLOOR, GRABBABLE, KIND_DEFS, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, ROOM_MARGIN, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
 import { JAM_MINUTES, USED_MAX, USED_NAME_MAX } from './base.ts';
 import { newObject, setState, settleUp, surfaceOf } from './room.ts';
 import type { LoadNotes } from './save.ts';
@@ -113,6 +113,14 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     if (Number.isInteger(me.pet.target) && me.pet.target >= 0 && !s.objects.some((o) => o?.id === me.pet.target)) me.pet.target = -1;
   }
 
+  // (FL: the high shelf is longer. One the player had put against the wall comes in from it, so its end isn't in the wall.)
+  if (s.structure && typeof s.structure === 'object' && s.room in ROOMS) {
+    const most = ROOMS[s.room].width - ROOM_MARGIN - PIECE_DEFS.highShelf.half;
+    const least = ROOM_MARGIN + PIECE_DEFS.highShelf.half;
+    if (s.structure.highShelf > most && s.structure.highShelf <= ROOMS[s.room].width) s.structure.highShelf = most;
+    if (s.structure.highShelf < least && s.structure.highShelf >= 0) s.structure.highShelf = least;
+  }
+
   /** Everything about one critter checks out, and what it holds or stands on is in the room. */
   const critterOk = (me: Critter): boolean =>
     numbers(me.chem.drives, DRIVES.length) &&
@@ -120,6 +128,12 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     whole(me.chem.punishment) &&
     whole(me.chem.yuck) &&
     me.chem.yuck >= 0 &&
+    whole(me.chem.fallLesson) &&
+    me.chem.fallLesson >= 0 &&
+    me.chem.fallLesson <= 1 &&
+    whole(me.pet.edgeScare) &&
+    me.pet.edgeScare >= 0 &&
+    me.pet.edgeScare <= 1 &&
     whole(me.chem.health) &&
     me.chem.health >= 0 &&
     me.chem.health <= 1 &&

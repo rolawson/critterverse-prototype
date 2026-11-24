@@ -210,7 +210,8 @@ export function tickYelp(s: SimState, me: Critter, ev: SimEvent[]): void {
   if (s.tick < me.pet.yelpReadyAt) return;
   let kind = -1;
   // (A level of 0 or less switches that cry off, rather than making it cry forever.)
-  if (g.yelpHurtAbove > 0 && me.chem.punishment >= g.yelpHurtAbove) kind = HURT;
+  // (FL: a fall's punishment is its own lesson, and hurts as much.)
+  if (g.yelpHurtAbove > 0 && Math.max(me.chem.punishment, me.chem.fallLesson) >= g.yelpHurtAbove) kind = HURT;
   else if (g.yelpDelightAbove > 0 && me.chem.reward >= g.yelpDelightAbove) kind = DELIGHTED;
   if (kind < 0) return;
 

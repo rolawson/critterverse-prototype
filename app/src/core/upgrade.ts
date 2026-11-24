@@ -418,6 +418,9 @@ export function fillCritter(s: SimState, me: Critter): void {
   }
   // (No yuck's lesson under way: thirteenth pass, section 7.)
   if (me.chem && typeof me.chem === 'object' && typeof me.chem.yuck !== 'number') me.chem.yuck = 0;
+  // (FL: no fall's lesson under way, and no scare from an edge to give back.)
+  if (me.chem && typeof me.chem === 'object' && typeof me.chem.fallLesson !== 'number') me.chem.fallLesson = 0;
+  if (me.pet && typeof me.pet === 'object' && me.pet.edgeScare === undefined) me.pet.edgeScare = 0;
   // (Getting used to things is one rule since 11/21: a save from before carries its counts for the squeak, the jack's pop
   // and each glimmer over into it. Not used to the jack's pop yet, if it had no count for it.)
   if (me.pet && typeof me.pet === 'object' && !me.pet.used) {

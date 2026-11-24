@@ -23,6 +23,7 @@ export function newborn(id: number, genome: Genome, x: number, born = 0): Critte
       reward: 0,
       punishment: 0,
       yuck: 0,
+      fallLesson: 0,
       health: 1,
     },
     brain: {
@@ -97,6 +98,7 @@ export function newborn(id: number, genome: Genome, x: number, born = 0): Critte
       perch: -1,
       up: 0,
       ladder: 0,
+      edgeScare: 0,
       // (H1: born neither hot nor cold.)
       temp: 0.5,
       fever: 0,

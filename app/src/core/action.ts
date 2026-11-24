@@ -14,7 +14,7 @@ import { CRITTER } from './others.ts';
 import { maybeSpeak } from './decide.ts';
 import { applyDrifts, applyEffect, finishAction } from './effects.ts';
 import { letGo, needsLadder, standSpot, startClimb, walkToward } from './movement.ts';
-import { clampRoom, ladderReaches, ladderTopX, objectOfClass, roomWidth } from './room.ts';
+import { atEdge, clampRoom, ladderReaches, ladderTopX, objectOfClass, roomWidth, stepBackX } from './room.ts';
 import { fallAsleep, lullTimes, quietForSleep, sleepLine, tooHungryToSleep, wakeUp } from './sleep.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { spoiled } from './things/light.ts';
@@ -60,7 +60,9 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
     // platform, or to what it holds), or with no thing at all (wait, jump, look, drop, lie down).
     // (Things put up there with it it can go to, pick up and carry about on top.)
     const upHere = !!obj && obj.on === pet.perch;
-    if (verb === 'leave' || verb === 'sleep') return false;
+    // (FL: by an edge, it can step back from it.)
+    if (verb === 'leave') return atEdge(s, me);
+    if (verb === 'sleep') return false;
     // (Nor pick up or carry what can't be carried, up here as on the floor. The early return below used to skip this, so
     // up high it could pick up the soup or the lamp, and the game then refused its own save: R1 review, 11/21.)
     if (VERB_DEFS[verb].needsGrabbable && (!obj || !GRABBABLE.includes(obj.kind))) return false;
@@ -203,6 +205,9 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
       }
       return finishAction(s, me);
     }
+  } else if (verb === 'leave' && pet.perch !== FLOOR) {
+    // Up high, leaving is stepping back from the edge (FL), whatever it is looking at.
+    if (walkToward(s, me, stepBackX(s, me))) return finishAction(s, me);
   } else if (verb === 'leave' && obj) {
     const dir = pet.x >= obj.x ? 1 : -1;
     walkToward(s, me, clampRoom(s, pet.x + dir * 100));

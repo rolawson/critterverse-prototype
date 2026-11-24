@@ -10,6 +10,8 @@ import { DRIVES, KINDS } from './types.ts';
  */
 const NOT_FEELINGS = [
   'world.fallChancePerSec', 'world.fallBusyTimes',
+  // (FL: where an edge begins, how far back it steps, where the bed catches a fall: not how much.)
+  'world.edgeNear', 'world.edgeClear', 'world.bedCatch',
   'body.climbSpeed', 'body.standOff', 'body.comeStandOff', 'body.actSeconds', 'body.comeMinSec', 'body.handFedSec', 'body.carrySpeed', 'body.holdAhead',
   'body.carryTurnFromWall', 'body.approachTimeoutSec', 'body.throwSpeed', 'body.patsToWake', 'body.patWakeWindowSec',
   // (How many drinks the urn holds: how often it can come round, which needs you to refill it anyway.)

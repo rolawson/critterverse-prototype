@@ -182,7 +182,7 @@ export function poseFor(s: SimState, petPx: number, time: number, listening: boo
     pose.wondering = true;
   }
   // Let down by what it is looking at (the empty bowl, the empty urn, the plant out of flower), or just scolded: a frown.
-  pose.letDown = letDownBy(s, me) !== null || me.chem.punishment * 3 > 0.25;
+  pose.letDown = letDownBy(s, me) !== null || Math.max(me.chem.punishment, me.chem.fallLesson) * 3 > 0.25;
   return out;
 }
 
