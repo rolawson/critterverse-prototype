@@ -11,12 +11,12 @@ import { givesOff, togethers } from '../../core/reach.ts';
 import { canGoInIcebox, inIcebox } from '../../core/things/icebox.ts';
 import { iceboxAt } from './hit.ts';
 import type { Gives, Together } from '../../core/reach.ts';
-import { FLOOR_Y, PX_PER_UNIT, roomToPx, view } from './stage.ts';
+import { FLOOR_Y, PX_PER_UNIT, roomToPx, view, worldWidthPx } from './stage.ts';
 import { heldLift } from './things.ts';
 
 /** How long a tap, or a thing starting, makes its drawing stronger. */
 export const BOOST_SEC = 3;
-const FAINT = 0.42;
+const FAINT = 0.62;
 const FULL = 1;
 
 // --- Taps and starts --------------------------------------------------------------------------------------------
@@ -71,7 +71,8 @@ const PINK = '#c9538f';
 const PINK_EDGE = '#7d2b57';
 
 /** The room's x (steps) as a stage pixel, and whether a mark at this pixel is on the screen at all. */
-const onScreen = (px: number, pad = 30): boolean => px > view.left - pad && px < view.left + view.width + pad;
+let roomRight = 1e9;
+const onScreen = (px: number, pad = 30): boolean => px > Math.max(view.left - pad, 8) && px < Math.min(view.left + view.width + pad, roomRight);
 
 /** The thing's marks, `n` of them, each at a distance along its reach that creeps outward in time and fades to nothing at the edge. */
 function along(n: number, time: number, speed: number, i: number): number {
@@ -91,11 +92,11 @@ function drawMusic(ctx: CanvasRenderingContext2D, g: Gives, x: number, y: number
   ctx.strokeStyle = INK;
   ctx.fillStyle = INK;
   ctx.lineWidth = 1.8;
-  const N = 6;
+  const N = 14;
   for (let i = 0; i < N; i++) {
     const t = along(N, time, 0.07, i);
-    const d = 18 + t * (reach - 18);
-    const a = strength * fade(t, full * 0.5) * 0.8;
+    const d = 44 + t * (reach - 44);
+    const a = strength * fade(t, full * 0.5);
     if (a < 0.02) continue;
     for (const side of [-1, 1]) {
       const px = x + side * d;
@@ -106,7 +107,7 @@ function drawMusic(ctx: CanvasRenderingContext2D, g: Gives, x: number, y: number
       if (i % 2 === 0) {
         // A wave, the nearer ones taller.
         ctx.scale(side, 1);
-        ctx.stroke(wave(i < 2 ? 40 : 30));
+        ctx.stroke(wave(t < 0.2 ? 40 : 30));
       } else {
         // A note, floating a little higher the farther it goes.
         ctx.translate(0, -t * 26 - 8);
@@ -204,12 +205,12 @@ function drawTogetherSparkles(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.fillStyle = '#fff6cf';
   ctx.strokeStyle = '#2f2a25';
   TOGETHER_SPOTS.forEach(([dx, dy, size], i) => {
-    const k = size * (0.7 + 0.3 * Math.sin(time * 4 + i * 2.1));
-    ctx.globalAlpha = strength * (0.55 + 0.45 * Math.sin(time * 2.2 + i));
+    const k = size * 1.5 * (0.75 + 0.25 * Math.sin(time * 4 + i * 2.1));
+    ctx.globalAlpha = strength * (0.7 + 0.3 * Math.sin(time * 2.2 + i));
     ctx.save();
     ctx.translate(x + dx, y + dy);
     ctx.scale(k * 2, k * 2);
-    ctx.lineWidth = 1 / (k * 2);
+    ctx.lineWidth = 1.2 / (k * 2);
     ctx.fill(STAR);
     ctx.stroke(STAR);
     ctx.restore();
@@ -222,11 +223,16 @@ function drawTogetherSparkles(ctx: CanvasRenderingContext2D, x: number, y: numbe
 /** How long a pair's sparkle shows after the two come together. */
 const PAIR_SEC = 3;
 
+/** For timing only: off, `drawReach` does nothing. */
+export const reachSwitch = { on: true };
+
 /**
  * Draw what the things in the room are giving off (music, smell, light), and a sparkle where two things have just come
  * close enough to go together. Over the room, under the pet. `now` is seconds, for the animation and the fading.
  */
 export function drawReach(ctx: CanvasRenderingContext2D, s: SimState, objPx: number[], now: number, dragging?: { id: number; x: number; y: number } | null): void {
+  if (!reachSwitch.on) return;
+  roomRight = worldWidthPx(s) - 8;
   // What each thing gives off.
   s.objects.forEach((o, i) => {
     const giving = o.present && (o.kind === 'jambox' || o.kind === 'lamp' || o.kind === 'soup') ? givesOff(s, o) : null;
