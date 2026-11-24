@@ -742,8 +742,9 @@ const EYE_EXTRAS: EyeExtra[] = [
   { who: 'thing', kind: 'platform', how: 'up there, everything counts as near', pull: (g) => g.brain.proximityPull * g.world.platformSight, type: 'sight', sense: 'near', when: () => 'while it is up there; it sees the whole room' },
   { who: 'body', source: 'Its own eyes', how: 'nearness', pull: (g) => g.brain.proximityPull, type: 'sight', sense: 'near', when: (g) => `right beside it; nothing at ${g.brain.proximityRange} steps` },
   { who: 'body', source: 'Its own eyes', how: 'sight', pull: () => 0, type: 'sight', sense: 'near', when: (g) => `it sees ${Math.round(g.brain.sightShare * 100)}% of the room's width each way; up on the platform, all of it` },
-  { who: 'you', source: 'You', how: 'you tap a thing (pointing)', pull: (g) => g.brain.pointPull, type: 'event', sense: 'you', when: (g) => `only within its sight from the thirteenth pass; fades by half every ${g.brain.pointHalfLifeSec} s` },
-  { who: 'you', source: 'You', how: 'you hold a thing up', pull: (g) => g.brain.showPull, type: 'event', sense: 'you', when: (g) => `fades by half every ${g.brain.showHalfLifeSec} s` },
+  { who: 'you', source: 'You', how: 'you tap a thing (pointing)', pull: (g) => g.brain.pointPull, type: 'event', sense: 'you', when: (g) => `only within its sight; it looks ${Math.round(g.brain.tapSeeNear * 100)}% of the time close by, ${Math.round(g.brain.tapSeeFar * 100)}% at the edge of its sight, for about 3 s; it goes there ${Math.round(g.brain.tapGoNear * 100)}% to ${Math.round(g.brain.tapGoFar * 100)}%` },
+  { who: 'you', source: 'You', how: 'you snap for a thing', pull: (g) => g.brain.pointPull, type: 'event', sense: 'you', when: (g) => `only within its sight; it comes ${Math.round(g.brain.snapComeNear * 100)}% of the time close by, ${Math.round(g.brain.snapComeFar * 100)}% at the edge of its sight; fades by half every ${g.brain.pointHalfLifeSec} s` },
+  { who: 'you', source: 'You', how: 'you hold a thing up and speak of it', pull: (g) => g.brain.showPull, type: 'event', sense: 'you', when: (g) => `nothing while you only carry it; fades by half every ${g.brain.showHalfLifeSec} s` },
   { who: 'you', source: 'You', how: 'you say a word it knows for a thing', pull: (g) => g.brain.wordPull, type: 'event', sense: 'you', when: (g) => `fades by half every ${g.brain.heardHalfLifeSec} s` },
 ];
 

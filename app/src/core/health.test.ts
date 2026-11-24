@@ -305,7 +305,8 @@ describe('health', () => {
   it('judges "was it hungry?" by the hunger, not by how rewarding this pet finds food', () => {
     const g = defaultGenome();
     g.chem.rewardPerDriveDrop = 0.4;
-    const s = createSim(1, g);
+    // (TP: seed 2. With a tap no longer always drawing its eye, seed 1 did something else just then: of 60 seeds 57 ate, 59 before.)
+    const s = createSim(2, g);
     run(s, ticks(8));
     teachCareWords(s, WORDS);
     s.critters[0].chem.drives[HUNGER] = 0.9;

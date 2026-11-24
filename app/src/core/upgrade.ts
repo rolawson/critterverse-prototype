@@ -397,6 +397,8 @@ export function fillCritter(s: SimState, me: Critter): void {
   if (me.pet && typeof me.pet === 'object' && me.pet.target === undefined) me.pet.target = -1;
   // (H1: neither hot nor cold, and no word yet for a trait or for feeling hot. Laid out by TRAITS.)
   if (me.pet && typeof me.pet === 'object' && me.pet.temp === undefined) me.pet.temp = 0.5;
+  // (TP: no tap or Snap that it took notice of.)
+  if (me.brain && typeof me.brain === 'object' && me.brain.drawn === undefined) me.brain.drawn = 0;
   // (FD: no slow cure under way.)
   if (me.pet && typeof me.pet === 'object' && me.pet.plantCureUntil === undefined) me.pet.plantCureUntil = -1;
   // (H2b: no fever, and no word yet for feeling sick: the body's links are laid out by BODY_FEELS.)

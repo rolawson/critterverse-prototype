@@ -8,9 +8,11 @@ import { nextNoise, nextRandom } from './rng.ts';
 import type { Critter, SimEvent, SimState } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import { beginAction, canDo } from './action.ts';
-import { HIDDEN_SCORE, LEAVE, LOOK, SELF, WAIT } from './base.ts';
-import { CRITTER, otherOf } from './others.ts';
-import { HEARD_QUIET } from './world.ts';
+import { COME, HIDDEN_SCORE, LEAVE, LOOK, SELF, WAIT } from './base.ts';
+import { CRITTER } from './others.ts';
+import { VERB_DEFS } from './world.ts';
+import { leavesTaken } from './crowd.ts';
+import { drawnEye, justLooking, spokenTo, unnoticedInHand } from './gesture.ts';
 import { say } from './critters.ts';
 import { objectOfClass } from './room.ts';
 import { visibility } from './sight.ts';
@@ -74,14 +76,16 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
   let seenScore = -Infinity;
   for (let c = 0; c < CLASSES.length && !pet.asleep; c++) {
     const obj = objectOfClass(s, me, c);
-    if (!obj) {
+    // (TP: nor does what you carry about draw its eye, unless you speak of it.)
+    if (!obj || unnoticedInHand(s, me, obj)) {
       me.brain.attentionScores[c] = HIDDEN_SCORE;
       continue;
     }
     const score =
       tractScore(me.brain.attention, xa, c) +
       visibility(s, me, obj) +
-      ((c === CRITTER ? 0 : g.pointPull * me.brain.pointed[c]) + g.showPull * me.brain.shown[c]) * mods.answers +
+      ((c === CRITTER ? 0 : g.pointPull * drawnEye(s, me, c)) + (me.brain.shown[c] > 0 && spokenTo(s, me, c) ? g.showPull * me.brain.shown[c] : 0)) * mods.answers -
+      leavesTaken(s, me, obj) * me.genome.social.takenEye +
       (c === pet.attention ? g.attentionStickiness : 0) -
       me.brain.attentionFatigue[c] +
       g.attentionNoise * mods.attentionNoise * nextNoise(s);
@@ -101,9 +105,11 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
   // 2. Decision: one cell per action. Experience for this situation, minus boredom with
   //    repeating itself, plus a little randomness. Strongest wins.
   const xd = decisionInputs(s, me);
-  // (TU, Rob: "a tap shouldn't force" it over. A tap with no word for an action is "look at this"; Snap is "come". Only
-  // with another critter in the room: alone, a tap does what it always did, so a lone critter's numbers don't move.)
-  const tapped = !otherOf(s, me) || guessing || me.brain.heardVerb.some((h) => h >= HEARD_QUIET) ? 0 : g.tapLook * (me.brain.pointed[pet.attention] ?? 0);
+  // (TU, TP, Rob: "a tap shouldn't force" it over. A tap it noticed, with nothing said, is "look at this"; Snap is "come".)
+  const looking = guessing || !justLooking(s, me) ? 0 : g.lookAtTap;
+  // (TP: what the other critter has got is less worth touching.)
+  const eyed = objectOfClass(s, me, pet.attention);
+  const taken = !pet.asleep && eyed ? leavesTaken(s, me, eyed) * me.genome.social.takenDo : 0;
   let chosen = 0;
   let chosenScore = -Infinity;
   for (let v = 0; v < VERBS.length; v++) {
@@ -111,7 +117,8 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
       tractScore(me.brain.decision, xd, v) -
       me.brain.actionFatigue[v] -
       (guessing ? me.brain.tried[v] : 0) +
-      (v === WAIT ? mods.doesLess : v === LEAVE ? mods.avoids : v === LOOK ? tapped : 0) +
+      (v === WAIT ? mods.doesLess : v === LEAVE ? mods.avoids : v === LOOK ? looking : 0) -
+      (taken > 0 && (v === COME || VERB_DEFS[VERBS[v]].needsContact) ? taken : 0) +
       g.decisionNoise * noiseGain * mods.decisionNoise * nextNoise(s);
     // (The noise is drawn either way, so what it can do doesn't change the random sequence.)
     if (!canDo(s, me, v)) {

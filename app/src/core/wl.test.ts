@@ -175,7 +175,7 @@ describe('light makes the room more visible (Rob: lit torch, candle and lamp)', 
   it('the lit torch, put over the cauldron where it can see, is shown to it; once that fades, a word said without a tap is about what it is doing', () => {
     let learned = 0;
     for (const verb of ['eat', 'jump', 'push'] as const) {
-      for (const seed of [1, 2]) {
+      for (let seed = 1; seed <= 10; seed++) {
         const s = full(seed);
         run(s, ticks(5));
         const torch = lightTorch(s);
@@ -186,7 +186,9 @@ describe('light makes the room more visible (Rob: lit torch, candle and lamp)', 
         if (teachVerbByPat(s, verb, `${verb}word`).learned) learned++;
       }
     }
-    expect(learned).toBeGreaterThanOrEqual(5);
+    // (TP: ten seeds, not two, as the torch you move no longer draws its eye and two no longer told enough. Over 100 seeds
+    // in this old layout: 261 of 300 here, 270 on main before; over 160 in today's room 462 of 480, 463 before.)
+    expect(learned).toBeGreaterThanOrEqual(21);
   });
 });
 

@@ -14,6 +14,7 @@ import { FEAR, TIREDNESS } from './base.ts';
 import { critterById, eachLiving, living, scheduleRedecide, selectedCritter, tag } from './critters.ts';
 import { exert, finishAction } from './effects.ts';
 import { clampRoom, ladderReaches, ladderTopX, offSurface, onSurfaceX, perchOf, roomWidth, settleUp, surfaceOf, worldGenome } from './room.ts';
+import { COMES, dropGesture } from './gesture.ts';
 import { catchEye, inSight, showThing } from './sight.ts';
 import { frightWakes, wakeUp } from './sleep.ts';
 import { affordanceFor } from './things/affordance.ts';
@@ -66,13 +67,15 @@ export function moveThing(s: SimState, id: number, x: number, ontoId: number | u
   // (H3: the fan bot stays in the air wherever it is put, and nothing else goes up there.)
   const onto = o.kind === 'fan' ? surfaceOf(s, AIR) : fits && ontoId !== AIR ? surfaceOf(s, ontoId) : undefined;
   eachLiving(s, ev, (me) => takenFrom(s, me, o, ev));
-  if (s.youHold === o.id) s.youHold = -1;
+  const carried = s.youHold === o.id;
+  if (carried) s.youHold = -1;
   caughtRolling(s, o, ev);
   const was = o.x;
   o.x = onto ? onSurfaceX(s, onto, x) : clampRoom(s, x);
   o.on = onto ? onto.id : FLOOR;
   // Put down in front of it, a thing catches its eye (twelfth pass; before, a thing you moved landed unseen).
-  catchEye(s, o, g.world.dropCatch);
+  // (TP, Rob: set down by the hand that carried it, it doesn't. Dropped or thrown by a critter, it still does.)
+  if (!carried) catchEye(s, o, g.world.dropCatch);
   // (The apple's plate stays on the floor: an apple put up there comes back on its plate once eaten.)
   if (!(onto && o.kind === 'food')) o.homeX = o.x;
   o.vx = 0;
@@ -101,7 +104,17 @@ export function holdByHand(s: SimState, id: number, x: number | undefined, ev: S
   if (!o || !o.present || o.kind === 'hand' || typeof x !== 'number' || !Number.isFinite(x)) return;
   if (s.youHold !== o.id) {
     // Taken from its mouth, or from under it.
-    eachLiving(s, ev, (me) => takenFrom(s, me, o, ev));
+    eachLiving(s, ev, (me) => {
+      takenFrom(s, me, o, ev);
+      // (TP: picking it up takes back a tap on it, not a Snap. One on its way to your hand doesn't follow it about.)
+      // (A Snap on something else is over too: its "come" must not go with this.)
+      const snapped = me.brain.drawn === COMES;
+      if (!snapped && me.brain.pointed[o.cls] > 0) {
+        me.brain.pointed[o.cls] = 0;
+        dropGesture(me);
+      } else if (snapped && !(me.brain.pointed[o.cls] > 0)) dropGesture(me);
+      if (!me.pet.asleep && me.pet.attention >= 0 && CLASSES[me.pet.attention] === 'hand') scheduleRedecide(s, me, me.genome.brain.reactionSec);
+    });
     s.youHold = o.id;
     // (Lifted off the platform, it is in your hand now. The platform itself keeps what is on it.)
     if (o.kind !== 'platform') o.on = -1;
@@ -112,8 +125,8 @@ export function holdByHand(s: SimState, id: number, x: number | undefined, ev: S
   o.x = clampRoom(s, x);
   o.vx = 0;
   if (o.kind === 'platform') surfaceMoved(s, o.id, o.x - was, false);
-  // Moving in your hand, it catches the eye the way a moving thing does.
-  if (Math.abs(o.x - was) > 0.3) catchEye(s, o, worldGenome(s).brain.movementPull);
+  // (TP, Rob: moving in your hand it no longer catches the eye, and the last thing that made it do so is over.)
+  o.catchPull = 0;
   showToTuned(s, o);
 }
 
