@@ -15,7 +15,7 @@ import { eachLiving, forCritter, living, say, scheduleRedecide, selectedCritter,
 import { holdByHand, letGo, movePiece, moveThing } from './movement.ts';
 import { LADDER } from './world.ts';
 import { addCritter, sawPatted } from './pair.ts';
-import { endCaution } from './caution.ts';
+import { endCaution, toldOff } from './caution.ts';
 import { clampRoom, objectOfClass, onSurfaceX, perchOf, setState, worldGenome } from './room.ts';
 import { COMES, dropGesture, noticed, rollGesture, wasSnap } from './gesture.ts';
 import { catchEye, inSight } from './sight.ts';
@@ -306,7 +306,8 @@ function snapped(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void {
 
 /**
  * Wag on a thing (TU, Rob): "stay off this". The lesson "no candle" teaches (`tickAim`): about that thing only, whether or
- * not it is touching it, with no word needed. The tap that opened the button was not "look at this", so that goes.
+ * not it is touching it, with no word needed. The tap that opened the button was not "look at this", so that goes, and so
+ * do a Snap's "come" and any word still going with it. Then it backs off and keeps away for a while (WG: Caution).
  */
 function wagged(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void {
   const g = me.genome;
@@ -318,8 +319,13 @@ function wagged(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void {
     ev.push({ type: 'unseen', tick: s.tick, kind: target.kind });
     return;
   }
+  dropGesture(me);
+  me.brain.heardNoun[cls] = 0;
+  me.brain.heardVerb.fill(0);
+  if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
   const amount = Math.min(1, g.lang.scoldWordPunishment * lowMods(me).answers);
   me.lang.aim = { at: s.tick + Math.max(1, secToTicks(g.lang.scoldAimSec)), cls, amount };
+  toldOff(s, me, target.id, ev);
   // It stops in its tracks, as for a scolding.
   scheduleRedecide(s, me, g.brain.reactionSec);
 }

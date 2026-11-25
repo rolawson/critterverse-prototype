@@ -55,11 +55,23 @@ interface Source {
   x: number;
 }
 
-function start(me: Critter, from: Source, strength: number, fear: boolean, pain: boolean, jolt: boolean): void {
+function start(me: Critter, from: Source, strength: number, fear: boolean, pain: boolean, jolt: boolean, lastsSec = me.genome.caution.lastsSec): void {
   const c = me.genome.caution;
-  const total = Math.max(1, Math.round(ticksOf(c.lastsSec) * strength));
+  const total = Math.max(1, Math.round(ticksOf(lastsSec) * strength));
   const flee = jolt ? Math.round(ticksOf(c.fleeSec) * strength) : 0;
   me.pet.caution = { ...from, left: jolt ? total : Math.max(1, total - ticksOf(c.fleeSec)), total, flee, fear, pain };
+}
+
+/**
+ * A Wag at this thing (WG; Rob, 11/24: "Yes, back away"): it backs off and then keeps away, as after a jolt, with no hurt or
+ * fright in it. By the object, so whatever state the thing is in. It never wears thin: it is you telling it, not a surprise.
+ * (Neither sore nor scared: that is how a Caution from a Wag is told from the rest. Shown on the scared bar.)
+ */
+export function toldOff(s: SimState, me: Critter, id: number, ev: SimEvent[]): void {
+  const c = me.genome.caution;
+  if (!(c.lastsSec > 0) || !(c.toldSec > 0) || me.pet.asleep) return;
+  start(me, { thing: id, place: FLOOR, x: me.pet.x }, 1, false, false, true, c.toldSec);
+  if (me.pet.holding === id) letGo(s, me, ev);
 }
 
 /** None: nothing left of it. (Never null: a save is plain numbers.) */
@@ -81,7 +93,7 @@ export function endCaution(me: Critter): void {
 /** Its Caution as the page shows it: seconds left, moving away (the jolt) or only wary, and which bars; null when none. */
 export function cautionNow(me: Critter): { secLeft: number; away: boolean; fear: boolean; pain: boolean } | null {
   const c = me.pet.caution;
-  return wary(me) && !me.pet.dead ? { secLeft: c.left / TICK_HZ, away: c.flee > 0, fear: c.fear, pain: c.pain } : null;
+  return wary(me) && !me.pet.dead ? { secLeft: c.left / TICK_HZ, away: c.flee > 0, fear: c.fear || !c.pain, pain: c.pain } : null;
 }
 
 /** Is it in the jolt: the first seconds, moving away? */
@@ -213,6 +225,17 @@ export function waryLook(s: SimState, me: Critter, obj: WorldObject): number {
   return me.genome.caution.look * fadeNow(me);
 }
 
+/**
+ * Wagged off it and still backing away, is this beside it or on the far side of it (WG)? It doesn't go back to the thing, or
+ * past it, to get there. (After a hurt or a fright it may: that is Caution as it was.)
+ */
+function roundIt(s: SimState, me: Critter, obj: WorldObject): boolean {
+  const c = me.pet.caution;
+  const x = sourceX(s, me);
+  if (c.fear || c.pain || !fleeing(me) || x === null || me.pet.perch !== FLOOR) return false;
+  return Math.abs(obj.x - x) <= me.genome.caution.near || (obj.x - x) * (me.pet.x - x) < 0;
+}
+
 /** What Caution adds to this action's score: away in the jolt; less with the source, and back from it, in the fade. */
 export function waryDo(s: SimState, me: Critter, obj: WorldObject | null, v: number): number {
   if (!wary(me) || me.pet.asleep) return 0;
@@ -224,7 +247,7 @@ export function waryDo(s: SimState, me: Critter, obj: WorldObject | null, v: num
   if (v === LEAVE) return asked ? 0 : fleeing(me) ? (near || me.pet.perch !== FLOOR ? g.flee : 0) : near ? g.back * fadeNow(me) : 0;
   // (In the jolt, up high, it doesn't come down: it steps back from the edge.)
   if (verb === 'descend') return fleeing(me) ? -g.act : 0;
-  if (!obj || asked || !ofSource(me, obj)) return 0;
+  if (!obj || asked || !(ofSource(me, obj) || roundIt(s, me, obj))) return 0;
   if (v !== COME_VERB && !VERB_DEFS[verb].needsContact) return 0;
   if (needs(s, me, obj, verb)) return 0;
   return -g.act * (fleeing(me) ? 1 : fadeNow(me));
