@@ -110,7 +110,7 @@ export default defineConfig({
   // Two pages: the game, and the look and screen lab (lab.html, L1).
   build: {
     rollupOptions: {
-      input: { main: 'index.html', lab: 'lab.html' },
+      input: { main: 'index.html', lab: 'lab.html', sound: 'sound.html' },
     },
   },
   test: {
