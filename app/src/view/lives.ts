@@ -34,6 +34,8 @@ export interface LifeRecord {
   midLife: boolean;
   /** The page was sped up, or the debug tools were on, at some point: not a fair life to count. */
   odd: boolean;
+  /** Each harm dial it lived under, in percent, in order (pass GD: the phone's own can differ). Missing before 11/26. */
+  harms?: number[];
   /** Seconds of game time recorded (the game stops while it is out of view). */
   ageSec: number;
   alive: boolean;
@@ -187,6 +189,7 @@ export class Lives {
   private kept: Kept;
   private started = false;
   private odd = false;
+  private harm: number | null = null;
   /** Each critter's hunger at the end of the last frame, to tell a meal from a try. */
   private readonly hunger = new Map<number, number>();
 
@@ -229,6 +232,11 @@ export class Lives {
   /** Sped up or with the debug tools on: the lives going on now aren't fair ones to count. */
   setOdd(on: boolean): void {
     this.odd = on;
+  }
+
+  /** The harm dial now, in percent: each life going on notes it when it changes. */
+  setHarm(pct: number): void {
+    this.harm = pct;
   }
 
   /** The room is gone (a new pet, or an error): every life still open in it is over. */
@@ -291,6 +299,7 @@ export class Lives {
       lastAt: at,
       midLife,
       odd: this.odd,
+      ...(this.harm !== null ? { harms: [this.harm] } : {}),
       ageSec: 0,
       alive: true,
       diedOf: null,
@@ -360,6 +369,7 @@ export class Lives {
       if (r.ended) continue;
       if (r.builds[r.builds.length - 1] !== this.build) r.builds.push(this.build);
       if (this.odd) r.odd = true;
+      if (this.harm !== null && r.harms?.[r.harms.length - 1] !== this.harm) (r.harms ??= []).push(this.harm);
       // (A record from before it said where: this browser's own, so this is where.)
       if (!r.where && this.where) r.where = this.where;
       // (The first frame after a load may be far ahead of the last record: that stretch wasn't watched.)
