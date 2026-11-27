@@ -31,15 +31,95 @@ body {
   user-select: none;
 }
 
-/* A column: the word box, the picture (which takes what is left), the feelings, the buttons, the gene controls. */
+/* The game's column beside the side panel. In the column: the word box, the picture (which takes what is left), the
+   feelings, the buttons, the gene controls. */
 body {
+  display: flex;
+  flex-direction: row;
+}
+
+.maincol {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-body > * {
+.maincol > * {
   flex: none;
   min-width: 0;
+}
+
+/* The side panel (parity, RR part 4): the flat game's folds. Beside the game on a wide window; on a narrow one a sheet
+   over the game, opened by the More button. Its text can be picked, unlike the game's. */
+.side {
+  flex: 0 0 min(380px, 38vw);
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 12px 24px;
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.side[hidden] {
+  display: none;
+}
+
+.sideclose,
+.morebtn {
+  display: none;
+}
+
+.morebtn {
+  position: relative;
+  font-size: 20px;
+}
+
+/* (A number on the More button: how many words it knows, so the panel's best news shows without opening it.) */
+.morecount {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  padding: 1px 5px;
+  border-radius: 10px;
+  background: var(--blue2);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+@media (max-width: 880px) {
+  .side {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: none;
+    border-left: 0;
+    padding: 12px 12px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  body.sideopen .side:not([hidden]) {
+    display: block;
+  }
+
+  .sideclose {
+    display: inline-flex;
+    position: sticky;
+    top: 0;
+    float: right;
+    z-index: 2;
+  }
+
+  .morebtn {
+    display: inline-flex;
+  }
 }
 
 .stagewrap {

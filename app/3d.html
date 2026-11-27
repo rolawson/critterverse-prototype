@@ -14,6 +14,8 @@
       </filter>
     </svg>
 
+    <!-- The game's own column: the word box, the picture, the feelings and the buttons. -->
+    <div class="maincol" id="maincol">
     <!-- Say a word to the critter (as in the flat game). At the top, so a phone's keyboard never covers it. -->
     <form id="talk" class="talk roomonly" autocomplete="off">
       <div class="saybox">
@@ -109,7 +111,9 @@
         <button id="scold" type="button" class="tb dont roomonly" aria-label="Scold"></button>
         <button id="roll" type="button" class="tb grow labonly">Roll</button>
         <button id="today" type="button" class="tb labonly">Today's</button>
+        <!-- LANE C: pause and speed go here -->
         <button id="sight" type="button" class="tb last" aria-label="How it is seen: as it is">Sight</button>
+        <button id="more" type="button" class="tb roomonly morebtn" aria-label="More: its words, its story, records and settings" aria-expanded="false" aria-controls="side"><span aria-hidden="true">☰</span><span id="morecount" class="morecount" hidden></span></button>
       </div>
       <div class="row labonly">
         <select id="feeling" class="tb pick" aria-label="How it feels"></select>
@@ -121,6 +125,17 @@
 
     <!-- One control for every look gene, as the flat lab has. -->
     <div class="genes labonly" id="genes" hidden></div>
+    </div>
+
+    <!-- Everything else the flat game has (parity, RR part 4): a column beside the game on a wide window, a sheet over it
+         on a phone, opened by the More button. Each lane keeps to its own block. -->
+    <aside class="side roomonly" id="side" aria-label="More: its words, its story, records and settings">
+      <button id="sideclose" type="button" class="tb sideclose" aria-label="Close">×</button>
+      <!-- LANE B: the critter's own fold, its words, how well it's taught, the hint -->
+      <div id="lane-critter"></div>
+      <!-- LANE C: play reports, the harm dial, start over -->
+      <div id="lane-records"></div>
+    </aside>
 
     <script type="module" src="/src/view3d/main.ts"></script>
   </body>

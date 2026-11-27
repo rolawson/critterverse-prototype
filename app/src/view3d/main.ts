@@ -44,6 +44,11 @@ import type { Critter3D } from './critter3d.ts';
 import { makeItemButtons } from './items3d.ts';
 import { buildRoom } from './room3d.ts';
 import { makeSound } from './sound3d.ts';
+import type { Shell } from './shell3d.ts';
+import type { Frame } from '../view/client.ts';
+import { mountTalk } from './talk3d.ts';
+import { mountCritterFold } from './critter3d-fold.ts';
+import { mountRecords } from './records3d.ts';
 import type { Handle, Room3D, Target } from './room3d.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -269,6 +274,9 @@ function start(): void {
   // picture of a new game comes before the second newborn is in it, and a save of that would bring back only one.
   let savedAt = 0;
   let began = false;
+  /** What the parts that came over from the flat game asked to be told (shell3d.ts): every frame, and every tap. */
+  const frameFns: ((f: Frame) => void)[] = [];
+  const tapFns: ((hit: { kind: 'thing' | 'critter'; id: number }) => void)[] = [];
   const saveGame = (): void => {
     if (!began || asked.has('new')) return;
     savedAt = performance.now();
@@ -305,6 +313,8 @@ function start(): void {
         showWho(f.state);
       }
       if (performance.now() - savedAt > 5000) saveGame();
+      // (The parts that came over from the flat game: shell3d.ts.)
+      for (const fn of frameFns) fn(f);
     },
     () => {
       try {
@@ -882,6 +892,7 @@ function start(): void {
       return;
     }
     moveOpen = null;
+    for (const fn of tapFns) fn({ kind: hit.kind, id: hit.id });
     if (hit.kind === 'critter') client.send({ type: 'select', who: hit.id });
     else {
       const o = latest.objects.find((t) => t.id === hit!.id);
@@ -1083,7 +1094,7 @@ function start(): void {
     const both = s.critters.length > 1 ? ' Both your critters are gone now.' : '';
     el('gonetext').textContent = `${nameOf(last)} has died. It was too ${FEELING_WORDS[drive ?? ''] ?? 'unwell'} for too long.${both} A new pair will know no words.`;
   }
-  el('newpair').addEventListener('click', () => {
+  function newPair(): void {
     client.reset((Date.now() % 1_000_000) | 0);
     // A pair, as a new game here always is.
     client.send({ type: 'add' });
@@ -1100,7 +1111,8 @@ function start(): void {
     // (And the old game is not shown again while the new one takes its first step.)
     latest = null;
     gone.hidden = true;
-  });
+  }
+  el('newpair').addEventListener('click', newPair);
 
   // Pat and Scold, always to hand in the row: for the selected critter, about what it is doing right now.
   const rowPat = el<HTMLButtonElement>('pat');
@@ -1449,6 +1461,56 @@ function start(): void {
       }
     }
   });
+
+  // --- The parts that came over from the flat game (parity, RR part 4): each its own file, given the shell. ---------
+  const side = el('side');
+  const more = el<HTMLButtonElement>('more');
+  const openSide = (open: boolean): void => {
+    document.body.classList.toggle('sideopen', open);
+    more.setAttribute('aria-expanded', String(open));
+  };
+  more.addEventListener('click', () => openSide(!document.body.classList.contains('sideopen')));
+  el('sideclose').addEventListener('click', () => openSide(false));
+  // (Esc closes the sheet, as it closes any.)
+  side.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') openSide(false);
+  });
+  const shell: Shell = {
+    client,
+    state: () => latest,
+    onFrame: (fn) => void frameFns.push(fn),
+    onTap: (fn) => void tapFns.push(fn),
+    say: (text) => {
+      client.send({ type: 'listen' });
+      sayToPet(text);
+    },
+    sayBox,
+    startOver: newPair,
+    save: saveGame,
+    load: (save) => {
+      try {
+        client.load(save);
+      } catch {
+        return false;
+      }
+      client.send({ type: 'seen', on: !document.hidden });
+      began = false;
+      latest = null;
+      gone.hidden = true;
+      return true;
+    },
+    saveKey: ROOM_SAVE,
+    keepsNothing: asked.has('new'),
+    openSide,
+    setMoreCount: (n) => {
+      const badge = el('morecount');
+      badge.hidden = n === null;
+      if (n !== null) badge.textContent = String(n);
+    },
+  };
+  mountTalk(shell);
+  mountCritterFold(shell);
+  mountRecords(shell);
 }
 
 start();
