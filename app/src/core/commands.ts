@@ -114,7 +114,7 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       break;
     }
     case 'move':
-      moveThing(s, c.id, c.x, c.onto, ev, c.z);
+      moveThing(s, c.id, c.x, c.onto, ev, c.z, c.vx, c.vz);
       break;
     case 'piece':
       movePiece(s, c.piece, c.x, ev, c.z);

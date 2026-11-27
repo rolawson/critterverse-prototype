@@ -17,7 +17,8 @@ import { eachLiving, heldByOther } from './critters.ts';
 import { mend } from './health.ts';
 import { caughtRolling, downFromShelf, homeHere, letGo } from './movement.ts';
 import { touchOther } from './pair.ts';
-import { clampDepth, clampRoom, onSurfaceX, setDepth, roomWidth, setState, surfaceOf } from './room.ts';
+import { clampDepth, clampRoom, onSurfaceX, roomDepth, setDepth, roomWidth, setState, stopRolling, surfaceOf } from './room.ts';
+import { apart, toward } from './place.ts';
 import { catchEye } from './sight.ts';
 import { cameDownFrom } from './caution.ts';
 import { frightWakes } from './sleep.ts';
@@ -216,15 +217,12 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       // (Gone from every paw: the other critter may be the one holding it. H1/H2a review, 11/21.)
       for (const c of s.critters) if (c.pet.holding === obj.id) c.pet.holding = -1;
       obj.present = false;
-      obj.vx = 0;
+      stopRolling(obj);
       obj.returnsAt = s.tick + secToTicks(CLASS_DEFS[CLASSES[obj.cls] as ClassName].returnsAfterSec);
       break;
     case 'roll':
-      obj.vx = away * BALL_ROLL_SPEED;
-      obj.movedBy = me.id;
-      break;
     case 'kick':
-      obj.vx = away * BALL_KICK_SPEED;
+      setRolling(s, me, obj, aff.physical === 'roll' ? BALL_ROLL_SPEED : BALL_KICK_SPEED, away);
       obj.movedBy = me.id;
       break;
     case 'nudge': {
@@ -243,7 +241,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
         // (Picking it up is effort: the body's grab and carry rows, charged with the action above.)
         me.pet.holding = obj.id;
         obj.on = FLOOR;
-        obj.vx = 0;
+        stopRolling(obj);
         ev.push({ type: 'holding', tick: s.tick, kind: obj.kind, held: true });
       }
       break;
@@ -321,6 +319,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       obj.on = FLOOR;
       obj.x = clampRoom(s, pet.x + pet.facing * me.genome.body.holdAhead);
       setDepth(s, obj, pet.z === undefined ? undefined : clampDepth(s, pet.z));
+      stopRolling(obj);
       obj.vx = pet.facing * me.genome.body.throwSpeed;
       obj.movedBy = me.id;
       if (obj.kind !== 'food') homeHere(obj);
@@ -329,4 +328,18 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       break;
     }
   }
+}
+
+/**
+ * A push or a kick sets the ball rolling (RR): along the room, away from it, as it always did; in a room with depth, on the
+ * floor, straight away from it across the floor (the way it faces, right on top of it).
+ */
+function setRolling(s: SimState, me: Critter, obj: WorldObject, speed: number, away: number): void {
+  if (!(roomDepth(s) > 0) || obj.on !== FLOOR) {
+    obj.vx = away * speed;
+    return;
+  }
+  const way = apart(me.pet, obj) > 1e-6 ? toward(me.pet, obj) : { x: me.pet.facing >= 0 ? 1 : -1, z: 0 };
+  obj.vx = way.x * speed;
+  obj.vz = way.z * speed;
 }

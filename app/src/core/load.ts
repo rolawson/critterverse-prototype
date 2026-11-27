@@ -341,6 +341,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     // (Never asleep up there: it would fall.)
     (me.pet.perch === FLOOR || !me.pet.asleep) &&
     whole(me.pet.up) &&
+    (me.pet.round === undefined || me.pet.round === 1 || me.pet.round === -1) &&
     me.pet.up >= 0 &&
     me.pet.up <= 100 &&
     (me.pet.ladder === 0 || me.pet.ladder === 1 || me.pet.ladder === -1) &&
@@ -383,6 +384,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         depthOk(s, o.z) &&
         depthOk(s, o.homeZ) &&
         whole(o.vx) &&
+        (o.vz === undefined || whole(o.vz)) &&
         whole(o.homeX) &&
         whole(o.returnsAt) &&
         typeof o.present === 'boolean' &&

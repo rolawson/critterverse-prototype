@@ -13,7 +13,7 @@ import type { Critter, SimEvent, SimState, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import { givesOffPull, sensesOf } from './world.ts';
 import { BOREDOM } from './base.ts';
-import { livedSpan, objectOfClass, upHigh, worldGenome } from './room.ts';
+import { livedSpan, objectOfClass, rolling, upHigh, worldGenome } from './room.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { lightPull, lightWidens } from './things/light.ts';
 import { usedTo } from './used.ts';
@@ -123,7 +123,7 @@ export function visibility(s: SimState, me: Critter, obj: WorldObject): number {
   // (H2a: a thing whose moving and sound carry only so far, the fountain, gives off nothing beyond that. Being moved
   // still catches the eye.)
   const gives = !senses.within || apart(obj, me.pet) <= senses.within(me.genome);
-  let v = b.proximityPull * near + (obj.vx !== 0 || (senses.moves && gives) ? b.movementPull : 0) + (gives ? givesOffPull(me.genome, senses) : 0);
+  let v = b.proximityPull * near + (rolling(obj) || (senses.moves && gives) ? b.movementPull : 0) + (gives ? givesOffPull(me.genome, senses) : 0);
   v += lightPull(s, me, obj);
   if (obj.kind === 'doll' && me.pet.squeakAt >= 0) {
     v += w.squeakDrawsEye * Math.pow(0.5, (s.tick - me.pet.squeakAt) / TICK_HZ / Math.max(0.1, w.squeakHalfLifeSec));

@@ -211,6 +211,11 @@ export interface WorldObject {
   z?: number;
   /** Speed along the room, in room units per second. */
   vx: number;
+  /**
+   * Speed into the room (RR), room units per second: only a thing rolling over the floor of a room with depth has one
+   * (the ball, kicked or flicked). Never written in a room with no depth. Ask whether it rolls with `rolling` (room.ts).
+   */
+  vz?: number;
   homeX: number;
   /** How deep its home is (RR), with `homeX`. Missing in a room with no depth. */
   homeZ?: number;
@@ -348,6 +353,11 @@ export interface PetState {
    * ladder how far up it has climbed. Kept by the sim every tick, from its place; the page draws it there.
    */
   up: number;
+  /**
+   * Which way round it is going round something in its way on the floor (RR): 1 or -1, so it keeps to one side rather
+   * than dithering between the two. Missing when nothing is in its way, and always in a room with no depth.
+   */
+  round?: number;
   /** On the ladder (R1): 1 going up, -1 coming down. 0 when it is not on it. */
   ladder: number;
   /** How much of its fear the edge it is by (or just was) gave it, still to be given back (FL). 0 when none. */
@@ -711,7 +721,16 @@ export type Command =
   /** The game has come into view, or gone out of it (another tab, a minimised window). */
   | { type: 'seen'; on: boolean }
   /** Pick a thing up and put it down somewhere else in the room. */
-  | { type: 'move'; id: number; x: number; /** Put up on a surface: the platform's id, or a shelf (R1). */ onto?: number; /** RR: how deep into the room. */ z?: number }
+  | {
+      type: 'move';
+      id: number;
+      x: number;
+      /** Put up on a surface: the platform's id, or a shelf (R1). */ onto?: number;
+      /** RR: how deep into the room. */ z?: number;
+      /** RR, a flick: the speed it leaves the finger at, room units a second, along the room and into it. Only a thing that rolls, put down on the floor of a room with depth, takes it. */
+      vx?: number;
+      vz?: number;
+    }
   /** Move a piece of the room's structure (R1, RL4): the stoop, the ladder or a shelf, its middle to x. */
   | { type: 'piece'; piece: PieceName; x: number; /** RR: how deep into the room. */ z?: number }
   /** The player's hand is in the room at x (the pointer is over the room), or has left it (null). */

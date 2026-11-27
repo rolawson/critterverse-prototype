@@ -1460,6 +1460,40 @@ export const ROOM_MARGIN = 5;
 export const BOUNCE_KEEP = 0.7;
 /** Below this speed a rolling thing stops. */
 export const STOP_SPEED = 1;
+
+/**
+ * What stands solid on the floor of a room with depth (RR, the rules lane; Rob, 11/27: "critter can fully walk through
+ * the trampoline", "... through bed"): half its size along the room and into it, in room units, from the 3D shapes'
+ * own sizes (scene units / 0.172). A critter walks round it. The two with a `top` are stand-ons: a critter steps up onto
+ * one to use it, and a thing put down on one sits on it. The tops are where the 3D page has always drawn a critter on
+ * them (`ON_BED`, `ON_TRAMPOLINE`). A thing is solid only while it is in the room, on the floor and in nobody's hands.
+ * In a room with no depth nothing is solid: the flat game walks through everything, as it always did.
+ */
+export const FOOTPRINTS: Partial<Record<KindName, { along: number; deep: number; top?: number }>> = {
+  bed: { along: 7.6, deep: 4.4, top: 4.3 },
+  trampoline: { along: 6.4, deep: 6.4, top: 4.4 },
+  cauldron: { along: 4.7, deep: 4.7 },
+  fountain: { along: 4, deep: 4 },
+  jambox: { along: 3.3, deep: 2.4 },
+  plant: { along: 2.6, deep: 2.6 },
+  urn: { along: 2.2, deep: 2.2 },
+  breadbox: { along: 3.6, deep: 3.6 },
+  jack: { along: 4.2, deep: 4.2 },
+  icebox: { along: 3.6, deep: 3.6 },
+  lamp: { along: 2.3, deep: 2.3 },
+};
+/** How far a critter's body reaches out from its middle, for walking round things (RR): what a solid thing is grown by. */
+export const BODY_HALF = 4;
+/** How big round another critter is to one walking round it (RR): about a body. */
+export const CRITTER_FOOTPRINT = 6;
+/** How far off a solid thing's edge a critter stands to act on it (RR), within its reach. */
+export const STAND_GAP = 1;
+/** The things a flick of the finger sets rolling over the floor (RR). */
+export const ROLLS: readonly KindName[] = ['ball'];
+/** The fastest a flick sends a thing, room units a second (RR). With friction 0.35 a second it rolls about this far. */
+export const FLICK_MAX = 90;
+/** `movedBy` for a thing the player flicked (RR): no critter set it rolling, so its landing pays nobody. */
+export const BY_YOU = -1;
 /** A nudged thing shifts this far, and never strays further than this from where it belongs. */
 export const NUDGE_STEP = 2;
 export const NUDGE_LIMIT = 4;

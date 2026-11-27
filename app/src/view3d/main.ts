@@ -19,7 +19,7 @@
 
 import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import { TICK_HZ, canGoInIcebox, inIcebox, living, meaningOf } from '../core/index.ts';
-import { canGoOnWall } from '../core/world.ts';
+import { ROLLS, canGoOnWall } from '../core/world.ts';
 import type { SimState } from '../core/index.ts';
 import { harmFrom, setHarmDial } from '../core/harm.ts';
 import { setEffectOverrides } from '../core/overrides.ts';
@@ -220,6 +220,25 @@ function start(): void {
     /* no storage: the shared dial */
   }
   const client = startGame();
+  // (In the dev server only, for checking by hand: the state as last drawn, and what the page has sent.)
+  if (import.meta.env.DEV) {
+    const sent: unknown[] = [];
+    const send = client.send.bind(client);
+    client.send = (c) => {
+      sent.push(c);
+      if (sent.length > 200) sent.shift();
+      send(c);
+    };
+    // (`at`: where on the page a thing is drawn, by its id, or a critter by `critter: true`.)
+    const at = (id: number, critter = false): { x: number; y: number } | null => {
+      const t = room?.targets().find((h) => h.id === id && (h.kind === 'critter') === critter);
+      if (!t) return null;
+      const box = wrap.getBoundingClientRect();
+      const p = onScreen(t.x, t.y, t.z);
+      return { x: box.left + p.x, y: box.top + p.y };
+    };
+    (window as unknown as { critters3d?: unknown }).critters3d = { sent, state: () => latest, at, send: client.send };
+  }
 
   // Sound (the flat game's own: the jambox's tune and the doll's squeak). Browsers only let it out after a touch, so
   // it is switched on at the first press anywhere on the page.
@@ -593,6 +612,24 @@ function start(): void {
     sentAt: number;
     sentX: number;
     sentZ: number;
+    /** Where its landing spot on the floor has been lately (room units, by the clock), for a flick (RR). */
+    trail: { t: number; x: number; z: number }[];
+  }
+  /** A flick (RR): how far back the finger's speed is judged, and below what speed (room units a second) it is just put down. */
+  const FLICK_WINDOW_MS = 100;
+  const FLICK_LEAST = 12;
+  /** The speed the finger set it going at, as it let go: over the last `FLICK_WINDOW_MS` of the drag. None if too slow. */
+  function flickOf(g: Grab, now: number): { vx: number; vz: number } | null {
+    const last = g.trail[g.trail.length - 1];
+    if (!last) return null;
+    // (The spot it was at about a window ago: the newest sample at least that old, else the oldest there is.)
+    let from = g.trail[0]!;
+    for (const p of g.trail) if (now - p.t >= FLICK_WINDOW_MS) from = p;
+    const dt = (now - from.t) / 1000;
+    if (dt < 0.03 || now - last.t > FLICK_WINDOW_MS) return null;
+    const vx = (last.x - from.x) / dt;
+    const vz = (last.z - from.z) / dt;
+    return Math.hypot(vx, vz) >= FLICK_LEAST ? { vx: Math.round(vx * 10) / 10, vz: Math.round(vz * 10) / 10 } : null;
   }
   /** How high a carried thing's foot hangs over where it will land. */
   const HOVER = 0.35;
@@ -606,7 +643,7 @@ function start(): void {
     const t = pick.hit;
     const box = wrap.getBoundingClientRect();
     const foot = onScreen(t.x, t.foot, t.z);
-    return { id: t.id, off: t.y - t.foot, dx: foot.x - (clientX - box.left), dy: foot.y - (clientY - box.top), r: clamp(t.r * 0.8, 0.35, 1.2), land: null, sentAt: 0, sentX: NaN, sentZ: NaN };
+    return { id: t.id, off: t.y - t.foot, dx: foot.x - (clientX - box.left), dy: foot.y - (clientY - box.top), r: clamp(t.r * 0.8, 0.35, 1.2), land: null, sentAt: 0, sentX: NaN, sentZ: NaN, trail: [] };
   }
   const ray = { from: new Vector3(), way: new Vector3() };
   /** The line into the room through a point on the picture (page pixels from its top left). */
@@ -718,6 +755,11 @@ function start(): void {
     const x = pxToRoom(land.x * 50);
     const z = room.roomZ(land.z);
     const now = performance.now();
+    // (For a flick: where it would land on the floor, lately. Anywhere else, the trail starts again.)
+    if (land.onto === null && land.fed === null && !land.inBox) {
+      g.trail.push({ t: now, x, z });
+      while (g.trail.length > 2 && now - g.trail[1]!.t > FLICK_WINDOW_MS * 2) g.trail.shift();
+    } else g.trail.length = 0;
     if (Math.abs(x - g.sentX) < 0.5 && Math.abs(z - g.sentZ) < 0.5 && now - g.sentAt < 250) return;
     g.sentAt = now;
     g.sentX = x;
@@ -750,7 +792,13 @@ function start(): void {
     if (land.fed !== null) client.send({ type: 'feed', who: land.fed });
     else if (land.inBox) client.send({ type: 'icebox', id: g.id, put: true });
     else if (land.onto !== null) client.send({ type: 'move', id: g.id, x, z, onto: land.onto });
-    else client.send({ type: 'move', id: g.id, x, z });
+    else {
+      // (RR: a thing that rolls, let go of while the finger is moving, leaves it at the finger's speed. The rules say
+      // which things roll and cap the speed; an ordinary put-down sends none.)
+      const kind = latest.objects.find((t) => t.id === g.id)?.kind;
+      const flick = kind && ROLLS.includes(kind) ? flickOf(g, performance.now()) : null;
+      client.send(flick ? { type: 'move', id: g.id, x, z, ...flick } : { type: 'move', id: g.id, x, z });
+    }
   }
 
   // Moving the room's pieces and the floating platform (Rob, 11/27: "mobile platforms move on just one axis ... perhaps

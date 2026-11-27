@@ -9,13 +9,13 @@ import { nextRandom } from './rng.ts';
 import type { Critter, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import type { PieceName } from './world.ts';
-import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, VERB_DEFS, canGoOnPlatform, canGoOnWall, wallSpotIndex, ROOMS, BALL_FRICTION_PER_SEC, BOUNCE_KEEP, ROOM_MARGIN, STOP_SPEED, AIR } from './world.ts';
+import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, VERB_DEFS, canGoOnPlatform, canGoOnWall, wallSpotIndex, ROOMS, BALL_FRICTION_PER_SEC, BOUNCE_KEEP, ROOM_MARGIN, STOP_SPEED, AIR, BODY_HALF, BY_YOU, CRITTER_FOOTPRINT, FLICK_MAX, ROLLS, STAND_GAP } from './world.ts';
 import { FEAR, TIREDNESS } from './base.ts';
 import { critterById, eachLiving, living, scheduleRedecide, selectedCritter, tag } from './critters.ts';
 import { exert, finishAction } from './effects.ts';
 import type { Spot } from './place.ts';
 import { apart, depthOf, span, spotOf, toward } from './place.ts';
-import { atEdge, clampDepth, clampRoom, ladderFoot, ladderReaches, ladderTopX, nearerEnd, offSurface, onMat, onSurfaceX, perchOf, putOnFloor, putOnSurface, roomDepth, roomWidth, setDepth, settleUp, surfaceOf, worldGenome } from './room.ts';
+import { atEdge, clampDepth, clampRoom, footprintOf, insideFootprint, ladderFoot, ladderReaches, ladderTopX, nearerEnd, offSurface, onMat, onSurfaceX, perchOf, putOnFloor, putOnSurface, rolling, roomDepth, roomWidth, setDepth, settleUp, stopRolling, surfaceOf, worldGenome } from './room.ts';
 import { blamePlace, cameDownFrom, cautionWalk } from './caution.ts';
 import { COMES, dropGesture } from './gesture.ts';
 import { catchEye, inSight, showThing } from './sight.ts';
@@ -67,11 +67,13 @@ function showToTuned(s: SimState, o: WorldObject): void {
 }
 
 /** The player picks a thing up and puts it down elsewhere. It belongs there now. (Not the player's own hand.) */
-export function moveThing(s: SimState, id: number, x: number, ontoId: number | undefined, ev: SimEvent[], z?: number): void {
+export function moveThing(s: SimState, id: number, x: number, ontoId: number | undefined, ev: SimEvent[], z?: number, vx?: number, vz?: number): void {
   const g = worldGenome(s);
   const o = s.objects.find((t) => t.id === id);
   if (!o || !o.present || o.kind === 'hand' || typeof x !== 'number' || !Number.isFinite(x)) return;
   if (z !== undefined && (typeof z !== 'number' || !Number.isFinite(z))) return;
+  if (vx !== undefined && (typeof vx !== 'number' || !Number.isFinite(vx))) return;
+  if (vz !== undefined && (typeof vz !== 'number' || !Number.isFinite(vz))) return;
   // Put up on the floating platform, or a shelf (R1)? Only a thing that can go up, onto a surface that is there.
   // (A wall spot takes only the torch: H1.)
   const fits = typeof ontoId === 'number' && ontoId !== FLOOR && canGoOnPlatform(o.kind) && (wallSpotIndex(ontoId) < 0 || canGoOnWall(o.kind));
@@ -95,7 +97,17 @@ export function moveThing(s: SimState, id: number, x: number, ontoId: number | u
   if (!carried) catchEye(s, o, g.world.dropCatch);
   // (The apple's plate stays on the floor: an apple put up there comes back on its plate once eaten.)
   if (!(onto && o.kind === 'food')) homeHere(o);
-  o.vx = 0;
+  stopRolling(o);
+  // A flick (RR): put down on the floor of a room with depth, a thing that rolls leaves the finger at the finger's speed,
+  // no faster than `FLICK_MAX`. It catches every eye as a thrown thing does; where it comes to rest is its home, and pays
+  // nobody (`BY_YOU`).
+  const flicked = flickOf(s, o, vx, vz);
+  if (flicked) {
+    o.vx = flicked.x;
+    o.vz = flicked.z;
+    o.movedBy = BY_YOU;
+    catchEye(s, o, g.world.throwCatch);
+  }
   if (o.kind === 'platform') surfaceMoved(s, o.id, o.x - was, true);
   const shelf = o.on === HIGH_SHELF ? 'high' : o.on === LOW_SHELF ? 'low' : undefined;
   ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x, ...(o.z !== undefined ? { z: o.z } : {}), on: o.on >= 0, ...(shelf ? { shelf } : {}), ...(wallSpotIndex(o.on) >= 0 ? { wall: true } : {}) });
@@ -103,9 +115,20 @@ export function moveThing(s: SimState, id: number, x: number, ontoId: number | u
   showToTuned(s, o);
   // Put next to a thing it goes with, it glimmers (thirteenth pass); you made the pair, so it pays nothing.
   // (The plant glimmers each time you put it down under a window: a drag holds it there first, so "was it already
-  // under one?" can't be told from here. It pays nothing either way.)
-  placed(s, null, o, ev);
+  // under one?" can't be told from here. It pays nothing either way.) (RR: a flicked thing, where it comes to rest.)
+  if (!flicked) placed(s, null, o, ev);
   if (o.kind === 'plant') plantAtWindow(s, o, ev);
+}
+
+/** The speed a flick gives a thing (RR), capped; none for a thing that doesn't roll, one put up on something, or no depth. */
+function flickOf(s: SimState, o: WorldObject, vx: number | undefined, vz: number | undefined): { x: number; z: number } | null {
+  if (!(roomDepth(s) > 0) || o.on !== FLOOR || !ROLLS.includes(o.kind)) return null;
+  const x = vx ?? 0;
+  const z = vz ?? 0;
+  const speed = Math.hypot(x, z);
+  if (speed < STOP_SPEED) return null;
+  const k = Math.min(1, FLICK_MAX / speed);
+  return { x: x * k, z: z * k };
 }
 
 /**
@@ -140,7 +163,7 @@ export function holdByHand(s: SimState, id: number, x: number | undefined, ev: S
   caughtRolling(s, o, ev);
   const was = o.x;
   putOnFloor(s, o, x, typeof z === 'number' && Number.isFinite(z) ? z : undefined);
-  o.vx = 0;
+  stopRolling(o);
   if (o.kind === 'platform') surfaceMoved(s, o.id, o.x - was, false);
   // (TP, Rob: moving in your hand it no longer catches the eye, and the last thing that made it do so is over.)
   o.catchPull = 0;
@@ -152,13 +175,15 @@ export function holdByHand(s: SimState, id: number, x: number | undefined, ev: S
  * every critter has died.
  */
 function rollerOf(s: SimState, o: WorldObject): Critter | null {
+  // (RR: one you flicked, nobody.)
+  if (o.movedBy === BY_YOU) return null;
   const by = typeof o.movedBy === 'number' ? critterById(s, o.movedBy) : undefined;
   return by && !by.pet.dead ? by : (living(s)[0] ?? null);
 }
 
 /** A thrown urn picked up while it still rolls had already landed and spilled where it was (only a throw rolls it). */
 export function caughtRolling(s: SimState, o: WorldObject, ev: SimEvent[]): void {
-  const thrower = o.kind === 'urn' && o.vx !== 0 ? rollerOf(s, o) : null;
+  const thrower = o.kind === 'urn' && rolling(o) ? rollerOf(s, o) : null;
   if (thrower) landed(s, thrower, o, ev);
 }
 
@@ -170,13 +195,14 @@ export function tickObjects(s: SimState, ev: SimEvent[]): void {
       o.x = o.homeX;
       if (o.homeZ !== undefined) o.z = o.homeZ;
       o.on = FLOOR;
-      o.vx = 0;
+      stopRolling(o);
       o.returnsAt = -1;
     }
     // (In the player's hand, it goes where the hand goes.)
     if (o.id === s.youHold) continue;
-    const rolling = o.vx !== 0;
-    if (o.vx !== 0 && o.on !== FLOOR) {
+    const wasRolling = rolling(o);
+    if (wasRolling && o.on === FLOOR && roomDepth(s) > 0) rollOverFloor(s, o, friction);
+    else if (o.vx !== 0 && o.on !== FLOOR) {
       // Rolling along the platform (or a shelf: R1): off the end, it falls to the floor and rolls on from there.
       o.x += o.vx / TICK_HZ;
       const p = surfaceOf(s, o.on);
@@ -207,16 +233,22 @@ export function tickObjects(s: SimState, ev: SimEvent[]): void {
       o.vx *= friction;
       if (Math.abs(o.vx) < STOP_SPEED) o.vx = 0;
     }
+    // (RR: one you flicked comes to rest where it belongs now, wherever that is, and it was you who put it there.)
+    if (wasRolling && !rolling(o) && o.movedBy === BY_YOU) {
+      homeHere(o);
+      placed(s, null, o, ev);
+      continue;
+    }
     // Where a thrown or rolled thing comes to rest is where it belongs now (the apple keeps its plate). A thing that
     // lives on the play mat stays one.
-    if (rolling && o.vx === 0 && o.kind !== 'food') {
+    if (wasRolling && !rolling(o) && o.kind !== 'food') {
       const [matLeft, matRight] = ROOMS[s.room].mat;
       const mats = onMat(s, o.homeX, o.homeZ ?? 0);
-      if (!mats || (o.x >= matLeft && o.x <= matRight)) homeHere(o);
+      if (!mats || (o.x >= matLeft && o.x <= matRight && (o.z === undefined || onMat(s, o.x, o.z)))) homeHere(o);
     }
     // A thrown thing has landed (only the critter throws): the urn spills where it lands, and a thing that lands by one
     // it goes with glimmers (thirteenth pass).
-    if (rolling && o.vx === 0) {
+    if (wasRolling && !rolling(o)) {
       const thrower = rollerOf(s, o);
       if (thrower) {
         const from = ev.length;
@@ -225,6 +257,64 @@ export function tickObjects(s: SimState, ev: SimEvent[]): void {
       }
     }
   }
+}
+
+/**
+ * A thing rolling over the floor of a room with depth (RR): both ways, slowing by its whole speed. It bounces off the
+ * walls, or, if its home is on the play mat's patch and nobody flicked it, the mat's four edges; and off every solid
+ * thing (`FOOTPRINTS`). Each bounce keeps `BOUNCE_KEEP` of its speed.
+ */
+function rollOverFloor(s: SimState, o: WorldObject, friction: number): void {
+  let vz = o.vz ?? 0;
+  o.x += o.vx / TICK_HZ;
+  let z = depthOf(o) + vz / TICK_HZ;
+  const r = ROOMS[s.room];
+  const mats = o.movedBy !== BY_YOU && onMat(s, o.homeX, o.homeZ ?? 0);
+  const [left, right] = mats ? r.mat : [ROOM_MARGIN, roomWidth(s) - ROOM_MARGIN];
+  const [back, front] = mats && r.matZ ? r.matZ : [ROOM_MARGIN, roomDepth(s) - ROOM_MARGIN];
+  if (o.x < left || o.x > right) {
+    o.x = o.x < left ? left : right;
+    o.vx = -o.vx * BOUNCE_KEEP;
+    vz *= BOUNCE_KEEP;
+  }
+  if (z < back || z > front) {
+    z = z < back ? back : front;
+    vz = -vz * BOUNCE_KEEP;
+    o.vx *= BOUNCE_KEEP;
+  }
+  // Off a solid thing: back out to its edge, and away from it, as off a wall that curves.
+  for (const t of s.objects) {
+    if (t === o) continue;
+    const f = footprintOf(s, t);
+    if (!f || !insideFootprint(t, f, o.x, z)) continue;
+    const u = (o.x - t.x) / f.along;
+    const w = (z - depthOf(t)) / f.deep;
+    const k = Math.hypot(u, w);
+    // (Right at its middle: back the way it came.)
+    const [eu, ew] = k > 1e-6 ? [u / k, w / k] : (() => {
+      const sp = Math.hypot(o.vx, vz) || 1;
+      return [-o.vx / sp, -vz / sp];
+    })();
+    o.x = t.x + eu * f.along * 1.001;
+    z = depthOf(t) + ew * f.deep * 1.001;
+    // (The way straight out of an ellipse there.)
+    let nx = eu / f.along;
+    let nz = ew / f.deep;
+    const n = Math.hypot(nx, nz);
+    nx /= n;
+    nz /= n;
+    const into = o.vx * nx + vz * nz;
+    if (into < 0) {
+      o.vx = (o.vx - 2 * into * nx) * BOUNCE_KEEP;
+      vz = (vz - 2 * into * nz) * BOUNCE_KEEP;
+    }
+  }
+  o.x = clampRoom(s, o.x);
+  o.z = clampDepth(s, z);
+  o.vx *= friction;
+  vz *= friction;
+  if (Math.hypot(o.vx, vz) < STOP_SPEED) stopRolling(o);
+  else o.vz = vz;
 }
 
 /**
@@ -262,10 +352,14 @@ export function standSpot(s: SimState, me: Critter, obj: WorldObject, verb: Verb
   const off = (by: number): Spot => floorSpot(s, at.x - way.x * by, depthOf(at) - way.z * by);
   // The other critter: beside it, never on top of it (C1a), whatever it does to it.
   if (obj.kind === 'critter') return off(me.genome.social.meetApart);
+  // (RR: off a solid thing, at least at its edge along the way it comes, but never beyond its reach.)
+  const reach = me.genome.body.reach;
+  const f = footprintOf(s, obj);
+  const clear = (by: number): number => (f ? Math.min(reach, Math.max(by, 1 / Math.hypot(way.x / f.along, way.z / f.deep) + STAND_GAP)) : by);
   // "Come" means right up close, even if it was already within reach.
-  if (verb === 'come') return off(me.genome.body.reach * me.genome.body.comeStandOff);
-  if (dist <= me.genome.body.reach) return here;
-  return off(me.genome.body.reach * me.genome.body.standOff);
+  if (verb === 'come') return off(clear(reach * me.genome.body.comeStandOff));
+  if (dist <= reach) return here;
+  return off(clear(reach * me.genome.body.standOff));
 }
 
 /** A spot on the floor inside the walls: along the room, and into it in a room with depth (RR). */
@@ -285,8 +379,9 @@ function floorUnder(s: SimState, obj: WorldObject): Spot {
 
 /**
  * Take one step toward a spot: `x` along the room and, in a room with depth, `z` into it (RR; left out, it keeps the
- * depth it is at). Straight there, whatever is in the way. Returns true once there. Walking is tiring (slowly, and
- * unpunished).
+ * depth it is at). Returns true once there. Walking is tiring (slowly, and unpunished). In a room with no depth, and up
+ * off the floor, straight there, whatever is in the way. On the floor of a room with depth it walks round solid things
+ * and other critters (`steer`).
  */
 export function walkToward(s: SimState, me: Critter, x: number, z: number = depthOf(me.pet)): boolean {
   const pet = me.pet;
@@ -307,20 +402,140 @@ export function walkToward(s: SimState, me: Critter, x: number, z: number = dept
     setDepth(s, pet, z);
     return true;
   }
-  if (dz === 0) {
+  // (RR: on the floor of a room with depth, every step goes by `steer`, even one straight along the room.)
+  if (dz === 0 && (perch || !(roomDepth(s) > 0))) {
     // (Along the room only: every step in a room with no depth.)
     pet.facing = dx > 0 ? 1 : -1;
     pet.x = clampRoom(s, pet.x + pet.facing * stepSize);
   } else {
     // (RR: across the floor. It faces the way it goes along the room; straight toward you or away, the way it faced.)
     const d = Math.hypot(dx, dz);
-    if (Math.abs(dx) > 1e-9) pet.facing = dx > 0 ? 1 : -1;
-    pet.x = clampRoom(s, pet.x + (dx / d) * stepSize);
-    setDepth(s, pet, perch ? z : clampDepth(s, depthOf(pet) + (dz / d) * stepSize));
+    const go = perch ? { x: dx / d, z: dz / d } : steer(s, me, x, z);
+    if (Math.abs(go.x) > 1e-9) pet.facing = go.x > 0 ? 1 : -1;
+    pet.x = clampRoom(s, pet.x + go.x * stepSize);
+    setDepth(s, pet, perch ? z : clampDepth(s, depthOf(pet) + go.z * stepSize));
   }
   // (Walking is effort a unit, and carrying something more on top: the body's rows, through its converter.)
   exert(me, stepSize * walkEffort(me.genome, pet.holding >= 0));
   return false;
+}
+
+/** Something in the way of a walk (RR): an ellipse round a middle, half its size each way. */
+interface InTheWay {
+  x: number;
+  z: number;
+  along: number;
+  deep: number;
+}
+
+/** The solid things and the other critters on the floor a walk from here to the goal may have to go round (RR). */
+function inTheWay(s: SimState, me: Critter, gx: number, gz: number): InTheWay[] {
+  const pet = me.pet;
+  const px = pet.x;
+  const pz = depthOf(pet);
+  const out: InTheWay[] = [];
+  const add = (c: Spot, along: number, deep: number): void => {
+    // (Not one it is inside, or is walking into: then straight, as before. Too near it, or a goal too near it, to go
+    // round with room to spare, it goes round the thing itself: so a goal tucked in among things can still be got to.)
+    if (insideFootprint(c, { along, deep }, px, pz) || insideFootprint(c, { along, deep }, gx, gz)) return;
+    const grown = !insideFootprint(c, { along, deep }, px, pz, BODY_HALF) && !insideFootprint(c, { along, deep }, gx, gz, 2 * BODY_HALF);
+    out.push({ x: c.x, z: depthOf(c), along: along + (grown ? BODY_HALF : 0), deep: deep + (grown ? BODY_HALF : 0) });
+  };
+  for (const o of s.objects) {
+    const f = footprintOf(s, o);
+    if (f) add(o, f.along, f.deep);
+  }
+  for (const other of s.critters) if (other !== me && other.pet.perch === FLOOR) add(other.pet, CRITTER_FOOTPRINT, CRITTER_FOOTPRINT);
+  return out;
+}
+
+/** An angle, wrapped to between -π and π. */
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+/**
+ * Which way to step this tick to get to the goal on the floor of a room with depth (RR), as a step one unit long. No
+ * memory: each tick it looks again. Straight there, unless something solid (or another critter) is in the way; then
+ * just past it, on the side the straight line already passes nearer to (a fixed side when dead on), and past whatever
+ * is in the way of that too. A side that would take it through a wall is no way round. With no way round it walks
+ * straight, as before RR, so it is never stuck.
+ */
+function steer(s: SimState, me: Critter, gx: number, gz: number): { x: number; z: number } {
+  const px = me.pet.x;
+  const pz = depthOf(me.pet);
+  const dx = gx - px;
+  const dz = gz - pz;
+  const dist = Math.hypot(dx, dz);
+  const straight = { x: dx / dist, z: dz / dist };
+  // (Within about a body of the goal, straight there: it may brush what is beside it, but it never circles a goal tucked
+  // in among things.)
+  if (dist < 2 * BODY_HALF) return straight;
+  const ahead = Math.atan2(dz, dx);
+  // Each thing in the way as the arc of ways from here that run into it (from its two tangents), relative to straight.
+  const arcs: { mid: number; lo: number; hi: number; near: number; end: number; far: number }[] = [];
+  for (const b of inTheWay(s, me, gx, gz)) {
+    const cx = b.x - px;
+    const cz = b.z - pz;
+    const centre = Math.hypot(cx, cz);
+    // (Only what is nearer than the goal.)
+    const size = Math.max(b.along, b.deep);
+    if (centre - size >= dist) continue;
+    // (Squashed so it is round: there the tangents are easy, and a straight line stays straight.)
+    const ux = -cx / b.along;
+    const uz = -cz / b.deep;
+    const d = Math.hypot(ux, uz);
+    const half = Math.asin(Math.min(1, 1 / d));
+    const aim = Math.atan2(-uz, -ux);
+    const mid = wrap(Math.atan2(cz, cx) - ahead);
+    const sides = [aim - half, aim + half].map((a) => wrap(Math.atan2(Math.sin(a) * b.deep, Math.cos(a) * b.along) - ahead - mid));
+    // (`near` and `end`: about where along the way it begins and ends; `far`: about how far it is to get past it.)
+    arcs.push({ mid, lo: mid + Math.min(...sides), hi: mid + Math.max(...sides), near: centre - size, end: centre + size, far: Math.sqrt(Math.max(0, centre * centre - b.along * b.deep)) });
+  }
+  const blocks = (a: (typeof arcs)[number], angle: number): boolean => {
+    const off = wrap(angle - a.mid);
+    return off > a.lo - a.mid && off < a.hi - a.mid;
+  };
+  // The nearest thing in the way of a step this way, of those that begin before `before`.
+  const firstIn = (angle: number, before: number): (typeof arcs)[number] | undefined => {
+    let best: (typeof arcs)[number] | undefined;
+    for (const a of arcs) if (a.near < before && blocks(a, angle) && (!best || a.near < best.near)) best = a;
+    return best;
+  };
+  const first = firstIn(0, Infinity);
+  if (!first) {
+    if (me.pet.round !== undefined) delete me.pet.round;
+    return straight;
+  }
+  // Round one side: past what is in the way, then past what is in the way of that, and so on (a few at most). What is
+  // beyond the thing it goes round is for later: it looks again each step.
+  const round = (side: 1 | -1): number | null => {
+    let angle = 0;
+    let last = first;
+    let before = Infinity;
+    for (let i = 0; i < 6; i++) {
+      const hit = firstIn(angle, before);
+      if (!hit) break;
+      last = hit;
+      before = Math.max(i === 0 ? -Infinity : before, hit.end);
+      angle = (side > 0 ? hit.hi : hit.lo) + side * 0.02;
+      if (Math.abs(angle) > Math.PI * 0.95) return null;
+    }
+    if (firstIn(angle, before)) return null;
+    // (A way round that runs into a wall before it is past the thing is no way round.)
+    const run = Math.min(dist, last.far);
+    const qx = px + Math.cos(ahead + angle) * run;
+    const qz = pz + Math.sin(ahead + angle) * run;
+    const inside = qx >= ROOM_MARGIN - 0.5 && qx <= roomWidth(s) - ROOM_MARGIN + 0.5 && qz >= ROOM_MARGIN - 0.5 && qz <= roomDepth(s) - ROOM_MARGIN + 0.5;
+    return inside ? angle : null;
+  };
+  const left = round(1);
+  const right = round(-1);
+  if (left === null && right === null) return straight;
+  // (The side it is already going round by, while that is still a way round; else the nearer way.)
+  const kept = me.pet.round === 1 ? left : me.pet.round === -1 ? right : null;
+  const side = kept !== null ? (me.pet.round as 1 | -1) : right === null || (left !== null && Math.abs(left) <= Math.abs(right) + 1e-9) ? 1 : -1;
+  me.pet.round = side;
+  const angle = side > 0 ? left! : right!;
+  return { x: Math.cos(ahead + angle), z: Math.sin(ahead + angle) };
 }
 
 /**
@@ -331,7 +546,7 @@ export function letGo(s: SimState, me: Critter, ev: SimEvent[], byYou = false): 
   const o = s.objects.find((x) => x.id === me.pet.holding);
   me.pet.holding = -1;
   if (!o) return;
-  o.vx = 0;
+  stopRolling(o);
   if (!byYou) catchEye(s, o, me.genome.world.dropCatch);
   // Up on the platform (or the high shelf), it puts it down up there.
   const perch = perchOf(s, me);
@@ -359,7 +574,7 @@ export function tickHolding(s: SimState, me: Critter, ev: SimEvent[]): void {
   o.x = clampRoom(s, pet.x + pet.facing * me.genome.body.holdAhead);
   // (RR: at the depth it is at.)
   setDepth(s, o, pet.z);
-  o.vx = 0;
+  stopRolling(o);
   // (Only a thing that can be held is ever held: lighting a held candle puts it down first. This is a safety net.)
   const grip = affordanceFor(s, me, 'grab', o);
   if (grip && grip.physical !== 'grab') {

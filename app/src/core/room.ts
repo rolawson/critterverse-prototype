@@ -7,7 +7,7 @@ import type { Spot } from './place.ts';
 import { apart, depthOf } from './place.ts';
 import type { Critter, KindName, RoomName, SimState, WorldObject } from './types.ts';
 import type { PieceName, Structure } from './world.ts';
-import { AIR, AIR_HEIGHT, FLOOR, HIGH_SHELF, KIND_DEFS, LADDER, LADDER_LEAN, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, STOOP_DEPTH_HALF, WALL_SPOT_HALF, WALL_SPOT_HEIGHT, classIndexFor, ROOM_MARGIN, wallSpotIndex } from './world.ts';
+import { AIR, AIR_HEIGHT, FLOOR, FOOTPRINTS, HIGH_SHELF, KIND_DEFS, LADDER, LADDER_LEAN, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, STOOP_DEPTH_HALF, WALL_SPOT_HALF, WALL_SPOT_HEIGHT, classIndexFor, ROOM_MARGIN, wallSpotIndex } from './world.ts';
 
 /** How wide its room is, in room units. */
 export function roomWidth(s: SimState): number {
@@ -169,6 +169,19 @@ export function onLadder(me: Critter): boolean {
  * patch of the floor, `STOOP_DEPTH_HALF` each way into the room from its middle.)
  */
 export function groundAt(s: SimState, x: number, z = 0): number {
+  const stoop = stoopAt(s, x, z);
+  // (RR: in a room with depth, the top of the bed or the trampoline where one is.)
+  if (!(roomDepth(s) > 0)) return stoop;
+  let top = stoop;
+  for (const o of s.objects) {
+    const f = footprintOf(s, o);
+    if (f?.top !== undefined && insideFootprint(o, f, x, z)) top = Math.max(top, stoopAt(s, o.x, depthOf(o)) + f.top);
+  }
+  return top;
+}
+
+/** The stoop's height where it is (R1), else 0. */
+function stoopAt(s: SimState, x: number, z: number): number {
   if (!s.structure) return 0;
   const d = PIECE_DEFS.stoop;
   if (Math.abs(x - s.structure.stoop) > d.half) return 0;
@@ -178,8 +191,45 @@ export function groundAt(s: SimState, x: number, z = 0): number {
 
 /** How high a thing sits above the floor (R1): its surface's top, or the floor (the stoop) where it is. Not held. */
 export function heightOf(s: SimState, o: WorldObject): number {
-  if (o.on === FLOOR) return groundAt(s, o.x, depthOf(o));
+  // (RR: a stand-on never stands on itself or on another stand-on: only on the stoop.)
+  if (o.on === FLOOR) return FOOTPRINTS[o.kind]?.top !== undefined ? stoopAt(s, o.x, depthOf(o)) : groundAt(s, o.x, depthOf(o));
   return surfaceOf(s, o.on)?.height ?? 0;
+}
+
+/** A solid thing's footprint (RR): half its size each way, and its top if a critter stands on it. */
+export interface Footprint {
+  along: number;
+  deep: number;
+  top?: number;
+}
+
+/**
+ * Is this thing solid on the floor now (RR)? Only in a room with depth, and only while it is in the room, on the floor,
+ * and not in your hand or a critter's paws. Its footprint if it is.
+ */
+export function footprintOf(s: SimState, o: WorldObject): Footprint | undefined {
+  const f = FOOTPRINTS[o.kind];
+  if (!f || !(roomDepth(s) > 0) || !o.present || o.on !== FLOOR || o.id === s.youHold) return undefined;
+  if (s.critters.some((c) => c.pet.holding === o.id)) return undefined;
+  return f;
+}
+
+/** Is the spot inside a footprint (an ellipse round the thing's middle), grown each way by `grow`? */
+export function insideFootprint(c: Spot, f: { along: number; deep: number }, x: number, z: number, grow = 0): boolean {
+  const u = (x - c.x) / (f.along + grow);
+  const v = (z - depthOf(c)) / (f.deep + grow);
+  return u * u + v * v < 1;
+}
+
+/** Is a thing rolling (RR: along the room, or into it)? */
+export function rolling(o: WorldObject): boolean {
+  return o.vx !== 0 || (o.vz ?? 0) !== 0;
+}
+
+/** It stops rolling (RR: both ways; a room with no depth never had a `vz`). */
+export function stopRolling(o: WorldObject): void {
+  o.vx = 0;
+  if (o.vz !== undefined) delete o.vz;
 }
 
 /**

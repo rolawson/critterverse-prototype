@@ -2870,3 +2870,17 @@ His nine notes and what each became: `research/3d-prototype.md`, "After Rob's te
 **Not checked.** A real finger on a phone. The plant's pull button (a new game has no leaves yet). Feeding by carrying after the change. The link's twinkle moving (the hidden pane draws about once a second).
 
 **Seen, not changed (rules).** Moving the stoop leaves what stood on it behind, as in the flat game (only shelves take things along). Things and critters still pass through each other and the stoop.
+
+### RR: the rules lane (11/27, after Rob tried the page fixes: "Tried it, go on")
+
+What was decided and measured: `research/3d-prototype.md`, "What the roaming room's rules lane decided". Not merged; on `claude/roaming-room`.
+
+- **Only in a room with depth.** `npm run measure -- balance` prints what it did (left alone 9/30, median 15.2 min); the flat game's tests pass.
+- **`FOOTPRINTS`** (`world.ts`): which things are solid and how big. The bed and the trampoline also have a `top`: `groundAt` (`room.ts`) returns it, so `pet.up` and `heightOf` put a critter and a thing on top. `stoopAt` is the old stoop-only ground.
+- **`steer` / `inTheWay`** (`movement.ts`): walking round, from `walkToward`. `pet.round` is the side it chose, optional, tolerant of old saves. `standSpot` stands at a solid thing's edge plus `STAND_GAP`, capped at reach.
+- **`rollOverFloor`** (`movement.ts`): a rolling thing both ways (`vz`), walls, mat edges, footprints. `rolling(o)` and `stopRolling(o)` (`room.ts`) are how to ask and stop; don't test `vx` alone in new code.
+- **The flick**: `move` takes `vx`, `vz`; `flickOf` in `movement.ts` caps at `FLICK_MAX`, only `ROLLS` kinds; `movedBy = BY_YOU` so `landed` pays nobody. The page (`view3d/main.ts`): `Grab.trail`, `flickOf`, `FLICK_WINDOW_MS` 100, `FLICK_LEAST` 12.
+- **The page** (`room3d.ts`): in a depth room a critter on the floor is drawn at `pet.up` (`stepUp`, eased with a small hop).
+- **`npm run measure -- balance roam`**: the balance measure in the roaming room; prints, writes nothing. Left alone 6/30 died (median 9.5 min), a light touch 0/30. Before this change: 5/30.
+- **`window.critters3d`** (dev server only, `view3d/main.ts`): `state()`, `sent`, `send(command)`, `at(id, critter?)`. The Browser pane, hidden, runs the game but only draws when a screenshot is taken: take one before reading `at`.
+- Full `npm test`: 1021 of 1023; `ninth.test.ts` and `habits.test.ts` timed out with the machine busy and pass alone (30/30).

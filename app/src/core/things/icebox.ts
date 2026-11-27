@@ -15,7 +15,7 @@ import { TICK_HZ } from '../types.ts';
 import { FLOOR, GRABBABLE, ROOM_MARGIN } from '../world.ts';
 import { eachLiving } from '../critters.ts';
 import { takenFrom, homeHere } from '../movement.ts';
-import { roomWidth, setState, worldGenome, setDepth } from '../room.ts';
+import { roomWidth, setState, stopRolling, worldGenome, setDepth } from '../room.ts';
 import { catchEye } from '../sight.ts';
 import { clampTemp } from '../heat.ts';
 import { tempOf } from '../overrides.ts';
@@ -54,7 +54,7 @@ export function putInIcebox(s: SimState, id: number, ev: SimEvent[]): boolean {
   eachLiving(s, ev, (me) => takenFrom(s, me, o, ev));
   if (s.youHold === o.id) s.youHold = -1;
   o.present = false;
-  o.vx = 0;
+  stopRolling(o);
   o.x = box.x;
   setDepth(s, o, box.z);
   homeHere(o);
@@ -86,7 +86,7 @@ export function takeFromIcebox(s: SimState, id: number, ev: SimEvent[]): boolean
   if (!box || !o || !inIcebox(s, id)) return false;
   s.icebox = (s.icebox ?? []).filter((x) => x !== id);
   o.present = true;
-  o.vx = 0;
+  stopRolling(o);
   o.x = besideBox(s, box);
   setDepth(s, o, box.z);
   homeHere(o);

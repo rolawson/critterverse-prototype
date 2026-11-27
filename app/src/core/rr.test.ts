@@ -3,9 +3,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { defaultGenome } from './genome.ts';
-import { walkToward, startClimb, standSpot } from './movement.ts';
+import { walkToward, startClimb, standSpot, tickObjects } from './movement.ts';
+import { applyEffect } from './effects.ts';
+import { affordanceFor } from './things/affordance.ts';
 import { apart, toward } from './place.ts';
-import { heightOf, ladderFoot, ladderReaches, livedSpan } from './room.ts';
+import { heightOf, insideFootprint, ladderFoot, ladderReaches, livedSpan, settleUp } from './room.ts';
 import { deserialize, serialize } from './save.ts';
 import { inSight, sightShareNow } from './sight.ts';
 import { createSim, step } from './sim.ts';
@@ -15,7 +17,7 @@ import { setState, worldGenome } from './room.ts';
 import { ticks } from './testkit.ts';
 import type { Command, Critter, SimState, WorldObject } from './types.ts';
 import { TICK_HZ } from './types.ts';
-import { FLOOR, HIGH_SHELF, LOW_SHELF, PIECE_DEFS, ROOMS, WALL_SPOT, underWindow, windowAt } from './world.ts';
+import { BALL_KICK_SPEED, BY_YOU, CRITTER_FOOTPRINT, FLICK_MAX, FLOOR, FOOTPRINTS, HIGH_SHELF, LOW_SHELF, PIECE_DEFS, ROOMS, WALL_SPOT, underWindow, windowAt } from './world.ts';
 
 const thing = (s: SimState, kind: string): WorldObject => s.objects.find((o) => o.kind === kind)!;
 const roam = (seed = 1): SimState => createSim(seed, undefined, 'roam');
@@ -478,5 +480,247 @@ describe('RR: what a carried thing goes with', () => {
     const s = roam();
     lit(s);
     expect(goesWith(s, thing(s, 'ball'))).toEqual([]);
+  });
+});
+
+// --- The rules lane (RR, Rob's play notes, 11/27): solid things, the bed and the trampoline stood on, walking round, the
+// ball both ways and the flick. ---------------------------------------------------------------------------------------
+
+const insideRaw = (_s: SimState, o: WorldObject, x: number, z: number): boolean => {
+  const f = FOOTPRINTS[o.kind]!;
+  return insideFootprint(o, f, x, z);
+};
+/** Walk it to the goal a step at a time; every step it must be outside each of `avoid`. Ticks it took, or -1. */
+const walkPast = (s: SimState, me: Critter, gx: number, gz: number, avoid: WorldObject[], most = 600): number => {
+  for (let i = 1; i <= most; i++) {
+    const done = walkToward(s, me, gx, gz);
+    for (const o of avoid) expect(insideRaw(s, o, me.pet.x, me.pet.z!), `${o.kind} at tick ${i}: ${me.pet.x.toFixed(2)}, ${me.pet.z!.toFixed(2)}`).toBe(false);
+    if (done) return i;
+  }
+  return -1;
+};
+const put = (me: Critter, x: number, z: number): void => {
+  me.pet.x = x;
+  me.pet.z = z;
+};
+
+describe('RR rules lane: walking round solid things', () => {
+  it('walks past the bed, the trampoline and the cauldron without ever stepping into them, and arrives', () => {
+    const s = roam();
+    const me = s.critters[0];
+    const bed = thing(s, 'bed');
+    const tramp = thing(s, 'trampoline');
+    const cauldron = thing(s, 'cauldron');
+    put(me, 8, 26);
+    expect(walkPast(s, me, 48, 26, [bed])).toBeGreaterThan(0);
+    expect([me.pet.x, me.pet.z]).toEqual([48, 26]);
+    put(me, 162, 52);
+    expect(walkPast(s, me, 162, 94, [tramp])).toBeGreaterThan(0);
+    // (The cauldron stands against the back wall: the only way round is in front of it.)
+    put(me, 132, 9);
+    expect(walkPast(s, me, 164, 9, [cauldron])).toBeGreaterThan(0);
+    expect([me.pet.x, me.pet.z]).toEqual([164, 9]);
+  });
+
+  it('walks to rest on the bed, arrives on it and is up at its top', () => {
+    const s = roam();
+    const me = s.critters[0];
+    const bed = thing(s, 'bed');
+    put(me, 70, 70);
+    const spot = standSpot(s, me, bed, 'rest');
+    expect([spot.x, spot.z]).toEqual([bed.x, bed.z]);
+    expect(walkPast(s, me, spot.x, spot.z!, [])).toBeGreaterThan(0);
+    settleUp(s, me);
+    expect(me.pet.up).toBe(FOOTPRINTS.bed!.top);
+    // (A thing put down on the bed sits on it; the bed itself stands on the floor.)
+    const ball = thing(s, 'ball');
+    step(s, [{ type: 'move', id: ball.id, x: bed.x + 2, z: bed.z! + 1 }]);
+    expect(heightOf(s, ball)).toBe(FOOTPRINTS.bed!.top);
+    expect(heightOf(s, bed)).toBe(0);
+    // (Moved, the bed takes nothing along: the ball is on the floor where it is.)
+    step(s, [{ type: 'move', id: bed.id, x: 60, z: 30 }]);
+    expect(heightOf(s, ball)).toBe(0);
+  });
+
+  it('a critter starting inside a footprint walks out of it', () => {
+    const s = roam();
+    const me = s.critters[0];
+    const tramp = thing(s, 'trampoline');
+    put(me, tramp.x + 1, tramp.z!);
+    expect(walkPast(s, me, 120, 40, [])).toBeGreaterThan(0);
+    expect([me.pet.x, me.pet.z]).toEqual([120, 40]);
+  });
+
+  it('two critters crossing paths both arrive, and go round each other', () => {
+    const s = roam();
+    step(s, [{ type: 'add' }]);
+    const [a, b] = s.critters;
+    put(a, 60, 60);
+    put(b, 120, 60);
+    let doneA = false;
+    let doneB = false;
+    let closest = Infinity;
+    for (let i = 0; i < 400 && !(doneA && doneB); i++) {
+      if (!doneA) doneA = walkToward(s, a, 120, 60);
+      if (!doneB) doneB = walkToward(s, b, 60, 60);
+      closest = Math.min(closest, apart(a.pet, b.pet));
+    }
+    expect([doneA, doneB]).toEqual([true, true]);
+    expect(closest).toBeGreaterThan(CRITTER_FOOTPRINT);
+  });
+
+  it('reaches a goal behind two solid things side by side', () => {
+    const s = roam();
+    const me = s.critters[0];
+    const fountain = thing(s, 'fountain');
+    const cauldron = thing(s, 'cauldron');
+    fountain.x = 60;
+    fountain.z = 45;
+    cauldron.x = 68;
+    cauldron.z = 45;
+    put(me, 64, 22);
+    expect(walkPast(s, me, 64, 70, [fountain, cauldron])).toBeGreaterThan(0);
+    put(me, 64, 70);
+    expect(walkPast(s, me, 63, 22, [fountain, cauldron])).toBeGreaterThan(0);
+  });
+
+  it('is never stuck: from many spots to many spots over the room, it always arrives, and soon', () => {
+    const s = roam();
+    const me = s.critters[0];
+    let seed = 7;
+    const rand = (lo: number, hi: number): number => {
+      seed = (seed * 16807) % 2147483647;
+      return lo + ((seed - 1) / 2147483646) * (hi - lo);
+    };
+    const stepLen = me.genome.body.walkSpeed / TICK_HZ;
+    let worst = 0;
+    for (let n = 0; n < 300; n++) {
+      put(me, rand(5, 175), rand(5, 115));
+      const [gx, gz] = [rand(5, 175), rand(5, 115)];
+      const straight = Math.hypot(gx - me.pet.x, gz - me.pet.z!) / stepLen;
+      const took = walkPast(s, me, gx, gz, [], 2000);
+      expect(took, `walk ${n} to ${gx.toFixed(1)}, ${gz.toFixed(1)}`).toBeGreaterThan(0);
+      worst = Math.max(worst, took / (straight + 1));
+    }
+    expect(worst).toBeLessThan(2.5);
+  });
+
+  it('stands off a solid thing at its edge, within reach', () => {
+    const s = roam();
+    const me = s.critters[0];
+    const bed = thing(s, 'bed');
+    put(me, 70, 26);
+    const spot = standSpot(s, me, bed, 'push');
+    expect(insideRaw(s, bed, spot.x, spot.z!)).toBe(false);
+    expect(apart(spot, bed)).toBeLessThanOrEqual(me.genome.body.reach);
+  });
+});
+
+describe('RR rules lane: the ball both ways, and the flick', () => {
+  const roll = (s: SimState, most = 400): number => {
+    const ball = thing(s, 'ball');
+    for (let i = 0; i < most; i++) {
+      tickObjects(s, []);
+      if (ball.vx === 0 && ball.vz === undefined) return i;
+    }
+    return -1;
+  };
+
+  it('a flicked ball rolls both ways, bounces off a wall and off the bed, stops, and is at home where it stopped', () => {
+    const s = roam();
+    const ball = thing(s, 'ball');
+    const bed = thing(s, 'bed');
+    // Both ways, and free of the mat it lives on.
+    step(s, [{ type: 'move', id: ball.id, x: 120, z: 70, vx: 40, vz: 30 }]);
+    expect(ball.movedBy).toBe(BY_YOU);
+    tickObjects(s, []);
+    expect(ball.x).toBeGreaterThan(120);
+    expect(ball.z!).toBeGreaterThan(70);
+    expect(roll(s)).toBeGreaterThan(0);
+    expect(ball.x).toBeGreaterThan(ROOMS.roam.mat[1]);
+    expect([ball.homeX, ball.homeZ]).toEqual([ball.x, ball.z]);
+    // Off the end wall.
+    step(s, [{ type: 'move', id: ball.id, x: 150, z: 50, vx: 80 }]);
+    let back = false;
+    for (let i = 0; i < 100 && !back; i++) {
+      tickObjects(s, []);
+      back = ball.vx < 0;
+    }
+    expect(back).toBe(true);
+    expect(roll(s)).toBeGreaterThanOrEqual(0);
+    // Off the bed.
+    step(s, [{ type: 'move', id: ball.id, x: 60, z: bed.z!, vx: -70 }]);
+    let off = false;
+    for (let i = 0; i < 100; i++) {
+      tickObjects(s, []);
+      expect(insideRaw(s, bed, ball.x, ball.z!)).toBe(false);
+      if (ball.vx > 0) off = true;
+      if (ball.vx === 0) break;
+    }
+    expect(off).toBe(true);
+    expect(roll(s)).toBeGreaterThanOrEqual(0);
+    expect([ball.homeX, ball.homeZ]).toEqual([ball.x, ball.z]);
+  });
+
+  it('caps a flick at FLICK_MAX', () => {
+    const s = roam();
+    const ball = thing(s, 'ball');
+    step(s, [{ type: 'move', id: ball.id, x: 90, z: 60, vx: 3000, vz: 4000 }]);
+    // (The sim's own tick after the command has slowed it by one tick's friction already.)
+    expect(Math.hypot(ball.vx, ball.vz ?? 0)).toBeLessThanOrEqual(FLICK_MAX);
+    expect(Math.hypot(ball.vx, ball.vz ?? 0)).toBeGreaterThan(FLICK_MAX * 0.85);
+  });
+
+  it('a move with a speed on a thing that does not roll just puts it down', () => {
+    const s = roam();
+    const doll = thing(s, 'doll');
+    step(s, [{ type: 'move', id: doll.id, x: 70, z: 40, vx: 50, vz: -20 }]);
+    expect([doll.x, doll.z, doll.vx, doll.vz]).toEqual([70, 40, 0, undefined]);
+  });
+
+  it("a critter's kick sends the ball straight away from it across the floor", () => {
+    const s = roam();
+    const me = s.critters[0];
+    const ball = thing(s, 'ball');
+    put(me, 100, 40);
+    ball.x = 106;
+    ball.z = 48;
+    ball.homeX = 106;
+    ball.homeZ = 48;
+    const aff = affordanceFor(s, me, 'hit', ball)!;
+    expect(aff.physical).toBe('kick');
+    applyEffect(s, me, 'hit', ball, aff, []);
+    expect(ball.vx).toBeCloseTo(BALL_KICK_SPEED * 0.6, 9);
+    expect(ball.vz!).toBeCloseTo(BALL_KICK_SPEED * 0.8, 9);
+  });
+});
+
+describe('RR rules lane: a room with no depth is as it was', () => {
+  it('in the full room a move with a speed is a plain move, and walking goes straight through the bed', () => {
+    const s = createSim(1, undefined, 'full');
+    const me = s.critters[0];
+    const ball = thing(s, 'ball');
+    const bed = thing(s, 'bed');
+    step(s, [{ type: 'move', id: ball.id, x: 40, vx: 60, vz: 30 }]);
+    expect(ball.x).toBe(40);
+    expect(ball.vx).toBe(0);
+    expect('vz' in ball).toBe(false);
+    expect('z' in ball).toBe(false);
+    me.pet.x = Math.max(6, bed.x - 20);
+    expect(me.pet.x).toBeLessThan(bed.x);
+    const stepLen = me.genome.body.walkSpeed / TICK_HZ;
+    let done = false;
+    for (let i = 0; i < 100 && !done; i++) {
+      const before = me.pet.x;
+      done = walkToward(s, me, bed.x + 20);
+      if (!done) expect(me.pet.x).toBe(before + stepLen);
+      expect('z' in me.pet).toBe(false);
+    }
+    expect(done).toBe(true);
+    settleUp(s, me);
+    expect(me.pet.up).toBe(0);
+    me.pet.x = bed.x;
+    settleUp(s, me);
+    expect(me.pet.up).toBe(0);
   });
 });

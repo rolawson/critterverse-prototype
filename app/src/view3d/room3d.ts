@@ -13,7 +13,7 @@
 
 import { BoxGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, Shape, ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import type { BufferGeometry, Material, Texture } from 'three';
-import { CLASSES, living, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches } from '../core/index.ts';
+import { CLASSES, FLOOR, living, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches } from '../core/index.ts';
 import { apart } from '../core/place.ts';
 import { STOOP_DEPTH_HALF, wallSpotIndex } from '../core/world.ts';
 import type { Critter, SimState } from '../core/index.ts';
@@ -723,6 +723,11 @@ export function buildRoom(s: SimState): Room3D {
     at: { x: number; y: number; z: number; r: number };
     /** The ring under it when it has been called or tapped. */
     called: Mesh;
+    /**
+     * How high it stands, drawn (RR, a room with depth, on the floor): eased toward the rules' height, from where the
+     * last change began, so stepping up onto the bed or the trampoline is a small hop, not a snap.
+     */
+    up?: { now: number; from: number; to: number };
   }
   const lives = new Map<number, Live>();
 
@@ -934,6 +939,18 @@ export function buildRoom(s: SimState): Room3D {
   };
 
   const focus = { x: width / 2, z: ROOM_DEPTH / 2 };
+  /** Ease its drawn height toward `to`, with a small hop up (or down) while it changes. */
+  const stepUp = (live: Live, to: number, dt: number): number => {
+    const u = (live.up ??= { now: to, from: to, to });
+    if (Math.abs(to - u.to) > 1e-6) {
+      u.from = u.now;
+      u.to = to;
+    }
+    u.now += (to - u.now) * Math.min(1, dt * 9);
+    if (Math.abs(to - u.now) < 1e-4) u.now = to;
+    const span = Math.abs(u.to - u.from);
+    return u.now + (span > 0.05 ? 0.3 * span * Math.sin(Math.PI * (1 - Math.abs(to - u.now) / span)) : 0);
+  };
 
   const self: Room3D = {
     group,
@@ -1067,11 +1084,14 @@ export function buildRoom(s: SimState): Room3D {
         const atIt = !!under && apart(under, me.pet) < 1.5;
         const onTop = me.pet.perch < 0 && (inBed || (atIt && (pose.stand === BED_TOP || pose.stand === TRAMPOLINE_TOP))) ? (pose.stand === TRAMPOLINE_TOP ? ON_TRAMPOLINE : ON_BED) : null;
         const stand = !onTop && (pose.stand === BED_TOP || pose.stand === TRAMPOLINE_TOP) ? 0 : pose.stand / PX;
+        // (RR, a room with depth, on the floor: how high the rules have it, which is the bed's or the trampoline's top
+        // whenever it is on one, eased with a little hop. The flat game's guesses above are not needed there.)
+        const ruled = deep && me.pet.perch === FLOOR ? stepUp(live, me.pet.up * RU, dt) : null;
         live.z += (depthOf(me, s) - live.z) * ease;
         // Which way it is going over the floor, from how it just moved (the rules only say left or right).
         const went = Math.hypot(live.x - wasX, live.z - wasZ);
         if (went > 0.004) live.way = Math.atan2(live.x - wasX, live.z - wasZ);
-        stood.push({ me, pose, live, x: live.x, y: onTop ?? stand, z: live.z, r: me.genome.look.size, aside: 0, back: 0, went });
+        stood.push({ me, pose, live, x: live.x, y: ruled ?? onTop ?? stand, z: live.z, r: me.genome.look.size, aside: 0, back: 0, went });
       }
       // Two never stand inside each other (Rob, 11/27: "the critters can currently completely overlap each other").
       // The rules can still have both at one place (walking round each other is a later slice), so here each steps
