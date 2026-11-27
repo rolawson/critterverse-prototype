@@ -218,10 +218,14 @@ function start(): void {
   // Sound (the flat game's own: the jambox's tune and the doll's squeak). Browsers only let it out after a touch, so
   // it is switched on at the first press anywhere on the page.
   const sound = makeSound();
-  document.addEventListener('pointerdown', () => sound.unlock(), { capture: true });
+  // (Rob, 11/27: he hears it on the Mac and not on his iPhone. Not found yet. iPhones count the end of a touch, not its
+  // start, as the player's own act, so it is switched on there too: a guess, not checked on a phone. The phone's ring
+  // switch also silences a page's sound.)
+  for (const on of ['pointerdown', 'touchend', 'click'] as const) document.addEventListener(on, () => sound.unlock(), { capture: true });
 
   // The feelings (the flat game's own bars, for the selected critter), and whose they are when there are two.
   const feelings = new Feelings(el('feelings'));
+  const SHOW_UNSEEN = false;
   let unseen: { kind: string; until: number } | null = null;
   /** Its own name, as the player spelled it, once it knows one. */
   const nameOf = (c: SimState['critters'][number]): string => {
@@ -262,8 +266,10 @@ function start(): void {
         }
         // (The bread box pressed with a loaf already out: it clunks, and its shape jolts.)
         if (e.type === 'pressed' && !e.gave) clunk.at = performance.now() / 1000;
-        // (A tap on a thing the selected critter can't see from where it is: no pointing. A mark over the thing says so.)
-        if (e.type === 'unseen' && (typeof e.who !== 'number' || e.who === f.state.selected)) unseen = { kind: e.kind, until: performance.now() + 2500 };
+        // (A tap on a thing the selected critter can't see from where it is does no pointing. A crossed-out eye over the
+        // thing said so, and is switched off: Rob, 11/27, "a strange crossed out eye icon that appears over some objects.
+        // Odd." To come back, in a form that explains itself, when the buttons and bars are redone.)
+        if (SHOW_UNSEEN && e.type === 'unseen' && (typeof e.who !== 'number' || e.who === f.state.selected)) unseen = { kind: e.kind, until: performance.now() + 2500 };
       }
       // The jambox's tune: while it plays, someone is alive to hear it, the room is the page showing, and it is in view.
       sound.tune(mode === 'room' && !document.hidden && living(f.state).length > 0 && f.state.objects.some((o) => o.kind === 'jambox' && o.state === 'playing'));

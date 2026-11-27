@@ -260,7 +260,9 @@ export function buildRoom(s: SimState): Room3D {
   endWall(right, width, -1);
 
   // The windows, in the back wall (stage pixels 50 to 160 down): a deep pale frame with a cross in it and a sill, and
-  // through it the sky, a few clouds and green hills. Under each, a patch of sun lies on the floor.
+  // through it the sky, a few clouds and green hills.
+  // (The patch of sun on the floor under each is gone: Rob, 11/27, "blank window pane artifacts on the floor that look
+  // strange". On his phone they were hard white squares: Safari doesn't soften a painted picture's edges.)
   const frameMat = glowing('#fffaf2', 0.25);
   const outside = paint(256, 192, (c) => {
     const sky = c.createLinearGradient(0, 0, 0, 192);
@@ -292,19 +294,6 @@ export function buildRoom(s: SimState): Room3D {
   });
   const paneMat = new MeshBasicMaterial({ map: outside });
   materials.push(paneMat);
-  const sunMat = new MeshBasicMaterial({
-    map: paint(64, 64, (c) => {
-      // Four soft panes of light, the cross of the window dark between them.
-      c.filter = 'blur(2.5px)';
-      c.fillStyle = '#fff';
-      for (const [x, y] of [[6, 6], [35, 6], [6, 35], [35, 35]] as const) c.fillRect(x, y, 23, 23);
-    }),
-    color: '#fffbe6',
-    transparent: true,
-    opacity: 0.6,
-    depthWrite: false,
-  });
-  materials.push(sunMat);
   for (const [a, b] of room.windows) {
     const x0 = X(a);
     const x1 = X(b);
@@ -321,15 +310,6 @@ export function buildRoom(s: SimState): Room3D {
     box(back, frameMat, cx, cy, 0.11, 0.1, y1 - y0, 0.04, false);
     box(back, frameMat, cx, cy, 0.11, x1 - x0, 0.1, 0.04, false);
     box(back, trimMat, cx, y0 - 0.2, 0.14, x1 - x0 + 0.6, 0.1, 0.3, false);
-    // The sun through it: on the floor in front, leaning the way the light falls.
-    const g = new PlaneGeometry(x1 - x0, 2.5);
-    g.rotateX(-Math.PI / 2);
-    const at = g.getAttribute('position');
-    for (let i = 0; i < at.count; i++) at.setX(i, at.getX(i) + (at.getZ(i) + 1.25) * 0.55);
-    geometries.push(g);
-    const patch = new Mesh(g, sunMat);
-    patch.position.set(cx + 0.3, 0.006, 2.1);
-    group.add(patch);
   }
 
   // The play mat the ball stays on: a soft rug with round corners, a darker rim and a stitched line inside it.
