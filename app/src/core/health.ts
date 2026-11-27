@@ -6,6 +6,7 @@ import { inLow, lowMods, lowName } from './low.ts';
 import type { Critter, SimEvent, SimState } from './types.ts';
 import { DRIVES, TICK_HZ } from './types.ts';
 import { letGo } from './movement.ts';
+import { deathOf } from './overrides.ts';
 
 /**
  * Each feeling has its own low state (stupor, languor, depression, anger, handicapped, trauma: see low.ts). It goes into
@@ -16,6 +17,9 @@ import { letGo } from './movement.ts';
  */
 export function tickLow(s: SimState, me: Critter, ev: SimEvent[]): void {
   const g = me.genome.low;
+  // (EM: Rob's own death clock, if he set one, over the genome's: the level, and how long it takes.)
+  const deathAt = deathOf('deathAt', g.deathAt);
+  const deathAfterSec = deathOf('deathAfterSec', g.deathAfterSec);
   const pet = me.pet;
   const wasIll = pet.ill;
   const dt = 1 / TICK_HZ;
@@ -31,7 +35,7 @@ export function tickLow(s: SimState, me: Critter, ev: SimEvent[]): void {
     if (now !== was) ev.push({ type: 'low', tick: s.tick, drive: DRIVES[d], state: lowName(me, d), on: now });
     // The death clock.
     const clock = pet.deathClock[d];
-    if (level >= g.deathAt) {
+    if (level >= deathAt) {
       if (s.seen) {
         if (clock === 0) ev.push({ type: 'dying', tick: s.tick, drive: DRIVES[d] });
         pet.deathClock[d] = clock + dt;
@@ -45,8 +49,8 @@ export function tickLow(s: SimState, me: Critter, ev: SimEvent[]): void {
   if (pet.ill !== wasIll) ev.push({ type: 'health', tick: s.tick, ill: pet.ill });
   // How much life is left: all of it, until a feeling sits at its worst.
   const worst = Math.max(...pet.deathClock);
-  me.chem.health = g.deathAfterSec > 0 ? Math.max(0, 1 - worst / g.deathAfterSec) : 1;
-  if (g.deathAfterSec > 0 && worst >= g.deathAfterSec) {
+  me.chem.health = deathAfterSec > 0 ? Math.max(0, 1 - worst / deathAfterSec) : 1;
+  if (deathAfterSec > 0 && worst >= deathAfterSec) {
     pet.dead = true;
     pet.diedOf = pet.deathClock.indexOf(worst);
     pet.diedAt = s.tick;

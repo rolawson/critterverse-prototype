@@ -2,13 +2,14 @@
 // one means to the other, a second of company, and one critter coming to, nuzzling or swatting the other.
 
 import { applyDriveChanges, driftDrive, fadePerTick } from './chemistry.ts';
+import { COMPANY_GIVEN, companyOf, nuzzledChanges, strangerFearPerSec } from './overrides.ts';
 import { blameThing } from './caution.ts';
 import { BODY_ID, CRITTER, closeTo, coolTo, otherOf, tickAffinity, warmTo } from './others.ts';
 import { hashSeed, lookApart } from './look.ts';
 import { confirmPending, echoFor, forgetWord, meaningOf, pendingLive } from './language.ts';
 import type { Critter, SimEvent, SimState } from './types.ts';
 import { TICK_HZ } from './types.ts';
-import { FEAR, LONELINESS, MAX_CRITTERS } from './base.ts';
+import { FEAR, MAX_CRITTERS } from './base.ts';
 import { forCritter, living, newborn, say } from './critters.ts';
 import { clampRoom, livedSpan, upHigh, worldGenome } from './room.ts';
 import { inSight } from './sight.ts';
@@ -64,10 +65,23 @@ export function sawPatted(s: SimState, me: Critter, other: Critter, ev: SimEvent
 }
 
 /**
+ * How much of its loneliness's own build-up lands this tick (EM, Rob 11/27: "if critters are interacting with each other,
+ * loneliness should not be rising at all"). Close to the other critter, liked or not, none of it does: 0 at the game's own
+ * setting, 1 when it isn't close or alone. `Company|buildUpCancelled` is the share that is cancelled (1 the game's own,
+ * 0 means company doesn't slow it). sim.ts hands it to `tickChemistry`, which skips that much of the build-up, so the
+ * feeling stays exactly where it was (at any harm dial) unless something else acts on it: pats, a voice, a visit still ease it.
+ */
+export function buildUpShare(s: SimState, me: Critter): number {
+  const other = otherOf(s, me);
+  if (!other || !closeTo(me, other)) return 1;
+  return 1 - companyOf('buildUpCancelled', COMPANY_GIVEN.buildUpCancelled);
+}
+
+/**
  * A second of company, by tenths: close to the other critter its affinity rises, apart it fades. Close to one it hardly
- * knows (affinity under `strangerBelow`) it gets a little scared, the less it knows it the more, up to `strangerFearMax`;
- * close to one it likes, its loneliness builds up slower (`closeEasesLoneliness` of the build-up, at full affinity).
- * Both quietly, the way a drift is: being near the other is not something it did. Alone in the room, nothing happens.
+ * knows (affinity under `strangerBelow`) it gets a little scared, the less it knows it the more, up to `strangerFearMax`.
+ * Quietly, the way a drift is: being near the other is not something it did. Alone in the room, nothing happens. (Its
+ * loneliness not building up close by is `buildUpShare`, above.)
  */
 export function tickSocial(s: SimState, me: Critter, _ev: SimEvent[]): void {
   const other = otherOf(s, me);
@@ -77,12 +91,11 @@ export function tickSocial(s: SimState, me: Critter, _ev: SimEvent[]): void {
   tickAffinity(me, close, fadePerTick(g.apartHalfLifeSec), TICK_HZ);
   if (!close) return;
   const a = me.social.affinity;
-  if (a < g.strangerBelow && !me.pet.asleep && me.chem.drives[FEAR] < g.strangerFearMax) {
-    const rise = (g.strangerFearPerSec * (1 - a / g.strangerBelow)) / TICK_HZ;
-    driftDrive(me, FEAR, Math.min(rise, g.strangerFearMax - me.chem.drives[FEAR]));
+  const fearMax = companyOf('strangerFearMax', g.strangerFearMax);
+  if (a < g.strangerBelow && !me.pet.asleep && me.chem.drives[FEAR] < fearMax) {
+    const rise = (strangerFearPerSec(g.strangerFearPerSec) * (1 - a / g.strangerBelow)) / TICK_HZ;
+    driftDrive(me, FEAR, Math.min(rise, fearMax - me.chem.drives[FEAR]));
   }
-  const buildUp = me.genome.chem.drives.loneliness.driftPerSec / TICK_HZ;
-  if (buildUp > 0 && a > 0) driftDrive(me, LONELINESS, -buildUp * g.closeEasesLoneliness * a);
 }
 
 /**
@@ -97,7 +110,7 @@ export function touchOther(s: SimState, me: Critter, other: Critter, how: 'meet'
     warmTo(other, g.meetRise);
     if (how === 'nuzzle') {
       forCritter(other, ev, () => {
-        applyDriveChanges(s, other, { loneliness: -g.nuzzleRelief }, 1, 'nuzzled by the other critter', ev, { loneliness: g.comfortAbove });
+        applyDriveChanges(s, other, nuzzledChanges({ loneliness: -g.nuzzleRelief }), 1, 'nuzzled by the other critter', ev, { loneliness: g.comfortAbove });
       });
     }
     return;

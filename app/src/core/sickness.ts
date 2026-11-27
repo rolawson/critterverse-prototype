@@ -13,7 +13,7 @@ import type { Genome, LowEffect } from './genome.ts';
 import { defaultGenome } from './genome.ts';
 import type { DriveName } from './types.ts';
 import { DRIVES } from './types.ts';
-import { feverShare } from './overrides.ts';
+import { deathOf, feverShare } from './overrides.ts';
 
 /** What one sickness does while it has it. 1 (or 0 for the added amounts) means no change. */
 export interface SicknessEffects {
@@ -151,7 +151,7 @@ export function internalSicknesses(g: Genome): Sickness[] {
     cause: { feeling: d },
     effects: fromLow(low.states[d]),
     looks: LOOKS[d],
-    ends: `once its ${d} is below ${low.leaveBelow}, over ${low.recoverSec} s; left at ${low.deathAt} or more for ${low.deathAfterSec} s while the game is in view, it dies`,
+    ends: `once its ${d} is below ${low.leaveBelow}, over ${low.recoverSec} s; left at ${deathOf('deathAt', low.deathAt)} or more for ${deathOf('deathAfterSec', low.deathAfterSec)} s while the game is in view, it dies`,
     helps: HELPS[d],
     spreads: false,
   }));

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultGenome } from './genome.ts';
 import { meaningName, meaningOf } from './language.ts';
 import { closeTo, coolTo, otherOf, warmTo } from './others.ts';
+import { buildUpShare } from './pair.ts';
 import {
   MAX_CRITTERS,
   addCritter,
@@ -319,7 +320,7 @@ describe('C1a: affinity (MC3)', () => {
     expect(seen).toBeGreaterThan(0);
   });
 
-  it('at first a stranger close by frightens it a little; later, one it likes close by makes it lonely more slowly', () => {
+  it('at first a stranger close by frightens it a little; later, one it likes close by doesn't frighten it (and its loneliness doesn't build up close by, EM)', () => {
     const s = pair(14);
     sideBySide(s);
     const [a] = s.critters;
@@ -335,14 +336,15 @@ describe('C1a: affinity (MC3)', () => {
     a.chem.drives[FEAR] = g.strangerFearMax;
     tickSocial(s, a, []);
     expect(a.chem.drives[FEAR]).toBe(g.strangerFearMax);
-    // One it likes (0.9): no fear, and loneliness eased by most of its build-up.
+    // One it likes (0.9): no fear. (EM, 11/27: close by its loneliness no longer builds up at all, liked or not: that is
+    // `buildUpShare` and tickChemistry, not tickSocial, which leaves loneliness alone; em.test.ts.)
     a.social.affinity = 0.9;
     a.chem.drives[FEAR] = 0;
     a.chem.drives[LONELY] = 0.5;
     tickSocial(s, a, []);
     expect(a.chem.drives[FEAR]).toBe(0);
-    const drift = defaultGenome().chem.drives.loneliness.driftPerSec / 10;
-    expect(0.5 - a.chem.drives[LONELY]).toBeCloseTo(drift * g.closeEasesLoneliness * a.social.affinity, 9);
+    expect(a.chem.drives[LONELY]).toBe(0.5);
+    expect(buildUpShare(s, a)).toBe(0);
   });
 
   it('alone in the room, nothing social happens at all', () => {

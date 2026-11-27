@@ -44,7 +44,7 @@ import { lightEverything, meaningNow, sayAt } from '../src/core/testkit.ts';
 // (Warmth, light and teaching, 11/22.)
 import { wlPass } from './wl.ts';
 // (Rob's own effect numbers from the dashboard's edit mode: measure uses them, the tests never do.)
-import { setEffectOverrides } from '../src/core/overrides.ts';
+import { companyOf, deathOf, setEffectOverrides, strangerFearPerSec } from '../src/core/overrides.ts';
 import { HARM_KEY, harmDial, harmFrom, setHarmDial } from '../src/core/harm.ts';
 
 /** Reads effects.json (run from app/, as npm does), uses it, and prints the one line saying which changes are in. */
@@ -1784,7 +1784,7 @@ function measuredBalance(): void {
           r.lowTicks[d]++;
           r.everLow[d] = true;
         }
-        if (level >= s.critters[0].genome.low.deathAt) r.worstTicks[d]++;
+        if (level >= deathOf('deathAt', s.critters[0].genome.low.deathAt)) r.worstTicks[d]++;
       }
     }
     watchDrives(null);
@@ -1820,7 +1820,7 @@ function measuredBalance(): void {
   for (const [k, title] of [['alone', 'left alone'], ['touch', 'a light touch']] as const) {
     const x = deaths(cases[k]);
     console.log(`${title}: died ${x.died}/30${x.died ? `, median at ${x.died_median_min} min` : ''}`);
-    console.log(`  share of its life each feeling was low (above ${g.low.above}) / at its worst (${g.low.deathAt}+) / deaths: ` + feelings.map((f) => `${FEELINGS[f.feeling as (typeof DRIVES)[number]]} ${f[`${k}_low_pct`]}% / ${f[`${k}_worst_pct`]}% / ${f[`${k}_died`]}`).join(', '));
+    console.log(`  share of its life each feeling was low (above ${g.low.above}) / at its worst (${deathOf('deathAt', g.low.deathAt)}+) / deaths: ` + feelings.map((f) => `${FEELINGS[f.feeling as (typeof DRIVES)[number]]} ${f[`${k}_low_pct`]}% / ${f[`${k}_worst_pct`]}% / ${f[`${k}_died`]}`).join(', '));
   }
 
   console.log(`\nHow often the strongest ease (and raise) of each feeling really came round, a minute (the code's guess, then left alone, then a light touch; each use moved it by):`);
@@ -1845,7 +1845,7 @@ function measuredBalance(): void {
     pets: SEEDS.length,
     minutes: SEC / 60,
     low_above: g.low.above,
-    worst_at: g.low.deathAt,
+    worst_at: deathOf('deathAt', g.low.deathAt),
     how: `npm run measure -- balance (app/scripts/measure.ts). Shares are of the time the pets were alive, all 30 together; a pet that dies stops counting.`,
     cases: {
       alone: { title: 'Left alone', ...deaths(cases.alone) },
@@ -1951,7 +1951,7 @@ function c1Pass(): void {
           if (close && !me.pet.asleep) {
             const sg2 = me.genome.social;
             const a = me.social.affinity;
-            const add = a < sg2.strangerBelow ? Math.max(0, Math.min((sg2.strangerFearPerSec * (1 - a / sg2.strangerBelow)) / TICK_HZ, sg2.strangerFearMax - me.chem.drives[FEAR])) : 0;
+            const add = a < sg2.strangerBelow ? Math.max(0, Math.min((strangerFearPerSec(sg2.strangerFearPerSec) * (1 - a / sg2.strangerBelow)) / TICK_HZ, companyOf('strangerFearMax', sg2.strangerFearMax) - me.chem.drives[FEAR])) : 0;
             const at = (s.tick - start) / TICK_HZ;
             if (at < 120) strangerEarly += add;
             else if (at >= 900) strangerLate += add;
