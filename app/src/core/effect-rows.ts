@@ -5,7 +5,12 @@ import { SCORED_KINDS, feelingEffects } from './balance.ts';
 import { defaultGenome, type Genome } from './genome.ts';
 import { HARM, HARM_KEY, HARM_MAX, HARM_MIN } from './harm.ts';
 import { KIND_NAMES } from './kindnames.ts';
-import { NEARBY, BODY_SOURCE, EFFECT_MAX, EFFECT_MIN, SENSE_LIMITS, TEMP_NAMES, tempKey, tempKeyName, tempLimits, effectKey, howOf, newFeelingField, senseKey, senseKeyField, type EffectField, type SenseField } from './overrides.ts';
+import {
+  NEARBY, BODY_SOURCE, EFFECT_MAX, EFFECT_MIN, SENSE_LIMITS, TEMP_NAMES, tempKey, tempKeyName, tempLimits, effectKey, howOf, newFeelingField, senseKey, senseKeyField,
+  BUILD_LIMITS, COMPANY_GIVEN, COMPANY_LIMITS, COMPANY_SOURCE, DEATH_LIMITS, DEATH_NAMES, NUZZLED_HOW, STRANGER_HOW, YOU, YOU_SOURCE,
+  buildUpKey, buildUpKeyFeeling, companyKey, companyKeyName, deathKey, deathKeyName,
+  type EffectField, type SenseField,
+} from './overrides.ts';
 import { DRIVES, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
 import { CLASS_DEFS, GRABBABLE, KIND_DEFS, VERB_DEFS, type Affordance } from './world.ts';
 
@@ -64,7 +69,8 @@ export function actionEffectKeys(): Map<string, number> {
       if (!out.has(k)) out.set(k, a[field]?.[d] ?? 0);
     }
   };
-  for (const kind of SCORED_KINDS) {
+  // (EM: the other critter's two actions are rows too, though the score leaves it out.)
+  for (const kind of [...SCORED_KINDS, 'critter' as KindName]) {
     const source = kind === 'hand' ? 'You' : KIND_NAMES[kind];
     for (const state of KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : ['']) {
       const def = CLASS_DEFS[KIND_DEFS[kind].classFor(state)];
@@ -91,6 +97,10 @@ export function actionEffectKeys(): Map<string, number> {
       if (e.feeling === d && e.field === 'drives' && typeof e.given === 'number') out.set(k, e.given);
       else if (!out.has(k)) out.set(k, 0);
     }
+  }
+  // (EM: what you do that isn't an action of the hand, and what the nuzzled critter feels: any of the seven, in the go.)
+  for (const [source, how] of [...Object.values(YOU).map((h) => [YOU_SOURCE, h] as const), [COMPANY_SOURCE, NUZZLED_HOW] as const]) {
+    for (const d of DRIVES) if (!out.has(effectKey(source, how, d, 'drives'))) out.set(effectKey(source, how, d, 'drives'), 0);
   }
   // What a thing does to the feelings by being near (the game's own rows come with `effectRows`): any of the seven can be added.
   for (const [source, how] of Object.values(NEARBY)) for (const d of DRIVES) if (!out.has(effectKey(source, how, d, 'nearby'))) out.set(effectKey(source, how, d, 'nearby'), 0);
@@ -138,11 +148,73 @@ export function harmRow(): { key: string; given: number } {
   return { key: HARM_KEY, given: HARM };
 }
 
+/** A row of a number that isn't an action's effect: the game's own, and the limits the page and the save keep it in. */
+export interface NumberRow {
+  key: string;
+  given: number;
+  min?: number;
+  max?: number;
+  /** The number a bar is full at, where 0.5 would hardly show it (a build-up is a few thousandths a second). */
+  full?: number;
+}
+
+/**
+ * EM (Rob, 11/27): the numbers that sat in the genome, as the page edits them. The other critter's company (its two actions as
+ * the class has them, what the nuzzled one feels, a stranger's fear, how much of the loneliness build-up close by is cancelled);
+ * how fast each feeling builds up by itself; and the death clock. The rows of what you do (a pat, a scolding, your voice) come
+ * with `effectRows`: they are rows of balance.ts.
+ */
+export function companyRows(): NumberRow[] {
+  const g = defaultGenome();
+  const out: NumberRow[] = [];
+  const def = CLASS_DEFS.critter;
+  for (const verb of ['come', 'push'] as VerbName[]) {
+    const found = def.affordances[verb];
+    const a: Affordance | undefined = typeof found === 'function' ? found(g, '') : found;
+    if (!a?.drives) continue;
+    for (const d of DRIVES) if (typeof a.drives[d] === 'number') out.push({ key: effectKey(COMPANY_SOURCE, howOf('critter', '', verb, a.note), d, 'drives'), given: a.drives[d] as number });
+  }
+  out.push({ key: effectKey(COMPANY_SOURCE, NUZZLED_HOW, 'loneliness', 'drives'), given: -g.social.nuzzleRelief });
+  out.push({ key: effectKey(COMPANY_SOURCE, STRANGER_HOW, 'fear', 'drivesPerSec'), given: g.social.strangerFearPerSec, min: 0, max: 1, full: 0.05 });
+  out.push({ key: companyKey('strangerFearMax'), given: g.social.strangerFearMax, ...COMPANY_LIMITS });
+  out.push({ key: companyKey('buildUpCancelled'), given: COMPANY_GIVEN.buildUpCancelled, ...COMPANY_LIMITS });
+  return out;
+}
+/** How fast each feeling builds up by itself, a second (the genome's `driftPerSec`), one row for each of the seven. */
+export function buildUpRows(): NumberRow[] {
+  const g = defaultGenome();
+  return DRIVES.map((d) => ({ key: buildUpKey(d), given: g.chem.drives[d].driftPerSec, ...BUILD_LIMITS, full: 0.01 }));
+}
+/** The death clock: the level, and how many seconds there. */
+export function deathRows(): NumberRow[] {
+  const g = defaultGenome();
+  return DEATH_NAMES.map((n) => ({ key: deathKey(n), given: g.low[n], ...DEATH_LIMITS[n] }));
+}
+/** Every row of the numbers above, for the page. */
+export function emRows(): NumberRow[] {
+  return [...companyRows(), ...buildUpRows(), ...deathRows()];
+}
+
+/** The limits of a key that isn't an action's effect (a sense, a temperature, the harm dial, the company, a build-up, the death clock), or null. */
+export function numberLimits(key: string): { min: number; max: number } | null {
+  const sense = senseKeyField(key);
+  const temp = tempKeyName(key);
+  const death = deathKeyName(key);
+  if (temp) return tempLimits(temp);
+  if (key === HARM_KEY) return { min: HARM_MIN, max: HARM_MAX };
+  if (sense) return SENSE_LIMITS[sense];
+  if (death) return DEATH_LIMITS[death];
+  if (buildUpKeyFeeling(key)) return BUILD_LIMITS;
+  if (companyKeyName(key)) return COMPANY_LIMITS;
+  const stranger = companyRows().find((r) => r.key === key && r.min !== undefined && r.max !== undefined);
+  return stranger ? { min: stranger.min as number, max: stranger.max as number } : null;
+}
+
 export { SENSE_LIMITS };
 export type { SenseField };
 
 export function knownEffectKeys(): Set<string> {
-  return new Set([...effectRows().map((r) => r.key), ...actionEffectKeys().keys(), ...senseRows().map((r) => r.key), ...tempRows().map((r) => r.key), HARM_KEY]);
+  return new Set([...effectRows().map((r) => r.key), ...actionEffectKeys().keys(), ...senseRows().map((r) => r.key), ...tempRows().map((r) => r.key), ...emRows().map((r) => r.key), HARM_KEY]);
 }
 
 /** The map the save endpoint writes: only known keys, finite numbers in range. Throws a plain sentence when it isn't. */
@@ -153,9 +225,7 @@ export function cleanEffects(body: unknown): Record<string, number> {
   for (const [k, v] of Object.entries(body)) {
     if (!known.has(k)) throw new Error(`Not an effect the game has: ${k}`);
     if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`Not a number: ${k}`);
-    const sense = senseKeyField(k);
-    const temp = tempKeyName(k);
-    const lim = temp ? tempLimits(temp) : k === HARM_KEY ? { min: HARM_MIN, max: HARM_MAX } : sense ? SENSE_LIMITS[sense] : { min: EFFECT_MIN, max: EFFECT_MAX };
+    const lim = numberLimits(k) ?? { min: EFFECT_MIN, max: EFFECT_MAX };
     if (v < lim.min || v > lim.max) throw new Error(`Out of range (${lim.min} to ${lim.max}): ${k}`);
     out[k] = v;
   }

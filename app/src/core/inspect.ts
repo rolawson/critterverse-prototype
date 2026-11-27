@@ -14,6 +14,7 @@ import type { TeachingReport } from './teaching.ts';
 import { teachingReport } from './teaching.ts';
 import { sightShareNow } from './sight.ts';
 import { feverClimbTimes, feverPace, feverish } from './fever.ts';
+import { deathOf } from './overrides.ts';
 
 export interface ThinkingWord {
   /** The word as the pet stores it (lowercase): what "forget" takes. */
@@ -234,8 +235,8 @@ export function inspect(s: SimState, me: Critter): Thinking {
   for (let d = 0; d < DRIVES.length; d++) {
     const clock = me.pet.deathClock[d];
     if (clock <= 0) continue;
-    if (me.chem.drives[d] >= me.genome.low.deathAt) {
-      const left = Math.max(0, me.genome.low.deathAfterSec - clock);
+    if (me.chem.drives[d] >= deathOf('deathAt', me.genome.low.deathAt)) {
+      const left = Math.max(0, deathOf('deathAfterSec', me.genome.low.deathAfterSec) - clock);
       if (!dying || left < dying.secondsLeft) dying = { drive: DRIVES[d], feeling: FEELINGS[DRIVES[d]], secondsLeft: left };
     } else if (!recovering || clock > recovering.clock) {
       recovering = { drive: DRIVES[d], feeling: FEELINGS[DRIVES[d]], clock };

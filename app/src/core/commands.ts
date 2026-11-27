@@ -6,10 +6,10 @@ import { driftDrive, injectPunishment, injectReward, raiseDrive, reduceDrive } f
 import { lowMods } from './low.ts';
 import { CRITTER, otherOf } from './others.ts';
 import { actionInFocus, aimedAtOther, aimedAtSelf, confirmPending, denyPending, echoFor, forgetWord, hear, pendingLive, startListening, startsKnown } from './language.ts';
-import type { Critter, Command, SimEvent, SimState } from './types.ts';
-import { CLASSES, TICK_HZ, VERBS } from './types.ts';
+import type { Critter, Command, DriveName, SimEvent, SimState } from './types.ts';
+import { CLASSES, DRIVES, TICK_HZ, VERBS } from './types.ts';
 import { beginAction } from './action.ts';
-import { COME, DELIGHTED, DISTRESS, EAT, FEAR, FOOD, HURT, LONELINESS, SLEEP, TIREDNESS, WAIT, WAKE_UP, secToTicks } from './base.ts';
+import { COME, DELIGHTED, DISTRESS, EAT, FOOD, HURT, LONELINESS, SLEEP, WAIT, WAKE_UP, secToTicks } from './base.ts';
 import { backCryWords, correctWord, cryWordsSaid, quietYelps } from './cries.ts';
 import { eachLiving, forCritter, living, say, scheduleRedecide, selectedCritter, targetOf } from './critters.ts';
 import { holdByHand, letGo, movePiece, moveThing } from './movement.ts';
@@ -28,7 +28,8 @@ import { pressBreadBox } from './things/bread.ts';
 import { putInIcebox, switchIcebox, takeFromIcebox } from './things/icebox.ts';
 import { switchFan } from './things/fan.ts';
 import { pull } from './things/tea.ts';
-import { tempOf } from './overrides.ts';
+import { tempOf, youChanges } from './overrides.ts';
+import type { DriveChanges } from './world.ts';
 
 /**
  * What the player did, for every critter it reaches (C1a, MC9): every critter hears words, and anything done to the room
@@ -161,6 +162,29 @@ function forIt(s: SimState, me: Critter, text: string): boolean {
   return me.brain.pointed[CRITTER] >= me.genome.lang.namingAbove && !startsKnown(me, text);
 }
 
+/**
+ * What a pat, a scolding or your voice does to the feelings (EM: the numbers Rob can set, `youChanges`; at the game's own, the
+ * genome's). The one feeling each is about goes through the body's reward or punishment, as it always did: loneliness eased
+ * (a pat, your voice, `lead`), upset raised (a scolding). Every other feeling, and a sign the other way, is quiet, like a
+ * drift. `answers` is how much it counts in a low state. Returns the reward or punishment released by the lead feeling.
+ */
+function applyYou(s: SimState, me: Critter, changes: DriveChanges, answers: number, source: string, lead: number = LONELINESS): number {
+  let released = 0;
+  for (let d = 0; d < DRIVES.length; d++) {
+    const v = changes[DRIVES[d] as DriveName];
+    if (!v) continue;
+    if (d === lead && lead === LONELINESS && v < 0) released += reduceDrive(s, me, d, -v * answers, source);
+    else if (d === lead && lead === DISTRESS && v > 0) released += raiseDrive(s, me, d, v * answers, source);
+    else driftDrive(me, d, v * answers);
+  }
+  return released;
+}
+
+/** Your voice is company, whoever the words were for (EM: its numbers are Rob's if he set them). */
+function voiceCompany(s: SimState, me: Critter): void {
+  applyYou(s, me, youChanges('voice', { loneliness: -me.genome.chem.voiceLonelinessRelief }), 1, 'your voice');
+}
+
 /** It hears what the player said. */
 function heardSaid(s: SimState, me: Critter, text: string, ev: SimEvent[]): void {
   const g = me.genome;
@@ -168,7 +192,7 @@ function heardSaid(s: SimState, me: Critter, text: string, ev: SimEvent[]): void
   // only overhears them (MC9). They still teach it, and your voice is still company.
   if (!forIt(s, me, text)) {
     hear(s, me, text, ev, true);
-    reduceDrive(s, me, LONELINESS, g.chem.voiceLonelinessRelief, 'your voice');
+    voiceCompany(s, me);
     return;
   }
   // Its word for a cry ("good", "no"): a little of that feeling, and an answer to a word already on its mind, before it
@@ -182,7 +206,7 @@ function heardSaid(s: SimState, me: Critter, text: string, ev: SimEvent[]): void
   // It hears the words first, then enjoys the company (so "lonely" is heard while it is still lonely).
   const loudest = hear(s, me, text, ev);
   if (notThat >= 0) me.brain.heardNoun[notThat] = calledBefore;
-  reduceDrive(s, me, LONELINESS, g.chem.voiceLonelinessRelief, 'your voice');
+  voiceCompany(s, me);
   // Asleep, a command it knows (its name included) is a call to get up first: "Spot, eat!" wakes it, and the
   // command is still ringing when it is up.
   if (me.pet.asleep) {
@@ -211,11 +235,9 @@ function patted(s: SimState, me: Critter, ev: SimEvent[]): void {
   // Since the twelfth pass a pat also eases tiredness and fear. That part is quiet: no reward of its own, so a pat
   // teaches as strongly as before and a calm pat still doesn't make it squeal.
   const answers = lowMods(me).answers;
-  const fromDrive = reduceDrive(s, me, LONELINESS, g.chem.patLonelinessRelief * answers, 'a pat');
-  driftDrive(me, TIREDNESS, -g.chem.patTirednessRelief * answers);
-  driftDrive(me, FEAR, -g.chem.patFearRelief * answers);
-  // (Thirteenth pass: and upset, quietly too.)
-  driftDrive(me, DISTRESS, -g.chem.patUpsetRelief * answers);
+  // (EM: Rob's own numbers for what a pat does, over the genome's, each feeling he set or added: loneliness eased is the
+  // reward and the rest is quiet, as it was. The game's own: lonely, tired, scared and upset, a pat soothes.)
+  const fromDrive = applyYou(s, me, youChanges('pat', { loneliness: -g.chem.patLonelinessRelief, tiredness: -g.chem.patTirednessRelief, fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief }), answers, 'a pat');
   injectReward(me, g.chem.patRewardFloor * answers);
   me.pet.lastPattedAt = s.tick;
   // (CN: a pat ends its Caution.)
@@ -234,7 +256,8 @@ function scolded(s: SimState, me: Critter, ev: SimEvent[]): void {
   const g = me.genome;
   if (pendingLive(s, me)) quietYelps(s, me);
   const answers = lowMods(me).answers;
-  const fromDrive = raiseDrive(s, me, DISTRESS, g.chem.scoldDistress * answers, 'a scolding');
+  // (EM: Rob's own numbers for what a scolding does: upset raised is the punishment, the rest is quiet.)
+  const fromDrive = applyYou(s, me, youChanges('scold', { distress: g.chem.scoldDistress }), answers, 'a scolding', DISTRESS);
   injectPunishment(me, g.chem.scoldPunishmentFloor * answers);
   me.pet.lastScoldedAt = s.tick;
   backCryWords(s, me, HURT);

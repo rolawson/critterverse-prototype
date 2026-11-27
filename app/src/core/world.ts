@@ -7,7 +7,7 @@
 import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, YelpName } from './types.ts';
 import { CLASSES } from './types.ts';
-import { anyOverrides, overridesVersion, senseOverride } from './overrides.ts';
+import { COMPANY_GIVEN, anyOverrides, companyOf, overridesVersion, senseOverride } from './overrides.ts';
 
 /** Negative numbers reduce a drive, positive numbers raise it. */
 export type DriveChanges = Partial<Record<DriveName, number>>;
@@ -717,7 +717,10 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       `close by (within ${g.social.closeRange} steps) its affinity for the other rises ${g.social.closePerSec} a second, of what is left to 1; each meeting adds ${g.social.meetRise} of what is left; a swat or nip from the other takes ${g.social.hitDrop} off`,
       `apart, a high affinity fades back to ${g.social.affinityStart} by half every ${g.social.apartHalfLifeSec / 60} minutes`,
       `a stranger (affinity under ${g.social.strangerBelow}) close by scares it, up to ${g.social.strangerFearPerSec} a second, to no more than ${g.social.strangerFearMax}`,
-      `close by, its loneliness builds up ${Math.round(g.social.closeEasesLoneliness * 100)}% slower at full affinity (less, the lower its affinity)`,
+      // (EM: no longer a share by how much it likes the other: close by, none of the build-up lands, liked or not.)
+      companyOf('buildUpCancelled', COMPANY_GIVEN.buildUpCancelled) >= 1
+        ? `close by (within ${g.social.closeRange} steps), its loneliness does not build up at all, liked or not; a pat, a voice, a visit or a nuzzle still ease it`
+        : `close by, ${Math.round(companyOf('buildUpCancelled', COMPANY_GIVEN.buildUpCancelled) * 100)}% of its loneliness's build-up is cancelled, liked or not (Rob's setting)`,
       g.social.swatHurt || g.social.swatScare
         ? `a swat or a nip shoves the other ${g.social.swatShove} steps, and makes it sore ${g.social.swatHurt} and scared ${g.social.swatScare}`
         : `a swat or a nip shoves the other ${g.social.swatShove} steps and wakes it, but doesn't hurt or scare it (for now)`,
