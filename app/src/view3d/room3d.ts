@@ -12,12 +12,12 @@
 //
 // Lengths: 50 stage pixels of the flat game are one unit here, as for the critter, so the flat game's numbers carry over.
 
-import { BoxGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, TorusGeometry } from 'three';
+import { BoxGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RingGeometry, SRGBColorSpace, TorusGeometry } from 'three';
 import type { BufferGeometry, Material, Texture } from 'three';
-import { CLASSES, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches, wallSpotIndex } from '../core/index.ts';
+import { CLASSES, living, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches, wallSpotIndex } from '../core/index.ts';
 import type { Critter, SimState } from '../core/index.ts';
 import { givesOff } from '../core/reach.ts';
-import { poseFor } from '../view/render/critter.ts';
+import { poseFor, selectedOf } from '../view/render/critter.ts';
 import { drawReach, noteTap } from '../view/render/reach.ts';
 import { BED_TOP, FLOOR_Y, PX_PER_UNIT, TRAMPOLINE_TOP, roomToPx, view, worldWidthPx } from '../view/render/stage.ts';
 import { drawThing, heldLift } from '../view/render/things.ts';
@@ -93,6 +93,8 @@ export interface Room3D {
   focusX(): number;
   /** A thing in the player's hand (being dragged): it is drawn with its foot here, not where the rules have it. */
   carry: { id: number; x: number; y: number } | null;
+  /** The player is saying something (typing, or a word just sent): the critters prick up, as in the flat game. */
+  listening: boolean;
   /** The pieces of the room that can be dragged along it (E2), each as the line a finger has to be near. */
   handles(): Handle[];
   /** What a tap can land on, as last drawn. */
@@ -394,8 +396,55 @@ export function buildRoom(s: SimState): Room3D {
     aside: number;
     /** Where it was last drawn, for taps and its buttons: its middle, and how big round it is. */
     at: { x: number; y: number; z: number; r: number };
+    /** The ring under it when it has been called or tapped. */
+    called: Mesh;
   }
   const lives = new Map<number, Live>();
+
+  // The rings on the floor (the flat game's own, E1): a dashed one, going round, under the thing the selected critter is
+  // looking at, with a ring that spreads from it when you point; a ring under a critter you called or tapped; and, with
+  // two in the room, a double dark ring under the selected one. Told apart by shape (dashed, single, double) and by
+  // where they are, never by colour alone. Flat on whatever the thing or the critter stands on, so they turn with the room.
+  const flat = (colour: string, opacity: number): MeshBasicMaterial => {
+    const m = new MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    materials.push(m);
+    return m;
+  };
+  /** A flat ring of radius 1 (to its middle line), lying on the floor. */
+  const hoop = (thick: number, material: Material, from = 0, sweep = Math.PI * 2): Mesh => {
+    const g = new RingGeometry(1 - thick / 2, 1 + thick / 2, sweep > 3 ? 48 : 5, 1, from, sweep);
+    geometries.push(g);
+    const m = new Mesh(g, material);
+    m.rotation.x = -Math.PI / 2;
+    m.renderOrder = 2;
+    return m;
+  };
+  const ORANGE = '#e2703a';
+  const attend = new Group();
+  const attendMat = flat(ORANGE, 0.9);
+  {
+    const DASHES = 14;
+    for (let i = 0; i < DASHES; i++) attend.add(hoop(0.075, attendMat, (i / DASHES) * Math.PI * 2, (Math.PI / DASHES) * 1.05));
+  }
+  attend.visible = false;
+  group.add(attend);
+  const pointMat = flat(ORANGE, 0.6);
+  const pointRing = hoop(0.06, pointMat);
+  pointRing.visible = false;
+  group.add(pointRing);
+  const calledMat = flat('#6e5ac8', 0.7);
+  const chosen = new Group();
+  {
+    const ink = flat('#2f2a25', 0.85);
+    chosen.add(hoop(0.05, ink));
+    const outer = hoop(0.032, ink);
+    outer.scale.setScalar(1.14);
+    chosen.add(outer);
+  }
+  chosen.visible = false;
+  group.add(chosen);
+  /** How far above what it lies on a ring is drawn, so it doesn't flicker with the floor. */
+  const OVER = 0.035;
 
   /** How far from the back wall a critter stands: its own lane on the floor, the platform, the shelf, or up the ladder. */
   const depthOf = (me: Critter, lane: number): number => {
@@ -439,6 +488,7 @@ export function buildRoom(s: SimState): Room3D {
     width,
     state: s,
     carry: null,
+    listening: false,
     update(s: SimState, time: number, dt: number, yaw: number): void {
       const ease = Math.min(1, dt * 10);
       // The walls nearest the camera hide. (The camera stands toward +z at yaw 0, toward +x at a quarter turn.)
@@ -528,10 +578,14 @@ export function buildRoom(s: SimState): Room3D {
         const gone = me.pet.dead && me.pet.diedAt >= 0 && (s.tick - me.pet.diedAt) / TICK_HZ > 3;
         if (gone) continue;
         here.add(me.id);
-        const pose = poseFor(s, roomToPx(me.pet.x), time, false, me);
+        const pose = poseFor(s, roomToPx(me.pet.x), time, self.listening, me);
         let live = lives.get(me.id);
         if (!live) {
-          live = { body: buildCritter(me.genome.look), x: pose.x / PX, z: depthOf(me, lane), heading: NaN, aside: 0, at: { x: 0, y: 0, z: 0, r: 1 } };
+          // (Its own material: each critter's called ring fades on its own.)
+          live = { body: buildCritter(me.genome.look), x: pose.x / PX, z: depthOf(me, lane), heading: NaN, aside: 0, at: { x: 0, y: 0, z: 0, r: 1 }, called: hoop(0.055, calledMat.clone()) };
+          materials.push(live.called.material as Material);
+          live.called.visible = false;
+          group.add(live.called);
           group.add(live.body.group);
           lives.set(me.id, live);
         }
@@ -570,6 +624,9 @@ export function buildRoom(s: SimState): Room3D {
         }
       }
       let first = true;
+      const sel = s.critters.length ? selectedOf(s) : null;
+      const two = living(s).length > 1;
+      chosen.visible = false;
       for (const c of stood) {
         const { me, pose, live } = c;
         live.aside += (c.aside - live.aside) * Math.min(1, dt * 6);
@@ -587,13 +644,46 @@ export function buildRoom(s: SimState): Room3D {
         live.body.group.rotation.y = live.heading;
         live.body.update({ ...pose.puppet, time });
         live.at = { x, y: c.y + ((pose.lift ?? 0) / PX) + c.r * 1.05, z: live.z, r: c.r * 1.1 };
+        // Called or tapped: a ring under it, wide at first and closing in as it fades.
+        const attending = me.pet.dead ? 0 : Math.max(me.brain.called, me.brain.selected);
+        live.called.visible = attending > 0.05;
+        if (live.called.visible) {
+          live.called.position.set(x, c.y + OVER, live.z);
+          live.called.scale.setScalar(c.r * (1.24 + (1 - attending) * 0.6));
+          (live.called.material as MeshBasicMaterial).opacity = Math.min(0.7, attending);
+        }
+        // With two in the room, the selected one has the double ring at its feet.
+        if (two && me === sel && !me.pet.dead) {
+          chosen.visible = true;
+          chosen.position.set(x, c.y + OVER * 0.7, live.z);
+          chosen.scale.setScalar(c.r * 1.16 + 0.16);
+        }
         if (first && !me.pet.dead) {
           focus = live.x;
           first = false;
         }
       }
+      // What the selected critter is looking at: the dashed ring under that thing, going round.
+      const eyed = sel && !sel.pet.dead && sel.pet.attention >= 0 ? s.objects.find((o) => o.cls === sel.pet.attention) : undefined;
+      const under = eyed ? spots.get(eyed.id) : undefined;
+      attend.visible = !!under;
+      pointRing.visible = false;
+      if (under && sel) {
+        const r = Math.min(1.25, Math.max(0.62, under.r * 0.95));
+        attend.position.set(under.x, under.foot + OVER, under.z);
+        attend.scale.setScalar(r);
+        attend.rotation.y = -time * 0.5;
+        const pointed = sel.brain.pointed[sel.pet.attention] ?? 0;
+        if (pointed > 0.05) {
+          pointRing.visible = true;
+          pointRing.position.set(under.x, under.foot + OVER, under.z);
+          pointRing.scale.setScalar(r * (1 + (1 - pointed) * 0.7));
+          pointMat.opacity = Math.min(0.6, pointed);
+        }
+      }
       for (const [id, live] of lives) {
         if (here.has(id)) continue;
+        group.remove(live.called);
         group.remove(live.body.group);
         live.body.dispose();
         lives.delete(id);

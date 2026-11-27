@@ -18,13 +18,15 @@
 // speed read-out stays.
 
 import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
-import { canGoInIcebox, inIcebox } from '../core/index.ts';
+import { TICK_HZ, canGoInIcebox, inIcebox, living, meaningOf } from '../core/index.ts';
 import type { SimState } from '../core/index.ts';
 import { DEFAULT_LOOK, completeGameLook } from '../core/look.ts';
 import type { LookGenes } from '../core/look.ts';
 import { GENES, makeRng, rollLook, rollSet } from '../lab/genes.ts';
 import { LocalSimClient } from '../view/client.ts';
+import { Feelings } from '../view/feelings.ts';
 import { iconSvg } from '../view/icons.ts';
+import { selectedOf } from '../view/render/critter.ts';
 import { badgeSpot, drawBadge } from '../view/render/overlays.ts';
 import { canGoUp, iceboxAt, nearPet, surfaceAt } from '../view/render/hit.ts';
 import { clunk } from '../view/render/sources.ts';
@@ -179,7 +181,8 @@ function start(): void {
   };
   const startGame = (): LocalSimClient => {
     // Its own save first; else a copy of the flat game's (the same pair, where this browser has them); else newborns.
-    for (const key of [ROOM_SAVE, GAME_SAVE]) {
+    // (`?new=1` starts from newborns and keeps nothing, for checking: the saved game is left as it was.)
+    for (const key of asked.has('new') ? [] : [ROOM_SAVE, GAME_SAVE]) {
       const save = read(key);
       if (!save) continue;
       try {
@@ -194,12 +197,29 @@ function start(): void {
     return fresh;
   };
   const client = startGame();
+
+  // The feelings (the flat game's own bars, for the selected critter), and whose they are when there are two.
+  const feelings = new Feelings(el('feelings'));
+  let unseen: { kind: string; until: number } | null = null;
+  /** Its own name, as the player spelled it, once it knows one. */
+  const nameOf = (c: SimState['critters'][number]): string => {
+    const w = c.lang.words.find((x) => x.known && meaningOf(x)?.kind === 'who');
+    return w ? (w.spelling ?? w.text) : `Critter ${c.id + 1}`;
+  };
+  const who = el('who');
+  function showWho(s: SimState): void {
+    const two = living(s).length > 1;
+    who.hidden = !two;
+    if (!two) return;
+    const name = nameOf(selectedOf(s));
+    if (who.textContent !== name) who.textContent = name;
+  }
   // Saved every five seconds, and when the page is put away. Never before the game has moved on a step: the first
   // picture of a new game comes before the second newborn is in it, and a save of that would bring back only one.
   let savedAt = 0;
   let began = false;
   const saveGame = (): void => {
-    if (!began) return;
+    if (!began || asked.has('new')) return;
     savedAt = performance.now();
     try {
       localStorage.setItem(ROOM_SAVE, client.save());
@@ -211,13 +231,23 @@ function start(): void {
     (f) => {
       latest = f.state;
       if (f.ticked) began = true;
-      // (The bread box pressed with a loaf already out: it clunks, and its shape jolts.)
-      for (const e of f.events) if (e.type === 'pressed' && !e.gave) clunk.at = performance.now() / 1000;
+      for (const e of f.events) {
+        // (The bread box pressed with a loaf already out: it clunks, and its shape jolts.)
+        if (e.type === 'pressed' && !e.gave) clunk.at = performance.now() / 1000;
+        // (A tap on a thing the selected critter can't see from where it is: no pointing. A mark over the thing says so.)
+        if (e.type === 'unseen' && (typeof e.who !== 'number' || e.who === f.state.selected)) unseen = { kind: e.kind, until: performance.now() + 2500 };
+      }
+      // The bars are the selected critter's, as in the flat game.
+      if (f.ticked && f.state.critters.length) {
+        feelings.track(f.state);
+        feelings.update(selectedOf(f.state), f.thinking);
+        showWho(f.state);
+      }
       if (performance.now() - savedAt > 5000) saveGame();
     },
     () => {
       try {
-        localStorage.removeItem(ROOM_SAVE);
+        if (!asked.has('new')) localStorage.removeItem(ROOM_SAVE);
       } catch {
         /* nothing to clear */
       }
@@ -662,6 +692,209 @@ function start(): void {
     const top = onScreen(t.x, t.top, t.z);
     put(bDo, Math.min(wrap.clientWidth - 28, Math.max(28, at.x)), Math.max(30, top.y - 32));
   }
+
+  // Words (the flat game's own way): the first key tells the critter you are about to speak, so it notes what it is
+  // looking at and doing right then; Enter says the word. What you said shows for a moment over the picture.
+  const sayBox = el<HTMLInputElement>('say');
+  const narrow = window.matchMedia('(max-width: 880px)');
+  let typing = false;
+  let lastKeyAt = 0;
+  let youSaidAt = -Infinity;
+  const youSaid = el('yousaid');
+  const RECENT = 'critters.recent';
+  let lastWord = '';
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]');
+    if (Array.isArray(saved) && typeof saved[0] === 'string') lastWord = saved[0].slice(0, 40);
+  } catch {
+    /* no list kept here */
+  }
+  const again = el<HTMLButtonElement>('again');
+  const showAgain = (): void => {
+    again.hidden = !lastWord || sayBox.value.length > 0;
+    el('againword').textContent = lastWord;
+    again.setAttribute('aria-label', `Say "${lastWord}" again`);
+  };
+  showAgain();
+  function sayToPet(text: string): void {
+    client.send({ type: 'say', text });
+    youSaid.textContent = `You: ${text}`;
+    youSaid.hidden = false;
+    youSaidAt = performance.now();
+    lastWord = text;
+    // (The same list the flat game keeps, so a word said here can be said again there.)
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]');
+      const list = Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string') : [];
+      localStorage.setItem(RECENT, JSON.stringify([text, ...list.filter((x) => x.toLowerCase() !== text.toLowerCase())].slice(0, 6)));
+    } catch {
+      /* not kept */
+    }
+    showAgain();
+  }
+  sayBox.addEventListener('input', () => {
+    const hasText = sayBox.value.trim().length > 0;
+    if (hasText && !typing) client.send({ type: 'listen' });
+    typing = hasText;
+    lastKeyAt = performance.now();
+    showAgain();
+  });
+  el<HTMLFormElement>('talk').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = sayBox.value.trim();
+    if (!text) return;
+    // (A word typed ahead and held back for the right moment: that moment is now.)
+    if (performance.now() - lastKeyAt > 1200) client.send({ type: 'listen' });
+    sayToPet(text);
+    sayBox.value = '';
+    typing = false;
+    showAgain();
+  });
+  again.addEventListener('click', () => {
+    if (!lastWord) return;
+    client.send({ type: 'listen' });
+    sayToPet(lastWord);
+  });
+  // On a phone the keyboard takes the lower half. While the box has the cursor the picture is kept as tall as what the
+  // keyboard leaves (three.css has a guess for where the browser won't say), and the page is held at its top.
+  const fitTyping = (): void => {
+    const vv = window.visualViewport;
+    const on = document.activeElement === sayBox && narrow.matches;
+    document.body.classList.toggle('typing', on);
+    const left = on && vv && vv.height < window.innerHeight - 120 ? vv.height - el('talk').offsetHeight - 6 : 0;
+    wrap.style.flex = left > 120 ? `0 0 ${Math.round(left)}px` : '';
+    if (on) window.scrollTo(0, 0);
+  };
+  sayBox.addEventListener('focus', () => {
+    fitTyping();
+    window.setTimeout(fitTyping, 350);
+  });
+  sayBox.addEventListener('blur', fitTyping);
+  window.visualViewport?.addEventListener('resize', fitTyping);
+  // (A tap on the box: the cursor goes in without the phone scrolling the page to it, as in the flat game.)
+  let boxTouch: { x: number; y: number } | null = null;
+  sayBox.addEventListener('touchstart', (e) => {
+    const p = e.touches[0];
+    boxTouch = document.activeElement !== sayBox && p ? { x: p.clientX, y: p.clientY } : null;
+  });
+  sayBox.addEventListener('touchend', (e) => {
+    const p = e.changedTouches[0];
+    const tapped = boxTouch && p && Math.hypot(p.clientX - boxTouch.x, p.clientY - boxTouch.y) < 10;
+    boxTouch = null;
+    if (!tapped || !narrow.matches) return;
+    e.preventDefault();
+    sayBox.focus({ preventScroll: true });
+  });
+
+  // Pat and Scold, always to hand in the row: for the selected critter, about what it is doing right now.
+  const rowPat = el<HTMLButtonElement>('pat');
+  const rowScold = el<HTMLButtonElement>('scold');
+  rowPat.innerHTML = iconSvg('pat', 30);
+  rowScold.innerHTML = iconSvg('scold', 30);
+  rowPat.addEventListener('click', () => {
+    if (latest?.critters.length) client.send({ type: 'pat', who: selectedOf(latest).id });
+  });
+  rowScold.addEventListener('click', () => {
+    if (latest?.critters.length) client.send({ type: 'scold', who: selectedOf(latest).id });
+  });
+
+  // What goes over a critter (the flat game's own marks, as page pieces laid over the picture so they read from any
+  // side): what it says, in a bubble; two hearts rising after a pat; a scribble after a scolding. And over a thing it
+  // couldn't see when you tapped it, the crossed-out eye.
+  const says = el('says');
+  interface Over {
+    bubble: HTMLDivElement;
+    hearts: HTMLDivElement;
+    scribble: HTMLDivElement;
+    /** When (page time) the pat and the scolding now showing were first seen, so they move smoothly between steps. */
+    pat: { tick: number; at: number };
+    scold: { tick: number; at: number };
+  }
+  const overs = new Map<number, Over>();
+  const piece = (cls: string, html = ''): HTMLDivElement => {
+    const d = document.createElement('div');
+    d.className = cls;
+    d.innerHTML = html;
+    d.hidden = true;
+    says.append(d);
+    return d;
+  };
+  const SCRIBBLE = '<svg viewBox="0 -18 64 38" width="64" height="38" aria-hidden="true"><path d="M3 16l6-16M19 16l6-22M35 16l6-16M51 16l6-22" fill="none" stroke="#fffdf8" stroke-width="7" stroke-linecap="round"/><path d="M3 16l6-16M19 16l6-22M35 16l6-16M51 16l6-22" fill="none" stroke="#3a2a22" stroke-width="3.4" stroke-linecap="round"/></svg>';
+  const blind = piece('mark unseen', iconSvg('unseen', 30));
+  function placeSays(now: number): void {
+    if (!youSaid.hidden && now - youSaidAt > 2500) youSaid.hidden = true;
+    blind.hidden = true;
+    const s = latest;
+    const live = new Set<number>();
+    if (mode === 'room' && room && s) {
+      const k = perUnit() / 50;
+      for (const t of room.targets()) {
+        if (t.kind === 'thing') {
+          if (unseen && now < unseen.until && s.objects.find((o) => o.id === t.id)?.kind === unseen.kind && blind.hidden) {
+            const at = onScreen(t.x, t.top, t.z);
+            blind.hidden = false;
+            blind.style.transform = `translate(${Math.round(at.x - 22)}px, ${Math.round(Math.max(4, at.y - 50))}px)`;
+          }
+          continue;
+        }
+        const me = s.critters.find((c) => c.id === t.id);
+        if (!me) continue;
+        live.add(t.id);
+        let o = overs.get(t.id);
+        if (!o) {
+          o = { bubble: piece('bubble'), hearts: piece('hearts', '<span>♥</span><span>♥</span>'), scribble: piece('scribble', SCRIBBLE), pat: { tick: me.pet.lastPattedAt, at: -Infinity }, scold: { tick: me.pet.lastScoldedAt, at: -Infinity } };
+          overs.set(t.id, o);
+        }
+        // (The top of its head and ears.)
+        const head = onScreen(t.x, t.y + t.r * 1.2, t.z);
+
+        if (me.pet.lastPattedAt !== o.pat.tick) o.pat = { tick: me.pet.lastPattedAt, at: now };
+        const sincePat = (now - o.pat.at) / 1000;
+        o.hearts.hidden = !(sincePat < 1.4);
+        if (!o.hearts.hidden) {
+          o.hearts.style.fontSize = `${Math.round(26 * k)}px`;
+          o.hearts.style.transform = `translate(${Math.round(head.x)}px, ${Math.round(head.y - sincePat * 34 * k)}px)`;
+          o.hearts.style.opacity = String(1 - sincePat / 1.4);
+        }
+        if (me.pet.lastScoldedAt !== o.scold.tick) o.scold = { tick: me.pet.lastScoldedAt, at: now };
+        const sinceScold = (now - o.scold.at) / 1000;
+        o.scribble.hidden = !(sinceScold < 1.2);
+        if (!o.scribble.hidden) {
+          o.scribble.style.transform = `translate(${Math.round(head.x - 32 * k)}px, ${Math.round(head.y - 34 * k)}px) scale(${k.toFixed(2)})`;
+          o.scribble.style.opacity = String(1 - sinceScold / 1.2);
+        }
+
+        const sinceSaid = (s.tick - me.pet.said.tick) / TICK_HZ;
+        const speaking = me.pet.said.text !== '' && me.pet.said.tick >= 0 && sinceSaid >= 0 && sinceSaid < 2.6;
+        o.bubble.hidden = !speaking;
+        if (speaking) {
+          // (Over the hearts or the scribble, when there are any: a scolded critter often cries out.)
+          // A cry (or the word it has for one) has its own look, so it reads as a reaction and not as talk.
+          const cry = me.pet.lastYelp.kind >= 0 && me.pet.lastYelp.tick === me.pet.said.tick ? me.pet.lastYelp.kind : -1;
+          if (o.bubble.textContent !== me.pet.said.text) o.bubble.textContent = me.pet.said.text;
+          o.bubble.classList.toggle('cry', cry >= 0);
+          o.bubble.style.background = cry === 0 ? '#ffe9e6' : cry === 1 ? '#fff6d6' : '#fff';
+          const w = o.bubble.offsetWidth;
+          const h = o.bubble.offsetHeight;
+          const left = Math.min(wrap.clientWidth - w - 6, Math.max(6, head.x - w / 2));
+          o.bubble.style.setProperty('--tail', `${Math.round(Math.min(w - 16, Math.max(16, head.x - left)))}px`);
+          o.bubble.style.transform = `translate(${Math.round(left)}px, ${Math.round(Math.max(6, head.y - h - 16 - (o.hearts.hidden && o.scribble.hidden ? 0 : 36 * k)))}px)`;
+          o.bubble.style.opacity = String(Math.min(1, (2.6 - sinceSaid) * 3));
+        }
+      }
+    }
+    for (const [id, o] of overs) {
+      if (live.has(id)) continue;
+      o.bubble.remove();
+      o.hearts.remove();
+      o.scribble.remove();
+      overs.delete(id);
+    }
+    // (No one left to pat or scold.)
+    const none = !s || living(s).length === 0;
+    if (rowPat.disabled !== none) rowPat.disabled = rowScold.disabled = none;
+  }
+
   canvas.addEventListener(
     'wheel',
     (e) => {
@@ -725,7 +958,8 @@ function start(): void {
   let sight = 0;
   const see = (): void => {
     const [cls, label, how] = SIGHTS[sight]!;
-    for (const c of [canvas, flat]) {
+    // (The picture, and everything laid over it or set under it: the bubbles and marks, the buttons, the bars.)
+    for (const c of [canvas, flat, el('says'), el('taps'), el('feelings'), el('pat'), el('scold'), el('yousaid')]) {
       c.classList.remove('gray', 'deutan');
       if (cls) c.classList.add(cls);
     }
@@ -744,6 +978,7 @@ function start(): void {
   // Room or lab.
   function showMode(): void {
     const inLab = mode === 'lab';
+    for (const e of document.querySelectorAll<HTMLElement>('.roomonly')) e.hidden = inLab || (e.id === 'who' && e.hidden);
     for (const e of document.querySelectorAll<HTMLElement>('.labonly')) e.hidden = !inLab || (e.id === 'genes' && el('genesbtn').getAttribute('aria-expanded') !== 'true') || (e.id === 'flatbox' && grouped);
     lab.visible = inLab;
     if (room) room.group.visible = !inLab;
@@ -854,7 +1089,10 @@ function start(): void {
         }
       }
       if (room && latest) {
-        room.update(tried(latest), t, dt, yaw);
+        const shownNow = tried(latest);
+        const sel = shownNow.critters.length ? selectedOf(shownNow) : null;
+        room.listening = typing || (!!sel && sel.lang.listening.tick >= 0 && shownNow.tick - sel.lang.listening.tick < TICK_HZ);
+        room.update(shownNow, t, dt, yaw);
         // It follows the first critter along the room, unless you slid it yourself in the last few seconds.
         if (now - draggedAt > 6000) pan += (room.focusX() - pan) * Math.min(1, dt * 1.5);
         pan = Math.min(room.width - 2, Math.max(2, pan));
@@ -865,6 +1103,7 @@ function start(): void {
     else one.update(pose(t));
     renderer.render(scene, camera);
     placeTaps(now);
+    placeSays(now);
 
     // The flat puppet doesn't need every picture: twelve a second is plenty for its breathing.
     if (mode === 'lab' && !grouped && now - flatAt > 80) {

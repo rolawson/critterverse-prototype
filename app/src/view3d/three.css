@@ -5,7 +5,14 @@
   --ink: #3a2f28;
   --card: #fffaf2;
   --line: #d9c7ad;
-  --blue: #2f6fb5;
+  /* (The flat game's own names: its bars are styled by its own rules, copied below.) */
+  --blue: #8fb4dc;
+  --blue2: #2f6fb5;
+  --ink2: #4b443c;
+  --muted: #655b50;
+  --soft: #e6dccd;
+  --orange: #d9691f;
+  --radius: 12px;
 }
 
 * {
@@ -24,16 +31,28 @@ body {
   user-select: none;
 }
 
-/* The picture on top, the buttons under it, the gene controls (when open) under those. */
+/* A column: the word box, the picture (which takes what is left), the feelings, the buttons, the gene controls. */
 body {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto auto;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+}
+
+body > * {
+  flex: none;
+  min-width: 0;
 }
 
 .stagewrap {
   position: relative;
+  flex: 1 1 0;
   min-height: 0;
+}
+
+/* While you type on a phone the keyboard covers the lower half: the picture is kept short, so the critters stay in sight. */
+@media (max-width: 880px) {
+  body.typing .stagewrap {
+    flex: 0 0 38svh;
+  }
 }
 
 #stage3d {
@@ -48,12 +67,22 @@ body {
 }
 
 #stage3d.gray,
-.flat canvas.gray {
+.flat canvas.gray,
+.says.gray,
+.taps.gray,
+.feelings.gray,
+.tb.gray,
+.yousaid.gray {
   filter: grayscale(1);
 }
 
 #stage3d.deutan,
-.flat canvas.deutan {
+.flat canvas.deutan,
+.says.deutan,
+.taps.deutan,
+.feelings.deutan,
+.tb.deutan,
+.yousaid.deutan {
   filter: url(#deutan);
 }
 
@@ -192,12 +221,12 @@ body {
 }
 
 .tb:active {
-  border-color: var(--blue);
-  box-shadow: inset 0 0 0 2px var(--blue);
+  border-color: var(--blue2);
+  box-shadow: inset 0 0 0 2px var(--blue2);
 }
 
 .tb:focus-visible {
-  outline: 3px solid var(--blue);
+  outline: 3px solid var(--blue2);
   outline-offset: 2px;
 }
 
@@ -263,7 +292,7 @@ body {
   display: grid;
   place-items: center;
   background: #fffdf8;
-  border: 2px solid var(--blue);
+  border: 2px solid var(--blue2);
   border-radius: 13px;
   pointer-events: auto;
   touch-action: manipulation;
@@ -292,9 +321,460 @@ body {
 }
 
 .tap:focus-visible {
-  outline: 3px solid var(--blue);
+  outline: 3px solid var(--blue2);
   outline-offset: 2px;
 }
+
+/* --- Words -------------------------------------------------------------------------------------------------- */
+
+.talk {
+  margin: 0;
+  padding: 8px max(10px, env(safe-area-inset-right, 0px)) 6px max(10px, env(safe-area-inset-left, 0px));
+}
+
+.saybox {
+  height: 48px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.saybox input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: 16px system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  min-height: 40px;
+  padding: 0 4px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.saybox:focus-within {
+  border-color: var(--blue2);
+  box-shadow: 0 0 0 2px var(--blue);
+}
+
+/* The last word, to say again with one tap. */
+.again {
+  height: 38px;
+  border: 1.5px solid var(--blue2);
+  border-radius: 9px;
+  background: #eef4fb;
+  color: #1f4d80;
+  font: 600 15px system-ui, -apple-system, sans-serif;
+  padding: 0 11px;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: none;
+  touch-action: manipulation;
+}
+
+/* What a critter says: a bubble over it, with a tail. A cry is bold and slanted with a thick dark frame, so it reads as a
+   reaction and not as talk, without leaning on colour. */
+.says {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 5px 13px;
+  background: #fff;
+  border: 2.5px solid #e2703a;
+  border-radius: 14px;
+  font: 700 19px system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.bubble::after {
+  content: '';
+  position: absolute;
+  left: var(--tail, 50%);
+  bottom: -9px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  background: inherit;
+  border-right: inherit;
+  border-bottom: inherit;
+  transform: rotate(45deg);
+}
+
+/* After a pat, two hearts rise from its head; after a scolding, a dark scribble stands over it. Told apart by shape. */
+.hearts,
+.scribble,
+.mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.hearts span {
+  position: absolute;
+  color: #e2523f;
+  -webkit-text-stroke: 1.2px #3a2a22;
+  line-height: 1;
+}
+
+.hearts span:first-child {
+  left: -1.35em;
+  top: -0.7em;
+}
+
+.hearts span:last-child {
+  left: 0.65em;
+  top: -1.2em;
+}
+
+.scribble {
+  transform-origin: 0 0;
+}
+
+/* Over a thing the critter couldn't see when you tapped it: the crossed-out eye, on a white round. */
+.mark.unseen {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+
+.bubble.cry {
+  font-style: italic;
+  font-weight: 800;
+  border-color: #3a2a22;
+  border-width: 3.5px;
+}
+
+.yousaid {
+  position: absolute;
+  top: 8px;
+  right: max(10px, env(safe-area-inset-right, 0px));
+  max-width: 60%;
+  padding: 7px 13px;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 13px;
+  font: 600 16px system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Pat and Scold in the row: the drawing, in a blue frame for the "do" and an orange one for the "don't". */
+.tb.do,
+.tb.dont {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-width: 2px;
+  border-color: var(--blue2);
+}
+
+.tb.dont {
+  border-color: #c25a0a;
+}
+
+.tb:disabled {
+  opacity: 0.4;
+}
+
+/* --- The feelings: the flat game's own rules for its bars (view/style.css), copied so the bars are the same. ------ */
+
+.feelings {
+  margin: 6px max(10px, env(safe-area-inset-right, 0px)) 0 max(10px, env(safe-area-inset-left, 0px));
+}
+
+.who {
+  font-weight: 700;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.en {
+  display: none;
+}
+
+.feelings {
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding: 9px 8px 8px;
+  cursor: pointer;
+}
+
+.lifeline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 0 4px 8px;
+}
+
+.lifelabel {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ltrack {
+  flex: 1;
+  height: 12px;
+  border: 1.5px solid var(--ink2);
+  border-radius: 7px;
+  background: var(--card);
+  overflow: hidden;
+  display: block;
+  min-width: 40px;
+}
+
+.lfill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--blue);
+}
+
+.lfill.low {
+  background: var(--orange);
+}
+
+.lifenote {
+  white-space: nowrap;
+}
+
+.lifenote.low {
+  font-weight: 700;
+}
+
+.heatlabel {
+  padding-left: 6px;
+}
+
+.htrack {
+  width: 74px;
+  height: 12px;
+  border: 1.5px solid var(--ink2);
+  border-radius: 7px;
+  background: var(--card);
+  position: relative;
+  display: block;
+  flex: none;
+}
+
+/* Too cold at the left, too hot at the right: told by the side, the dotted line and the shade as well as the color. */
+.hcold,
+.hhot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.hcold {
+  left: 0;
+  /* Much darker than --blue, which means "well" on the bars beside it (Rob, 11/24). */
+  background: #1f4e96;
+  border-radius: 5.5px 0 0 5.5px;
+}
+
+.hhot {
+  right: 0;
+  background: #f3a35f;
+  border-radius: 0 5.5px 5.5px 0;
+}
+
+.hband {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* Two dotted lines. (Painted, not a dotted border: on a bar this short Safari draws only the first dot.) */
+  background:
+    linear-gradient(var(--ink2) 55%, transparent 0) left top / 1.5px 3px repeat-y,
+    linear-gradient(var(--ink2) 55%, transparent 0) right top / 1.5px 3px repeat-y;
+}
+
+.hmark {
+  position: absolute;
+  top: -5px;
+  width: 6px;
+  height: 19px;
+  margin-left: -3px;
+  background: var(--ink);
+  border: 1.5px solid #fff;
+  border-radius: 3px;
+}
+
+.meters {
+  display: flex;
+}
+
+.m {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.m .t {
+  width: 22px;
+  height: 56px;
+  border: 1.5px solid var(--ink2);
+  border-radius: 6px;
+  background: var(--card);
+  position: relative;
+  overflow: hidden;
+}
+
+.m .f {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--blue);
+}
+
+.m .l {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1.5px dotted var(--ink2);
+}
+
+/* Caution (CN): the yield sign, inside the top of the sore or scared track, above the dotted line. */
+.cmark {
+  position: absolute;
+  pointer-events: none;
+}
+
+.cmark[hidden] {
+  display: none;
+}
+
+.m .cmark {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.htr .cmark {
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%) scale(0.79);
+}
+
+.m.low .t {
+  border-width: 2.5px;
+}
+
+.m.low .f {
+  background: var(--orange);
+}
+
+.m.low .mn,
+.m.low .ml {
+  font-weight: 700;
+}
+
+.longbars {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1.5px solid var(--soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hbars,
+.chemrows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.hrow .hname {
+  width: 78px;
+  flex: none;
+}
+
+.hrow em {
+  width: 40px;
+  text-align: right;
+  font-style: normal;
+  flex: none;
+}
+
+.htr {
+  height: 15px;
+  flex: 1;
+  border: 1.5px solid var(--ink2);
+  border-radius: 8px;
+  background: var(--card);
+  overflow: hidden;
+  display: block;
+  position: relative;
+}
+
+.htr .hfill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--blue);
+}
+
+.htr u {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1.5px dotted var(--ink2);
+}
+
+.hrow.low .htr {
+  border-width: 2.5px;
+}
+
+.hrow.low .hfill {
+  background: var(--orange);
+}
+
+.hrow.low .hname,
+.hrow.low em {
+  font-weight: 700;
+}
+
+.tempnote {
+  margin: 0;
+}
+
+/* ---------------------------------------------------- words and taught */
+
 
 /* Hidden means hidden, whatever display a rule above gives it. */
 [hidden] {

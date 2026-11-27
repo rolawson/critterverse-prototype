@@ -14,11 +14,39 @@
       </filter>
     </svg>
 
+    <!-- Say a word to the critter (as in the flat game). At the top, so a phone's keyboard never covers it. -->
+    <form id="talk" class="talk roomonly" autocomplete="off">
+      <div class="saybox">
+        <input
+          id="say"
+          type="text"
+          inputmode="text"
+          enterkeyhint="send"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          autocomplete="off"
+          data-1p-ignore
+          data-lpignore="true"
+          data-bwignore
+          data-form-type="other"
+          maxlength="40"
+          placeholder="Type a word"
+          aria-label="Say something to your critter"
+        />
+        <button id="again" type="button" class="again" hidden aria-label="Say it again"><span aria-hidden="true">↻</span> <span id="againword"></span></button>
+      </div>
+    </form>
+
     <div class="stagewrap" id="stagewrap">
       <canvas id="stage3d" aria-label="The room and its critters drawn in 3D. Drag to slide along the room."></canvas>
 
       <!-- The buttons a tap opens (Pat and Scold by a critter; a thing's own button, Snap and Wag), laid over the picture. -->
       <div class="taps" id="taps"></div>
+
+      <!-- What a critter says, in a bubble over it, and what you last said, for a moment. -->
+      <div class="says" id="says"></div>
+      <div class="yousaid" id="yousaid" hidden></div>
 
       <!-- The speed read-out (requirement F1): pictures a second now, and the lowest since the page settled. -->
       <div class="readout" id="readout" role="status" aria-live="off">
@@ -42,10 +70,34 @@
       </div>
     </div>
 
-    <div class="controls" role="toolbar" aria-label="Lab controls">
+    <!-- The selected critter's feelings (the flat game's own bars): tap them for long bars, with reward and punishment. -->
+    <section id="feelings" class="feelings roomonly" aria-label="Feelings: tap for the long bars" tabindex="0" role="button" aria-expanded="false">
+      <div class="lifeline">
+        <span id="who" class="who" hidden></span>
+        <span class="lifelabel"><span aria-hidden="true">♥</span> life</span>
+        <span id="lifetrack" class="ltrack"><i id="health" class="lfill"></i></span>
+        <span id="healthnote" class="lifenote"></span>
+        <span class="lifelabel heatlabel">heat</span>
+        <span id="temptrack" class="htrack" role="img" aria-label="Body heat"><i id="tempcold" class="hcold"></i><i id="temphot" class="hhot"></i><i id="tempband" class="hband"></i><i id="tempmark" class="hmark"></i></span>
+      </div>
+      <div id="meters" class="meters"></div>
+      <div id="longbars" class="longbars" hidden>
+        <div id="drives" class="hbars"></div>
+        <div class="chemrows">
+          <div class="hrow"><span class="hname">reward</span><span class="htr"><i id="reward" class="hfill"></i></span><em id="rewardnum"></em></div>
+          <div class="hrow"><span class="hname">punishment</span><span class="htr"><i id="punish" class="hfill"></i></span><em id="punishnum"></em></div>
+        </div>
+        <p id="tempnote" class="tempnote en"></p>
+      </div>
+    </section>
+
+    <div class="controls" role="toolbar" aria-label="Controls">
       <div class="row">
         <button id="turnleft" type="button" class="tb" aria-label="Turn a quarter to the left">↺</button>
         <button id="turnright" type="button" class="tb" aria-label="Turn a quarter to the right">↻</button>
+        <!-- Pat and Scold, for the selected critter, always to hand: a pat is about what it is doing right now. -->
+        <button id="pat" type="button" class="tb do roomonly" aria-label="Pat"></button>
+        <button id="scold" type="button" class="tb dont roomonly" aria-label="Scold"></button>
         <button id="roll" type="button" class="tb grow labonly">Roll</button>
         <button id="today" type="button" class="tb labonly">Today's</button>
         <button id="sight" type="button" class="tb last" aria-label="How it is seen: as it is">Sight</button>
