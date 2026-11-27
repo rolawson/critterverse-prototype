@@ -12,6 +12,8 @@ Standing go from Rob (11/22): after every merge into `main` that Claude does, re
 
 **The Vercel copy too** (standing go from Rob, 11/24: "Yes, keep it current"). It's the one where the mic works: [a private test copy], behind the Vercel login. After the same merges, deploy the same build there as a **preview** and point that address at it; steps in the memory note `phone-mic-plan`. Never `--prod`: that address is public. Afterwards check, signed out, that the page and its script both redirect to the Vercel login; if either doesn't, say so at once. Say in one line that it went up.
 
+**The 3D test link** (standing go from Rob, 11/27: "Yes, every time"). The 3D prototype (pass 3D) has its own private link, [private link]. After a 3D slice is built and checked, publish `app/dist/3d.html` there without asking (steps in the memory note `three-d-prototype`) and say in one line that it went up. This covers only that private link.
+
 ## The harm dial
 
 On a phone, Rob sets it in the game's own Harm dial fold, for that browser. When he names a number for the shared dial ("set the shared dial to 60", or "apply the dial" with a number), follow "Set the shared dial" in `status/README.md`. Only on his word, never on a timer.
