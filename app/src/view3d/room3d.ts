@@ -12,7 +12,7 @@
 //
 // Lengths: 50 stage pixels of the flat game are one unit here, as for the critter, so the flat game's numbers carry over.
 
-import { BoxGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RingGeometry, SRGBColorSpace, TorusGeometry } from 'three';
+import { BoxGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, Shape, ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import type { BufferGeometry, Material, Texture } from 'three';
 import { CLASSES, living, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches, wallSpotIndex } from '../core/index.ts';
 import type { Critter, SimState } from '../core/index.ts';
@@ -128,33 +128,183 @@ export function buildRoom(s: SimState): Room3D {
     return m;
   };
 
-  // The floor and its skirting.
-  const floorMat = matte('#e9cfa9');
-  box(group, floorMat, width / 2, -0.2, ROOM_DEPTH / 2, width, 0.4, ROOM_DEPTH, false);
-  box(group, matte('#dcbd92'), width / 2, 0.06, 0.04, width, 0.12, 0.08, false);
+  // --- The room itself (Rob, 11/27: "update the aesthetics of the room itself so that it doesn't look so drab", with
+  // his concept picture of a warm corner room). A tiled floor on a thick base, peach walls with a darker band below a
+  // rail and a pale cap on top, windows that look out on sky and hills with a patch of sun on the floor, a soft rug with
+  // a stitched line, and a string of lights under the high shelf. All of it is looks: nothing here is a thing in the game.
+
+  /** A picture painted once, to wrap round a shape. */
+  const paint = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): CanvasTexture => {
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    draw(cv.getContext('2d')!);
+    const tex = new CanvasTexture(cv);
+    tex.colorSpace = SRGBColorSpace;
+    tex.anisotropy = 4;
+    textures.push(tex);
+    return tex;
+  };
+  /** A flat sheet lying on the floor, `over` above it, from x0 to x1 and z0 to z1. */
+  const lay = (material: Material, x0: number, x1: number, z0: number, z1: number, over: number): Mesh => {
+    const g = new PlaneGeometry(x1 - x0, z1 - z0);
+    g.rotateX(-Math.PI / 2);
+    geometries.push(g);
+    const m = new Mesh(g, material);
+    m.position.set((x0 + x1) / 2, over, (z0 + z1) / 2);
+    m.receiveShadow = true;
+    group.add(m);
+    return m;
+  };
+  /** A wall colour that keeps its own colour: a wall faces the room, not the light, so it glows a little of itself. */
+  const glowing = (colour: string, by = 0.42): MeshStandardMaterial => {
+    const m = matte(colour);
+    m.emissive.set(colour);
+    m.emissiveIntensity = by;
+    return m;
+  };
+
+  // The base: a thick slab the room stands on, with a pale lip that shows as a border round the tiles.
+  const EDGE = 0.5;
+  box(group, matte('#e3b98f'), width / 2, -0.56, ROOM_DEPTH / 2, width + 2 * EDGE, 0.88, ROOM_DEPTH + 2 * EDGE, false);
+  box(group, matte('#fbead4'), width / 2, -0.06, ROOM_DEPTH / 2, width + 2 * EDGE + 0.06, 0.12, ROOM_DEPTH + 2 * EDGE + 0.06, false).receiveShadow = true;
+
+  // The floor: square tiles, each a shade apart from its neighbours, with pale lines between.
+  const TILE = 1.25;
+  const tiles = paint(256, 256, (c) => {
+    c.fillStyle = '#fbe9d0';
+    c.fillRect(0, 0, 256, 256);
+    const shades = ['#f6d6ae', '#f3cfa3', '#f8dcb8', '#f5d3a9'];
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) {
+        c.fillStyle = shades[(i * 3 + j * 5 + ((i * j) % 3)) % 4]!;
+        c.beginPath();
+        c.roundRect(i * 64 + 1.5, j * 64 + 1.5, 61, 61, 6);
+        c.fill();
+      }
+    }
+  });
+  tiles.wrapS = tiles.wrapT = RepeatWrapping;
+  tiles.repeat.set(width / (TILE * 4), ROOM_DEPTH / (TILE * 4));
+  const floorMat = new MeshStandardMaterial({ map: tiles, roughness: 0.88, metalness: 0 });
+  materials.push(floorMat);
+  lay(floorMat, 0, width, 0, ROOM_DEPTH, 0.002);
+
+  // Where the floor meets the back wall it is a little darker, fading out into the room.
+  {
+    const shade = paint(4, 64, (c) => {
+      const g = c.createLinearGradient(0, 0, 0, 64);
+      g.addColorStop(0, 'rgba(160,100,55,0.34)');
+      g.addColorStop(1, 'rgba(160,100,55,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 4, 64);
+    });
+    const m = new MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false });
+    materials.push(m);
+    lay(m, 0, width, 0, 1.3, 0.004).receiveShadow = false;
+  }
 
   // The four walls. Whichever stand between the camera and the room are hidden, like a doll's house (B3).
-  // (A wall faces the room, not the light: it glows a little of its own colour, so it stays the pale wall it is.)
-  const wallMat = matte('#f9ecd8');
-  wallMat.emissive.set('#f9ecd8');
-  wallMat.emissiveIntensity = 0.42;
-  const endMat = matte('#ead9bf');
-  endMat.emissive.set('#ead9bf');
-  endMat.emissiveIntensity = 0.42;
+  const WALL_THICK = 0.3;
+  const DADO = 1.05;
+  // (The wall above the rail has a faint pattern of paler dots, so a long stretch of it isn't one flat colour.)
+  const papered = (base: string, dot: string, across: number): MeshStandardMaterial => {
+    const paper = paint(64, 64, (c) => {
+      c.fillStyle = base;
+      c.fillRect(0, 0, 64, 64);
+      c.fillStyle = dot;
+      for (const [x, y] of [[32, 32], [0, 0], [64, 0], [0, 64], [64, 64]] as const) {
+        c.beginPath();
+        c.arc(x, y, 5.5, 0, Math.PI * 2);
+        c.fill();
+      }
+    });
+    paper.wrapS = paper.wrapT = RepeatWrapping;
+    paper.repeat.set(across / 1.1, WALL_HIGH / 1.1);
+    const m = new MeshStandardMaterial({ map: paper, emissiveMap: paper, emissive: '#ffffff', emissiveIntensity: 0.42, roughness: 0.92, metalness: 0 });
+    materials.push(m);
+    return m;
+  };
+  const wallMat = papered('#fbe6cf', '#fdf0de', width);
+  const dadoMat = glowing('#f4cfab');
+  const endMat = papered('#f6d9bd', '#fae6d0', ROOM_DEPTH);
+  const endDado = glowing('#ecc39d');
+  const trimMat = glowing('#fff5e8', 0.3);
   const back = new Group();
   const front = new Group();
   const left = new Group();
   const right = new Group();
   group.add(back, front, left, right);
-  box(back, wallMat, width / 2, WALL_HIGH / 2, -0.1, width, WALL_HIGH, 0.2, false);
-  box(front, wallMat, width / 2, WALL_HIGH / 2, ROOM_DEPTH + 0.1, width, WALL_HIGH, 0.2, false);
-  box(left, endMat, -0.1, WALL_HIGH / 2, ROOM_DEPTH / 2, 0.2, WALL_HIGH, ROOM_DEPTH + 0.4, false);
-  box(right, endMat, width + 0.1, WALL_HIGH / 2, ROOM_DEPTH / 2, 0.2, WALL_HIGH, ROOM_DEPTH + 0.4, false);
+  /** A wall along the room, its inner face at `z`; `face` is the way that face looks (+1 toward the front). */
+  const longWall = (g: Group, z: number, face: number): void => {
+    const mid = z - (face * WALL_THICK) / 2;
+    box(g, wallMat, width / 2, WALL_HIGH / 2, mid, width + 2 * WALL_THICK, WALL_HIGH, WALL_THICK, false);
+    // The darker band below, its rail, the skirting, and the pale cap along the top.
+    box(g, dadoMat, width / 2, DADO / 2, z + face * 0.012, width, DADO, 0.024, false);
+    box(g, trimMat, width / 2, DADO + 0.04, z + face * 0.03, width, 0.08, 0.06, false);
+    box(g, trimMat, width / 2, 0.08, z + face * 0.04, width, 0.16, 0.08, false);
+    box(g, trimMat, width / 2, WALL_HIGH + 0.06, mid, width + 2 * WALL_THICK + 0.12, 0.12, WALL_THICK + 0.12, false);
+  };
+  /** A wall across an end of the room, its inner face at `x`. */
+  const endWall = (g: Group, x: number, face: number): void => {
+    const mid = x - (face * WALL_THICK) / 2;
+    box(g, endMat, mid, WALL_HIGH / 2, ROOM_DEPTH / 2, WALL_THICK, WALL_HIGH, ROOM_DEPTH, false);
+    box(g, endDado, x + face * 0.012, DADO / 2, ROOM_DEPTH / 2, 0.024, DADO, ROOM_DEPTH, false);
+    box(g, trimMat, x + face * 0.03, DADO + 0.04, ROOM_DEPTH / 2, 0.06, 0.08, ROOM_DEPTH, false);
+    box(g, trimMat, x + face * 0.04, 0.08, ROOM_DEPTH / 2, 0.08, 0.16, ROOM_DEPTH, false);
+    box(g, trimMat, mid, WALL_HIGH + 0.06, ROOM_DEPTH / 2, WALL_THICK + 0.12, 0.12, ROOM_DEPTH + 0.12, false);
+  };
+  longWall(back, 0, 1);
+  longWall(front, ROOM_DEPTH, -1);
+  endWall(left, 0, 1);
+  endWall(right, width, -1);
 
-  // The windows, in the back wall: a pane of sky in a pale frame with a cross in it (stage pixels 50 to 160 down).
-  const frameMat = matte('#fffaf2', 0.8);
-  const paneMat = new MeshBasicMaterial({ color: '#d7ecf5' });
+  // The windows, in the back wall (stage pixels 50 to 160 down): a deep pale frame with a cross in it and a sill, and
+  // through it the sky, a few clouds and green hills. Under each, a patch of sun lies on the floor.
+  const frameMat = glowing('#fffaf2', 0.25);
+  const outside = paint(256, 192, (c) => {
+    const sky = c.createLinearGradient(0, 0, 0, 192);
+    sky.addColorStop(0, '#8fcaf0');
+    sky.addColorStop(0.75, '#d6eefb');
+    c.fillStyle = sky;
+    c.fillRect(0, 0, 256, 192);
+    c.fillStyle = '#ffffff';
+    const cloud = (x: number, y: number, k: number): void => {
+      for (const [dx, dy, r] of [[0, 0, 16], [18, -8, 20], [40, 0, 15], [20, 6, 18]] as const) {
+        c.beginPath();
+        c.arc(x + dx * k, y + dy * k, r * k, 0, Math.PI * 2);
+        c.fill();
+      }
+    };
+    cloud(34, 46, 1);
+    cloud(160, 70, 0.8);
+    // Far hills, near hills, and round trees along them.
+    const hill = (colour: string, x: number, y: number, rx: number, ry: number): void => {
+      c.fillStyle = colour;
+      c.beginPath();
+      c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      c.fill();
+    };
+    hill('#a9d99a', 60, 200, 130, 62);
+    hill('#a9d99a', 230, 205, 110, 70);
+    hill('#7fc46f', 150, 215, 150, 58);
+    for (const [x, y, r] of [[24, 150, 20], [58, 160, 16], [206, 148, 22], [238, 160, 16], [120, 168, 13]] as const) hill('#5aa856', x, y, r, r);
+  });
+  const paneMat = new MeshBasicMaterial({ map: outside });
   materials.push(paneMat);
+  const sunMat = new MeshBasicMaterial({
+    map: paint(64, 64, (c) => {
+      // Four soft panes of light, the cross of the window dark between them.
+      c.filter = 'blur(2.5px)';
+      c.fillStyle = '#fff';
+      for (const [x, y] of [[6, 6], [35, 6], [6, 35], [35, 35]] as const) c.fillRect(x, y, 23, 23);
+    }),
+    color: '#fffbe6',
+    transparent: true,
+    opacity: 0.6,
+    depthWrite: false,
+  });
+  materials.push(sunMat);
   for (const [a, b] of room.windows) {
     const x0 = X(a);
     const x1 = X(b);
@@ -162,23 +312,116 @@ export function buildRoom(s: SimState): Room3D {
     const y1 = (FLOOR_Y - 50) / PX;
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
-    box(back, frameMat, cx, cy, 0.03, x1 - x0 + 0.24, y1 - y0 + 0.24, 0.1, false);
+    box(back, frameMat, cx, cy, 0.04, x1 - x0 + 0.34, y1 - y0 + 0.34, 0.12, false);
     const pane = new PlaneGeometry(x1 - x0, y1 - y0);
     geometries.push(pane);
     const glass = new Mesh(pane, paneMat);
-    glass.position.set(cx, cy, 0.085);
+    glass.position.set(cx, cy, 0.105);
     back.add(glass);
-    box(back, frameMat, cx, cy, 0.09, 0.1, y1 - y0, 0.04, false);
-    box(back, frameMat, cx, cy, 0.09, x1 - x0, 0.1, 0.04, false);
+    box(back, frameMat, cx, cy, 0.11, 0.1, y1 - y0, 0.04, false);
+    box(back, frameMat, cx, cy, 0.11, x1 - x0, 0.1, 0.04, false);
+    box(back, trimMat, cx, y0 - 0.2, 0.14, x1 - x0 + 0.6, 0.1, 0.3, false);
+    // The sun through it: on the floor in front, leaning the way the light falls.
+    const g = new PlaneGeometry(x1 - x0, 2.5);
+    g.rotateX(-Math.PI / 2);
+    const at = g.getAttribute('position');
+    for (let i = 0; i < at.count; i++) at.setX(i, at.getX(i) + (at.getZ(i) + 1.25) * 0.55);
+    geometries.push(g);
+    const patch = new Mesh(g, sunMat);
+    patch.position.set(cx + 0.3, 0.006, 2.1);
+    group.add(patch);
   }
 
-  // The play mat the ball stays on.
+  // The play mat the ball stays on: a soft rug with round corners, a darker rim and a stitched line inside it.
   {
     const [a, b] = room.mat;
     const x0 = (roomToPx(a) - 34) / PX;
     const x1 = (roomToPx(b) + 34) / PX;
-    box(group, matte('#f3d9b4'), (x0 + x1) / 2, 0.015, (LANE.things + ROOM_DEPTH) / 2 - 0.3, x1 - x0, 0.03, ROOM_DEPTH - LANE.things - 0.2, false);
+    const w = x1 - x0;
+    const d = ROOM_DEPTH - LANE.things - 0.2;
+    const r = Math.min(1.5, w / 2, d / 2);
+    const outline = new Shape();
+    outline.moveTo(-w / 2 + r, -d / 2);
+    outline.lineTo(w / 2 - r, -d / 2);
+    outline.absarc(w / 2 - r, -d / 2 + r, r, -Math.PI / 2, 0, false);
+    outline.lineTo(w / 2, d / 2 - r);
+    outline.absarc(w / 2 - r, d / 2 - r, r, 0, Math.PI / 2, false);
+    outline.lineTo(-w / 2 + r, d / 2);
+    outline.absarc(-w / 2 + r, d / 2 - r, r, Math.PI / 2, Math.PI, false);
+    outline.lineTo(-w / 2, -d / 2 + r);
+    outline.absarc(-w / 2 + r, -d / 2 + r, r, Math.PI, Math.PI * 1.5, false);
+    const g = new ShapeGeometry(outline, 12);
+    g.rotateX(-Math.PI / 2);
+    geometries.push(g);
+    // (Painted to the rug's own shape, so its rim and its stitches are the same width all the way round.)
+    const k = 512 / w;
+    const weave = paint(512, Math.max(64, Math.round(d * k)), (c) => {
+      const ring = (inset: number): void => {
+        c.beginPath();
+        c.roundRect(inset * k, inset * k, (w - 2 * inset) * k, (d - 2 * inset) * k, Math.max(0.05, r - inset) * k);
+      };
+      // (A soft blue rim: the one cool colour in a warm room.)
+      c.fillStyle = '#aebfe3';
+      c.fillRect(0, 0, c.canvas.width, c.canvas.height);
+      ring(0.16);
+      c.fillStyle = '#f9e9cf';
+      c.fill();
+      ring(0.62);
+      c.fillStyle = '#f6e1c1';
+      c.fill();
+      ring(0.4);
+      c.strokeStyle = '#8796c4';
+      c.lineWidth = 0.055 * k;
+      c.lineCap = 'round';
+      c.setLineDash([0.2 * k, 0.2 * k]);
+      c.stroke();
+    });
+    // (A shape's own picture places are its lengths: the picture is stretched over the whole of it.)
+    weave.repeat.set(1 / w, 1 / d);
+    weave.offset.set(0.5, 0.5);
+    const m = new MeshStandardMaterial({ map: weave, roughness: 1, metalness: 0 });
+    materials.push(m);
+    const rug = new Mesh(g, m);
+    rug.position.set((x0 + x1) / 2, 0.012, (LANE.things + ROOM_DEPTH) / 2 - 0.3);
+    rug.receiveShadow = true;
+    group.add(rug);
   }
+
+  // A string of small warm lights, to hang under the high shelf's front edge.
+  const bulbGeo = new SphereGeometry(0.1, 14, 10);
+  geometries.push(bulbGeo);
+  const bulbMat = new MeshBasicMaterial({ color: '#fff6cf' });
+  // (Round each bulb, a soft glow that fades out to nothing and always faces you.)
+  const haloMat = new SpriteMaterial({
+    map: paint(64, 64, (c) => {
+      const g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+      g.addColorStop(0, 'rgba(255,196,84,0.75)');
+      g.addColorStop(0.45, 'rgba(255,190,80,0.28)');
+      g.addColorStop(1, 'rgba(255,190,80,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 64, 64);
+    }),
+    transparent: true,
+    depthWrite: false,
+  });
+  const cordMat = matte('#6f5239');
+  materials.push(bulbMat, haloMat);
+  const stringLights = (g: Group, half: number, y: number, z: number): void => {
+    const count = Math.max(4, Math.round((2 * half) / 0.7));
+    const at = (u: number): Vector3 => new Vector3(-half + 2 * half * u, y - 0.05 - 0.16 * Math.sin(Math.PI * u) - 0.04 * Math.abs(Math.sin(Math.PI * u * count)), z);
+    const cord = new TubeGeometry(new CatmullRomCurve3(Array.from({ length: count * 4 + 1 }, (_, i) => at(i / (count * 4)))), count * 8, 0.016, 5);
+    geometries.push(cord);
+    g.add(new Mesh(cord, cordMat));
+    for (let i = 0; i < count; i++) {
+      const p = at((i + 0.5) / count);
+      const bulb = new Mesh(bulbGeo, bulbMat);
+      bulb.position.set(p.x, p.y - 0.1, p.z);
+      const halo = new Sprite(haloMat);
+      halo.position.copy(bulb.position);
+      halo.scale.setScalar(0.75);
+      g.add(bulb, halo);
+    }
+  };
 
   // The room's structure (R1): the wall spots, the two shelves, the stoop and the ladder. Rob can move them in the flat
   // game, so each is a group that is slid to where the game says it is.
@@ -204,19 +447,20 @@ export function buildRoom(s: SimState): Room3D {
   }
 
   /** A shelf: a board on two brackets against the wall, its top `height` room units up. */
-  const shelf = (half: number, height: number, deep: number): Group => {
+  const shelf = (half: number, height: number, deep: number, lights = false): Group => {
     const g = new Group();
     const w = (half * PX_PER_UNIT + 8) / PX;
     const top = height * RU;
     box(g, wood, 0, top - 0.13, deep / 2, 2 * w, 0.26, deep);
     for (const side of [-1, 1]) box(g, woodDark, side * w * 0.62, top - 0.6, deep * 0.3, 0.1, 0.68, deep * 0.6);
+    if (lights) stringLights(g, w - 0.12, top - 0.26, deep - 0.06);
     group.add(g);
     return g;
   };
   const st = s.structure;
   const pieces = st
     ? {
-        highShelf: shelf(PIECE_DEFS.highShelf.half, PIECE_DEFS.highShelf.height, LANE.shelf + 0.9),
+        highShelf: shelf(PIECE_DEFS.highShelf.half, PIECE_DEFS.highShelf.height, LANE.shelf + 0.9, true),
         lowShelf: shelf(PIECE_DEFS.lowShelf.half, PIECE_DEFS.lowShelf.height, LANE.shelf + 0.5),
         stoop: new Group(),
         ladder: new Group(),

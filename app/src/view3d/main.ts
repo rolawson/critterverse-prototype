@@ -89,12 +89,13 @@ function start(): void {
   renderer.shadowMap.type = PCFShadowMap;
 
   const scene = new Scene();
-  scene.background = new Color('#f6ecdd');
+  scene.background = new Color('#f8e9da');
 
   // Soft light (DESIGN.md, "The room's things"): smooth light and shade from the upper left, nothing harsh.
-  scene.add(new HemisphereLight('#fff6e6', '#d9b48c', 1.5));
-  scene.add(new AmbientLight('#ffffff', 0.35));
-  const sun = new DirectionalLight('#fff1dc', 2.2);
+  // (Warm, like a room with the sun in it: a golden sun, and the shade filled from a peach floor, not a grey one.)
+  scene.add(new HemisphereLight('#fff4e2', '#e8b890', 1.5));
+  scene.add(new AmbientLight('#fff3e6', 0.32));
+  const sun = new DirectionalLight('#ffe9c8', 2.35);
   sun.position.set(-7, 12, 6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
