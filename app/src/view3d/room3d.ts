@@ -16,8 +16,10 @@ import { BoxGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Group, Mesh, 
 import type { BufferGeometry, Material, Texture } from 'three';
 import { HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, WALL_SPOT_HEIGHT, ladderReaches, wallSpotIndex } from '../core/index.ts';
 import type { Critter, SimState } from '../core/index.ts';
+import { givesOff } from '../core/reach.ts';
 import { poseFor } from '../view/render/critter.ts';
-import { FLOOR_Y, PX_PER_UNIT, roomToPx, worldWidthPx } from '../view/render/stage.ts';
+import { drawReach, noteTap } from '../view/render/reach.ts';
+import { FLOOR_Y, PX_PER_UNIT, roomToPx, view, worldWidthPx } from '../view/render/stage.ts';
 import { drawThing, heldLift } from '../view/render/things.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
@@ -57,6 +59,16 @@ export interface Target {
   z: number;
   r: number;
   top: number;
+  /** How high its foot is. */
+  foot: number;
+}
+
+/** A piece of the room's structure, for dragging: a line from `a` to `b`, and how near it (units) counts as on it. */
+export interface Handle {
+  piece: 'stoop' | 'ladder' | 'lowShelf' | 'highShelf';
+  a: { x: number; y: number; z: number };
+  b: { x: number; y: number; z: number };
+  near: number;
 }
 
 /** How tall and half how wide each thing on a card is drawn (stage pixels), for taps. The rest are about 60 by 34. */
@@ -75,6 +87,10 @@ export interface Room3D {
   update(s: SimState, time: number, dt: number, yaw: number): void;
   /** Where along the room the first living critter is, for the camera to follow. */
   focusX(): number;
+  /** A thing in the player's hand (being dragged): it is drawn with its foot here, not where the rules have it. */
+  carry: { id: number; x: number; y: number } | null;
+  /** The pieces of the room that can be dragged along it (E2), each as the line a finger has to be near. */
+  handles(): Handle[];
   /** What a tap can land on, as last drawn. */
   targets(): Target[];
   dispose(): void;
@@ -201,6 +217,8 @@ export function buildRoom(s: SimState): Room3D {
       }
     : null;
   const ladderTop = PIECE_DEFS.ladder.height * RU;
+  let rail: (reaches: boolean) => void = () => {};
+  let leans = false;
   if (pieces) {
     // The stoop: a low wooden step on the floor, deep enough for both critters' lanes.
     const w = (PIECE_DEFS.stoop.half * PX_PER_UNIT + 8) / PX;
@@ -208,22 +226,27 @@ export function buildRoom(s: SimState): Room3D {
     box(pieces.stoop, wood, 0, h / 2, (LANE.things + ROOM_DEPTH) / 2 - 0.5, 2 * w, h, ROOM_DEPTH - LANE.things - 0.6);
     group.add(pieces.stoop);
 
-    // The ladder: two rails and their rungs, leaning from the floor up to the high shelf's edge (or a little short of
-    // it, against the wall, when it stands away from the shelf, so it plainly doesn't reach).
-    const reaches = ladderReaches(s);
-    const top = ladderTop + (reaches ? 0.08 : -0.5);
-    const topZ = reaches ? LANE.shelf + 0.95 : 0.12;
-    const run = LANE.ladderFoot - topZ;
-    const long = Math.hypot(run, top);
-    const slope = Math.atan2(run, top);
-    for (const side of [-1, 1]) {
-      const rail = box(pieces.ladder, matte('#a07650'), side * 0.3, top / 2, (LANE.ladderFoot + topZ) / 2, 0.11, long + 0.2, 0.11);
-      rail.rotation.x = -slope;
-    }
-    for (let up = 0.4; up < top - 0.15; up += 0.48) {
-      const t = up / top;
-      box(pieces.ladder, woodDark, 0, up, LANE.ladderFoot - run * t, 0.6, 0.07, 0.07);
-    }
+    // (Built again when it is dragged to or away from the shelf: reaching it and not reaching it are two shapes.)
+    rail = (reaches: boolean): void => {
+      pieces.ladder.clear();
+      // The ladder: two rails and their rungs, leaning from the floor up to the high shelf's edge (or a little short of
+      // it, against the wall, when it stands away from the shelf, so it plainly doesn't reach).
+      const top = ladderTop + (reaches ? 0.08 : -0.5);
+      const topZ = reaches ? LANE.shelf + 0.95 : 0.12;
+      const run = LANE.ladderFoot - topZ;
+      const long = Math.hypot(run, top);
+      const slope = Math.atan2(run, top);
+      for (const side of [-1, 1]) {
+        const beam = box(pieces.ladder, matte('#a07650'), side * 0.3, top / 2, (LANE.ladderFoot + topZ) / 2, 0.11, long + 0.2, 0.11);
+        beam.rotation.x = -slope;
+      }
+      for (let up = 0.4; up < top - 0.15; up += 0.48) {
+        const t = up / top;
+        box(pieces.ladder, woodDark, 0, up, LANE.ladderFoot - run * t, 0.6, 0.07, 0.07);
+      }
+    };
+    leans = ladderReaches(s);
+    rail(leans);
     group.add(pieces.ladder);
   }
 
@@ -264,6 +287,80 @@ export function buildRoom(s: SimState): Room3D {
   }
   const shapes = new Map<number, Shape>();
   const spots = new Map<number, Target>();
+
+  // What a thing gives off (D4): the jambox's notes and waves, the soup's curls of smell, the lava lamp's sparkles, out
+  // to the very distance the rules use. The flat game's own drawing of them, on a clear sheet that stands in the room
+  // through the thing, along the room, since reach in the rules is along the room. (Seen from an end of the room the
+  // sheet is edge on, and the marks don't show.)
+  const REACH = { up: 170, down: 30, most: 1400 };
+  interface Sheet {
+    mesh: Mesh;
+    ctx: CanvasRenderingContext2D;
+    tex: CanvasTexture;
+    half: number;
+    sharp: number;
+    drawnAt: number;
+  }
+  const sheets = new Map<number, Sheet>();
+  const sheetFor = (id: number, half: number): Sheet => {
+    let sh = sheets.get(id);
+    if (sh && sh.half === half) return sh;
+    if (sh) {
+      group.remove(sh.mesh);
+      sh.mesh.geometry.dispose();
+      (sh.mesh.material as Material).dispose();
+      sh.tex.dispose();
+    }
+    // (A long reach is drawn less sharp, so the sheet stays a size a phone takes.)
+    const sharp = half > 500 ? 1 : 1.5;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(2 * half * sharp);
+    canvas.height = Math.round((REACH.up + REACH.down) * sharp);
+    const tex = new CanvasTexture(canvas);
+    tex.colorSpace = SRGBColorSpace;
+    const geo = new PlaneGeometry((2 * half) / PX, (REACH.up + REACH.down) / PX);
+    geo.translate(0, (REACH.up - REACH.down) / 2 / PX, 0);
+    const mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false });
+    const mesh = new Mesh(geo, mat);
+    mesh.renderOrder = 2;
+    group.add(mesh);
+    sh = { mesh, ctx: canvas.getContext('2d')!, tex, half, sharp, drawnAt: -1 };
+    sheets.set(id, sh);
+    return sh;
+  };
+  const giving = new Set<number>();
+  let looked = false;
+  /** Draw what this thing gives off, if anything, on its sheet at (x, up, z). */
+  const reachOf = (s: SimState, o: Thing, x: number, up: number, z: number, time: number, inHand: boolean): void => {
+    const gives = o.kind === 'jambox' || o.kind === 'lamp' || o.kind === 'soup' ? givesOff(s, o) : null;
+    const old = sheets.get(o.id);
+    if (!gives || inHand) {
+      if (!gives) giving.delete(o.id);
+      if (old) old.mesh.visible = false;
+      return;
+    }
+    // Starting up counts like a tap: stronger for a moment (not on the first look at a room that is already going).
+    if (!giving.has(o.id)) {
+      giving.add(o.id);
+      if (looked) noteTap(o.id, time);
+    }
+    const sh = sheetFor(o.id, Math.min(REACH.most, Math.ceil(gives.range * PX_PER_UNIT) + 40));
+    sh.mesh.visible = true;
+    sh.mesh.position.set(x, up, z);
+    // Twelve times a second is plenty.
+    if (time - sh.drawnAt < 0.08) return;
+    sh.drawnAt = time;
+    const px = roomToPx(o.x);
+    const footY = FLOOR_Y - heldLift(s, o);
+    sh.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    sh.ctx.clearRect(0, 0, sh.ctx.canvas.width, sh.ctx.canvas.height);
+    sh.ctx.setTransform(sh.sharp, 0, 0, sh.sharp, sh.sharp * (sh.half - px), sh.sharp * (REACH.up - footY));
+    // (The flat drawing skips what is off its screen: here nothing is.)
+    view.left = -1e6;
+    view.width = 2e6;
+    drawReach(sh.ctx, { ...s, objects: [o] }, [px], time);
+    sh.tex.needsUpdate = true;
+  };
   const cardFor = (o: Thing): Card => {
     let c = cards.get(o.id);
     if (c) return c;
@@ -316,10 +413,11 @@ export function buildRoom(s: SimState): Room3D {
 
   let focus = width / 2;
 
-  return {
+  const self: Room3D = {
     group,
     width,
     state: s,
+    carry: null,
     update(s: SimState, time: number, dt: number, yaw: number): void {
       const ease = Math.min(1, dt * 10);
       // The walls nearest the camera hide. (The camera stands toward +z at yaw 0, toward +x at a quarter turn.)
@@ -335,6 +433,10 @@ export function buildRoom(s: SimState): Room3D {
         pieces.lowShelf.position.x = X(s.structure.lowShelf);
         pieces.stoop.position.x = X(s.structure.stoop);
         pieces.ladder.position.x = X(s.structure.ladder);
+        if (ladderReaches(s) !== leans) {
+          leans = !leans;
+          rail(leans);
+        }
       }
 
       // The things.
@@ -350,7 +452,8 @@ export function buildRoom(s: SimState): Room3D {
         }
         if (!o.present) continue;
         seen.add(o.id);
-        const up = heldLift(s, o) / PX;
+        const inHand = self.carry && self.carry.id === o.id ? self.carry : null;
+        const up = inHand ? inHand.y : heldLift(s, o) / PX;
         const make = SHAPES[o.kind];
         if (make) {
           let sh = shapes.get(o.id);
@@ -359,22 +462,24 @@ export function buildRoom(s: SimState): Room3D {
             group.add(sh.body.group);
             shapes.set(o.id, sh);
           }
-          sh.x += (X(o.x) - sh.x) * ease;
-          sh.z += (depthOfThing(o, s) - sh.z) * ease;
+          sh.x = inHand ? inHand.x : sh.x + (X(o.x) - sh.x) * ease;
+          if (!inHand) sh.z += (depthOfThing(o, s) - sh.z) * ease;
           sh.body.group.position.set(sh.x, up, sh.z);
           sh.body.update(s, o, time, yaw);
           const top = sh.body.top;
-          spots.set(o.id, { kind: 'thing', id: o.id, x: sh.x, y: up + top / 2, z: sh.z, r: Math.max(sh.body.half, top / 2), top: up + top });
+          spots.set(o.id, { kind: 'thing', id: o.id, x: sh.x, y: up + top / 2, z: sh.z, r: Math.max(sh.body.half, top / 2), top: up + top, foot: up });
+          reachOf(s, o, sh.x, up, sh.z, time, !!inHand);
           continue;
         }
         const c = cardFor(o);
-        c.x += (X(o.x) - c.x) * ease;
-        c.z += (depthOfThing(o, s) - c.z) * ease;
+        c.x = inHand ? inHand.x : c.x + (X(o.x) - c.x) * ease;
+        if (!inHand) c.z += (depthOfThing(o, s) - c.z) * ease;
         // (The flat game stands a thing a little below its floor line, on the floor's band: here that is the floor itself.)
         c.mesh.position.set(c.x, up + SUNK, c.z);
+        reachOf(s, o, c.x, up, c.z + 0.02, time, !!inHand);
         {
           const [high, half] = CARD_SIZE[o.kind] ?? [60, 34];
-          spots.set(o.id, { kind: 'thing', id: o.id, x: c.x, y: up + high / 2 / PX, z: c.z, r: Math.max(half, high / 2) / PX, top: up + high / PX });
+          spots.set(o.id, { kind: 'thing', id: o.id, x: c.x, y: up + high / 2 / PX, z: c.z, r: Math.max(half, high / 2) / PX, top: up + high / PX, foot: up });
         }
         c.mesh.rotation.y = yaw;
         if (time - c.drawnAt > 0.5) {
@@ -390,6 +495,8 @@ export function buildRoom(s: SimState): Room3D {
       for (const [id, c] of cards) c.mesh.visible = seen.has(id);
       for (const [id, sh] of shapes) sh.body.group.visible = seen.has(id);
       for (const id of spots.keys()) if (!seen.has(id)) spots.delete(id);
+      for (const [id, sh] of sheets) if (!seen.has(id)) sh.mesh.visible = false;
+      looked = true;
 
       // The critters.
       const here = new Set<number>();
@@ -464,17 +571,42 @@ export function buildRoom(s: SimState): Room3D {
       }
     },
     focusX: () => focus,
+    handles(): Handle[] {
+      const st = self.state.structure;
+      if (!st) return [];
+      const out: Handle[] = [];
+      for (const piece of ['highShelf', 'lowShelf'] as const) {
+        const d = PIECE_DEFS[piece];
+        const half = (d.half * PX_PER_UNIT) / PX;
+        const y = d.height * RU - 0.13;
+        out.push({ piece, a: { x: X(st[piece]) - half, y, z: LANE.shelf + 0.6 }, b: { x: X(st[piece]) + half, y, z: LANE.shelf + 0.6 }, near: 0.45 });
+      }
+      {
+        const d = PIECE_DEFS.stoop;
+        const half = (d.half * PX_PER_UNIT) / PX;
+        const z = (LANE.things + ROOM_DEPTH) / 2 - 0.5;
+        out.push({ piece: 'stoop', a: { x: X(st.stoop) - half, y: d.height * RU, z }, b: { x: X(st.stoop) + half, y: d.height * RU, z }, near: 1.5 });
+      }
+      out.push({ piece: 'ladder', a: { x: X(st.ladder), y: 0, z: LANE.ladderFoot }, b: { x: X(st.ladder), y: ladderTop, z: LANE.shelf + 0.5 }, near: 0.5 });
+      return out;
+    },
     targets(): Target[] {
       const out: Target[] = [...spots.values()];
-      for (const [id, live] of lives) out.push({ kind: 'critter', id, x: live.at.x, y: live.at.y, z: live.at.z, r: live.at.r, top: live.at.y + live.at.r });
+      for (const [id, live] of lives) out.push({ kind: 'critter', id, x: live.at.x, y: live.at.y, z: live.at.z, r: live.at.r, top: live.at.y + live.at.r, foot: live.at.y - live.at.r });
       return out;
     },
     dispose(): void {
       for (const live of lives.values()) live.body.dispose();
       for (const sh of shapes.values()) sh.body.dispose();
+      for (const sh of sheets.values()) {
+        sh.mesh.geometry.dispose();
+        (sh.mesh.material as Material).dispose();
+        sh.tex.dispose();
+      }
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of textures) t.dispose();
     },
   };
+  return self;
 }

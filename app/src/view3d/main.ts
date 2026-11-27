@@ -18,6 +18,7 @@
 // speed read-out stays.
 
 import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
+import { canGoInIcebox, inIcebox } from '../core/index.ts';
 import type { SimState } from '../core/index.ts';
 import { DEFAULT_LOOK, completeGameLook } from '../core/look.ts';
 import type { LookGenes } from '../core/look.ts';
@@ -25,7 +26,9 @@ import { GENES, makeRng, rollLook, rollSet } from '../lab/genes.ts';
 import { LocalSimClient } from '../view/client.ts';
 import { iconSvg } from '../view/icons.ts';
 import { badgeSpot, drawBadge } from '../view/render/overlays.ts';
-import { roomToPx } from '../view/render/stage.ts';
+import { canGoUp, iceboxAt, nearPet, surfaceAt } from '../view/render/hit.ts';
+import { noteTap } from '../view/render/reach.ts';
+import { FLOOR_Y, pxToRoom, roomToPx } from '../view/render/stage.ts';
 import { ACTIONS, LOW_STATES, STATES, drawPuppet } from '../view/puppet.ts';
 import type { PuppetAction, PuppetPose, PuppetState } from '../view/puppet.ts';
 import { buildCritter } from './critter3d.ts';
@@ -268,17 +271,34 @@ function start(): void {
   const touches = new Map<number, { x: number; y: number }>();
   let pinch = 0;
   // A press that lifts where it landed, soon, is a tap (E1); one that moves is a slide or a turn.
-  let press: { x: number; y: number; at: number; slid: boolean } | null = null;
+  let press: { x: number; y: number; at: number; slid: boolean; grab: Grab | null; piece: PieceGrab | null; touch: boolean } | null = null;
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     pinch = 0;
-    press = touches.size === 1 ? { x: e.clientX, y: e.clientY, at: performance.now(), slid: false } : null;
+    if (touches.size !== 1 && press?.grab) letGo(true);
+    press = touches.size === 1 ? { x: e.clientX, y: e.clientY, at: performance.now(), slid: false, grab: mode === 'room' ? grabAt(e.clientX, e.clientY) : null, piece: null, touch: e.pointerType !== 'mouse' } : null;
+    if (press && !press.grab && mode === 'room') press.piece = pieceAt(e.clientX, e.clientY);
   });
   canvas.addEventListener('pointermove', (e) => {
     const was = touches.get(e.pointerId);
     if (!was) return;
     if (press && !press.slid && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) press.slid = true;
+    if (press?.piece && press.slid && touches.size === 1) {
+      // A quick swipe over the stoop, a shelf or the ladder slides the room, as on the empty floor; hold first to move it.
+      if (!press.piece.moving && press.touch && performance.now() - press.at < 300) press.piece = null;
+      else {
+        pieceTo(press.piece, e.clientX, e.clientY, false);
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        return;
+      }
+    }
+    if (press?.grab && press.slid && touches.size === 1) {
+      // A thing under the finger goes with it (E2), rather than the room sliding.
+      carryTo(press.grab, e.clientX, e.clientY);
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      return;
+    }
     if (touches.size === 1 && (mode === 'lab' || !press || press.slid)) {
       const dx = e.clientX - was.x;
       if (mode === 'lab') {
@@ -307,13 +327,19 @@ function start(): void {
   };
   canvas.addEventListener('pointerup', (e) => {
     const tapped = press && !press.slid && performance.now() - press.at < 600 && touches.size === 1;
+    const carried = press?.grab && press.slid ? press.grab : null;
+    if (press?.piece?.moving) pieceTo(press.piece, e.clientX, e.clientY, true);
     lift(e);
     press = null;
-    if (tapped && mode === 'room') tapAt(e.clientX, e.clientY);
+    dropping = carried;
+    if (carried) letGo(false);
+    else if (tapped && mode === 'room') tapAt(e.clientX, e.clientY);
   });
   canvas.addEventListener('pointercancel', (e) => {
+    dropping = press?.grab && press.slid ? press.grab : null;
     lift(e);
     press = null;
+    if (dropping) letGo(true);
   });
 
   // `?try=candle:lit,jambox:playing,plant:flower` shows those things in those states, for checking a look. Only the
@@ -399,12 +425,13 @@ function start(): void {
     return { x: ((spot.x + 1) / 2) * wrap.clientWidth, y: ((1 - spot.y) / 2) * wrap.clientHeight };
   };
   const perUnit = (): number => wrap.clientWidth / (camera.right - camera.left);
-  function tapAt(clientX: number, clientY: number): void {
-    if (!room || !latest) return;
+  /** The nearest thing or critter whose round this point is inside, and how near its middle (0) or its edge (1). */
+  function pickAt(clientX: number, clientY: number): { hit: Target; score: number } | null {
+    if (!room) return null;
     const box = wrap.getBoundingClientRect();
     const px = clientX - box.left;
     const py = clientY - box.top;
-    // The nearest thing or critter whose round the tap is inside. A small thing still takes a finger (E3).
+    // A small thing still takes a finger (E3).
     let hit: Target | null = null;
     let best = 1;
     for (const t of room.targets()) {
@@ -415,6 +442,146 @@ function start(): void {
         hit = t;
       }
     }
+    return hit ? { hit, score: best } : null;
+  }
+
+  // Dragging (E2): press on a thing and move, and it is in your hand, going where the finger goes; let go and it is put
+  // down there: on the floor, up on a shelf, the platform or a wall spot, into the ice box, or (food) to a critter's
+  // mouth. The rules for where it lands are the flat game's own, asked with the same stage point the flat game would
+  // have had. Seen from the front or the back you can lift it; seen from an end of the room you can only slide it.
+  interface Grab {
+    id: number;
+    /** How far above its foot the finger took hold, so it doesn't jump. */
+    off: number;
+    z: number;
+    y: number;
+    /** Where the finger is in the room now: along it, and how high. */
+    x: number;
+    up: number;
+    sentAt: number;
+    sentX: number;
+  }
+  function grabAt(clientX: number, clientY: number): Grab | null {
+    const pick = pickAt(clientX, clientY);
+    // (Squarely on a thing: a press beside it is a tap, or the start of a slide along the room.)
+    if (!pick || pick.hit.kind !== 'thing' || pick.score > 0.8) return null;
+    const t = pick.hit;
+    return { id: t.id, off: t.y - t.foot, z: t.z, y: t.y, x: t.x, up: t.y, sentAt: 0, sentX: NaN };
+  }
+  const ray = { from: new Vector3(), way: new Vector3() };
+  function carryTo(g: Grab, clientX: number, clientY: number): void {
+    if (!room || !latest) return;
+    const box = wrap.getBoundingClientRect();
+    ray.from.set(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2, -1).unproject(camera);
+    camera.getWorldDirection(ray.way);
+    if (Math.abs(Math.cos(yaw)) >= 0.5) {
+      // Front or back: the finger moves in the upright sheet the thing stands in.
+      const k = (g.z - ray.from.z) / ray.way.z;
+      g.x = ray.from.x + ray.way.x * k;
+      g.up = Math.max(0, ray.from.y + ray.way.y * k);
+    } else {
+      // From an end: along the room only, at the height it was taken at.
+      const k = (g.y - ray.from.y) / ray.way.y;
+      g.x = ray.from.x + ray.way.x * k;
+      g.up = g.y;
+    }
+    g.x = Math.min(room.width - 0.3, Math.max(0.3, g.x));
+    open = null;
+    room.carry = { id: g.id, x: g.x, y: Math.max(0, g.up - g.off) };
+    draggedAt = performance.now();
+    // Only news is sent: a hand at rest needs none.
+    const x = pxToRoom(g.x * 50);
+    const now = performance.now();
+    if (Math.abs(x - g.sentX) < 0.5 && now - g.sentAt < 250) return;
+    g.sentAt = now;
+    g.sentX = x;
+    client.send({ type: 'hold', id: g.id, x });
+  }
+  function letGo(cancelled: boolean): void {
+    const g = press?.grab ?? dropping;
+    dropping = null;
+    if (room) room.carry = null;
+    if (!g || !latest || cancelled) {
+      client.send({ type: 'hold', id: -1 });
+      return;
+    }
+    const o = latest.objects.find((t) => t.id === g.id);
+    if (!o) return void client.send({ type: 'hold', id: -1 });
+    // The stage point the flat game would have had under the finger.
+    const px = g.x * 50;
+    const py = FLOOR_Y - g.up * 50;
+    const food = o.kind === 'food' || o.kind === 'bread';
+    const onto = o.kind !== 'platform' && canGoUp(o.kind) ? surfaceAt(latest, px, py, o.kind) : null;
+    const fed = food ? nearPet(latest, px, py) : null;
+    const holds = latest.critters[0]?.genome.world.iceboxHolds ?? 0;
+    const fits = canGoInIcebox(o.kind) && !(o.kind === 'candle' && o.state === 'lit') && !inIcebox(latest, o.id) && (latest.icebox?.length ?? 0) < holds;
+    if (fed !== null) client.send({ type: 'feed', who: fed });
+    else if (fits && iceboxAt(latest, px, py) !== null) client.send({ type: 'icebox', id: o.id, put: true });
+    else if (onto !== null) client.send({ type: 'move', id: o.id, x: pxToRoom(px), onto });
+    else client.send({ type: 'move', id: o.id, x: pxToRoom(px) });
+  }
+  // The room's pieces (E2): the stoop, the ladder and the two shelves slide along the room under the finger, from where
+  // they were when the press began. Only news is sent, as for a thing held up.
+  interface PieceGrab {
+    piece: 'stoop' | 'ladder' | 'lowShelf' | 'highShelf';
+    /** Where it was, and where the finger was (room units along the room), when the press began. */
+    from: number;
+    start: number;
+    y: number;
+    z: number;
+    moving: boolean;
+    sentAt: number;
+    sentX: number;
+  }
+  /** Where along the room (units here) the finger is, on the upright sheet at depth z, or, seen from an end, at height y. */
+  function alongAt(clientX: number, clientY: number, y: number, z: number): number {
+    const box = wrap.getBoundingClientRect();
+    ray.from.set(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2, -1).unproject(camera);
+    camera.getWorldDirection(ray.way);
+    const k = Math.abs(Math.cos(yaw)) >= 0.5 ? (z - ray.from.z) / ray.way.z : (y - ray.from.y) / ray.way.y;
+    return ray.from.x + ray.way.x * k;
+  }
+  function pieceAt(clientX: number, clientY: number): PieceGrab | null {
+    if (!room || !latest?.structure) return null;
+    const box = wrap.getBoundingClientRect();
+    const px = clientX - box.left;
+    const py = clientY - box.top;
+    let best: PieceGrab | null = null;
+    let bestD = 1;
+    for (const h of room.handles()) {
+      // How far the finger is from the piece's line, on the screen, against how near counts.
+      const a = { ...onScreen(h.a.x, h.a.y, h.a.z) };
+      const b = { ...onScreen(h.b.x, h.b.y, h.b.z) };
+      const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
+      const u = Math.min(1, Math.max(0, ((px - a.x) * (b.x - a.x) + (py - a.y) * (b.y - a.y)) / len2));
+      const d = Math.hypot(px - (a.x + (b.x - a.x) * u), py - (a.y + (b.y - a.y) * u)) / Math.max(24, h.near * perUnit());
+      if (d < bestD) {
+        bestD = d;
+        const y = (h.a.y + h.b.y) / 2;
+        const z = (h.a.z + h.b.z) / 2;
+        best = { piece: h.piece, from: latest.structure[h.piece], start: pxToRoom(alongAt(clientX, clientY, y, z) * 50), y, z, moving: false, sentAt: 0, sentX: NaN };
+      }
+    }
+    return best;
+  }
+  function pieceTo(g: PieceGrab, clientX: number, clientY: number, final: boolean): void {
+    g.moving = true;
+    open = null;
+    draggedAt = performance.now();
+    const x = g.from + pxToRoom(alongAt(clientX, clientY, g.y, g.z) * 50) - g.start;
+    const now = performance.now();
+    if (!final && Math.abs(x - g.sentX) < 0.5 && now - g.sentAt < 250) return;
+    g.sentAt = now;
+    g.sentX = x;
+    client.send({ type: 'piece', piece: g.piece, x });
+  }
+
+  /** The grab being let go of, kept for `letGo` once the press itself is cleared. */
+  let dropping: Grab | null = null;
+
+  function tapAt(clientX: number, clientY: number): void {
+    if (!room || !latest) return;
+    const hit = pickAt(clientX, clientY)?.hit ?? null;
     if (!hit) {
       open = null;
       return;
@@ -423,6 +590,8 @@ function start(): void {
     else {
       const o = latest.objects.find((t) => t.id === hit!.id);
       if (o) client.send({ type: 'point', cls: o.cls });
+      // (What it gives off shows stronger for a moment, as in the flat game.)
+      noteTap(hit.id);
     }
     open = { kind: hit.kind, id: hit.id, until: performance.now() + BADGE_MS };
   }
