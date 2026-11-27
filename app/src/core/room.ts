@@ -175,7 +175,7 @@ export function groundAt(s: SimState, x: number, z = 0): number {
   let top = stoop;
   for (const o of s.objects) {
     const f = footprintOf(s, o);
-    if (f?.top !== undefined && insideFootprint(o, f, x, z)) top = Math.max(top, stoopAt(s, o.x, depthOf(o)) + f.top);
+    if (f?.top !== undefined && overTop(o, f, x, z)) top = Math.max(top, stoopAt(s, o.x, depthOf(o)) + f.top);
   }
   return top;
 }
@@ -201,6 +201,29 @@ export interface Footprint {
   along: number;
   deep: number;
   top?: number;
+  box?: boolean;
+}
+
+/** Is the spot over a stand-on's top (RR)? The bed's top is a rectangle, so its corners count; the trampoline's is round. */
+function overTop(c: Spot, f: Footprint, x: number, z: number): boolean {
+  return f.box ? Math.abs(x - c.x) <= f.along && Math.abs(z - depthOf(c)) <= f.deep : insideFootprint(c, f, x, z);
+}
+
+/**
+ * The bed or the trampoline a thing on the floor is standing on (RR), if it is on one: the one whose top it is at. Never
+ * for a stand-on itself.
+ */
+export function standOnUnder(s: SimState, o: WorldObject): WorldObject | undefined {
+  if (o.on !== FLOOR || FOOTPRINTS[o.kind]?.top !== undefined) return undefined;
+  let best: WorldObject | undefined;
+  let high = -Infinity;
+  for (const t of s.objects) {
+    const f = footprintOf(s, t);
+    if (f?.top === undefined || t === o || !overTop(t, f, o.x, depthOf(o))) continue;
+    const top = stoopAt(s, t.x, depthOf(t)) + f.top;
+    if (top > high) [best, high] = [t, top];
+  }
+  return best;
 }
 
 /**

@@ -1036,9 +1036,12 @@ function start(): void {
   });
   // On a phone the keyboard takes the lower half. While the box has the cursor the picture is kept as tall as what the
   // keyboard leaves (three.css has a guess for where the browser won't say), and the page is held at its top.
+  const touchScreen = window.matchMedia('(pointer: coarse)');
   const fitTyping = (): void => {
     const vv = window.visualViewport;
-    const on = document.activeElement === sayBox && narrow.matches;
+    // (Only where a keyboard comes up over the page: a touch screen. A narrow window on a Mac has none, and kept its
+    // picture short for nothing: Rob, 11/27.)
+    const on = document.activeElement === sayBox && narrow.matches && touchScreen.matches;
     document.body.classList.toggle('typing', on);
     const left = on && vv && vv.height < window.innerHeight - 120 ? vv.height - el('talk').offsetHeight - 6 : 0;
     wrap.style.flex = left > 120 ? `0 0 ${Math.round(left)}px` : '';

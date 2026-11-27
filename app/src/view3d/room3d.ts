@@ -15,6 +15,7 @@ import { BoxGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, CylinderG
 import type { BufferGeometry, Material, Texture } from 'three';
 import { CLASSES, FLOOR, living, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches } from '../core/index.ts';
 import { apart } from '../core/place.ts';
+import { standOnUnder } from '../core/room.ts';
 import { STOOP_DEPTH_HALF, wallSpotIndex } from '../core/world.ts';
 import type { Critter, SimState } from '../core/index.ts';
 import { givesOff, goesWith, togethers } from '../core/reach.ts';
@@ -56,6 +57,8 @@ const SUNK = 10 / PX;
 
 /** How high a critter is on the bed's mattress (sunk in a little) and on the trampoline's mat, as the shapes are built. */
 const ON_BED = 0.74;
+/** How far the mattress's top is over where a critter lies on it: what a thing put on the bed stands on. */
+const MATTRESS_OVER = 0.88 - ON_BED;
 const ON_TRAMPOLINE = 0.76;
 
 const WOOD = '#c39f78';
@@ -918,6 +921,8 @@ export function buildRoom(s: SimState): Room3D {
     const placed: { x: number; z: number; at: number }[] = [];
     for (const o of s.objects) {
       if (!o.present || o.on !== -1 || o.kind === 'platform' || o.kind === 'hand' || o.kind === 'fan') continue;
+      // (A thing on the bed or the trampoline is on it, where the rules have it: neither it nor what it stands on steps aside.)
+      if (standOnUnder(s, o)) continue;
       if (s.critters.some((c) => c.pet.holding === o.id)) continue;
       const x = X(o.x);
       const z = Z(o.z);
@@ -1006,7 +1011,9 @@ export function buildRoom(s: SimState): Room3D {
         const inHand = self.carry && self.carry.id === o.id ? self.carry : null;
         // (On a shelf in move mode, it lifts with the shelf.)
         const raisedShelf = self.raised === 'highShelf' ? HIGH_SHELF : self.raised === 'lowShelf' ? LOW_SHELF : null;
-        const up = inHand ? inHand.y : heldLift(s, o) / PX + (raisedShelf !== null && o.on === raisedShelf ? LIFT : 0);
+        // (A thing on the bed stands on the mattress; a critter sinks into it a little, which is where the rules' top is.)
+        const onBed = !inHand && !s.critters.some((c) => c.pet.holding === o.id) && standOnUnder(s, o)?.kind === 'bed' ? MATTRESS_OVER : 0;
+        const up = inHand ? inHand.y : heldLift(s, o) / PX + onBed + (raisedShelf !== null && o.on === raisedShelf ? LIFT : 0);
         const make = SHAPES[o.kind];
         const at = placeOfThing(o, s);
         if (make) {

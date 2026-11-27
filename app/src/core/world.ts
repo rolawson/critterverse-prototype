@@ -1469,8 +1469,8 @@ export const STOP_SPEED = 1;
  * them (`ON_BED`, `ON_TRAMPOLINE`). A thing is solid only while it is in the room, on the floor and in nobody's hands.
  * In a room with no depth nothing is solid: the flat game walks through everything, as it always did.
  */
-export const FOOTPRINTS: Partial<Record<KindName, { along: number; deep: number; top?: number }>> = {
-  bed: { along: 7.6, deep: 4.4, top: 4.3 },
+export const FOOTPRINTS: Partial<Record<KindName, { along: number; deep: number; top?: number; /** Its top is a rectangle, corners and all (the bed); walked round, it is still an oval. */ box?: boolean }>> = {
+  bed: { along: 7.6, deep: 4.4, top: 4.3, box: true },
   trampoline: { along: 6.4, deep: 6.4, top: 4.4 },
   cauldron: { along: 4.7, deep: 4.7 },
   fountain: { along: 4, deep: 4 },

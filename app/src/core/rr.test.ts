@@ -7,7 +7,7 @@ import { walkToward, startClimb, standSpot, tickObjects } from './movement.ts';
 import { applyEffect } from './effects.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { apart, toward } from './place.ts';
-import { heightOf, insideFootprint, ladderFoot, ladderReaches, livedSpan, settleUp } from './room.ts';
+import { heightOf, insideFootprint, ladderFoot, ladderReaches, livedSpan, settleUp, standOnUnder } from './room.ts';
 import { deserialize, serialize } from './save.ts';
 import { inSight, sightShareNow } from './sight.ts';
 import { createSim, step } from './sim.ts';
@@ -537,6 +537,16 @@ describe('RR rules lane: walking round solid things', () => {
     step(s, [{ type: 'move', id: ball.id, x: bed.x + 2, z: bed.z! + 1 }]);
     expect(heightOf(s, ball)).toBe(FOOTPRINTS.bed!.top);
     expect(heightOf(s, bed)).toBe(0);
+    // (Rob, 11/27: "the doll goes right through the bed". The bed's top is a rectangle: a thing at its corner is on it too,
+    // and `standOnUnder` says which thing it stands on, so the picture doesn't step it aside.)
+    const doll = thing(s, 'doll');
+    step(s, [{ type: 'move', id: doll.id, x: bed.x - 7, z: bed.z! + 4 }]);
+    expect(heightOf(s, doll)).toBe(FOOTPRINTS.bed!.top);
+    expect(standOnUnder(s, doll)?.id).toBe(bed.id);
+    expect(standOnUnder(s, bed)).toBeUndefined();
+    step(s, [{ type: 'move', id: doll.id, x: bed.x - 9, z: bed.z! }]);
+    expect(heightOf(s, doll)).toBe(0);
+    expect(standOnUnder(s, doll)).toBeUndefined();
     // (Moved, the bed takes nothing along: the ball is on the floor where it is.)
     step(s, [{ type: 'move', id: bed.id, x: 60, z: 30 }]);
     expect(heightOf(s, ball)).toBe(0);
