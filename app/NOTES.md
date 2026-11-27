@@ -2890,3 +2890,15 @@ What was decided and measured: `research/3d-prototype.md`, "What the roaming roo
 - "the doll goes right through the bed": two causes. The page's `spread` (`room3d.ts`) steps two things at one spot apart for looks, which pushed the doll off the back of the bed; a thing on a stand-on is left where the rules have it now (`standOnUnder` in `room.ts`). And the bed's top was an oval, so its corners were floor; its top is a rectangle now (`box` in `FOOTPRINTS`; walked round, it is still an oval). A thing on the bed is drawn on the mattress (`MATTRESS_OVER`); a critter still sinks in a little.
 - "when I select the text box, the console extends its height way up (even on mac)": the picture was kept short for a phone keyboard in any narrow window. Now only on a touch screen (`(pointer: coarse)`, `fitTyping` in `view3d/main.ts`). Checked at 800 wide with a mouse: the picture keeps its height. Not re-checked on a phone.
 - Is 3D at parity with the flat game? No: `research/3d-prototype.md`, "Is 3D at parity (11/27)".
+
+### RR part 4: parity with the flat game (11/27: "plan the parity work, delegate as needed, and execute")
+
+What was decided, checked and left: `research/3d-prototype.md`, "What the parity work decided". Not merged; on `claude/roaming-room`.
+
+- **The shell** (`view3d/shell3d.ts`): what `main.ts` gives the parts. A new part is a file with a `mount(shell)`, called at the end of `start()` in `main.ts`. Parts don't reach into `main.ts`.
+- **The parts**: `talk3d.ts` (+ `.css`), `critter3d-fold.ts` (+ `.css`), `records3d.ts` (+ `.css`). Each copies the rules it needs from the flat `style.css`, scoped under its own block (`#lane-critter`, `#lane-records`), so the two fold looks can't fight.
+- **The side panel**: `#side`, `.maincol`, `body.sideopen`, `#more` in `three.css` and `3d.html`. `body > *` rules became `.maincol > *`.
+- `main.ts`'s talk section is now only `sayToPet` and `fitTyping`; the rest is in `talk3d.ts`. `shell.setPaused` stops the jambox's tune too.
+- Start over uses the browser's own confirm box, as the flat game does: in the Browser pane, set `window.confirm = () => true` first.
+- `npm run measure -- balance roam pair`: a second newborn beside each; prints, writes nothing.
+- Full `npm test`: 1021 of 1023; `ninth.test.ts` and `habits.test.ts` time out with the machine busy and pass alone (30/30).
