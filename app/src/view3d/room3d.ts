@@ -7,8 +7,8 @@
 //
 // What is real 3D here: the floor, the four walls and the windows, the mat, the stoop, the ladder, the two shelves, the
 // wall spots, the floating platform, and the critters (critter3d.ts, posed by the game's own `poseFor`).
-// What is not yet: the things. Each is the flat game's own drawing of it on a card that stands up and turns to face the
-// camera, a paper cut-out, until slices 3 and 5 build them as shapes.
+// The things: five are shapes (things3d.ts, slice 3). Each of the rest is still the flat game's own drawing of it on a
+// card that stands up and turns to face the camera, a paper cut-out, until slice 5 builds them.
 //
 // Lengths: 50 stage pixels of the flat game are one unit here, as for the critter, so the flat game's numbers carry over.
 
@@ -21,6 +21,8 @@ import { FLOOR_Y, PX_PER_UNIT, roomToPx, worldWidthPx } from '../view/render/sta
 import { drawThing, heldLift } from '../view/render/things.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
+import { SHAPES } from './things3d.ts';
+import type { Thing3D } from './things3d.ts';
 
 type Thing = SimState['objects'][number];
 
@@ -33,14 +35,35 @@ const WALL_HIGH = FLOOR_Y / PX;
 export const ROOM_DEPTH = 7.6;
 
 /** Where each kind of place sits between the back wall (0) and the front of the room. */
-const LANE = { wall: 0.35, shelf: 1.1, platform: 1.7, things: 2.7, ladderFoot: 2.9, critters: [4.5, 5.8] };
+const LANE = { wall: 0.35, shelf: 1.1, platform: 1.7, things: 2.7, ladderFoot: 2.9, critters: [3.9, 6.3] };
 
 /** A thing's card: how much of the flat drawing it shows round the thing's foot (stage pixels), and how sharp. */
 const CARD = { wide: 260, up: 235, down: 45, sharp: 1.5 };
 
+/** How far below the floor line the flat game draws a thing's foot, in units. */
+const SUNK = 10 / PX;
+
 const WOOD = '#c39f78';
 const WOOD_DARK = '#7d5b3a';
 const IRON = '#5f5550';
+
+/** Something a tap can land on: where its middle is, how big round it is, and where its top is (for its buttons). */
+export interface Target {
+  kind: 'critter' | 'thing';
+  /** The critter's id, or the thing's. */
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  top: number;
+}
+
+/** How tall and half how wide each thing on a card is drawn (stage pixels), for taps. The rest are about 60 by 34. */
+const CARD_SIZE: Partial<Record<string, [number, number]>> = {
+  bed: [44, 78], trampoline: [40, 78], lamp: [112, 26], fountain: [92, 62], icebox: [84, 46], breadbox: [62, 46], torch: [92, 22], urn: [58, 24],
+  ball: [40, 22], bread: [34, 28], food: [34, 18], fruit: [26, 16], leaf: [16, 16], flower: [22, 16], jack: [64, 30], doll: [64, 28], fan: [56, 34],
+};
 
 export interface Room3D {
   group: Group;
@@ -52,6 +75,8 @@ export interface Room3D {
   update(s: SimState, time: number, dt: number, yaw: number): void;
   /** Where along the room the first living critter is, for the camera to follow. */
   focusX(): number;
+  /** What a tap can land on, as last drawn. */
+  targets(): Target[];
   dispose(): void;
 }
 
@@ -231,6 +256,14 @@ export function buildRoom(s: SimState): Room3D {
     z: number;
   }
   const cards = new Map<number, Card>();
+  // The things that are shapes: built once each, like the critters.
+  interface Shape {
+    body: Thing3D;
+    x: number;
+    z: number;
+  }
+  const shapes = new Map<number, Shape>();
+  const spots = new Map<number, Target>();
   const cardFor = (o: Thing): Card => {
     let c = cards.get(o.id);
     if (c) return c;
@@ -256,6 +289,10 @@ export function buildRoom(s: SimState): Room3D {
     x: number;
     z: number;
     heading: number;
+    /** Sideways, for looks: what keeps it from standing inside the other one (Rob, 11/27). */
+    aside: number;
+    /** Where it was last drawn, for taps and its buttons: its middle, and how big round it is. */
+    at: { x: number; y: number; z: number; r: number };
   }
   const lives = new Map<number, Live>();
 
@@ -313,10 +350,32 @@ export function buildRoom(s: SimState): Room3D {
         }
         if (!o.present) continue;
         seen.add(o.id);
+        const up = heldLift(s, o) / PX;
+        const make = SHAPES[o.kind];
+        if (make) {
+          let sh = shapes.get(o.id);
+          if (!sh) {
+            sh = { body: make(), x: X(o.x), z: depthOfThing(o, s) };
+            group.add(sh.body.group);
+            shapes.set(o.id, sh);
+          }
+          sh.x += (X(o.x) - sh.x) * ease;
+          sh.z += (depthOfThing(o, s) - sh.z) * ease;
+          sh.body.group.position.set(sh.x, up, sh.z);
+          sh.body.update(s, o, time, yaw);
+          const top = sh.body.top;
+          spots.set(o.id, { kind: 'thing', id: o.id, x: sh.x, y: up + top / 2, z: sh.z, r: Math.max(sh.body.half, top / 2), top: up + top });
+          continue;
+        }
         const c = cardFor(o);
         c.x += (X(o.x) - c.x) * ease;
         c.z += (depthOfThing(o, s) - c.z) * ease;
-        c.mesh.position.set(c.x, heldLift(s, o) / PX, c.z);
+        // (The flat game stands a thing a little below its floor line, on the floor's band: here that is the floor itself.)
+        c.mesh.position.set(c.x, up + SUNK, c.z);
+        {
+          const [high, half] = CARD_SIZE[o.kind] ?? [60, 34];
+          spots.set(o.id, { kind: 'thing', id: o.id, x: c.x, y: up + high / 2 / PX, z: c.z, r: Math.max(half, high / 2) / PX, top: up + high / PX });
+        }
         c.mesh.rotation.y = yaw;
         if (time - c.drawnAt > 0.5) {
           c.drawnAt = time;
@@ -329,11 +388,13 @@ export function buildRoom(s: SimState): Room3D {
         }
       }
       for (const [id, c] of cards) c.mesh.visible = seen.has(id);
+      for (const [id, sh] of shapes) sh.body.group.visible = seen.has(id);
+      for (const id of spots.keys()) if (!seen.has(id)) spots.delete(id);
 
       // The critters.
       const here = new Set<number>();
+      const stood: { me: Critter; pose: ReturnType<typeof poseFor>; live: Live; x: number; y: number; z: number; r: number; aside: number }[] = [];
       let lane = 0;
-      let first = true;
       for (const me of s.critters) {
         const gone = me.pet.dead && me.pet.diedAt >= 0 && (s.tick - me.pet.diedAt) / TICK_HZ > 3;
         if (gone) continue;
@@ -341,29 +402,59 @@ export function buildRoom(s: SimState): Room3D {
         const pose = poseFor(s, roomToPx(me.pet.x), time, false, me);
         let live = lives.get(me.id);
         if (!live) {
-          live = { body: buildCritter(me.genome.look), x: pose.x / PX, z: depthOf(me, lane), heading: NaN };
+          live = { body: buildCritter(me.genome.look), x: pose.x / PX, z: depthOf(me, lane), heading: NaN, aside: 0, at: { x: 0, y: 0, z: 0, r: 1 } };
           group.add(live.body.group);
           lives.set(me.id, live);
         }
         live.x += (pose.x / PX - live.x) * ease;
         live.z += (depthOf(me, lane) - live.z) * Math.min(1, dt * 5);
+        stood.push({ me, pose, live, x: live.x, y: pose.stand / PX, z: live.z, r: me.genome.look.size, aside: 0 });
+        lane++;
+      }
+      // Two never stand inside each other (Rob, 11/27: "the critters can currently completely overlap each other").
+      // The rules can have both at one place: on the floor each has its own lane, a body apart. Where there is one
+      // lane only (a shelf, the platform, the ladder) they step apart sideways. For looks: the rules don't know.
+      for (let i = 0; i < stood.length; i++) {
+        for (let j = i + 1; j < stood.length; j++) {
+          const a = stood[i]!;
+          const b = stood[j]!;
+          const need = (a.r + b.r) * 0.98;
+          if (Math.abs(a.y - b.y) > need * 0.8) continue;
+          const dz = b.z - a.z;
+          // (And never one straight behind the other, where the one in front would hide the other's face: at least
+          // two thirds of a body to the side.)
+          const apart = Math.max(Math.abs(dz) < need ? Math.sqrt(need * need - dz * dz) : 0, need * 0.65);
+          const dx = b.x - a.x;
+          if (Math.abs(dx) >= apart) continue;
+          // (Which side each takes: the side it is already on; at the very same place, the lower id to the left.)
+          const side = Math.abs(dx) > 0.02 ? Math.sign(dx) : a.live.aside <= b.live.aside ? 1 : -1;
+          const short = (apart - Math.abs(dx)) / 2;
+          a.aside -= side * short;
+          b.aside += side * short;
+        }
+      }
+      let first = true;
+      for (const c of stood) {
+        const { me, pose, live } = c;
+        live.aside += (c.aside - live.aside) * Math.min(1, dt * 6);
+        const x = live.x + live.aside;
         // It walks along the room, but turned three-quarters toward the side the camera is on, so its face shows from
         // the front of the room or from behind it; called, it faces the camera; climbing, the wall.
         const along = me.pet.facing >= 0 ? 1 : -1;
         const side = along * (pose.puppet.action === 'walking' ? 1.05 : 0.7);
         const want = pose.puppet.front ? yaw : pose.puppet.action === 'climbing' ? Math.PI : cz >= 0 ? side : Math.PI - side;
-        // (The short way round.)
         if (Number.isNaN(live.heading)) live.heading = want;
+        // (The short way round.)
         const turn = Math.atan2(Math.sin(want - live.heading), Math.cos(want - live.heading));
         live.heading += turn * Math.min(1, dt * 7);
-        live.body.group.position.set(live.x, pose.stand / PX, live.z);
+        live.body.group.position.set(x, c.y, live.z);
         live.body.group.rotation.y = live.heading;
         live.body.update({ ...pose.puppet, time });
+        live.at = { x, y: c.y + ((pose.lift ?? 0) / PX) + c.r * 1.05, z: live.z, r: c.r * 1.1 };
         if (first && !me.pet.dead) {
           focus = live.x;
           first = false;
         }
-        lane++;
       }
       for (const [id, live] of lives) {
         if (here.has(id)) continue;
@@ -373,8 +464,14 @@ export function buildRoom(s: SimState): Room3D {
       }
     },
     focusX: () => focus,
+    targets(): Target[] {
+      const out: Target[] = [...spots.values()];
+      for (const [id, live] of lives) out.push({ kind: 'critter', id, x: live.at.x, y: live.at.y, z: live.at.z, r: live.at.r, top: live.at.y + live.at.r });
+      return out;
+    },
     dispose(): void {
       for (const live of lives.values()) live.body.dispose();
+      for (const sh of shapes.values()) sh.body.dispose();
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of textures) t.dispose();

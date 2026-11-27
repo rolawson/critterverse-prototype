@@ -17,19 +17,21 @@
 // Slice 0 (does 3D run on the phone, in the private link?) was answered on 11/27: yes, with no slowing under load. Its
 // speed read-out stays.
 
-import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, WebGLRenderer } from 'three';
+import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import type { SimState } from '../core/index.ts';
 import { DEFAULT_LOOK, completeGameLook } from '../core/look.ts';
 import type { LookGenes } from '../core/look.ts';
 import { GENES, makeRng, rollLook, rollSet } from '../lab/genes.ts';
 import { LocalSimClient } from '../view/client.ts';
+import { iconSvg } from '../view/icons.ts';
+import { badgeSpot, drawBadge } from '../view/render/overlays.ts';
 import { roomToPx } from '../view/render/stage.ts';
 import { ACTIONS, LOW_STATES, STATES, drawPuppet } from '../view/puppet.ts';
 import type { PuppetAction, PuppetPose, PuppetState } from '../view/puppet.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
 import { ROOM_DEPTH, buildRoom } from './room3d.ts';
-import type { Room3D } from './room3d.ts';
+import type { Room3D, Target } from './room3d.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -188,19 +190,24 @@ function start(): void {
     return fresh;
   };
   const client = startGame();
+  // Saved every five seconds, and when the page is put away. Never before the game has moved on a step: the first
+  // picture of a new game comes before the second newborn is in it, and a save of that would bring back only one.
   let savedAt = 0;
+  let began = false;
+  const saveGame = (): void => {
+    if (!began) return;
+    savedAt = performance.now();
+    try {
+      localStorage.setItem(ROOM_SAVE, client.save());
+    } catch {
+      /* no storage here: it lives until the page closes */
+    }
+  };
   client.start(
     (f) => {
       latest = f.state;
-      const now = performance.now();
-      if (now - savedAt > 5000) {
-        savedAt = now;
-        try {
-          localStorage.setItem(ROOM_SAVE, client.save());
-        } catch {
-          /* no storage here: it lives until the page closes */
-        }
-      }
+      if (f.ticked) began = true;
+      if (performance.now() - savedAt > 5000) saveGame();
     },
     () => {
       try {
@@ -211,7 +218,11 @@ function start(): void {
     },
   );
   // Its life only counts while the page is showing, as in the flat game.
-  document.addEventListener('visibilitychange', () => client.send({ type: 'seen', on: !document.hidden }));
+  document.addEventListener('visibilitychange', () => {
+    client.send({ type: 'seen', on: !document.hidden });
+    if (document.hidden) saveGame();
+  });
+  window.addEventListener('pagehide', saveGame);
 
   // The camera: no perspective, looking down at 30 degrees (requirement B1). `yaw` is which way round it stands.
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
@@ -220,7 +231,8 @@ function start(): void {
   // (`?turn=` opens it that many quarter turns round, for checking.)
   let yaw = Math.PI / 7 + (Number(asked.get('turn')) || 0) * (Math.PI / 2);
   let yawGoal = yaw;
-  let zoom = 1;
+  // (`?zoom=` opens it that much closer, for checking a thing.)
+  let zoom = Math.min(3, Math.max(0.6, Number(asked.get('zoom')) || 1));
   /** How much of the world has to fit: across, and up and down. One critter close up, the row of five, or the room. */
   const SPANS = { one: { w: 4.4, h: 4.6, y: 1.25 }, five: { w: 13.5, h: 6, y: 1.1 }, room: { w: 8.4, h: 10.2, y: 3.4 } };
   let span = SPANS.one;
@@ -255,15 +267,19 @@ function start(): void {
   // Turning and zooming: one finger turns, two pinch. The arrows turn a quarter.
   const touches = new Map<number, { x: number; y: number }>();
   let pinch = 0;
+  // A press that lifts where it landed, soon, is a tap (E1); one that moves is a slide or a turn.
+  let press: { x: number; y: number; at: number; slid: boolean } | null = null;
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     pinch = 0;
+    press = touches.size === 1 ? { x: e.clientX, y: e.clientY, at: performance.now(), slid: false } : null;
   });
   canvas.addEventListener('pointermove', (e) => {
     const was = touches.get(e.pointerId);
     if (!was) return;
-    if (touches.size === 1) {
+    if (press && !press.slid && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) press.slid = true;
+    if (touches.size === 1 && (mode === 'lab' || !press || press.slid)) {
       const dx = e.clientX - was.x;
       if (mode === 'lab') {
         yawGoal -= dx * 0.012;
@@ -289,8 +305,181 @@ function start(): void {
     touches.delete(e.pointerId);
     pinch = 0;
   };
-  canvas.addEventListener('pointerup', lift);
-  canvas.addEventListener('pointercancel', lift);
+  canvas.addEventListener('pointerup', (e) => {
+    const tapped = press && !press.slid && performance.now() - press.at < 600 && touches.size === 1;
+    lift(e);
+    press = null;
+    if (tapped && mode === 'room') tapAt(e.clientX, e.clientY);
+  });
+  canvas.addEventListener('pointercancel', (e) => {
+    lift(e);
+    press = null;
+  });
+
+  // `?try=candle:lit,jambox:playing,plant:flower` shows those things in those states, for checking a look. Only the
+  // picture: the game behind it is as it was.
+  const tries = new Map((asked.get('try') ?? '').split(',').filter((x) => x.includes(':')).map((x) => x.split(':') as [string, string]));
+  // (`?meet=1` draws every critter at the first one's place and level, to check that they don't stand inside each other.)
+  const meet = asked.has('meet');
+  const tried = (s: SimState): SimState => {
+    if (tries.size === 0 && !meet) return s;
+    const first = s.critters[0]?.pet;
+    return {
+      ...s,
+      objects: s.objects.map((o) => (tries.has(o.kind) ? { ...o, state: tries.get(o.kind)! } : o)),
+      critters: meet && first ? s.critters.map((c) => ({ ...c, pet: { ...c.pet, x: first.x, perch: first.perch, up: first.up } })) : s.critters,
+    };
+  };
+
+  // Taps (E1): tap a critter and its Pat and Scold show beside it; tap a thing and it is pointed at, with its own
+  // button over it and Snap and Wag beside it. The same commands the flat game sends, and the same drawings on the
+  // buttons. They are page buttons laid over the picture, moved each picture to stay with what they belong to.
+  const BADGE_MS = 6000;
+  const taps = el('taps');
+  let open: { kind: Target['kind']; id: number; until: number } | null = null;
+  const button = (label: string, cls: string): HTMLButtonElement => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `tap ${cls}`;
+    b.setAttribute('aria-label', label);
+    b.hidden = true;
+    taps.append(b);
+    return b;
+  };
+  const pill = (name: 'pat' | 'scold' | 'snap' | 'wag', label: string): HTMLButtonElement => {
+    // (Blue round the two "do"s and orange round the two "don't"s, as in the flat game; told apart by the drawing.)
+    const b = button(label, name === 'pat' || name === 'snap' ? 'do' : 'dont');
+    b.innerHTML = iconSvg(name, 30);
+    return b;
+  };
+  const bPat = pill('pat', 'Pat');
+  const bScold = pill('scold', 'Scold');
+  const bSnap = pill('snap', 'Snap: come to this');
+  const bWag = pill('wag', 'Wag: stay off this');
+  const bDo = button('', 'round');
+  const doCanvas = document.createElement('canvas');
+  doCanvas.width = doCanvas.height = 92;
+  bDo.append(doCanvas);
+  let doIcon = '';
+  const DO_SAYS: Record<string, string> = { light: 'Light it', blow: 'Blow it out', shut: 'Shut it', squeak: 'Squeeze it', refill: 'Refill it', water: 'Fill it', play: 'Play', stop: 'Stop', power: 'Switch it', bread: 'Press it', fly: 'Fly' };
+  const stay = (): void => {
+    if (open) open.until = performance.now() + BADGE_MS;
+  };
+  const thingOpen = (): SimState['objects'][number] | undefined => (open?.kind === 'thing' ? latest?.objects.find((o) => o.id === open!.id) : undefined);
+  bPat.addEventListener('click', () => {
+    if (open?.kind === 'critter') client.send({ type: 'pat', who: open.id });
+    stay();
+  });
+  bScold.addEventListener('click', () => {
+    if (open?.kind === 'critter') client.send({ type: 'scold', who: open.id });
+    stay();
+  });
+  bSnap.addEventListener('click', () => {
+    const o = thingOpen();
+    if (o) client.send({ type: 'snap', cls: o.cls });
+    stay();
+  });
+  bWag.addEventListener('click', () => {
+    const o = thingOpen();
+    if (o) client.send({ type: 'wag', cls: o.cls });
+    stay();
+  });
+  bDo.addEventListener('click', () => {
+    const o = thingOpen();
+    if (!o) return;
+    // (The tap that opened the button was about the button, not about naming the thing: its pointing is taken back.)
+    client.send({ type: 'toggle', id: o.id });
+    client.send({ type: 'unpoint' });
+    stay();
+  });
+  const spot = new Vector3();
+  /** Where a place in the room is on the picture, in page pixels from its top left. */
+  const onScreen = (x: number, y: number, z: number): { x: number; y: number } => {
+    spot.set(x, y, z).project(camera);
+    return { x: ((spot.x + 1) / 2) * wrap.clientWidth, y: ((1 - spot.y) / 2) * wrap.clientHeight };
+  };
+  const perUnit = (): number => wrap.clientWidth / (camera.right - camera.left);
+  function tapAt(clientX: number, clientY: number): void {
+    if (!room || !latest) return;
+    const box = wrap.getBoundingClientRect();
+    const px = clientX - box.left;
+    const py = clientY - box.top;
+    // The nearest thing or critter whose round the tap is inside. A small thing still takes a finger (E3).
+    let hit: Target | null = null;
+    let best = 1;
+    for (const t of room.targets()) {
+      const at = onScreen(t.x, t.y, t.z);
+      const score = Math.hypot(px - at.x, py - at.y) / Math.max(26, t.r * perUnit());
+      if (score < best) {
+        best = score;
+        hit = t;
+      }
+    }
+    if (!hit) {
+      open = null;
+      return;
+    }
+    if (hit.kind === 'critter') client.send({ type: 'select', who: hit.id });
+    else {
+      const o = latest.objects.find((t) => t.id === hit!.id);
+      if (o) client.send({ type: 'point', cls: o.cls });
+    }
+    open = { kind: hit.kind, id: hit.id, until: performance.now() + BADGE_MS };
+  }
+  const put = (b: HTMLButtonElement, x: number, y: number): void => {
+    b.hidden = false;
+    b.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  };
+  /** Two buttons, one each side of something; near an edge of the picture both go on the open side, one over the other. */
+  const beside = (left: HTMLButtonElement, right: HTMLButtonElement, x: number, y: number, half: number): void => {
+    const lo = 28;
+    const hi = wrap.clientWidth - 28;
+    const l = x - half - 30;
+    const r = x + half + 30;
+    const side = l < lo ? Math.min(hi, r) : r > hi ? Math.max(lo, l) : null;
+    if (side !== null) {
+      put(left, side, y - 26);
+      put(right, side, y + 26);
+    } else {
+      put(left, l, y);
+      put(right, r, y);
+    }
+  };
+  function placeTaps(now: number): void {
+    for (const b of [bPat, bScold, bSnap, bWag, bDo]) b.hidden = true;
+    if (mode !== 'room' || !room || !latest || !open) return;
+    const t = now < open.until ? room.targets().find((x) => x.kind === open!.kind && x.id === open!.id) : undefined;
+    if (!t) {
+      open = null;
+      return;
+    }
+    const at = onScreen(t.x, t.y, t.z);
+    const half = t.r * perUnit();
+    if (t.kind === 'critter') {
+      const me = latest.critters.find((c) => c.id === t.id);
+      if (!me || me.pet.dead) return;
+      beside(bPat, bScold, at.x, at.y, half);
+      return;
+    }
+    const o = latest.objects.find((x) => x.id === t.id);
+    if (!o) return;
+    const alive = latest.critters.some((c) => !c.pet.dead);
+    if (alive) beside(bSnap, bWag, at.x, at.y + half * 0.5, Math.min(half, 60));
+    // Its own button, over it, if it has one right now and no critter is holding it.
+    const badge = alive && !latest.critters.some((c) => c.pet.holding === o.id) ? badgeSpot(latest, o, roomToPx(o.x)) : null;
+    if (!badge) return;
+    if (badge.icon !== doIcon) {
+      doIcon = badge.icon;
+      const ctx = doCanvas.getContext('2d')!;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, 92, 92);
+      ctx.setTransform(2.3, 0, 0, 2.3, 0, 0);
+      drawBadge(ctx, 20, 20, badge.icon, false);
+      bDo.setAttribute('aria-label', DO_SAYS[badge.icon] ?? 'Use it');
+    }
+    const top = onScreen(t.x, t.top, t.z);
+    put(bDo, Math.min(wrap.clientWidth - 28, Math.max(28, at.x)), Math.max(30, top.y - 32));
+  }
   canvas.addEventListener(
     'wheel',
     (e) => {
@@ -483,7 +672,7 @@ function start(): void {
         }
       }
       if (room && latest) {
-        room.update(latest, t, dt, yaw);
+        room.update(tried(latest), t, dt, yaw);
         // It follows the first critter along the room, unless you slid it yourself in the last few seconds.
         if (now - draggedAt > 6000) pan += (room.focusX() - pan) * Math.min(1, dt * 1.5);
         pan = Math.min(room.width - 2, Math.max(2, pan));
@@ -493,6 +682,7 @@ function start(): void {
     } else if (grouped) five.forEach((c, i) => c.update(pose(t + i * 0.9)));
     else one.update(pose(t));
     renderer.render(scene, camera);
+    placeTaps(now);
 
     // The flat puppet doesn't need every picture: twelve a second is plenty for its breathing.
     if (mode === 'lab' && !grouped && now - flatAt > 80) {
