@@ -11,13 +11,13 @@
 //
 // Lengths: 50 stage pixels of the flat game are one unit here, as for the critter, so the flat game's numbers carry over.
 
-import { BoxGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, Shape, ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector3 } from 'three';
+import { BoxGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, Shape, ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import type { BufferGeometry, Material, Texture } from 'three';
 import { CLASSES, living, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches } from '../core/index.ts';
 import { apart } from '../core/place.ts';
-import { STOOP_DEPTH_HALF } from '../core/world.ts';
+import { STOOP_DEPTH_HALF, wallSpotIndex } from '../core/world.ts';
 import type { Critter, SimState } from '../core/index.ts';
-import { givesOff } from '../core/reach.ts';
+import { givesOff, goesWith, togethers } from '../core/reach.ts';
 import { poseFor, selectedOf } from '../view/render/critter.ts';
 import { drawReach, noteTap } from '../view/render/reach.ts';
 import { BED_TOP, FLOOR_Y, PX_PER_UNIT, TRAMPOLINE_TOP, roomToPx, view, worldWidthPx } from '../view/render/stage.ts';
@@ -45,6 +45,8 @@ const BOARD = { wall: 0.75, free: 1.05 };
 const HANGS_WITHIN = 2.4;
 /** How far in front of its own depth the ladder's foot stands, so it leans. */
 const LADDER_OUT = 0.55;
+/** How high a piece in move mode is lifted off the floor. */
+const LIFT = 0.15;
 
 /** A thing's card: how much of the flat drawing it shows round the thing's foot (stage pixels), and how sharp. */
 const CARD = { wide: 260, up: 235, down: 45, sharp: 1.5 };
@@ -74,12 +76,17 @@ export interface Target {
   foot: number;
 }
 
-/** A piece of the room's structure, for dragging: a line from `a` to `b`, and how near it (units) counts as on it. */
+/** A piece of the room's structure, or the floating platform, for its Move button: a line from `a` to `b`, and how near it (units) counts as on it. */
 export interface Handle {
-  piece: 'stoop' | 'ladder' | 'lowShelf' | 'highShelf';
+  piece: 'stoop' | 'ladder' | 'lowShelf' | 'highShelf' | 'platform';
+  /** The platform's id (the pieces have none). */
+  id: number;
   a: { x: number; y: number; z: number };
   b: { x: number; y: number; z: number };
   near: number;
+  /** Where it stands on the floor plan, and about how far it reaches round that, for the mark under it while it is moved. */
+  at: { x: number; z: number };
+  half: number;
 }
 
 /** A surface a thing can be put up on, as the line of its top: a shelf, the platform, a wall spot. */
@@ -88,6 +95,24 @@ export interface Surface3D {
   on: number;
   a: { x: number; y: number; z: number };
   b: { x: number; y: number; z: number };
+  /** How far its top reaches each side of its line, front to back (a wall spot: none). */
+  half: number;
+  /** How high a thing's foot is drawn when it is on it. */
+  foot: number;
+  /** A wall spot: its line is the ring on the back wall, not a top to stand on. */
+  wall: boolean;
+}
+
+/** Where a carried thing (or a piece being moved) will come down: a spot on what it lies on, and how big round. */
+export interface Landing {
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  /** On a wall spot: the mark stands on the wall, round the ring. */
+  wall?: boolean;
+  /** The level it lands on (the floor is -1), for the rings of what the carried thing goes with. None: it goes to a critter or into the ice box. */
+  on?: number;
 }
 
 /** How tall and half how wide each thing on a card is drawn (stage pixels), for taps. The rest are about 60 by 34. */
@@ -116,7 +141,11 @@ export interface Room3D {
   surfaces(): Surface3D[];
   /** The player is saying something (typing, or a word just sent): the critters prick up, as in the flat game. */
   listening: boolean;
-  /** The pieces of the room that can be dragged along it (E2), each as the line a finger has to be near. */
+  /** Where the thing in the player's hand, or the piece being moved, will come down: a mark is drawn there. */
+  landing: Landing | null;
+  /** A piece in move mode: it is drawn lifted a little, and what is on a shelf with it. */
+  raised: 'stoop' | 'ladder' | 'lowShelf' | 'highShelf' | null;
+  /** The pieces of the room (and the floating platform) that have a Move button, each as the line a finger has to be near. */
   handles(): Handle[];
   /** What a tap can land on, as last drawn. */
   targets(): Target[];
@@ -742,6 +771,131 @@ export function buildRoom(s: SimState): Room3D {
   /** How far above what it lies on a ring is drawn, so it doesn't flicker with the floor. */
   const OVER = 0.035;
 
+  // Where a carried thing will come down (Rob, 11/27: "needs a UI element on the landing point to make clear where the
+  // object will drop"): a soft dark disc the size of its foot, with a clear pale rim and a thin dark edge round that, so
+  // it reads on the light floor and on wood alike. Filled, so it is never taken for the rings above, which are all open.
+  const landing = new Group();
+  {
+    const disc = new CircleGeometry(1, 40);
+    disc.rotateX(-Math.PI / 2);
+    geometries.push(disc);
+    const fill = new Mesh(disc, flat('#2a1e16', 0.34));
+    fill.renderOrder = 2;
+    const rim = hoop(0.16, flat('#fffaf0', 0.95));
+    const edge = hoop(0.05, flat('#2a1e16', 0.7));
+    edge.scale.setScalar(1.11);
+    landing.add(fill, rim, edge);
+  }
+  landing.visible = false;
+  group.add(landing);
+
+  // What a carried thing goes with (Rob, 11/27: "need proximity indicator for: urn is close to fountain, ..."): a thin
+  // blue ring round each such thing, as far out as it has to be put; thicker, and with a second ring inside it, while
+  // the carried thing would land inside it. And a row of small dots from one thing to the other for every pair that is
+  // close enough and working now, with a slow twinkle running along it. Built once and reused: rings kept by size.
+  const BLUE = '#2f5d9a';
+  const togetherMat = flat(BLUE, 0.85);
+  const ringGeos = new Map<string, RingGeometry>();
+  const ringOf = (r: number, thick: number): RingGeometry => {
+    const key = `${r.toFixed(2)}:${thick}`;
+    let g = ringGeos.get(key);
+    if (!g) {
+      g = new RingGeometry(Math.max(0.01, r - thick / 2), r + thick / 2, 64);
+      g.rotateX(-Math.PI / 2);
+      geometries.push(g);
+      ringGeos.set(key, g);
+    }
+    return g;
+  };
+  interface RingSlot {
+    outer: Mesh;
+    inner: Mesh;
+  }
+  const ringSlots: RingSlot[] = [];
+  const ringSlot = (i: number): RingSlot => {
+    let slot = ringSlots[i];
+    if (!slot) {
+      const outer = new Mesh(ringOf(1, 0.05), togetherMat);
+      const inner = new Mesh(ringOf(1, 0.05), togetherMat);
+      outer.renderOrder = inner.renderOrder = 2;
+      group.add(outer, inner);
+      slot = { outer, inner };
+      ringSlots.push(slot);
+    }
+    return slot;
+  };
+  const dotGeo = new CircleGeometry(0.065, 10);
+  dotGeo.rotateX(-Math.PI / 2);
+  geometries.push(dotGeo);
+  const dots: Mesh[] = [];
+  const MOST_DOTS = 160;
+  /** Where a link's end is: at the thing's foot; for a torch on the wall, on the floor under it. */
+  const linkEnd = (s: SimState, id: number): { x: number; y: number; z: number } | null => {
+    const t = spots.get(id);
+    const o = s.objects.find((x) => x.id === id);
+    if (!t || !o) return null;
+    return wallSpotIndex(o.on) >= 0 ? { x: t.x, y: 0, z: Math.max(0.5, t.z + 0.3) } : { x: t.x, y: t.foot, z: t.z };
+  };
+  const showTogether = (s: SimState, time: number): void => {
+    // The rings, while a thing is carried.
+    let rings = 0;
+    const carried = self.carry ? s.objects.find((o) => o.id === self.carry!.id) : undefined;
+    const land = self.landing;
+    for (const w of carried ? goesWith(s, carried) : []) {
+      const t = spots.get(w.id);
+      const o = s.objects.find((x) => x.id === w.id);
+      if (!t || !o || rings >= 8) continue;
+      const r = w.range * RU;
+      // (Close enough by floor distance; filling, watering and brewing also need the same level, lighting doesn't.)
+      const sameLevel = w.does === 'lights' || (land?.on !== undefined && land.on === o.on);
+      const near = !!land && land.on !== undefined && sameLevel && Math.hypot(land.x - t.x, land.z - t.z) <= r;
+      const slot = ringSlot(rings++);
+      slot.outer.geometry = ringOf(r, near ? 0.14 : 0.05);
+      slot.outer.position.set(t.x, t.foot + OVER, t.z);
+      slot.outer.visible = true;
+      slot.inner.visible = near && r > 0.4;
+      if (slot.inner.visible) {
+        slot.inner.geometry = ringOf(r - 0.24, 0.05);
+        slot.inner.position.copy(slot.outer.position);
+      }
+    }
+    for (let i = rings; i < ringSlots.length; i++) ringSlots[i]!.outer.visible = ringSlots[i]!.inner.visible = false;
+    // The links, always.
+    let used = 0;
+    for (const p of togethers(s)) {
+      // (Not for the thing in the hand: its ring says it, and a link to a thing in the air is a stray line of dots.)
+      if (carried && (p.a === carried.id || p.b === carried.id)) continue;
+      const a = linkEnd(s, p.a);
+      const b = linkEnd(s, p.b);
+      if (!a || !b) continue;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const len = Math.hypot(dx, dz);
+      const n = Math.max(3, Math.min(40, Math.round(len / 0.28)));
+      // (A little curve, to one side, so it reads as a link and not as a line on the floor.)
+      const bow = Math.min(0.6, len * 0.12);
+      const sx = len > 0.01 ? -dz / len : 0;
+      const sz = len > 0.01 ? dx / len : 0;
+      const run = ((time * 0.35 + p.a * 0.37) % 1.3) - 0.15;
+      for (let i = 0; i < n && used < MOST_DOTS; i++) {
+        let d = dots[used];
+        if (!d) {
+          d = new Mesh(dotGeo, togetherMat);
+          d.renderOrder = 2;
+          group.add(d);
+          dots.push(d);
+        }
+        used++;
+        const u = (i + 0.5) / n;
+        const side = bow * Math.sin(Math.PI * u);
+        d.position.set(a.x + dx * u + sx * side, a.y + (b.y - a.y) * u + OVER, a.z + dz * u + sz * side);
+        d.scale.setScalar(1 + 1.3 * Math.max(0, 1 - Math.abs(u - run) / 0.12));
+        d.visible = true;
+      }
+    }
+    for (let i = used; i < dots.length; i++) dots[i]!.visible = false;
+  };
+
   /** How far from the back wall a critter stands: where the rules have it; up the ladder, along the ladder's lean. */
   const depthOf = (me: Critter, now: SimState): number => {
     const pet = me.pet;
@@ -787,6 +941,8 @@ export function buildRoom(s: SimState): Room3D {
     state: s,
     carry: null,
     listening: false,
+    landing: null,
+    raised: null,
     update(s: SimState, time: number, dt: number, yaw: number): void {
       const ease = Math.min(1, dt * 10);
       // The walls nearest the camera hide. (The camera stands toward +z at yaw 0, toward +x at a quarter turn.)
@@ -806,6 +962,8 @@ export function buildRoom(s: SimState): Room3D {
         pieces.stoop.position.set(X(s.structure.stoop), 0, pieceZ('stoop', s));
         const line = ladderLine(s);
         pieces.ladder.position.set(X(s.structure.ladder), 0, line.foot);
+        // (A piece in move mode is lifted a little off the floor.)
+        for (const piece of ['highShelf', 'lowShelf', 'stoop', 'ladder'] as const) (piece === 'highShelf' || piece === 'lowShelf' ? pieces[piece].g : pieces[piece]).position.y = self.raised === piece ? LIFT : 0;
         const run = line.foot - line.top;
         if (ladderReaches(s) !== leans || Math.abs(run - leanRun) > 0.02) {
           leans = ladderReaches(s);
@@ -823,13 +981,15 @@ export function buildRoom(s: SimState): Room3D {
         if (o.kind === 'platform') {
           slab.visible = o.present;
           const held = self.carry && self.carry.id === o.id ? self.carry : null;
-          slab.position.set(held ? held.x : X(o.x), 0.05 * Math.sin(time * 1.4), held ? held.z : Z(o.z));
+          slab.position.set(held ? held.x : X(o.x), (held ? held.y : 0) + 0.05 * Math.sin(time * 1.4), held ? held.z : Z(o.z));
           continue;
         }
         if (!o.present) continue;
         seen.add(o.id);
         const inHand = self.carry && self.carry.id === o.id ? self.carry : null;
-        const up = inHand ? inHand.y : heldLift(s, o) / PX;
+        // (On a shelf in move mode, it lifts with the shelf.)
+        const raisedShelf = self.raised === 'highShelf' ? HIGH_SHELF : self.raised === 'lowShelf' ? LOW_SHELF : null;
+        const up = inHand ? inHand.y : heldLift(s, o) / PX + (raisedShelf !== null && o.on === raisedShelf ? LIFT : 0);
         const make = SHAPES[o.kind];
         const at = placeOfThing(o, s);
         if (make) {
@@ -1009,6 +1169,15 @@ export function buildRoom(s: SimState): Room3D {
           pointMat.opacity = Math.min(0.6, pointed);
         }
       }
+      // Where the thing in hand, or the piece being moved, comes down.
+      const land = self.landing;
+      landing.visible = !!land;
+      if (land) {
+        landing.rotation.x = land.wall ? Math.PI / 2 : 0;
+        landing.position.set(land.x, land.y + (land.wall ? 0 : OVER * 1.3), land.wall ? Math.max(0.03, land.z) : land.z);
+        landing.scale.setScalar(Math.max(0.3, land.r));
+      }
+      showTogether(s, time);
       for (const [id, live] of lives) {
         if (here.has(id)) continue;
         group.remove(live.called);
@@ -1031,27 +1200,39 @@ export function buildRoom(s: SimState): Room3D {
         const half = (d.half * PX_PER_UNIT) / PX;
         const y = d.height * RU - 0.13;
         const z = pieceZ(piece, now) + (pieces?.[piece].hung ? BOARD.wall : BOARD.free) - 0.15;
-        out.push({ piece, a: { x: X(st[piece]) - half, y, z }, b: { x: X(st[piece]) + half, y, z }, near: 0.45 });
+        out.push({ piece, id: -1, a: { x: X(st[piece]) - half, y, z }, b: { x: X(st[piece]) + half, y, z }, near: 0.45, at: { x: X(st[piece]), z: pieceZ(piece, now) }, half });
       }
       {
         const d = PIECE_DEFS.stoop;
         const half = (d.half * PX_PER_UNIT) / PX;
         const z = pieceZ('stoop', now);
-        out.push({ piece: 'stoop', a: { x: X(st.stoop) - half, y: d.height * RU, z }, b: { x: X(st.stoop) + half, y: d.height * RU, z }, near: 1.2 });
+        out.push({ piece: 'stoop', id: -1, a: { x: X(st.stoop) - half, y: d.height * RU, z }, b: { x: X(st.stoop) + half, y: d.height * RU, z }, near: 1.2, at: { x: X(st.stoop), z }, half });
       }
       const line = ladderLine(now);
-      out.push({ piece: 'ladder', a: { x: X(st.ladder), y: 0, z: line.foot }, b: { x: X(st.ladder), y: ladderTop, z: line.top }, near: 0.5 });
+      out.push({ piece: 'ladder', id: -1, a: { x: X(st.ladder), y: 0, z: line.foot }, b: { x: X(st.ladder), y: ladderTop, z: line.top }, near: 0.5, at: { x: X(st.ladder), z: line.foot }, half: 0.45 });
+      // The floating platform: its top, where it is drawn (held, where the hand has it).
+      for (const o of now.objects) {
+        if (o.kind !== 'platform' || !o.present) continue;
+        const held = self.carry?.id === o.id ? self.carry : null;
+        const x = held ? held.x : X(o.x);
+        const z = held ? held.z : Z(o.z);
+        out.push({ piece: 'platform', id: o.id, a: { x: x - slabW / 2, y: platformY, z }, b: { x: x + slabW / 2, y: platformY, z }, near: 0.9, at: { x, z }, half: slabW / 2 });
+      }
       return out;
     },
     surfaces(): Surface3D[] {
       const now = self.state;
       const out: Surface3D[] = [];
-      const line = (on: number, mid: number, half: number, y: number, z: number): void => void out.push({ on, a: { x: mid - half, y, z }, b: { x: mid + half, y, z } });
+      const line = (on: number, mid: number, half: number, y: number, z: number, deepBy: number, foot: number, wall = false): void => void out.push({ on, a: { x: mid - half, y, z }, b: { x: mid + half, y, z }, half: deepBy, foot, wall });
       if (now.structure) {
-        for (const [piece, on] of [['highShelf', HIGH_SHELF], ['lowShelf', LOW_SHELF]] as const) line(on, X(now.structure[piece]), (PIECE_DEFS[piece].half * PX_PER_UNIT) / PX, PIECE_DEFS[piece].height * RU, pieceZ(piece, now));
+        for (const [piece, on] of [['highShelf', HIGH_SHELF], ['lowShelf', LOW_SHELF]] as const) {
+          const top = PIECE_DEFS[piece].height * RU;
+          line(on, X(now.structure[piece]), (PIECE_DEFS[piece].half * PX_PER_UNIT) / PX, top, pieceZ(piece, now), pieces?.[piece].hung ? BOARD.wall : BOARD.free, top);
+        }
       }
-      (now.wallSpots ?? []).forEach((x, i) => line(-5 - i, X(x), 0.3, spotY + 0.2, Z_BACK));
-      for (const o of now.objects) if (o.kind === 'platform' && o.present) line(o.id, X(o.x), slabW / 2, platformY, Z(o.z));
+      // (A wall spot's line is its ring; a torch on it hangs with its foot at the spot's own height.)
+      (now.wallSpots ?? []).forEach((x, i) => line(-5 - i, X(x), 0, spotY + 0.2, Z_BACK, 0, spotY, true));
+      for (const o of now.objects) if (o.kind === 'platform' && o.present) line(o.id, X(o.x), slabW / 2, platformY, Z(o.z), 1.15, platformY);
       return out;
     },
     targets(): Target[] {

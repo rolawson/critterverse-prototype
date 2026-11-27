@@ -9,6 +9,9 @@ import { heightOf, ladderFoot, ladderReaches, livedSpan } from './room.ts';
 import { deserialize, serialize } from './save.ts';
 import { inSight, sightShareNow } from './sight.ts';
 import { createSim, step } from './sim.ts';
+import { goesWith } from './reach.ts';
+import { torchNear } from './things/fire.ts';
+import { setState, worldGenome } from './room.ts';
 import { ticks } from './testkit.ts';
 import type { Command, Critter, SimState, WorldObject } from './types.ts';
 import { TICK_HZ } from './types.ts';
@@ -369,5 +372,111 @@ describe('RR: the ladder', () => {
       }
     }
     expect(made).toBe(true);
+  });
+});
+
+describe('RR: the kitchen can be lit', () => {
+  it('a lit torch on the second wall spot lights the cauldron, and the soup is in reach of it', () => {
+    const s = roam();
+    const torch = thing(s, 'torch');
+    step(s, [{ type: 'toggle', id: torch.id }]);
+    step(s, [{ type: 'move', id: torch.id, x: s.wallSpots![1], onto: -6 }]);
+    expect(torch.state).toBe('lit');
+    const pot = thing(s, 'cauldron');
+    expect(torchNear(s, pot)).toBe(true);
+    expect(apart(thing(s, 'soup'), pot)).toBeLessThanOrEqual(worldGenome(s).heat.fillRange);
+  });
+});
+
+describe('RR: what a carried thing goes with', () => {
+  const g = (s: SimState) => worldGenome(s);
+  const lit = (s: SimState): WorldObject => {
+    const torch = thing(s, 'torch');
+    step(s, [{ type: 'toggle', id: torch.id }]);
+    return torch;
+  };
+  const withId = (s: SimState, o: WorldObject, kind: string) => goesWith(s, o).filter((x) => x.id === thing(s, kind).id);
+
+  it('the urn and the fountain, both ways', () => {
+    const s = roam();
+    const urn = thing(s, 'urn');
+    s.urn.drinks = 0;
+    expect(withId(s, urn, 'fountain')).toEqual([{ id: thing(s, 'fountain').id, range: g(s).world.fountainFillRange, does: 'fills' }]);
+    expect(withId(s, thing(s, 'fountain'), 'urn')).toEqual([{ id: urn.id, range: g(s).world.fountainFillRange, does: 'fills' }]);
+  });
+
+  it('a full urn does not list the fountain', () => {
+    const s = roam();
+    s.urn.drinks = g(s).world.urnDrinks;
+    setState(thing(s, 'urn'), 'full');
+    expect(withId(s, thing(s, 'urn'), 'fountain')).toEqual([]);
+    expect(withId(s, thing(s, 'fountain'), 'urn')).toEqual([]);
+  });
+
+  it('the urn with water and the plant, both ways, within the body reach', () => {
+    const s = roam();
+    const urn = thing(s, 'urn');
+    s.urn.drinks = 2;
+    setState(urn, 'full');
+    expect(withId(s, urn, 'plant')).toEqual([{ id: thing(s, 'plant').id, range: g(s).body.reach, does: 'waters' }]);
+    expect(withId(s, thing(s, 'plant'), 'urn')).toEqual([{ id: urn.id, range: g(s).body.reach, does: 'waters' }]);
+    s.urn.drinks = 0;
+    setState(urn, 'empty');
+    expect(withId(s, urn, 'plant')).toEqual([]);
+  });
+
+  it('the empty bowl and the cauldron, both ways; a full bowl does not', () => {
+    const s = roam();
+    const bowl = thing(s, 'soup');
+    setState(bowl, 'empty');
+    const want = (id: number) => [{ id, range: g(s).heat.fillRange, does: 'fills' }];
+    expect(withId(s, bowl, 'cauldron')).toEqual(want(thing(s, 'cauldron').id));
+    expect(withId(s, thing(s, 'cauldron'), 'soup')).toEqual(want(bowl.id));
+    setState(bowl, 'full');
+    expect(withId(s, bowl, 'cauldron')).toEqual([]);
+    expect(withId(s, thing(s, 'cauldron'), 'soup')).toEqual([]);
+  });
+
+  it('a lit torch lists the unlit candle and the cauldron; they list it', () => {
+    const s = roam();
+    const torch = lit(s);
+    const r = g(s).heat.lightsWithin;
+    const candle = thing(s, 'candle');
+    const pot = thing(s, 'cauldron');
+    expect(withId(s, torch, 'candle')).toEqual([{ id: candle.id, range: r, does: 'lights' }]);
+    expect(withId(s, torch, 'cauldron')).toEqual([{ id: pot.id, range: r, does: 'lights' }]);
+    expect(withId(s, candle, 'torch')).toEqual([{ id: torch.id, range: r, does: 'lights' }]);
+    expect(withId(s, pot, 'torch')).toEqual([{ id: torch.id, range: r, does: 'lights' }]);
+  });
+
+  it('an unlit torch lists nothing, and a candle lists no torch that is out', () => {
+    const s = roam();
+    expect(goesWith(s, thing(s, 'torch'))).toEqual([]);
+    expect(goesWith(s, thing(s, 'candle'))).toEqual([]);
+    expect(goesWith(s, thing(s, 'cauldron')).some((x) => x.does === 'lights')).toBe(false);
+  });
+
+  it('a leaf, a ripe fruit or the flower lists the urn only when it can brew; the urn lists them', () => {
+    const s = roam();
+    const urn = thing(s, 'urn');
+    const range = g(s).world.teaRange;
+    s.urn.drinks = 2;
+    setState(urn, 'full');
+    urn.temp = g(s).heat.hotSoup;
+    const fruit = thing(s, 'fruit');
+    setState(fruit, 'ripe');
+    for (const part of [thing(s, 'leaf'), fruit, thing(s, 'flower')]) {
+      part.present = true;
+      expect(withId(s, part, 'urn')).toEqual([{ id: urn.id, range, does: 'brews' }]);
+      expect(goesWith(s, urn)).toContainEqual({ id: part.id, range, does: 'brews' });
+    }
+    urn.temp = g(s).heat.coldSoup ?? 0;
+    expect(withId(s, thing(s, 'leaf'), 'urn')).toEqual([]);
+  });
+
+  it('a thing with no pairs, the ball, lists nothing', () => {
+    const s = roam();
+    lit(s);
+    expect(goesWith(s, thing(s, 'ball'))).toEqual([]);
   });
 });

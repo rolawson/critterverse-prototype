@@ -1293,8 +1293,8 @@ export const ROOMS: Record<RoomName, RoomDef> = {
   // things over a floor nearer square, 180 along by 120 deep, from the floor plan he agreed ("floor plan is great. move
   // the jambox to the lounge area"). Four areas with open floor between them, where the pair starts:
   //   back left, the bed area: the bed and the candle (18 steps off: beyond where it keeps the bed awake, inside its glow);
-  //   back right, the kitchen: the torch on the first wall spot, the cauldron under the second, the soup by the cauldron
-  //     (inside `fillRange`), the urn, the bread box on the stoop, the ice box on the low shelf on the back wall;
+  //   back right, the kitchen: the torch on the first wall spot, the cauldron under the second (8 deep: a lit torch on the second wall
+  //     spot, at depth 0, is inside `lightsWithin` of it), the soup by the cauldron (inside `fillRange`), the urn, the bread box on the stoop, the ice box on the low shelf on the back wall;
   //   front left, the lounge: the fountain at its back edge (inside `fountainLullRange` of the bed, as in the full room),
   //     the plant under the end wall's window, the floating platform, and the jambox at the front edge (Rob's change:
   //     far beyond `jamNearRange` of the bed, so the bed can be slept in while it plays);
@@ -1310,8 +1310,8 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     petZ: 54,
     mat: [108, 146],
     matZ: [62, 90],
-    windows: [[66, 96]],
-    sideWindows: [{ wall: 'left', z: [68, 98] }],
+    windows: [[72, 90]],
+    sideWindows: [{ wall: 'left', z: [75, 93] }],
     livedSpan: 230,
     structure: { stoop: 166, lowShelf: 166, ladder: 147, highShelf: 160 },
     structureZ: { stoop: 34, lowShelf: 4, ladder: 108, highShelf: 104 },
@@ -1327,12 +1327,12 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'trampoline', x: 162, z: 72 },
       { kind: 'hand', x: 88, z: 54 },
       { kind: 'platform', x: 56, z: 86 },
-      { kind: 'soup', x: 137, z: 20 },
+      { kind: 'soup', x: 137, z: 13 },
       { kind: 'jambox', x: 36, z: 108 },
       { kind: 'plant', x: 14, z: 84 },
       { kind: 'urn', x: 120, z: 24 },
       { kind: 'torch', x: 112, z: 0, on: -5 },
-      { kind: 'cauldron', x: 148, z: 14 },
+      { kind: 'cauldron', x: 148, z: 8 },
       { kind: 'breadbox', x: 166, z: 34 },
       { kind: 'fountain', x: 28, z: 50 },
       { kind: 'icebox', x: 166, z: 4, on: LOW_SHELF },

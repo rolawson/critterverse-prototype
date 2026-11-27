@@ -318,6 +318,28 @@ body > * {
   display: block;
 }
 
+/* The Move button for a piece of the room or the platform: round, with a four-way arrow. */
+.tap.move {
+  border-radius: 50%;
+}
+
+/* Move mode is on: the same arrow in a pill near the top of the picture (on the right, clear of the speed read-out), a
+   dark frame round it (shape and lightness). */
+.movepill {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 64px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  background: #fffdf8;
+  border: 2.5px solid #2c2320;
+  border-radius: 20px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+
 .tap:active {
   box-shadow: inset 0 0 0 2px var(--ink);
 }
@@ -808,4 +830,10 @@ body > * {
 /* Hidden means hidden, whatever display a rule above gives it. */
 [hidden] {
   display: none !important;
+}
+
+/* The ice box's and the plant's item buttons: the round look, with a ring so they read as buttons (shape, not colour). */
+.tap.item {
+  width: 46px;
+  height: 46px;
 }
