@@ -5,12 +5,14 @@
 // Neither goes bad. The critter can't pull them off (HQ's default); it can pick them up, eat them, throw them, and make
 // the tea itself by putting one down at the hot urn.
 
+import { homeHere } from '../movement.ts';
+import { apart } from '../place.ts';
 import type { Critter, KindName, SimEvent, SimState, WorldObject } from '../types.ts';
 import { secToTicks } from '../base.ts';
 import { HOT, tempTrait } from '../heat.ts';
 import { catchEye } from '../sight.ts';
 import { FLOOR, FRUIT_STAGES, PLANT_STAGES, fruitOnPlant, inFlower } from '../world.ts';
-import { clampRoom, onSurfaceX, presentKind, setState, surfaceOf, worldGenome } from '../room.ts';
+import { clampRoom, onSurfaceX, presentKind, setState, surfaceOf, worldGenome, setDepth } from '../room.ts';
 import { dropFruit, putAway } from './fruit.ts';
 
 /** The parts of the plant that make tea. */
@@ -59,8 +61,9 @@ export function pull(s: SimState, id: number, ev: SimEvent[]): boolean {
   part.present = true;
   delete part.growsAt;
   part.x = surface ? onSurfaceX(s, surface, x) : clampRoom(s, x);
-  part.homeX = part.x;
   part.on = surface ? surface.id : FLOOR;
+  setDepth(s, part, plant.z);
+  homeHere(part);
   part.vx = 0;
   part.returnsAt = -1;
   catchEye(s, part, w.dropCatch);
@@ -99,7 +102,7 @@ export function brewable(s: SimState, urn: WorldObject): boolean {
 export function brew(s: SimState, maker: Critter | null, part: WorldObject, ev: SimEvent[]): boolean {
   if (!part.present || !TEA_PARTS.includes(part.kind) || (part.kind === 'fruit' && part.state !== 'ripe')) return false;
   const w = worldGenome(s).world;
-  const urn = s.objects.find((o) => o.kind === 'urn' && brewable(s, o) && o.on === part.on && Math.abs(o.x - part.x) <= w.teaRange && o.id !== s.youHold && !s.critters.some((c) => c.pet.holding === o.id));
+  const urn = s.objects.find((o) => o.kind === 'urn' && brewable(s, o) && o.on === part.on && apart(o, part) <= w.teaRange && o.id !== s.youHold && !s.critters.some((c) => c.pet.holding === o.id));
   if (!urn) return false;
   usePart(s, part);
   setState(urn, 'tea');

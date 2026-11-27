@@ -2,6 +2,7 @@
 // screen draws from this, nothing in the sim reads it: the same seed gives the same run. Each distance is the one the sim
 // itself uses (named beside each), so a drawing ends where the game's effect does.
 
+import { apart } from './place.ts';
 import { livedSpan, presentKind, worldGenome } from './room.ts';
 import { torchNear } from './things/fire.ts';
 import { nearRangeOf } from './overrides.ts';
@@ -67,13 +68,13 @@ export function togethers(s: SimState): Together[] {
   const h = worldGenome(s).heat;
   const urn = s.objects.find((o) => o.kind === 'urn' && o.present);
   if (urn && !heldBy(s, urn) && urn.vx === 0 && urn.state !== 'tea' && s.urn.drinks < w.urnDrinks) {
-    const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && Math.abs(o.x - urn.x) <= w.fountainFillRange);
+    const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && apart(o, urn) <= w.fountainFillRange);
     if (fountain) out.push({ kind: 'urn and fountain', a: urn.id, b: fountain.id });
   }
   const pot = presentKind(s, 'cauldron');
   for (const bowl of s.objects) {
     if (!bowl.present || bowl.kind !== 'soup' || bowl.state !== 'empty' || heldBy(s, bowl)) continue;
-    if (pot && pot.on === bowl.on && Math.abs(pot.x - bowl.x) <= h.fillRange) out.push({ kind: 'bowl and cauldron', a: bowl.id, b: pot.id });
+    if (pot && pot.on === bowl.on && apart(pot, bowl) <= h.fillRange) out.push({ kind: 'bowl and cauldron', a: bowl.id, b: pot.id });
   }
   const torch = s.objects.find((o) => o.kind === 'torch' && o.present && o.state === 'lit');
   if (torch) {

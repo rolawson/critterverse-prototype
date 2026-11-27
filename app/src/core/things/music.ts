@@ -1,6 +1,7 @@
 // The jambox (twelfth pass): pressing it, its clock and the minute log of how much it played, and how every critter hears
 // the music.
 
+import { apart } from '../place.ts';
 import { applyDriveChanges } from '../chemistry.ts';
 import { nearRangeOf, nearbyChanges } from '../overrides.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
@@ -40,7 +41,7 @@ export function pressJambox(s: SimState, o: WorldObject, by: 'you' | 'it', ev: S
   ev.push({ type: 'music', tick: s.tick, on: true, by });
   // Music coming on within earshot wakes it (thirteenth pass, Rob; earshot is its sight, the music's own range).
   eachLiving(s, ev, (me) => {
-    if (me.pet.asleep && inEarshot(s, me, o.x)) wakeUp(s, me, ev, by === 'it' ? 'other' : 'you');
+    if (me.pet.asleep && inEarshot(s, me, o)) wakeUp(s, me, ev, by === 'it' ? 'other' : 'you');
   });
 }
 
@@ -79,10 +80,10 @@ export function tickMusic(s: SimState, ev: SimEvent[]): void {
  * it bores and upsets it instead.
  */
 function hearMusic(s: SimState, me: Critter, box: WorldObject, ev: SimEvent[]): void {
-  if (me.pet.dead || !inEarshot(s, me, box.x)) return;
+  if (me.pet.dead || !inEarshot(s, me, box)) return;
   const w = me.genome.world;
   const reach = me.genome.body.reach;
-  const d = Math.abs(box.x - me.pet.x);
+  const d = apart(box, me.pet);
   if (d <= reach && !upHigh(me)) {
     const fear = me.chem.drives[FEAR];
     blameThing(me, box.id);

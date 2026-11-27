@@ -2,7 +2,7 @@
 // right now.
 
 import { applyDriveChanges } from './chemistry.ts';
-import { awayFrom } from './caution.ts';
+import { fleeFrom } from './caution.ts';
 import { felt, sourceOf } from './mind.ts';
 import type { Critter, ClassName, KindName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
@@ -16,7 +16,8 @@ import { CRITTER } from './others.ts';
 import { maybeSpeak } from './decide.ts';
 import { applyDrifts, applyEffect, finishAction } from './effects.ts';
 import { letGo, needsLadder, standSpot, startClimb, walkToward } from './movement.ts';
-import { atEdge, clampRoom, ladderReaches, ladderTopX, objectOfClass, roomWidth, stepBackX } from './room.ts';
+import { apart, depthOf, toward } from './place.ts';
+import { atEdge, clampDepth, clampRoom, ladderReaches, ladderTopX, objectOfClass, roomWidth, stepBackX } from './room.ts';
 import { fallAsleep, lullCalm, lulled, lullTimes, quietForSleep, sleepLine, tooHungryToSleep, wakeUp } from './sleep.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { spoiled } from './things/light.ts';
@@ -47,7 +48,7 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
   // (A thing the other critter holds is not to be taken, carried, thrown or eaten out of its mouth.)
   if (obj && (verb === 'grab' || verb === 'carry' || verb === 'throw' || verb === 'eat') && heldByOther(s, me, obj)) return false;
   // (TU: it doesn't go over to one it doesn't like by itself, whatever for; named or told, it does.)
-  if (obj?.kind === 'critter' && GO_TO.includes(verb) && me.social.affinity < me.genome.social.followFrom && Math.abs(obj.x - pet.x) > me.genome.body.reach && !askedFor(me, v)) return false;
+  if (obj?.kind === 'critter' && GO_TO.includes(verb) && me.social.affinity < me.genome.social.followFrom && apart(obj, pet) > me.genome.body.reach && !askedFor(me, v)) return false;
   // Asleep, all it can do is sleep on, or wake up. Awake, it can't wake up, and it only sleeps when tired enough.
   if (pet.asleep) return verb === 'sleep' || verb === 'wake up';
   if (verb === 'wake up') return false;
@@ -83,7 +84,7 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
   // (Nor that hungry, unless told: Rob, 11/21.)
   // (H3: a little less tired where the fountain lulls it.)
   if (verb === 'sleep') {
-    const spot = obj ? standSpot(s, me, obj, 'sleep') : pet.x;
+    const spot = obj ? standSpot(s, me, obj, 'sleep') : pet;
     return me.chem.drives[TIREDNESS] >= sleepLine(s, me, spot) && (me.brain.heardVerb[SLEEP] >= HEARD_QUIET || (quietForSleep(s, me, spot) && !tooHungryToSleep(me)));
   }
   if (verb === 'drop') return pet.holding >= 0;
@@ -157,7 +158,8 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
 
   if (pet.phase === 'approach') {
     if (!obj) return finishAction(s, me);
-    if (walkToward(s, me, standSpot(s, me, obj, verb))) {
+    const to = standSpot(s, me, obj, verb);
+    if (walkToward(s, me, to.x, to.z)) {
       // To a thing up on the high shelf: at the foot of the ladder, up it goes (R1).
       if (needsLadder(s, me, obj, verb)) {
         if (!startClimb(s, me)) finishAction(s, me);
@@ -197,7 +199,8 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
 
   if (verb === 'come') {
     if (!obj) return finishAction(s, me);
-    const arrived = walkToward(s, me, standSpot(s, me, obj, verb));
+    const to = standSpot(s, me, obj, verb);
+    const arrived = walkToward(s, me, to.x, to.z);
     if (arrived && obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
     if (arrived && pet.phaseTicks >= secToTicks(g.comeMinSec)) {
       // Coming to a thing does something only for your hand, and it lands on arrival (from close by it used to be
@@ -214,8 +217,10 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
     if (walkToward(s, me, stepBackX(s, me))) return finishAction(s, me);
   } else if (verb === 'leave' && obj) {
     // (CN: in the jolt, away from what caused it, whatever it is looking at.)
-    const dir = awayFrom(s, me) || (pet.x >= obj.x ? 1 : -1);
-    walkToward(s, me, clampRoom(s, pet.x + dir * 100));
+    // (RR: straight away from it across the floor; in a room with no depth, toward the end of the room on its side.)
+    const from = fleeFrom(s, me);
+    const way = from ? toward(from, pet) : toward(obj, pet);
+    walkToward(s, me, clampRoom(s, pet.x + way.x * 100), way.z === 0 ? undefined : clampDepth(s, depthOf(pet) + way.z * 100));
   } else if (verb === 'carry') {
     // It picks the thing up straight away (or finds out it can't: a lit candle burns), then walks off with it.
     if (!pet.effectDone) {
@@ -281,7 +286,7 @@ export function beginAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   // (Sleeping on after being stirred: it stays where it is, curled up.)
   if (obj && !pet.asleep) {
     const goesOnto = affordanceFor(s, me, verb, obj)?.onIt === true;
-    if ((VERB_DEFS[verb].needsContact || goesOnto) && (Math.abs(standSpot(s, me, obj, verb) - pet.x) > 0.5 || needsLadder(s, me, obj, verb))) pet.phase = 'approach';
+    if ((VERB_DEFS[verb].needsContact || goesOnto) && (apart(standSpot(s, me, obj, verb), pet) > 0.5 || needsLadder(s, me, obj, verb))) pet.phase = 'approach';
     else if (verb !== 'leave' && obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
   }
   // (TP: the other, walking to the same thing from further off, thinks again.)

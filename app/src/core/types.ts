@@ -5,8 +5,11 @@
 import type { Genome } from './genome.ts';
 import type { PieceName, Structure } from './world.ts';
 
-/** The rooms a pet can be born into. "classic" is the first three things; "full" is the room the page uses. */
-export type RoomName = 'classic' | 'full';
+/**
+ * The rooms a pet can be born into. "classic" is the first three things; "full" is the room the page uses; "roam" is the
+ * roaming room (RR), the full room's things over a floor with depth, which the 3D page uses.
+ */
+export type RoomName = 'classic' | 'full' | 'roam';
 
 /** The simulation advances in fixed steps: 10 per simulated second. */
 export const TICK_HZ = 10;
@@ -201,9 +204,16 @@ export interface WorldObject {
   /** Index into CLASSES: what it looks like to the pet right now, which for the candle depends on whether it is lit. */
   cls: number;
   x: number;
+  /**
+   * How deep into the room it is (RR): 0 at the back wall, growing toward the front. Only in a room with depth (the
+   * roaming room); missing, it is 0. Read it with `depthOf`, and ask how far apart two things are with `apart` (place.ts).
+   */
+  z?: number;
   /** Speed along the room, in room units per second. */
   vx: number;
   homeX: number;
+  /** How deep its home is (RR), with `homeX`. Missing in a room with no depth. */
+  homeZ?: number;
   /** False while eaten food is waiting to come back. */
   present: boolean;
   /** Tick at which an absent object returns. -1 when not waiting. */
@@ -253,6 +263,8 @@ export type ActionPhase = 'approach' | 'act';
 
 export interface PetState {
   x: number;
+  /** How deep into the room it stands (RR), as a thing's `z`. Missing in a room with no depth. */
+  z?: number;
   /** -1 faces left, 1 faces right. */
   facing: number;
   /** Index into CLASSES of what it is attending to. -1 before the first decision. */
@@ -344,7 +356,7 @@ export interface PetState {
    * Caution (CN; caution.ts): what it is wary of (a thing's id, or a high place, or else a spot), ticks left of how many,
    * ticks of the jolt left, and which bars it shows on. `left` 0 when it isn't.
    */
-  caution: { thing: number; place: number; x: number; left: number; total: number; flee: number; fear: boolean; pain: boolean };
+  caution: { thing: number; place: number; x: number; /** RR: the spot's depth, in a room with depth. */ z?: number; left: number; total: number; flee: number; fear: boolean; pain: boolean };
   /** Its recent rises in scared and sore, fading in about a second; which rose this tick, and which crossed the low line (bits). */
   jolt: number[];
   rose: number;
@@ -628,6 +640,11 @@ export interface SimState {
    * at `WALL_SPOT_HEIGHT`. Only the torch goes on one. Missing in a room without (the classic room).
    */
   wallSpots?: number[];
+  /**
+   * How deep into the room each piece of the structure is (RR): the same pieces as `structure`, their depth. Only in a
+   * room with depth; missing, every piece is at depth 0.
+   */
+  structureZ?: Structure;
   /** Is the game in view (the page visible)? The death clock only counts while it is. Headless runs are always in view. */
   seen: boolean;
   /** The thing the player is holding up by hand (dragging), or -1. It moves with the hand; the pet can't touch it. */
@@ -690,15 +707,15 @@ export type Command =
   /** Take back a pointing: the tap that opened a thing's button was about the button, not about naming the thing. */
   | { type: 'unpoint' }
   /** The player is holding a thing in the room by hand (dragging it) at x; it moves with the hand. Id -1: let go of it where it is. */
-  | { type: 'hold'; id: number; x?: number }
+  | { type: 'hold'; id: number; x?: number; /** RR: and how deep into the room, in a room with depth. */ z?: number }
   /** The game has come into view, or gone out of it (another tab, a minimised window). */
   | { type: 'seen'; on: boolean }
   /** Pick a thing up and put it down somewhere else in the room. */
-  | { type: 'move'; id: number; x: number; /** Put up on a surface: the platform's id, or a shelf (R1). */ onto?: number }
+  | { type: 'move'; id: number; x: number; /** Put up on a surface: the platform's id, or a shelf (R1). */ onto?: number; /** RR: how deep into the room. */ z?: number }
   /** Move a piece of the room's structure (R1, RL4): the stoop, the ladder or a shelf, its middle to x. */
-  | { type: 'piece'; piece: PieceName; x: number }
+  | { type: 'piece'; piece: PieceName; x: number; /** RR: how deep into the room. */ z?: number }
   /** The player's hand is in the room at x (the pointer is over the room), or has left it (null). */
-  | { type: 'hand'; x: number | null }
+  | { type: 'hand'; x: number | null; /** RR: how deep into the room. */ z?: number }
   /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */
   | { type: 'forget'; word: string; who?: number }
   /** Bring another critter into the room (C1a, UI9): a newborn with no words. Never more than two. */
@@ -750,9 +767,9 @@ type SimEventOf =
   /** The jambox started playing (or started again), or stopped. */
   | { type: 'music'; tick: number; on: boolean; by: 'you' | 'it' | 'itself' }
   /** The player moved a thing. */
-  | { type: 'moved'; tick: number; kind: KindName; x: number; /** Put up on the platform. */ on: boolean; /** Put on a shelf (R1). */ shelf?: 'high' | 'low'; /** Put in a wall spot's ring (H1: the torch). */ wall?: boolean }
+  | { type: 'moved'; tick: number; kind: KindName; x: number; /** RR: how deep, in a room with depth. */ z?: number; /** Put up on the platform. */ on: boolean; /** Put on a shelf (R1). */ shelf?: 'high' | 'low'; /** Put in a wall spot's ring (H1: the torch). */ wall?: boolean }
   /** The player moved a piece of the room's structure (R1). */
-  | { type: 'pieceMoved'; tick: number; piece: PieceName; x: number }
+  | { type: 'pieceMoved'; tick: number; piece: PieceName; x: number; z?: number }
   /** The player tapped a thing it can't see from where it is (thirteenth pass): no point was made, and any earlier one is gone. */
   | { type: 'unseen'; tick: number; kind: KindName }
   /** The plant grew to its next stage, or was cut back to a sprout. */

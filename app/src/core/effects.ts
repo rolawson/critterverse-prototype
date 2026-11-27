@@ -15,9 +15,9 @@ import { FEAR, PAIN, TIREDNESS, USED_MAX, secToTicks, zeros } from './base.ts';
 import { spreadPain } from './cries.ts';
 import { eachLiving, heldByOther } from './critters.ts';
 import { mend } from './health.ts';
-import { caughtRolling, downFromShelf, letGo } from './movement.ts';
+import { caughtRolling, downFromShelf, homeHere, letGo } from './movement.ts';
 import { touchOther } from './pair.ts';
-import { clampRoom, onSurfaceX, roomWidth, setState, surfaceOf } from './room.ts';
+import { clampDepth, clampRoom, onSurfaceX, setDepth, roomWidth, setState, surfaceOf } from './room.ts';
 import { catchEye } from './sight.ts';
 import { cameDownFrom } from './caution.ts';
 import { frightWakes } from './sleep.ts';
@@ -185,6 +185,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
     cameDownFrom(me, me.pet.perch);
     me.pet.perch = -1;
     me.pet.x = clampRoom(s, me.pet.x + me.pet.facing * me.genome.body.reach * me.genome.body.standOff);
+    if (me.pet.z !== undefined) me.pet.z = clampDepth(s, me.pet.z);
     return;
   }
   if (!obj || !aff.physical || aff.physical === 'none') return;
@@ -201,6 +202,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       if (obj.kind === 'platform' && me.pet.perch < 0) {
         me.pet.perch = obj.id;
         me.pet.x = obj.x;
+        setDepth(s, me.pet, obj.z);
       }
       break;
     case 'squeak':
@@ -318,9 +320,10 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       if ((pet.facing > 0 && pet.x > roomWidth(s) - ROOM_MARGIN - 2) || (pet.facing < 0 && pet.x < ROOM_MARGIN + 2)) pet.facing = -pet.facing;
       obj.on = FLOOR;
       obj.x = clampRoom(s, pet.x + pet.facing * me.genome.body.holdAhead);
+      setDepth(s, obj, pet.z === undefined ? undefined : clampDepth(s, pet.z));
       obj.vx = pet.facing * me.genome.body.throwSpeed;
       obj.movedBy = me.id;
-      if (obj.kind !== 'food') obj.homeX = obj.x;
+      if (obj.kind !== 'food') homeHere(obj);
       catchEye(s, obj, me.genome.world.throwCatch);
       ev.push({ type: 'thrown', tick: s.tick, kind: obj.kind });
       break;

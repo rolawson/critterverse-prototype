@@ -14,8 +14,8 @@ import type { KindName, SimEvent, SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import { FLOOR, GRABBABLE, ROOM_MARGIN } from '../world.ts';
 import { eachLiving } from '../critters.ts';
-import { takenFrom } from '../movement.ts';
-import { roomWidth, setState, worldGenome } from '../room.ts';
+import { takenFrom, homeHere } from '../movement.ts';
+import { roomWidth, setState, worldGenome, setDepth } from '../room.ts';
 import { catchEye } from '../sight.ts';
 import { clampTemp } from '../heat.ts';
 import { tempOf } from '../overrides.ts';
@@ -56,7 +56,8 @@ export function putInIcebox(s: SimState, id: number, ev: SimEvent[]): boolean {
   o.present = false;
   o.vx = 0;
   o.x = box.x;
-  o.homeX = box.x;
+  setDepth(s, o, box.z);
+  homeHere(o);
   o.on = box.on;
   o.returnsAt = -1;
   // (A bowl waiting at the cauldron isn't waiting any more.)
@@ -87,7 +88,8 @@ export function takeFromIcebox(s: SimState, id: number, ev: SimEvent[]): boolean
   o.present = true;
   o.vx = 0;
   o.x = besideBox(s, box);
-  o.homeX = o.x;
+  setDepth(s, o, box.z);
+  homeHere(o);
   o.on = FLOOR;
   catchEye(s, o, worldGenome(s).world.dropCatch);
   ev.push({ type: 'icebox', tick: s.tick, kind: o.kind, put: false });

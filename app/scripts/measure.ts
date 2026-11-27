@@ -2006,7 +2006,7 @@ function c1Pass(): void {
     for (const seed of SEEDS) {
       const s = pair(seed);
       run(s, ticks(2));
-      const sees = inSight(s, s.critters[0], s.critters[1].pet.x);
+      const sees = inSight(s, s.critters[0], s.critters[1].pet);
       if (sees) couldSee++;
       step(s, [{ type: 'select', who: 1 }]);
       typeAndSay(s, 'pip');

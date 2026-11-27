@@ -28,6 +28,9 @@
 // or its scold word ("no"). Any word works; nothing here knows English. Heard later, a cry word is a marker, not a name:
 // it isn't relearned against whatever is going on (sim.ts gives it its effect: a little of the feeling, and an answer).
 
+import { apart } from './place.ts';
+import { asSpot } from './sight.ts';
+import type { Spot } from './place.ts';
 import type { Critter, HeardWord, MeaningKind, SimEvent, SimState, WordEntry, WorldObject } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, FEELINGS, TICK_HZ, TRAITS, VERBS, WHO, YELPS } from './types.ts';
 import { affordanceFor } from './world.ts';
@@ -926,7 +929,7 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     const hand = s.objects.find((o) => o.kind === 'hand' && o.present);
     // Its name said on its own with your hand on a thing means "come and look at this" (twelfth pass): it comes to the
     // thing and looks at it, not at your hand. (Only its name, alone: "Spot" and a new word together is not this.)
-    const near = hand && heard.length === 1 ? thingNearHand(s, me, hand.x) : null;
+    const near = hand && heard.length === 1 ? thingNearHand(s, me, hand) : null;
     if (near) {
       if (nameCall > me.brain.heardNoun[near.cls]) me.brain.heardNoun[near.cls] = nameCall;
       if (nameCall > me.brain.heardVerb[COME]) me.brain.heardVerb[COME] = nameCall;
@@ -1028,12 +1031,13 @@ export function startsKnown(me: Critter, text: string): boolean {
 }
 
 /** The thing your hand is on or right by (within `nameNearRange`), if any: the nearest one. Never the hand itself. */
-export function thingNearHand(s: SimState, me: Critter, x: number): WorldObject | null {
+export function thingNearHand(s: SimState, me: Critter, place: Spot | number): WorldObject | null {
+  const at = asSpot(place);
   let best: WorldObject | null = null;
   let bestD = me.genome.lang.nameNearRange;
   for (const o of s.objects) {
     if (!o.present || o.kind === 'hand' || o.id === me.pet.holding) continue;
-    const d = Math.abs(o.x - x);
+    const d = apart(o, at);
     if (d <= bestD) {
       best = o;
       bestD = d;

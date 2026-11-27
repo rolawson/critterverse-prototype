@@ -12,11 +12,11 @@ import { beginAction } from './action.ts';
 import { COME, DELIGHTED, DISTRESS, EAT, FOOD, HURT, LONELINESS, SLEEP, WAIT, WAKE_UP, secToTicks } from './base.ts';
 import { backCryWords, correctWord, cryWordsSaid, quietYelps } from './cries.ts';
 import { eachLiving, forCritter, living, say, scheduleRedecide, selectedCritter, targetOf } from './critters.ts';
-import { holdByHand, letGo, movePiece, moveThing } from './movement.ts';
+import { holdByHand, homeHere, letGo, movePiece, moveThing } from './movement.ts';
 import { LADDER } from './world.ts';
 import { addCritter, sawPatted } from './pair.ts';
 import { endCaution, toldOff } from './caution.ts';
-import { clampRoom, objectOfClass, onSurfaceX, perchOf, setState, worldGenome } from './room.ts';
+import { clampRoom, objectOfClass, onSurfaceX, perchOf, putOnFloor, setDepth, setState, worldGenome } from './room.ts';
 import { COMES, dropGesture, noticed, rollGesture, wasSnap } from './gesture.ts';
 import { catchEye, inSight } from './sight.ts';
 import { patWhileAsleep } from './sleep.ts';
@@ -75,7 +75,7 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       // The other one, if it can see it, takes the tap as a point at this critter: what you say next is its name (MC2).
       // (TU: for its ears only. It doesn't draw its eye, so it no longer comes over: decide.ts.)
       for (const other of living(s)) {
-        if (other !== me && inSight(s, other, me.pet.x)) forCritter(other, ev, () => pointedAt(s, other, CRITTER, ev));
+        if (other !== me && inSight(s, other, me.pet)) forCritter(other, ev, () => pointedAt(s, other, CRITTER, ev));
       }
       break;
     }
@@ -96,7 +96,7 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       if (typeof c.on === 'boolean') s.seen = c.on;
       break;
     case 'hold':
-      holdByHand(s, c.id, c.x, ev);
+      holdByHand(s, c.id, c.x, ev, c.z);
       break;
     case 'hand': {
       // The player's hand comes into the room (the pointer is over it), moves about in it, or leaves.
@@ -106,17 +106,18 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
         hand.present = false;
       } else if (typeof c.x === 'number' && Number.isFinite(c.x)) {
         hand.present = true;
-        hand.x = clampRoom(s, c.x);
-        hand.homeX = hand.x;
+        // (RR: anywhere over the floor, in a room with depth.)
+        putOnFloor(s, hand, c.x, typeof c.z === 'number' && Number.isFinite(c.z) ? c.z : undefined);
+        homeHere(hand);
         hand.vx = 0;
       }
       break;
     }
     case 'move':
-      moveThing(s, c.id, c.x, c.onto, ev);
+      moveThing(s, c.id, c.x, c.onto, ev, c.z);
       break;
     case 'piece':
-      movePiece(s, c.piece, c.x, ev);
+      movePiece(s, c.piece, c.x, ev, c.z);
       break;
     case 'toggle':
       toggleThing(s, c.id, ev);
@@ -280,7 +281,7 @@ function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[], how: '
   // You can only point at something that is there, and (thirteenth pass, Rob) that it can see from where it is. A tap
   // on a thing out of its sight makes no point and takes back any earlier one; the page says it can't see that.
   const target = Number.isInteger(cls) && cls >= 0 && cls < CLASSES.length ? objectOfClass(s, me, cls) : null;
-  if (target && !inSight(s, me, target.x)) {
+  if (target && !inSight(s, me, target)) {
     if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
     me.brain.pointed.fill(0);
     ev.push({ type: 'unseen', tick: s.tick, kind: target.kind });
@@ -298,7 +299,7 @@ function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[], how: '
   const answering = me.brain.drawn === COMES && fresh >= STILL_COMING;
   const again = how !== 'name' && (answering || (fresh >= SAME_GESTURE && (how === 'tap' || wasSnap(me.brain.drawn))));
   if (!again) dropGesture(me);
-  if (how !== 'name' && !again) me.brain.drawn = rollGesture(s, me, how, target.x);
+  if (how !== 'name' && !again) me.brain.drawn = rollGesture(s, me, how, target);
   me.brain.pointed.fill(0);
   me.brain.shown.fill(0);
   me.brain.pointed[cls] = again && how === 'snap' && !answering ? fresh : 1;
@@ -338,7 +339,7 @@ function wagged(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void {
   if (!target) return;
   me.brain.pointed.fill(0);
   me.brain.shown.fill(0);
-  if (!inSight(s, me, target.x)) {
+  if (!inSight(s, me, target)) {
     ev.push({ type: 'unseen', tick: s.tick, kind: target.kind });
     return;
   }
@@ -478,7 +479,7 @@ function handFeed(s: SimState, me: Critter, ev: SimEvent[]): void {
   const food = objectOfClass(s, me, FOOD);
   if (!food) return;
   // (On the ladder its paws are busy: the food is put down at the ladder's foot instead. R1.)
-  if (me.pet.perch === LADDER) return moveThing(s, food.id, me.pet.x, undefined, ev);
+  if (me.pet.perch === LADDER) return moveThing(s, food.id, me.pet.x, undefined, ev, me.pet.z);
   // Picking the food up was about getting it, not naming it: nothing is singled out any more.
   if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
   // If it was guessing what a word means, the guessing is set aside while it eats from your hand: the clock stops for
@@ -500,6 +501,7 @@ function handFeed(s: SimState, me: Critter, ev: SimEvent[]): void {
   food.vx = 0;
   food.x = clampRoom(s, pet.x + pet.facing * me.genome.body.reach * 0.5);
   if (Math.abs(food.x - pet.x) < 1) food.x = clampRoom(s, pet.x - pet.facing * me.genome.body.reach * 0.5);
+  setDepth(s, food, pet.z);
   // (Up on the platform, what it doesn't finish is left up there.)
   const perch = perchOf(s, me);
   food.on = perch ? perch.id : -1;

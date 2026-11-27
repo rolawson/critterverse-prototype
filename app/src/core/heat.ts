@@ -8,6 +8,7 @@
 //
 // A thing's temperature shows (X1): that is its trait (TR1), hot or cold, which a word can be about (language.ts).
 
+import { apart, depthOf } from './place.ts';
 import type { Genome } from './genome.ts';
 import type { Critter, DriveName, SimState, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ, TRAITS, VERBS } from './types.ts';
@@ -82,13 +83,14 @@ export function heatOf(g: Genome, o: WorldObject): Heat | undefined {
  * the room and in height), nothing at its range. `skip` is a thing whose own heat doesn't count (a bowl isn't warmed by
  * itself).
  */
-export function warmthAt(s: SimState, g: Genome, x: number, up: number, skip = -1): number {
+export function warmthAt(s: SimState, g: Genome, x: number, up: number, skip = -1, z = 0): number {
   let warmth = 0;
   for (const o of s.objects) {
     if (!o.present || o.id === skip) continue;
     const heat = heatOf(g, o);
     if (!heat || !(heat.range > 0)) continue;
-    const d = Math.hypot(o.x - x, heightOfThing(s, o) - up);
+    const dz = depthOf(o) - z;
+    const d = dz === 0 ? Math.hypot(o.x - x, heightOfThing(s, o) - up) : Math.hypot(o.x - x, dz, heightOfThing(s, o) - up);
     if (d < heat.range) warmth += heat.strength * (1 - d / heat.range);
   }
   return warmth;
@@ -98,8 +100,8 @@ export function warmthAt(s: SimState, g: Genome, x: number, up: number, skip = -
  * The air where this spot is (TE5): the room's own, plus what each thing that gives off heat adds there (`warmthAt`).
  * Not clamped: right by a fire the air is hotter than any body can get.
  */
-export function airAt(s: SimState, g: Genome, x: number, up: number, skip = -1): number {
-  return tempOf('roomAir', g.heat.roomAir) + warmthAt(s, g, x, up, skip);
+export function airAt(s: SimState, g: Genome, x: number, up: number, skip = -1, z = 0): number {
+  return tempOf('roomAir', g.heat.roomAir) + warmthAt(s, g, x, up, skip, z);
 }
 
 /** Resting or asleep on the bed (11/22): its blanket. On the floor, within the bed's warmth. */
@@ -108,7 +110,7 @@ export function onBed(s: SimState, me: Critter): boolean {
   const lying = me.pet.asleep || ((verb === 'rest' || verb === 'sleep') && me.pet.phase === 'act');
   if (!lying || me.pet.perch !== FLOOR) return false;
   const range = me.genome.heat.bedRange;
-  return s.objects.some((o) => o.present && o.kind === 'bed' && o.on === FLOOR && Math.abs(o.x - me.pet.x) <= range);
+  return s.objects.some((o) => o.present && o.kind === 'bed' && o.on === FLOOR && apart(o, me.pet) <= range);
 }
 
 /**
@@ -117,19 +119,19 @@ export function onBed(s: SimState, me: Critter): boolean {
  */
 export function warmedBy(s: SimState, me: Critter): number {
   const h = me.genome.heat;
-  const warmth = Math.max(0, warmthAt(s, me.genome, me.pet.x, me.pet.up)) + (onBed(s, me) ? h.bedBlanket : 0);
+  const warmth = Math.max(0, warmthAt(s, me.genome, me.pet.x, me.pet.up, -1, depthOf(me.pet))) + (onBed(s, me) ? h.bedBlanket : 0);
   return Math.min(1, warmth / Math.max(1e-6, h.warmFull));
 }
 
 /** How much a cold thing (the fan, a chilled pot) is cooling it right now, 0 to 1 (HC): as `warmedBy`, the other way. */
 export function cooledBy(s: SimState, me: Critter): number {
-  const cold = Math.max(0, -warmthAt(s, me.genome, me.pet.x, me.pet.up));
+  const cold = Math.max(0, -warmthAt(s, me.genome, me.pet.x, me.pet.up, -1, depthOf(me.pet)));
   return Math.min(1, cold / Math.max(1e-6, me.genome.heat.warmFull));
 }
 
 /** The air where this critter stands. */
 export function airFor(s: SimState, me: Critter): number {
-  return airAt(s, me.genome, me.pet.x, me.pet.up);
+  return airAt(s, me.genome, me.pet.x, me.pet.up, -1, depthOf(me.pet));
 }
 
 /** Move a temperature toward a target, at no more than `perSec` a second (full speed while the gap is `fullGap` or more). */
@@ -260,7 +262,7 @@ export function tickFoodHeat(s: SimState): void {
   for (const o of s.objects) {
     if (!o.present || typeof o.temp !== 'number') continue;
     if (!Number.isFinite(o.temp)) o.temp = MIDDLE;
-    const air = Math.min(1, Math.max(0, airAt(s, g, o.x, heightOfThing(s, o), o.id)));
+    const air = Math.min(1, Math.max(0, airAt(s, g, o.x, heightOfThing(s, o), o.id, depthOf(o))));
     o.temp = clampTemp(air + (o.temp - air) * keep);
   }
 }

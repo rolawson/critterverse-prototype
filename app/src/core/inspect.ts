@@ -261,7 +261,7 @@ export function inspect(s: SimState, me: Critter): Thinking {
     dying,
     recovering: dying ? null : recovering ? { drive: recovering.drive, feeling: recovering.feeling } : null,
     dead: me.pet.dead && me.pet.diedOf >= 0 ? { drive: DRIVES[me.pet.diedOf], feeling: FEELINGS[DRIVES[me.pet.diedOf]] } : null,
-    bedKeptAwakeBy: bed ? whyNoSleep(s, me, bed.x) : null,
+    bedKeptAwakeBy: bed ? whyNoSleep(s, me, bed) : null,
     music,
     lookingAt: pet.attention >= 0 ? (CLASSES[pet.attention] as ClassName) : null,
     doing: VERBS[pet.action] as VerbName,

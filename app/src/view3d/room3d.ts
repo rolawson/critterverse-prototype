@@ -1,9 +1,8 @@
 // The room in 3D, with the live game in it (pass 3D, slice 2; research/3d-prototype.md, A2, B3, C5, D1).
 //
-// The game's rules have no depth: a critter or a thing has a place along the room and a level. So depth here is for
-// looks only, and it all comes from one function, `depthOf`: shelves and wall spots at the back wall, the platform a
-// little out from it, things on the floor in front of that, and the critters in front of the things, each in its own
-// lane so two at the same place stand one behind the other (C5). A real floor, later, replaces that one function.
+// The room has a real floor (RR, the roaming room): the rules say where a critter or a thing is along the room and how
+// deep into it, and this draws it there. Depth here is the rules' own, through `Z`. (A room with no depth, the flat
+// game's, has everything on one line down its middle; this page no longer opens one.)
 //
 // What is real 3D here: the floor, the four walls and the windows, the mat, the stoop, the ladder, the two shelves, the
 // wall spots, the floating platform, and the critters (critter3d.ts, posed by the game's own `poseFor`).
@@ -14,7 +13,9 @@
 
 import { BoxGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, Shape, ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import type { BufferGeometry, Material, Texture } from 'three';
-import { CLASSES, living, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches, wallSpotIndex } from '../core/index.ts';
+import { CLASSES, living, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches } from '../core/index.ts';
+import { apart } from '../core/place.ts';
+import { STOOP_DEPTH_HALF } from '../core/world.ts';
 import type { Critter, SimState } from '../core/index.ts';
 import { givesOff } from '../core/reach.ts';
 import { poseFor, selectedOf } from '../view/render/critter.ts';
@@ -33,11 +34,17 @@ const PX = 50;
 /** A room unit (the rules' own length) in units here. */
 const RU = PX_PER_UNIT / PX;
 const WALL_HIGH = FLOOR_Y / PX;
-/** How deep the room is, front to back. For looks only. */
-export const ROOM_DEPTH = 7.6;
-
-/** Where each kind of place sits between the back wall (0) and the front of the room. */
-const LANE = { wall: 0.35, shelf: 1.1, platform: 1.7, things: 2.7, ladderFoot: 2.9, critters: [3.9, 6.3] };
+/** How deep a room with no depth in its rules is drawn (the flat game's rooms), front to back. */
+const FLAT_DEPTH = 7.6;
+/** How far out from the back wall a spot at depth 0 is drawn (a wall spot's ring), and the floor past the deepest spot. */
+const Z_BACK = 0.35;
+const Z_FRONT = 0.9;
+/** How far a board reaches each side of its line into the room: a shelf on the wall, and one standing free on legs. */
+const BOARD = { wall: 0.75, free: 1.05 };
+/** A shelf this near the back wall (units) hangs on it; further out it stands on legs. */
+const HANGS_WITHIN = 2.4;
+/** How far in front of its own depth the ladder's foot stands, so it leans. */
+const LADDER_OUT = 0.55;
 
 /** A thing's card: how much of the flat drawing it shows round the thing's foot (stage pixels), and how sharp. */
 const CARD = { wide: 260, up: 235, down: 45, sharp: 1.5 };
@@ -75,6 +82,14 @@ export interface Handle {
   near: number;
 }
 
+/** A surface a thing can be put up on, as the line of its top: a shelf, the platform, a wall spot. */
+export interface Surface3D {
+  /** The rules' level: the platform's id, a shelf, a wall spot. */
+  on: number;
+  a: { x: number; y: number; z: number };
+  b: { x: number; y: number; z: number };
+}
+
 /** How tall and half how wide each thing on a card is drawn (stage pixels), for taps. The rest are about 60 by 34. */
 const CARD_SIZE: Partial<Record<string, [number, number]>> = {
   bed: [44, 78], trampoline: [40, 78], lamp: [112, 26], fountain: [92, 62], icebox: [84, 46], breadbox: [62, 46], torch: [92, 22], urn: [58, 24],
@@ -83,16 +98,22 @@ const CARD_SIZE: Partial<Record<string, [number, number]>> = {
 
 export interface Room3D {
   group: Group;
-  /** Its length, in units. */
+  /** Its length, and how deep it is front to back, in units. */
   width: number;
+  depth: number;
+  /** A depth here (units from the back wall) as the rules' own (room units into the room), and the other way. */
+  roomZ(z: number): number;
+  floorZ(roomZ: number): number;
   /** The state it was built for: a new game (a crash, a reset) needs a new room. */
   state: SimState;
   /** Show the game as it is now. `yaw` is which way round the camera stands, so walls can hide and cards can turn. */
   update(s: SimState, time: number, dt: number, yaw: number): void;
-  /** Where along the room the first living critter is, for the camera to follow. */
-  focusX(): number;
+  /** Where on the floor the first living critter is (along the room, and from the back wall), for the camera to follow. */
+  focus(): { x: number; z: number };
   /** A thing in the player's hand (being dragged): it is drawn with its foot here, not where the rules have it. */
-  carry: { id: number; x: number; y: number } | null;
+  carry: { id: number; x: number; y: number; z: number } | null;
+  /** What a thing can be put up on (E2): each surface's top as a line, and the level the rules call it. */
+  surfaces(): Surface3D[];
   /** The player is saying something (typing, or a word just sent): the critters prick up, as in the flat game. */
   listening: boolean;
   /** The pieces of the room that can be dragged along it (E2), each as the line a finger has to be near. */
@@ -110,6 +131,11 @@ export function buildRoom(s: SimState): Room3D {
   const room = ROOMS[s.room];
   const width = worldWidthPx(s) / PX;
   const X = (roomX: number): number => roomToPx(roomX) / PX;
+  // Depth (RR): the rules' own. `Z` is how far from the back wall a depth is drawn. (A room with no depth: its middle.)
+  const deep = (room.depth ?? 0) > 0;
+  const ROOM_DEPTH = deep ? Z_BACK + room.depth! * RU + Z_FRONT : FLAT_DEPTH;
+  const Z = (roomZ: number | undefined): number => (deep ? Z_BACK + (roomZ ?? 0) * RU : ROOM_DEPTH / 2);
+  const roomZ = (z: number): number => (deep ? (z - Z_BACK) / RU : 0);
 
   const matte = (colour: string, roughness = 0.92): MeshStandardMaterial => {
     const m = new MeshStandardMaterial({ color: colour, roughness, metalness: 0 });
@@ -294,22 +320,34 @@ export function buildRoom(s: SimState): Room3D {
   });
   const paneMat = new MeshBasicMaterial({ map: outside });
   materials.push(paneMat);
-  for (const [a, b] of room.windows) {
-    const x0 = X(a);
-    const x1 = X(b);
-    const y0 = (FLOOR_Y - 160) / PX;
-    const y1 = (FLOOR_Y - 50) / PX;
-    const cx = (x0 + x1) / 2;
-    const cy = (y0 + y1) / 2;
-    box(back, frameMat, cx, cy, 0.04, x1 - x0 + 0.34, y1 - y0 + 0.34, 0.12, false);
-    const pane = new PlaneGeometry(x1 - x0, y1 - y0);
+  const WIN_LOW = (FLOOR_Y - 160) / PX;
+  const WIN_HIGH = (FLOOR_Y - 50) / PX;
+  /** A window in a wall: `g` is the wall's group, built facing the room along +z from its middle, then turned and put in place. */
+  const windowIn = (wall: Group, wide: number, place: (w: Group) => void): void => {
+    const w = new Group();
+    const cy = (WIN_LOW + WIN_HIGH) / 2;
+    const high = WIN_HIGH - WIN_LOW;
+    box(w, frameMat, 0, cy, 0.04, wide + 0.34, high + 0.34, 0.12, false);
+    const pane = new PlaneGeometry(wide, high);
     geometries.push(pane);
     const glass = new Mesh(pane, paneMat);
-    glass.position.set(cx, cy, 0.105);
-    back.add(glass);
-    box(back, frameMat, cx, cy, 0.11, 0.1, y1 - y0, 0.04, false);
-    box(back, frameMat, cx, cy, 0.11, x1 - x0, 0.1, 0.04, false);
-    box(back, trimMat, cx, y0 - 0.2, 0.14, x1 - x0 + 0.6, 0.1, 0.3, false);
+    glass.position.set(0, cy, 0.105);
+    w.add(glass);
+    box(w, frameMat, 0, cy, 0.11, 0.1, high, 0.04, false);
+    box(w, frameMat, 0, cy, 0.11, wide, 0.1, 0.04, false);
+    box(w, trimMat, 0, WIN_LOW - 0.2, 0.14, wide + 0.6, 0.1, 0.3, false);
+    place(w);
+    wall.add(w);
+  };
+  for (const [a, b] of room.windows) windowIn(back, X(b) - X(a), (w) => w.position.set((X(a) + X(b)) / 2, 0, 0));
+  // (RR: and in an end wall, from where to where into the room.)
+  for (const win of deep ? (room.sideWindows ?? []) : []) {
+    const [a, b] = win.z;
+    const isLeft = win.wall === 'left';
+    windowIn(isLeft ? left : right, Z(b) - Z(a), (w) => {
+      w.rotation.y = isLeft ? Math.PI / 2 : -Math.PI / 2;
+      w.position.set(isLeft ? 0 : width, 0, (Z(a) + Z(b)) / 2);
+    });
   }
 
   // The play mat the ball stays on: a soft rug with round corners, a darker rim and a stitched line inside it.
@@ -318,7 +356,9 @@ export function buildRoom(s: SimState): Room3D {
     const x0 = (roomToPx(a) - 34) / PX;
     const x1 = (roomToPx(b) + 34) / PX;
     const w = x1 - x0;
-    const d = ROOM_DEPTH - LANE.things - 0.2;
+    // (RR: a patch of the floor, as deep as the rules' mat; in a room with no depth, most of the floor's depth.)
+    const [z0, z1] = deep && room.matZ ? [Z(room.matZ[0]) - 0.6, Z(room.matZ[1]) + 0.6] : [ROOM_DEPTH * 0.3, ROOM_DEPTH - 0.4];
+    const d = z1 - z0;
     const r = Math.min(1.5, w / 2, d / 2);
     const outline = new Shape();
     outline.moveTo(-w / 2 + r, -d / 2);
@@ -362,7 +402,7 @@ export function buildRoom(s: SimState): Room3D {
     const m = new MeshStandardMaterial({ map: weave, roughness: 1, metalness: 0 });
     materials.push(m);
     const rug = new Mesh(g, m);
-    rug.position.set((x0 + x1) / 2, 0.012, (LANE.things + ROOM_DEPTH) / 2 - 0.3);
+    rug.position.set((x0 + x1) / 2, 0.012, (z0 + z1) / 2);
     rug.receiveShadow = true;
     group.add(rug);
   }
@@ -416,67 +456,95 @@ export function buildRoom(s: SimState): Room3D {
     const spot = new Group();
     spot.position.set(X(at), spotY, 0);
     box(spot, iron, 0, -0.38, 0.05, 0.36, 0.6, 0.1);
-    box(spot, iron, 0, -0.12, LANE.wall / 2, 0.07, 0.07, LANE.wall);
+    box(spot, iron, 0, -0.12, Z_BACK / 2, 0.07, 0.07, Z_BACK);
     const hoop = new Mesh(ring, iron);
     hoop.rotation.x = Math.PI / 2;
-    hoop.position.set(0, 0.2, LANE.wall);
+    hoop.position.set(0, 0.2, Z_BACK);
     hoop.castShadow = true;
     spot.add(hoop);
-    box(spot, iron, 0, 0.03, LANE.wall, 0.07, 0.34, 0.07);
+    box(spot, iron, 0, 0.03, Z_BACK, 0.07, 0.34, 0.07);
     group.add(spot);
   }
 
-  /** A shelf: a board on two brackets against the wall, its top `height` room units up. */
-  const shelf = (half: number, height: number, deep: number, lights = false): Group => {
+  /**
+   * A shelf: a board, its top `height` room units up, its middle line at the group's own place. Near the back wall it
+   * hangs on it, on two brackets (built again when it is dragged out or back: `hang`); out in the room (RR) it stands
+   * on four legs, a loft you can walk under.
+   */
+  const shelf = (half: number, height: number, lights = false): { g: Group; hang: (z: number) => void; hung: boolean | null } => {
     const g = new Group();
     const w = (half * PX_PER_UNIT + 8) / PX;
     const top = height * RU;
-    box(g, wood, 0, top - 0.13, deep / 2, 2 * w, 0.26, deep);
-    for (const side of [-1, 1]) box(g, woodDark, side * w * 0.62, top - 0.6, deep * 0.3, 0.1, 0.68, deep * 0.6);
-    if (lights) stringLights(g, w - 0.12, top - 0.26, deep - 0.06);
+    const out = { g, hung: null as boolean | null, hang: (_z: number): void => {} };
+    out.hang = (z: number): void => {
+      const hung = z < HANGS_WITHIN;
+      if (hung === out.hung) return;
+      out.hung = hung;
+      g.clear();
+      if (hung) {
+        // (From the wall out to a little past its line.)
+        const deepBy = z + BOARD.wall;
+        box(g, wood, 0, top - 0.13, BOARD.wall - deepBy / 2, 2 * w, 0.26, deepBy);
+        for (const side of [-1, 1]) box(g, woodDark, side * w * 0.62, top - 0.6, -z + deepBy * 0.3, 0.1, 0.68, deepBy * 0.6);
+        if (lights) stringLights(g, w - 0.12, top - 0.26, BOARD.wall - 0.06);
+      } else {
+        box(g, wood, 0, top - 0.13, 0, 2 * w, 0.26, 2 * BOARD.free);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, woodDark, sx * (w - 0.12), (top - 0.26) / 2, sz * (BOARD.free - 0.12), 0.14, top - 0.26, 0.14);
+        // (A rail along the back and the ends, so it reads as somewhere to stand.)
+        box(g, woodDark, 0, top + 0.3, -BOARD.free + 0.05, 2 * w, 0.07, 0.07);
+        for (const sx of [-1, 1]) box(g, woodDark, sx * (w - 0.05), top + 0.15, -BOARD.free + 0.05, 0.07, 0.3, 0.07);
+        if (lights) stringLights(g, w - 0.12, top - 0.26, BOARD.free - 0.06);
+      }
+    };
     group.add(g);
-    return g;
+    return out;
   };
   const st = s.structure;
+  /** How deep each piece is: the rules' own, in a room with depth. */
+  const pieceZ = (piece: 'stoop' | 'ladder' | 'lowShelf' | 'highShelf', now: SimState): number => (deep ? Z(now.structureZ?.[piece]) : piece === 'stoop' ? ROOM_DEPTH * 0.62 : piece === 'ladder' ? 2.3 : 1.1);
   const pieces = st
     ? {
-        highShelf: shelf(PIECE_DEFS.highShelf.half, PIECE_DEFS.highShelf.height, LANE.shelf + 0.9, true),
-        lowShelf: shelf(PIECE_DEFS.lowShelf.half, PIECE_DEFS.lowShelf.height, LANE.shelf + 0.5),
+        highShelf: shelf(PIECE_DEFS.highShelf.half, PIECE_DEFS.highShelf.height, true),
+        lowShelf: shelf(PIECE_DEFS.lowShelf.half, PIECE_DEFS.lowShelf.height),
         stoop: new Group(),
         ladder: new Group(),
       }
     : null;
   const ladderTop = PIECE_DEFS.ladder.height * RU;
-  let rail: (reaches: boolean) => void = () => {};
+  let rail: (reaches: boolean, run: number) => void = () => {};
   let leans = false;
+  let leanRun = NaN;
+  /** Where the ladder's foot and its top are, front to back: it leans from in front of its own depth up to the shelf's front edge. */
+  const ladderLine = (now: SimState): { foot: number; top: number } => {
+    const foot = pieceZ('ladder', now) + LADDER_OUT;
+    const shelfZ = pieceZ('highShelf', now);
+    const edge = shelfZ + (pieces?.highShelf.hung ? BOARD.wall : BOARD.free);
+    return ladderReaches(now) ? { foot: Math.max(foot, edge + 0.35), top: edge } : { foot, top: foot - 0.5 };
+  };
   if (pieces) {
-    // The stoop: a low wooden step on the floor, deep enough for both critters' lanes.
+    // The stoop: a low wooden step on the floor.
     const w = (PIECE_DEFS.stoop.half * PX_PER_UNIT + 8) / PX;
     const h = PIECE_DEFS.stoop.height * RU;
-    box(pieces.stoop, wood, 0, h / 2, (LANE.things + ROOM_DEPTH) / 2 - 0.5, 2 * w, h, ROOM_DEPTH - LANE.things - 0.6);
+    box(pieces.stoop, wood, 0, h / 2, 0, 2 * w, h, deep ? 2 * STOOP_DEPTH_HALF * RU + 0.3 : ROOM_DEPTH * 0.6);
     group.add(pieces.stoop);
 
     // (Built again when it is dragged to or away from the shelf: reaching it and not reaching it are two shapes.)
-    rail = (reaches: boolean): void => {
+    rail = (reaches: boolean, run: number): void => {
       pieces.ladder.clear();
-      // The ladder: two rails and their rungs, leaning from the floor up to the high shelf's edge (or a little short of
-      // it, against the wall, when it stands away from the shelf, so it plainly doesn't reach).
+      // The ladder: two rails and their rungs, leaning from the floor (the group's own place) back to the high shelf's
+      // edge, or standing a little short of it when it stands away from the shelf, so it plainly doesn't reach.
       const top = ladderTop + (reaches ? 0.08 : -0.5);
-      const topZ = reaches ? LANE.shelf + 0.95 : 0.12;
-      const run = LANE.ladderFoot - topZ;
       const long = Math.hypot(run, top);
       const slope = Math.atan2(run, top);
       for (const side of [-1, 1]) {
-        const beam = box(pieces.ladder, matte('#a07650'), side * 0.3, top / 2, (LANE.ladderFoot + topZ) / 2, 0.11, long + 0.2, 0.11);
+        const beam = box(pieces.ladder, matte('#a07650'), side * 0.3, top / 2, -run / 2, 0.11, long + 0.2, 0.11);
         beam.rotation.x = -slope;
       }
       for (let up = 0.4; up < top - 0.15; up += 0.48) {
         const t = up / top;
-        box(pieces.ladder, woodDark, 0, up, LANE.ladderFoot - run * t, 0.6, 0.07, 0.07);
+        box(pieces.ladder, woodDark, 0, up, -run * t, 0.6, 0.07, 0.07);
       }
     };
-    leans = ladderReaches(s);
-    rail(leans);
     group.add(pieces.ladder);
   }
 
@@ -484,12 +552,12 @@ export function buildRoom(s: SimState): Room3D {
   const slabW = (2 * PLATFORM_HALF_WIDTH * PX_PER_UNIT) / PX;
   const platformY = PLATFORM_HEIGHT * RU;
   const slab = new Group();
-  box(slab, matte('#f6f4f0', 0.7), 0, platformY - 0.15, LANE.platform, slabW, 0.3, 2.3);
+  box(slab, matte('#f6f4f0', 0.7), 0, platformY - 0.15, 0, slabW, 0.3, 2.3);
   const puff = new CylinderGeometry(0.5, 0.2, 0.3, 16);
   geometries.push(puff);
   for (const side of [-1, 1]) {
     const m = new Mesh(puff, matte('#e4e0d8', 0.7));
-    m.position.set(side * slabW * 0.3, platformY - 0.45, LANE.platform);
+    m.position.set(side * slabW * 0.3, platformY - 0.45, 0);
     m.castShadow = true;
     slab.add(m);
   }
@@ -520,8 +588,8 @@ export function buildRoom(s: SimState): Room3D {
 
   // What a thing gives off (D4): the jambox's notes and waves, the soup's curls of smell, the lava lamp's sparkles, out
   // to the very distance the rules use. The flat game's own drawing of them, on a clear sheet that stands in the room
-  // through the thing, along the room, since reach in the rules is along the room. (Seen from an end of the room the
-  // sheet is edge on, and the marks don't show.)
+  // through the thing and turns to face you: reach in the rules is a round now (RR), so any upright slice through the
+  // thing shows it truly.
   const REACH = { up: 170, down: 30, most: 1400 };
   interface Sheet {
     mesh: Mesh;
@@ -561,7 +629,7 @@ export function buildRoom(s: SimState): Room3D {
   const giving = new Set<number>();
   let looked = false;
   /** Draw what this thing gives off, if anything, on its sheet at (x, up, z). */
-  const reachOf = (s: SimState, o: Thing, x: number, up: number, z: number, time: number, inHand: boolean): void => {
+  const reachOf = (s: SimState, o: Thing, x: number, up: number, z: number, time: number, inHand: boolean, yaw: number): void => {
     const gives = o.kind === 'jambox' || o.kind === 'lamp' || o.kind === 'soup' ? givesOff(s, o) : null;
     const old = sheets.get(o.id);
     if (!gives || inHand) {
@@ -577,6 +645,7 @@ export function buildRoom(s: SimState): Room3D {
     const sh = sheetFor(o.id, Math.min(REACH.most, Math.ceil(gives.range * PX_PER_UNIT) + 40));
     sh.mesh.visible = true;
     sh.mesh.position.set(x, up, z);
+    sh.mesh.rotation.y = yaw;
     // Twelve times a second is plenty.
     if (time - sh.drawnAt < 0.08) return;
     sh.drawnAt = time;
@@ -605,7 +674,7 @@ export function buildRoom(s: SimState): Room3D {
     const mesh = new Mesh(cardGeo, mat);
     group.add(mesh);
     // Not all at once: each card is drawn again twice a second, and they take turns.
-    c = { mesh, ctx: canvas.getContext('2d')!, tex, drawnAt: -1 - (o.id % 10) * 0.05, x: X(o.x), z: LANE.things };
+    c = { mesh, ctx: canvas.getContext('2d')!, tex, drawnAt: -1 - (o.id % 10) * 0.05, x: X(o.x), z: Z(o.z) };
     cards.set(o.id, c);
     return c;
   };
@@ -616,8 +685,11 @@ export function buildRoom(s: SimState): Room3D {
     x: number;
     z: number;
     heading: number;
-    /** Sideways, for looks: what keeps it from standing inside the other one (Rob, 11/27). */
+    /** Sideways and front to back, for looks: what keeps it from standing inside the other one (Rob, 11/27). */
     aside: number;
+    back: number;
+    /** Which way it last went over the floor (an angle, 0 toward the front of the room); none before it has moved. */
+    way: number;
     /** Where it was last drawn, for taps and its buttons: its middle, and how big round it is. */
     at: { x: number; y: number; z: number; r: number };
     /** The ring under it when it has been called or tapped. */
@@ -670,42 +742,44 @@ export function buildRoom(s: SimState): Room3D {
   /** How far above what it lies on a ring is drawn, so it doesn't flicker with the floor. */
   const OVER = 0.035;
 
-  /** How far from the back wall a critter stands: its own lane on the floor, the platform, the shelf, or up the ladder. */
-  const depthOf = (me: Critter, lane: number): number => {
+  /** How far from the back wall a critter stands: where the rules have it; up the ladder, along the ladder's lean. */
+  const depthOf = (me: Critter, now: SimState): number => {
     const pet = me.pet;
-    if (pet.perch >= 0) return LANE.platform;
-    if (pet.perch === HIGH_SHELF) return LANE.shelf;
-    if (pet.perch === LADDER) return LANE.ladderFoot - 0.5 - (LANE.ladderFoot - 0.5 - LANE.shelf) * Math.min(1, (pet.up * RU) / ladderTop);
-    return LANE.critters[lane % LANE.critters.length]!;
+    if (pet.perch === LADDER) {
+      const line = ladderLine(now);
+      return line.foot - 0.45 - (line.foot - 0.45 - line.top) * Math.min(1, (pet.up * RU) / ladderTop);
+    }
+    return Z(pet.z);
   };
   // Two things at one place on the floor would stand inside each other, now that they are shapes. So the later one
   // steps back toward the wall, and a third steps forward. For looks: the rules have them at one place.
   const step = new Map<number, number>();
   const spread = (s: SimState): void => {
     step.clear();
-    const placed: { x: number; at: number }[] = [];
+    const placed: { x: number; z: number; at: number }[] = [];
     for (const o of s.objects) {
       if (!o.present || o.on !== -1 || o.kind === 'platform' || o.kind === 'hand' || o.kind === 'fan') continue;
       if (s.critters.some((c) => c.pet.holding === o.id)) continue;
       const x = X(o.x);
-      const taken = new Set(placed.filter((p) => Math.abs(p.x - x) < 0.95).map((p) => p.at));
+      const z = Z(o.z);
+      const taken = new Set(placed.filter((p) => Math.abs(p.x - x) < 0.95 && Math.abs(p.z - z) < 0.95).map((p) => p.at));
       const at = [0, -1, 0.85, -1.7].find((d) => !taken.has(d)) ?? 0;
       if (at !== 0) step.set(o.id, at);
-      placed.push({ x, at });
+      placed.push({ x, z, at });
     }
   };
 
-  /** How far from the back wall a thing stands: held, it is just in front of its holder. */
-  const depthOfThing = (o: Thing, s: SimState): number => {
+  /** Where a thing stands on the floor plan (along the room, from the back wall): held, it is just ahead of its holder. */
+  const placeOfThing = (o: Thing, s: SimState): { x: number; z: number } => {
     const holder = s.critters.find((c) => c.pet.holding === o.id);
-    if (holder) return (lives.get(holder.id)?.z ?? LANE.critters[0]!) + 1.05;
-    if (o.on === -1) return LANE.things + (step.get(o.id) ?? 0);
-    if (wallSpotIndex(o.on) >= 0) return LANE.wall;
-    if (o.on === HIGH_SHELF || o.on === LOW_SHELF) return LANE.shelf - 0.15;
-    return LANE.platform + 0.4;
+    const live = holder ? lives.get(holder.id) : undefined;
+    if (live) return { x: live.x + Math.sin(live.heading) * 0.95, z: live.z + Math.cos(live.heading) * 0.95 };
+    if (o.on === -1) return { x: X(o.x), z: Math.max(0.5, Z(o.z) + (step.get(o.id) ?? 0)) };
+    // (Up on a wall spot, a shelf or the platform: at that surface's own depth, which the rules gave it.)
+    return { x: X(o.x), z: Z(o.z) };
   };
 
-  let focus = width / 2;
+  const focus = { x: width / 2, z: ROOM_DEPTH / 2 };
 
   const self: Room3D = {
     group,
@@ -724,13 +798,19 @@ export function buildRoom(s: SimState): Room3D {
       left.visible = cx > -0.05;
 
       if (pieces && s.structure) {
-        pieces.highShelf.position.x = X(s.structure.highShelf);
-        pieces.lowShelf.position.x = X(s.structure.lowShelf);
-        pieces.stoop.position.x = X(s.structure.stoop);
-        pieces.ladder.position.x = X(s.structure.ladder);
-        if (ladderReaches(s) !== leans) {
-          leans = !leans;
-          rail(leans);
+        for (const piece of ['highShelf', 'lowShelf'] as const) {
+          const z = pieceZ(piece, s);
+          pieces[piece].hang(z);
+          pieces[piece].g.position.set(X(s.structure[piece]), 0, z);
+        }
+        pieces.stoop.position.set(X(s.structure.stoop), 0, pieceZ('stoop', s));
+        const line = ladderLine(s);
+        pieces.ladder.position.set(X(s.structure.ladder), 0, line.foot);
+        const run = line.foot - line.top;
+        if (ladderReaches(s) !== leans || Math.abs(run - leanRun) > 0.02) {
+          leans = ladderReaches(s);
+          leanRun = run;
+          rail(leans, run);
         }
       }
 
@@ -742,8 +822,8 @@ export function buildRoom(s: SimState): Room3D {
         if (o.kind === 'hand') continue;
         if (o.kind === 'platform') {
           slab.visible = o.present;
-          slab.position.x = X(o.x);
-          slab.position.y = 0.05 * Math.sin(time * 1.4);
+          const held = self.carry && self.carry.id === o.id ? self.carry : null;
+          slab.position.set(held ? held.x : X(o.x), 0.05 * Math.sin(time * 1.4), held ? held.z : Z(o.z));
           continue;
         }
         if (!o.present) continue;
@@ -751,28 +831,29 @@ export function buildRoom(s: SimState): Room3D {
         const inHand = self.carry && self.carry.id === o.id ? self.carry : null;
         const up = inHand ? inHand.y : heldLift(s, o) / PX;
         const make = SHAPES[o.kind];
+        const at = placeOfThing(o, s);
         if (make) {
           let sh = shapes.get(o.id);
           if (!sh) {
-            sh = { body: make(), x: X(o.x), z: depthOfThing(o, s) };
+            sh = { body: make(), x: at.x, z: at.z };
             group.add(sh.body.group);
             shapes.set(o.id, sh);
           }
-          sh.x = inHand ? inHand.x : sh.x + (X(o.x) - sh.x) * ease;
-          if (!inHand) sh.z += (depthOfThing(o, s) - sh.z) * ease;
+          sh.x = inHand ? inHand.x : sh.x + (at.x - sh.x) * ease;
+          sh.z = inHand ? inHand.z : sh.z + (at.z - sh.z) * ease;
           sh.body.group.position.set(sh.x, up, sh.z);
           sh.body.update(s, o, time, yaw);
           const top = sh.body.top;
           spots.set(o.id, { kind: 'thing', id: o.id, x: sh.x, y: up + top / 2, z: sh.z, r: Math.max(sh.body.half, top / 2), top: up + top, foot: up });
-          reachOf(s, o, sh.x, up, sh.z, time, !!inHand);
+          reachOf(s, o, sh.x, up, sh.z, time, !!inHand, yaw);
           continue;
         }
         const c = cardFor(o);
-        c.x = inHand ? inHand.x : c.x + (X(o.x) - c.x) * ease;
-        if (!inHand) c.z += (depthOfThing(o, s) - c.z) * ease;
+        c.x = inHand ? inHand.x : c.x + (at.x - c.x) * ease;
+        c.z = inHand ? inHand.z : c.z + (at.z - c.z) * ease;
         // (The flat game stands a thing a little below its floor line, on the floor's band: here that is the floor itself.)
         c.mesh.position.set(c.x, up + SUNK, c.z);
-        reachOf(s, o, c.x, up, c.z + 0.02, time, !!inHand);
+        reachOf(s, o, c.x, up, c.z + 0.02, time, !!inHand, yaw);
         {
           const [high, half] = CARD_SIZE[o.kind] ?? [60, 34];
           spots.set(o.id, { kind: 'thing', id: o.id, x: c.x, y: up + high / 2 / PX, z: c.z, r: Math.max(half, high / 2) / PX, top: up + high / PX, foot: up });
@@ -796,8 +877,7 @@ export function buildRoom(s: SimState): Room3D {
 
       // The critters.
       const here = new Set<number>();
-      const stood: { me: Critter; pose: ReturnType<typeof poseFor>; live: Live; x: number; y: number; z: number; r: number; aside: number }[] = [];
-      let lane = 0;
+      const stood: { me: Critter; pose: ReturnType<typeof poseFor>; live: Live; x: number; y: number; z: number; r: number; aside: number; back: number; went: number }[] = [];
       for (const me of s.critters) {
         const gone = me.pet.dead && me.pet.diedAt >= 0 && (s.tick - me.pet.diedAt) / TICK_HZ > 3;
         if (gone) continue;
@@ -806,45 +886,54 @@ export function buildRoom(s: SimState): Room3D {
         let live = lives.get(me.id);
         if (!live) {
           // (Its own material: each critter's called ring fades on its own.)
-          live = { body: buildCritter(me.genome.look), x: pose.x / PX, z: depthOf(me, lane), heading: NaN, aside: 0, at: { x: 0, y: 0, z: 0, r: 1 }, called: hoop(0.055, calledMat.clone()) };
+          live = { body: buildCritter(me.genome.look), x: pose.x / PX, z: depthOf(me, s), heading: NaN, aside: 0, back: 0, way: NaN, at: { x: 0, y: 0, z: 0, r: 1 }, called: hoop(0.055, calledMat.clone()) };
           materials.push(live.called.material as Material);
           live.called.visible = false;
           group.add(live.called);
           group.add(live.body.group);
           lives.set(me.id, live);
         }
+        const wasX = live.x;
+        const wasZ = live.z;
         live.x += (pose.x / PX - live.x) * ease;
         // On the bed or the trampoline (the flat game says so by how high it stands): it is on the thing itself, at
         // the thing's depth and on its top, not in its own lane in front of it.
         // (And asleep at the bed, it lies on the bed: the flat game lays it on the floor in front, which a bed with a
         // real top doesn't need.)
         const bed = me.pet.perch < 0 && CLASSES[me.pet.attention] === 'bed' && VERBS[me.pet.action] === 'rest' && me.pet.phase === 'act' ? s.objects.find((o) => o.cls === me.pet.attention && o.present && o.on === -1) : undefined;
-        const inBed = !!bed && Math.abs(bed.x - me.pet.x) < 6;
-        const onTop = me.pet.perch < 0 && (inBed || pose.stand === BED_TOP || pose.stand === TRAMPOLINE_TOP) ? (pose.stand === TRAMPOLINE_TOP ? ON_TRAMPOLINE : ON_BED) : null;
-        live.z += ((onTop ? LANE.things : depthOf(me, lane)) - live.z) * Math.min(1, dt * 5);
-        stood.push({ me, pose, live, x: live.x, y: onTop ?? pose.stand / PX, z: live.z, r: me.genome.look.size, aside: 0 });
-        lane++;
+        const inBed = !!bed && apart(bed, me.pet) < 6;
+        // (The flat game says "on top" by how far along the room it is from the thing; here it must be at it in depth too.)
+        const under = me.pet.attention >= 0 ? s.objects.find((o) => o.cls === me.pet.attention && o.present && o.on === -1) : undefined;
+        const atIt = !!under && apart(under, me.pet) < 1.5;
+        const onTop = me.pet.perch < 0 && (inBed || (atIt && (pose.stand === BED_TOP || pose.stand === TRAMPOLINE_TOP))) ? (pose.stand === TRAMPOLINE_TOP ? ON_TRAMPOLINE : ON_BED) : null;
+        const stand = !onTop && (pose.stand === BED_TOP || pose.stand === TRAMPOLINE_TOP) ? 0 : pose.stand / PX;
+        live.z += (depthOf(me, s) - live.z) * ease;
+        // Which way it is going over the floor, from how it just moved (the rules only say left or right).
+        const went = Math.hypot(live.x - wasX, live.z - wasZ);
+        if (went > 0.004) live.way = Math.atan2(live.x - wasX, live.z - wasZ);
+        stood.push({ me, pose, live, x: live.x, y: onTop ?? stand, z: live.z, r: me.genome.look.size, aside: 0, back: 0, went });
       }
       // Two never stand inside each other (Rob, 11/27: "the critters can currently completely overlap each other").
-      // The rules can have both at one place: on the floor each has its own lane, a body apart. Where there is one
-      // lane only (a shelf, the platform, the ladder) they step apart sideways. For looks: the rules don't know.
+      // The rules can still have both at one place (walking round each other is a later slice), so here each steps
+      // half the shortfall away from the other, along the line between them. For looks: the rules don't know.
       for (let i = 0; i < stood.length; i++) {
         for (let j = i + 1; j < stood.length; j++) {
           const a = stood[i]!;
           const b = stood[j]!;
           const need = (a.r + b.r) * 0.98;
           if (Math.abs(a.y - b.y) > need * 0.8) continue;
-          const dz = b.z - a.z;
-          // (And never one straight behind the other, where the one in front would hide the other's face: at least
-          // two thirds of a body to the side.)
-          const apart = Math.max(Math.abs(dz) < need ? Math.sqrt(need * need - dz * dz) : 0, need * 0.65);
           const dx = b.x - a.x;
-          if (Math.abs(dx) >= apart) continue;
-          // (Which side each takes: the side it is already on; at the very same place, the lower id to the left.)
-          const side = Math.abs(dx) > 0.02 ? Math.sign(dx) : a.live.aside <= b.live.aside ? 1 : -1;
-          const short = (apart - Math.abs(dx)) / 2;
-          a.aside -= side * short;
-          b.aside += side * short;
+          const dz = b.z - a.z;
+          const d = Math.hypot(dx, dz);
+          if (d >= need) continue;
+          // (At the very same place: side by side along the room, the one that was already to the left staying there.)
+          const ux = d > 0.02 ? dx / d : a.live.aside <= b.live.aside ? 1 : -1;
+          const uz = d > 0.02 ? dz / d : 0;
+          const short = (need - d) / 2;
+          a.aside -= ux * short;
+          a.back -= uz * short;
+          b.aside += ux * short;
+          b.back += uz * short;
         }
       }
       let first = true;
@@ -854,42 +943,57 @@ export function buildRoom(s: SimState): Room3D {
       for (const c of stood) {
         const { me, pose, live } = c;
         live.aside += (c.aside - live.aside) * Math.min(1, dt * 6);
+        live.back += (c.back - live.back) * Math.min(1, dt * 6);
         const x = live.x + live.aside;
-        // It walks along the room, but turned three-quarters toward the side the camera is on, so its face shows from
-        // the front of the room or from behind it; called, it faces the camera; climbing, the wall.
+        const z = live.z + live.back;
+        // Which way it faces (RR). Walking, the way it is going over the floor, whatever that shows of it. Doing
+        // something to a thing, toward the thing. Otherwise the side the rules say, turned three-quarters toward the
+        // camera. And standing still it never turns its back squarely on you: its face is how its feelings read.
+        // Called, it faces the camera; climbing, the ladder.
         const along = me.pet.facing >= 0 ? 1 : -1;
-        const side = along * (pose.puppet.action === 'walking' ? 1.05 : 0.7);
-        const want = pose.puppet.front ? yaw : pose.puppet.action === 'climbing' ? Math.PI : cz >= 0 ? side : Math.PI - side;
+        const walking = pose.puppet.action === 'walking' && c.went > 0.004 && !Number.isNaN(live.way);
+        const eyed = me.pet.attention >= 0 && me.pet.phase === 'act' && !me.pet.asleep ? spots.get(s.objects.find((o) => o.cls === me.pet.attention && o.present)?.id ?? -1) : undefined;
+        let want: number;
+        if (pose.puppet.front) want = yaw;
+        else if (pose.puppet.action === 'climbing') want = Math.PI;
+        else if (walking) want = live.way;
+        else {
+          const toIt = eyed && Math.hypot(eyed.x - x, eyed.z - z) > 0.3 ? Math.atan2(eyed.x - x, eyed.z - z) : cz >= 0 ? along * 0.7 : Math.PI - along * 0.7;
+          // (No more than a bit past side-on to the camera.)
+          const off = Math.atan2(Math.sin(toIt - yaw), Math.cos(toIt - yaw));
+          want = yaw + Math.max(-1.95, Math.min(1.95, off));
+        }
         if (Number.isNaN(live.heading)) live.heading = want;
         // (The short way round.)
         const turn = Math.atan2(Math.sin(want - live.heading), Math.cos(want - live.heading));
         live.heading += turn * Math.min(1, dt * 7);
-        live.body.group.position.set(x, c.y, live.z);
+        live.body.group.position.set(x, c.y, z);
         live.body.group.rotation.y = live.heading;
         live.body.update({ ...pose.puppet, time });
-        live.at = { x, y: c.y + ((pose.lift ?? 0) / PX) + c.r * 1.05, z: live.z, r: c.r * 1.1 };
+        live.at = { x, y: c.y + ((pose.lift ?? 0) / PX) + c.r * 1.05, z, r: c.r * 1.1 };
         // Called or tapped: a ring under it, wide at first and closing in as it fades.
         const attending = me.pet.dead ? 0 : Math.max(me.brain.called, me.brain.selected);
         live.called.visible = attending > 0.05;
         if (live.called.visible) {
-          live.called.position.set(x, c.y + OVER, live.z);
+          live.called.position.set(x, c.y + OVER, z);
           live.called.scale.setScalar(c.r * (1.24 + (1 - attending) * 0.6));
           (live.called.material as MeshBasicMaterial).opacity = Math.min(0.7, attending);
         }
         // With two in the room, the selected one has the double ring at its feet.
         if (two && me === sel && !me.pet.dead) {
           chosen.visible = true;
-          chosen.position.set(x, c.y + OVER * 0.7, live.z);
+          chosen.position.set(x, c.y + OVER * 0.7, z);
           chosen.scale.setScalar(c.r * 1.16 + 0.16);
         }
         if (first && !me.pet.dead) {
-          focus = live.x;
+          focus.x = live.x;
+          focus.z = live.z;
           first = false;
         }
       }
       // What the selected critter is looking at: the dashed ring under that thing, going round.
-      const eyed = sel && !sel.pet.dead && sel.pet.attention >= 0 ? s.objects.find((o) => o.cls === sel.pet.attention) : undefined;
-      const under = eyed ? spots.get(eyed.id) : undefined;
+      const eyedThing = sel && !sel.pet.dead && sel.pet.attention >= 0 ? s.objects.find((o) => o.cls === sel.pet.attention) : undefined;
+      const under = eyedThing ? spots.get(eyedThing.id) : undefined;
       attend.visible = !!under;
       pointRing.visible = false;
       if (under && sel) {
@@ -913,24 +1017,41 @@ export function buildRoom(s: SimState): Room3D {
         lives.delete(id);
       }
     },
-    focusX: () => focus,
+    focus: () => focus,
+    roomZ,
+    floorZ: Z,
+    depth: ROOM_DEPTH,
     handles(): Handle[] {
-      const st = self.state.structure;
+      const now = self.state;
+      const st = now.structure;
       if (!st) return [];
       const out: Handle[] = [];
       for (const piece of ['highShelf', 'lowShelf'] as const) {
         const d = PIECE_DEFS[piece];
         const half = (d.half * PX_PER_UNIT) / PX;
         const y = d.height * RU - 0.13;
-        out.push({ piece, a: { x: X(st[piece]) - half, y, z: LANE.shelf + 0.6 }, b: { x: X(st[piece]) + half, y, z: LANE.shelf + 0.6 }, near: 0.45 });
+        const z = pieceZ(piece, now) + (pieces?.[piece].hung ? BOARD.wall : BOARD.free) - 0.15;
+        out.push({ piece, a: { x: X(st[piece]) - half, y, z }, b: { x: X(st[piece]) + half, y, z }, near: 0.45 });
       }
       {
         const d = PIECE_DEFS.stoop;
         const half = (d.half * PX_PER_UNIT) / PX;
-        const z = (LANE.things + ROOM_DEPTH) / 2 - 0.5;
-        out.push({ piece: 'stoop', a: { x: X(st.stoop) - half, y: d.height * RU, z }, b: { x: X(st.stoop) + half, y: d.height * RU, z }, near: 1.5 });
+        const z = pieceZ('stoop', now);
+        out.push({ piece: 'stoop', a: { x: X(st.stoop) - half, y: d.height * RU, z }, b: { x: X(st.stoop) + half, y: d.height * RU, z }, near: 1.2 });
       }
-      out.push({ piece: 'ladder', a: { x: X(st.ladder), y: 0, z: LANE.ladderFoot }, b: { x: X(st.ladder), y: ladderTop, z: LANE.shelf + 0.5 }, near: 0.5 });
+      const line = ladderLine(now);
+      out.push({ piece: 'ladder', a: { x: X(st.ladder), y: 0, z: line.foot }, b: { x: X(st.ladder), y: ladderTop, z: line.top }, near: 0.5 });
+      return out;
+    },
+    surfaces(): Surface3D[] {
+      const now = self.state;
+      const out: Surface3D[] = [];
+      const line = (on: number, mid: number, half: number, y: number, z: number): void => void out.push({ on, a: { x: mid - half, y, z }, b: { x: mid + half, y, z } });
+      if (now.structure) {
+        for (const [piece, on] of [['highShelf', HIGH_SHELF], ['lowShelf', LOW_SHELF]] as const) line(on, X(now.structure[piece]), (PIECE_DEFS[piece].half * PX_PER_UNIT) / PX, PIECE_DEFS[piece].height * RU, pieceZ(piece, now));
+      }
+      (now.wallSpots ?? []).forEach((x, i) => line(-5 - i, X(x), 0.3, spotY + 0.2, Z_BACK));
+      for (const o of now.objects) if (o.kind === 'platform' && o.present) line(o.id, X(o.x), slabW / 2, platformY, Z(o.z));
       return out;
     },
     targets(): Target[] {

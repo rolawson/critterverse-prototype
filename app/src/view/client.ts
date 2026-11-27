@@ -7,7 +7,7 @@
 // A desktop wrapper for Steam would load this same page.
 
 import { TICK_HZ, createSim, deserializeWithNotes, inspect, selectedCritter, serialize, step } from '../core/index.ts';
-import type { Command, LoadNotes, SimEvent, SimState, Thinking } from '../core/index.ts';
+import type { Command, LoadNotes, RoomName, SimEvent, SimState, Thinking } from '../core/index.ts';
 
 export interface Frame {
   /** Read-only by convention. The view never writes to it. */
@@ -42,12 +42,16 @@ export class LocalSimClient implements SimClient {
   private accumulator = 0;
   private last = 0;
 
-  constructor(seedOrSave: number | string) {
+  /** The room a new game here is born into: the full room, unless the page says another (RR: the 3D page's roaming room). */
+  private readonly room: RoomName;
+
+  constructor(seedOrSave: number | string, room: RoomName = 'full') {
+    this.room = room;
     if (typeof seedOrSave === 'string') {
       const loaded = deserializeWithNotes(seedOrSave);
       this.state = loaded.state;
       this.loadNotes = loaded.notes;
-    } else this.state = createSim(seedOrSave, undefined, 'full');
+    } else this.state = createSim(seedOrSave, undefined, room);
   }
 
   send(command: Command): void {
@@ -63,7 +67,7 @@ export class LocalSimClient implements SimClient {
   }
 
   reset(seed: number): void {
-    this.state = createSim(seed, undefined, 'full');
+    this.state = createSim(seed, undefined, this.room);
     this.queue = [];
     this.accumulator = 0;
   }

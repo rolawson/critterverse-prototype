@@ -18,7 +18,8 @@
 // speed read-out stays.
 
 import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
-import { TICK_HZ, canGoInIcebox, inIcebox, living, meaningOf } from '../core/index.ts';
+import { TICK_HZ, canGoInIcebox, inIcebox, living, meaningOf, wallSpotIndex } from '../core/index.ts';
+import { canGoOnWall } from '../core/world.ts';
 import type { SimState } from '../core/index.ts';
 import { harmFrom, setHarmDial } from '../core/harm.ts';
 import { setEffectOverrides } from '../core/overrides.ts';
@@ -32,15 +33,15 @@ import { HARM_LOCAL_KEY, readHarmPct } from '../view/harmlocal.ts';
 import { iconSvg } from '../view/icons.ts';
 import { selectedOf } from '../view/render/critter.ts';
 import { badgeSpot, drawBadge } from '../view/render/overlays.ts';
-import { canGoUp, iceboxAt, nearPet, surfaceAt } from '../view/render/hit.ts';
+import { canGoUp } from '../view/render/hit.ts';
 import { clunk } from '../view/render/sources.ts';
 import { noteTap } from '../view/render/reach.ts';
-import { FLOOR_Y, pxToRoom, roomToPx } from '../view/render/stage.ts';
+import { pxToRoom, roomToPx } from '../view/render/stage.ts';
 import { ACTIONS, LOW_STATES, STATES, drawPuppet } from '../view/puppet.ts';
 import type { PuppetAction, PuppetPose, PuppetState } from '../view/puppet.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
-import { ROOM_DEPTH, buildRoom } from './room3d.ts';
+import { buildRoom } from './room3d.ts';
 import { makeSound } from './sound3d.ts';
 import type { Room3D, Target } from './room3d.ts';
 
@@ -174,10 +175,12 @@ function start(): void {
   let mode: Mode = new URLSearchParams(location.search).get('view') === 'lab' ? 'lab' : 'room';
   let room: Room3D | null = null;
   let latest: SimState | null = null;
-  let pan = 0;
+  /** Where the camera looks on the floor: along the room, and from the back wall (RR: it slides both ways). */
+  const pan = { x: 0, z: 0 };
   let draggedAt = -1e9;
-  const ROOM_SAVE = 'critters.3d.save';
-  const GAME_SAVE = 'critters.save.v2';
+  // (RR: the roaming room has its own save. The 3D page's save from before it, `critters.3d.save`, and the flat game's
+  // are in other rooms, and a critter can't be moved between rooms yet; both are left as they are.)
+  const ROOM_SAVE = 'critters.3d.roam.save';
   const read = (key: string): string | null => {
     try {
       return localStorage.getItem(key);
@@ -186,18 +189,18 @@ function start(): void {
     }
   };
   const startGame = (): LocalSimClient => {
-    // Its own save first; else a copy of the flat game's (the same pair, where this browser has them); else newborns.
+    // Its own save; else newborns, in the roaming room.
     // (`?new=1` starts from newborns and keeps nothing, for checking: the saved game is left as it was.)
-    for (const key of asked.has('new') ? [] : [ROOM_SAVE, GAME_SAVE]) {
+    for (const key of asked.has('new') ? [] : [ROOM_SAVE]) {
       const save = read(key);
       if (!save) continue;
       try {
-        return new LocalSimClient(save);
+        return new LocalSimClient(save, 'roam');
       } catch {
         /* a save this build can't read: try the next */
       }
     }
-    const fresh = new LocalSimClient((Date.now() % 1_000_000) | 0);
+    const fresh = new LocalSimClient((Date.now() % 1_000_000) | 0, 'roam');
     // A pair, as the flat game has had since C1a.
     fresh.send({ type: 'add' });
     return fresh;
@@ -306,8 +309,10 @@ function start(): void {
   // (`?turn=` opens it that many quarter turns round, for checking.)
   let yaw = Math.PI / 7 + (Number(asked.get('turn')) || 0) * (Math.PI / 2);
   let yawGoal = yaw;
+  // (RR: far enough out to see the whole roaming room on a phone.)
+  const ZOOM_OUT = 0.32;
   // (`?zoom=` opens it that much closer, for checking a thing.)
-  let zoom = Math.min(3, Math.max(0.6, Number(asked.get('zoom')) || 1));
+  let zoom = Math.min(3, Math.max(ZOOM_OUT, Number(asked.get('zoom')) || 1));
   /** How much of the world has to fit: across, and up and down. One critter close up, the row of five, or the room. */
   const SPANS = { one: { w: 4.4, h: 4.6, y: 1.25 }, five: { w: 13.5, h: 6, y: 1.1 }, room: { w: 8.4, h: 10.2, y: 3.4 } };
   let span = SPANS.one;
@@ -377,11 +382,12 @@ function start(): void {
         yawGoal -= dx * 0.012;
         yaw = yawGoal;
       } else {
-        // In the room a drag slides along it, the way the picture moves under the finger.
-        // (Whichever way the camera stands: seen from an end, the room runs up the screen, so up and down slide it.)
+        // In the room a drag slides over the floor both ways (RR), the way the picture moves under the finger,
+        // whichever way the camera stands: across the screen is across the view, up and down is nearer and further.
         const perPixel = (camera.right - camera.left) / (wrap.clientWidth || 1);
-        const dy = e.clientY - was.y;
-        pan -= perPixel * (dx * Math.cos(yaw) + (dy * Math.sin(yaw)) / Math.sin(TILT));
+        const dy = (e.clientY - was.y) / Math.sin(TILT);
+        pan.x -= perPixel * (dx * Math.cos(yaw) + dy * Math.sin(yaw));
+        pan.z -= perPixel * (dy * Math.cos(yaw) - dx * Math.sin(yaw));
         draggedAt = performance.now();
       }
     }
@@ -389,7 +395,7 @@ function start(): void {
     if (touches.size === 2) {
       const [a, b] = [...touches.values()] as [{ x: number; y: number }, { x: number; y: number }];
       const apart = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinch > 0) zoom = Math.min(3, Math.max(0.6, (zoom * apart) / pinch));
+      if (pinch > 0) zoom = Math.min(3, Math.max(ZOOM_OUT, (zoom * apart) / pinch));
       pinch = apart;
     }
   });
@@ -527,80 +533,116 @@ function start(): void {
     return hit ? { hit, score: best } : null;
   }
 
-  // Dragging (E2): press on a thing and move, and it is in your hand, going where the finger goes; let go and it is put
-  // down there: on the floor, up on a shelf, the platform or a wall spot, into the ice box, or (food) to a critter's
-  // mouth. The rules for where it lands are the flat game's own, asked with the same stage point the flat game would
-  // have had. Seen from the front or the back you can lift it; seen from an end of the room you can only slide it.
+  // Dragging (E2): press on a thing and move, and it is in your hand, going where the finger goes over the floor (RR:
+  // both ways); let go and it is put down there. With the finger on a shelf, the platform or a wall spot it goes up on
+  // that; on the ice box, into it; food on a critter, to its mouth. Which of those the finger is on is judged on the
+  // picture, as a tap is.
   interface Grab {
     id: number;
     /** How far above its foot the finger took hold, so it doesn't jump. */
     off: number;
-    z: number;
-    y: number;
-    /** Where the finger is in the room now: along it, and how high. */
+    /** Where its foot is on the floor now: along the room, and from the back wall. */
     x: number;
-    up: number;
+    z: number;
+    /** Where the finger is on the picture. */
+    px: number;
+    py: number;
     sentAt: number;
     sentX: number;
+    sentZ: number;
   }
+  /** How high a carried thing's foot hangs over the floor. */
+  const HOVER = 0.35;
   function grabAt(clientX: number, clientY: number): Grab | null {
     const pick = pickAt(clientX, clientY);
-    // (Squarely on a thing: a press beside it is a tap, or the start of a slide along the room.)
+    // (Squarely on a thing: a press beside it is a tap, or the start of a slide over the floor.)
     if (!pick || pick.hit.kind !== 'thing' || pick.score > 0.8) return null;
     const t = pick.hit;
-    return { id: t.id, off: t.y - t.foot, z: t.z, y: t.y, x: t.x, up: t.y, sentAt: 0, sentX: NaN };
+    return { id: t.id, off: t.y - t.foot, x: t.x, z: t.z, px: 0, py: 0, sentAt: 0, sentX: NaN, sentZ: NaN };
   }
   const ray = { from: new Vector3(), way: new Vector3() };
-  function carryTo(g: Grab, clientX: number, clientY: number): void {
-    if (!room || !latest) return;
+  /** Where the finger's line meets the level `y` units up: a spot over the floor. */
+  function floorAt(clientX: number, clientY: number, y: number): { x: number; z: number } {
     const box = wrap.getBoundingClientRect();
     ray.from.set(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2, -1).unproject(camera);
     camera.getWorldDirection(ray.way);
-    if (Math.abs(Math.cos(yaw)) >= 0.5) {
-      // Front or back: the finger moves in the upright sheet the thing stands in.
-      const k = (g.z - ray.from.z) / ray.way.z;
-      g.x = ray.from.x + ray.way.x * k;
-      g.up = Math.max(0, ray.from.y + ray.way.y * k);
-    } else {
-      // From an end: along the room only, at the height it was taken at.
-      const k = (g.y - ray.from.y) / ray.way.y;
-      g.x = ray.from.x + ray.way.x * k;
-      g.up = g.y;
-    }
-    g.x = Math.min(room.width - 0.3, Math.max(0.3, g.x));
+    const k = (y - ray.from.y) / ray.way.y;
+    return { x: ray.from.x + ray.way.x * k, z: ray.from.z + ray.way.z * k };
+  }
+  function carryTo(g: Grab, clientX: number, clientY: number): void {
+    if (!room || !latest) return;
+    const box = wrap.getBoundingClientRect();
+    g.px = clientX - box.left;
+    g.py = clientY - box.top;
+    // The point it was taken by stays under the finger, a little off the floor.
+    const at = floorAt(clientX, clientY, HOVER + g.off);
+    g.x = Math.min(room.width - 0.3, Math.max(0.3, at.x));
+    g.z = Math.min(room.depth - 0.3, Math.max(0.3, at.z));
     open = null;
-    room.carry = { id: g.id, x: g.x, y: Math.max(0, g.up - g.off) };
+    room.carry = { id: g.id, x: g.x, y: HOVER, z: g.z };
     draggedAt = performance.now();
     // Only news is sent: a hand at rest needs none.
     const x = pxToRoom(g.x * 50);
+    const z = room.roomZ(g.z);
     const now = performance.now();
-    if (Math.abs(x - g.sentX) < 0.5 && now - g.sentAt < 250) return;
+    if (Math.abs(x - g.sentX) < 0.5 && Math.abs(z - g.sentZ) < 0.5 && now - g.sentAt < 250) return;
     g.sentAt = now;
     g.sentX = x;
-    client.send({ type: 'hold', id: g.id, x });
+    g.sentZ = z;
+    client.send({ type: 'hold', id: g.id, x, z });
+  }
+  /** How near a point on the picture is to the line from a to b in the room, in page pixels. */
+  function nearLine(px: number, py: number, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number {
+    const p = { ...onScreen(a.x, a.y, a.z) };
+    const q = { ...onScreen(b.x, b.y, b.z) };
+    const len2 = (q.x - p.x) ** 2 + (q.y - p.y) ** 2 || 1;
+    const u = Math.min(1, Math.max(0, ((px - p.x) * (q.x - p.x) + (py - p.y) * (q.y - p.y)) / len2));
+    return Math.hypot(px - (p.x + (q.x - p.x) * u), py - (p.y + (q.y - p.y) * u));
   }
   function letGo(cancelled: boolean): void {
     const g = press?.grab ?? dropping;
     dropping = null;
+    const held = room;
     if (room) room.carry = null;
-    if (!g || !latest || cancelled) {
+    if (!g || !latest || !held || cancelled) {
       client.send({ type: 'hold', id: -1 });
       return;
     }
     const o = latest.objects.find((t) => t.id === g.id);
     if (!o) return void client.send({ type: 'hold', id: -1 });
-    // The stage point the flat game would have had under the finger.
-    const px = g.x * 50;
-    const py = FLOOR_Y - g.up * 50;
+    const x = pxToRoom(g.x * 50);
+    const z = held.roomZ(g.z);
+    /** Is the finger on this critter or thing, on the picture? */
+    const on = (t: Target): boolean => {
+      const at = onScreen(t.x, t.y, t.z);
+      return Math.hypot(g.px - at.x, g.py - at.y) <= Math.max(26, t.r * perUnit());
+    };
+    const spots = held.targets();
+    // Food held to a critter: to its mouth.
     const food = o.kind === 'food' || o.kind === 'bread';
-    const onto = o.kind !== 'platform' && canGoUp(o.kind) ? surfaceAt(latest, px, py, o.kind) : null;
-    const fed = food ? nearPet(latest, px, py) : null;
+    const fed = food ? spots.find((t) => t.kind === 'critter' && on(t) && !latest!.critters.find((c) => c.id === t.id)?.pet.dead) : undefined;
+    // On the ice box: into it, if it fits.
     const holds = latest.critters[0]?.genome.world.iceboxHolds ?? 0;
     const fits = canGoInIcebox(o.kind) && !(o.kind === 'candle' && o.state === 'lit') && !inIcebox(latest, o.id) && (latest.icebox?.length ?? 0) < holds;
-    if (fed !== null) client.send({ type: 'feed', who: fed });
-    else if (fits && iceboxAt(latest, px, py) !== null) client.send({ type: 'icebox', id: o.id, put: true });
-    else if (onto !== null) client.send({ type: 'move', id: o.id, x: pxToRoom(px), onto });
-    else client.send({ type: 'move', id: o.id, x: pxToRoom(px) });
+    const box = latest.objects.find((t) => t.kind === 'icebox' && t.present);
+    const inBox = fits && !!box && spots.some((t) => t.kind === 'thing' && t.id === box.id && on(t));
+    // On a shelf, the platform or a wall spot (the torch alone goes on one): up on it. The nearest, if two are close.
+    let onto: number | null = null;
+    if (o.kind !== 'platform' && canGoUp(o.kind)) {
+      let best = Math.max(22, 0.42 * perUnit());
+      for (const sf of held.surfaces()) {
+        if (wallSpotIndex(sf.on) >= 0 && !canGoOnWall(o.kind)) continue;
+        const d = nearLine(g.px, g.py, sf.a, sf.b);
+        if (d < best) {
+          best = d;
+          onto = sf.on;
+        }
+      }
+    }
+    if (fed) client.send({ type: 'feed', who: fed.id });
+    else if (inBox) client.send({ type: 'icebox', id: o.id, put: true });
+    else if (onto !== null) client.send({ type: 'move', id: o.id, x, z, onto });
+    else client.send({ type: 'move', id: o.id, x, z });
   }
   // The room's pieces (E2): the stoop, the ladder and the two shelves slide along the room under the finger, from where
   // they were when the press began. Only news is sent, as for a thing held up.
@@ -632,11 +674,7 @@ function start(): void {
     let bestD = 1;
     for (const h of room.handles()) {
       // How far the finger is from the piece's line, on the screen, against how near counts.
-      const a = { ...onScreen(h.a.x, h.a.y, h.a.z) };
-      const b = { ...onScreen(h.b.x, h.b.y, h.b.z) };
-      const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
-      const u = Math.min(1, Math.max(0, ((px - a.x) * (b.x - a.x) + (py - a.y) * (b.y - a.y)) / len2));
-      const d = Math.hypot(px - (a.x + (b.x - a.x) * u), py - (a.y + (b.y - a.y) * u)) / Math.max(24, h.near * perUnit());
+      const d = nearLine(px, py, h.a, h.b) / Math.max(24, h.near * perUnit());
       if (d < bestD) {
         bestD = d;
         const y = (h.a.y + h.b.y) / 2;
@@ -973,7 +1011,7 @@ function start(): void {
     'wheel',
     (e) => {
       e.preventDefault();
-      zoom = Math.min(3, Math.max(0.6, zoom * Math.exp(-e.deltaY * 0.0015)));
+      zoom = Math.min(3, Math.max(ZOOM_OUT, zoom * Math.exp(-e.deltaY * 0.0015)));
     },
     { passive: false },
   );
@@ -1060,7 +1098,7 @@ function start(): void {
     el('mode').setAttribute('aria-label', inLab ? 'Go to the room' : 'Go to the lab');
     span = inLab ? (grouped ? SPANS.five : SPANS.one) : SPANS.room;
     if (inLab) target.x = target.z = 0;
-    canvas.setAttribute('aria-label', inLab ? 'A critter drawn in 3D. Drag to turn it.' : 'The room and its critters drawn in 3D. Drag to slide along the room.');
+    canvas.setAttribute('aria-label', inLab ? 'A critter drawn in 3D. Drag to turn it.' : 'The room and its critters drawn in 3D. Drag to slide over the floor.');
   }
   el('mode').addEventListener('click', () => {
     mode = mode === 'lab' ? 'room' : 'lab';
@@ -1154,11 +1192,14 @@ function start(): void {
         room = buildRoom(latest);
         scene.add(room.group);
         room.update(latest, t, dt, yaw);
-        pan = room.focusX();
-        // `?at=` (room units along the room) holds the camera there, for checking a place.
+        Object.assign(pan, room.focus());
+        // `?at=` (room units along the room) and `?deep=` (room units from the back wall) hold the camera there, for
+        // checking a place.
         const at = Number(asked.get('at') ?? NaN);
-        if (Number.isFinite(at)) {
-          pan = roomToPx(at) / 50;
+        const deep = Number(asked.get('deep') ?? NaN);
+        if (Number.isFinite(at) || Number.isFinite(deep)) {
+          if (Number.isFinite(at)) pan.x = roomToPx(at) / 50;
+          pan.z = Number.isFinite(deep) ? room.floorZ(deep) : room.depth / 2;
           draggedAt = Infinity;
         }
       }
@@ -1167,11 +1208,16 @@ function start(): void {
         const sel = shownNow.critters.length ? selectedOf(shownNow) : null;
         room.listening = typing || (!!sel && sel.lang.listening.tick >= 0 && shownNow.tick - sel.lang.listening.tick < TICK_HZ);
         room.update(shownNow, t, dt, yaw);
-        // It follows the first critter along the room, unless you slid it yourself in the last few seconds.
-        if (now - draggedAt > 6000) pan += (room.focusX() - pan) * Math.min(1, dt * 1.5);
-        pan = Math.min(room.width - 2, Math.max(2, pan));
-        target.x = pan;
-        target.z = ROOM_DEPTH / 2;
+        // It follows the first critter over the floor, both ways (RR), unless you slid it yourself in the last few seconds.
+        if (now - draggedAt > 6000) {
+          const to = room.focus();
+          pan.x += (to.x - pan.x) * Math.min(1, dt * 1.5);
+          pan.z += (to.z - pan.z) * Math.min(1, dt * 1.5);
+        }
+        pan.x = Math.min(room.width - 2, Math.max(2, pan.x));
+        pan.z = Math.min(room.depth - 1, Math.max(1, pan.z));
+        target.x = pan.x;
+        target.z = pan.z;
       }
     } else if (grouped) five.forEach((c, i) => c.update(pose(t + i * 0.9)));
     else one.update(pose(t));
