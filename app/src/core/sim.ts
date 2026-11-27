@@ -21,7 +21,7 @@ import { decide } from './decide.ts';
 import { tickLow } from './health.ts';
 import { tickFading, tickLearning, tickTraces } from './learning.ts';
 import { tickHolding, tickObjects, tickPerch } from './movement.ts';
-import { tickSocial } from './pair.ts';
+import { buildUpShare, tickSocial } from './pair.ts';
 import { newGlimmer, newObject, newStructure, newWallSpots } from './room.ts';
 import { tickBareView, tickHand, tickSeen } from './sight.ts';
 import { tickGlimmer } from './things/glimmers.ts';
@@ -122,7 +122,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     tickBodyHeat(s, me);
     // (A fever warms it and speeds sore and tired: H2b.)
     tickFever(s, me, ev);
-    tickChemistry(me);
+    // (EM: close to the other critter its loneliness doesn't build up at all.)
+    tickChemistry(me, buildUpShare(s, me));
     tickBareView(s, me);
     tickLow(s, me, ev);
   });

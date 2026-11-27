@@ -13,6 +13,7 @@ import type { DriveChanges } from './world.ts';
 import { climbTimesFor } from './heat.ts';
 import { feverClimbTimes } from './fever.ts';
 import { harmDial } from './harm.ts';
+import { driftOf } from './overrides.ts';
 
 /** Per-tick multiplier for something that halves every `halfLifeSec` seconds. */
 export function fadePerTick(halfLifeSec: number): number {
@@ -136,8 +137,15 @@ export function injectPunishment(me: Critter, amount: number): void {
   me.chem.punishment = clamp01(me.chem.punishment + amount);
 }
 
-/** One tick of the body's own clockwork: drives build up or fade, reward and punishment wear off. */
-export function tickChemistry(me: Critter): void {
+const LONELY = DRIVES.indexOf('loneliness');
+
+/**
+ * One tick of the body's own clockwork: drives build up or fade, reward and punishment wear off. `loneBuilds` (EM): how much of
+ * its loneliness's own build-up lands this tick, 1 normally and less (0 at the game's own setting) while the other critter is
+ * close by (pair.ts's `buildUpShare`). Cutting the build-up itself, rather than easing the feeling after it, is what keeps it
+ * exactly flat, at any harm dial and at any level.
+ */
+export function tickChemistry(me: Critter, loneBuilds = 1): void {
   const g = me.genome.chem;
   const dial = harmDial();
   for (let d = 0; d < DRIVES.length; d++) {
@@ -146,7 +154,9 @@ export function tickChemistry(me: Critter): void {
     // climb: a fade, and what things add or take away, are as they were. 1 inside the comfortable band.
     // (A fever, H2b: sore and tired climb faster by themselves too, on top of what its heat does.)
     const times = climbTimesFor(me, d) * feverClimbTimes(me, d);
-    let level = me.chem.drives[d] + (gene.driftPerSec > 0 ? gene.driftPerSec * times * dial : gene.driftPerSec) / TICK_HZ;
+    // (EM: Rob's own build-up for the feeling, if he set one, over the gene's.)
+    const drift = driftOf(DRIVES[d] as DriveName, gene.driftPerSec);
+    let level = me.chem.drives[d] + (drift > 0 ? drift * times * dial * (d === LONELY ? loneBuilds : 1) : drift) / TICK_HZ;
     // Once set off, upset and sore keep rising by themselves until something eases them (twelfth pass).
     if (gene.climbShare > 0 && me.chem.drives[d] > gene.climbsAbove) level += (gene.climbShare * times * dial * me.chem.drives[d]) / TICK_HZ;
     level *= fadePerTick(gene.halfLifeSec);

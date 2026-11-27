@@ -38,7 +38,7 @@
 import { defaultGenome, type Genome } from './genome.ts';
 import { harmDial } from './harm.ts';
 import { KIND_NAMES } from './kindnames.ts';
-import { effectKey, howOf, isNearby, type EffectField } from './overrides.ts';
+import { deathOf, driftOf, effectKey, howOf, isNearby, isYouAction, type EffectField } from './overrides.ts';
 import { DRIVES, FEELINGS, KINDS, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
 import { CLASS_DEFS, GRABBABLE, KIND_DEFS, ROOMS, VERB_DEFS, fruitCycleMin, plantFlowerMin, type Affordance, type DriveChanges } from './world.ts';
 import { effortOf, exertion } from './body.ts';
@@ -280,7 +280,7 @@ const EXTRAS: Extra[] = [
   },
   {
     who: 'body', how: 'a fever: how much faster sore and tired climb by themselves', per: 'second', modifier: true, lastsSec: (g) => g.sick.fever.lastsSec,
-    changes: (g) => Object.fromEntries(DRIVES.map((d) => [d, (g.sick.fever.climbs[d] - 1) * g.chem.drives[d].driftPerSec])) as DriveChanges,
+    changes: (g) => Object.fromEntries(DRIVES.map((d) => [d, (g.sick.fever.climbs[d] - 1) * driftOf(d, g.chem.drives[d].driftPerSec)])) as DriveChanges,
     when: (g) => `for about ${Math.round(g.sick.fever.lastsSec / 60)} min (${g.sick.fever.restTimes} times as fast while it rests); its body warms ${g.sick.fever.warmShare} of the way to hot too`,
   },
   // H1, TE3: how hot or cold it is speeds or slows how fast each feeling climbs by itself (Rob's table). It changes how
@@ -288,7 +288,7 @@ const EXTRAS: Extra[] = [
   // the other way round.
   {
     who: 'body', how: 'at the hot end: how much faster (or slower) each feeling climbs by itself', per: 'second', modifier: true,
-    changes: (g) => Object.fromEntries(DRIVES.map((d) => [d, g.heat.endTimes * g.heat.climbs[d] * g.chem.drives[d].driftPerSec])) as DriveChanges,
+    changes: (g) => Object.fromEntries(DRIVES.map((d) => [d, g.heat.endTimes * g.heat.climbs[d] * driftOf(d, g.chem.drives[d].driftPerSec)])) as DriveChanges,
     when: (g) => `past ${Math.round(g.heat.bandHigh * 100)}% hot, up to ×${1 + g.heat.endTimes} or ×${1 - g.heat.endTimes} at the end (upset and soreness: their own climb too, once set off); at the cold end the other way round`,
   },
   {
@@ -365,7 +365,7 @@ const EXTRAS: Extra[] = [
     who: 'thing', kind: 'plant', how: 'ate the flower while low: the cure that follows', per: 'second', lastsSec: (g) => g.world.flowerCureSec, quiet: [...DRIVES],
     changes: (g) => ALL(-g.world.flowerCurePerSec), floors: (g) => ALL(g.world.flowerCureFloor), every: flowerEvery,
     // (A minute of it would be 0.6, but it stops at the floor: at most from the death line, after the bite, down to it.)
-    atMost: (g) => ALL(Math.max(0, g.low.deathAt - g.world.flowerBite - g.world.flowerCureFloor)),
+    atMost: (g) => ALL(Math.max(0, deathOf('deathAt', g.low.deathAt) - g.world.flowerBite - g.world.flowerCureFloor)),
   },
   { who: 'thing', kind: 'plant', how: 'ate the flower while well: bitter', per: 'go', changes: (g) => ({ distress: g.world.flowerBitter }), when: () => 'only while it is in no low state', every: flowerEvery },
   // Glimmers (thirteenth pass): put down by a thing it goes with, the critter's own doing.
@@ -433,7 +433,8 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
   // 1. What each feeling does by itself.
   for (const d of DRIVES) {
     const gene = g.chem.drives[d];
-    if (gene.driftPerSec) out.push({ feeling: d, who: 'itself', source: 'By itself', how: 'builds up over a minute', amount: round(gene.driftPerSec * 60), per: 'minute', dose: round(gene.driftPerSec * 60), lastsSec: 60, quiet: true, when: '' });
+    const drift = driftOf(d, gene.driftPerSec);
+    if (drift) out.push({ feeling: d, who: 'itself', source: 'By itself', how: 'builds up over a minute', amount: round(drift * 60), per: 'minute', dose: round(drift * 60), lastsSec: 60, quiet: true, when: '' });
     if (gene.climbShare) {
       const at = g.low.above;
       const perMin = gene.climbShare * at * 60;
@@ -510,6 +511,11 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
     const source = x.who === 'you' ? 'You' : x.who === 'body' ? 'Its own body' : KIND_NAMES[x.kind as KindName];
     const how = typeof x.how === 'function' ? x.how(g) : x.how;
     add(x.who, source, how, x.changes(g), x.per, x.lastsSec ? x.lastsSec(g) : LASTS_SEC, x.quiet, x.when ? x.when(g) : '', x.floors?.(g), { verb: x.sleep ? 'sleep' : undefined, modifier: x.modifier, every: x.every?.(g), atMost: x.atMost?.(g), worn: x.worn, empties: x.empties });
+    // (EM: what you do, a pat, a scolding and your voice, are an action's numbers under `You`.)
+    if (isYouAction(source, how)) {
+      const raw = x.changes(g);
+      for (const r of out.slice(before)) if (typeof raw[r.feeling] === 'number') Object.assign(r, { field: 'drives', given: raw[r.feeling] });
+    }
     // What Rob can change under a key (overrides.ts's NEARBY): the game's number as its genome gives it, before any wear.
     if (isNearby(source, how)) {
       const raw = x.changes(g);
@@ -563,7 +569,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
  */
 export function sleepCycleMin(g: Genome = defaultGenome()): number {
   const t = g.chem.drives.tiredness;
-  const perMin = (t.driftPerSec * 60 + (exertion(g, g.body.walkEffortPerUnit * g.body.walkSpeed * 30 + effortOf(g, 'jump')).tiredness ?? 0)) * harmDial();
+  const perMin = (driftOf('tiredness', t.driftPerSec) * 60 + (exertion(g, g.body.walkEffortPerUnit * g.body.walkSpeed * 30 + effortOf(g, 'jump')).tiredness ?? 0)) * harmDial();
   if (perMin <= 0) return Infinity;
   return (g.body.sleepAbove - g.body.sleepWakeBelow) / perMin + (g.body.sleepMinSec + g.body.sleepMaxSec) / 2 / 60;
 }
@@ -584,14 +590,15 @@ function buildUp(
 
 function buildLine(g: Genome, d: DriveName, pace: number): { curve: number[]; buildFrom: number; lowInMin: number; lowAt: number; climbs: boolean } {
   const gene = g.chem.drives[d];
-  const climbs = gene.climbShare > 0 && gene.driftPerSec <= 0;
+  const drift = driftOf(d, gene.driftPerSec);
+  const climbs = gene.climbShare > 0 && drift <= 0;
   const from = climbs ? Math.min(1, gene.climbsAbove + 0.01) : gene.start;
   const fade = gene.halfLifeSec > 0 ? Math.pow(0.5, 1 / gene.halfLifeSec) : 1;
   let x = from;
   let low = -1;
   const curve = [round(x)];
   for (let sec = 1; sec <= 20 * 60; sec++) {
-    let next = x + gene.driftPerSec * pace * (gene.driftPerSec > 0 ? harmDial() : 1);
+    let next = x + drift * pace * (drift > 0 ? harmDial() : 1);
     if (gene.climbShare > 0 && x > gene.climbsAbove) next += gene.climbShare * x * harmDial();
     x = Math.min(1, Math.max(0, next * fade));
     if (low < 0 && x >= g.low.above) low = sec / 60;

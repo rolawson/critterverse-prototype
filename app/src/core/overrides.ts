@@ -49,17 +49,98 @@ export function isNearby(source: string, how: string): boolean {
   return Object.values(NEARBY).some(([s, h]) => s === source && h === how);
 }
 export function nearbyChanges(which: NearbyName, base: DriveChanges): DriveChanges {
-  if (!any) return base;
   const [source, how] = NEARBY[which];
+  return changesFor(source, how, 'nearby', base);
+}
+/** The feelings Rob set on one effect of one source (a feeling he set takes his number, 0 takes it away, one it doesn't touch is added). */
+function changesFor(source: string, how: string, field: EffectField, base: DriveChanges): DriveChanges {
+  if (!any) return base;
   let out: DriveChanges | null = null;
   for (const d of DRIVES) {
-    const v = overrides[effectKey(source, how, d, 'nearby')];
+    const v = overrides[effectKey(source, how, d, field)];
     if (typeof v !== 'number') continue;
     out = out ?? { ...base };
     if (v === 0) delete out[d];
     else out[d] = v;
   }
   return out ?? base;
+}
+
+/**
+ * What you do that isn't an action of the hand (EM, Rob 11/27): a pat, a scold and each thing you say, under the source `You`
+ * beside "came to your hand". Keys `You|a pat|loneliness|drives`, a minus easing and a plus raising, as for any action. The
+ * game's own numbers are the genome's (`chem.patLonelinessRelief` and so on); commands.ts reads them through `youChanges`.
+ */
+export const YOU = { pat: 'a pat', scold: 'a scolding', voice: 'your voice (anything you say)' } as const;
+export type YouName = keyof typeof YOU;
+export const YOU_SOURCE = 'You';
+export function isYouAction(source: string, how: string): boolean {
+  return source === YOU_SOURCE && Object.values(YOU).some((h) => h === how);
+}
+export function youChanges(which: YouName, base: DriveChanges): DriveChanges {
+  return changesFor(YOU_SOURCE, YOU[which], 'drives', base);
+}
+
+/**
+ * The other critter's company (EM). Its two actions (coming to it, nuzzling it) are the class's own, so they take Rob's
+ * numbers like any action's; the nuzzled one's relief and the stranger's fear are the same kind of key under the same source.
+ */
+export const COMPANY_SOURCE = KIND_NAMES.critter;
+export const NUZZLED_HOW = 'nuzzled by the other critter';
+export const STRANGER_HOW = 'a stranger close by';
+export const nuzzledChanges = (base: DriveChanges): DriveChanges => changesFor(COMPANY_SOURCE, NUZZLED_HOW, 'drives', base);
+/** How fast a stranger close by frightens it, a second (the genome's `strangerFearPerSec`), from Rob's number if he set one. */
+export function strangerFearPerSec(given: number): number {
+  return any ? overrides[effectKey(COMPANY_SOURCE, STRANGER_HOW, 'fear', 'drivesPerSec')] ?? given : given;
+}
+/** Is this one of the company effects that has no action behind it (so the page lists it by its own rows)? */
+export function isCompanyEffect(source: string, how: string): boolean {
+  return source === COMPANY_SOURCE && (how === NUZZLED_HOW || how === STRANGER_HOW);
+}
+/** Numbers of the company with no feeling in them: key `Company|buildUpCancelled`. */
+export const COMPANY_NAMES = ['strangerFearMax', 'buildUpCancelled'] as const;
+export type CompanyName = (typeof COMPANY_NAMES)[number];
+/** The game's own: close by, loneliness doesn't build up at all (the whole of it is cancelled). */
+export const COMPANY_GIVEN: Record<CompanyName, number> = { strangerFearMax: 0.25, buildUpCancelled: 1 };
+export const COMPANY_LIMITS = { min: 0, max: 1 };
+export const companyKey = (name: CompanyName): string => `Company|${name}`;
+export const companyKeyName = (key: string): CompanyName | null => COMPANY_NAMES.find((n) => companyKey(n) === key) ?? null;
+/** Rob's number for the company if he set one, else the game's (`given`). */
+export function companyOf(name: CompanyName, given: number): number {
+  if (!any) return given;
+  const v = overrides[companyKey(name)];
+  return typeof v === 'number' ? v : given;
+}
+
+/**
+ * How fast each feeling builds up by itself, a second (`chem.drives.<feeling>.driftPerSec`): key `Build-up|hunger`. Read
+ * wherever the game reads the gene (chemistry, pair, balance), so it reaches critters already alive.
+ */
+export const BUILD_LIMITS = { min: 0, max: 0.05 };
+export const buildUpKey = (d: DriveName): string => `Build-up|${d}`;
+export function buildUpKeyFeeling(key: string): DriveName | null {
+  return DRIVES.find((d) => buildUpKey(d) === key) ?? null;
+}
+/** Rob's build-up for a feeling if he set one, else the game's (`given`, the gene's `driftPerSec`). */
+export function driftOf(d: DriveName, given: number): number {
+  if (!any) return given;
+  const v = overrides[buildUpKey(d)];
+  return typeof v === 'number' ? v : given;
+}
+
+/**
+ * The death clock (`low.deathAt`, `low.deathAfterSec`): keys `Death clock|deathAt` (the level, 0.5 to 1) and
+ * `Death clock|deathAfterSec` (how long it must stay there, 30 to 1800 s).
+ */
+export const DEATH_NAMES = ['deathAt', 'deathAfterSec'] as const;
+export type DeathName = (typeof DEATH_NAMES)[number];
+export const DEATH_LIMITS: Record<DeathName, { min: number; max: number }> = { deathAt: { min: 0.5, max: 1 }, deathAfterSec: { min: 30, max: 1800 } };
+export const deathKey = (name: DeathName): string => `Death clock|${name}`;
+export const deathKeyName = (key: string): DeathName | null => DEATH_NAMES.find((n) => deathKey(n) === key) ?? null;
+export function deathOf(name: DeathName, given: number): number {
+  if (!any) return given;
+  const v = overrides[deathKey(name)];
+  return typeof v === 'number' ? v : given;
 }
 /** How near a thing's nearby effect reaches: Rob's number if set. (Key `Fountain|nearby|range`.) */
 export function nearRangeOf(kind: 'fountain' | 'jambox', given: number): number {
