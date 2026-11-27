@@ -320,7 +320,7 @@ describe('C1a: affinity (MC3)', () => {
     expect(seen).toBeGreaterThan(0);
   });
 
-  it('at first a stranger close by frightens it a little; later, one it likes close by doesn't frighten it (and its loneliness doesn't build up close by, EM)', () => {
+  it('at first a stranger close by frightens it a little; later, one it likes close by does not frighten it (and its loneliness does not build up close by, EM)', () => {
     const s = pair(14);
     sideBySide(s);
     const [a] = s.critters;
