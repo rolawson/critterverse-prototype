@@ -1,7 +1,10 @@
 // Sounds (SN): the critters' voices. A word is a short melody of syllables, always the same for that word, so Rob can
 // come to know a word by ear; asked, the last syllable rises. Each critter has its own voice (in the game it will come
 // from the genome), and how it feels colours it: sore is lower and slower, scared is higher and shaky.
-// The three versions are three kinds of voice: A babble (a buzz through a mouth shape), B whistle, C thumb piano.
+// The three versions are three kinds of voice: A coo (a rounded note through a mouth shape), B ocarina, C thumb piano.
+// Rob, 11/27, on the first voices: "grating to listen to. not cute." His own picks had turned them lower, duller and
+// quieter. So every voice is now rounder (no buzz), comes in gently, scoops up into each note, sits lower and is quieter;
+// the cries no longer climb as high, and a scared voice trembles less.
 
 import type { Ctx } from './kit.ts';
 import { burst, filter, gain, hash, mulberry, ping, wobble } from './kit.ts';
@@ -99,10 +102,10 @@ export function wordNotes(word: string, asking: boolean): Note[] {
 /** Its cries, which are no words: delighted (two quick climbing chirps), hurt (one sharp falling yelp), in trouble (three slow sinking sighs). */
 export const CRIES: Record<'delighted' | 'hurt' | 'whimper', Note[]> = {
   delighted: [
-    { at: 0, dur: 0.09, from: 7, to: 12, vowel: 'i', onset: 'hard', gain: 1, harsh: 0, shake: 0 },
-    { at: 0.12, dur: 0.18, from: 12, to: 17, vowel: 'i', onset: 'none', gain: 1, harsh: 0, shake: 0 },
+    { at: 0, dur: 0.1, from: 4, to: 9, vowel: 'i', onset: 'soft', gain: 0.9, harsh: 0, shake: 0 },
+    { at: 0.13, dur: 0.2, from: 9, to: 12, vowel: 'i', onset: 'none', gain: 0.9, harsh: 0, shake: 0 },
   ],
-  hurt: [{ at: 0, dur: 0.27, from: 19, to: 6, vowel: 'a', onset: 'hard', gain: 1.1, harsh: 1, shake: 0 }],
+  hurt: [{ at: 0, dur: 0.26, from: 12, to: 4, vowel: 'a', onset: 'hard', gain: 1, harsh: 0.5, shake: 0 }],
   whimper: [
     { at: 0, dur: 0.3, from: 5, to: 3, vowel: 'u', onset: 'soft', gain: 0.6, harsh: 0, shake: 0.7 },
     { at: 0.42, dur: 0.32, from: 3, to: 1, vowel: 'u', onset: 'soft', gain: 0.6, harsh: 0, shake: 0.7 },
@@ -120,7 +123,7 @@ export const VOICE: Record<VoiceName, { note: number; mouth: number; pace: numbe
 export const MOOD: Record<Mood, { pitch: number; pace: number; bright: number; shake: number; sag: number; gain: number }> = {
   content: { pitch: 1, pace: 1, bright: 1, shake: 0, sag: 0, gain: 1 },
   sore: { pitch: 0.84, pace: 0.78, bright: 0.65, shake: 0.15, sag: -1.5, gain: 0.85 },
-  scared: { pitch: 1.2, pace: 1.25, bright: 1.15, shake: 1, sag: 0.5, gain: 0.9 },
+  scared: { pitch: 1.12, pace: 1.2, bright: 1, shake: 0.6, sag: 0.5, gain: 0.85 },
 };
 
 /** Where the mouth rings for each vowel (Hz): the two bands that make an "ah" an "ah". */
@@ -170,60 +173,66 @@ export function speak(c: Ctx, notes: Note[]): number {
   return end + (c.version === 'C' ? 0.35 : 0.08);
 }
 
-/** The pitch of a syllable over its length: a hard letter kicks it up for a moment, then it glides to where it ends. */
+/**
+ * The pitch of a syllable over its length: it scoops up into its note from a little below (a "mew"), then glides to
+ * where it ends. A hard letter starts on the note.
+ */
+const SCOOP = 2 ** (-2.5 / 12);
 function glide(p: AudioParam, s: Sung, times = 1): void {
   if (s.onset === 'hard') {
-    p.setValueAtTime(s.f0 * times * 1.22, s.t);
-    p.exponentialRampToValueAtTime(s.f0 * times, s.t + Math.min(0.03, s.dur * 0.3));
-  } else {
     p.setValueAtTime(s.f0 * times, s.t);
+  } else {
+    p.setValueAtTime(s.f0 * times * SCOOP, s.t);
+    p.exponentialRampToValueAtTime(s.f0 * times, s.t + Math.min(0.05, s.dur * 0.35));
   }
   p.exponentialRampToValueAtTime(s.f1 * times, s.t + s.dur);
 }
 /** How fast a syllable comes in. */
 function attackOf(s: Sung): number {
-  return s.onset === 'hard' ? 0.008 : s.onset === 'soft' ? 0.045 : 0.02;
+  return s.onset === 'hard' ? 0.015 : s.onset === 'soft' ? 0.05 : 0.03;
 }
 /** The loudness of a syllable over its length: in, held, out. With a tremble, it flutters. */
 function shape(c: Ctx, s: Sung, peak: number): GainNode {
   const env = gain(c, 0.0001, c.out);
   const attack = Math.min(attackOf(s), s.dur * 0.4);
-  const release = Math.min(0.07, s.dur * 0.4);
+  const release = Math.min(0.1, s.dur * 0.45);
   env.gain.setValueAtTime(0.0001, s.t);
   env.gain.exponentialRampToValueAtTime(peak, s.t + attack);
   env.gain.setValueAtTime(peak, s.t + s.dur - release);
   env.gain.exponentialRampToValueAtTime(0.0001, s.t + s.dur + 0.03);
   if (s.shake <= 0) return env;
   const flutter = gain(c, 1, env);
-  wobble(c, { rate: 11, depth: 0.4 * s.shake, t: s.t, until: s.t + s.dur + 0.05, to: flutter.gain });
+  wobble(c, { rate: 8, depth: 0.3 * s.shake, t: s.t, until: s.t + s.dur + 0.05, to: flutter.gain });
   return flutter;
 }
 /** A hiss before the vowel ("s", "f", "h"). */
 function hiss(c: Ctx, s: Sung): void {
-  if (s.onset === 'hiss') burst(c, { t: s.t - 0.04, dur: 0.06, peak: 0.05 * s.gain, type: 'highpass', f: 3500, q: 0.7, attack: 0.02 });
+  if (s.onset === 'hiss') burst(c, { t: s.t - 0.04, dur: 0.06, peak: 0.025 * s.gain, type: 'bandpass', f: 2600, q: 0.8, attack: 0.02 });
 }
 
-/** A: babble. A buzz through the shape of a mouth, so "ba", "bi" and "bo" sound different. */
+/** A: coo. A rounded note through the shape of a mouth, so "ba", "bi" and "bo" still sound different. No buzz. */
 function babble(c: Ctx, s: Sung): void {
-  const end = s.t + s.dur + 0.06;
-  const body = shape(c, s, 0.22 * s.gain);
-  const top = filter(c, 'lowpass', (3600 + 2600 * s.harsh) * s.bright, 0.5, body);
+  const end = s.t + s.dur + 0.1;
+  const body = shape(c, s, 0.2 * s.gain);
+  const top = filter(c, 'lowpass', (2000 + 1800 * s.harsh) * s.bright, 0.3, body);
   const [m1, m2] = MOUTH[s.vowel];
   // (A note above the mouth's low band would fall outside it and go thin: the band rides up to the note, as a singer's does.)
   const lowBand = Math.max(m1 * s.mouth, Math.min(s.f0, s.f1));
-  const low = filter(c, 'bandpass', lowBand, 4, gain(c, 1.5, top));
-  const high = filter(c, 'bandpass', m2 * s.mouth, 7, gain(c, 1.1, top));
-  const chest = gain(c, 0.1, top);
+  const low = filter(c, 'bandpass', lowBand, 2.2, gain(c, 1.2, top));
+  const high = filter(c, 'bandpass', m2 * s.mouth, 3, gain(c, 0.45, top));
+  // (Most of it is the note itself, straight through: that is what makes it round.)
+  const chest = gain(c, 0.4, top);
   // (A soft letter opens the mouth as it sounds: "m", "w".)
   if (s.onset === 'soft') {
     low.frequency.setValueAtTime(lowBand * 0.55, s.t);
     low.frequency.exponentialRampToValueAtTime(lowBand, s.t + Math.min(0.07, s.dur * 0.5));
   }
-  for (const [type, level] of [['sawtooth', 1], ['triangle', 0.5 - 0.4 * s.harsh]] as [OscillatorType, number][]) {
+  // (A little edge for the mouth to shape; more only in a yelp.)
+  for (const [type, level] of [['triangle', 1], ['sawtooth', 0.15 + 0.35 * s.harsh]] as [OscillatorType, number][]) {
     const osc = c.ac.createOscillator();
     osc.type = type;
     glide(osc.frequency, s);
-    wobble(c, { rate: 5.5 + 4 * s.shake, depth: s.f0 * (0.012 + 0.035 * s.shake), t: s.t + 0.04, until: end, to: osc.frequency });
+    wobble(c, { rate: 5.5 + 2.5 * s.shake, depth: s.f0 * (0.008 + 0.02 * s.shake), t: s.t + 0.04, until: end, to: osc.frequency });
     const src = gain(c, level, low);
     src.connect(high);
     src.connect(chest);
@@ -234,31 +243,25 @@ function babble(c: Ctx, s: Sung): void {
   hiss(c, s);
 }
 
-/** B: whistle. A clear note that bends into each syllable, with a little breath in it. An octave above the voice. */
+/** B: ocarina. A clear, soft note that scoops into each syllable, with a little breath in it. A fifth above the voice. */
 function whistle(c: Ctx, s: Sung): void {
-  const end = s.t + s.dur + 0.06;
-  const body = shape(c, s, 0.22 * s.gain);
-  const up = 2;
-  const bendFrom = s.vowel === 'i' || s.vowel === 'e' ? 0.86 : 1.1;
-  const voices: [OscillatorType, number, number][] = [['sine', 1, 1], ['triangle', 0.16 * s.bright, 1]];
+  const end = s.t + s.dur + 0.1;
+  const body = filter(c, 'lowpass', 3000 * s.bright, 0.3, shape(c, s, 0.2 * s.gain));
+  const up = 1.5;
+  const voices: [OscillatorType, number, number][] = [['sine', 1, 1], ['triangle', 0.1 * s.bright, 1]];
   // (A rough edge: a second note close beside the first, so they beat.)
-  if (s.harsh > 0) voices.push(['sine', 0.6 * s.harsh, 1.07]);
+  if (s.harsh > 0) voices.push(['sine', 0.4 * s.harsh, 1.05]);
   for (const [type, level, times] of voices) {
     const osc = c.ac.createOscillator();
     osc.type = type;
-    const p = osc.frequency;
-    const settle = s.t + Math.min(0.06, s.dur * 0.4);
-    p.setValueAtTime(s.f0 * up * times * (s.onset === 'hard' ? bendFrom * (bendFrom > 1 ? 1.1 : 0.92) : bendFrom), s.t);
-    p.exponentialRampToValueAtTime(s.f0 * up * times, settle);
-    p.exponentialRampToValueAtTime(s.f1 * up * times, s.t + s.dur);
-    wobble(c, { rate: 6 + 4 * s.shake, depth: s.f0 * up * (0.008 + 0.03 * s.shake), t: s.t + 0.04, until: end, to: p });
+    glide(osc.frequency, s, up * times);
+    wobble(c, { rate: 5.5 + 2.5 * s.shake, depth: s.f0 * up * (0.006 + 0.018 * s.shake), t: s.t + 0.04, until: end, to: osc.frequency });
     osc.connect(gain(c, level, body));
     osc.start(s.t);
     osc.stop(end);
   }
-  // Breath: hiss around the note itself.
-  burst(c, { t: s.t, dur: s.dur, peak: 0.07 * s.gain * (1 + s.shake + s.harsh) * Math.sqrt(s.bright), type: 'bandpass', f: s.f0 * up, q: 5, attack: 0.02 });
-  if (s.onset === 'hard') burst(c, { t: s.t, dur: 0.03, peak: 0.06 * s.gain, type: 'bandpass', f: s.f0 * up * 2, q: 2 });
+  // Breath: a little hiss around the note itself.
+  burst(c, { t: s.t, dur: s.dur, peak: 0.03 * s.gain * (1 + s.shake + s.harsh) * Math.sqrt(s.bright), type: 'bandpass', f: s.f0 * up, q: 5, attack: 0.03 });
   hiss(c, s);
 }
 
@@ -266,14 +269,14 @@ function whistle(c: Ctx, s: Sung): void {
 function pluck(c: Ctx, s: Sung): void {
   // (Soft, a tremble flutters the ring.)
   const to = s.shake > 0 ? gain(c, 1, c.out) : c.out;
-  if (s.shake > 0 && 'gain' in to) wobble(c, { rate: 12, depth: 0.5 * s.shake, t: s.t, until: s.t + s.dur + 0.6, to: (to as GainNode).gain });
+  if (s.shake > 0 && 'gain' in to) wobble(c, { rate: 8, depth: 0.35 * s.shake, t: s.t, until: s.t + s.dur + 0.6, to: (to as GainNode).gain });
   const ring = Math.max(0.14, s.dur * 1.6);
   const strike = (t: number, f: number, level: number, f1?: number): void => {
-    const peak = 0.28 * s.gain * level * (s.onset === 'soft' ? 0.85 : 1);
+    const peak = 0.24 * s.gain * level * (s.onset === 'soft' ? 0.85 : 1);
     ping(c, { f, f1, t, peak, ring, to });
     ping(c, { f: f * 2, t, peak: peak * 0.22, ring: ring * 0.45, to });
-    ping(c, { f: f * 5.4, t, peak: peak * 0.1 * s.bright * (1 + s.harsh), ring: 0.05, to });
-    if (s.onset === 'hard' || s.harsh > 0) burst(c, { t, dur: 0.008, peak: 0.07 * s.gain * (1 + s.harsh), type: 'bandpass', f: 3200 * Math.sqrt(s.bright), q: 1, to });
+    ping(c, { f: f * 5.4, t, peak: peak * 0.05 * s.bright * (1 + s.harsh), ring: 0.05, to });
+    if (s.onset === 'hard' || s.harsh > 0) burst(c, { t, dur: 0.008, peak: 0.035 * s.gain * (1 + s.harsh), type: 'bandpass', f: 2400 * Math.sqrt(s.bright), q: 1, to });
   };
   const ratio = s.f1 / s.f0;
   if (ratio > 1.12) {

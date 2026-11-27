@@ -16,7 +16,7 @@ import type { Extras, Knobs, LoopHandle, Mood, Pick as SoundPick, Picks, SoundDe
 import pictureData from './pictures.json';
 
 const pics = pictureData as Record<string, string>;
-const sound = createSound();
+const sound = createSound({ asMedia: true });
 
 // ---------- small helpers ----------
 

@@ -93,7 +93,11 @@ function context(ac: BaseAudioContext, out: AudioNode, t: number, k: Knobs, vers
   return { ac, out, t, k: mults(k), version, x, noise, rand: mulberry(seed), keep };
 }
 
-export function createSound(): Sound {
+/**
+ * `asMedia`: ask an iPhone to play even with its ring switch off (iOS 17 on). Only for a page with no microphone: the
+ * game listens too, and a page that says it only plays may lose its microphone.
+ */
+export function createSound(opts: { asMedia?: boolean } = {}): Sound {
   let ac: AudioContext | null = null;
   let master: AudioNode | null = null;
   let meter: AnalyserNode | null = null;
@@ -108,7 +112,7 @@ export function createSound(): Sound {
         // An iPhone's ring switch silences a page's sounds unless the page says it is playing something (iOS 17 on).
         const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
         try {
-          if (session) session.type = 'playback';
+          if (session && opts.asMedia) session.type = 'playback';
         } catch {
           // Not allowed here: the ring switch decides.
         }

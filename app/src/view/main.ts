@@ -9,6 +9,9 @@ import { harmDial, harmFrom, setHarmDial } from '../core/harm.ts';
 import { HARM_LOCAL_KEY, harmAtMax, harmAtMin, readHarmPct, stepHarmPct } from './harmlocal.ts';
 // Rob's own effect numbers, saved from the dashboard's edit mode (/dashboard/ on the dev server). Vite reloads this tab when the file changes.
 import effectNumbers from '../../effects.json';
+import soundPicks from '../../sounds.json';
+import { GROUPS, createGameSound } from '../sound/game.ts';
+import type { Ear, Switches } from '../sound/game.ts';
 import type { Frame } from './client.ts';
 import { describeMeaning } from './meaning.ts';
 import { applyEnglish, englishOn, onEnglish } from './aa.ts';
@@ -1168,7 +1171,7 @@ el('pause').addEventListener('click', () => {
   paused = !paused;
   client.setPaused(paused);
   showPaused();
-  syncTune();
+  syncSound();
 });
 
 // Speed cycles .5×, 1×, 2×, 4× and starts at 1× (speeds.ts).
@@ -1196,7 +1199,7 @@ function newPet(): void {
   client.send({ type: 'seen', on: !document.hidden });
   previous = null;
   closeBadges();
-  stopTune();
+  syncSound();
   el('death').hidden = true;
   critterUI.clearRows();
   cardUntil.clear();
@@ -1247,6 +1250,7 @@ function logEvents(events: SimEvent[]): void {
   let squeaked = false;
   const youActed = events.some((x) => x.type === 'moved' || x.type === 'toggled');
   const now = performance.now();
+  gameSound.hear(events, s, ear, soundQuiet());
   for (const e of events) {
     let worn = false;
     // What an event does besides being told: sounds, the death notice, the hints.
@@ -1260,7 +1264,7 @@ function logEvents(events: SimEvent[]): void {
       case 'died':
         // (With two, the notice waits until the last has gone: C1a.)
         if (living(s).length === 0) {
-          stopTune();
+          syncSound();
           showDeath(s);
         }
         break;
@@ -1272,9 +1276,7 @@ function logEvents(events: SimEvent[]): void {
         showCardOf(typeof e.who === 'number' ? e.who : s.selected);
         break;
       case 'music':
-        if (e.on) {
-          if (!paused) playTune();
-        } else stopTune();
+        syncSound();
         break;
       case 'thrown':
         thrownAt.set(s.objects.find((o) => o.kind === e.kind)?.id ?? -1, now);
@@ -1289,10 +1291,6 @@ function logEvents(events: SimEvent[]): void {
         break;
       case 'pressed':
         if (!e.gave) clunk.at = now / 1000;
-        break;
-      case 'squeak':
-        // (Every critter hears a squeak: once is enough.)
-        if (!squeaked) playSqueak();
         break;
     }
     const row = mapEvent(e, logCtx(s, youActed, squeaked, worn));
@@ -1365,118 +1363,54 @@ function hintForTapped(id: number): void {
 /** Things it threw, and when (for the arc they fly in). */
 const thrownAt = new Map<number, number>();
 
-/**
- * The jambox's tune: a short, soft melody made on the spot (no sound files), played over and over while it plays.
- * Like the squeak, silent until the first touch of the page.
- */
-let tuneTimer = 0;
-const TUNE: [number, number][] = [
-  [523.25, 0.3], [659.25, 0.3], [783.99, 0.3], [659.25, 0.3], [698.46, 0.45], [587.33, 0.3], [523.25, 0.6],
-  [392.0, 0.3], [440.0, 0.3], [523.25, 0.3], [587.33, 0.3], [659.25, 0.6], [523.25, 0.6],
-];
-/** The notes of the phrase now scheduled, and when (audio time) it ends. A new phrase never starts before that. */
-let phraseNodes: OscillatorNode[] = [];
-let phraseEnd = 0;
-function playPhrase(): void {
-  if (!audio || audio.state !== 'running') return;
-  try {
-    // Never on top of a phrase already scheduled: it starts when that one ends (or now, if it is over).
-    let t = Math.max(audio.currentTime + 0.05, phraseEnd);
-    phraseNodes = phraseNodes.filter((o) => o.context.currentTime < phraseEnd);
-    for (const [freq, len] of TUNE) {
-      const osc = audio.createOscillator();
-      const gain = audio.createGain();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.035, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + len * 0.9);
-      osc.connect(gain).connect(audio.destination);
-      osc.start(t);
-      osc.stop(t + len);
-      phraseNodes.push(osc);
-      t += len;
-    }
-    phraseEnd = t;
-  } catch {
-    // No sound here: the notes on the jambox still show it playing.
-  }
-}
-function jamPlaying(): boolean {
-  return !!latest && living(latest).length > 0 && latest.objects.find((o) => o.kind === 'jambox')?.state === 'playing';
-}
-function playTune(): void {
-  stopTune();
-  playPhrase();
-  const phraseMs = TUNE.reduce((a, [, len]) => a + len, 0) * 1000;
-  tuneTimer = window.setInterval(() => {
-    if (!jamPlaying() || document.hidden || paused) return stopTune();
-    playPhrase();
-  }, phraseMs);
-}
-function stopTune(): void {
-  window.clearInterval(tuneTimer);
-  tuneTimer = 0;
-  // Silence what is already scheduled too (paused, or turned off, mid-phrase).
-  for (const osc of phraseNodes) {
-    try {
-      osc.stop();
-    } catch {
-      // Already over.
-    }
-  }
-  phraseNodes = [];
-  phraseEnd = 0;
-}
-/**
- * Keep the tune in step with the game: playing while the box plays, the game is running and in view; silent otherwise.
- * It also starts the tune for a box that was already playing when a save loaded, once the player has touched the page
- * (browsers allow sound only after that), and again after Resume.
- */
-function syncTune(): void {
-  const want = jamPlaying() && !paused && !document.hidden;
-  if (!want) {
-    if (tuneTimer) stopTune();
-    return;
-  }
-  if (tuneTimer || !audio || audio.state !== 'running') return;
-  playTune();
-}
+// --- Sound (SN) ------------------------------------------------------------------------------------------------
 
 /**
- * The doll's squeak: a short rising chirp, made on the spot (no sound files). Browsers (Safari on a phone most of all)
- * only let a page make sound once the player has touched it, from inside that touch: so the sound is switched on at
- * the first press anywhere on the page, and a squeak before that is silent.
+ * The game's sounds (sound/game.ts): made on the spot, with no sound files, in the versions Rob kept on the sound board
+ * (sounds.json). Browsers (Safari on a phone most of all) only let a page make sound once the player has touched it,
+ * from inside that touch: so sound is switched on at the first press anywhere on the page, and anything before is silent.
+ * The three switches (the critters' voices, the things, the room's own sounds) are kept in this browser.
  */
-let audio: AudioContext | null = null;
-function unlockAudio(): void {
+const SOUND_KEY = 'critters.sound.v1';
+function savedSwitches(): Partial<Switches> {
   try {
-    audio ??= new AudioContext();
-    if (audio.state === 'suspended') void audio.resume();
+    const raw: unknown = JSON.parse(localStorage.getItem(SOUND_KEY) ?? '{}');
+    return raw && typeof raw === 'object' ? (raw as Partial<Switches>) : {};
   } catch {
-    // No sound in this browser.
+    return {};
   }
 }
-document.addEventListener('pointerdown', unlockAudio, { capture: true });
-function playSqueak(): void {
-  if (!audio || audio.state !== 'running') return;
-  try {
-    const t = audio.currentTime;
-    const osc = audio.createOscillator();
-    const gain = audio.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(900, t);
-    osc.frequency.exponentialRampToValueAtTime(1700, t + 0.08);
-    osc.frequency.exponentialRampToValueAtTime(1200, t + 0.16);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.12, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-    osc.connect(gain).connect(audio.destination);
-    osc.start(t);
-    osc.stop(t + 0.22);
-  } catch {
-    // No sound here (an old browser, or sound blocked): the log and the picture still say it squeaked.
-  }
+const gameSound = createGameSound(soundPicks, savedSwitches());
+document.addEventListener('pointerdown', () => gameSound.unlock(), { capture: true });
+/** Where a place in the room is for the player: left or right of the middle of the window, and farther the more it is off to a side. */
+const ear: Ear = (x) => {
+  const off = (roomToPx(x) - (camX + viewW / 2)) / (viewW / 2);
+  return { pan: Math.min(1, Math.max(-1, off * 0.8)), dist: Math.min(1, 0.12 + Math.abs(off) * 0.3) };
+};
+/** Nothing sounds while the game is paused or the page isn't showing. */
+function soundQuiet(): boolean {
+  return paused || document.hidden;
+}
+/**
+ * Keep the room's own sounds in step with the game: the tune while the jambox plays, the fountain while there is one;
+ * silent while paused or out of view. It also starts them for a save that loads with the box already playing, once the
+ * player has touched the page, and again after Resume.
+ */
+function syncSound(): void {
+  gameSound.room(latest, ear, soundQuiet());
+}
+for (const group of GROUPS) {
+  const box = el<HTMLInputElement>(`sound-${group}`);
+  box.checked = gameSound.switches()[group];
+  box.addEventListener('change', () => {
+    gameSound.set(group, box.checked);
+    try {
+      localStorage.setItem(SOUND_KEY, JSON.stringify(gameSound.switches()));
+    } catch {
+      // Storage is unavailable: the switch holds until the page closes.
+    }
+    syncSound();
+  });
 }
 
 
@@ -1676,7 +1610,7 @@ function bringBack(copy: KeptCopy): boolean {
   client.send({ type: 'seen', on: !document.hidden });
   previous = null;
   closeBadges();
-  stopTune();
+  syncSound();
   el('death').hidden = true;
   el('log').textContent = '';
   save();
@@ -1852,7 +1786,7 @@ function onFrame(frame: Frame): void {
     critterUI.update(s, frame.thinking, me, ownName(me) ?? `Critter ${me.id + 1}`, now, pairs);
     wordsUI.update(s, frame.thinking, me, other, debugBox.checked, (word) => client.send({ type: 'forget', word }));
     updateRoomTools(s);
-    syncTune();
+    syncSound();
     updateCard();
     refreshFeelPop(s);
     const sig = critterSig(me);
@@ -1869,7 +1803,7 @@ function onFrame(frame: Frame): void {
 document.addEventListener('visibilitychange', () => {
   client.send({ type: 'seen', on: !document.hidden });
   if (document.hidden && seedParam === null) save();
-  syncTune();
+  syncSound();
 });
 
 // While developing only: lets the browser console read the pet's state. Read-only by convention.

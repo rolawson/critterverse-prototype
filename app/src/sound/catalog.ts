@@ -4,11 +4,11 @@ import type { SoundDef } from './types.ts';
 
 export const CATALOG: SoundDef[] = [
   // --- Critters: the voice is the star. The three versions are three kinds of voice.
-  { id: 'say', family: 'critter', pic: 'critter-content', label: 'Says a word', loop: false, versions: ['babble', 'whistle', 'thumb piano'], uses: ['voice', 'mood', 'word'] },
-  { id: 'ask', family: 'critter', pic: 'critter-content', label: 'Asks', loop: false, versions: ['babble', 'whistle', 'thumb piano'], uses: ['voice', 'mood', 'word'] },
-  { id: 'cry-delighted', family: 'critter', pic: 'critter-content', label: 'Delighted', loop: false, versions: ['babble', 'whistle', 'thumb piano'], uses: ['voice', 'mood'] },
-  { id: 'cry-hurt', family: 'critter', pic: 'critter-pain', label: 'Hurt', loop: false, versions: ['babble', 'whistle', 'thumb piano'], uses: ['voice', 'mood'] },
-  { id: 'whimper', family: 'critter', pic: 'critter-distress', label: 'In trouble', loop: false, versions: ['babble', 'whistle', 'thumb piano'], uses: ['voice', 'mood'] },
+  { id: 'say', family: 'critter', pic: 'critter-content', label: 'Says a word', loop: false, versions: ['coo', 'ocarina', 'thumb piano'], uses: ['voice', 'mood', 'word'] },
+  { id: 'ask', family: 'critter', pic: 'critter-content', label: 'Asks', loop: false, versions: ['coo', 'ocarina', 'thumb piano'], uses: ['voice', 'mood', 'word'] },
+  { id: 'cry-delighted', family: 'critter', pic: 'critter-content', label: 'Delighted', loop: false, versions: ['coo', 'ocarina', 'thumb piano'], uses: ['voice', 'mood'] },
+  { id: 'cry-hurt', family: 'critter', pic: 'critter-pain', label: 'Hurt', loop: false, versions: ['coo', 'ocarina', 'thumb piano'], uses: ['voice', 'mood'] },
+  { id: 'whimper', family: 'critter', pic: 'critter-distress', label: 'In trouble', loop: false, versions: ['coo', 'ocarina', 'thumb piano'], uses: ['voice', 'mood'] },
 
   // --- What a thing does when it is used.
   { id: 'squeak', family: 'action', pic: 'doll-squeaking', label: 'Doll squeak', loop: false, versions: ['as in the game', 'squeeze and let go', 'low and round'], uses: [], inGame: true },

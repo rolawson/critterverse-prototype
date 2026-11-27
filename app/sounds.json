@@ -1,0 +1,19 @@
+{
+  "_readme": "Rob's picks from the sound board (data/sound-picks on the board's page), as the game plays them. Read 2026-11-27. The five critter sounds are version A with the sliders in the middle: the voices were remade after he called them grating, so his sliders for the old ones no longer fit, and one critter gets one kind of voice.",
+  "picks": {
+    "say": { "version": "A", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } },
+    "ask": { "version": "A", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } },
+    "cry-delighted": { "version": "A", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } },
+    "cry-hurt": { "version": "A", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } },
+    "whimper": { "version": "A", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } },
+    "squeak": { "version": "B", "knobs": { "pitch": 0.45, "length": 0.82, "bright": 0.75, "loud": 0.5 } },
+    "fountain": { "version": "B", "knobs": { "pitch": 0.44, "length": 0.25, "bright": 0, "loud": 0.48 } },
+    "tune": { "version": "C", "knobs": { "pitch": 0.45, "length": 0.31, "bright": 0.9, "loud": 0.51 } },
+    "drop-wood": { "version": "C", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } },
+    "drop-cloth": { "version": "C", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } },
+    "drop-ceramic": { "version": "B", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } },
+    "drop-rubber": { "version": "C", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } },
+    "alert-worst": { "version": "B", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } }
+  },
+  "updated": "2026-11-27T23:27:40.864Z"
+}
