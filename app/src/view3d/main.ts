@@ -1,5 +1,12 @@
-// The 3D lab (pass 3D, slice 1a; research/3d-prototype.md, C1 and C6): one critter built from its look genes, that
-// turns, with the flat puppet of the same genes beside it to compare.
+// The game in 3D (pass 3D; research/3d-prototype.md). Two views on one page:
+//
+// The room (slice 2): the live game, run by the same simulation client the flat game uses, drawn as a 3D room that
+// turns (room3d.ts). Drag slides along the room, pinch zooms, the two arrows turn a quarter. It keeps its own save
+// (it starts from a copy of the flat game's, where this browser has one), so it never writes over the flat game's.
+// Looking only, for now: no taps, no words, no bars.
+//
+// The lab (slices 1a and 1b, C1 and C6): one critter built from its look genes, that turns, with the flat puppet of the
+// same genes beside it to compare.
 //
 // Made-up critters, no simulation, as the flat lab (lab.html) is. Drag the picture to turn it, pinch to zoom, the two
 // arrows turn a quarter. "Roll" makes a new critter, "Today's" goes back to today's pet, the two pickers set how it
@@ -10,14 +17,19 @@
 // Slice 0 (does 3D run on the phone, in the private link?) was answered on 11/27: yes, with no slowing under load. Its
 // speed read-out stays.
 
-import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, WebGLRenderer } from 'three';
+import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, WebGLRenderer } from 'three';
+import type { SimState } from '../core/index.ts';
 import { DEFAULT_LOOK, completeGameLook } from '../core/look.ts';
 import type { LookGenes } from '../core/look.ts';
 import { GENES, makeRng, rollLook, rollSet } from '../lab/genes.ts';
+import { LocalSimClient } from '../view/client.ts';
+import { roomToPx } from '../view/render/stage.ts';
 import { ACTIONS, LOW_STATES, STATES, drawPuppet } from '../view/puppet.ts';
 import type { PuppetAction, PuppetPose, PuppetState } from '../view/puppet.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
+import { ROOM_DEPTH, buildRoom } from './room3d.ts';
+import type { Room3D } from './room3d.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -73,31 +85,35 @@ function start(): void {
   sun.position.set(-7, 12, 6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -9;
-  sun.shadow.camera.right = 9;
-  sun.shadow.camera.top = 9;
-  sun.shadow.camera.bottom = -9;
+  sun.shadow.camera.left = -13;
+  sun.shadow.camera.right = 13;
+  sun.shadow.camera.top = 13;
+  sun.shadow.camera.bottom = -13;
   sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 40;
+  sun.shadow.camera.far = 50;
   sun.shadow.radius = 5;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
-  scene.add(sun);
+  scene.add(sun, sun.target);
+
+  // The lab's own floor and critters hang off one group, the room off another: only one shows at a time.
+  const lab = new Group();
+  scene.add(lab);
 
   const floor = new Mesh(new CylinderGeometry(9, 9, 0.6, 64), new MeshStandardMaterial({ color: '#ecd3b0', roughness: 0.95 }));
   floor.position.y = -0.3;
   floor.receiveShadow = true;
-  scene.add(floor);
+  lab.add(floor);
   const rug = new Mesh(new CircleGeometry(4.2, 48), new MeshStandardMaterial({ color: '#f3e3c8', roughness: 0.95 }));
   rug.rotation.x = -Math.PI / 2;
   rug.position.y = 0.01;
   rug.receiveShadow = true;
-  scene.add(rug);
+  lab.add(rug);
 
   // The critters: the one being looked at, and (for "Five") a row of rolled ones.
   let look = kept();
   let one: Critter3D = buildCritter(look);
-  scene.add(one.group);
+  lab.add(one.group);
   let five: Critter3D[] = [];
   let fiveSeed = 1;
   let grouped = false;
@@ -111,17 +127,17 @@ function start(): void {
   const pose = (t: number): PuppetPose => ({ state: feeling, action: doing, time: Number.isFinite(frozen) ? frozen : t });
 
   function rebuild(): void {
-    scene.remove(one.group);
+    lab.remove(one.group);
     one.dispose();
     one = buildCritter(look);
     one.group.visible = !grouped;
-    scene.add(one.group);
+    lab.add(one.group);
     keep(look);
     drawFlat(performance.now() / 1000);
   }
   function clearFive(): void {
     for (const c of five) {
-      scene.remove(c.group);
+      lab.remove(c.group);
       c.dispose();
     }
     five = [];
@@ -134,26 +150,91 @@ function start(): void {
       // In a loose row, some nearer than others, each turned a little its own way.
       c.group.position.set((i - 2) * 2.5, 0, i % 2 === 0 ? 0.9 : -0.9);
       c.group.rotation.y = (i - 2) * 0.25;
-      scene.add(c.group);
+      lab.add(c.group);
       five.push(c);
     });
   }
 
+  // The room: the live game. The same client the flat game uses runs the rules; this page only looks.
+  type Mode = 'room' | 'lab';
+  let mode: Mode = new URLSearchParams(location.search).get('view') === 'lab' ? 'lab' : 'room';
+  let room: Room3D | null = null;
+  let latest: SimState | null = null;
+  let pan = 0;
+  let draggedAt = -1e9;
+  const ROOM_SAVE = 'critters.3d.save';
+  const GAME_SAVE = 'critters.save.v2';
+  const read = (key: string): string | null => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+  const startGame = (): LocalSimClient => {
+    // Its own save first; else a copy of the flat game's (the same pair, where this browser has them); else newborns.
+    for (const key of [ROOM_SAVE, GAME_SAVE]) {
+      const save = read(key);
+      if (!save) continue;
+      try {
+        return new LocalSimClient(save);
+      } catch {
+        /* a save this build can't read: try the next */
+      }
+    }
+    const fresh = new LocalSimClient((Date.now() % 1_000_000) | 0);
+    // A pair, as the flat game has had since C1a.
+    fresh.send({ type: 'add' });
+    return fresh;
+  };
+  const client = startGame();
+  let savedAt = 0;
+  client.start(
+    (f) => {
+      latest = f.state;
+      const now = performance.now();
+      if (now - savedAt > 5000) {
+        savedAt = now;
+        try {
+          localStorage.setItem(ROOM_SAVE, client.save());
+        } catch {
+          /* no storage here: it lives until the page closes */
+        }
+      }
+    },
+    () => {
+      try {
+        localStorage.removeItem(ROOM_SAVE);
+      } catch {
+        /* nothing to clear */
+      }
+    },
+  );
+  // Its life only counts while the page is showing, as in the flat game.
+  document.addEventListener('visibilitychange', () => client.send({ type: 'seen', on: !document.hidden }));
+
   // The camera: no perspective, looking down at 30 degrees (requirement B1). `yaw` is which way round it stands.
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
   const TILT = (30 * Math.PI) / 180;
-  const DISTANCE = 30;
-  let yaw = Math.PI / 7;
+  const DISTANCE = 80;
+  // (`?turn=` opens it that many quarter turns round, for checking.)
+  let yaw = Math.PI / 7 + (Number(asked.get('turn')) || 0) * (Math.PI / 2);
   let yawGoal = yaw;
   let zoom = 1;
-  /** How much of the world has to fit: across, and up and down. One critter close up, or the row of five. */
-  let span = { w: 4.4, h: 4.6, y: 1.25 };
+  /** How much of the world has to fit: across, and up and down. One critter close up, the row of five, or the room. */
+  const SPANS = { one: { w: 4.4, h: 4.6, y: 1.25 }, five: { w: 13.5, h: 6, y: 1.1 }, room: { w: 8.4, h: 10.2, y: 3.4 } };
+  let span = SPANS.one;
   const shown = { ...span };
+  /** What the camera looks at, along the room and front to back. The lab's critter stands at the middle of the world. */
+  const target = { x: 0, z: 0 };
 
   function aim(): void {
     const flat = Math.cos(TILT) * DISTANCE;
-    camera.position.set(Math.sin(yaw) * flat, shown.y + Math.sin(TILT) * DISTANCE, Math.cos(yaw) * flat);
-    camera.lookAt(0, shown.y, 0);
+    camera.position.set(target.x + Math.sin(yaw) * flat, shown.y + Math.sin(TILT) * DISTANCE, target.z + Math.cos(yaw) * flat);
+    camera.lookAt(target.x, shown.y, target.z);
+    // The light and its shadows go where the camera looks, so a long room is lit wherever you are in it.
+    sun.position.set(target.x - 7, 12, target.z + 6);
+    sun.target.position.set(target.x, 0, target.z);
   }
   function frame(): void {
     const w = wrap.clientWidth || window.innerWidth;
@@ -183,8 +264,18 @@ function start(): void {
     const was = touches.get(e.pointerId);
     if (!was) return;
     if (touches.size === 1) {
-      yawGoal -= (e.clientX - was.x) * 0.012;
-      yaw = yawGoal;
+      const dx = e.clientX - was.x;
+      if (mode === 'lab') {
+        yawGoal -= dx * 0.012;
+        yaw = yawGoal;
+      } else {
+        // In the room a drag slides along it, the way the picture moves under the finger.
+        // (Whichever way the camera stands: seen from an end, the room runs up the screen, so up and down slide it.)
+        const perPixel = (camera.right - camera.left) / (wrap.clientWidth || 1);
+        const dy = e.clientY - was.y;
+        pan -= perPixel * (dx * Math.cos(yaw) + (dy * Math.sin(yaw)) / Math.sin(TILT));
+        draggedAt = performance.now();
+      }
     }
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touches.size === 2) {
@@ -251,7 +342,7 @@ function start(): void {
     one.group.visible = !grouped;
     if (grouped) standFive();
     else clearFive();
-    span = grouped ? { w: 13.5, h: 6, y: 1.1 } : { w: 4.4, h: 4.6, y: 1.25 };
+    span = grouped ? SPANS.five : SPANS.one;
     el('flatbox').hidden = grouped;
     el('roll').textContent = grouped ? 'Roll five' : 'Roll';
   });
@@ -278,6 +369,23 @@ function start(): void {
   // `?see=gray` or `?see=deutan` opens in that view, as the dashboard's preview does.
   sight = Math.max(0, SIGHTS.findIndex(([cls]) => cls !== '' && cls === asked.get('see')));
   if (sight) see();
+
+  // Room or lab.
+  function showMode(): void {
+    const inLab = mode === 'lab';
+    for (const e of document.querySelectorAll<HTMLElement>('.labonly')) e.hidden = !inLab || (e.id === 'genes' && el('genesbtn').getAttribute('aria-expanded') !== 'true') || (e.id === 'flatbox' && grouped);
+    lab.visible = inLab;
+    if (room) room.group.visible = !inLab;
+    el('mode').textContent = inLab ? 'Room' : 'Lab';
+    el('mode').setAttribute('aria-label', inLab ? 'Go to the room' : 'Go to the lab');
+    span = inLab ? (grouped ? SPANS.five : SPANS.one) : SPANS.room;
+    if (inLab) target.x = target.z = 0;
+    canvas.setAttribute('aria-label', inLab ? 'A critter drawn in 3D. Drag to turn it.' : 'The room and its critters drawn in 3D. Drag to slide along the room.');
+  }
+  el('mode').addEventListener('click', () => {
+    mode = mode === 'lab' ? 'room' : 'lab';
+    showMode();
+  });
 
   // One control for every gene.
   const genes = el('genes');
@@ -327,6 +435,8 @@ function start(): void {
     }
   }
   fillGenes();
+  showMode();
+  Object.assign(shown, span);
   el('genesbtn').addEventListener('click', () => {
     genes.hidden = !genes.hidden;
     el('genesbtn').setAttribute('aria-expanded', String(!genes.hidden));
@@ -354,12 +464,38 @@ function start(): void {
     frame();
     aim();
 
-    if (grouped) five.forEach((c, i) => c.update(pose(t + i * 0.9)));
+    if (mode === 'room') {
+      if (latest && (!room || room.state !== latest)) {
+        // The first picture of a game, or a new game after a crash: build its room.
+        if (room) {
+          scene.remove(room.group);
+          room.dispose();
+        }
+        room = buildRoom(latest);
+        scene.add(room.group);
+        room.update(latest, t, dt, yaw);
+        pan = room.focusX();
+        // `?at=` (room units along the room) holds the camera there, for checking a place.
+        const at = Number(asked.get('at') ?? NaN);
+        if (Number.isFinite(at)) {
+          pan = roomToPx(at) / 50;
+          draggedAt = Infinity;
+        }
+      }
+      if (room && latest) {
+        room.update(latest, t, dt, yaw);
+        // It follows the first critter along the room, unless you slid it yourself in the last few seconds.
+        if (now - draggedAt > 6000) pan += (room.focusX() - pan) * Math.min(1, dt * 1.5);
+        pan = Math.min(room.width - 2, Math.max(2, pan));
+        target.x = pan;
+        target.z = ROOM_DEPTH / 2;
+      }
+    } else if (grouped) five.forEach((c, i) => c.update(pose(t + i * 0.9)));
     else one.update(pose(t));
     renderer.render(scene, camera);
 
     // The flat puppet doesn't need every picture: twelve a second is plenty for its breathing.
-    if (!grouped && now - flatAt > 80) {
+    if (mode === 'lab' && !grouped && now - flatAt > 80) {
       flatAt = now;
       drawFlat(t);
     }

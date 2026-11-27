@@ -15,7 +15,7 @@
     </svg>
 
     <div class="stagewrap" id="stagewrap">
-      <canvas id="stage3d" aria-label="A critter drawn in 3D. Drag to turn it."></canvas>
+      <canvas id="stage3d" aria-label="The room and its critters drawn in 3D. Drag to slide along the room."></canvas>
 
       <!-- The speed read-out (requirement F1): pictures a second now, and the lowest since the page settled. -->
       <div class="readout" id="readout" role="status" aria-live="off">
@@ -24,12 +24,15 @@
       </div>
 
       <!-- The flat puppet with the same genes, to compare with. -->
-      <figure class="flat" id="flatbox">
+      <figure class="flat labonly" id="flatbox">
         <canvas id="flat" width="150" height="190" aria-label="The same critter as the flat puppet"></canvas>
         <figcaption>Flat, today</figcaption>
       </figure>
 
       <!-- Shown only when the browser, or the frame the page sits in, won't draw 3D. -->
+      <!-- Room or lab: on the picture, so the row of buttons under it has room on a phone. -->
+      <button id="mode" type="button" class="tb modebtn" aria-label="Go to the lab">Lab</button>
+
       <div class="nogo" id="nogo" hidden>
         <strong>3D is off here.</strong>
         <span id="nogowhy">This browser or frame won't draw 3D.</span>
@@ -40,11 +43,11 @@
       <div class="row">
         <button id="turnleft" type="button" class="tb" aria-label="Turn a quarter to the left">↺</button>
         <button id="turnright" type="button" class="tb" aria-label="Turn a quarter to the right">↻</button>
-        <button id="roll" type="button" class="tb grow">Roll</button>
-        <button id="today" type="button" class="tb">Today's</button>
-        <button id="sight" type="button" class="tb" aria-label="How it is seen: as it is">Sight</button>
+        <button id="roll" type="button" class="tb grow labonly">Roll</button>
+        <button id="today" type="button" class="tb labonly">Today's</button>
+        <button id="sight" type="button" class="tb last" aria-label="How it is seen: as it is">Sight</button>
       </div>
-      <div class="row">
+      <div class="row labonly">
         <select id="feeling" class="tb pick" aria-label="How it feels"></select>
         <select id="doing" class="tb pick" aria-label="What it is doing"></select>
         <button id="group" type="button" class="tb" aria-pressed="false">Five</button>
@@ -53,7 +56,7 @@
     </div>
 
     <!-- One control for every look gene, as the flat lab has. -->
-    <div class="genes" id="genes" hidden></div>
+    <div class="genes labonly" id="genes" hidden></div>
 
     <script type="module" src="/src/view3d/main.ts"></script>
   </body>

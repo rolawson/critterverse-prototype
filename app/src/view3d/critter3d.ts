@@ -635,7 +635,9 @@ export function buildCritter(look: LookGenes): Critter3D {
 
       // The body: squash and stretch, the lift of a hop, the lean, the shake.
       upper.scale.set(rig.sx, rig.sy, rig.sx);
-      upper.position.y = rig.lift / PX;
+      // (The game works a hop's height out itself and hands it over as `pose.lift`, in pixels before the critter's size.)
+      const lifted = rig.lift + (pose.lift ?? 0) / look.size;
+      upper.position.y = lifted / PX;
       pitch.setFromAxisAngle(RIGHT, rig.tilt - feeling.tilt);
       roll.setFromAxisAngle(FRONT, -feeling.tilt);
       lean.quaternion.copy(pitch).multiply(roll);
@@ -672,7 +674,7 @@ export function buildCritter(look: LookGenes): Critter3D {
       // The feet: each lifts in its turn and steps forward as it does; in a hop they leave the floor with the body.
       const lifts = [rig.footL, rig.footR];
       for (let i = 0; i < 2; i++) {
-        feet[i]!.position.y = 0.16 + (lifts[i]! * 1.6 + rig.lift * 0.9) / PX;
+        feet[i]!.position.y = 0.16 + (lifts[i]! * 1.6 + lifted * 0.9) / PX;
         feet[i]!.position.z = 0.34 + ((lifts[i]! - lifts[1 - i]!) / 6) * 0.11;
       }
 

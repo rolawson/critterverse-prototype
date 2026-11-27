@@ -160,6 +160,19 @@ body {
   flex: 1;
 }
 
+/* The last in its row keeps to the right when nothing beside it grows. */
+.tb.last {
+  margin-left: auto;
+}
+
+/* The room-or-lab switch, on the picture's bottom left corner. */
+.modebtn {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left, 0px));
+  bottom: 8px;
+  min-width: 64px;
+}
+
 /* A picker: as wide as it can be, its words at the left. */
 .tb.pick {
   flex: 1 1 0;
