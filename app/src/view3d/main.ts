@@ -1,39 +1,52 @@
-// The game in 3D, slice 0 (pass 3D, research/3d-prototype.md): does 3D run where Rob plays?
+// The 3D lab (pass 3D, slice 1a; research/3d-prototype.md, C1 and C6): one critter built from its look genes, that
+// turns, with the flat puppet of the same genes beside it to compare.
 //
-// One question, requirement F2: will the browser, and the claude.ai frame the phone copy sits in, draw 3D at all, and
-// how fast? So this page has no game in it yet. A ball and a block on a floor, soft light from the upper left with a
-// soft shadow, a camera with no perspective that turns a quarter at a time, and a read-out of pictures a second. The
-// "+ 20 balls" button loads it up, to see where a phone starts to slow.
+// Made-up critters, no simulation, as the flat lab (lab.html) is. Drag the picture to turn it, pinch to zoom, the two
+// arrows turn a quarter. "Roll" makes a new critter, "Today's" goes back to today's pet, "Five" stands five rolled
+// critters on the floor at about room size (do the genes still show?), "Sight" shows it in grayscale and as a
+// red-green colour-blind eye sees it, and "Genes" opens one control for every gene.
 //
-// What later slices keep from here: the camera (`frame`, `aim`), the light, and the read-out.
+// Slice 0 (does 3D run on the phone, in the private link?) was answered on 11/27: yes, with no slowing under load. Its
+// speed read-out stays.
 
-import {
-  AmbientLight,
-  BoxGeometry,
-  CircleGeometry,
-  Color,
-  CylinderGeometry,
-  DirectionalLight,
-  Group,
-  HemisphereLight,
-  Mesh,
-  MeshStandardMaterial,
-  OrthographicCamera,
-  PCFShadowMap,
-  Scene,
-  SphereGeometry,
-  WebGLRenderer,
-} from 'three';
+import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, WebGLRenderer } from 'three';
+import { DEFAULT_LOOK, completeGameLook } from '../core/look.ts';
+import type { LookGenes } from '../core/look.ts';
+import { GENES, makeRng, rollLook, rollSet } from '../lab/genes.ts';
+import { drawPuppet } from '../view/puppet.ts';
+import type { PuppetAction } from '../view/puppet.ts';
+import { buildCritter } from './critter3d.ts';
+import type { Critter3D, Move } from './critter3d.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 const canvas = el<HTMLCanvasElement>('stage3d');
+const wrap = el('stagewrap');
 
 /** Say why there is no picture, in place of a blank page. */
 function noGo(why: string): void {
   el('nogowhy').textContent = why;
   el('nogo').hidden = false;
   el('readout').hidden = true;
+}
+
+// The look being shown is kept in this browser, so a reload (or a new build) comes back to the same critter.
+const KEEP = 'critters.lab3d.look';
+function kept(): LookGenes {
+  try {
+    const raw = localStorage.getItem(KEEP);
+    if (raw) return completeGameLook(JSON.parse(raw));
+  } catch {
+    /* no storage here: start from today's pet */
+  }
+  return { ...DEFAULT_LOOK };
+}
+function keep(look: LookGenes): void {
+  try {
+    localStorage.setItem(KEEP, JSON.stringify(look));
+  } catch {
+    /* no storage here */
+  }
 }
 
 function start(): void {
@@ -45,8 +58,7 @@ function start(): void {
     return;
   }
   // A phone's screen has up to 3 device pixels a point; past 2 the picture costs far more and looks no better.
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  renderer.setPixelRatio(dpr);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
 
@@ -59,11 +71,11 @@ function start(): void {
   const sun = new DirectionalLight('#fff1dc', 2.2);
   sun.position.set(-7, 12, 6);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = -11;
-  sun.shadow.camera.right = 11;
-  sun.shadow.camera.top = 11;
-  sun.shadow.camera.bottom = -11;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -9;
+  sun.shadow.camera.right = 9;
+  sun.shadow.camera.top = 9;
+  sun.shadow.camera.bottom = -9;
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 40;
   sun.shadow.radius = 5;
@@ -71,160 +83,269 @@ function start(): void {
   sun.shadow.normalBias = 0.03;
   scene.add(sun);
 
-  const matte = (colour: string, roughness = 0.92): MeshStandardMaterial => new MeshStandardMaterial({ color: colour, roughness, metalness: 0 });
-
-  // The floor: a thick round slab, and a rug on it.
-  const floor = new Mesh(new CylinderGeometry(9, 9, 0.6, 64), matte('#ecd3b0'));
+  const floor = new Mesh(new CylinderGeometry(9, 9, 0.6, 64), new MeshStandardMaterial({ color: '#ecd3b0', roughness: 0.95 }));
   floor.position.y = -0.3;
   floor.receiveShadow = true;
   scene.add(floor);
-  const rug = new Mesh(new CircleGeometry(4.2, 48), matte('#f3e3c8'));
+  const rug = new Mesh(new CircleGeometry(4.2, 48), new MeshStandardMaterial({ color: '#f3e3c8', roughness: 0.95 }));
   rug.rotation.x = -Math.PI / 2;
   rug.position.y = 0.01;
   rug.receiveShadow = true;
   scene.add(rug);
 
-  // A block, so a turn is plain to see: it has a tall side and a short side.
-  const block = new Mesh(new BoxGeometry(2.4, 1.6, 1.2), matte('#c98a5b'));
-  block.position.set(3.4, 0.8, -2.2);
-  block.castShadow = true;
-  block.receiveShadow = true;
-  scene.add(block);
+  // The critters: the one being looked at, and (for "Five") a row of rolled ones.
+  let look = kept();
+  let one: Critter3D = buildCritter(look);
+  scene.add(one.group);
+  let five: Critter3D[] = [];
+  let fiveSeed = 1;
+  let grouped = false;
+  let move: Move = 'stand';
 
-  // The ball: a soft blob with two glossy eyes and a tail nub, so it has a front and a back.
-  const ballGeo = new SphereGeometry(1, 40, 28);
-  const eyeGeo = new SphereGeometry(0.17, 16, 12);
-  const glintGeo = new SphereGeometry(0.055, 8, 6);
-  const skin = matte('#f4a57a');
-  const blue = matte('#5b8fd6');
-  const eyeMat = new MeshStandardMaterial({ color: '#2a1d16', roughness: 0.15 });
-  const glintMat = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.3, emissive: '#ffffff', emissiveIntensity: 0.6 });
-
-  interface Ball {
-    group: Group;
-    /** Where it stands, and where in its hop it started. */
-    x: number;
-    z: number;
-    phase: number;
-    size: number;
+  function rebuild(): void {
+    scene.remove(one.group);
+    one.dispose();
+    one = buildCritter(look);
+    one.group.visible = !grouped;
+    scene.add(one.group);
+    keep(look);
+    drawFlat(performance.now() / 1000);
   }
-  const balls: Ball[] = [];
-
-  function addBall(x: number, z: number, size: number, material: MeshStandardMaterial): void {
-    const group = new Group();
-    const body = new Mesh(ballGeo, material);
-    body.castShadow = true;
-    body.receiveShadow = true;
-    group.add(body);
-    for (const side of [-1, 1]) {
-      const eye = new Mesh(eyeGeo, eyeMat);
-      eye.position.set(side * 0.36, 0.12, 0.9);
-      const glint = new Mesh(glintGeo, glintMat);
-      glint.position.set(side * 0.36 - 0.05, 0.2, 1.04);
-      group.add(eye, glint);
+  function clearFive(): void {
+    for (const c of five) {
+      scene.remove(c.group);
+      c.dispose();
     }
-    const tail = new Mesh(new SphereGeometry(0.26, 16, 12), material);
-    tail.position.set(0, -0.25, -1.02);
-    tail.castShadow = true;
-    group.add(tail);
-    group.scale.setScalar(size);
-    scene.add(group);
-    balls.push({ group, x, z, phase: balls.length * 0.37, size });
+    five = [];
   }
-  addBall(-1.2, 0.6, 1.3, skin);
+  function standFive(): void {
+    clearFive();
+    const looks = rollSet(fiveSeed, 5);
+    looks.forEach((l, i) => {
+      const c = buildCritter(l);
+      // In a loose row, some nearer than others, each turned a little its own way.
+      c.group.position.set((i - 2) * 2.5, 0, i % 2 === 0 ? 0.9 : -0.9);
+      c.group.rotation.y = (i - 2) * 0.25;
+      scene.add(c.group);
+      five.push(c);
+    });
+  }
 
   // The camera: no perspective, looking down at 30 degrees (requirement B1). `yaw` is which way round it stands.
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   const TILT = (30 * Math.PI) / 180;
   const DISTANCE = 30;
-  /** How much of the world fits: the floor's width with a little air, whichever way the screen is turned. */
-  const SPAN = 21;
-  let yaw = Math.PI / 6;
+  let yaw = Math.PI / 7;
   let yawGoal = yaw;
+  let zoom = 1;
+  /** How much of the world has to fit: across, and up and down. One critter close up, or the row of five. */
+  let span = { w: 4.4, h: 4.6, y: 1.25 };
+  const shown = { ...span };
 
   function aim(): void {
     const flat = Math.cos(TILT) * DISTANCE;
-    camera.position.set(Math.sin(yaw) * flat, Math.sin(TILT) * DISTANCE, Math.cos(yaw) * flat);
-    camera.lookAt(0, 1, 0);
+    camera.position.set(Math.sin(yaw) * flat, shown.y + Math.sin(TILT) * DISTANCE, Math.cos(yaw) * flat);
+    camera.lookAt(0, shown.y, 0);
   }
-
   function frame(): void {
-    const w = canvas.clientWidth || window.innerWidth;
-    const h = canvas.clientHeight || window.innerHeight;
+    const w = wrap.clientWidth || window.innerWidth;
+    const h = wrap.clientHeight || window.innerHeight;
     renderer.setSize(w, h, false);
     const aspect = w / h;
-    // Fit the floor's width on a tall screen, its height on a wide one.
-    const halfW = aspect < 1 ? SPAN / 2 : (SPAN / 2) * aspect * 0.62;
-    const halfH = halfW / aspect;
+    const halfW = Math.max(shown.w / 2, (shown.h / 2) * aspect) / zoom;
     camera.left = -halfW;
     camera.right = halfW;
-    camera.top = halfH;
-    camera.bottom = -halfH;
+    camera.top = halfW / aspect;
+    camera.bottom = -halfW / aspect;
     camera.updateProjectionMatrix();
   }
   frame();
   aim();
-  window.addEventListener('resize', frame);
+  new ResizeObserver(frame).observe(wrap);
 
+  // Turning and zooming: one finger turns, two pinch. The arrows turn a quarter.
+  const touches = new Map<number, { x: number; y: number }>();
+  let pinch = 0;
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pinch = 0;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const was = touches.get(e.pointerId);
+    if (!was) return;
+    if (touches.size === 1) {
+      yawGoal -= (e.clientX - was.x) * 0.012;
+      yaw = yawGoal;
+    }
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) {
+      const [a, b] = [...touches.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      const apart = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch > 0) zoom = Math.min(3, Math.max(0.6, (zoom * apart) / pinch));
+      pinch = apart;
+    }
+  });
+  const lift = (e: PointerEvent): void => {
+    touches.delete(e.pointerId);
+    pinch = 0;
+  };
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      zoom = Math.min(3, Math.max(0.6, zoom * Math.exp(-e.deltaY * 0.0015)));
+    },
+    { passive: false },
+  );
   el('turnleft').addEventListener('click', () => (yawGoal -= Math.PI / 2));
   el('turnright').addEventListener('click', () => (yawGoal += Math.PI / 2));
 
-  function showCount(): void {
-    el('count').textContent = String(balls.length);
-    el('countword').textContent = balls.length === 1 ? 'ball' : 'balls';
+  // The flat puppet of the same genes, in its corner.
+  const flat = el<HTMLCanvasElement>('flat');
+  const fctx = flat.getContext('2d')!;
+  const FLAT_ACTION: Record<Move, PuppetAction | null> = { stand: null, walk: 'walking', hop: 'jumping' };
+  function drawFlat(t: number): void {
+    fctx.clearRect(0, 0, flat.width, flat.height);
+    drawPuppet(fctx, look, { state: 'content', action: FLAT_ACTION[move], time: t }, flat.width / 2, flat.height - 14, 0.62 / Math.max(1, look.size));
   }
-  el('more').addEventListener('click', () => {
-    for (let i = 0; i < 20; i++) {
-      // Spread over the floor on a spiral, so they don't pile up.
-      const n = balls.length;
-      const r = 1.6 + 0.42 * Math.sqrt(n) * 1.9;
-      const a = n * 2.399963;
-      addBall(Math.cos(a) * Math.min(r, 8), Math.sin(a) * Math.min(r, 8), 0.55, n % 2 ? blue : skin);
+
+  // The buttons.
+  el('roll').addEventListener('click', () => {
+    if (grouped) {
+      fiveSeed++;
+      standFive();
+      return;
     }
-    showCount();
-    settle();
+    look = rollLook(makeRng((Math.random() * 2 ** 31) | 0));
+    rebuild();
+    fillGenes();
   });
-  el('fewer').addEventListener('click', () => {
-    while (balls.length > 1) scene.remove(balls.pop()!.group);
-    showCount();
-    settle();
+  el('today').addEventListener('click', () => {
+    look = { ...DEFAULT_LOOK };
+    rebuild();
+    fillGenes();
+  });
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-move]')) {
+    b.addEventListener('click', () => {
+      move = b.dataset.move as Move;
+      for (const o of document.querySelectorAll<HTMLButtonElement>('[data-move]')) o.setAttribute('aria-pressed', String(o === b));
+    });
+  }
+  el('group').addEventListener('click', () => {
+    grouped = !grouped;
+    el('group').setAttribute('aria-pressed', String(grouped));
+    one.group.visible = !grouped;
+    if (grouped) standFive();
+    else clearFive();
+    span = grouped ? { w: 13.5, h: 6, y: 1.1 } : { w: 4.4, h: 4.6, y: 1.25 };
+    el('flatbox').hidden = grouped;
+    el('roll').textContent = grouped ? 'Roll five' : 'Roll';
+  });
+  const SIGHTS = [
+    ['', 'Sight', 'as it is'],
+    ['gray', 'Gray', 'in grayscale'],
+    ['deutan', 'Red-green', 'as a red-green colour-blind eye sees it'],
+  ] as const;
+  let sight = 0;
+  el('sight').addEventListener('click', () => {
+    sight = (sight + 1) % SIGHTS.length;
+    const [cls, label, how] = SIGHTS[sight]!;
+    for (const c of [canvas, flat]) {
+      c.classList.remove('gray', 'deutan');
+      if (cls) c.classList.add(cls);
+    }
+    el('sight').textContent = label;
+    el('sight').setAttribute('aria-label', `How it is seen: ${how}`);
+    el('sight').setAttribute('aria-pressed', String(sight !== 0));
   });
 
-  // The read-out. "Lowest" is the slowest half-second since the page (or the last change) settled, so a single
-  // hiccup while things load doesn't count against it.
+  // One control for every gene.
+  const genes = el('genes');
+  let pending = false;
+  function changed(): void {
+    // A dragged slider fires many times a picture: rebuild once, on the next one.
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      rebuild();
+    });
+  }
+  function fillGenes(): void {
+    genes.textContent = '';
+    for (const def of GENES) {
+      const label = document.createElement('label');
+      label.className = 'gene';
+      label.title = def.hint;
+      const name = document.createElement('span');
+      name.textContent = def.label;
+      label.append(name);
+      const set = (v: string | number): void => {
+        (look as unknown as Record<string, string | number>)[def.key] = v;
+        changed();
+      };
+      if (def.kind === 'options') {
+        const s = document.createElement('select');
+        s.id = `gene-${def.key}`;
+        for (const o of def.options) s.add(new Option(o, o, false, look[def.key] === o));
+        s.addEventListener('change', () => set(s.value));
+        label.append(s);
+      } else {
+        const i = document.createElement('input');
+        i.id = `gene-${def.key}`;
+        i.type = def.kind === 'colour' ? 'color' : 'range';
+        if (def.kind === 'range') {
+          i.min = String(def.min);
+          i.max = String(def.max);
+          i.step = String(def.step);
+        }
+        i.value = String(look[def.key]);
+        i.addEventListener('input', () => set(def.kind === 'range' ? Number(i.value) : i.value));
+        label.append(i);
+      }
+      genes.append(label);
+    }
+  }
+  fillGenes();
+  el('genesbtn').addEventListener('click', () => {
+    genes.hidden = !genes.hidden;
+    el('genesbtn').setAttribute('aria-expanded', String(!genes.hidden));
+    el('genesbtn').textContent = genes.hidden ? 'Genes ▾' : 'Genes ▴';
+  });
+
+  // The read-out. "Lowest" is the slowest half-second since the page settled, so a hiccup while things load doesn't count.
   let frames = 0;
   let since = performance.now();
   let lowest = Infinity;
-  let settledAt = performance.now() + 2000;
-  function settle(): void {
-    lowest = Infinity;
-    settledAt = performance.now() + 1500;
-    el('low').textContent = '–';
-  }
-  const gl = renderer.getContext();
-  const version = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext ? 'WebGL 2' : 'WebGL 1';
-  const framed = window.self !== window.top ? 'in a frame' : 'own page';
-
+  const settledAt = performance.now() + 2000;
   let last = performance.now();
+  let flatAt = 0;
   renderer.setAnimationLoop((now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const t = now / 1000;
 
-    // The turn: a smooth swing toward the quarter asked for.
-    yaw += (yawGoal - yaw) * Math.min(1, dt * 6);
+    // A smooth swing toward the quarter asked for, and toward the close-up or the wide view.
+    const ease = Math.min(1, dt * 6);
+    yaw += (yawGoal - yaw) * ease;
+    shown.w += (span.w - shown.w) * ease;
+    shown.h += (span.h - shown.h) * ease;
+    shown.y += (span.y - shown.y) * ease;
+    frame();
     aim();
 
-    // Each ball hops, squashing as it lands and stretching as it rises, and looks about.
-    for (const b of balls) {
-      const hop = Math.abs(Math.sin(t * 2.4 + b.phase));
-      const squash = 1 - 0.16 * (1 - hop) + 0.06 * hop;
-      b.group.scale.set(b.size * (2 - squash) * 0.5 + b.size * 0.5, b.size * squash, b.size * (2 - squash) * 0.5 + b.size * 0.5);
-      b.group.position.set(b.x, b.size * squash + hop * 0.9 * b.size, b.z);
-      b.group.rotation.y = Math.sin(t * 0.6 + b.phase) * 0.9;
-    }
-
+    if (grouped) five.forEach((c, i) => c.update(t + i * 0.9, move));
+    else one.update(t, move);
     renderer.render(scene, camera);
+
+    // The flat puppet doesn't need every picture: twelve a second is plenty for its breathing.
+    if (!grouped && now - flatAt > 80) {
+      flatAt = now;
+      drawFlat(t);
+    }
 
     frames++;
     if (now - since >= 500) {
@@ -236,8 +357,6 @@ function start(): void {
         lowest = Math.min(lowest, fps);
         el('low').textContent = String(Math.round(lowest));
       }
-      const info = renderer.info.render;
-      el('detail').textContent = `${info.triangles.toLocaleString('en-US')} faces · ${version} · ${framed}`;
     }
   });
 }

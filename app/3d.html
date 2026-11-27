@@ -7,26 +7,56 @@
     <link rel="stylesheet" href="/src/view3d/three.css" />
   </head>
   <body>
-    <canvas id="stage3d" aria-label="A ball and a block on a floor, drawn in 3D"></canvas>
+    <!-- For the "red-green colour-blind" view: the standard deuteranopia matrix (as lab.html has it). -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <filter id="deutan" color-interpolation-filters="linearRGB">
+        <feColorMatrix type="matrix" values="0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0" />
+      </filter>
+    </svg>
 
-    <!-- The speed read-out (requirement F1): pictures a second now, and the lowest since the page settled. -->
-    <div class="readout" id="readout" role="status" aria-live="off">
-      <div class="big"><span id="fps">–</span> <span class="unit">pictures a second</span></div>
-      <div class="small">lowest <span id="low">–</span> · <span id="count">1</span> <span id="countword">ball</span> · <span id="detail"></span></div>
+    <div class="stagewrap" id="stagewrap">
+      <canvas id="stage3d" aria-label="A critter drawn in 3D. Drag to turn it."></canvas>
+
+      <!-- The speed read-out (requirement F1): pictures a second now, and the lowest since the page settled. -->
+      <div class="readout" id="readout" role="status" aria-live="off">
+        <span class="big" id="fps">–</span> <span class="unit">a second</span>
+        <span class="small">· lowest <span id="low">–</span></span>
+      </div>
+
+      <!-- The flat puppet with the same genes, to compare with. -->
+      <figure class="flat" id="flatbox">
+        <canvas id="flat" width="132" height="150" aria-label="The same critter as the flat puppet"></canvas>
+        <figcaption>Flat, today</figcaption>
+      </figure>
+
+      <!-- Shown only when the browser, or the frame the page sits in, won't draw 3D. -->
+      <div class="nogo" id="nogo" hidden>
+        <strong>3D is off here.</strong>
+        <span id="nogowhy">This browser or frame won't draw 3D.</span>
+      </div>
     </div>
 
-    <!-- Shown only when the browser, or the frame the page sits in, won't draw 3D. -->
-    <div class="nogo" id="nogo" hidden>
-      <strong>3D is off here.</strong>
-      <span id="nogowhy">This browser or frame won't draw 3D.</span>
+    <div class="controls" role="toolbar" aria-label="Lab controls">
+      <div class="row">
+        <button id="turnleft" type="button" class="tb" aria-label="Turn a quarter to the left">↺</button>
+        <button id="turnright" type="button" class="tb" aria-label="Turn a quarter to the right">↻</button>
+        <button id="roll" type="button" class="tb grow">Roll</button>
+        <button id="today" type="button" class="tb">Today's</button>
+        <button id="sight" type="button" class="tb" aria-label="How it is seen: as it is">Sight</button>
+      </div>
+      <div class="row">
+        <div class="seg" role="group" aria-label="What it is doing">
+          <button type="button" class="tb" data-move="stand" aria-pressed="true">Stand</button>
+          <button type="button" class="tb" data-move="walk" aria-pressed="false">Walk</button>
+          <button type="button" class="tb" data-move="hop" aria-pressed="false">Hop</button>
+        </div>
+        <button id="group" type="button" class="tb" aria-pressed="false">Five</button>
+        <button id="genesbtn" type="button" class="tb" aria-expanded="false" aria-controls="genes">Genes ▾</button>
+      </div>
     </div>
 
-    <div class="controls" role="toolbar" aria-label="Test controls">
-      <button id="turnleft" type="button" class="tb" aria-label="Turn a quarter to the left">↺ Turn</button>
-      <button id="turnright" type="button" class="tb" aria-label="Turn a quarter to the right">Turn ↻</button>
-      <button id="more" type="button" class="tb">+ 20 balls</button>
-      <button id="fewer" type="button" class="tb">Reset</button>
-    </div>
+    <!-- One control for every look gene, as the flat lab has. -->
+    <div class="genes" id="genes" hidden></div>
 
     <script type="module" src="/src/view3d/main.ts"></script>
   </body>
