@@ -14,8 +14,12 @@
     "naturalist": "node scripts/naturalist.ts"
   },
   "devDependencies": {
+    "@types/three": "^0.187.0",
     "typescript": "^7.0.2",
     "vite": "^7.3.8",
     "vitest": "^3.2.7"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
   }
 }

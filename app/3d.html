@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Critterverse in 3D: does it run?</title>
+    <link rel="stylesheet" href="/src/view3d/three.css" />
+  </head>
+  <body>
+    <canvas id="stage3d" aria-label="A ball and a block on a floor, drawn in 3D"></canvas>
+
+    <!-- The speed read-out (requirement F1): pictures a second now, and the lowest since the page settled. -->
+    <div class="readout" id="readout" role="status" aria-live="off">
+      <div class="big"><span id="fps">–</span> <span class="unit">pictures a second</span></div>
+      <div class="small">lowest <span id="low">–</span> · <span id="count">1</span> <span id="countword">ball</span> · <span id="detail"></span></div>
+    </div>
+
+    <!-- Shown only when the browser, or the frame the page sits in, won't draw 3D. -->
+    <div class="nogo" id="nogo" hidden>
+      <strong>3D is off here.</strong>
+      <span id="nogowhy">This browser or frame won't draw 3D.</span>
+    </div>
+
+    <div class="controls" role="toolbar" aria-label="Test controls">
+      <button id="turnleft" type="button" class="tb" aria-label="Turn a quarter to the left">↺ Turn</button>
+      <button id="turnright" type="button" class="tb" aria-label="Turn a quarter to the right">Turn ↻</button>
+      <button id="more" type="button" class="tb">+ 20 balls</button>
+      <button id="fewer" type="button" class="tb">Reset</button>
+    </div>
+
+    <script type="module" src="/src/view3d/main.ts"></script>
+  </body>
+</html>
