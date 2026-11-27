@@ -20,11 +20,15 @@
 import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import { TICK_HZ, canGoInIcebox, inIcebox, living, meaningOf } from '../core/index.ts';
 import type { SimState } from '../core/index.ts';
+import { harmFrom, setHarmDial } from '../core/harm.ts';
+import { setEffectOverrides } from '../core/overrides.ts';
+import effectNumbers from '../../effects.json';
 import { DEFAULT_LOOK, completeGameLook } from '../core/look.ts';
 import type { LookGenes } from '../core/look.ts';
 import { GENES, makeRng, rollLook, rollSet } from '../lab/genes.ts';
 import { LocalSimClient } from '../view/client.ts';
 import { Feelings } from '../view/feelings.ts';
+import { HARM_LOCAL_KEY, readHarmPct } from '../view/harmlocal.ts';
 import { iconSvg } from '../view/icons.ts';
 import { selectedOf } from '../view/render/critter.ts';
 import { badgeSpot, drawBadge } from '../view/render/overlays.ts';
@@ -37,6 +41,7 @@ import type { PuppetAction, PuppetPose, PuppetState } from '../view/puppet.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
 import { ROOM_DEPTH, buildRoom } from './room3d.ts';
+import { makeSound } from './sound3d.ts';
 import type { Room3D, Target } from './room3d.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -196,7 +201,23 @@ function start(): void {
     fresh.send({ type: 'add' });
     return fresh;
   };
+  // The same game as the flat page: Rob's own effect numbers and the harm dial (effects.json), and over that this
+  // browser's own dial if the flat game set one here. Without them the room ran the rules' raw numbers, with every
+  // fright and every hunger landing in full, and critters died sooner here than there (found 11/27).
+  setEffectOverrides(effectNumbers as Record<string, number>);
+  setHarmDial(harmFrom(effectNumbers as Record<string, number>));
+  try {
+    const own = readHarmPct(localStorage.getItem(HARM_LOCAL_KEY));
+    if (own !== null) setHarmDial(own / 100);
+  } catch {
+    /* no storage: the shared dial */
+  }
   const client = startGame();
+
+  // Sound (the flat game's own: the jambox's tune and the doll's squeak). Browsers only let it out after a touch, so
+  // it is switched on at the first press anywhere on the page.
+  const sound = makeSound();
+  document.addEventListener('pointerdown', () => sound.unlock(), { capture: true });
 
   // The feelings (the flat game's own bars, for the selected critter), and whose they are when there are two.
   const feelings = new Feelings(el('feelings'));
@@ -231,12 +252,20 @@ function start(): void {
     (f) => {
       latest = f.state;
       if (f.ticked) began = true;
+      let squeaked = false;
       for (const e of f.events) {
+        // (Every critter hears a squeak: once is enough.)
+        if (e.type === 'squeak' && !squeaked) {
+          squeaked = true;
+          sound.squeak();
+        }
         // (The bread box pressed with a loaf already out: it clunks, and its shape jolts.)
         if (e.type === 'pressed' && !e.gave) clunk.at = performance.now() / 1000;
         // (A tap on a thing the selected critter can't see from where it is: no pointing. A mark over the thing says so.)
         if (e.type === 'unseen' && (typeof e.who !== 'number' || e.who === f.state.selected)) unseen = { kind: e.kind, until: performance.now() + 2500 };
       }
+      // The jambox's tune: while it plays, someone is alive to hear it, the room is the page showing, and it is in view.
+      sound.tune(mode === 'room' && !document.hidden && living(f.state).length > 0 && f.state.objects.some((o) => o.kind === 'jambox' && o.state === 'playing'));
       // The bars are the selected critter's, as in the flat game.
       if (f.ticked && f.state.critters.length) {
         feelings.track(f.state);
@@ -256,7 +285,10 @@ function start(): void {
   // Its life only counts while the page is showing, as in the flat game.
   document.addEventListener('visibilitychange', () => {
     client.send({ type: 'seen', on: !document.hidden });
-    if (document.hidden) saveGame();
+    if (document.hidden) {
+      sound.tune(false);
+      saveGame();
+    }
   });
   window.addEventListener('pagehide', saveGame);
 
@@ -786,6 +818,40 @@ function start(): void {
     sayBox.focus({ preventScroll: true });
   });
 
+  // Every critter has died (with two, the notice waits for the last, as in the flat game): it says how the last one
+  // went, and a new pair starts when you are ready. They are newborns: they know no words.
+  const gone = el('gone');
+  const FEELING_WORDS: Record<string, string> = { hunger: 'hungry', tiredness: 'tired', boredom: 'bored', loneliness: 'lonely', distress: 'upset', pain: 'sore', fear: 'scared' };
+  function showGone(): void {
+    const s = latest;
+    const all = mode === 'room' && !!s && s.critters.length > 0 && living(s).length === 0;
+    if (gone.hidden === !all) return;
+    gone.hidden = !all;
+    if (!all || !s) return;
+    const last = s.critters.reduce((a, b) => (b.pet.diedAt > a.pet.diedAt ? b : a));
+    const drive = last.pet.diedOf >= 0 ? s.layout.drives[last.pet.diedOf] : '';
+    const both = s.critters.length > 1 ? ' Both your critters are gone now.' : '';
+    el('gonetext').textContent = `${nameOf(last)} has died. It was too ${FEELING_WORDS[drive ?? ''] ?? 'unwell'} for too long.${both} A new pair will know no words.`;
+  }
+  el('newpair').addEventListener('click', () => {
+    client.reset((Date.now() % 1_000_000) | 0);
+    // A pair, as a new game here always is.
+    client.send({ type: 'add' });
+    client.send({ type: 'seen', on: !document.hidden });
+    // (Nothing is kept until the new game has moved on a step, with both of them in it.)
+    began = false;
+    open = null;
+    unseen = null;
+    try {
+      if (!asked.has('new')) localStorage.removeItem(ROOM_SAVE);
+    } catch {
+      /* nothing to clear */
+    }
+    // (And the old game is not shown again while the new one takes its first step.)
+    latest = null;
+    gone.hidden = true;
+  });
+
   // Pat and Scold, always to hand in the row: for the selected critter, about what it is doing right now.
   const rowPat = el<HTMLButtonElement>('pat');
   const rowScold = el<HTMLButtonElement>('scold');
@@ -823,6 +889,7 @@ function start(): void {
   const blind = piece('mark unseen', iconSvg('unseen', 30));
   function placeSays(now: number): void {
     if (!youSaid.hidden && now - youSaidAt > 2500) youSaid.hidden = true;
+    showGone();
     blind.hidden = true;
     const s = latest;
     const live = new Set<number>();
@@ -959,7 +1026,7 @@ function start(): void {
   const see = (): void => {
     const [cls, label, how] = SIGHTS[sight]!;
     // (The picture, and everything laid over it or set under it: the bubbles and marks, the buttons, the bars.)
-    for (const c of [canvas, flat, el('says'), el('taps'), el('feelings'), el('pat'), el('scold'), el('yousaid')]) {
+    for (const c of [canvas, flat, el('says'), el('taps'), el('feelings'), el('pat'), el('scold'), el('yousaid'), el('gone')]) {
       c.classList.remove('gray', 'deutan');
       if (cls) c.classList.add(cls);
     }

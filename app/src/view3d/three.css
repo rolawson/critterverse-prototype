@@ -72,7 +72,8 @@ body > * {
 .taps.gray,
 .feelings.gray,
 .tb.gray,
-.yousaid.gray {
+.yousaid.gray,
+.gone.gray {
   filter: grayscale(1);
 }
 
@@ -82,7 +83,8 @@ body > * {
 .taps.deutan,
 .feelings.deutan,
 .tb.deutan,
-.yousaid.deutan {
+.yousaid.deutan,
+.gone.deutan {
   filter: url(#deutan);
 }
 
@@ -477,6 +479,33 @@ body > * {
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* Every critter has died: a card over the middle of the picture, with the way back. */
+.gone {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  width: min(86%, 340px);
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  text-align: center;
+  font: 600 16px/1.35 system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 6px 22px rgba(47, 42, 37, 0.25);
+}
+
+.tb.primary {
+  min-height: 50px;
+  color: #fff;
+  background: var(--blue2);
+  border-color: #1f4d80;
+  font-size: 17px;
 }
 
 /* Pat and Scold in the row: the drawing, in a blue frame for the "do" and an orange one for the "don't". */

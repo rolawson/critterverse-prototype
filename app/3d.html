@@ -48,6 +48,12 @@
       <div class="says" id="says"></div>
       <div class="yousaid" id="yousaid" hidden></div>
 
+      <!-- When every critter has died: how the last one went, and a new pair when you are ready. -->
+      <div class="gone" id="gone" role="alert" hidden>
+        <span id="gonetext"></span>
+        <button id="newpair" type="button" class="tb primary">Start a new pair</button>
+      </div>
+
       <!-- The speed read-out (requirement F1): pictures a second now, and the lowest since the page settled. -->
       <div class="readout" id="readout" role="status" aria-live="off">
         <span class="big" id="fps">–</span> <span class="unit">a second</span>
