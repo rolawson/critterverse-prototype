@@ -12,12 +12,12 @@ Standing go from Rob (11/22): after every merge into `main` that Claude does, re
 
 **The Vercel copy too** (standing go from Rob, 11/24: "Yes, keep it current"). It's the one where the mic works: [a private test copy], behind the Vercel login. After the same merges, deploy the same build there as a **preview** and point that address at it; steps in the memory note `phone-mic-plan`. Never `--prod`: that address is public. Afterwards check, signed out, that the page and its script both redirect to the Vercel login; if either doesn't, say so at once. Say in one line that it went up.
 
-## "Apply the dial"
+## The harm dial
 
-When Rob says "apply the dial" (or asks to put the dashboard's harm dial in the game), follow "Apply the dial" in `status/README.md`: read the saved row from the dashboard, apply it with `status/apply-dial.mjs`, test, merge and update the phone copies. Only on his word, never on a timer.
+On a phone, Rob sets it in the game's own Harm dial fold, for that browser. When he names a number for the shared dial ("set the shared dial to 60", or "apply the dial" with a number), follow "Set the shared dial" in `status/README.md`. Only on his word, never on a timer.
 
 ## Keep the status current
 
 `status/status.json` is the source of truth for the requirements note in Obsidian and the dashboard. **At the end of every build pass, before the last commit, update it and follow the steps in `status/README.md`.** A git hook rebuilds the Obsidian note from `main` each time a branch moves. The dashboard needs the upload step in that README, and a Stop hook holds the session that moved `main` until it's done.
 
-**The roadmap (Rob, 11/23).** Add a pass to `roadmap` in `status/status.json` when it's planned, name its `branch` when work starts, and begin its build commits with its id and a colon (`BT: ...`) or list them in its `commits`. Never type where it's merged: git says that. It's the only roadmap; don't start another.
+**The roadmap (Rob, 11/23).** Add a pass to `roadmap` in `status/status.json` when it's planned, name its `branch` when work starts, and begin its build commits with its id and a colon (`BT: ...`) or list them in its `commits`. Never type where it's merged: git says that. It's the only roadmap; don't start another. **Ruthless prioritization (Rob, 11/26):** its to-do items are always in one priority order, first is next, with no "can wait" or "after X"; reviewing the roadmap is never an item; things done at the same time are one item. Rules in `status/README.md`.
