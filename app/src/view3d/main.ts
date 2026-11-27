@@ -274,6 +274,8 @@ function start(): void {
   // picture of a new game comes before the second newborn is in it, and a save of that would bring back only one.
   let savedAt = 0;
   let began = false;
+  /** Paused (shell3d.ts): time stands still, and so does the jambox's tune, as in the flat game. */
+  let pausedNow = false;
   /** What the parts that came over from the flat game asked to be told (shell3d.ts): every frame, and every tap. */
   const frameFns: ((f: Frame) => void)[] = [];
   const tapFns: ((hit: { kind: 'thing' | 'critter'; id: number }) => void)[] = [];
@@ -305,7 +307,7 @@ function start(): void {
         if (SHOW_UNSEEN && e.type === 'unseen' && (typeof e.who !== 'number' || e.who === f.state.selected)) unseen = { kind: e.kind, until: performance.now() + 2500 };
       }
       // The jambox's tune: while it plays, someone is alive to hear it, the room is the page showing, and it is in view.
-      sound.tune(mode === 'room' && !document.hidden && living(f.state).length > 0 && f.state.objects.some((o) => o.kind === 'jambox' && o.state === 'playing'));
+      sound.tune(mode === 'room' && !pausedNow && !document.hidden && living(f.state).length > 0 && f.state.objects.some((o) => o.kind === 'jambox' && o.state === 'playing'));
       // The bars are the selected critter's, as in the flat game.
       if (f.ticked && f.state.critters.length) {
         feelings.track(f.state);
@@ -983,68 +985,20 @@ function start(): void {
     return where;
   }
 
-  // Words (the flat game's own way): the first key tells the critter you are about to speak, so it notes what it is
-  // looking at and doing right then; Enter says the word. What you said shows for a moment over the picture.
+  // Words (the flat game's own way). The box itself, the microphone, the keyboard's dictation and the last six words are
+  // talk3d.ts (parity, RR part 4); here, what you said shows for a moment over the picture.
   const sayBox = el<HTMLInputElement>('say');
   const narrow = window.matchMedia('(max-width: 880px)');
-  let typing = false;
-  let lastKeyAt = 0;
+  /** You are typing, or the microphone is hearing you (talk3d.ts): the critters show they are listening. */
+  let listening = false;
   let youSaidAt = -Infinity;
   const youSaid = el('yousaid');
-  const RECENT = 'critters.recent';
-  let lastWord = '';
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]');
-    if (Array.isArray(saved) && typeof saved[0] === 'string') lastWord = saved[0].slice(0, 40);
-  } catch {
-    /* no list kept here */
-  }
-  const again = el<HTMLButtonElement>('again');
-  const showAgain = (): void => {
-    again.hidden = !lastWord || sayBox.value.length > 0;
-    el('againword').textContent = lastWord;
-    again.setAttribute('aria-label', `Say "${lastWord}" again`);
-  };
-  showAgain();
   function sayToPet(text: string): void {
     client.send({ type: 'say', text });
     youSaid.textContent = `You: ${text}`;
     youSaid.hidden = false;
     youSaidAt = performance.now();
-    lastWord = text;
-    // (The same list the flat game keeps, so a word said here can be said again there.)
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]');
-      const list = Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string') : [];
-      localStorage.setItem(RECENT, JSON.stringify([text, ...list.filter((x) => x.toLowerCase() !== text.toLowerCase())].slice(0, 6)));
-    } catch {
-      /* not kept */
-    }
-    showAgain();
   }
-  sayBox.addEventListener('input', () => {
-    const hasText = sayBox.value.trim().length > 0;
-    if (hasText && !typing) client.send({ type: 'listen' });
-    typing = hasText;
-    lastKeyAt = performance.now();
-    showAgain();
-  });
-  el<HTMLFormElement>('talk').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const text = sayBox.value.trim();
-    if (!text) return;
-    // (A word typed ahead and held back for the right moment: that moment is now.)
-    if (performance.now() - lastKeyAt > 1200) client.send({ type: 'listen' });
-    sayToPet(text);
-    sayBox.value = '';
-    typing = false;
-    showAgain();
-  });
-  again.addEventListener('click', () => {
-    if (!lastWord) return;
-    client.send({ type: 'listen' });
-    sayToPet(lastWord);
-  });
   // On a phone the keyboard takes the lower half. While the box has the cursor the picture is kept as tall as what the
   // keyboard leaves (three.css has a guess for where the browser won't say), and the page is held at its top.
   const touchScreen = window.matchMedia('(pointer: coarse)');
@@ -1064,21 +1018,6 @@ function start(): void {
   });
   sayBox.addEventListener('blur', fitTyping);
   window.visualViewport?.addEventListener('resize', fitTyping);
-  // (A tap on the box: the cursor goes in without the phone scrolling the page to it, as in the flat game.)
-  let boxTouch: { x: number; y: number } | null = null;
-  sayBox.addEventListener('touchstart', (e) => {
-    const p = e.touches[0];
-    boxTouch = document.activeElement !== sayBox && p ? { x: p.clientX, y: p.clientY } : null;
-  });
-  sayBox.addEventListener('touchend', (e) => {
-    const p = e.changedTouches[0];
-    const tapped = boxTouch && p && Math.hypot(p.clientX - boxTouch.x, p.clientY - boxTouch.y) < 10;
-    boxTouch = null;
-    if (!tapped || !narrow.matches) return;
-    e.preventDefault();
-    sayBox.focus({ preventScroll: true });
-  });
-
   // Every critter has died (with two, the notice waits for the last, as in the flat game): it says how the last one
   // went, and a new pair starts when you are ready. They are newborns: they know no words.
   const gone = el('gone');
@@ -1424,7 +1363,7 @@ function start(): void {
       if (room && latest) {
         const shownNow = tried(latest);
         const sel = shownNow.critters.length ? selectedOf(shownNow) : null;
-        room.listening = typing || (!!sel && sel.lang.listening.tick >= 0 && shownNow.tick - sel.lang.listening.tick < TICK_HZ);
+        room.listening = listening || (!!sel && sel.lang.listening.tick >= 0 && shownNow.tick - sel.lang.listening.tick < TICK_HZ);
         room.update(shownNow, t, dt, yaw);
         // It follows the first critter over the floor, both ways (RR), unless you slid it yourself in the last few seconds.
         if (!held && now - draggedAt > 6000) {
@@ -1480,11 +1419,10 @@ function start(): void {
     state: () => latest,
     onFrame: (fn) => void frameFns.push(fn),
     onTap: (fn) => void tapFns.push(fn),
-    say: (text) => {
-      client.send({ type: 'listen' });
-      sayToPet(text);
-    },
+    say: (text) => talk.say(text),
     sayBox,
+    hear: sayToPet,
+    setListening: (on) => void (listening = on),
     startOver: newPair,
     save: saveGame,
     load: (save) => {
@@ -1499,6 +1437,11 @@ function start(): void {
       gone.hidden = true;
       return true;
     },
+    setPaused: (on) => {
+      pausedNow = on;
+      client.setPaused(on);
+      if (on) sound.tune(false);
+    },
     saveKey: ROOM_SAVE,
     keepsNothing: asked.has('new'),
     openSide,
@@ -1508,7 +1451,7 @@ function start(): void {
       if (n !== null) badge.textContent = String(n);
     },
   };
-  mountTalk(shell);
+  const talk = mountTalk(shell);
   mountCritterFold(shell);
   mountRecords(shell);
 }

@@ -6,7 +6,7 @@ import type { SimState } from '../core/index.ts';
 import type { Frame, LocalSimClient } from '../view/client.ts';
 
 export interface Shell {
-  /** The game. Send commands with `client.send`; pause and speed with `client.setPaused` and `client.setSpeed`. */
+  /** The game. Send commands with `client.send`; speed with `client.setSpeed`. (Pause with `setPaused` below, not the client's.) */
   client: LocalSimClient;
   /** The game as last shown. None before the first picture, and while a new game takes its first step. */
   state(): SimState | null;
@@ -18,8 +18,15 @@ export interface Shell {
   say(text: string): void;
   /** The word box. */
   sayBox: HTMLInputElement;
+  /** The critter hears this word, and it shows as "You: ...": nothing more (no 'listen' first, and it is not kept with
+   *  the last six). For the talk part (talk3d.ts), which decides those. */
+  hear(text: string): void;
+  /** You are typing, or the microphone is hearing you (talk3d.ts): the critters show they are listening. */
+  setListening(on: boolean): void;
   /** A new pair of newborns, as the death notice's button starts one: the saved game is cleared. */
   startOver(): void;
+  /** Pause or go on: time stands still, and the jambox's tune with it. */
+  setPaused(on: boolean): void;
   /** Save the game now. */
   save(): void;
   /** Load a saved game in place of this one (a copy brought back), as text from `client.save()`. False if it can't be read. */

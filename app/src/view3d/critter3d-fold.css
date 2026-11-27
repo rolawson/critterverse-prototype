@@ -1,0 +1,795 @@
+/* Lane B of the 3D page's side panel (parity, RR part 4): the critter's own fold, its words, how well it's taught, the
+   hint, numbers for a thing, Aa. Every rule after the first block is copied from the flat game's src/view/style.css
+   (.mb lines 139-176, .icslot/.ic 223-232, the hint to the folds, log, affinity and how it chose 528-1086, words and
+   taught 1348-1472), each selector put under #lane-critter so another lane's copy of the same rule can't fight it.
+   Copy changes from style.css rather than restyle here. */
+
+/* The two colours style.css has and three.css doesn't, the flat page's base button, and the gaps between the blocks. */
+#lane-critter {
+  --card2: #fffdf8;
+  --orange2: #c25a0a;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 15px;
+}
+
+#lane-critter button {
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+  min-height: 40px;
+}
+
+#lane-critter button:active {
+  transform: translateY(1px);
+}
+
+#lane-critter .muted {
+  color: var(--muted);
+}
+
+#lane-critter .grow {
+  flex: 1;
+}
+
+/* The numbers switch and Aa, side by side. */
+#lane-critter .lanerow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#lane-critter #bodycard,
+#lane-critter #wordscard {
+  margin-top: 6px;
+}
+
+#lane-critter #bodycard > summary,
+#lane-critter #wordscard > summary {
+  font-weight: 600;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+
+/* ---------------------------------------------------------------- copied from style.css */
+
+#lane-critter .mb {
+  height: 44px;
+  min-height: 44px;
+  min-width: 48px;
+  padding: 0 8px;
+  border: 1.5px solid var(--line);
+  border-radius: 11px;
+  background: var(--card);
+  font-weight: 600;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+
+#lane-critter .mb.grow {
+  flex: 1;
+}
+
+#lane-critter .mb.grow2 {
+  flex: 1.1;
+}
+
+#lane-critter .mb[aria-expanded='true'] {
+  background: #3b352f;
+  color: var(--card);
+  border-color: #3b352f;
+}
+
+#lane-critter .mb[aria-pressed='true'] {
+  border: 3px solid var(--ink);
+}
+
+#lane-critter .icslot {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+#lane-critter .ic {
+  display: inline-flex;
+  flex: none;
+}
+
+#lane-critter .hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card2);
+  font-size: 15px;
+}
+
+#lane-critter .hint img {
+  width: 36px;
+  height: 36px;
+}
+
+/* Words on their own are plain: only what can be tapped is boxed (Rob, 11/23). */
+#lane-critter .hint .hw {
+  font-weight: 700;
+  font-size: 16px;
+}
+
+#lane-critter .hint .hl {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+#lane-critter .hsay,
+#lane-critter .hpress {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+#lane-critter .hsay {
+  border: 1.5px solid var(--blue2);
+  background: #eef4fb;
+}
+
+#lane-critter .hpress.pat {
+  border: 1.5px solid var(--blue2);
+  background: #eef4fb;
+}
+
+#lane-critter .hpress.scold {
+  border: 1.5px solid var(--orange2);
+  background: #fff3e6;
+}
+
+#lane-critter .hint .htext {
+  flex: 1 1 100%;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+#lane-critter .hint .htext b {
+  color: var(--ink);
+}
+
+#lane-critter .card {
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#lane-critter .card h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+#lane-critter .card ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+#lane-critter .cardtime {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#lane-critter .cardhelp {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+#lane-critter .switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+#lane-critter .switch input {
+  width: 18px;
+  height: 18px;
+}
+
+#lane-critter .switch.small {
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------ the folds */
+
+#lane-critter .fold {
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+#lane-critter summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+#lane-critter summary::-webkit-details-marker {
+  display: none;
+}
+
+#lane-critter .foldhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+
+#lane-critter .foldhead > b {
+  flex: 1;
+}
+
+#lane-critter .foldhead .count {
+  padding-right: 2px;
+}
+
+#lane-critter .chev::after {
+  content: '▾';
+  font-size: 15px;
+}
+
+#lane-critter details[open] > summary .chev::after {
+  content: '▴';
+}
+
+#lane-critter .foldbody {
+  padding: 2px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+#lane-critter .pill {
+  background: #3b352f;
+  color: var(--card);
+  border-radius: 8px;
+  padding: 4px 9px;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#lane-critter .parts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#lane-critter .parts img {
+  width: 36px;
+  height: 36px;
+}
+
+#lane-critter .parts .ic svg {
+  width: 26px;
+  height: 26px;
+}
+
+#lane-critter .parts .pw {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+#lane-critter .en {
+  display: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+body.aa #lane-critter .en {
+  display: inline;
+}
+
+body.aa #lane-critter .en.block {
+  display: block;
+}
+
+/* In the critter line the name and the pictures keep their size; the English takes what's left. */
+#lane-critter #cname,
+#lane-critter #cparts {
+  flex: none;
+}
+
+#lane-critter #cen {
+  flex: 100 1 0;
+  min-width: 0;
+  line-height: 1.2;
+  max-height: 2.4em;
+  overflow: hidden;
+}
+
+#lane-critter .agerow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  height: 30px;
+}
+
+/* One line, always: a second reason that doesn't fit wraps out of sight, so nothing under it moves. */
+#lane-critter .because {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding-left: 10px;
+}
+
+#lane-critter .whyparts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+}
+
+#lane-critter #why {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 4px;
+  overflow: hidden;
+}
+
+/* The English is longer: two lines. */
+body.aa #lane-critter .agerow {
+  height: 64px;
+}
+
+body.aa #lane-critter #why {
+  height: 64px;
+  align-content: center;
+}
+
+#lane-critter #why > .en {
+  flex: 1 1 0;
+}
+
+#lane-critter .whyparts img {
+  width: 24px;
+  height: 24px;
+}
+
+#lane-critter .whyparts .ic svg {
+  width: 20px;
+  height: 20px;
+}
+
+#lane-critter .aatoggle {
+  position: relative;
+  margin-left: auto;
+  flex: none;
+  cursor: pointer;
+}
+
+#lane-critter .aatoggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+#lane-critter .tg {
+  height: 44px;
+  min-width: 44px;
+  border: 1.5px solid var(--ink2);
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 16px;
+  background: var(--card2);
+}
+
+#lane-critter .aatoggle input:checked + .tg {
+  background: #3b352f;
+  color: var(--card);
+}
+
+#lane-critter .aatoggle input:focus-visible + .tg {
+  outline: 3px solid var(--blue2);
+  outline-offset: 2px;
+}
+
+/* The log: [time] [action] [its word] [picture]. */
+#lane-critter .logrows {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 0;
+  border-top: 1.5px solid var(--soft);
+  font-size: 14px;
+}
+
+#lane-critter .logdock .logrows {
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding: 6px 10px;
+  min-height: 60px;
+}
+
+#lane-critter .logrows li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+}
+
+#lane-critter .logrows li > .tm {
+  width: 38px;
+  color: var(--muted);
+  flex: none;
+  font-size: 13px;
+}
+
+#lane-critter .logrows li img {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+
+#lane-critter .logrows li img.actor {
+  width: 22px;
+  height: 22px;
+}
+
+#lane-critter .logrows .ic svg {
+  width: 24px;
+  height: 24px;
+}
+
+#lane-critter .logrows .yw {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+#lane-critter .logrows .fl {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+#lane-critter .logrows li.bad .yw {
+  text-decoration: underline;
+}
+
+#lane-critter .logrows .nt {
+  font-size: 13px;
+}
+
+#lane-critter .logrows li.empty {
+  color: var(--muted);
+}
+
+#lane-critter .affinity {
+  border-top: 1.5px solid var(--soft);
+  padding-top: 4px;
+}
+
+#lane-critter .arow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  height: 34px;
+}
+
+#lane-critter .arow img {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+
+#lane-critter .arow .ic svg {
+  width: 16px;
+  height: 16px;
+}
+
+#lane-critter .abar {
+  height: 14px;
+  flex: 1;
+  border: 1.5px solid var(--ink2);
+  border-radius: 7px;
+  background: var(--card);
+  overflow: hidden;
+  display: block;
+}
+
+#lane-critter .abar i {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+}
+
+#lane-critter .arow em {
+  width: 36px;
+  text-align: right;
+  font-style: normal;
+  flex: none;
+}
+
+#lane-critter .sub {
+  border-top: 1.5px solid var(--soft);
+  padding-top: 5px;
+}
+
+#lane-critter .sub > summary {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  font-size: 15px;
+}
+
+#lane-critter .sub > summary::after {
+  content: '▾';
+  margin-left: auto;
+}
+
+#lane-critter .sub[open] > summary::after {
+  content: '▴';
+}
+
+#lane-critter .srows {
+  display: flex;
+  flex-direction: column;
+}
+
+#lane-critter .srow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  min-height: 34px;
+}
+
+#lane-critter .srow + .srow.first {
+  border-top: 1.5px dotted var(--line);
+}
+
+#lane-critter .srow .mk {
+  width: 14px;
+  flex: none;
+  font-size: 12px;
+}
+
+#lane-critter .srow img {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+
+#lane-critter .srow .ic svg {
+  width: 24px;
+  height: 24px;
+  margin: 0 4px;
+}
+
+#lane-critter .sbar {
+  height: 14px;
+  flex: 1;
+  border: 1.5px solid var(--ink2);
+  border-radius: 7px;
+  background: var(--card);
+  overflow: hidden;
+  display: block;
+}
+
+#lane-critter .sbar i {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+}
+
+#lane-critter .srow.chosen .sbar i {
+  background: var(--orange);
+}
+
+#lane-critter .srow.chosen b {
+  font-weight: 700;
+}
+
+#lane-critter .srow em {
+  width: 38px;
+  text-align: right;
+  font-style: normal;
+  flex: none;
+}
+
+#lane-critter .linkbtn {
+  align-self: flex-start;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  padding: 0 4px;
+}
+
+#lane-critter .landrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  border-top: 1.5px dotted var(--line);
+}
+
+#lane-critter .landrow img {
+  width: 32px;
+  height: 32px;
+}
+
+#lane-critter .landrow .ic svg {
+  width: 24px;
+  height: 24px;
+}
+
+#lane-critter .landrow .patic svg,
+#lane-critter .landrow .scoldic svg {
+  width: 30px;
+  height: 30px;
+}
+
+/* ---------------------------------------------------- words and taught */
+
+#lane-critter .wordrows,
+#lane-critter .taughtrows {
+  display: flex;
+  flex-direction: column;
+}
+
+#lane-critter .w {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1.5px solid var(--soft);
+  font-size: 15px;
+}
+
+#lane-critter .w:first-child {
+  border-top: 0;
+}
+
+#lane-critter .w img {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+
+#lane-critter .w .ic svg {
+  width: 26px;
+  height: 26px;
+  margin: 0 5px;
+}
+
+#lane-critter .w b {
+  min-width: 60px;
+}
+
+#lane-critter .w .std {
+  flex: 1;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+#lane-critter .w .forget {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  font-size: 18px;
+  padding: 0;
+}
+
+#lane-critter .w.btn {
+  background: none;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  width: 100%;
+  text-align: left;
+  padding: 0;
+}
+
+#lane-critter .w .dots {
+  flex: none;
+}
+
+#lane-critter .w em.pace {
+  font-style: normal;
+  width: 24px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  flex: none;
+}
+
+#lane-critter .wnums {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 0 0 8px 46px;
+}
+
+#lane-critter .empty {
+  color: var(--muted);
+  font-style: italic;
+  font-size: 14px;
+}
+
+#lane-critter .obeywrap {
+  padding: 17px 0 14px;
+  position: relative;
+}
+
+#lane-critter .obeymark {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 12px;
+}
+
+#lane-critter .otrack {
+  height: 22px;
+  border: 1.5px solid var(--ink2);
+  border-radius: 11px;
+  background: var(--card);
+  overflow: hidden;
+  position: relative;
+  display: block;
+}
+
+#lane-critter .ofill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--blue2);
+}
+
+#lane-critter .onorm {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 2.5px solid var(--ink);
+  margin-left: -1px;
+}
+

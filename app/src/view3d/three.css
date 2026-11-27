@@ -80,6 +80,13 @@ body {
   font-size: 20px;
 }
 
+.morebtn,
+.sideclose {
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
 /* (A number on the More button: how many words it knows, so the panel's best news shows without opening it.) */
 .morecount {
   position: absolute;
@@ -109,12 +116,14 @@ body {
     display: block;
   }
 
+  /* (Its own row at the top right, so every fold under it is the sheet's full width.) */
   .sideclose {
-    display: inline-flex;
+    display: flex;
     position: sticky;
     top: 0;
-    float: right;
     z-index: 2;
+    margin: 0 0 8px auto;
+    font-size: 22px;
   }
 
   .morebtn {

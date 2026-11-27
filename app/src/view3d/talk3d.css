@@ -1,0 +1,111 @@
+/* Talking to it (talk3d.ts): the microphone, what it heard, ↻ and the last six words. Copied from the flat game's
+   style.css ("text box"), with the list opening below the box here, since the box is at the top of the page. The colour
+   names are three.css's. */
+
+.talk {
+  position: relative;
+}
+
+/* What the microphone heard, in the box: grey and slanted, so it reads as heard and not typed. */
+.saybox input.heard {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* The microphone, at the box's left. On, it is a filled dark disc with a slow ring (a change of shape and lightness,
+   not of colour alone). */
+button.mic {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  color: var(--ink2);
+  display: grid;
+  place-items: center;
+  flex: none;
+  touch-action: manipulation;
+}
+
+button.mic[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+  animation: mic-on 1.6s ease-in-out infinite;
+}
+
+button.mic:disabled {
+  opacity: 0.35;
+}
+
+@keyframes mic-on {
+  50% {
+    box-shadow: 0 0 0 5px rgba(47, 42, 37, 0.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.mic[aria-pressed='true'] {
+    animation: none;
+  }
+}
+
+/* ↻ is held for the list: no text selection or callout on the hold. */
+.saybox .again {
+  min-height: 38px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The last six words, under the box at its right. */
+.recentpop {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right, 0px));
+  top: calc(100% - 2px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--card);
+  z-index: 30;
+  min-width: 160px;
+}
+
+.recentpop[hidden],
+.talknote[hidden] {
+  display: none;
+}
+
+.recentpop button {
+  min-height: 44px;
+  font: 16px system-ui, -apple-system, sans-serif;
+  text-align: left;
+  border: 1.5px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  padding: 0 12px;
+  touch-action: manipulation;
+}
+
+/* A line under the box for a few seconds: a blocked microphone, or (with Aa on) what the microphone wrote. */
+.talknote {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left, 0px));
+  right: max(10px, env(safe-area-inset-right, 0px));
+  top: calc(100% - 2px);
+  margin: 0;
+  padding: 6px 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ink);
+  z-index: 29;
+  pointer-events: none;
+}
