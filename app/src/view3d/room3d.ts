@@ -14,12 +14,12 @@
 
 import { BoxGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, TorusGeometry } from 'three';
 import type { BufferGeometry, Material, Texture } from 'three';
-import { HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, WALL_SPOT_HEIGHT, ladderReaches, wallSpotIndex } from '../core/index.ts';
+import { CLASSES, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches, wallSpotIndex } from '../core/index.ts';
 import type { Critter, SimState } from '../core/index.ts';
 import { givesOff } from '../core/reach.ts';
 import { poseFor } from '../view/render/critter.ts';
 import { drawReach, noteTap } from '../view/render/reach.ts';
-import { FLOOR_Y, PX_PER_UNIT, roomToPx, view, worldWidthPx } from '../view/render/stage.ts';
+import { BED_TOP, FLOOR_Y, PX_PER_UNIT, TRAMPOLINE_TOP, roomToPx, view, worldWidthPx } from '../view/render/stage.ts';
 import { drawThing, heldLift } from '../view/render/things.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
@@ -44,6 +44,10 @@ const CARD = { wide: 260, up: 235, down: 45, sharp: 1.5 };
 
 /** How far below the floor line the flat game draws a thing's foot, in units. */
 const SUNK = 10 / PX;
+
+/** How high a critter is on the bed's mattress (sunk in a little) and on the trampoline's mat, as the shapes are built. */
+const ON_BED = 0.74;
+const ON_TRAMPOLINE = 0.76;
 
 const WOOD = '#c39f78';
 const WOOD_DARK = '#7d5b3a';
@@ -401,11 +405,28 @@ export function buildRoom(s: SimState): Room3D {
     if (pet.perch === LADDER) return LANE.ladderFoot - 0.5 - (LANE.ladderFoot - 0.5 - LANE.shelf) * Math.min(1, (pet.up * RU) / ladderTop);
     return LANE.critters[lane % LANE.critters.length]!;
   };
+  // Two things at one place on the floor would stand inside each other, now that they are shapes. So the later one
+  // steps back toward the wall, and a third steps forward. For looks: the rules have them at one place.
+  const step = new Map<number, number>();
+  const spread = (s: SimState): void => {
+    step.clear();
+    const placed: { x: number; at: number }[] = [];
+    for (const o of s.objects) {
+      if (!o.present || o.on !== -1 || o.kind === 'platform' || o.kind === 'hand' || o.kind === 'fan') continue;
+      if (s.critters.some((c) => c.pet.holding === o.id)) continue;
+      const x = X(o.x);
+      const taken = new Set(placed.filter((p) => Math.abs(p.x - x) < 0.95).map((p) => p.at));
+      const at = [0, -1, 0.85, -1.7].find((d) => !taken.has(d)) ?? 0;
+      if (at !== 0) step.set(o.id, at);
+      placed.push({ x, at });
+    }
+  };
+
   /** How far from the back wall a thing stands: held, it is just in front of its holder. */
   const depthOfThing = (o: Thing, s: SimState): number => {
     const holder = s.critters.find((c) => c.pet.holding === o.id);
     if (holder) return (lives.get(holder.id)?.z ?? LANE.critters[0]!) + 1.05;
-    if (o.on === -1) return LANE.things;
+    if (o.on === -1) return LANE.things + (step.get(o.id) ?? 0);
     if (wallSpotIndex(o.on) >= 0) return LANE.wall;
     if (o.on === HIGH_SHELF || o.on === LOW_SHELF) return LANE.shelf - 0.15;
     return LANE.platform + 0.4;
@@ -440,6 +461,7 @@ export function buildRoom(s: SimState): Room3D {
       }
 
       // The things.
+      spread(s);
       const seen = new Set<number>();
       slab.visible = false;
       for (const o of s.objects) {
@@ -514,8 +536,15 @@ export function buildRoom(s: SimState): Room3D {
           lives.set(me.id, live);
         }
         live.x += (pose.x / PX - live.x) * ease;
-        live.z += (depthOf(me, lane) - live.z) * Math.min(1, dt * 5);
-        stood.push({ me, pose, live, x: live.x, y: pose.stand / PX, z: live.z, r: me.genome.look.size, aside: 0 });
+        // On the bed or the trampoline (the flat game says so by how high it stands): it is on the thing itself, at
+        // the thing's depth and on its top, not in its own lane in front of it.
+        // (And asleep at the bed, it lies on the bed: the flat game lays it on the floor in front, which a bed with a
+        // real top doesn't need.)
+        const bed = me.pet.perch < 0 && CLASSES[me.pet.attention] === 'bed' && VERBS[me.pet.action] === 'rest' && me.pet.phase === 'act' ? s.objects.find((o) => o.cls === me.pet.attention && o.present && o.on === -1) : undefined;
+        const inBed = !!bed && Math.abs(bed.x - me.pet.x) < 6;
+        const onTop = me.pet.perch < 0 && (inBed || pose.stand === BED_TOP || pose.stand === TRAMPOLINE_TOP) ? (pose.stand === TRAMPOLINE_TOP ? ON_TRAMPOLINE : ON_BED) : null;
+        live.z += ((onTop ? LANE.things : depthOf(me, lane)) - live.z) * Math.min(1, dt * 5);
+        stood.push({ me, pose, live, x: live.x, y: onTop ?? pose.stand / PX, z: live.z, r: me.genome.look.size, aside: 0 });
         lane++;
       }
       // Two never stand inside each other (Rob, 11/27: "the critters can currently completely overlap each other").

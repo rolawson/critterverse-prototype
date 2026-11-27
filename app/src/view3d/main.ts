@@ -27,6 +27,7 @@ import { LocalSimClient } from '../view/client.ts';
 import { iconSvg } from '../view/icons.ts';
 import { badgeSpot, drawBadge } from '../view/render/overlays.ts';
 import { canGoUp, iceboxAt, nearPet, surfaceAt } from '../view/render/hit.ts';
+import { clunk } from '../view/render/sources.ts';
 import { noteTap } from '../view/render/reach.ts';
 import { FLOOR_Y, pxToRoom, roomToPx } from '../view/render/stage.ts';
 import { ACTIONS, LOW_STATES, STATES, drawPuppet } from '../view/puppet.ts';
@@ -210,6 +211,8 @@ function start(): void {
     (f) => {
       latest = f.state;
       if (f.ticked) began = true;
+      // (The bread box pressed with a loaf already out: it clunks, and its shape jolts.)
+      for (const e of f.events) if (e.type === 'pressed' && !e.gave) clunk.at = performance.now() / 1000;
       if (performance.now() - savedAt > 5000) saveGame();
     },
     () => {
@@ -347,12 +350,22 @@ function start(): void {
   const tries = new Map((asked.get('try') ?? '').split(',').filter((x) => x.includes(':')).map((x) => x.split(':') as [string, string]));
   // (`?meet=1` draws every critter at the first one's place and level, to check that they don't stand inside each other.)
   const meet = asked.has('meet');
+  // (`?show=fruit,leaf,bread` also puts out one of each of those kinds that is away, in a row from where it would be.)
+  const shows = new Set((asked.get('show') ?? '').split(',').filter(Boolean));
   const tried = (s: SimState): SimState => {
-    if (tries.size === 0 && !meet) return s;
+    if (tries.size === 0 && shows.size === 0 && !meet) return s;
     const first = s.critters[0]?.pet;
+    const out = new Set<string>();
     return {
       ...s,
-      objects: s.objects.map((o) => (tries.has(o.kind) ? { ...o, state: tries.get(o.kind)! } : o)),
+      objects: s.objects.map((o) => {
+        let shown = o;
+        if (shows.has(o.kind) && !o.present && !out.has(o.kind)) {
+          out.add(o.kind);
+          shown = { ...o, present: true, on: -1, x: o.x + out.size * 8 };
+        }
+        return tries.has(o.kind) ? { ...shown, state: tries.get(o.kind)! } : shown;
+      }),
       critters: meet && first ? s.critters.map((c) => ({ ...c, pet: { ...c.pet, x: first.x, perch: first.perch, up: first.up } })) : s.critters,
     };
   };

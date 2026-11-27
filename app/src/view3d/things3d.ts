@@ -1,9 +1,10 @@
 // Things as 3D shapes (pass 3D, slice 3; research/3d-prototype.md, D2, D3, D5).
 //
-// Five so far: the candle, the soup bowl, the jambox, the plant and the cauldron. Each is built whole, since the camera
-// turns, from the same sizes and colours the flat game draws it with (50 stage pixels are one unit). A thing in `SHAPES`
-// is drawn as its shape; a thing that isn't is still the flat game's drawing on a card (room3d.ts). The room doesn't
-// care which (D5): a shape file, later, would be one more entry here.
+// Here: the candle, the soup bowl, the jambox, the plant and the cauldron. The rest are in the files beside this one
+// (shapes-works.ts, shapes-toys.ts, shapes-food.ts) and are gathered into `SHAPES` at the bottom. Each is built whole,
+// since the camera turns, from the same sizes and colours the flat game draws it with (50 stage pixels are one unit).
+// A thing in `SHAPES` is drawn as its shape; a thing that isn't would still be the flat game's drawing on a card
+// (room3d.ts). The room doesn't care which (D5): a shape file, later, would be one more entry here.
 //
 // The soft-light rules carry over (D3): no outlines, steam as soft wisps (the flat game's own, on a small card that
 // faces the camera), cold as ice on the rim. Each state reads by shape or lightness, never by colour alone.
@@ -15,6 +16,9 @@ import { COLD, HOT, PLANT_STAGES, fruitOnPlant, inFlower, potHeat, traitOf } fro
 import { leavesOff } from '../core/things/tea.ts';
 import { Kit, flame, frost, glow, shade, wisps } from './kit3d.ts';
 import type { Flame, Thing3D } from './kit3d.ts';
+import { FOOD } from './shapes-food.ts';
+import { TOYS } from './shapes-toys.ts';
+import { WORKS } from './shapes-works.ts';
 
 export type { Thing3D } from './kit3d.ts';
 
@@ -423,4 +427,4 @@ function cauldron(): Thing3D {
 }
 
 /** The things that are shapes, by kind. The rest are still cards. */
-export const SHAPES: Partial<Record<string, () => Thing3D>> = { candle, soup, jambox, plant, cauldron };
+export const SHAPES: Partial<Record<string, () => Thing3D>> = { candle, soup, jambox, plant, cauldron, ...WORKS, ...TOYS, ...FOOD };
