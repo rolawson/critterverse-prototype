@@ -5,7 +5,8 @@ import type { KindName, PieceName } from '../core/index.ts';
 import type { Critter, SimEvent, SimState } from '../core/index.ts';
 import { LocalSimClient } from './client.ts';
 import { setEffectOverrides } from '../core/overrides.ts';
-import { harmFrom, setHarmDial } from '../core/harm.ts';
+import { harmDial, harmFrom, setHarmDial } from '../core/harm.ts';
+import { HARM_LOCAL_KEY, harmAtMax, harmAtMin, readHarmPct, stepHarmPct } from './harmlocal.ts';
 // Rob's own effect numbers, saved from the dashboard's edit mode (/dashboard/ on the dev server). Vite reloads this tab when the file changes.
 import effectNumbers from '../../effects.json';
 import type { Frame } from './client.ts';
@@ -94,6 +95,15 @@ function makeClient(): LocalSimClient {
 // (The game's own entry is the only place the overrides go in; the tests never call this.)
 setEffectOverrides(effectNumbers as Record<string, number>);
 setHarmDial(harmFrom(effectNumbers as Record<string, number>));
+// The phone's own harm dial (pass GD), if it has one, over the shared one: it holds only in this browser.
+const sharedHarmPct = Math.round(harmFrom(effectNumbers as Record<string, number>) * 100);
+let localHarmPct: number | null = null;
+try {
+  localHarmPct = readHarmPct(localStorage.getItem(HARM_LOCAL_KEY));
+} catch {
+  // Storage is unavailable: the shared dial.
+}
+if (localHarmPct !== null) setHarmDial(localHarmPct / 100);
 
 /** This browser has no save: a first visit, or it forgot (some apps do, see bringBack). */
 const startedWithNone = seedParam === null && loadSave() === null;
@@ -1578,6 +1588,33 @@ function tellOdd(): void {
   lives?.setOdd(SPEEDS[speedIndex] !== 1 || debugBox.checked);
 }
 tellOdd();
+
+// --- The harm dial in the game (pass GD): − and + change it at once, in this browser only --------------------------
+
+function showHarm(): void {
+  const pct = Math.round(harmDial() * 100);
+  el('harmval').textContent = pct + '%';
+  el('harmgame').textContent = String(sharedHarmPct);
+  el('harmcount').textContent = pct === sharedHarmPct ? '' : pct + '%';
+  el<HTMLButtonElement>('harmdown').disabled = harmAtMin(pct);
+  el<HTMLButtonElement>('harmup').disabled = harmAtMax(pct);
+  el<HTMLButtonElement>('harmreset').disabled = pct === sharedHarmPct;
+  lives?.setHarm(pct);
+}
+function setHarm(pct: number): void {
+  setHarmDial(pct / 100);
+  try {
+    if (pct === sharedHarmPct) localStorage.removeItem(HARM_LOCAL_KEY);
+    else localStorage.setItem(HARM_LOCAL_KEY, String(pct));
+  } catch {
+    // Not remembered: it holds until the page reloads.
+  }
+  showHarm();
+}
+el('harmdown').addEventListener('click', () => setHarm(stepHarmPct(Math.round(harmDial() * 100), -1)));
+el('harmup').addEventListener('click', () => setHarm(stepHarmPct(Math.round(harmDial() * 100), 1)));
+el('harmreset').addEventListener('click', () => setHarm(sharedHarmPct));
+showHarm();
 
 const REPORT_STATUS: Record<CloudStatus, string> = {
   none: 'This page can\'t send them by itself. Copy one below and paste it to whoever gave you the game.',
