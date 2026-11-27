@@ -2,7 +2,8 @@
 // turns, with the flat puppet of the same genes beside it to compare.
 //
 // Made-up critters, no simulation, as the flat lab (lab.html) is. Drag the picture to turn it, pinch to zoom, the two
-// arrows turn a quarter. "Roll" makes a new critter, "Today's" goes back to today's pet, "Five" stands five rolled
+// arrows turn a quarter. "Roll" makes a new critter, "Today's" goes back to today's pet, the two pickers set how it
+// feels and what it is doing (slice 1b: every feeling and action the flat puppet has), "Five" stands five rolled
 // critters on the floor at about room size (do the genes still show?), "Sight" shows it in grayscale and as a
 // red-green colour-blind eye sees it, and "Genes" opens one control for every gene.
 //
@@ -13,10 +14,10 @@ import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight
 import { DEFAULT_LOOK, completeGameLook } from '../core/look.ts';
 import type { LookGenes } from '../core/look.ts';
 import { GENES, makeRng, rollLook, rollSet } from '../lab/genes.ts';
-import { drawPuppet } from '../view/puppet.ts';
-import type { PuppetAction } from '../view/puppet.ts';
+import { ACTIONS, LOW_STATES, STATES, drawPuppet } from '../view/puppet.ts';
+import type { PuppetAction, PuppetPose, PuppetState } from '../view/puppet.ts';
 import { buildCritter } from './critter3d.ts';
-import type { Critter3D, Move } from './critter3d.ts';
+import type { Critter3D } from './critter3d.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -100,7 +101,14 @@ function start(): void {
   let five: Critter3D[] = [];
   let fiveSeed = 1;
   let grouped = false;
-  let move: Move = 'stand';
+  let feeling: PuppetState = 'content';
+  let doing: PuppetAction | null = null;
+  // For checking a pose by eye: `?feel=hungry&do=jumping&freeze=0.37` opens on that pose, stopped at that second.
+  const asked = new URLSearchParams(location.search);
+  const frozen = asked.has('freeze') ? Number(asked.get('freeze')) : NaN;
+  if (([...STATES, ...LOW_STATES] as string[]).includes(asked.get('feel') ?? '')) feeling = asked.get('feel') as PuppetState;
+  if ((ACTIONS as readonly string[]).includes(asked.get('do') ?? '')) doing = asked.get('do') as PuppetAction;
+  const pose = (t: number): PuppetPose => ({ state: feeling, action: doing, time: Number.isFinite(frozen) ? frozen : t });
 
   function rebuild(): void {
     scene.remove(one.group);
@@ -206,10 +214,9 @@ function start(): void {
   // The flat puppet of the same genes, in its corner.
   const flat = el<HTMLCanvasElement>('flat');
   const fctx = flat.getContext('2d')!;
-  const FLAT_ACTION: Record<Move, PuppetAction | null> = { stand: null, walk: 'walking', hop: 'jumping' };
   function drawFlat(t: number): void {
     fctx.clearRect(0, 0, flat.width, flat.height);
-    drawPuppet(fctx, look, { state: 'content', action: FLAT_ACTION[move], time: t }, flat.width / 2, flat.height - 14, 0.62 / Math.max(1, look.size));
+    drawPuppet(fctx, look, pose(t), flat.width / 2, flat.height - 12, 0.6 / Math.max(1, look.size));
   }
 
   // The buttons.
@@ -228,12 +235,16 @@ function start(): void {
     rebuild();
     fillGenes();
   });
-  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-move]')) {
-    b.addEventListener('click', () => {
-      move = b.dataset.move as Move;
-      for (const o of document.querySelectorAll<HTMLButtonElement>('[data-move]')) o.setAttribute('aria-pressed', String(o === b));
-    });
-  }
+  // How it feels and what it is doing: every one the flat puppet has.
+  const feelingPick = el<HTMLSelectElement>('feeling');
+  for (const s of [...STATES, ...LOW_STATES]) feelingPick.add(new Option(s, s));
+  feelingPick.value = feeling;
+  feelingPick.addEventListener('change', () => (feeling = feelingPick.value as PuppetState));
+  const doingPick = el<HTMLSelectElement>('doing');
+  doingPick.add(new Option('standing', ''));
+  for (const a of ACTIONS) doingPick.add(new Option(a, a));
+  doingPick.value = doing ?? '';
+  doingPick.addEventListener('change', () => (doing = (doingPick.value || null) as PuppetAction | null));
   el('group').addEventListener('click', () => {
     grouped = !grouped;
     el('group').setAttribute('aria-pressed', String(grouped));
@@ -250,8 +261,7 @@ function start(): void {
     ['deutan', 'Red-green', 'as a red-green colour-blind eye sees it'],
   ] as const;
   let sight = 0;
-  el('sight').addEventListener('click', () => {
-    sight = (sight + 1) % SIGHTS.length;
+  const see = (): void => {
     const [cls, label, how] = SIGHTS[sight]!;
     for (const c of [canvas, flat]) {
       c.classList.remove('gray', 'deutan');
@@ -260,7 +270,14 @@ function start(): void {
     el('sight').textContent = label;
     el('sight').setAttribute('aria-label', `How it is seen: ${how}`);
     el('sight').setAttribute('aria-pressed', String(sight !== 0));
+  };
+  el('sight').addEventListener('click', () => {
+    sight = (sight + 1) % SIGHTS.length;
+    see();
   });
+  // `?see=gray` or `?see=deutan` opens in that view, as the dashboard's preview does.
+  sight = Math.max(0, SIGHTS.findIndex(([cls]) => cls !== '' && cls === asked.get('see')));
+  if (sight) see();
 
   // One control for every gene.
   const genes = el('genes');
@@ -337,8 +354,8 @@ function start(): void {
     frame();
     aim();
 
-    if (grouped) five.forEach((c, i) => c.update(t + i * 0.9, move));
-    else one.update(t, move);
+    if (grouped) five.forEach((c, i) => c.update(pose(t + i * 0.9)));
+    else one.update(pose(t));
     renderer.render(scene, camera);
 
     // The flat puppet doesn't need every picture: twelve a second is plenty for its breathing.

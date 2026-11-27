@@ -89,8 +89,8 @@ body {
 
 .flat canvas {
   display: block;
-  width: 110px;
-  height: 125px;
+  width: 105px;
+  height: 133px;
 }
 
 .nogo {
@@ -111,6 +111,7 @@ body {
 
 .controls {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   padding: 8px max(10px, env(safe-area-inset-right, 0px)) 8px max(10px, env(safe-area-inset-left, 0px));
 }
@@ -118,6 +119,7 @@ body {
 .row {
   display: flex;
   gap: 6px;
+  min-width: 0;
 }
 
 .seg {
@@ -156,6 +158,16 @@ body {
 
 .tb.grow {
   flex: 1;
+}
+
+/* A picker: as wide as it can be, its words at the left. */
+.tb.pick {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  padding: 0 6px;
+  text-align: left;
+  appearance: auto;
 }
 
 /* On is told by a thick dark frame and bold ink, not by colour alone. */

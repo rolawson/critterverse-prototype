@@ -5,11 +5,14 @@
 // the camera can turn (B5). One soft blob, stubby arms, flat feet, and the swappable parts: ears, a tail, a top, a skin
 // pattern, a blush and paw pads.
 //
-// The skin is one painted picture wrapped round the blob: body colour, the pattern, the belly, the blush. It is
+// The skin is one painted picture wrapped round the blob: body colour, the pattern, the belly. It is
 // painted point by point from where each point sits on the ball, so a spot is round at the top of the head too.
 //
-// Slice 1a has three moves (stand, walk, hop) so the shapes can be judged alive. Feelings and the twelve actions are
-// slice 1b. This module knows nothing about the simulation.
+// How it feels and what it is doing (slice 1b) come from the flat puppet's own rig (`puppetRig`): the squash, the lift,
+// the ears, the arms, the feet, the lids. Its face is painted on by the puppet's own face drawing, on a patch of skin
+// over the front of the blob, and the printed marks (sparkles, z's, tears, a rain cloud) are the puppet's own, on a
+// card that always faces the camera. So the 3D critter has every feeling and action the flat one has, and a change to
+// the puppet's rig changes both. This module knows nothing about the simulation.
 
 import {
   CanvasTexture,
@@ -24,6 +27,8 @@ import {
   Shape,
   ShapeGeometry,
   SphereGeometry,
+  Sprite,
+  SpriteMaterial,
   SRGBColorSpace,
   TorusGeometry,
   TubeGeometry,
@@ -31,21 +36,30 @@ import {
 } from 'three';
 import type { BufferGeometry, Material, Texture } from 'three';
 import type { LookGenes } from '../core/look.ts';
-
-export type Move = 'stand' | 'walk' | 'hop';
+import { drawPuppetFace, drawPuppetMarks, eyeIsSolid, hasMarks, puppetRig } from '../view/puppet.ts';
+import type { PuppetArm, PuppetHandTo, PuppetPose } from '../view/puppet.ts';
 
 export interface Critter3D {
   /** Its feet are at the group's origin, and it faces +z. */
   group: Group;
-  /** Move it for this moment. `t` is seconds; a frozen `t` is a still picture. */
-  update(t: number, move: Move): void;
+  /** Pose it: how it feels, what it is doing, and the time (seconds; a frozen time is a still picture). */
+  update(pose: PuppetPose): void;
   dispose(): void;
 }
+
+/** Puppet pixels to a unit here: the flat puppet's body is 100 pixels across at size 1. */
+const PX = 50;
+/** How much of the front of the blob the painted face covers, as a share of its half-width. */
+const FACE = 0.9;
+const FACE_PX = 320;
+/** The card for the printed marks: what part of the puppet's drawing it shows (pixels, feet at the origin, y down). */
+const CARD = { left: -160, top: -290, size: 320, px: 512 };
 
 const FRONT = new Vector3(0, 0, 1);
 /** How far back it tips to look up at the camera, in radians (about 15 degrees). */
 const LOOK_UP = 0.27;
 const RIGHT = new Vector3(1, 0, 0);
+const UP = new Vector3(0, 1, 0);
 
 /** Lighter (t above 0) or darker (below), as the puppet's `shade`. */
 function shade(c: string, t: number): Color {
@@ -127,47 +141,8 @@ function patternAt(look: LookGenes, dx: number, dy: number, dz: number): number 
   }
 }
 
-/** The blush mark, in the puppet's own pixels (50 to a unit), at the origin. */
-function blushPath(c: CanvasRenderingContext2D, shape: LookGenes['blushShape']): void {
-  switch (shape) {
-    case 'oval':
-      c.beginPath();
-      c.ellipse(0, 0, 9, 5, 0, 0, Math.PI * 2);
-      c.fill();
-      break;
-    case 'heart':
-      c.beginPath();
-      c.moveTo(0, 5);
-      c.bezierCurveTo(-9, -1, -4.5, -7, 0, -2.5);
-      c.bezierCurveTo(4.5, -7, 9, -1, 0, 5);
-      c.fill();
-      break;
-    case 'dots':
-      for (const [x, y] of [
-        [-5, 1],
-        [1, -2],
-        [6, 2],
-      ] as const) {
-        c.beginPath();
-        c.arc(x, y, 2.6, 0, Math.PI * 2);
-        c.fill();
-      }
-      break;
-    case 'lines':
-      c.lineWidth = 2;
-      c.lineCap = 'round';
-      for (let i = -1; i <= 1; i++) {
-        c.beginPath();
-        c.moveTo(i * 5 - 2, 4);
-        c.lineTo(i * 5 + 2, -4);
-        c.stroke();
-      }
-      break;
-  }
-}
-
-/** The skin: one picture wrapped round the ball. `cheeks` is where the blush goes (directions from the middle). */
-function paintSkin(look: LookGenes, cheeks: [number, number, number][]): CanvasTexture {
+/** The skin: one picture wrapped round the ball. */
+function paintSkin(look: LookGenes): CanvasTexture {
   const W = 1024;
   const H = 512;
   const canvas = document.createElement('canvas');
@@ -201,20 +176,6 @@ function paintSkin(look: LookGenes, cheeks: [number, number, number][]): CanvasT
     }
   }
   c.putImageData(img, 0, 0);
-
-  // The blush, drawn on top. Near the middle of the picture a unit on the ball is W / 2π pixels.
-  const px = W / (2 * Math.PI) / 50;
-  c.fillStyle = 'rgba(238,110,125,0.6)';
-  c.strokeStyle = 'rgba(238,110,125,0.7)';
-  for (const [dx, dy, dz] of cheeks) {
-    const lon = Math.atan2(dx, dz);
-    const lat = Math.asin(dy);
-    c.save();
-    c.translate((0.25 + lon / (2 * Math.PI)) * W, (0.5 - lat / Math.PI) * H);
-    c.scale(px / Math.cos(lat), px);
-    blushPath(c, look.blushShape);
-    c.restore();
-  }
 
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
@@ -268,6 +229,17 @@ function padGeometry(shape: LookGenes['padShape'], r: number): ShapeGeometry {
   return new ShapeGeometry(s, 10);
 }
 
+/** The patch of skin the face is painted on: the front of the ball, with the picture laid on it straight from the front. */
+function facePatch(): SphereGeometry {
+  const reach = Math.asin(FACE) + 0.06;
+  const g = new SphereGeometry(1, 28, 28, Math.PI / 2 - reach, reach * 2, Math.PI / 2 - reach, reach * 2);
+  const pos = g.attributes.position!;
+  const uv = g.attributes.uv!;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / (2 * FACE) + 0.5, pos.getY(i) / (2 * FACE) + 0.5);
+  uv.needsUpdate = true;
+  return g;
+}
+
 export function buildCritter(look: LookGenes): Critter3D {
   const group = new Group();
   const geometries: BufferGeometry[] = [];
@@ -298,50 +270,82 @@ export function buildCritter(look: LookGenes): Critter3D {
   const RY = look.roundness;
   const RZ = 0.95;
   const CY = RY;
-  /** A point on the blob's skin and which way the skin faces there, from a direction out of its middle. */
+
+  // How it is put together, so each part of a pose has one thing to move:
+  //   group   where it stands, and its size
+  //   lean    tips the whole critter about its feet, and shakes it
+  //   upper   squashes and lifts everything but the feet, about the floor
+  //   head    the middle of the blob, tipped back to look up; every part of the body hangs off it
+  const lean = new Group();
+  group.add(lean);
+  const upper = new Group();
+  lean.add(upper);
+  const head = new Group();
+  head.position.y = CY;
+  // It looks up a little. The camera looks down on the room, and a face set level on a ball would point at the floor
+  // from there: tipped back, the eyes and the belly meet the camera, as they do in the concept pictures.
+  head.rotation.x = -LOOK_UP;
+  upper.add(head);
+
+  /** A point on the blob's skin (from its middle) and which way the skin faces there, from a direction. */
   const onBody = (dx: number, dy: number, dz: number): { p: Vector3; n: Vector3 } => {
     const [x, y, z] = unit(dx, dy, dz);
-    return { p: new Vector3(x * RX, CY + y * RY, z * RZ), n: new Vector3(x / RX, y / RY, z / RZ).normalize() };
+    return { p: new Vector3(x * RX, y * RY, z * RZ), n: new Vector3(x / RX, y / RY, z / RZ).normalize() };
   };
   /** The same from the puppet's flat face: across and up as shares of the body's half-width and half-height. */
-  const onFace = (xn: number, yn: number): { p: Vector3; n: Vector3; d: [number, number, number] } => {
-    const zn = Math.sqrt(Math.max(0.02, 1 - xn * xn - yn * yn));
-    return { ...onBody(xn, yn, zn), d: unit(xn, yn, zn) };
+  const onFace = (xn: number, yn: number): { p: Vector3; n: Vector3 } => {
+    const flat = xn * xn + yn * yn;
+    // Past the edge of the face (a hand over the top of its head), it is a point on the rim.
+    return flat < 0.98 ? onBody(xn, yn, Math.sqrt(1 - flat)) : onBody(xn, yn, 0.14 * Math.sqrt(flat));
   };
 
-  // Everything but the feet squashes and sways together, about the floor.
-  const upper = new Group();
-  group.add(upper);
-
-  // The face: eyes low and wide, a small nose, a little mouth (puppet: eyes 0.36 apart from the middle, 0.08 up).
-  const er = 0.19 * look.eyeSize;
-  const eyeYn = 0.08;
-  const cheekYn = eyeYn - (1.95 * er) / RY;
-  const cheeks = [-1, 1].map((side) => onFace(side * 0.58, cheekYn).d);
-
-  const skin = paintSkin(look, cheeks);
+  const skin = paintSkin(look);
   textures.push(skin);
   const skinMat = new MeshStandardMaterial({ map: skin, roughness: 0.88, metalness: 0 });
   materials.push(skinMat);
   const body = new Mesh(ball, skinMat);
-  body.position.y = CY;
   body.scale.set(RX, RY, RZ);
   body.castShadow = true;
   body.receiveShadow = true;
-  upper.add(body);
+  head.add(body);
+
+  // The face. The eyes are real (glossy, with a lid each), low and wide as the puppet has them: 0.36 apart from the
+  // middle, 0.08 up. Everything else on the face is painted on a patch of skin over the front of the blob.
+  const er = 0.19 * look.eyeSize;
+  const eyeYn = 0.08;
+  const mouthYn = eyeYn - (1.7 * er) / RY;
+
+  const faceCanvas = document.createElement('canvas');
+  faceCanvas.width = faceCanvas.height = FACE_PX;
+  const faceCtx = faceCanvas.getContext('2d')!;
+  const faceTex = new CanvasTexture(faceCanvas);
+  faceTex.colorSpace = SRGBColorSpace;
+  textures.push(faceTex);
+  const faceMat = new MeshStandardMaterial({ map: faceTex, transparent: true, roughness: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  materials.push(faceMat);
+  const patch = facePatch();
+  geometries.push(patch);
+  const face = new Mesh(patch, faceMat);
+  face.scale.set(RX * 1.006, RY * 1.006, RZ * 1.006);
+  head.add(face);
+  // The puppet draws the face for a body of size 1: the whole critter is scaled by its size here.
+  const faceLook: LookGenes = { ...look, size: 1 };
 
   const eyeMat = new MeshPhysicalMaterial({ color: '#2a1b14', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05 });
   const glintMat = new MeshBasicMaterial({ color: '#ffffff' });
+  const lidMat = matte(shade(look.body, -0.1));
   materials.push(eyeMat, glintMat);
-  const eyes: Group[] = [];
+  const lidGeo = new SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  geometries.push(lidGeo);
+  const eyes: { side: number; socket: Group; eye: Group; lid: Mesh; wet: Mesh }[] = [];
   for (const side of [-1, 1]) {
     const { p, n } = onFace(side * 0.36, eyeYn);
+    const socket = new Group();
+    socket.position.copy(p).addScaledVector(n, -er * 0.3);
+    socket.quaternion.setFromUnitVectors(FRONT, n);
     const eye = new Group();
-    eye.position.copy(p).addScaledVector(n, -er * 0.3);
-    eye.quaternion.setFromUnitVectors(FRONT, n);
-    eye.scale.set(er, er * 1.15, er * 0.7);
-    const dark = new Mesh(smallBall, eyeMat);
-    eye.add(dark);
+    socket.add(eye);
+    eye.add(new Mesh(smallBall, eyeMat));
     // Two glints, upper left and lower right, as the puppet has: they make the eye read as glossy from any side.
     const big = new Mesh(smallBall, glintMat);
     big.position.set(-0.3, 0.38, 0.8);
@@ -349,42 +353,77 @@ export function buildCritter(look: LookGenes): Critter3D {
     const small = new Mesh(smallBall, glintMat);
     small.position.set(0.32, -0.3, 0.86);
     small.scale.setScalar(0.12);
-    eye.add(big, small);
-    upper.add(eye);
-    eyes.push(eye);
-  }
-
-  const mouthYn = eyeYn - (1.75 * er) / RY;
-  const lineMat = matte(shade(look.body, -0.62), 0.6);
-  const smile = new TorusGeometry(0.055, 0.017, 8, 14, Math.PI);
-  geometries.push(smile);
-  for (const side of [-1, 1]) {
-    const { p, n } = onFace(side * 0.055, mouthYn);
-    const m = new Mesh(smile, lineMat);
-    m.position.copy(p).addScaledVector(n, 0.004);
-    m.quaternion.setFromUnitVectors(FRONT, n);
-    // The lower half of the ring: a smile.
-    m.rotateZ(Math.PI);
-    upper.add(m);
+    // A third, low and to the left, when its eyes are wet.
+    const wet = new Mesh(smallBall, glintMat);
+    wet.position.set(-0.4, -0.36, 0.8);
+    wet.scale.setScalar(0.15);
+    // The lid: half a ball over the eye, swung down from behind it.
+    const lid = new Mesh(lidGeo, lidMat);
+    lid.scale.setScalar(1.07);
+    eye.add(big, small, wet, lid);
+    head.add(socket);
+    eyes.push({ side, socket, eye, lid, wet });
   }
   {
-    const { p, n } = onFace(0, mouthYn + 0.075 / RY);
-    const nose = blob(upper, matte('#e2868c', 0.5), p.x, p.y, p.z, 0.05, 0.036, 0.03);
+    const { p, n } = onFace(0, mouthYn + 0.085 / RY);
+    const nose = blob(head, matte('#e2868c', 0.5), p.x, p.y, p.z, 0.05, 0.036, 0.03);
     nose.position.addScaledVector(n, 0.004);
     nose.castShadow = false;
   }
 
-  // The arms: stubby, at the sides, a little forward.
+  // The arms: a stubby limb from the shoulder to a round hand. Where the hand goes is the pose's.
   const armMat = matte(look.body);
-  const arms: Group[] = [];
+  const arms: { side: number; shoulder: Vector3; limb: Mesh; hand: Mesh }[] = [];
   for (const side of [-1, 1]) {
-    const { p } = onBody(side * 0.93, -0.2, 0.3);
-    const arm = new Group();
-    arm.position.copy(p);
-    blob(arm, armMat, side * 0.08, -0.1, 0.02, 0.17, 0.26, 0.17).rotation.z = side * 0.5;
-    upper.add(arm);
-    arms.push(arm);
+    const shoulder = onFace(side * 0.9, -0.15).p;
+    const limb = blob(head, armMat, 0, 0, 0, 0.15, 0.2, 0.15);
+    const hand = blob(head, armMat, 0, 0, 0, 0.17, 0.17, 0.17);
+    arms.push({ side, shoulder, limb, hand });
   }
+  /** Where a hand goes when it has somewhere to be (the puppet's `handTarget`), a little off the skin. */
+  const handAt = (to: PuppetHandTo, side: number): Vector3 => {
+    const at = (xn: number, yn: number): Vector3 => {
+      const { p, n } = onFace(xn, yn);
+      return p.addScaledVector(n, 0.13);
+    };
+    switch (to) {
+      case 'belly':
+        return at(-side * 0.2, -0.42);
+      case 'tummy':
+        return at(side * 0.12, -0.4);
+      case 'mouth':
+        return at(side * 0.08, mouthYn - 0.12 / RY);
+      case 'cheek':
+        return at(side * 0.66, eyeYn - (1.5 * er) / RY);
+      case 'eyes':
+        return at(side * 0.34, eyeYn - (0.9 * er) / RY);
+      case 'head':
+        return at(side * 0.34, 0.98);
+      case 'carry':
+        return at(side * 0.3, mouthYn);
+    }
+  };
+  const ARM = 0.3;
+  const reach = new Vector3();
+  const turn = new Quaternion();
+  const placeArm = (arm: (typeof arms)[number], pose: PuppetArm): void => {
+    const { side, shoulder, limb, hand } = arm;
+    let h: Vector3;
+    if (pose.to) {
+      h = handAt(pose.to, side);
+      reach.copy(h).sub(shoulder);
+      if (reach.length() > ARM * 2.6) h = shoulder.clone().addScaledVector(reach.normalize(), ARM * 2.6);
+    } else {
+      // From hanging straight down (0) to straight out (pi/2) to straight up (pi), out to its own side, a little forward.
+      h = new Vector3(shoulder.x + side * (Math.sin(pose.a) * ARM + 0.03), shoulder.y - Math.cos(pose.a) * ARM, shoulder.z + 0.08 + 0.08 * Math.sin(pose.a));
+    }
+    reach.copy(h).sub(shoulder);
+    const len = reach.length();
+    hand.position.copy(h);
+    limb.position.copy(shoulder).addScaledVector(reach, 0.5);
+    limb.scale.set(0.16, len / 2 + 0.1, 0.16);
+    limb.quaternion.copy(turn.setFromUnitVectors(UP, reach.normalize()));
+  };
 
   // The feet: big and flat, in the pattern colour, each with a paw pad on its toes.
   const footMat = matte(look.spots);
@@ -403,7 +442,7 @@ export function buildCritter(look: LookGenes): Critter3D {
     pad.position.copy(at).addScaledVector(n, 0.016);
     pad.quaternion.setFromUnitVectors(FRONT, n);
     foot.add(pad);
-    group.add(foot);
+    lean.add(foot);
     feet.push(foot);
   }
 
@@ -413,21 +452,19 @@ export function buildCritter(look: LookGenes): Critter3D {
   const earMat = matte(look.body);
   const pointed = look.earShape === 'pointed' ? taperedBall() : null;
   if (pointed) geometries.push(pointed);
-  const n = Math.max(1, Math.min(3, Math.round(look.earPetals)));
-  const k = 1 / (1 + 0.2 * (n - 1));
-  const ears: { g: Group; rest: number; side: number }[] = [];
+  const count = Math.max(1, Math.min(3, Math.round(look.earPetals)));
+  const k = 1 / (1 + 0.2 * (count - 1));
+  const hang = look.earShape === 'floppy';
+  const ears: { g: Group; side: number; off: number }[] = [];
   for (const side of [-1, 1]) {
-    for (let i = 0; i < n; i++) {
-      const spread = i - (n - 1) / 2;
+    for (let i = 0; i < count; i++) {
+      const spread = i - (count - 1) / 2;
       const off = spread * 0.34 * side;
-      const hang = look.earShape === 'floppy';
       const a = side * (hang ? 0.85 : 0.84) + off;
       const ear = new Group();
       // Along the head's edge as the puppet has them, and stepped front to back so they don't lie in one flat fan.
-      ear.position.set(Math.sin(a) * RX * 0.93, CY + Math.cos(a) * RY * 0.93, -spread * 0.2 * (hang ? 0.6 : 1));
-      // More upright than the flat puppet's (0.72): ears that stick straight out sideways vanish when seen from the side.
-      const tilt = hang ? side * 2.65 + off * 0.5 : side * 0.52 + off * 0.25;
-      ear.rotation.set(0, side * 0.3, -tilt);
+      ear.position.set(Math.sin(a) * RX * 0.93, Math.cos(a) * RY * 0.93, -spread * 0.2 * (hang ? 0.6 : 1));
+      ear.rotation.y = side * 0.3;
       // (half-width, half-length, half-thickness, how far out its middle is)
       const [w, len, thick, out] =
         look.earShape === 'lobe' ? [0.23, 0.335, 0.11, 0.24] : look.earShape === 'round' ? [0.28, 0.28, 0.12, 0.07] : look.earShape === 'pointed' ? [0.27, 0.39, 0.12, 0.33] : [0.25, 0.43, 0.11, 0.32];
@@ -435,15 +472,15 @@ export function buildCritter(look: LookGenes): Critter3D {
       blob(ear, earMat, 0, out * k, 0, w * k, len * k, thick * k, geo);
       const inner = blob(ear, innerMat, 0, (out - 0.03) * k, thick * k * 0.62, w * k * 0.56, len * k * 0.66, thick * k * 0.6, geo);
       inner.castShadow = false;
-      upper.add(ear);
-      ears.push({ g: ear, rest: -tilt, side });
+      head.add(ear);
+      ears.push({ g: ear, side, off });
     }
   }
 
   // The tail, at the back and a little below the middle.
   const tail = new Group();
-  tail.position.set(0, CY - 0.45 * RY, -0.86 * RZ);
-  upper.add(tail);
+  tail.position.set(0, -0.45 * RY, -0.86 * RZ);
+  head.add(tail);
   const tube = (points: [number, number, number][], radius: number, material: Material): void => {
     const geo = new TubeGeometry(new CatmullRomCurve3(points.map(([x, y, z]) => new Vector3(x, y, z))), 28, radius, 10);
     geometries.push(geo);
@@ -511,8 +548,8 @@ export function buildCritter(look: LookGenes): Critter3D {
 
   // The top of the head.
   const top = new Group();
-  top.position.set(0, 2 * RY - 0.03, 0.06);
-  upper.add(top);
+  top.position.set(0, RY - 0.03, 0.06);
+  head.add(top);
   switch (look.topShape) {
     case 'tuft': {
       // A small cloud of fluffy hair.
@@ -561,66 +598,110 @@ export function buildCritter(look: LookGenes): Critter3D {
       break;
   }
 
-  // It looks up a little. The camera looks down on the room, and a face set level on a ball would point at the floor
-  // from there: tipped back, the eyes and the belly meet the camera, as they do in the concept pictures.
-  const head = new Group();
-  head.position.y = CY;
-  head.rotation.x = -LOOK_UP;
-  for (const part of [...upper.children]) {
-    part.position.y -= CY;
-    head.add(part);
-  }
-  upper.add(head);
+  // The printed marks: the puppet's own drawing of them, on a card that always faces the camera and is never hidden
+  // behind the critter. (So a tear or a bandage sits right when it faces you, and floats when it has its back to you.)
+  const cardCanvas = document.createElement('canvas');
+  cardCanvas.width = cardCanvas.height = CARD.px;
+  const cardCtx = cardCanvas.getContext('2d')!;
+  const cardTex = new CanvasTexture(cardCanvas);
+  cardTex.colorSpace = SRGBColorSpace;
+  textures.push(cardTex);
+  const cardMat = new SpriteMaterial({ map: cardTex, transparent: true, depthTest: false, depthWrite: false });
+  materials.push(cardMat);
+  const card = new Sprite(cardMat);
+  card.scale.setScalar(CARD.size / PX);
+  card.position.set((CARD.left + CARD.size / 2) / PX, -(CARD.top + CARD.size / 2) / PX, 0);
+  card.renderOrder = 10;
+  card.visible = false;
+  group.add(card);
 
   group.scale.setScalar(look.size);
 
-  const eyeScaleY = er * 1.15;
-  const lean = new Quaternion();
+  // What was last painted, so a still face isn't painted again every picture.
+  let facePainted = '';
+  let faceAt = -1;
+  let cardAt = -1;
+  const MOVING_MOUTHS = new Set(['chatter', 'squiggle', 'pant', 'chomp', 'wail', 'grit', 'therm']);
+  const pitch = new Quaternion();
+  const roll = new Quaternion();
+
   return {
     group,
-    update(t: number, move: Move): void {
-      // Always: breathing, a blink every few seconds, ears that sway, a tail that wags.
-      const breath = Math.sin(t * 1.8);
-      const blink = t % 3.7 < 0.11 ? 0.12 : 1;
-      for (const e of eyes) e.scale.y = eyeScaleY * blink;
-      for (let i = 0; i < ears.length; i++) ears[i]!.g.rotation.z = ears[i]!.rest + 0.045 * Math.sin(t * 1.3 + i * 1.7);
-      tail.rotation.y = 0.32 * Math.sin(t * 3.1);
+    update(pose: PuppetPose): void {
+      const t = pose.time;
+      const rig = puppetRig(pose);
+      // What the feeling alone does, without the action: its tilt is a sideways lean, the action's a lean forward.
+      const feeling = pose.action ? puppetRig({ ...pose, action: null }) : rig;
 
-      let sx = 1 + 0.012 * breath;
-      let sy = 1 - 0.018 * breath;
-      let lift = 0;
-      let sway = 0;
-      const step = [0, 0];
-      const raise = [0, 0];
-      let swing = 0;
-      if (move === 'walk') {
-        // A waddle: it rocks side to side, and each foot lifts and slides forward in turn.
-        const s = Math.sin(t * 8);
-        sway = 0.07 * s;
-        lift = 0.04 * Math.abs(s);
-        step[0] = 0.14 * s;
-        step[1] = -0.14 * s;
-        raise[0] = 0.1 * Math.max(0, Math.cos(t * 8));
-        raise[1] = 0.1 * Math.max(0, -Math.cos(t * 8));
-        swing = 0.5 * s;
-      } else if (move === 'hop') {
-        // A hop: it squashes on the floor and stretches in the air.
-        const h = Math.abs(Math.sin(t * 3.2));
-        lift = h * 0.75;
-        sy = 0.88 + 0.2 * Math.min(1, h * 2.2);
-        sx = 1 + (1 - sy) * 0.6;
-        raise[0] = raise[1] = h * 0.68;
-        swing = -0.9 * h;
+      // The body: squash and stretch, the lift of a hop, the lean, the shake.
+      upper.scale.set(rig.sx, rig.sy, rig.sx);
+      upper.position.y = rig.lift / PX;
+      pitch.setFromAxisAngle(RIGHT, rig.tilt - feeling.tilt);
+      roll.setFromAxisAngle(FRONT, -feeling.tilt);
+      lean.quaternion.copy(pitch).multiply(roll);
+      lean.position.x = rig.dx / PX;
+
+      // The ears: perked up, relaxed or flopped, with a slow sway.
+      for (let i = 0; i < ears.length; i++) {
+        const { g, side, off } = ears[i]!;
+        const lift = rig.earSplit && side === 1 ? -1 : rig.ears;
+        const up = Math.max(0, lift);
+        const droop = Math.max(0, -lift);
+        // More upright than the flat puppet's (0.72): ears that stick straight out sideways vanish seen from the side.
+        const tilt = hang ? side * (2.65 + 0.2 * droop - 0.5 * up) + off * 0.5 : side * (0.52 - 0.16 * up + 0.95 * droop) + off * 0.25;
+        g.rotation.z = -tilt + 0.04 * Math.sin(t * 1.3 + i * 1.7);
       }
-      upper.scale.set(sx, sy, sx);
-      upper.position.y = lift;
-      upper.quaternion.copy(lean.setFromAxisAngle(FRONT, sway));
+      tail.rotation.y = rig.wag * 2.6;
+
+      // The eyes: a real eye when it is open, with its lid; any other eye is painted on.
+      const blink = rig.lid < 0.9 && t % 3.7 < 0.11;
+      for (const { side, socket, eye, lid, wet } of eyes) {
+        socket.visible = eyeIsSolid(rig, side);
+        const s = er * rig.eyeScale;
+        eye.scale.set(s, s * 1.15, s * 0.7);
+        eye.position.set(rig.look[0] * 0.05, -rig.look[1] * 0.05, 0);
+        wet.visible = rig.wet;
+        const shut = blink ? 1 : rig.lid;
+        lid.visible = shut > 0.02;
+        lid.rotation.set((Math.min(1, shut) * 2 - 1) * (Math.PI / 2), 0, side * rig.lidTilt * 0.5);
+      }
+
+      placeArm(arms[0]!, rig.armL);
+      placeArm(arms[1]!, rig.armR);
+
+      // The feet: each lifts in its turn and steps forward as it does; in a hop they leave the floor with the body.
+      const lifts = [rig.footL, rig.footR];
       for (let i = 0; i < 2; i++) {
-        feet[i]!.position.z = 0.34 + step[i]!;
-        feet[i]!.position.y = 0.16 + raise[i]!;
-        // Walking, the arms swing in turn; hopping, both go up.
-        arms[i]!.quaternion.setFromAxisAngle(RIGHT, move === 'hop' ? swing : (i === 0 ? 1 : -1) * swing);
+        feet[i]!.position.y = 0.16 + (lifts[i]! * 1.6 + rig.lift * 0.9) / PX;
+        feet[i]!.position.z = 0.34 + ((lifts[i]! - lifts[1 - i]!) / 6) * 0.11;
       }
+
+      // The face: painted again when it changes, or twelve times a second while a part of it moves.
+      const moving = rig.eyes === 'spiral' || MOVING_MOUTHS.has(rig.mouth) || !!pose.talking;
+      const now = `${pose.state}|${pose.action ?? ''}|${rig.mouth}|${rig.open.toFixed(1)}|${rig.eyes}|${rig.brow}|${rig.blush.toFixed(1)}|${rig.bags}|${rig.eyeScale.toFixed(2)}`;
+      if (now !== facePainted || (moving && Math.abs(t - faceAt) > 1 / 12)) {
+        facePainted = now;
+        faceAt = t;
+        const s = FACE_PX / 2 / (FACE * PX);
+        faceCtx.setTransform(1, 0, 0, 1, 0, 0);
+        faceCtx.clearRect(0, 0, FACE_PX, FACE_PX);
+        faceCtx.setTransform(s, 0, 0, s / RY, FACE_PX / 2, FACE_PX / 2);
+        drawPuppetFace(faceCtx, faceLook, pose);
+        faceTex.needsUpdate = true;
+      }
+
+      // The marks: fifteen times a second while there are any.
+      const marks = hasMarks(pose);
+      if (marks && Math.abs(t - cardAt) > 1 / 15) {
+        cardAt = t;
+        const s = CARD.px / CARD.size;
+        cardCtx.setTransform(1, 0, 0, 1, 0, 0);
+        cardCtx.clearRect(0, 0, CARD.px, CARD.px);
+        cardCtx.setTransform(s, 0, 0, s, -CARD.left * s, -CARD.top * s);
+        drawPuppetMarks(cardCtx, faceLook, pose);
+        cardTex.needsUpdate = true;
+      }
+      card.visible = marks;
     },
     dispose(): void {
       for (const g of geometries) g.dispose();

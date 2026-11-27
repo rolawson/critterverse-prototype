@@ -25,7 +25,7 @@
 
       <!-- The flat puppet with the same genes, to compare with. -->
       <figure class="flat" id="flatbox">
-        <canvas id="flat" width="132" height="150" aria-label="The same critter as the flat puppet"></canvas>
+        <canvas id="flat" width="150" height="190" aria-label="The same critter as the flat puppet"></canvas>
         <figcaption>Flat, today</figcaption>
       </figure>
 
@@ -45,11 +45,8 @@
         <button id="sight" type="button" class="tb" aria-label="How it is seen: as it is">Sight</button>
       </div>
       <div class="row">
-        <div class="seg" role="group" aria-label="What it is doing">
-          <button type="button" class="tb" data-move="stand" aria-pressed="true">Stand</button>
-          <button type="button" class="tb" data-move="walk" aria-pressed="false">Walk</button>
-          <button type="button" class="tb" data-move="hop" aria-pressed="false">Hop</button>
-        </div>
+        <select id="feeling" class="tb pick" aria-label="How it feels"></select>
+        <select id="doing" class="tb pick" aria-label="What it is doing"></select>
         <button id="group" type="button" class="tb" aria-pressed="false">Five</button>
         <button id="genesbtn" type="button" class="tb" aria-expanded="false" aria-controls="genes">Genes ▾</button>
       </div>
