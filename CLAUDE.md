@@ -12,6 +12,10 @@ Standing go from Rob (11/22): after every merge into `main` that Claude does, re
 
 **The Vercel copy too** (standing go from Rob, 11/24: "Yes, keep it current"). It's the one where the mic works: [a private test copy], behind the Vercel login. After the same merges, deploy the same build there as a **preview** and point that address at it; steps in the memory note `phone-mic-plan`. Never `--prod`: that address is public. Afterwards check, signed out, that the page and its script both redirect to the Vercel login; if either doesn't, say so at once. Say in one line that it went up.
 
+## "Apply the dial"
+
+When Rob says "apply the dial" (or asks to put the dashboard's harm dial in the game), follow "Apply the dial" in `status/README.md`: read the saved row from the dashboard, apply it with `status/apply-dial.mjs`, test, merge and update the phone copies. Only on his word, never on a timer.
+
 ## Keep the status current
 
 `status/status.json` is the source of truth for the requirements note in Obsidian and the dashboard. **At the end of every build pass, before the last commit, update it and follow the steps in `status/README.md`.** A git hook rebuilds the Obsidian note from `main` each time a branch moves. The dashboard needs the upload step in that README, and a Stop hook holds the session that moved `main` until it's done.
