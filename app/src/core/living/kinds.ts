@@ -415,9 +415,11 @@ export const SHUFFLEBUG: AnimalKind = {
     start: 0.7,
   },
   home: 'mound',
-  range: 60,
+  // (From the mound at the farm's far corner, about as far as the vine bed, where fallen tomatoes are.)
+  range: 100,
+  // (It scuttles; fleeing, it runs a little faster than a critter walks, 24, so one that keeps its head can get away.)
   speed: 5,
-  fleeTimes: 2.2,
+  fleeTimes: 5.2,
   sees: 32,
   // (Fallen fruit, seeds and dropped bread all count; picked things in the basket don't: Rob, "Eats plants from the ground".)
   eats: ['tomato', 'fruit', 'seed', 'seedhead', 'bread', 'food'],
@@ -425,14 +427,14 @@ export const SHUFFLEBUG: AnimalKind = {
   maxPop: 5,
   spawnWaitSec: 300,
   instincts: [
-    { when: [{ sense: 'critter', within: 22, coming: true }], act: 'flee', weight: 1, urgent: true, note: 'a critter near and coming at it: scurry home' },
+    { when: [{ sense: 'critter', within: 30, coming: true }], act: 'flee', weight: 1, urgent: true, note: 'a critter near and coming at it: scurry home' },
     { when: [{ sense: 'carrying', is: true }], act: 'carry home', weight: 0.9, note: 'carrying food: take it home and put it in the store' },
     { when: [{ sense: 'life force', is: 'low' }, { sense: 'store', has: true }], act: 'eat', weight: 0.8, note: 'life force low and the store has food: go home and eat, the colony together' },
     { when: [{ sense: 'life force', is: 'low' }, { sense: 'food', none: true }], act: 'dig', weight: 0.7, note: 'life force low and no food anywhere: dig a hole by the mound and sleep in it' },
     { when: [{ sense: 'food', where: 'ground' }], act: 'pick up', weight: 0.6, note: 'food seen on the ground: go and pick it up' },
     { when: [{ sense: 'food', where: 'up high' }], act: 'climb', weight: 0.55, note: 'food seen up high: climb to it and carry it down' },
-    { when: [{ sense: 'kin', within: 40 }], act: 'stay near kin', weight: 0.3, note: 'otherwise: wander near the others' },
-    { when: [], act: 'wander', weight: 0.25, note: 'otherwise: wander near home' },
+    { when: [{ sense: 'kin', within: 40 }], act: 'stay near kin', weight: 0.28, note: 'otherwise: wander near the others' },
+    { when: [], act: 'wander', weight: 0.3, note: 'otherwise: wander near home' },
   ],
   chance: 0.15,
   holdSec: 3,
@@ -485,6 +487,9 @@ export const CRITTER_EFFECTS = {
   goldfishLook: { loneliness: -0.2, boredom: -0.04, distress: -0.04, hunger: 0.02 },
   /** A shuffle bug eaten: a small snack, and the bug dies (Rob). */
   bugEat: { hunger: -0.08 },
+  /** Small things: their moving catches its eye only this near (a bug scuttling, a fish swimming), not across the place. */
+  bugSeenWithin: 40,
+  fishSeenWithin: 30,
   /** How much each catches its eye: a ripe tomato's and a flower's colour, an overripe tomato's smell. */
   tomatoColour: 0.15,
   flowerColour: 0.2,

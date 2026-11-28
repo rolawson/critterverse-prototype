@@ -1345,9 +1345,12 @@ function dress(hearth: Group, gameDraws: boolean): Box[] {
   const shapes: { dispose(): void }[] = [];
 
   // (HH, 11/28, Rob: "remove the play rug. no longer needed." The ball has no mat in the Hearth.)
-  const bowl = animal('fishbowl', { fish: FISHBOWL.fish });
-  place(bowl, FISHBOWL.x, FISHBOWL.z, FISHBOWL.stand);
-  hearth.add(bowl);
+  // (GA: on the game's page the bowl, its water and its fish are the game's own: view3d/garden3d.ts draws them.)
+  if (!gameDraws) {
+    const bowl = animal('fishbowl', { fish: FISHBOWL.fish });
+    place(bowl, FISHBOWL.x, FISHBOWL.z, FISHBOWL.stand);
+    hearth.add(bowl);
+  }
 
   const sim = createSim(1, defaultGenome(), 'roam');
   const used = new Set<number>();

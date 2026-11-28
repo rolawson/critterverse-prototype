@@ -135,7 +135,7 @@ export function buildHearthScenery(opts: { merge?: boolean; gardenShadows?: bool
   base.receiveShadow = true;
   group.add(base);
   group.add(buildHearth({ gameDraws: true }));
-  const garden = buildGarden({ noFountain: true });
+  const garden = buildGarden({ noFountain: true, game: true });
   // (Phone cost: the Garden's plants cast no shadows here. Its fence and hedge still do. From the courtyard's views the
   // plants' shadows fall outside the sun's shadow box anyway, and a merged mesh can't be left out of it by place.)
   if (opts.gardenShadows !== true) {

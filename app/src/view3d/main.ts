@@ -44,6 +44,9 @@ import type { PuppetAction, PuppetPose, PuppetState } from '../view/puppet.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
 import { makeItemButtons } from './items3d.ts';
+import { BOWL_TARGET, gardenDraws } from './garden3d.ts';
+import { catchUpWhileClosed, gardenView, livingThings } from '../core/living/index.ts';
+import { step as stepSim } from '../core/index.ts';
 import { buildRoom } from './room3d.ts';
 import { makeSound } from './sound3d.ts';
 import type { Shell } from './shell3d.ts';
@@ -227,6 +230,10 @@ function start(): void {
       return null;
     }
   };
+  /** GA (section 9): the save's own clock, when it was written, so the plants can catch up on the time it was shut. */
+  const SAVED_AT = `${ROOM_SAVE}.at`;
+  /** How long the save was shut (seconds), until the first picture of it catches the Garden up. */
+  let closedFor = 0;
   const startGame = (): LocalSimClient => {
     // Its own save; else newborns, in the roaming room.
     // (`?new=1` starts from newborns and keeps nothing, for checking: the saved game is left as it was.)
@@ -234,7 +241,10 @@ function start(): void {
       const save = read(key);
       if (!save) continue;
       try {
-        return new LocalSimClient(save, ROOM_NAME);
+        const loaded = new LocalSimClient(save, ROOM_NAME);
+        const at = Number(read(SAVED_AT));
+        if (Number.isFinite(at) && at > 0) closedFor = Math.max(0, (Date.now() - at) / 1000);
+        return loaded;
       } catch {
         /* a save this build can't read: try the next */
       }
@@ -274,7 +284,26 @@ function start(): void {
       return { x: box.left + p.x, y: box.top + p.y };
     };
     // (`info`: what the last picture cost, draw calls and triangles; `merged`: the Hearth's scenery meshes, before and after merging.)
-    (window as unknown as { critters3d?: unknown }).critters3d = { sent, state: () => latest, at, send: client.send, scene, info: () => ({ ...renderer.info.render }), merged: () => room?.merged, zoom: (z?: number) => (z === undefined ? zoom : (zoom = z)), view: (y?: number, t?: number) => { if (y !== undefined) yaw = yawGoal = y; if (t !== undefined) tilt = t; return { yaw, tilt }; }, platforms: () => (room?.platforms ? { meshes: room.platforms.meshes, shown: room.platforms.shown() } : null), target: () => ({ ...target, yaw, zoom, following: !keyPanned }) };
+    (window as unknown as { critters3d?: unknown }).critters3d = { sent, state: () => latest, at, send: client.send, scene, info: () => ({ ...renderer.info.render }), merged: () => room?.merged, zoom: (z?: number) => (z === undefined ? zoom : (zoom = z)), view: (y?: number, t?: number) => { if (y !== undefined) yaw = yawGoal = y; if (t !== undefined) tilt = t; return { yaw, tilt }; }, platforms: () => (room?.platforms ? { meshes: room.platforms.meshes, shown: room.platforms.shown() } : null), target: () => ({ ...target, yaw, zoom, following: !keyPanned }),
+      // (GA, GB: every living thing as the rules have it, the Garden's shared things, and the game run on by `sec`
+      // seconds at once; `look` holds the camera over a spot in room units.)
+      living: () => (latest ? livingThings(latest) : []),
+      garden: () => (latest ? gardenView(latest) : undefined),
+      run: (sec: number) => {
+        if (!latest) return 0;
+        const n = Math.round(sec * TICK_HZ);
+        for (let i = 0; i < n; i++) stepSim(latest, []);
+        return latest.tick;
+      },
+      look: (x: number, z: number) => {
+        if (!room) return;
+        pan.x = roomToPx(x) / 50;
+        pan.z = room.floorZ(z);
+        draggedAt = Infinity;
+        held = true;
+      },
+      garden3d: gardenDraws,
+    };
   }
 
   // Sound (the flat game's own: the jambox's tune and the doll's squeak). Browsers only let it out after a touch, so
@@ -316,6 +345,7 @@ function start(): void {
     savedAt = performance.now();
     try {
       localStorage.setItem(ROOM_SAVE, client.save());
+      localStorage.setItem(SAVED_AT, String(Date.now()));
     } catch {
       /* no storage here: it lives until the page closes */
     }
@@ -323,6 +353,11 @@ function start(): void {
   client.start(
     (f) => {
       latest = f.state;
+      // GA (section 9): the Garden's plants carry on for the time the save was shut (up to the rules' cap), once.
+      if (closedFor > 0) {
+        catchUpWhileClosed(f.state, closedFor);
+        closedFor = 0;
+      }
       if (f.ticked) began = true;
       let squeaked = false;
       for (const e of f.events) {
@@ -996,8 +1031,11 @@ function start(): void {
     } else {
       const o = latest.objects.find((t) => t.id === hit!.id);
       if (o) client.send({ type: 'point', cls: o.cls });
+      // GA: a ripe (or overripe) fruit, or a flower or a seed head, still on its plant comes off at a tap (PL6), into
+      // your hand to carry. An unripe one stays: it is only pointed at.
+      if (o && o.life?.stem !== undefined && (o.kind === 'bloom' || o.kind === 'seedhead' || (o.kind === 'tomato' && o.life.phase !== 'unripe'))) client.send({ type: 'pick', id: o.id });
       // (What it gives off shows stronger for a moment, as in the flat game.)
-      noteTap(hit.id);
+      if (o) noteTap(hit.id);
     }
     open = { kind: hit.kind, id: hit.id, until: performance.now() + BADGE_MS };
   }
@@ -1054,6 +1092,8 @@ function start(): void {
     }
     const at = onScreen(t.x, t.y, t.z);
     const half = t.r * perUnit();
+    // GB: the fishbowl (the Hearth's own, not a thing): just its buttons, over it.
+    if (t.kind === 'thing' && t.id === BOWL_TARGET) return { x: at.x, y: at.y, top: onScreen(t.x, t.top, t.z).y };
     if (t.kind === 'critter') {
       const me = latest.critters.find((c) => c.id === t.id);
       if (!me || me.pet.dead) return null;

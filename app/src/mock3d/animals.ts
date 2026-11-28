@@ -36,12 +36,12 @@ function goldfish(p: Parts, at: Matrix4): void {
 }
 
 /** A glass bowl about 10 across: water, pebbles, and up to two goldfish. */
-function fishbowl(n: number): Group {
+function fishbowl(n: number, water = true): Group {
   const p = new Parts();
   const glass = mat('#eaf4f7', 0.05, { two: true, clear: 0.22 });
   p.add(lathe(smooth([[0, 0], [2.6, 0], [3.7, 0.6], [4.8, 2.4], [5.0, 4.5], [4.6, 6.6], [3.8, 7.9], [3.45, 8.5]], 12), 16), glass);
   p.add(new TorusGeometry(3.5, 0.16, 5, 16), mat('#f4fafc', 0.1, { clear: 0.5 }), tf(0, 8.55, 0, Math.PI / 2));
-  p.add(lathe(smooth([[0, 0.2], [2.5, 0.22], [3.5, 0.8], [4.6, 2.5], [4.8, 4.5], [4.5, 6.4]], 10).concat([[0, 6.4]]), 16), mat('#8fc6dc', 0.1, { clear: 0.32 }));
+  if (water) p.add(lathe(smooth([[0, 0.2], [2.5, 0.22], [3.5, 0.8], [4.6, 2.5], [4.8, 4.5], [4.5, 6.4]], 10).concat([[0, 6.4]]), 16), mat('#8fc6dc', 0.1, { clear: 0.32 }));
   const r = rand(3);
   const pebbles = ['#d8cbb5', '#9a8f84', '#c6a98a', '#6f6a66', '#e8e0d0'].map((c) => mat(c, 0.6));
   for (let i = 0; i < 13; i++) {
@@ -273,4 +273,52 @@ export function animal(kind: AnimalKind, opts: { fish?: number; carrying?: boole
   // (Only living things vary a little in size; the caller turns them.)
   const lives = kind === 'shufflebug' || kind === 'bee' || kind === 'warb' || kind === 'goldfish';
   return vary(base, opts.seed ?? 0, 0, lives ? 0.06 : 0);
+}
+
+// ---------- The game's own (GA, GB: the 3D page) ----------
+
+/** The bowl's inside, as the water fills it: how wide it is at a height (room units over its foot), for the page's water. */
+export const BOWL_INSIDE: readonly [number, number][] = smooth([[0, 0.2], [2.5, 0.22], [3.5, 0.8], [4.6, 2.5], [4.8, 4.5], [4.5, 6.4], [3.6, 7.8]], 12);
+
+/** The fishbowl with no water and no fish (GB, the game: the page draws its water at its level and the fish where the rules have them). */
+export function emptyBowl(): Group {
+  return wrap(fishbowl(0, false));
+}
+
+/** The shuffle bugs' mound pushed flat (GB): a low spread of loose earth, its hole gone. */
+export function flatMound(): Group {
+  const p = new Parts();
+  const earth = mat('#8c6648', 1);
+  p.add(lumpy(lathe(smooth([[8.4, 0], [8.0, 0.4], [6.0, 1.0], [3.0, 1.3], [0, 1.35]], 8), 18), 0.3, 1.3, 2), earth);
+  const r = rand(9);
+  for (let i = 0; i < 14; i++) {
+    const a = r() * Math.PI * 2;
+    const d = 6 + r() * 4;
+    const s = 0.35 + r() * 0.4;
+    p.add(ball(1, 6, 4), earth, tf(Math.cos(a) * d, s * 0.35, Math.sin(a) * d, 0, 0, 0, [s, s * 0.6, s]));
+  }
+  return wrap(p.group());
+}
+
+/** A goldfish's eggs (GB): a few small clear amber beads, stuck together, each with a dark dot. About 1.4 across. */
+export function fishEgg(): Group {
+  const p = new Parts();
+  const bead = mat('#f6d7a4', 0.25);
+  const dot = mat('#3a2a1c', 0.5);
+  const at: [number, number, number][] = [[0, 0.4, 0], [0.62, 0.4, 0.2], [-0.3, 0.4, 0.55], [0.2, 0.85, 0.25]];
+  for (const [x, y, z] of at) {
+    p.add(ball(0.4, 10, 8), bead, tf(x, y, z));
+    p.add(ball(0.1, 6, 4), dot, tf(x + 0.12, y + 0.08, z + 0.3));
+  }
+  return wrap(p.group());
+}
+
+/** A fallen thing a shuffle bug carries over its back (GB): a tomato, or a seed. Its middle at the origin. */
+export function carried(kind: 'tomato' | 'seed'): Group {
+  const p = new Parts();
+  if (kind === 'tomato') {
+    p.add(ball(1, 12, 8), mat(RIPE_TOMATO, 0.3), tf(0, 0, 0, 0, 0, 0, [0.95, 0.8, 0.95]));
+    p.add(lathe([[0.3, 0], [0.15, 0.15], [0, 0.18]], 6), mat('#477236', 0.8), tf(0, 0.75, 0));
+  } else p.add(ball(0.6, 8, 6), mat('#4a3324', 0.8), tf(0, 0, 0, 0, 0, 0, [0.8, 0.5, 1.3]));
+  return wrap(p.group());
 }

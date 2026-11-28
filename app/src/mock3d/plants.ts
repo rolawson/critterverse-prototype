@@ -389,6 +389,29 @@ function dayflower(stage: string): Group {
     return p.group();
   }
   soil(p);
+  if (stage === 'seed') {
+    // (GA, the game: a small dark seed pushed into the soil, its top showing.)
+    p.add(ball(0.55, 8, 6), mat('#4a3324', 0.8), tf(0, 0.55, 0, 0.3, 0, 0, [0.8, 0.5, 1.4]));
+    return p.group();
+  }
+  if (stage === 'stalk' || stage === 'bud') {
+    // (GA, the game: the tall leafy stalk; a bud on top once it has one.)
+    p.add(tube([[0, 0, 0], [0.2, 7, 0], [0, 14, 0]], 0.5, 0.3), stem);
+    [3.5, 6.5, 9.5, 12].forEach((h, i) => heartLeaf(p, tf(0, h, 0, 0, i * 2.4 + 0.4, 0.35), 4.6 - i * 0.6));
+    if (stage === 'bud') {
+      p.add(lathe(smooth([[0, 0], [0.9, 0.5], [1.0, 1.1], [0.5, 1.8], [0, 2.1]], 8), 10), mat(STEM, 0.8), tf(0, 13.8, 0));
+      for (let i = 0; i < 6; i++) p.add(leaf(1.2, 0.5, { lift: 0.5 }), mat(LEAF_DEEP, 0.8), tf(0, 14.1, 0, 0, i, 0.6));
+    } else p.add(ball(0.5, 8, 6), stem, tf(0, 14, 0));
+    return p.group();
+  }
+  if (stage === 'withers') {
+    // (GA, the game: what is left once the seeds have dropped: a dry stalk bowed low, a bare head, its leaves curled.)
+    const dry = mat('#9a8456', 0.95);
+    p.add(tube([[0, 0, 0], [0.3, 8, 0], [0.6, 14, 1.2], [1.2, 17, 4.0], [1.4, 16, 6.0]], 0.6, 0.35), dry);
+    [3, 6.5, 10].forEach((h, i) => heartLeaf(p, tf(0, h, 0, 0, i * 2.4 + 0.4, -0.7), 4.6 - i * 0.6, mat('#a8915c', 0.95)));
+    p.add(lathe(smooth([[1.8, 0], [1.4, 0.4], [0.6, 0.7], [0, 0.75]], 6), 12), mat('#5a4632', 1), mul(tf(1.4, 16, 6.0), turnX(1.5)));
+    return p.group();
+  }
   if (stage === 'sprout') {
     p.add(tube([[0, 0, 0], [0.1, 2, 0], [0, 3.6, 0]], 0.25, 0.2), stem);
     for (const s of [0, Math.PI]) p.add(leaf(2.2, 1.3, { lift: 0.5, cup: 0.15, round: 0.25 }), mat(LEAF, 0.8), mul(tf(0, 3.5, 0, 0, s + 0.3, 0.3)));
@@ -401,19 +424,26 @@ function dayflower(stage: string): Group {
     for (let i = 0; i < 6; i++) p.add(leaf(1.2, 0.5, { lift: 0.5 }), mat(LEAF_DEEP, 0.8), tf(0, 14.1, 0, 0, i, 0.6));
     return p.group();
   }
-  if (stage === 'flower') {
+  // (GA, the game: '-bare' is the stalk alone, its head drawn apart as the thing of its own that is picked: `livePart`.)
+  if (stage === 'flower' || stage === 'flower-bare') {
     p.add(tube([[0, 0, 0], [0.3, 9, 0], [0, 18, 0], [-0.6, 25, 0.3], [-1.0, 26.8, 0.6]], 0.75, 0.45), stem);
     [4, 8, 12, 15.5, 19, 22].forEach((h, i) => heartLeaf(p, tf(0, h, 0, 0, i * 2.4 + 0.4, 0.3), 7 - i * 0.6));
     // The head tilts up and toward the upper left, where the light comes from.
-    dayHead(p, mul(tf(-1.0, 26.8, 0.6), turnY(-0.45), turnX(-0.5)));
+    if (stage === 'flower') dayHead(p, FLOWER_HEAD);
     return p.group();
   }
   // Seed head: the stalk bowed over, the head hanging heavy, the last petals dry and turned back, the leaves tired.
   p.add(tube([[0, 0, 0], [0.2, 10, 0], [0.2, 19, 0.4], [0.5, 23.5, 1.8], [0.6, 24.8, 3.6], [0.6, 24.2, 5.0]], 0.75, 0.45), mat('#7f8f4a', 0.85));
   [4, 8, 12, 16, 19.5].forEach((h, i) => heartLeaf(p, tf(0, h, 0, 0, i * 2.4 + 0.4, -0.25), 6.4 - i * 0.6, mat(TIRED_LEAF, 0.9)));
-  dayHead(p, mul(tf(0.6, 24.2, 5.0), turnX(1.4)), true, 1.08);
+  if (stage !== 'seedhead-bare') dayHead(p, SEED_HEAD, true, 1.08);
   return p.group();
 }
+
+/** Where the dayflower's head is on its stalk, in flower (facing the light) and gone to seed (hanging). */
+const FLOWER_HEAD = mul(tf(-1.0, 26.8, 0.6), turnY(-0.45), turnX(-0.5));
+const SEED_HEAD = mul(tf(0.6, 24.2, 5.0), turnX(1.4));
+/** How high the head is over the plant's foot (room units), in flower and gone to seed: where a tap finds it. */
+export const HEAD_UP = { flower: 26.8, seedhead: 24.2 } as const;
 
 // ---------- Tomato ----------
 
@@ -446,6 +476,11 @@ function tomatoBush(p: Parts, tired: boolean): void {
 function tomato(stage: string): Group {
   const p = new Parts();
   soil(p);
+  if (stage === 'seed') {
+    // (GA, the game: a seed just pushed into the soil, its top showing.)
+    p.add(ball(0.55, 8, 6), mat('#d9c08a', 0.7), tf(0, 0.55, 0, 0.3, 0, 0, [1, 0.6, 1.4]));
+    return p.group();
+  }
   if (stage === 'sprout') {
     p.add(tube([[0, 0, 0], [0, 3, 0]], 0.25, 0.18), mat(STEM, 0.8));
     for (let i = 0; i < 4; i++) p.add(leaf(1.8, 0.9, { lift: 0.3, cup: 0.15 }), mat(LEAF, 0.85), tf(0, 2.2 + (i % 2) * 0.7, 0, 0, i * 1.6, 0.35));
@@ -453,6 +488,20 @@ function tomato(stage: string): Group {
   }
   tomatoBush(p, stage === 'overripe');
   const stalk = mat(LEAF_DEEP, 0.8);
+  // (GA, the game: the bush by its phase, its fruit drawn apart, as things of their own.)
+  if (stage === 'bush') return p.group();
+  if (stage === 'flowering' || stage === 'fruiting') {
+    // Small pale-gold star flowers, their petals swept back, on short stalks; fruiting, a few are left and stalks wait.
+    const spots: [number, number, number][] = [[1.6, 9.8, 1.2], [-1.4, 11.2, 0.9], [0.4, 12.4, -1.6], [2.4, 7.6, -0.6], [-2.2, 8.4, -1.2]];
+    const petalM = mat('#f4d35e', 0.6, { two: true });
+    spots.forEach(([x, y, z], i) => {
+      p.add(tube([[x * 0.4, y + 1.2, z * 0.4], [x, y + 0.5, z], [x, y, z]], 0.1), stalk);
+      if (stage === 'fruiting' && i % 2) return;
+      for (let k = 0; k < 5; k++) p.add(petal(0.9, 0.45, 0.1, -0.3), petalM, mul(tf(x, y, z), turnX(Math.PI), tf(0, 0, 0, 0, 0, (k / 5) * Math.PI * 2), tf(0, 0.15, 0, -0.9)));
+      p.add(ball(0.22, 6, 4), mat('#c9a53a', 0.7), tf(x, y - 0.25, z));
+    });
+    return p.group();
+  }
   if (stage === 'green') {
     // Up to 3 small hard fruit, held close and high.
     const at: [number, number, number][] = [[1.6, 8.0, 1.2], [-1.4, 9.6, 0.9], [0.4, 10.8, -1.6]];
@@ -889,4 +938,28 @@ export function produce(kind: ProduceKind, stage: string, seed = 0): Group {
     producePool.set(key, base);
   }
   return vary(base, seed, kind === 'dayflower' ? 0.2 : Math.PI, 0.05);
+}
+
+// ---------- The game's living things (GA, the 3D page) ----------
+
+const live = new Map<string, Group>();
+/**
+ * The game's plants and their parts by phase (GA): the mock-up's own drawings, built once each and handed out as is (the
+ * 3D page bakes and instances them). Tomato: 'seed', 'sprout', 'bush', 'flowering', 'fruiting'. Dayflower: 'seed',
+ * 'sprout', 'stalk', 'bud', 'flower' or 'flower-bare', 'seedhead' or 'seedhead-bare', 'withers'. Parts on the stem: the
+ * dayflower's 'bloom' and 'seedhead' (just the head, where it sits over the plant's foot). Its foot at the origin.
+ */
+export function livePlant(kind: 'tomato' | 'dayflower' | 'part', look: string): Group {
+  const key = `${kind}/${look}`;
+  let g = live.get(key);
+  if (!g) {
+    if (kind === 'part') {
+      const p = new Parts();
+      if (look === 'bloom') dayHead(p, FLOWER_HEAD);
+      else dayHead(p, SEED_HEAD, true, 1.08);
+      g = wrap(p.group());
+    } else g = wrap((kind === 'tomato' ? tomato : dayflower)(look));
+    live.set(key, g);
+  }
+  return g;
 }

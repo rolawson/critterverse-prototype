@@ -374,7 +374,7 @@ function gate(): Group {
 /** A low woven willow fence across the Garden's back at FENCE.z, from hedge to hedge, with a small shut gate on the
  * path. Round posts every 12 units, thin stakes between, withies woven in and out. All merged into two meshes (dark
  * wood, pale willow): two draw calls. Animals cannot walk through the weave, so they cannot reach the beds. */
-export function fence(): Group {
+export function fence(opts: { open?: boolean } = {}): Group {
   const g = new Group();
   g.scale.setScalar(RU);
   g.position.x = (-PLACE.width / 2) * RU;
@@ -433,17 +433,25 @@ export function fence(): Group {
   const leafW = gx1 - gx0 - 1.0;
   const lx = FENCE.gate.x;
   const zl = z + 0.6;
-  for (const y of [1.9, H - 1.8]) put(dark, new BoxGeometry(leafW, 0.8, 0.6), lx, y, zl);
+  // (GA, the game: the gate stands open, swung back into the Garden on its hinge, the left post: the Hearth takes in the
+  // Garden. The leaf's parts are built shut and turned round the hinge.)
+  const leafDark: BufferGeometry[] = [];
+  const leafPale: BufferGeometry[] = [];
+  for (const y of [1.9, H - 1.8]) put(leafDark, new BoxGeometry(leafW, 0.8, 0.6), lx, y, zl);
   const dx = leafW - 1.6;
   const dy = H - 3.7;
-  put(dark, new BoxGeometry(Math.hypot(dx, dy), 0.6, 0.5), lx, H / 2, zl, Math.atan2(dy, dx));
+  put(leafDark, new BoxGeometry(Math.hypot(dx, dy), 0.6, 0.5), lx, H / 2, zl, Math.atan2(dy, dx));
   const PICKETS = 6;
   for (let i = 0; i < PICKETS; i++) {
     const x = gx0 + 1.2 + (i * (leafW - 1.4)) / (PICKETS - 1);
     const h = H - 2.4 + (i % 2 ? 0 : 0.6);
-    put(pale, new CapsuleGeometry(0.5, h, 2, 6), x, 0.9 + 0.5 + h / 2, z + 1.0);
+    put(leafPale, new CapsuleGeometry(0.5, h, 2, 6), x, 0.9 + 0.5 + h / 2, z + 1.0);
   }
-  put(dark, new TorusGeometry(0.45, 0.14, 5, 10), gx1 - 1.2, H * 0.55, z + 1.5);
+  put(leafDark, new TorusGeometry(0.45, 0.14, 5, 10), gx1 - 1.2, H * 0.55, z + 1.5);
+  const hinge = new Matrix4().makeTranslation(gx0 - 0.2, 0, z + 1.2).multiply(new Matrix4().makeRotationY(-Math.PI * 0.47)).multiply(new Matrix4().makeTranslation(-(gx0 - 0.2), 0, -(z + 1.2)));
+  for (const geo of [...leafDark, ...leafPale]) if (opts.open) geo.applyMatrix4(hinge);
+  dark.push(...leafDark);
+  pale.push(...leafPale);
 
   for (const [list, colour] of [[dark, WOOD_DARK], [pale, '#bf9663']] as const) {
     const m = mesh(mergeGeometries(list)!, mat(colour, 0.9), g);

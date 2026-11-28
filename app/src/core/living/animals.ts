@@ -1,18 +1,558 @@
-// Animals (GB, research/ga-gb-rules.md sections 2, 3 and 8). Step 1 of GA and GB: the frame only; the animals come next.
+// Animals (GB, research/ga-gb-rules.md sections 2, 3, 6 to 8): one life force with its upkeep (LF1 to LF7), phases (egg,
+// young, adult: RP7), eggs that hatch sooner when warm and can be carried (RP4), and a mind made of fixed instincts and
+// nothing else (IN1 to IN5): every moment it weighs the instincts whose "when" is true, does the strongest (with a little
+// chance), and keeps at it a few seconds unless something urgent comes up. It never learns. The goldfish in its bowl; the
+// shuffle bugs and their mound, its food store, eggs laid as a colony, and its flattening (RP3, RP8). Never gone for good
+// (RP6). Animals have life force; critters have life, which this never touches.
 
 import type { Critter, SimState, WorldObject } from '../types.ts';
-import { retire } from './state.ts';
+import { TICK_HZ, VERBS } from '../types.ts';
+import { FLOOR, HIGH_SHELF, LOW_SHELF } from '../world.ts';
+import { airAt } from '../heat.ts';
+import { clampDepth, clampRoom, setState, worldGenome } from '../room.ts';
+import { apart, apartFrom } from '../place.ts';
+import { PLACE } from '../garden.ts';
+import { ANIMAL_KINDS, BOWL, MOUND_DEF, ROAMS, SHUFFLEBUG, type Act, type AnimalKind, type Instinct, type Sense } from './kinds.ts';
+import { animalsOf, bringOut, consumeThing, eggsOf, fromPool, gardenRandom, moundOf, noteLiving, retire } from './state.ts';
 
-/** Push the mound (you, or a critter's id): a few pushes flatten it (RP8; GB, next). */
-export function pushMound(_s: SimState, _by: 'you' | number): void {}
+const DT = 1 / TICK_HZ;
+const sec = (n: number): number => Math.round(n * TICK_HZ);
+const heldByAnyone = (s: SimState, o: WorldObject): boolean => s.youHold === o.id || s.critters.some((c) => c.pet.holding === o.id);
+const living = (s: SimState): Critter[] => s.critters.filter((c) => !c.pet.dead);
 
-/** A critter touched a living thing that answers by itself (GB, next). */
-export function touchedLiving(_s: SimState, _me: Critter, _o: WorldObject): void {}
+/** Where an animal's home is: the bowl's middle, or the mound. */
+export function homeOf(s: SimState, k: AnimalKind): { x: number; z: number } {
+  if (k.home === 'bowl') return { x: BOWL.x, z: BOWL.z };
+  const m = moundOf(s);
+  return m ? { x: m.x, z: m.z ?? 0 } : { x: MOUND_DEF.points[0].x, z: MOUND_DEF.points[0].z ?? 0 };
+}
 
-/** A critter ate a living thing up: back to its pool. */
-export function eatenByCritter(s: SimState, _me: Critter, o: WorldObject): void {
+const moundWhole = (s: SimState): boolean => moundOf(s)?.state === 'whole';
+
+/** Food on the ground or up high that this kind eats, that it can see from here (IN3), nearest first. */
+function foodSeen(s: SimState, k: AnimalKind, o: WorldObject, where: 'ground' | 'up high'): WorldObject | undefined {
+  let best: WorldObject | undefined;
+  let bestD = Infinity;
+  for (const f of s.objects) {
+    if (!f.present || f.id === o.id || !k.eats.includes(f.kind) || f.life?.stem !== undefined || heldByAnyone(s, f)) continue;
+    if (f.kind === 'shufflebug' || f.kind === 'goldfish') continue;
+    const up = f.on === LOW_SHELF || f.on === HIGH_SHELF || f.on >= 0;
+    if ((where === 'up high') !== up || (f.on !== FLOOR && !up)) continue;
+    // (Not what another of its kind is carrying.)
+    if (s.objects.some((a) => a !== o && a.life?.carrying === f.id)) continue;
+    const d = apart(o, f);
+    if (d <= k.sees && d < bestD) {
+      best = f;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** Food in its water (the fish's): a morsel, or a shuffle bug that fell in. */
+const foodInWater = (s: SimState): boolean => !!s.garden && (s.garden.bowl.meals > 0 || s.garden.bowl.food.length > 0);
+
+/** The nearest critter within `within`, and whether it is coming at it (walking over to it, or to something by it). */
+function critterNear(s: SimState, o: WorldObject, within: number): { c: Critter; coming: boolean } | undefined {
+  let best: { c: Critter; coming: boolean } | undefined;
+  let bestD = Infinity;
+  for (const c of living(s)) {
+    if (c.pet.perch !== FLOOR) continue;
+    const d = apart(c.pet, o);
+    if (d > within || d >= bestD) continue;
+    const target = c.pet.target >= 0 ? s.objects.find((t) => t.id === c.pet.target) : undefined;
+    const coming = c.pet.phase === 'approach' && !!target && (target.id === o.id || apart(target, o) <= within);
+    best = { c, coming };
+    bestD = d;
+  }
+  return best;
+}
+
+/** Is one of an instinct's senses true now (IN3)? */
+function senses(s: SimState, k: AnimalKind, o: WorldObject, w: Sense): boolean {
+  const l = o.life!;
+  const force = l.force ?? 0;
+  switch (w.sense) {
+    case 'life force':
+      return w.is === 'low' ? force < k.life.low : w.is === 'high' ? force > k.life.high : force >= k.life.low && force <= k.life.high;
+    case 'food':
+      if (w.none) return !foodSeen(s, k, o, 'ground') && !foodSeen(s, k, o, 'up high') && !(k.eatsFrom === 'store' && moundWhole(s) && (s.garden?.mound.store ?? 0) > 0) && !(k.eatsFrom === 'water' && foodInWater(s));
+      if (w.where === 'water') return foodInWater(s);
+      return !!foodSeen(s, k, o, w.where === 'up high' ? 'up high' : 'ground');
+    case 'critter': {
+      const n = critterNear(s, o, w.within);
+      return !!n && (!w.coming || n.coming);
+    }
+    case 'critter at home': {
+      const h = homeOf(s, k);
+      return living(s).some((c) => apartFrom(c.pet, h.x, h.z) <= w.within);
+    }
+    case 'home': {
+      const h = homeOf(s, k);
+      const d = apartFrom(o, h.x, h.z);
+      return (w.farther === undefined || d > w.farther) && (w.within === undefined || d <= w.within);
+    }
+    case 'kin': {
+      const any = animalsOf(s, k).some((a) => a !== o && apart(a, o) <= w.within);
+      return w.none ? !any : any;
+    }
+    case 'carrying':
+      return ((l.carrying ?? -1) >= 0) === w.is;
+    case 'phase':
+      return l.phase === w.is;
+    case 'warmth': {
+      const t = warmthFor(s, o, k);
+      return (t < k.life.warmth[0] || t > k.life.warmth[1]) === w.outside;
+    }
+    case 'store':
+      return (moundWhole(s) && (s.garden?.mound.store ?? 0) > 0) === w.has;
+  }
+}
+
+/** The warmth where it is: the fish's water is as warm as its spot. */
+function warmthFor(s: SimState, o: WorldObject, k: AnimalKind): number {
+  return k.home === 'bowl' ? airAt(s, worldGenome(s), BOWL.x, BOWL.up, -1, BOWL.z) : airAt(s, worldGenome(s), o.x, 0, -1, o.z ?? 0);
+}
+
+/**
+ * The mind (IN2): the instincts whose "when" is all true, each its weight plus a little chance; the strongest wins. What
+ * it is doing holds until its hold runs out, unless an urgent one (danger) comes up stronger.
+ */
+function decide(s: SimState, k: AnimalKind, o: WorldObject): void {
+  const l = o.life!;
+  let best: Instinct | undefined;
+  let bestScore = -Infinity;
+  for (const ins of k.instincts) {
+    if (!ins.when.every((w) => senses(s, k, o, w))) continue;
+    const score = ins.weight + k.chance * gardenRandom(s);
+    if (score > bestScore) {
+      best = ins;
+      bestScore = score;
+    }
+  }
+  if (!best) return;
+  const holding = l.actUntil !== undefined && s.tick < l.actUntil && l.act !== undefined;
+  if (holding && !(best.urgent && best.weight > (l.weight ?? 0)) && best.act !== l.act) return;
+  if (holding && best.act === l.act) return;
+  start(s, k, o, best.act, best.weight);
+}
+
+/** Start an act (IN4): where it heads, and the hold. */
+function start(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at home', weight: number): void {
+  const l = o.life!;
+  l.act = act;
+  l.weight = weight;
+  l.actUntil = s.tick + sec(k.holdSec);
+  l.target = -1;
+  l.goal = goalFor(s, k, o, act);
+}
+
+/** A spot near a middle, at most `r` from it, at random. */
+function near(s: SimState, x: number, z: number, r: number): { x: number; z: number } {
+  const a = gardenRandom(s) * 2 * Math.PI;
+  const d = Math.sqrt(gardenRandom(s)) * r;
+  return { x: x + Math.cos(a) * d, z: z + Math.sin(a) * d };
+}
+
+function goalFor(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at home'): { x: number; z: number } {
+  const h = homeOf(s, k);
+  const l = o.life!;
+  switch (act) {
+    case 'wander':
+      // (Bugs: now and then one sets off anywhere in the place, over the fence: Rob's fence note.)
+      if (k.home === 'mound' && gardenRandom(s) < ROAMS.chance) return { x: gardenRandom(s) * PLACE.width, z: gardenRandom(s) * PLACE.depth };
+      return near(s, h.x, h.z, k.home === 'bowl' ? BOWL.r * 0.9 : k.range);
+    case 'stay near kin': {
+      const kin = animalsOf(s, k).filter((a) => a !== o && apart(a, o) <= 40);
+      if (!kin.length) return near(s, h.x, h.z, k.range);
+      const cx = kin.reduce((t, a) => t + a.x, 0) / kin.length;
+      const cz = kin.reduce((t, a) => t + (a.z ?? 0), 0) / kin.length;
+      return near(s, cx, cz, 8);
+    }
+    case 'go to': {
+      // (The fish: to the glass on the side a critter's face is.)
+      const c = living(s).sort((a, b) => apartFrom(a.pet, h.x, h.z) - apartFrom(b.pet, h.x, h.z))[0];
+      if (!c) return { x: h.x, z: h.z };
+      const d = Math.max(1e-6, apartFrom(c.pet, h.x, h.z));
+      return { x: h.x + ((c.pet.x - h.x) / d) * BOWL.r * 0.8, z: h.z + (((c.pet.z ?? 0) - h.z) / d) * BOWL.r * 0.8 };
+    }
+    case 'freeze':
+      return k.home === 'bowl' ? { x: h.x, z: h.z } : { x: o.x, z: o.z ?? 0 };
+    case 'eat':
+      return k.home === 'bowl' ? near(s, h.x, h.z, BOWL.r * 0.5) : { x: h.x, z: h.z };
+    case 'pick up':
+    case 'climb': {
+      const f = foodSeen(s, k, o, act === 'climb' ? 'up high' : 'ground');
+      l.target = f?.id ?? -1;
+      return f ? { x: f.x, z: f.z ?? 0 } : { x: o.x, z: o.z ?? 0 };
+    }
+    case 'carry home':
+    case 'rest at home':
+      return { x: h.x, z: h.z };
+    case 'flee': {
+      // (Home, scurrying; at home already, or with no mound to go to, straight away from the critter.)
+      if (k.home === 'bowl') return { x: h.x, z: h.z };
+      if (moundWhole(s) && apartFrom(o, h.x, h.z) > MOUND_DEF.holeWithin + 4) return { x: h.x, z: h.z };
+      const n = critterNear(s, o, 60);
+      if (!n) return { x: h.x, z: h.z };
+      const d = Math.max(1e-6, apart(n.c.pet, o));
+      return { x: o.x + ((o.x - n.c.pet.x) / d) * 30, z: (o.z ?? 0) + (((o.z ?? 0) - (n.c.pet.z ?? 0)) / d) * 30 };
+    }
+    case 'dig': {
+      // (Its own hole by the mound: a spot round it by its id.)
+      const a = (o.id * 2.4) % (2 * Math.PI);
+      return { x: h.x + Math.cos(a) * MOUND_DEF.holeWithin, z: h.z + Math.sin(a) * MOUND_DEF.holeWithin };
+    }
+    case 'put down':
+      return { x: o.x, z: o.z ?? 0 };
+  }
+  return { x: o.x, z: o.z ?? 0 };
+}
+
+/** One step toward its goal; true once there. A fish stays in its bowl, everything inside the room. */
+function stepToward(s: SimState, k: AnimalKind, o: WorldObject, speed: number): boolean {
+  const l = o.life!;
+  if (!l.goal) return true;
+  // (Never a spot outside the walls: there it could never arrive.)
+  if (k.home !== 'bowl') l.goal = { x: clampRoom(s, l.goal.x), z: clampDepth(s, l.goal.z) };
+  const goal = l.goal;
+  const dx = goal.x - o.x;
+  const dz = goal.z - (o.z ?? 0);
+  const d = Math.hypot(dx, dz);
+  const stepLen = speed * DT;
+  let x = d <= stepLen ? goal.x : o.x + (dx / d) * stepLen;
+  let z = d <= stepLen ? goal.z : (o.z ?? 0) + (dz / d) * stepLen;
+  if (k.home === 'bowl') {
+    const r = Math.hypot(x - BOWL.x, z - BOWL.z);
+    if (r > BOWL.r) {
+      x = BOWL.x + ((x - BOWL.x) / r) * BOWL.r;
+      z = BOWL.z + ((z - BOWL.z) / r) * BOWL.r;
+    }
+  }
+  o.x = clampRoom(s, x);
+  o.z = clampDepth(s, z);
+  // (What it carries goes with it.)
+  const carried = (l.carrying ?? -1) >= 0 ? s.objects.find((c) => c.id === l.carrying) : undefined;
+  if (carried) {
+    carried.x = o.x;
+    carried.z = o.z;
+    carried.on = FLOOR;
+  }
+  return d <= Math.max(stepLen, 0.5);
+}
+
+/** What happens when it gets where it was going, by its act. */
+function arrive(s: SimState, k: AnimalKind, o: WorldObject): void {
+  const l = o.life!;
+  const g = s.garden!;
+  switch (l.act) {
+    case 'wander':
+    case 'stay near kin':
+      l.goal = goalFor(s, k, o, l.act);
+      break;
+    case 'eat':
+      if (k.eatsFrom === 'water') {
+        // (A shuffle bug in the water first, then a morsel: IN5, an animal eating an animal is instinct.)
+        const bugId = g.bowl.food[0];
+        const bug = bugId !== undefined ? s.objects.find((b) => b.id === bugId) : undefined;
+        if (bug) {
+          noteLiving(s, bug, 'eaten by the fish');
+          retire(s, bug);
+        } else if (g.bowl.meals > 0) g.bowl.meals -= 1;
+        else break;
+        l.force = Math.min(1, (l.force ?? 0) + k.life.foodGives);
+        noteLiving(s, o, 'ate');
+        l.actUntil = s.tick;
+      } else if (moundWhole(s) && g.mound.store > 0) {
+        // (The colony eats together: one meal from the store feeds every bug at home that isn't full: Rob, "feeding all of them at once".)
+        g.mound.store -= 1;
+        const h = homeOf(s, k);
+        for (const b of animalsOf(s, k)) {
+          if (apartFrom(b, h.x, h.z) > MOUND_DEF.holeWithin + 3 || (b.life!.force ?? 0) > k.life.high) continue;
+          b.life!.force = Math.min(1, (b.life!.force ?? 0) + k.life.foodGives);
+          noteLiving(s, b, 'ate');
+          b.life!.actUntil = s.tick;
+        }
+        l.actUntil = s.tick;
+      } else l.actUntil = s.tick;
+      break;
+    case 'pick up':
+    case 'climb': {
+      const f = (l.target ?? -1) >= 0 ? s.objects.find((t) => t.id === l.target) : undefined;
+      if (!f || !f.present || heldByAnyone(s, f) || apart(f, o) > 2.5) {
+        l.actUntil = s.tick;
+        break;
+      }
+      // (Up high it climbs to it, and carries it down: Rob, "Can crawl up things and carry things down".)
+      if (f.on !== FLOOR) f.on = FLOOR;
+      l.carrying = f.id;
+      l.target = -1;
+      noteLiving(s, o, 'picked up food');
+      start(s, k, o, 'carry home', 0.9);
+      break;
+    }
+    case 'carry home': {
+      const f = (l.carrying ?? -1) >= 0 ? s.objects.find((t) => t.id === l.carrying) : undefined;
+      l.carrying = -1;
+      if (!f) break;
+      if (moundWhole(s) && g.mound.store < MOUND_DEF.storeMost) {
+        consumeThing(s, f);
+        g.mound.store += 1;
+        noteLiving(s, o, 'stored food');
+      }
+      l.actUntil = s.tick;
+      break;
+    }
+    case 'dig':
+      // (It digs, then sleeps in its hole: LF4, "restores life force".)
+      noteLiving(s, o, 'dug a hole');
+      start(s, k, o, 'rest at home', 0.7);
+      l.goal = { x: o.x, z: o.z ?? 0 };
+      l.actUntil = s.tick + sec(MOUND_DEF.digSec);
+      break;
+    case 'flee':
+    case 'freeze':
+    case 'go to':
+    case 'rest at home':
+    case 'put down':
+      break;
+  }
+}
+
+/** Life force (LF3 to LF5): upkeep, faster outside its warmth; rest at home and the bowl's button give it back. */
+function tickForce(s: SimState, k: AnimalKind, o: WorldObject): void {
+  const l = o.life!;
+  const ph = k.phases.find((p) => p.id === l.phase);
+  const warmth = warmthFor(s, o, k);
+  const outside = warmth < k.life.warmth[0] || warmth > k.life.warmth[1];
+  let f = (l.force ?? 0) - k.life.upkeepPerSec * (ph?.upkeepTimes ?? 1) * (outside ? k.life.outsideTimes : 1) * DT;
+  // (The bowl's food button keeps a fish full for a long while: Rob, "satiates the fish for a long time".)
+  if (k.home === 'bowl' && (s.garden?.bowl.fedUntil ?? -1) > s.tick) f = Math.max(f, Math.min(1, f + k.life.foodGives * DT));
+  // (Resting in its hole at home: after the digging, a slow rise.)
+  if (l.act === 'rest at home' && s.tick >= (l.actUntil ?? 0) - sec(k.holdSec)) {
+    f += k.life.restPerSec * DT;
+    // (It sleeps on till it is high, unless something urgent comes.)
+    if (f < k.life.high) l.actUntil = Math.max(l.actUntil ?? 0, s.tick + 1);
+  }
+  l.force = Math.max(0, Math.min(1, f));
+}
+
+/** An animal's tick: its life force, its phase, its mind, its act. */
+function tickAnimal(s: SimState, k: AnimalKind, o: WorldObject): void {
+  const l = o.life!;
+  // (Dead, LF5: it lies still, the fish upside down, then sparkle-fades; its place in the max pop is free.)
+  if (l.fadesAt !== undefined) {
+    if (s.tick >= l.fadesAt) {
+      noteLiving(s, o, 'faded');
+      retire(s, o);
+    }
+    return;
+  }
+  tickForce(s, k, o);
+  if ((l.force ?? 0) <= 0) {
+    die(s, o, k);
+    return;
+  }
+  // (Young grows into an adult: RP7.)
+  l.sec += DT;
+  const ph = k.phases.find((p) => p.id === l.phase);
+  if (l.phase === 'young' && ph && l.sec >= ph.sec) {
+    l.phase = 'adult';
+    l.sec = 0;
+    noteLiving(s, o, 'grew up');
+  }
+  // (Its look: young or grown; a grown fish with another in the bowl is 'pair', what two fish do to a critter.)
+  const state = l.phase === 'young' ? 'young' : k.id === 'goldfish' && animalsOf(s, k).length > 1 ? 'pair' : 'adult';
+  if (o.state !== state) setState(o, state);
+  // (What it carried is gone, or someone took it: it lets go.)
+  if ((l.carrying ?? -1) >= 0) {
+    const c = s.objects.find((t) => t.id === l.carrying);
+    if (!c || !c.present || heldByAnyone(s, c)) l.carrying = -1;
+  }
+  decide(s, k, o);
+  if (l.act === 'freeze' || (l.act === 'rest at home' && l.goal && apartFrom(o, l.goal.x, l.goal.z) < 0.5)) return;
+  const slow = (l.force ?? 0) < k.life.slowBelow ? 0.6 : 1;
+  const speed = k.speed * slow * (l.act === 'flee' ? k.fleeTimes : 1) * (l.phase === 'young' ? 0.8 : 1);
+  if (stepToward(s, k, o, speed)) arrive(s, k, o);
+  // (A bug that wanders up to the fishbowl falls in: the fish's food, IN5.)
+  if (k.id === 'shufflebug' && apartFrom(o, BOWL.x, BOWL.z) <= BOWL.r) {
+    noteLiving(s, o, 'fell in the bowl');
+    if ((l.carrying ?? -1) >= 0) l.carrying = -1;
+    o.present = false;
+    l.act = 'in the water';
+    s.garden!.bowl.food.push(o.id);
+  }
+}
+
+/** It died (LF5): it lies still, then fades. */
+function die(s: SimState, o: WorldObject, k: AnimalKind): void {
+  const l = o.life!;
+  l.force = 0;
+  l.fadesAt = s.tick + sec(k.life.deadSec);
+  l.act = 'still';
+  l.carrying = -1;
+  setState(o, 'dead');
+  noteLiving(s, o, 'died');
+}
+
+/** An egg's tick (RP4): it hatches after a while, sooner where warm; cold or heat only slows it. A fish's hatches only in the bowl. */
+function tickEgg(s: SimState, k: AnimalKind, o: WorldObject): void {
+  const l = o.life!;
+  if (!o.present) return;
+  const egg = k.phases[0];
+  const t = airAt(s, worldGenome(s), o.x, k.home === 'bowl' ? BOWL.up : 0, -1, o.z ?? 0);
+  const e = k.egging;
+  const rate = t >= e.warm[0] && t <= e.warm[1] ? e.warmTimes : t < e.tough[0] || t > e.tough[1] ? e.outsideTimes : 1;
+  const inBowl = apartFrom(o, BOWL.x, BOWL.z) <= BOWL.r + 1;
+  if (k.home === 'bowl' && !inBowl) return;
+  l.sec += DT * rate;
+  if (l.sec < egg.sec || heldByAnyone(s, o)) return;
+  const a = fromPool(s, k.thing);
+  if (!a) return;
+  const at = { x: o.x, z: o.z ?? 0 };
+  retire(s, o);
+  bringOut(s, a, at.x, at.z, { of: k.id, phase: 'young', sec: 0, force: k.life.start, act: 'wander', actUntil: -1, target: -1, carrying: -1 }, 'young');
+  noteLiving(s, a, 'hatched');
+}
+
+/** Lay an egg of a kind at a spot, from its pool. */
+function layEgg(s: SimState, k: AnimalKind, x: number, z: number, what: string): WorldObject | undefined {
+  const e = fromPool(s, k.egg);
+  if (!e) return undefined;
+  bringOut(s, e, x, z, { of: k.id, phase: 'egg', sec: 0 });
+  noteLiving(s, e, what);
+  return e;
+}
+
+/** How many of a kind are alive in the place (MP1): live ones and eggs. */
+const popOf = (s: SimState, k: AnimalKind): number => animalsOf(s, k).length + eggsOf(s, k).length;
+
+/** The fish's most: one, or two once the bowl is topped up (MP3). */
+const maxPopOf = (s: SimState, k: AnimalKind): number => (k.id === 'goldfish' ? Math.min(k.maxPop, s.garden?.bowl.level ?? 1) : k.maxPop);
+
+/** Reproduction and spawn points (RP3, RP5, RP6, RP8), kind by kind. */
+function tickBirths(s: SimState, k: AnimalKind): void {
+  const g = s.garden!;
+  const pop = popOf(s, k);
+  if (k.id === 'shufflebug') {
+    const m = moundOf(s);
+    // (Flattened, RP8: a new-mound egg appears at another of its spawn points a while later, and the mound stands there.)
+    if (m && m.state === 'flat' && s.tick >= g.mound.flatAt + sec(MOUND_DEF.newMoundSec)) {
+      const others = MOUND_DEF.points.filter((p) => apartFrom(m, p.x, p.z ?? 0) > 10);
+      const at = others[Math.floor(gardenRandom(s) * others.length)] ?? MOUND_DEF.points[0];
+      m.x = at.x;
+      m.z = at.z ?? 0;
+      m.homeX = m.x;
+      m.homeZ = m.z;
+      setState(m, 'whole');
+      g.mound.store = 0;
+      g.mound.flatAt = -1;
+      g.mound.pushes = [];
+      if (pop < k.maxPop) layEgg(s, k, at.x + 3, (at.z ?? 0) + 2, 'new-mound egg');
+      noteLiving(s, m, 'built');
+      return;
+    }
+    // (The colony lays an egg when its store is full: RP3, Rob: "Needs a good amount of food".)
+    const adults = animalsOf(s, k).filter((a) => a.life!.phase === 'adult' && (a.life!.force ?? 0) > k.life.high);
+    if (m && m.state === 'whole' && g.mound.store >= MOUND_DEF.layAt && pop < k.maxPop && adults.length > 0 && s.tick - g.mound.lastEgg >= sec(MOUND_DEF.eggWaitSec)) {
+      g.mound.store -= MOUND_DEF.layCost;
+      g.mound.lastEgg = s.tick;
+      layEgg(s, k, m.x + 2, (m.z ?? 0) - 2, 'laid');
+    }
+  }
+  // (Never gone for good, RP6; and the fish's bowl topped up with room for a second, MP3: an egg after a wait.)
+  const wants = k.id === 'goldfish' ? pop < maxPopOf(s, k) : pop === 0;
+  if (!wants) {
+    delete g.respawn[k.id];
+    return;
+  }
+  if (g.respawn[k.id] === undefined) {
+    g.respawn[k.id] = s.tick + sec(k.spawnWaitSec);
+    return;
+  }
+  if (s.tick < g.respawn[k.id]) return;
+  const at = k.home === 'bowl' ? { x: BOWL.x, z: BOWL.z } : homeOf(s, k);
+  if (layEgg(s, k, at.x + (k.home === 'bowl' ? 0.5 : 3), at.z, 'egg appeared')) delete g.respawn[k.id];
+}
+
+/** The mound flattened (RP8): its store gone, the bugs scatter. */
+function flatten(s: SimState, by: 'you' | number): void {
+  const m = moundOf(s);
+  const g = s.garden;
+  if (!m || !g || m.state === 'flat') return;
+  setState(m, 'flat');
+  g.mound.store = 0;
+  g.mound.flatAt = s.tick;
+  g.mound.pushes = [];
+  noteLiving(s, m, 'flattened', by);
+  for (const b of animalsOf(s, SHUFFLEBUG)) {
+    const l = b.life!;
+    l.act = 'flee';
+    l.weight = 1;
+    l.actUntil = s.tick + sec(SHUFFLEBUG.holdSec * 2);
+    l.goal = near(s, b.x, b.z ?? 0, 40);
+  }
+}
+
+/** Push the mound (you, or a critter's id): a few pushes in a while flatten it (RP8). */
+export function pushMound(s: SimState, by: 'you' | number): void {
+  const g = s.garden;
+  const m = moundOf(s);
+  if (!g || !m || m.state === 'flat') return;
+  g.mound.pushes = [...g.mound.pushes.filter((t) => s.tick - t <= sec(MOUND_DEF.pushWindowSec)), s.tick].slice(-10);
+  noteLiving(s, m, 'pushed', by);
+  if (g.mound.pushes.length >= MOUND_DEF.pushes) flatten(s, by);
+}
+
+const JUMP = VERBS.indexOf('jump');
+
+/** A critter touched a living thing that answers by itself (physical 'living'): a bug swatted or poked is hurt and runs; the mound pushed. */
+export function touchedLiving(s: SimState, me: Critter, o: WorldObject): void {
+  if (o.kind === 'mound') return pushMound(s, me.id);
+  if (o.kind !== 'shufflebug' || !o.life || o.life.fadesAt !== undefined) return;
+  const k = SHUFFLEBUG;
+  o.life.force = Math.max(0, (o.life.force ?? 0) - k.life.hurt);
+  noteLiving(s, o, 'hurt', me.id);
+  if (o.life.force <= 0) return die(s, o, k);
+  start(s, k, o, 'flee', 1);
+}
+
+/** A critter ate a living thing up (physical 'finish'): it is gone (a bug dies: a critter learns this, never by instinct). */
+export function eatenByCritter(s: SimState, me: Critter, o: WorldObject): void {
+  noteLiving(s, o, 'eaten', me.id);
   retire(s, o);
 }
 
-/** The animals' part of a tick (GB, next). */
-export function tickAnimals(_s: SimState): void {}
+/** The animals' part of a tick. */
+export function tickAnimals(s: SimState): void {
+  const g = s.garden;
+  if (!g) return;
+  for (const k of ANIMAL_KINDS) {
+    for (const o of s.objects) {
+      if (o.life?.of !== k.id) continue;
+      if (o.kind === k.egg) tickEgg(s, k, o);
+      else if (o.kind === k.thing && o.present) tickAnimal(s, k, o);
+    }
+    tickBirths(s, k);
+  }
+  // (A shuffle bug in the fishbowl's water drowns before long, unless the fish eats it first.)
+  for (const id of [...g.bowl.food]) {
+    const b = s.objects.find((o) => o.id === id);
+    if (!b?.life) {
+      g.bowl.food = g.bowl.food.filter((x) => x !== id);
+      continue;
+    }
+    b.life.force = Math.max(0, (b.life.force ?? 0) - DT / 60);
+    if (b.life.force <= 0) {
+      noteLiving(s, b, 'drowned');
+      retire(s, b);
+    }
+  }
+  // (A critter jumping on the mound flattens it: RP8.)
+  const m = moundOf(s);
+  if (m && m.state === 'whole') {
+    for (const c of living(s)) {
+      if (c.pet.action === JUMP && c.pet.phase === 'act' && c.pet.perch === FLOOR && apart(c.pet, m) <= MOUND_DEF.jumpWithin) flatten(s, c.id);
+    }
+  }
+}

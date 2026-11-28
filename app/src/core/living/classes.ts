@@ -108,7 +108,7 @@ export const GARDEN_CLASS_DEFS: Record<
         return { drives, note: state === 'dead' ? 'looked at the still fish' : 'watched the goldfish' };
       },
     },
-    senses: { moves: 'it swims' },
+    senses: { moves: 'it swims', within: () => E.fishSeenWithin },
     extras: () => [`it lives in the bowl: full to empty in about ${mins(1 / GOLDFISH.life.upkeepPerSec)} with no food; any food dropped in feeds it; too hot or cold water drains it`],
   },
   'shuffle bug': {
@@ -118,7 +118,7 @@ export const GARDEN_CLASS_DEFS: Record<
       hit: { physical: 'living', note: 'swatted the shuffle bug' },
       push: { physical: 'living', note: 'poked the shuffle bug' },
     },
-    senses: { moves: 'it scuttles' },
+    senses: { moves: 'it scuttles', within: () => E.bugSeenWithin },
     extras: () => [`a small teal beetle: it works in a group, carries food to its mound, flees a critter coming at it; full to empty in about ${mins(1 / SHUFFLEBUG.life.upkeepPerSec)}`, 'eaten, a small snack (a critter has to learn that)'],
   },
   egg: { returnsAfterSec: 0, affordances: { ...nudge('egg') }, extras: () => ['an egg hatches after a while, sooner where it is warm; it can be carried'] },
