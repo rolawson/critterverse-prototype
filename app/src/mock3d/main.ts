@@ -1,5 +1,5 @@
 // The Hearth and the Garden mock-up page (research/hearth-garden.md, section 11). Look only: no game runs.
-// URL: ?view=whole|hearth|garden &yaw= &pitch= (radians) &zoom= &night=1 &labels=0 &roof=1 &see=deutan|gray
+// URL: ?view=whole|hearth|garden &yaw= &pitch= (radians) &zoom= &night=1 &labels=0 &roof=0 &see=deutan|gray
 
 import {
   BoxGeometry,
@@ -183,8 +183,8 @@ function setNight(on: boolean): void {
 document.getElementById('night')!.addEventListener('click', () => setNight(!night));
 setNight(asked.get('night') === '1');
 
-// The roof starts cut away, so the levels show; the Roof button puts it back.
-let roofOn = asked.get('roof') === '1';
+// The tree's crown is the courtyard's roof and starts shown; the Roof button cuts it away to show the bedroom.
+let roofOn = asked.get('roof') !== '0';
 function setRoof(on: boolean): void {
   roofOn = on;
   for (const r of roofs) r.visible = on;
