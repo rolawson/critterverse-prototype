@@ -48,7 +48,9 @@ function exits(p: Solid, x: number, z: number): Spot[] {
   if (p.shape === 'round') {
     const d = Math.hypot(x - p.x, z - p.z);
     const [ux, uz] = d > 1e-9 ? [(x - p.x) / d, (z - p.z) / d] : [0, 1];
-    return [{ x: p.x + ux * (p.r + out), z: p.z + uz * (p.r + out) }];
+    // (Straight out, and round its edge every so often, for when straight out is through a wall.)
+    const a0 = Math.atan2(uz, ux);
+    return Array.from({ length: 16 }, (_, i) => a0 + (i * Math.PI) / 8).map((a) => ({ x: p.x + Math.cos(a) * (p.r + out), z: p.z + Math.sin(a) * (p.r + out) }));
   }
   const a = Math.atan2(z - p.cz, x - p.cx);
   const at = (ang: number, r: number): Spot => ({ x: p.cx + r * Math.cos(ang), z: p.cz + r * Math.sin(ang) });
@@ -62,13 +64,15 @@ function exits(p: Solid, x: number, z: number): Spot[] {
  * The nearest spot clear of every piece, from this one (itself, when it is clear). Out of the piece it is in by its
  * nearest edge that isn't inside another piece; failing that, its nearest edge. A few rounds at most.
  */
-export function clearOf(solids: readonly Solid[], x: number, z: number): Spot {
+export function clearOf(solids: readonly Solid[], x: number, z: number, within: (x: number, z: number) => boolean = () => true): Spot {
   let here: Spot = { x, z };
   for (let round = 0; round < 4; round++) {
     const inside = solids.find((p) => insideSolid(p, here.x, depthOf(here)));
     if (!inside) return here;
     const ways = exits(inside, here.x, depthOf(here)).sort((a, b) => Math.hypot(a.x - here.x, depthOf(a) - depthOf(here)) - Math.hypot(b.x - here.x, depthOf(b) - depthOf(here)));
-    here = ways.find((w) => !solids.some((p) => insideSolid(p, w.x, depthOf(w)))) ?? ways[0];
+    // (The nearest way out that is clear and inside the walls; then clear; then the nearest.)
+    const clear = (w: Spot): boolean => !solids.some((p) => insideSolid(p, w.x, depthOf(w)));
+    here = ways.find((w) => clear(w) && within(w.x, depthOf(w))) ?? ways.find(clear) ?? ways[0];
   }
   return here;
 }

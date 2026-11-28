@@ -418,7 +418,7 @@ function standOnArea(s: SimState, me: Critter, area: NonNullable<Surface['area']
  * floor (on it or on the low shelf), in a room with a ramp.
  */
 export function needsRampDown(s: SimState, me: Critter, obj: WorldObject, verb: VerbName): boolean {
-  return !!ROOMS[s.room].ramp && me.pet.perch === HIGH_SHELF && obj.id !== me.pet.holding && (obj.on === FLOOR || obj.on === LOW_SHELF) && VERB_DEFS[verb].needsContact;
+  return !!ROOMS[s.room].ramp && me.pet.perch === HIGH_SHELF && obj.id !== me.pet.holding && (obj.on === FLOOR || obj.on === LOW_SHELF) && (VERB_DEFS[verb].needsContact || !!affordanceFor(s, me, verb, obj)?.onIt);
 }
 
 /** A spot on the floor inside the walls: along the room, and into it in a room with depth (RR). */
@@ -500,7 +500,7 @@ export function walkToward(s: SimState, me: Critter, x: number, z: number = dept
 function keepOffSolids(s: SimState, pet: Spot, gx: number, gz: number): void {
   const solids = groundSolids(s).filter((p) => !insideSolid(p, gx, gz));
   if (!solids.length || !inAnySolid(solids, pet.x, depthOf(pet))) return;
-  const c = clearOf(solids, pet.x, depthOf(pet));
+  const c = clearOf(solids, pet.x, depthOf(pet), (x, z) => x === clampRoom(s, x) && z === clampDepth(s, z));
   pet.x = clampRoom(s, c.x);
   setDepth(s, pet, clampDepth(s, depthOf(c)));
 }
@@ -768,7 +768,9 @@ function landOn(s: SimState, me: Critter, hurt: { pain: number; fear: number; di
  */
 export function needsLadder(s: SimState, me: Critter, obj: WorldObject, verb: VerbName): boolean {
   // (HH: by a ramp to the high floor, sleeping up there too: in the bed, never from the floor under it.)
-  return (verb !== 'sleep' || !!ROOMS[s.room].ramp) && me.pet.perch === FLOOR && obj.on === HIGH_SHELF && VERB_DEFS[verb].needsContact && ladderReaches(s);
+  // (And by a ramp, to bounce on the bed up there: onto it, never from the floor under it.)
+  const ramp = !!ROOMS[s.room].ramp;
+  return (verb !== 'sleep' || ramp) && me.pet.perch === FLOOR && obj.on === HIGH_SHELF && (VERB_DEFS[verb].needsContact || (ramp && !!affordanceFor(s, me, verb, obj)?.onIt)) && ladderReaches(s);
 }
 
 /** At the foot of the ladder, it starts up it (R1). False if the ladder doesn't reach the high shelf now. */

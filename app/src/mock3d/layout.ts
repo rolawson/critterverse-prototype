@@ -7,7 +7,8 @@
 // z runs from the Hearth's back wall (0) toward the front gate (270). The Hearth is z 0 to 120, the Garden 120 to 270.
 // y is height above the ground. A critter is about 12 high and 12 across.
 
-import { LEVELS } from '../core/hearth.ts';
+import { LEVELS, TORCH_POST } from '../core/hearth.ts';
+import { ROOMS } from '../core/world.ts';
 
 export const PLACE = { width: 180, depth: 270, hearthDepth: 120 } as const;
 
@@ -33,7 +34,7 @@ export interface Rect {
 
 // The Hearth's shape (LEVELS, COURT, Arc, DECKS, GROUND, STONES, STONE_R, TREE, FENCE, RUG, FISHBOWL) is rules data now,
 // shared with the game: core/hearth.ts. Re-exported here so every builder of the mock-up still reads it from this file.
-export { LEVELS, COURT, DECKS, GROUND, STONES, STONE_R, TREE, FENCE, RUG, FISHBOWL } from '../core/hearth.ts';
+export { LEVELS, COURT, DECKS, GROUND, STONES, STONE_R, TREE, FENCE, RUG, FISHBOWL, WHIMSY } from '../core/hearth.ts';
 export type { Arc } from '../core/hearth.ts';
 /** Poles under the decks and ramps: about this far apart, lashed with crossed braces. Low stone footings under each. */
 export const POLES = { apart: 16, thick: 1.6 } as const;
@@ -52,60 +53,44 @@ export interface Spot {
   on?: boolean;
 }
 
-/** Today's things in their new spots. */
+/** Where the game puts a thing in the Hearth (core/world.ts ROOMS.hearth): the mock-up draws today's things there, so
+ *  the two never drift apart (HH step 3 moved several, for the critters' sake). */
+const gameSpot = (kind: string): { x: number; z: number } => {
+  const t = ROOMS.hearth.things.find((r) => r.kind === kind && !r.away);
+  return { x: t?.x ?? 0, z: t?.z ?? 0 };
+};
+
+/** Today's things in their new spots: where the game has them, at the height the mock-up shows. */
 export const HEARTH_THINGS: readonly Spot[] = [
-  // The fire ring, at the middle: the cauldron hangs over it on a tripod.
-  { kind: 'cauldron', x: 90, z: 60, y: 0, on: true },
-  // The torch on the standing stone at the front right of the opening.
-  { kind: 'torch', x: 139, z: 101, y: 16, on: true },
-  // Pantry, on the ground (right).
-  { kind: 'soup', x: 119, z: 66, y: 0 },
-  { kind: 'urn', x: 126, z: 45, y: 0 },
-  { kind: 'breadbox', x: 135, z: 81, y: 4 },
-  { kind: 'bread', x: 126, z: 80, y: 0 },
-  { kind: 'icebox', x: 142, z: 50, y: 0, on: true },
+  // The fire ring, at the middle: the cauldron hangs over it on a tripod; the torch on its post at the ring's edge.
+  { kind: 'cauldron', ...gameSpot('cauldron'), y: 0, on: true },
+  { kind: 'torch', ...gameSpot('torch'), y: TORCH_POST.high, on: true },
+  // Pantry, on the ground (right), and the soup by the fire.
+  { kind: 'soup', ...gameSpot('soup'), y: 0 },
+  { kind: 'urn', ...gameSpot('urn'), y: 0 },
+  { kind: 'breadbox', ...gameSpot('breadbox'), y: 4 },
+  { kind: 'bread', ...gameSpot('bread'), y: 0 },
+  { kind: 'icebox', ...gameSpot('icebox'), y: 0, on: true },
+  { kind: 'fountain', ...gameSpot('fountain'), y: 0 },
   // By the open front: today's potted plant.
-  { kind: 'plant', x: 112, z: 98, y: 0 },
+  { kind: 'plant', ...gameSpot('plant'), y: 0 },
   // Playroom, on the ground under the bedroom deck.
-  { kind: 'ball', x: 76, z: 32, y: 0 },
-  { kind: 'trampoline', x: 54, z: 35, y: 0 },
-  { kind: 'jack', x: 110, z: 26, y: 0 },
-  { kind: 'doll', x: 66, z: 42, y: 0 },
-  { kind: 'jambox', x: 43, z: 40, y: 0, on: true },
-  { kind: 'lamp', x: 109, z: 8, y: 0, on: true },
+  { kind: 'ball', ...gameSpot('ball'), y: 0 },
+  { kind: 'trampoline', ...gameSpot('trampoline'), y: 0 },
+  { kind: 'jack', ...gameSpot('jack'), y: 0 },
+  { kind: 'doll', ...gameSpot('doll'), y: 0 },
+  { kind: 'jambox', ...gameSpot('jambox'), y: 0, on: true },
+  { kind: 'lamp', ...gameSpot('lamp'), y: 0, on: true },
   // The fan bot flies over the open courtyard; the floating platform hangs above the landing.
-  { kind: 'fan', x: 64, z: 76, y: 24 },
-  { kind: 'platform', x: 50, z: 64, y: 33 },
+  { kind: 'fan', ...gameSpot('fan'), y: 24 },
+  { kind: 'platform', ...gameSpot('platform'), y: 33 },
   // Bedroom, on the deck round the tree.
-  { kind: 'bed', x: 112, z: 24, y: LEVELS.bed },
-  { kind: 'candle', x: 74, z: 20, y: LEVELS.bed, on: true },
+  { kind: 'bed', ...gameSpot('bed'), y: LEVELS.bed },
+  { kind: 'candle', ...gameSpot('candle'), y: LEVELS.bed, on: true },
 ];
 
-/** Whimsy (Rob, 11/28), drawn by whimsy.ts. */
-export const WHIMSY = {
-  /** A slide from the landing's outer edge down onto the grass outside the ring, toward the Garden. */
-  slide: { topX: 30, topZ: 76, topY: LEVELS.landing, footX: 14, footZ: 104 },
-  /** Bouncing mushroom stools on the courtyard floor round the fire. */
-  stools: [
-    { x: 76, z: 74 },
-    { x: 104, z: 77 },
-    { x: 106, z: 46 },
-  ],
-  /** Jar lanterns: two hanging under the bedroom deck over the playroom, one from the crown over the landing. */
-  lanterns: [
-    { x: 78, z: 34, y: 25 },
-    { x: 104, z: 36, y: 25 },
-    { x: 48, z: 66, y: 46 },
-  ],
-  /** A gong by the fire, to call the critters. */
-  gong: { x: 98, z: 38 },
-  /** A pulley basket from the pantry floor up to the bedroom deck's right end. */
-  pulley: { x: 134, z: 28, high: 38 },
-  /** The root-cellar hatch in the pantry floor, beside the ice box. */
-  cellar: { x: 134, z: 40 },
-  /** A rain barrel at the crown's right edge, with a rain chain hanging into it from a branch. */
-  rainBarrel: { x: 152, z: 26, chain: 44 },
-} as const;
+// (Whimsy, Rob 11/28, drawn by whimsy.ts: its spots are rules data now, core/hearth.ts, so the solid pieces the critters
+// walk round stand where it is drawn. Re-exported above.)
 
 // ---------- The Garden ----------
 

@@ -58,7 +58,8 @@ base.receiveShadow = true;
 scene.add(base);
 
 scene.add(buildHearth());
-scene.add(buildGarden());
+// (The fountain stands in the Hearth now, with today's things: HH.)
+scene.add(buildGarden({ noFountain: true }));
 
 // ---------- Camera: orthographic, turning round a point, as the game's 3D page ----------
 

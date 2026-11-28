@@ -49,7 +49,7 @@ export function putOnFloor(s: SimState, o: Spot, x: number, z: number | undefine
   // (HH: never inside a solid piece of the room: at the nearest clear floor.)
   const solids = solidsAt(ROOMS[s.room].solids, 'ground');
   if (solids.length && inAnySolid(solids, o.x, depthOf(o))) {
-    const c = clearOf(solids, o.x, depthOf(o));
+    const c = clearOf(solids, o.x, depthOf(o), (x, z) => x === clampRoom(s, x) && z === clampDepth(s, z));
     o.x = clampRoom(s, c.x);
     setDepth(s, o, clampDepth(s, depthOf(c)));
   }

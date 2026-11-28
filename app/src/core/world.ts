@@ -7,7 +7,7 @@
 import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, YelpName } from './types.ts';
 import type { Arc } from './hearth.ts';
-import { COURT, DECKS, FENCE, GROUND, RUG, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, stoneSpot, torchPostSpot } from './hearth.ts';
+import { COURT, DECKS, FENCE, GROUND, RUG, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, stoneSpot, torchPostSpot, whimsySolids } from './hearth.ts';
 import type { RampDef } from './ramp.ts';
 import type { Solid } from './solids.ts';
 import type { PlaceDef } from './zones.ts';
@@ -1384,21 +1384,21 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     ],
   },
   // HH, the Hearth (Rob, 11/28: the fire-ring courtyard, "the hollow back", "a fence and gate"): the roaming room's
-  // successor, the same 180 along by 120 deep, laid out round the fire as core/hearth.ts says (the mock-up's spots,
-  // mock3d/layout.ts HEARTH_THINGS, except where a working pair needed a move: see below). The fire ring and the cauldron
-  // at the middle, the torch on its post at the ring's edge (within `lightsWithin` of the cauldron) and the soup beside
-  // it (within `fillRange`); the pantry on the ground at the right (the urn, the bread box on the stoop, the ice box on the
-  // low shelf, and the fountain at its back, under the deck's right end: within `fountainLullRange` of the bed, and the
-  // kitchen's water); the playroom on the ground under the bedroom deck (the rug is the ball's mat, the trampoline, the
-  // jack-in-the-box, the doll, the jambox and the lava lamp, both far enough from the bed to let it sleep); the bedroom
-  // deck at 28 round the tree, the up-high level (the bed, and the candle near enough to glow on it, not to keep it
-  // awake). The pair starts on the open courtyard floor in front of the fire. No windows: a plant grows under open sky.
-  // The ramp (`ramp`) climbs the left side; the structure's `ladder` is its foot and its `highShelf` the deck's middle
-  // (the Hearth has no ladder and no high shelf: the deck takes the shelf's place, `highFloor`). Moved from the mock-up
-  // (HH step 2): the fountain (in the Garden there, out of reach), the torch (on the 40 degree stone there, 64 from the
-  // cauldron), the soup (30 from the cauldron there), the lava lamp and the jambox (16 and 26 from the bed there: the
-  // lamp's light and the music would keep it from sleeping), the candle (38 from the bed there, out of its glow), and the
-  // jambox (inside the ramp's band there).
+  // successor, the same 180 along by 120 deep, laid out round the fire as core/hearth.ts says (the mock-up draws today's
+  // things where this list puts them). The fire ring and the cauldron at the middle, the torch on its post at the ring's
+  // edge (within `lightsWithin` of the cauldron) and the soup beside it (within `fillRange`); the pantry on the ground at
+  // the right (the urn, the bread box on the stoop, the ice box on the low shelf, and the fountain, the kitchen's water);
+  // the playroom on the ground under the bedroom deck (the rug is the ball's mat, the trampoline, the jack-in-the-box, the
+  // doll, and the jambox and the lava lamp at its right end, far from the bed so it can sleep); the bedroom deck at 28
+  // round the tree, the up-high level, with the bed by the top of the ramp and the candle near enough to glow on it, not
+  // to keep it awake. The pair starts on the open courtyard floor in front of the fire. No windows: a plant grows under
+  // open sky. The ramp (`ramp`) climbs the left side; the structure's `ladder` is its foot and its `highShelf` the deck's
+  // middle (the Hearth has no ladder and no high shelf: the deck takes the shelf's place, `highFloor`).
+  // Moved from the mock-up's first spots (HH steps 2 and 3): the torch (on the 40 degree stone there, 64 from the
+  // cauldron), the soup (30 from it there), the fountain (in the Garden there, out of reach); and the bed with the candle,
+  // the jambox and the lava lamp (step 3): with the bed at the deck's far end and the fountain under it, a hungry critter
+  // went to and fro between the two by the long ramp, and starved (left alone 8 of 30 died, roam 1). By the ramp's top,
+  // with the fountain out in the pantry, the deck is a short trip. The fountain no longer lulls the bed.
   hearth: {
     width: 180,
     depth: 120,
@@ -1426,6 +1426,9 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { shape: 'band', cx: COURT.cx, cz: COURT.cz, from: DECKS.ramp1.from + RAMP_FOOT_CLEAR, to: DECKS.ramp1.to, r0: DECKS.ramp1.r0, r1: DECKS.ramp1.r1 },
       { shape: 'band', cx: COURT.cx, cz: COURT.cz, from: DECKS.landing.from, to: DECKS.landing.to, r0: DECKS.landing.r0, r1: DECKS.landing.r1 },
       { shape: 'band', cx: COURT.cx, cz: COURT.cz, from: DECKS.ramp2.from, to: DECKS.ramp2.to, r0: DECKS.ramp2.r0, r1: DECKS.ramp2.r1 },
+      // The whimsy that stands up on the ground, where it is drawn: the stools, the gong, the fishbowl's stump, the rain
+      // barrel, the pulley's post and the slide's low end (the cellar hatch is flush with the paving: walked over).
+      ...whimsySolids().map((w) => ({ shape: 'round' as const, ...w })),
     ],
     place: {
       id: 'hearth',
@@ -1445,22 +1448,22 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     things: [
       { kind: 'bread', x: 126, z: 80 },
       { kind: 'ball', x: 76, z: 32 },
-      { kind: 'bed', x: 112, z: 24, on: HIGH_SHELF },
-      { kind: 'candle', x: 96, z: 18, on: HIGH_SHELF },
+      { kind: 'bed', x: 58, z: 24, on: HIGH_SHELF },
+      { kind: 'candle', x: 75, z: 18, on: HIGH_SHELF },
       { kind: 'jack', x: 110, z: 26 },
-      { kind: 'doll', x: 66, z: 42 },
-      { kind: 'lamp', x: 70, z: 8 },
+      { kind: 'doll', x: 70, z: 50 },
+      { kind: 'lamp', x: 125, z: 30 },
       { kind: 'trampoline', x: 54, z: 35 },
       { kind: 'hand', x: COURT.cx, z: COURT.cz + 20 },
       { kind: 'platform', x: 50, z: 64 },
       { kind: 'soup', x: COURT.cx + 13, z: COURT.cz },
-      { kind: 'jambox', x: 62, z: 12 },
+      { kind: 'jambox', x: 118, z: 22 },
       { kind: 'plant', x: 112, z: 98 },
       { kind: 'urn', x: 126, z: 45 },
       { kind: 'torch', ...torchPostSpot(), on: WALL_SPOT },
       { kind: 'cauldron', x: COURT.cx, z: COURT.cz },
       { kind: 'breadbox', x: 135, z: 81 },
-      { kind: 'fountain', x: 134, z: 32 },
+      { kind: 'fountain', x: 140, z: 70 },
       { kind: 'icebox', x: 142, z: 50, on: LOW_SHELF },
       { kind: 'fruit', x: 112, z: 98 },
       { kind: 'fruit', x: 112, z: 98 },

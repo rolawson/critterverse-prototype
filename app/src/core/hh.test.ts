@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { beginAction } from './action.ts';
 import { BOREDOM, TIREDNESS } from './base.ts';
 import { watchDrives } from './chemistry.ts';
-import { COURT, DECKS, LEVELS, TORCH_POST, TREE, inArc, radiusOf, torchPostSpot } from './hearth.ts';
+import { COURT, DECKS, LEVELS, TORCH_POST, TREE, WHIMSY, inArc, radiusOf, torchPostSpot, whimsySolids } from './hearth.ts';
+import { HEARTH_THINGS } from '../mock3d/layout.ts';
 import { walkToward } from './movement.ts';
 import { apart } from './place.ts';
 import { rampDistance, rampLength, rampSpot } from './ramp.ts';
@@ -381,13 +382,16 @@ describe('HH: the working pairs work by distance in the Hearth', () => {
     expect(torch.state).toBe('lit');
     expect(torchNear(s, thing(s, 'cauldron'))).toBe(true);
   });
-  it('the fountain lulls the bed; nothing by the bed keeps it awake; the jambox and lamp are far enough', () => {
+  it('nothing by the bed keeps it awake; the jambox and lamp are far enough; the bed is by the top of the ramp', () => {
     const s = hearth(17);
     const me = s.critters[0];
     const bed = thing(s, 'bed');
-    expect(apart(at('fountain'), bed)).toBeLessThanOrEqual(g.world.fountainLullRange);
-    expect(lulledAt(s, me, bed)).toBe(true);
+    // (HH step 3: the fountain is the pantry's water, out of the bed's lull: under the bed it drew a hungry critter to and
+    // fro by the ramp.)
+    expect(lulledAt(s, me, bed)).toBe(false);
     expect(quietForSleep(s, me, bed)).toBe(true);
+    expect(apart(ladderTop(s), bed)).toBeLessThan(20);
+    expect(zoneAt(ROOMS.hearth.place!, at('fountain').x, at('fountain').z!, 'ground')?.id).toBe('pantry');
     expect(apart(at('jambox'), bed)).toBeGreaterThan(g.world.jamNearRange);
     expect(apart(at('lamp'), bed)).toBeGreaterThan(g.world.lampLightRange);
     // (The candle's glow reaches the bed without keeping it awake.)
@@ -408,5 +412,22 @@ describe('HH: the working pairs work by distance in the Hearth', () => {
     start(s, me, 'icebox', 'push');
     expect(runFor(s, me, 20, () => me.pet.phase === 'act')).toBe(true);
     expect(me.pet.perch).toBe(FLOOR);
+  });
+});
+
+describe('HH step 3: the whimsy is solid where it is drawn, and the mock-up draws the things where the game has them', () => {
+  it('lists every standing piece of whimsy as a solid, at its drawn spot', () => {
+    for (const w of whimsySolids()) expect(solids.some((p) => p.shape === 'round' && p.x === w.x && p.z === w.z && p.r === w.r)).toBe(true);
+    expect(solids.some((p) => p.shape === 'round' && p.x === WHIMSY.pulley.x && p.z === WHIMSY.pulley.z)).toBe(true);
+    expect(solids.some((p) => p.shape === 'round' && p.x === WHIMSY.rainBarrel.x && p.z === WHIMSY.rainBarrel.z)).toBe(true);
+    for (const st of WHIMSY.stools) expect(inAnySolid(solids, st.x, st.z)).toBe(true);
+    // (The cellar hatch is flush with the floor: walked over.)
+    expect(inAnySolid(solids, WHIMSY.cellar.x, WHIMSY.cellar.z)).toBe(false);
+  });
+  it("the mock-up's things stand at the game's spots", () => {
+    for (const spot of HEARTH_THINGS) {
+      const t = ROOMS.hearth.things.find((r) => r.kind === spot.kind && !r.away)!;
+      expect([spot.x, spot.z], spot.kind).toEqual([t.x, t.z]);
+    }
   });
 });

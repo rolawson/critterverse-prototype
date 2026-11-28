@@ -178,18 +178,15 @@ function inSlide(x: number, z: number): boolean {
   const across = dx * -SLIDE_DIR.z + dz * SLIDE_DIR.x;
   return along > -4.8 && along < 9 && Math.abs(across) < 6.9;
 }
-/** The pulley post, moved just past the bedroom deck's right end, outside the pantry's kerb (the layout's spot is under
- *  the deck's end), its arm turned so the basket hangs between the deck's end and the cellar hatch. */
-const PULLEY_SPOT = (() => {
-  const [x, z] = polar(DECKS.bed.to + 3, 58.5);
-  return { x, z };
-})();
+/** The pulley post just past the bedroom deck's right end, outside the pantry's kerb (core/hearth.ts WHIMSY), its arm
+ *  turned so the basket hangs between the deck's end and the cellar hatch. */
+const PULLEY_SPOT = { x: WHIMSY.pulley.x, z: WHIMSY.pulley.z } as const;
 const PULLEY_AIM = (() => {
   const [x, z] = polar(DECKS.bed.to + 1, 44);
   return { x, z };
 })();
-/** The rain barrel, moved out a little so it clears the 330 degree standing stone (the layout's spot is against it). */
-const BARREL_SPOT = { x: 156, z: 31 } as const;
+/** The rain barrel, clear of the 330 degree standing stone (core/hearth.ts WHIMSY). */
+const BARREL_SPOT = { x: WHIMSY.rainBarrel.x, z: WHIMSY.rainBarrel.z } as const;
 const CELLAR_SPOT = WHIMSY.cellar;
 const HATCH_R = 5.6;
 /** Standing stones at the back would hang off the diorama's back edge at the layout's radius: pull those in a little. */
@@ -1027,21 +1024,18 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     bins.stone.add(standGeo(s.high, k * 5), (p, n, out) => lit(base, own + n.y * 0.04 + 0.035 * wave(p.y * 0.9, p.x + p.z), out).lerp(moss, smoothstep(2.6, 0.2, p.y) * 0.55), m);
   });
 
-  // The torch's bracket on the 40° stone: an iron plate on the stone, an arm out, a ring the torch hangs in.
+  // The torch on its iron post at the fire ring's edge (core/hearth.ts TORCH_POST): a post up from a stone footing, an
+  // arm out toward the fire, and the ring the torch hangs in.
   const torch = HEARTH_THINGS.find((t) => t.kind === 'torch');
   if (torch && !opts.gameDraws) {
-    const k = STONES.findIndex((s) => s.at === 40);
-    const s = STONES[k >= 0 ? k : 0]!;
-    const [sx, sz] = stoneSpot(s.at);
     const ringY = torch.y + 0.2 / RU;
-    const toStone = new Vector3(sx - torch.x, 0, sz - torch.z);
-    const dist = toStone.length();
-    toStone.normalize();
-    const reach = Math.max(1, dist - 2.6);
-    const yaw = Math.atan2(toStone.x, toStone.z);
+    const out = new Vector3(torch.x - COURT.cx, 0, torch.z - COURT.cz).normalize();
+    const px = torch.x + out.x * 1.8;
+    const pz = torch.z + out.z * 1.8;
+    bins.stone.add(new SphereGeometry(1.4, 8, 6), FACE, tf(px, 0.4, pz, 0, 0, 0, [1, 0.5, 1]));
+    bins.iron.add(new CylinderGeometry(0.35, 0.45, ringY + 0.6, 8), IRON, tf(px, (ringY + 0.6) / 2, pz));
+    bins.iron.add(new CylinderGeometry(0.25, 0.25, 1.8, 6), IRON, mul(tf((px + torch.x) / 2, ringY, (pz + torch.z) / 2, 0, Math.atan2(out.x, out.z)), turnX(Math.PI / 2)));
     bins.iron.add(new TorusGeometry(1.5, 0.22, 6, 18), IRON, tf(torch.x, ringY, torch.z, Math.PI / 2));
-    bins.iron.add(new CylinderGeometry(0.28, 0.28, reach, 6), IRON, mul(tf(torch.x + toStone.x * (1.5 + reach / 2), ringY, torch.z + toStone.z * (1.5 + reach / 2), 0, yaw), turnX(Math.PI / 2)));
-    bins.iron.add(new CylinderGeometry(1.1, 1.1, 0.5, 10), IRON, mul(tf(torch.x + toStone.x * (1.5 + reach), ringY, torch.z + toStone.z * (1.5 + reach), 0, yaw), turnX(Math.PI / 2), tf(0, 0, 0, 0, 0, 0, [1, 1, 1.6])));
   }
 
   // ---------- 6. The tree: a thick living trunk through the bedroom deck, roots over the back corners, a lobed crown ----------

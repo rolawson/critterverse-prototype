@@ -138,3 +138,57 @@ export const TORCH_POST = { at: 45, r: 11, high: 16, half: 2 } as const;
 export function torchPostSpot(): { x: number; z: number } {
   return polar(TORCH_POST.at, TORCH_POST.r);
 }
+
+/**
+ * Whimsy (Rob, 11/28): the mock-up's and the 3D page's look-only pieces, at the spots they are drawn (mock3d/hearth.ts
+ * and whimsy.ts read them from here). The ones that stand up on the ground are solid pieces of the Hearth too
+ * (`WHIMSY_SOLIDS`), so critters walk round them. The pulley and the rain barrel are where the drawing put them (the
+ * pulley just past the bedroom deck's right end, outside the pantry's kerb; the barrel clear of the 330 degree stone).
+ */
+export const WHIMSY = {
+  /** A slide from the landing's outer edge down onto the grass outside the ring, toward the Garden. */
+  slide: { topX: 30, topZ: 76, topY: LEVELS.landing, footX: 14, footZ: 104 },
+  /** Bouncing mushroom stools on the courtyard floor round the fire. */
+  stools: [
+    { x: 76, z: 74 },
+    { x: 104, z: 77 },
+    { x: 106, z: 46 },
+  ],
+  /** Jar lanterns: two hanging under the bedroom deck over the playroom, one from the crown over the landing. */
+  lanterns: [
+    { x: 78, z: 34, y: 25 },
+    { x: 104, z: 36, y: 25 },
+    { x: 48, z: 66, y: 46 },
+  ],
+  /** A gong by the fire, to call the critters. */
+  gong: { x: 98, z: 38 },
+  /** A pulley basket from the pantry floor up to the bedroom deck's right end: its post, just past the deck's end. */
+  pulley: { ...polar(DECKS.bed.to + 3, 58.5), high: 38 },
+  /** The root-cellar hatch in the pantry floor, beside the ice box (flush with the paving: walked over). */
+  cellar: { x: 134, z: 40 },
+  /** A rain barrel at the crown's right edge, with a rain chain hanging into it from a branch. */
+  rainBarrel: { x: 156, z: 31, chain: 44 },
+} as const;
+
+/**
+ * How far each standing piece of whimsy reaches round its foot, from its drawn shape (mock3d/whimsy.ts): a stool's cap,
+ * the gong's A-frame (its gong hangs too low to walk under), the fishbowl's stump, the barrel, the pulley's post, and the
+ * slide's low end (its chute is as wide as this near the foot; further up it is high enough to walk under).
+ */
+export const WHIMSY_HALF = { stool: 5, gong: 7.2, stump: 4.2, barrel: 4.5, pulleyPost: 1.5, slide: 6 } as const;
+
+/** The whimsy's solid pieces, as round pieces: x, z and how far each reaches. */
+export function whimsySolids(): { x: number; z: number; r: number }[] {
+  const s = WHIMSY.slide;
+  const run = Math.hypot(s.topX - s.footX, s.topZ - s.footZ);
+  const up = { x: (s.topX - s.footX) / run, z: (s.topZ - s.footZ) / run };
+  return [
+    ...WHIMSY.stools.map((t) => ({ x: t.x, z: t.z, r: WHIMSY_HALF.stool })),
+    { x: WHIMSY.gong.x, z: WHIMSY.gong.z, r: WHIMSY_HALF.gong },
+    { x: FISHBOWL.x, z: FISHBOWL.z, r: WHIMSY_HALF.stump },
+    { x: WHIMSY.rainBarrel.x, z: WHIMSY.rainBarrel.z, r: WHIMSY_HALF.barrel },
+    { x: WHIMSY.pulley.x, z: WHIMSY.pulley.z, r: WHIMSY_HALF.pulleyPost },
+    { x: s.footX, z: s.footZ, r: WHIMSY_HALF.slide },
+    { x: s.footX + up.x * WHIMSY_HALF.slide, z: s.footZ + up.z * WHIMSY_HALF.slide, r: WHIMSY_HALF.slide },
+  ];
+}
