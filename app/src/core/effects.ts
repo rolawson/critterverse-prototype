@@ -10,14 +10,14 @@ import { critterOfBody } from './others.ts';
 import type { Critter, ClassName, DriveName, KindName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ } from './types.ts';
 import type { Affordance } from './world.ts';
-import { FLOOR, HIGH_SHELF, PLANT_STAGES, BALL_KICK_SPEED, BALL_ROLL_SPEED, CLASS_DEFS, NO_RELIEF_BELOW, NUDGE_LIMIT, NUDGE_STEP, ROOM_MARGIN, SELF_CARE_RELIEF, TOUCH_VERBS } from './world.ts';
+import { FLOOR, HIGH_SHELF, PLANT_STAGES, canGoOnHighFloor, BALL_KICK_SPEED, BALL_ROLL_SPEED, CLASS_DEFS, NO_RELIEF_BELOW, NUDGE_LIMIT, NUDGE_STEP, ROOM_MARGIN, SELF_CARE_RELIEF, TOUCH_VERBS } from './world.ts';
 import { FEAR, PAIN, TIREDNESS, USED_MAX, secToTicks, zeros } from './base.ts';
 import { spreadPain } from './cries.ts';
 import { eachLiving, heldByOther } from './critters.ts';
 import { mend } from './health.ts';
 import { caughtRolling, downFromShelf, homeHere, letGo } from './movement.ts';
 import { touchOther } from './pair.ts';
-import { clampDepth, clampRoom, onSurfaceX, roomDepth, setDepth, roomWidth, setState, stopRolling, surfaceOf } from './room.ts';
+import { clampDepth, clampRoom, onSurfaceX, perchOf, putOnSurface, roomDepth, setDepth, roomWidth, setState, stopRolling, surfaceOf } from './room.ts';
 import { apart, toward } from './place.ts';
 import { catchEye } from './sight.ts';
 import { cameDownFrom } from './caution.ts';
@@ -231,7 +231,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       obj.x = Math.abs(obj.x - obj.homeX) > NUDGE_LIMIT ? nudged : Math.min(obj.homeX + NUDGE_LIMIT, Math.max(obj.homeX - NUDGE_LIMIT, nudged));
       // (Up on the platform, or a shelf, a nudge never pushes it off.)
       const up = obj.on !== FLOOR ? surfaceOf(s, obj.on) : undefined;
-      if (up) obj.x = onSurfaceX(s, up, obj.x);
+      if (up?.area) putOnSurface(s, up, obj, obj.x);
+      else if (up) obj.x = onSurfaceX(s, up, obj.x);
       break;
     }
     case 'grab':
@@ -319,6 +320,12 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       obj.on = FLOOR;
       obj.x = clampRoom(s, pet.x + pet.facing * me.genome.body.holdAhead);
       setDepth(s, obj, pet.z === undefined ? undefined : clampDepth(s, pet.z));
+      // (HH: thrown up on a floor with an area, the deck, it lands up there and rolls on across it: railed all round.)
+      const deck = perchOf(s, me);
+      if (deck?.area && canGoOnHighFloor(obj.kind)) {
+        obj.on = deck.id;
+        putOnSurface(s, deck, obj, obj.x, pet.z);
+      }
       stopRolling(obj);
       obj.vx = pet.facing * me.genome.body.throwSpeed;
       obj.movedBy = me.id;
@@ -335,7 +342,9 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
  * floor, straight away from it across the floor (the way it faces, right on top of it).
  */
 function setRolling(s: SimState, me: Critter, obj: WorldObject, speed: number, away: number): void {
-  if (!(roomDepth(s) > 0) || obj.on !== FLOOR) {
+  // (HH: on a floor with an area, the deck, it rolls across it as on the floor, and stays up there: tickObjects.)
+  const onArea = obj.on !== FLOOR && !!surfaceOf(s, obj.on)?.area;
+  if (!(roomDepth(s) > 0) || (obj.on !== FLOOR && !onArea)) {
     obj.vx = away * speed;
     return;
   }

@@ -207,7 +207,9 @@ export function tickObjects(s: SimState, ev: SimEvent[]): void {
     // (In the player's hand, it goes where the hand goes.)
     if (o.id === s.youHold) continue;
     const wasRolling = rolling(o);
+    const deck = wasRolling && o.on !== FLOOR ? surfaceOf(s, o.on)?.area : undefined;
     if (wasRolling && o.on === FLOOR && roomDepth(s) > 0) rollOverFloor(s, o, friction);
+    else if (deck) rollOverDeck(s, o, deck, friction);
     else if (o.vx !== 0 && o.on !== FLOOR) {
       // Rolling along the platform (or a shelf: R1): off the end, it falls to the floor and rolls on from there.
       o.x += o.vx / TICK_HZ;
@@ -334,6 +336,34 @@ function rollOverFloor(s: SimState, o: WorldObject, friction: number): void {
   }
   o.x = clampRoom(s, o.x);
   o.z = clampDepth(s, z);
+  o.vx *= friction;
+  vz *= friction;
+  if (Math.hypot(o.vx, vz) < STOP_SPEED) stopRolling(o);
+  else o.vz = vz;
+}
+
+/**
+ * A thing rolling across a floor with an area (HH: the Hearth's deck), railed on every edge: it rolls both ways, stays up
+ * there, and bounces back off the rails and the trunk, as off the floor's walls. (At the ramp's top it stops at the rail
+ * too: nothing rolls down the ramp.)
+ */
+function rollOverDeck(s: SimState, o: WorldObject, area: NonNullable<Surface['area']>, friction: number): void {
+  let vz = o.vz ?? 0;
+  const x = o.x + o.vx / TICK_HZ;
+  const z = depthOf(o) + vz / TICK_HZ;
+  const p = onArea(area, ROOMS[s.room].solids, x, z);
+  const nx0 = p.x - x;
+  const nz0 = p.z - z;
+  const n = Math.hypot(nx0, nz0);
+  if (n > 1e-9) {
+    const into = (o.vx * nx0 + vz * nz0) / n;
+    if (into < 0) {
+      o.vx = (o.vx - (2 * into * nx0) / n) * BOUNCE_KEEP;
+      vz = (vz - (2 * into * nz0) / n) * BOUNCE_KEEP;
+    }
+  }
+  o.x = p.x;
+  o.z = p.z;
   o.vx *= friction;
   vz *= friction;
   if (Math.hypot(o.vx, vz) < STOP_SPEED) stopRolling(o);

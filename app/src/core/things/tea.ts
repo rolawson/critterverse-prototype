@@ -12,7 +12,7 @@ import { secToTicks } from '../base.ts';
 import { HOT, tempTrait } from '../heat.ts';
 import { catchEye } from '../sight.ts';
 import { FLOOR, FRUIT_STAGES, PLANT_STAGES, fruitOnPlant, inFlower } from '../world.ts';
-import { clampRoom, onSurfaceX, presentKind, setState, surfaceOf, worldGenome, setDepth } from '../room.ts';
+import { clampRoom, onSurfaceX, putOnSurface, presentKind, setState, surfaceOf, worldGenome, setDepth } from '../room.ts';
 import { dropFruit, putAway } from './fruit.ts';
 
 /** The parts of the plant that make tea. */
@@ -63,6 +63,8 @@ export function pull(s: SimState, id: number, ev: SimEvent[]): boolean {
   part.x = surface ? onSurfaceX(s, surface, x) : clampRoom(s, x);
   part.on = surface ? surface.id : FLOOR;
   setDepth(s, part, plant.z);
+  // (HH: on a floor with an area, inside it.)
+  if (surface?.area) putOnSurface(s, surface, part, part.x);
   homeHere(part);
   part.vx = 0;
   part.returnsAt = -1;

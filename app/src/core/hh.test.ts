@@ -431,3 +431,61 @@ describe('HH step 3: the whimsy is solid where it is drawn, and the mock-up draw
     }
   });
 });
+
+describe('HH: a thing on the deck stays on the deck (rails on every edge)', () => {
+  /** A critter up on the deck by the ball, put on the deck too. */
+  function ballOnDeck(seed: number): { s: SimState; me: Critter; ball: ReturnType<typeof thing> } {
+    const s = hearth(seed);
+    const me = s.critters[0];
+    const ball = thing(s, 'ball');
+    step(s, [{ type: 'move', id: ball.id, x: 74, z: 28, onto: HIGH_SHELF }]);
+    onDeck(me, 82, 28);
+    return { s, me, ball };
+  }
+  const onTheDeck = (o: { on: number; x: number; z?: number }): void => {
+    expect(o.on).toBe(HIGH_SHELF);
+    expect(inArc(DECKS.bed, o.x, o.z!)).toBe(true);
+    expect(insideSolid(solids.find((p) => p.high)!, o.x, o.z!)).toBe(false);
+  };
+  for (const verb of ['push', 'hit', 'throw'] as VerbName[]) {
+    it(`a ${verb} up there leaves it up there, inside the deck`, () => {
+      const { s, me, ball } = ballOnDeck(30);
+      start(s, me, 'ball', verb);
+      let acted = false;
+      runFor(s, me, 20, () => acted && ball.vx === 0 && (ball.vz ?? 0) === 0, () => {
+        if (me.pet.phase === 'act') acted = true;
+        if (me.pet.holding !== ball.id) onTheDeck(ball);
+      });
+      expect(acted).toBe(true);
+      onTheDeck(ball);
+    });
+  }
+  it('a roll across it bounces off the rails and stops up there, even toward the ramp\'s top', () => {
+    for (const [vx, vz] of [[90, 0], [-90, 0], [0, 90], [0, -90], [-60, 40]]) {
+      const { s, me, ball } = ballOnDeck(31);
+      // (Its critter well away on the ground, so nobody picks the ball up meanwhile.)
+      me.pet.perch = FLOOR;
+      me.pet.up = 0;
+      me.pet.x = 150;
+      me.pet.z = 100;
+      ball.vx = vx;
+      ball.vz = vz;
+      for (let t = 0; t < ticks(10); t++) {
+        me.brain.redecideAt = s.tick + ticks(30);
+        step(s);
+        onTheDeck(ball);
+      }
+      expect(ball.vx).toBe(0);
+    }
+  });
+  it('dropped by a critter up there, or put down by the hand, it is on the deck', () => {
+    const { s, me, ball } = ballOnDeck(32);
+    start(s, me, 'ball', 'grab');
+    expect(runFor(s, me, 20, () => me.pet.holding === ball.id)).toBe(true);
+    start(s, me, 'ball', 'drop');
+    expect(runFor(s, me, 10, () => me.pet.holding < 0)).toBe(true);
+    onTheDeck(ball);
+    step(s, [{ type: 'move', id: ball.id, x: 100, z: 20, onto: HIGH_SHELF }]);
+    onTheDeck(ball);
+  });
+});

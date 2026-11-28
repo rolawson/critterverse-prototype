@@ -94,10 +94,11 @@ export function alongArc(arc: { from: number; to: number }, x: number, z: number
 
 /** Is this spot inside the arc, seen from above (round the fire, or another middle)? */
 export function inArc(arc: { from: number; to: number; r0: number; r1: number }, x: number, z: number, cx: number = COURT.cx, cz: number = COURT.cz): boolean {
+  // (On its edge, give or take a rounding, counts as in it.)
   const r = radiusOf(x, z, cx, cz);
-  if (r < arc.r0 || r > arc.r1) return false;
+  if (r < arc.r0 - 1e-9 || r > arc.r1 + 1e-9) return false;
   const t = alongArc(arc, x, z, cx, cz);
-  return t >= 0 && t <= 1;
+  return t >= -1e-9 && t <= 1 + 1e-9;
 }
 
 /** Where a ramp's middle line starts on its lower end: halfway across its width, at its first angle. */
