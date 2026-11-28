@@ -439,9 +439,26 @@ export interface Genome {
     mutualExclusivityPat: number;
     /**
      * BT, "no" (Rob, 11/25): a word said this soon before the Scold button is its scold word's (its hurt cry's), at
-     * `cryPairShare` a go, as a word said straight after the cry is.
+     * `cryPairShare` a go, as a word said straight after the cry is. (BT fixes, 11/28: every go, its scold word too, so
+     * it firms with repeats; 3 s, was 2, as typing on a phone and the mic are slow.)
      */
     scoldPairSec: number;
+    /**
+     * BT fixes (Rob 11/28: "there doesn't seem to be a pat word at all"): a word said this soon after the Pat button is its
+     * praise word's (its delighted cry's), at `cryPairShare` a go, and settled: not learned as what it is doing. Not a word
+     * still on its mind, its name, or one it knows for an action (that is the command); and not after a Pat that answered
+     * a word (that Pat ended a lesson, and the next word is the next lesson).
+     */
+    patPairSec: number;
+    /**
+     * BT fixes (Rob 11/28: "scold word is slowly working but wont commit"): a word it knows for something else (a feeling,
+     * a thing, or before a Scold an action), said alone before a Scold or after a Pat this many goes running, moves over to
+     * that cry from this go on. The goes before are what they always were: one word-then-Scold on a word it carried out
+     * is the correction ("wrong word for what you did"). Never its name.
+     */
+    moveFromGoes: number;
+    /** BT fixes: goes count as running while each comes within this many seconds of the last. */
+    moveWithinSec: number;
     /** Chance of saying what it is doing when it starts an action it has words for. */
     talkativeness: number;
     speakCooldownSec: number;
@@ -1436,7 +1453,11 @@ export const RETUNED_NP: readonly (readonly [string, number])[] = [['world.tramp
 export const RETUNED_LK: readonly (readonly [string, number])[] = [['social.closePerSec', 0.003], ['mind.disappointUpset', 0]];
 
 /** Numbers retuned by BT (11/28: a pat no longer eases tiredness, Rob 11/23), from what they were. */
-export const RETUNED_BT: readonly (readonly [string, number])[] = [['chem.patTirednessRelief', 0.1]];
+export const RETUNED_BT: readonly (readonly [string, number])[] = [
+  ['chem.patTirednessRelief', 0.1],
+  // (BT fixes, 11/28: the window before a Scold, 3 s, was 2.)
+  ['lang.scoldPairSec', 2],
+];
 
 /** Take today's number for each of these paths that still has its old one. */
 export function retuneFrom(g: Genome, from: Genome, olds: readonly (readonly [string, number])[]): void {
@@ -1740,7 +1761,10 @@ export function defaultGenome(): Genome {
       renameWithinSec: 60,
       nameTakesOver: 1,
       mutualExclusivityPat: 0.3,
-      scoldPairSec: 2,
+      scoldPairSec: 3,
+      patPairSec: 3,
+      moveFromGoes: 3,
+      moveWithinSec: 20,
       talkativeness: 0.75,
       speakCooldownSec: 2.5,
       maxWords: 24,

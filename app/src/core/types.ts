@@ -505,6 +505,12 @@ export interface WordEntry {
    * again within `lang.renameWithinSec` (you insisting it is its name). Missing in saves from before BT: never.
    */
   tapped?: { at: number; again: boolean };
+  /**
+   * BT fixes (11/28): a word it knows for something else, said alone just before a Scold (`cry` hurt) or just after a Pat
+   * (`cry` delighted): how many goes running (each within `lang.moveWithinSec` of the last, the latest at tick `at`). From
+   * `lang.moveFromGoes` on, it moves over to being its word for that cry. Missing in saves from before: none.
+   */
+  moveGoes?: { cry: number; n: number; at: number };
 }
 
 /**
@@ -613,6 +619,13 @@ export interface Critter {
     };
     /** The words it knew in the last thing the player said, and when (pass 15). */
     lastKnown: { texts: string[]; tick: number };
+    /**
+     * BT fixes (11/28): the words of the last thing said to it (not overheard), and when, so a Scold a moment later can be
+     * about them, known or not. A Scold uses them up. Missing in saves from before: nothing said.
+     */
+    lastSaid?: { texts: string[]; tick: number };
+    /** BT fixes (11/28): the words the last Pat answered (on its mind when it came), and that Pat's tick. Missing: none. */
+    patAnswered?: { texts: string[]; tick: number };
     /**
      * The words it knew that the action it began at `tick` carried out (`action` on `cls`): told "jump", it jumped. A
      * scolding right after is also about those words (pass 15: fixing a wrong word). Empty texts for none.

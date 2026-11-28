@@ -5,6 +5,11 @@
 //   node scripts/bt.ts sleep [seeds]     "sleep" said while it sleeps, then Pat (S1); a word twice asleep (S2); "jupi" it knows (S2b)
 //   node scripts/bt.ts synonym [seeds]   "eat" by hand with a Pat, beside "nibble" it knows (Y1)
 //   node scripts/bt.ts fix [seeds]       "eat" learned for jumping: scold the jump, then Pat when it eats by itself (C1)
+//   node scripts/bt.ts firm [seeds]      BT fixes: "no" then Scold, 10 goes: goes until its scold word, and its strength after 10
+//   node scripts/bt.ts move [seeds]      BT fixes: "no" known first for an action (jump) or a feeling (hungry), then "no", Scold
+//   node scripts/bt.ts praise [seeds]    BT fixes: Pat, then "good", 10 rounds 2 to 4 s apart: goes until its praise word
+//   node scripts/bt.ts jump [seeds]      BT fixes: "jump" (it jumps), Pat, then silence: rounds until "jump" is known
+//   node scripts/bt.ts noeat [seeds]     BT fixes: "no eat fountain" with all three known: does it start eating within 5 s
 //   node scripts/bt.ts all [seeds]       all of these
 // The taught-nonstop row is `node scripts/fl.ts taught 120`. To compare, run it in a copy of the code from before (git
 // archive) with the same counts. BT_SET="lang.renameShare=0.5" tries other numbers.
@@ -16,7 +21,8 @@ import { setEffectOverrides } from '../src/core/overrides.ts';
 import { cryOf, meaningName, meaningOf, wordFor } from '../src/core/language.ts';
 import { NOTICE_SEC, knows, noDeath, runUntil, teachEatByHand, teachNameByTap, teachVerbByPat, ticks, typeAndSay, preH3Layout } from '../src/core/testkit.ts';
 import type { SimState, VerbName } from '../src/core/types.ts';
-import { DRIVES, VERBS, YELPS } from '../src/core/types.ts';
+import { BODY_FEELS, CLASSES, DRIVES, TRAITS, VERBS, WHO, YELPS } from '../src/core/types.ts';
+import type { MeaningKind, WordEntry } from '../src/core/types.ts';
 
 const map = JSON.parse(fs.readFileSync('effects.json', 'utf8')) as Record<string, number>;
 setEffectOverrides(map);
@@ -26,6 +32,7 @@ const ARGV = (globalThis as { process?: { argv: string[] } }).process?.argv ?? [
 const MODE = ARGV[2] ?? 'all';
 const SEEDS = Number(ARGV[3] ?? 30);
 const HURT = YELPS.indexOf('hurt');
+const DELIGHTED = YELPS.indexOf('delighted');
 const TIRED = DRIVES.indexOf('tiredness');
 const V = (v: VerbName): number => VERBS.indexOf(v);
 
@@ -294,5 +301,138 @@ function fixRows(): void {
   console.log(`fix C1: "eat" meant jump, ${tried}; scold the jump, Pat when it next eats by itself: fixed in 1 round ${one}, within 3 ${three}; median ${f(median(secs), 1)} s scold to pat`);
 }
 
-const rows: Record<string, () => void> = { name: nameRows, unname: unnameRows, no: noRows, sleep: sleepRows, synonym: synonymRows, fix: fixRows };
+
+/** "no", Scold, as the "no" row does: one go. */
+function noGo(s: SimState): void {
+  runUntil(s, () => s.tick >= me(s).pet.yelpReadyAt, ticks(20));
+  typeAndSay(s, 'no');
+  run(s, ticks(NOTICE_SEC + 0.6));
+  step(s, [{ type: 'scold' }]);
+  run(s, ticks(3));
+}
+
+function firmRows(): void {
+  const goes: number[] = [];
+  const after10: number[] = [];
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const s = createSim(seed, genome(), 'full');
+    run(s, ticks(8));
+    let got = -1;
+    for (let r = 1; r <= 10; r++) {
+      noGo(s);
+      if (got < 0 && word(s, 'no') && cryOf(word(s, 'no')!) === HURT) got = r;
+    }
+    if (got > 0) goes.push(got);
+    after10.push(word(s, 'no')?.yelp[HURT] ?? 0);
+  }
+  console.log(`firm: "no" then Scold, 10 goes, of ${SEEDS}: its scold word in ${goes.length}, median go ${f(median(goes), 0)}; its strength (hurt cry) after 10 goes median ${f(median(after10), 3)}, lowest ${f(Math.min(...after10), 3)}, highest ${f(Math.max(...after10), 3)}`);
+}
+
+function moveRows(): void {
+  for (const first of ['jump', 'hungry'] as const) {
+    const goes: number[] = [];
+    let tried = 0;
+    const left: string[] = [];
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const s = createSim(seed, genome(), 'full');
+      run(s, ticks(5));
+      if (first === 'jump') {
+        if (!teachVerbByPat(s, 'jump', 'no').learned) continue;
+      } else {
+        if (!teachNameByTap(s, 'mochi').learned) continue;
+        run(s, ticks(5));
+        me(s).chem.drives[DRIVES.indexOf('hunger')] = 0.9;
+        step(s, [{ type: 'select' }]);
+        typeAndSay(s, 'no');
+        run(s, ticks(1));
+        step(s, [{ type: 'pat' }]);
+        run(s, ticks(2));
+        if (!knows(s, 'no', 'feel', 'hungry')) continue;
+      }
+      tried++;
+      run(s, ticks(5));
+      let got = -1;
+      for (let r = 1; r <= 15 && got < 0; r++) {
+        noGo(s);
+        if (cryOf(word(s, 'no')!) === HURT) got = r;
+      }
+      if (got > 0) goes.push(got);
+      else left.push(means(s, 'no'));
+    }
+    console.log(`move: "no" known first for ${first}, ${tried} of ${SEEDS}; then "no", Scold: its scold word in ${goes.length} within 15 goes, median ${f(median(goes), 0)} (most ${Math.max(0, ...goes)})${left.length ? `; the rest: ${tally(left)}` : ''}`);
+  }
+}
+
+function praiseRows(): void {
+  const goes: number[] = [];
+  const after10: number[] = [];
+  let elsewhere = 0;
+  const where: string[] = [];
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const s = createSim(seed, genome(), 'full');
+    run(s, ticks(8));
+    let got = -1;
+    let off = false;
+    for (let r = 1; r <= 10; r++) {
+      step(s, [{ type: 'pat' }]);
+      run(s, ticks(0.5));
+      typeAndSay(s, 'good');
+      // (The next Pat 2 to 4 s after the word.)
+      run(s, ticks(2 + (r % 3)));
+      const w = word(s, 'good');
+      const m = w ? meaningOf(w) : null;
+      if (got < 0 && w && cryOf(w) === DELIGHTED) got = r;
+      if (w && m && (m.kind === 'verb' || m.kind === 'noun') && (w.known || m.strength > 0.3)) {
+        off = true;
+        where.push(`${m.kind}:${meaningName(m)}`);
+      }
+    }
+    if (got > 0) goes.push(got);
+    if (off) elsewhere++;
+    after10.push(word(s, 'good')?.yelp[DELIGHTED] ?? 0);
+  }
+  console.log(`praise: Pat, then "good", 10 rounds, of ${SEEDS}: its praise word in ${goes.length}, median round ${f(median(goes), 0)}; strength (delighted cry) after 10 median ${f(median(after10), 3)}, lowest ${f(Math.min(...after10), 3)}`);
+  console.log(`  "good" ever leaning to an action or a thing (known, or over 0.3): ${elsewhere} of ${SEEDS}${where.length ? ` (${tally(where)})` : ''}`);
+}
+
+function jumpRows(): void {
+  const reps: number[] = [];
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const s = createSim(seed, genome(), 'full');
+    run(s, ticks(5));
+    const r = teachVerbByPat(s, 'jump', 'jump');
+    if (r.learned) reps.push(r.reps);
+  }
+  console.log(`jump: "jump", Pat when it jumps, then silence (teachVerbByPat): learned in ${reps.length} of ${SEEDS}, median ${f(median(reps), 0)} rounds (most ${Math.max(0, ...reps)})`);
+}
+
+/** A word it knows, planted (for the "no eat fountain" row). */
+function plant(s: SimState, text: string, kind: MeaningKind, index: number): void {
+  const z = (n: number): number[] => new Array<number>(n).fill(0);
+  const w: WordEntry = { text, noun: z(CLASSES.length), verb: z(VERBS.length), who: z(WHO.length), feel: z(DRIVES.length), yelp: z(YELPS.length), trait: z(TRAITS.length), body: z(BODY_FEELS.length), timesHeard: 10, known: true };
+  (w[kind as 'noun'] as number[])[index] = 0.9;
+  me(s).lang.words.push(w);
+}
+
+function noEatRows(): void {
+  const share = (text: string): number => {
+    let ate = 0;
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const s = createSim(seed, genome(), 'full');
+      run(s, ticks(8));
+      plant(s, 'no', 'yelp', HURT);
+      plant(s, 'eat', 'verb', V('eat'));
+      plant(s, 'fountain', 'noun', CLASSES.indexOf('fountain'));
+      me(s).chem.drives[DRIVES.indexOf('hunger')] = 0.15;
+      runUntil(s, () => me(s).pet.action !== V('eat'), ticks(20));
+      if (text) typeAndSay(s, text);
+      else run(s, ticks(1.4));
+      if (runUntil(s, () => me(s).pet.action === V('eat'), ticks(5))) ate++;
+    }
+    return ate;
+  };
+  console.log(`noeat: all words known, hunger 0.15, of ${SEEDS}: started eating within 5 s after "no eat fountain" ${share('no eat fountain')}; "no fountain" ${share('no fountain')}; "no" ${share('no')}; "eat" alone ${share('eat')}; "eat fountain" ${share('eat fountain')}; nothing said ${share('')}`);
+}
+
+const rows: Record<string, () => void> = { name: nameRows, unname: unnameRows, no: noRows, sleep: sleepRows, synonym: synonymRows, fix: fixRows, firm: firmRows, move: moveRows, praise: praiseRows, jump: jumpRows, noeat: noEatRows };
 for (const [k, row] of Object.entries(rows)) if (MODE === 'all' || MODE === k) row();

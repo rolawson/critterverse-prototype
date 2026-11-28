@@ -78,6 +78,7 @@ const OUTSIDE: readonly MeaningKind[] = ['noun', 'verb'];
 const PAIRED: readonly MeaningKind[] = ['noun', 'verb', 'yelp'];
 const SELF = WHO.indexOf('self');
 const HURT_CRY = YELPS.indexOf('hurt');
+const DELIGHTED_CRY = YELPS.indexOf('delighted');
 const SLEEP_VERB = VERBS.indexOf('sleep');
 const WAIT = VERBS.indexOf('wait');
 const COME = VERBS.indexOf('come');
@@ -780,6 +781,9 @@ function afterChange(s: SimState, me: Critter, w: WordEntry, ev: SimEvent[]): He
         // (A trait's other sense, its body's feeling of it, stays: one word, two senses. H1, TR4.)
         // (BT: insisting on its name, the name it is becoming isn't pushed down by the feeling it was taken for.)
         if (insisted && kind === 'who') continue;
+        // (BT fixes: a word moving over to a cry word keeps what it has of the cry while its old meaning is still the
+        // stronger, or the old meaning would push the new one down at every go.)
+        if (kind === 'yelp' && moving(s, me, w) && w.moveGoes!.cry === i) continue;
         if (!(after.kind === kind && after.index === i) && !sameSense(after.kind, after.index, kind, i) && !spares(after.kind, kind)) links[i] *= 1 - squash;
       }
     }
@@ -875,6 +879,29 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     me.brain.selected = 0;
   }
   const naming = singledOut(me) > g.namingAbove;
+  // (BT fixes, 11/28: what was said, for a Scold a moment later.)
+  if (!overheard) me.lang.lastSaid = { texts: [...units], tick: s.tick };
+  // (BT fixes, Rob 11/28: "no eat fountain" is not "eat". In a sentence that holds its scold word, a word for an action
+  // is heard and learned from as ever, but it isn't a command: what it was told to do before stays as it was.)
+  const scolding = !overheard && units.some((u) => {
+    const w = findWord(me, u);
+    return !!w && cryOf(w) === HURT_CRY;
+  });
+  const verbsBefore = scolding ? [...me.brain.heardVerb] : null;
+  // (BT fixes, Rob 11/28: "there doesn't seem to be a pat word at all". Said within `patPairSec` after a Pat, a word is
+  // its praise word's, as one said before a Scold is its scold word's: a go at `cryPairShare`, settled, not learned as
+  // what it is doing, so the next Pat doesn't take it for an action. Not when you tap, call, point or name, nor asleep
+  // (a word then is about sleeping); not a word still on its mind; and not after a Pat that answered a word ("yes, that"
+  // ends a lesson, and what you say next is the next lesson: measured, "ball" patted, then "push", went to the praise).)
+  const patAt = me.pet.lastPattedAt;
+  const lonePat = me.lang.patAnswered?.tick === patAt && me.lang.patAnswered.texts.length === 0;
+  const afterPat =
+    !overheard && lonePat && g.patPairSec > 0 && g.cryPairShare > 0 && patAt >= 0 && s.tick - patAt <= Math.round(g.patPairSec * TICK_HZ) && !naming && !(selectedNow(me) > 0) && !(me.brain.called > 0) && !me.pet.asleep;
+  const onMind = afterPat && pendingLive(s, me) ? me.lang.pending.texts : [];
+  const praiseIn = afterPat && units.some((u) => {
+    const w = findWord(me, u);
+    return !!w && cryOf(w) === DELIGHTED_CRY;
+  });
 
   let near: { heard: string; word: string } | null = null;
   const knownNow: string[] = [];
@@ -921,13 +948,21 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     // singles it out, as your tap does.)
     insisted = !overheard && insisting(s, me, w);
     if (!overheard && selectedNow(me) > 0) w.tapped = { at: s.tick, again: insisted };
-    if (!marker) for (const kind of only ? [only] : doubted ? OUTSIDE : KINDS) updateLinks(s, me, w, kind, before, plastic, share);
-    // Said straight after one of its cries, a word counts as part of a pat's "yes" straight away, with no pat: a few
-    // pairings make it its word for the cry (pass 15). (Its cries, the things and the actions only: how it happens to
-    // feel is left to the hearing, or a scolded pet's word for "no" would go to its upset.)
-    if (cryJustNow(s, me) >= 0 && !doubted && g.cryPairShare > 0) confirmLinks(s, me, w, g.cryPairShare * plastic, PAIRED, true);
+    const praised =
+      afterPat && !onMind.includes(w.text) && (!praiseIn || cry === DELIGHTED_CRY) && pairsWithCry(s, me, w, DELIGHTED_CRY, units.length === 1);
+    if (praised) pairToCry(s, me, w, DELIGHTED_CRY, false);
+    else {
+      if (!marker) for (const kind of only ? [only] : doubted ? OUTSIDE : KINDS) updateLinks(s, me, w, kind, before, plastic, share);
+      // Said straight after one of its cries, a word counts as part of a pat's "yes" straight away, with no pat: a few
+      // pairings make it its word for the cry (pass 15). (Its cries, the things and the actions only: how it happens to
+      // feel is left to the hearing, or a scolded pet's word for "no" would go to its upset.)
+      // (BT fixes: not its name, said to it plainly: that is answered, as above, or a name said after each scolding drifted
+      // toward the scold word.)
+      if (cryJustNow(s, me) >= 0 && !doubted && !ownName && g.cryPairShare > 0) confirmLinks(s, me, w, g.cryPairShare * plastic, PAIRED, true);
+    }
 
     const report = afterChange(s, me, w, ev);
+    if (praised) settleCry(s, me, w, DELIGHTED_CRY, before, report, ev);
     // A word it knew for a thing that turns out to be about how things are (H1, TR2: "hot" said at the soup, then at the
     // torch): it has worked something out, and says so, as when it learns a word.
     const nowMain = meaningOf(w);
@@ -956,9 +991,10 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
       }
       if (report.meaning.kind !== 'who') otherCall = true;
     }
-    if (!w.known || doubted || renaming) unsure.push(w.text);
+    // (A word paired with a Pat is settled, like its cry words: not on its mind, not a command, nothing to think again over.)
+    if (!praised && (!w.known || doubted || renaming)) unsure.push(w.text);
     // (Its cry words aren't commands: they are answered in sim.ts, and don't make it stop and think again.)
-    const isCryWord = cryOf(w) >= 0;
+    const isCryWord = cryOf(w) >= 0 || praised;
     if (!isCryWord) onlyCryWords = false;
     if (w.known && !isCryWord) knownNow.push(w.text);
     // Torn between two meanings, or in doubt: it holds still a moment and tilts its head.
@@ -973,6 +1009,9 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     if (heard.length > 0) ev.push(from === undefined ? { type: 'heard', tick: s.tick, words: heard, overheard: true } : { type: 'heard', tick: s.tick, words: heard, overheard: true, from });
     return 0;
   }
+
+  if (verbsBefore) for (let v = 0; v < verbsBefore.length; v++) me.brain.heardVerb[v] = verbsBefore[v];
+  if (scolding) toldVerb = -1;
 
   // Hearing its name: it stops and looks at you, unless you went on to ask for something. With your hand in the room
   // (the pointer over it), it comes to your hand.
@@ -1190,41 +1229,109 @@ export function denyPending(s: SimState, me: Critter): void {
   }
 }
 
+/** Is this word moving over to a cry word (BT fixes): enough goes running, the latest within `moveWithinSec`? */
+function moving(s: SimState, me: Critter, w: WordEntry): boolean {
+  const m = w.moveGoes;
+  const g = me.genome.lang;
+  return !!m && m.n >= g.moveFromGoes && m.at >= 0 && s.tick - m.at <= Math.round(g.moveWithinSec * TICK_HZ);
+}
+
+/** One more go toward `cry` for a word it knows for something else (BT fixes); returns how many goes running. */
+function countGo(s: SimState, me: Critter, w: WordEntry, cry: number): number {
+  const m = w.moveGoes;
+  const running = !!m && m.cry === cry && m.at >= 0 && s.tick - m.at <= Math.round(me.genome.lang.moveWithinSec * TICK_HZ);
+  const n = running ? m!.n + 1 : 1;
+  w.moveGoes = { cry, n, at: s.tick };
+  return n;
+}
+
+/**
+ * What a word said just before a Scold (`cry` hurt) or just after a Pat (`cry` delighted) does toward that cry's word (BT
+ * fixes, 11/28). True: it counts a go toward the cry. Its word for that cry, or one it doesn't know yet, always does (so a
+ * scold or praise word firms up with repeats). One it knows for something else, said alone, counts its goes and moves over
+ * from `moveFromGoes` on; before that it is what it always was. Never its name, never its other cry's word, and after a
+ * Pat never a word for an action (that is the command) or a word in doubt (the scold-then-pat lesson).
+ */
+function pairsWithCry(s: SimState, me: Critter, w: WordEntry, cry: number, alone: boolean): boolean {
+  // (Nor a name a scolding has just worn below known: scolded, its name becomes no word, not the scold word.)
+  if (isItsName(w) || w.who[SELF] > me.genome.lang.quietBelow) return false;
+  const c = cryOf(w);
+  if (c === cry) return true;
+  if (c >= 0) return false;
+  const doubted = inDoubt(s, w);
+  if (cry === DELIGHTED_CRY && doubted) return false;
+  if (!w.known && !doubted) return true;
+  if (cry === DELIGHTED_CRY && meaningOf(w)?.kind === 'verb') return false;
+  if (!alone) return false;
+  return countGo(s, me, w, cry) >= me.genome.lang.moveFromGoes;
+}
+
+/**
+ * A go toward a cry's word, at `cryPairShare`: the cry's link up, as a word said straight after the cry; every other link
+ * down. `deny` (a Scold): what is present also gets the scolding's "no, not that" (`denyDown`), as `denyPending` does.
+ */
+function pairToCry(s: SimState, me: Critter, w: WordEntry, cry: number, deny: boolean): void {
+  const g = me.genome.lang;
+  const share = g.cryPairShare;
+  for (const kind of KINDS) {
+    const links = linksOf(w, kind);
+    for (let i = 0; i < links.length; i++) {
+      const a = links[i];
+      const here = kind === 'yelp' && i === cry ? 1 : 0;
+      const claimed = here ? claimedByOthers(me, w, kind, i) : 0;
+      const kept = here || !deny ? a : a * (1 - g.denyDown * answerPresence(s, me, kind, i));
+      const next = kept + share * g.confirmUp * here * (1 - g.mutualExclusivityPat * claimed) * (1 - a) - share * g.confirmDown * (1 - here) * kept;
+      links[i] = !(next > 0) ? 0 : next > 1 ? 1 : next;
+    }
+  }
+}
+
+/**
+ * After a go toward a cry: a word that has just become that cry's word (known before for something else) is settled, out
+ * of doubt, and says so as when it learns a word. `before`: its main meaning before the go.
+ */
+function settleCry(s: SimState, me: Critter, w: WordEntry, cry: number, before: Meaning | null, report: HeardWord, ev: SimEvent[]): void {
+  if (cryOf(w) !== cry) return;
+  delete w.doubtUntil;
+  delete w.moveGoes;
+  me.lang.pending.texts = me.lang.pending.texts.filter((t) => t !== w.text);
+  if (report.justLearned || (before && before.kind === 'yelp' && before.index === cry)) return;
+  report.justLearned = true;
+  noteLearned(s, w, true);
+  ev.push({ type: 'learned', tick: s.tick, word: w.text, shown: shownOf(w), kind: 'yelp', name: YELPS[cry] });
+}
+
 /**
  * "no" as a scold (BT, Rob 11/25: "no" couldn't be taught as a scold). A word said within `scoldPairSec` before the Scold
- * button counts toward its scold word (its word for the hurt cry) at `cryPairShare` a go,
- * as a word said straight after the cry does, and never toward a feeling, a thing or an action: those links fall. A word
- * it knows for something else, or one in doubt, is left to the scolding's usual "no". Returns whether one was paired.
+ * button counts toward its scold word (its word for the hurt cry) at `cryPairShare` a go, as a word said straight after
+ * the cry does, and never toward a feeling, a thing or an action: those links fall. BT fixes (11/28): every go counts, its
+ * scold word's too, so it firms with repeats; a word it knows for something else moves over with repeats (`pairsWithCry`).
+ * In a sentence that holds its scold word, only that word ("no eat": "eat" is what is scolded). One saying, one go: the
+ * Scold uses it up. Returns the words paired.
  */
-export function pairScoldWord(s: SimState, me: Critter, ev: SimEvent[]): boolean {
+export function pairScoldWord(s: SimState, me: Critter, ev: SimEvent[]): string[] {
   const g = me.genome.lang;
-  const p = me.lang.pending;
-  if (!pendingLive(s, me) || p.texts.length === 0 || p.byScold || !(g.cryPairShare > 0)) return false;
-  if (s.tick - p.since > Math.round(g.scoldPairSec * TICK_HZ)) return false;
-  const share = g.cryPairShare;
+  const said = me.lang.lastSaid;
+  if (!said || said.texts.length === 0 || said.tick < 0 || !(g.cryPairShare > 0)) return [];
+  const texts = said.texts;
+  said.texts = [];
+  if (s.tick - said.tick > Math.round(g.scoldPairSec * TICK_HZ)) return [];
+  const words = texts.map((t) => findWord(me, t)).filter((w): w is WordEntry => !!w);
+  const scoldIn = words.some((w) => cryOf(w) === HURT_CRY);
   const paired: string[] = [];
-  for (const text of p.texts) {
-    const w = findWord(me, text);
-    if (!w || inDoubt(s, w) || (w.known && cryOf(w) !== HURT_CRY)) continue;
-    for (const kind of KINDS) {
-      const links = linksOf(w, kind);
-      for (let i = 0; i < links.length; i++) {
-        const a = links[i];
-        const here = kind === 'yelp' && i === HURT_CRY ? 1 : 0;
-        const claimed = here ? claimedByOthers(me, w, kind, i) : 0;
-        // (Everything else present is the scolding's "no, not that", as `denyPending` does, and fades as for a cry's word.)
-        const kept = here ? a : a * (1 - g.denyDown * answerPresence(s, me, kind, i));
-        const next = kept + share * g.confirmUp * here * (1 - g.mutualExclusivityPat * claimed) * (1 - a) - share * g.confirmDown * (1 - here) * kept;
-        links[i] = !(next > 0) ? 0 : next > 1 ? 1 : next;
-      }
-    }
-    afterChange(s, me, w, ev);
-    paired.push(text);
+  for (const w of words) {
+    if (scoldIn && cryOf(w) !== HURT_CRY) continue;
+    if (!pairsWithCry(s, me, w, HURT_CRY, texts.length === 1)) continue;
+    const before = meaningOf(w);
+    pairToCry(s, me, w, HURT_CRY, true);
+    settleCry(s, me, w, HURT_CRY, before, afterChange(s, me, w, ev), ev);
+    paired.push(w.text);
   }
-  if (paired.length === 0) return false;
+  if (paired.length === 0) return paired;
+  const p = me.lang.pending;
   p.texts = p.texts.filter((t) => !paired.includes(t));
-  if (p.texts.length === 0) clearPending(me);
-  return true;
+  if (p.texts.length === 0 && !p.near) clearPending(me);
+  return paired;
 }
 
 /**

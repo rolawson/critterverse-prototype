@@ -256,6 +256,8 @@ function patted(s: SimState, me: Critter, ev: SimEvent[]): void {
   // A pat that answers a word ("yes, that") is not a surprise: it won't make the pet cry out.
   // The answer is worked out before the pat eases its loneliness, so "lonely" can still be confirmed.
   const answering = pendingLive(s, me);
+  // (BT fixes, 11/28: the words this Pat answers. Said again straight after, they are the lesson going on, not its praise word.)
+  me.lang.patAnswered = { texts: answering ? [...me.lang.pending.texts] : [], tick: s.tick };
   const confirmed = answering ? confirmPending(s, me, ev) : [];
   if (answering) quietYelps(s, me);
   // Mostly a drive reducer (company eases loneliness), plus a small reward that is always there so teaching feels
@@ -298,7 +300,9 @@ function scolded(s: SimState, me: Critter, ev: SimEvent[]): void {
   // If a word is still on its mind, the scolding also means "no, that's not what it means",
   // and it won't try the same thing again for a while. (BT: not the act a scolding has just opened the guess about.)
   if (pendingLive(s, me) && !sameScoldedAct(me)) denyPending(s, me);
-  if ((paired || pendingLive(s, me)) && !sameScoldedAct(me)) me.brain.tried[actionInFocus(s, me)] += g.lang.triedStep;
+  if ((paired.length > 0 || pendingLive(s, me)) && !sameScoldedAct(me)) me.brain.tried[actionInFocus(s, me)] += g.lang.triedStep;
+  // (BT fixes: a word the scolding paired toward its scold word is about the scolding, not a word it carried out wrongly.)
+  if (paired.length > 0) me.lang.actedOn.texts = me.lang.actedOn.texts.filter((t) => !paired.includes(t));
   // Right after it carried out a word it knows, the scolding is about the word too (pass 15).
   correctWord(s, me, ev);
   // A scolding stops it in its tracks.

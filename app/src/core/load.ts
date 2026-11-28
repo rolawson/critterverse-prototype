@@ -99,6 +99,10 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   const B = BODY_FEELS.length;
   const whole = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n);
   const spellings = (a: unknown): boolean => a === undefined || (Array.isArray(a) && a.length <= 200 && a.every((x) => typeof x === 'string' && x.length <= 80));
+  // (BT fixes, 11/28: an optional list of words with a tick.)
+  const saidList = (a: { texts?: unknown; tick?: unknown } | undefined): boolean =>
+    a === undefined ||
+    (!!a && typeof a === 'object' && Array.isArray(a.texts) && a.texts.length <= 20 && a.texts.every((x) => typeof x === 'string') && Number.isInteger(a.tick));
   const unitNumbers = (a: unknown, length: number): boolean => numbers(a, length) && (a as number[]).every((n) => n >= 0 && n <= 1);
   const int = (n: unknown): boolean => Number.isInteger(n);
 
@@ -238,6 +242,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (w.heardAt === undefined || int(w.heardAt)) &&
         // (BT: how many times it was said tapped. Older saves have none.)
         (w.tapped === undefined || (!!w.tapped && typeof w.tapped === 'object' && int(w.tapped.at) && typeof w.tapped.again === 'boolean')) &&
+        // (BT fixes, 11/28: goes running toward a cry word. Older saves have none.)
+        (w.moveGoes === undefined ||
+          (!!w.moveGoes && typeof w.moveGoes === 'object' && int(w.moveGoes.cry) && w.moveGoes.cry >= 0 && w.moveGoes.cry < Y && int(w.moveGoes.n) && w.moveGoes.n >= 0 && int(w.moveGoes.at))) &&
         (w.learnedIn === undefined ||
           (!!w.learnedIn && typeof w.learnedIn === 'object' && int(w.learnedIn.goes) && w.learnedIn.goes >= 0 && whole(w.learnedIn.sec) && w.learnedIn.sec >= 0)),
     ) &&
@@ -256,6 +263,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     me.lang.lastKnown.texts.length <= 20 &&
     me.lang.lastKnown.texts.every((x) => typeof x === 'string') &&
     int(me.lang.lastKnown.tick) &&
+    // (BT fixes, 11/28: the last thing said, and the words the last Pat answered. Older saves have neither.)
+    saidList(me.lang.lastSaid) &&
+    saidList(me.lang.patAnswered) &&
     !!me.lang.actedOn &&
     Array.isArray(me.lang.actedOn.texts) &&
     me.lang.actedOn.texts.length <= 20 &&
