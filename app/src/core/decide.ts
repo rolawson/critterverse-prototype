@@ -8,7 +8,7 @@ import { nextNoise, nextRandom } from './rng.ts';
 import type { Critter, SimEvent, SimState } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import { beginAction, canDo } from './action.ts';
-import { COME, HIDDEN_SCORE, LEAVE, LOOK, SELF, TIREDNESS, WAIT } from './base.ts';
+import { COME, HIDDEN_SCORE, HUNGER, LEAVE, LOOK, SELF, TIREDNESS, WAIT } from './base.ts';
 import { CRITTER } from './others.ts';
 import { VERB_DEFS } from './world.ts';
 import { leavesTaken } from './crowd.ts';
@@ -51,12 +51,20 @@ export function maybeSpeak(s: SimState, me: Critter, ev: SimEvent[]): void {
  * Tired, it stays on track (NP; Rob, 11/25): how much what catches its eye (near, moving, giving off, just happening, a
  * tap) and where its eye wanders by chance still count, 1 − `brain.tiredFocus` × its tiredness. Your words aren't
  * damped: being asked beats it. Nothing here pulls it to the bed (Rob, 11/23): what it keeps to is what it learned.
+ * Real hunger loosens it (HH, 11/28): from hunger `TIRED_FOCUS_HUNGRY_FROM` it fades, and by `TIRED_FOCUS_HUNGRY_GONE`
+ * it is gone, so a tired critter that is also very hungry still notices food near it. In the Hearth, where food is far
+ * and the bed up a ramp, the focus alone took deaths left alone from 8 to 23 of 90.
  */
 export function tiredCalm(me: Critter): number {
   const focus = me.genome.brain.tiredFocus;
   if (!(focus > 0) || me.pet.asleep) return 1;
-  return Math.max(0, 1 - focus * me.chem.drives[TIREDNESS]);
+  const hunger = me.chem.drives[HUNGER];
+  const loosened = Math.min(1, Math.max(0, (hunger - TIRED_FOCUS_HUNGRY_FROM) / (TIRED_FOCUS_HUNGRY_GONE - TIRED_FOCUS_HUNGRY_FROM)));
+  return Math.max(0, 1 - focus * me.chem.drives[TIREDNESS] * (1 - loosened));
 }
+/** Hunger from which a tired critter's focus starts to loosen, and where it is gone (`tiredCalm`). */
+export const TIRED_FOCUS_HUNGRY_FROM = 0.6;
+export const TIRED_FOCUS_HUNGRY_GONE = 0.9;
 
 /** The two questions the brain answers: what am I attending to, and what do I do to it? */
 export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {

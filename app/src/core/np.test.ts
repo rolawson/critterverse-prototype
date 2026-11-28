@@ -249,11 +249,25 @@ describe('NP 3: tired, it stays on track', () => {
     const s = createSim(1, stillGenome(), 'full');
     const me = s.critters[0];
     const focus = me.genome.brain.tiredFocus;
+    me.chem.drives[D('hunger')] = 0;
     me.chem.drives[D('tiredness')] = 0;
     expect(tiredCalm(me)).toBe(1);
     me.chem.drives[D('tiredness')] = 0.8;
     expect(tiredCalm(me)).toBeCloseTo(1 - focus * 0.8, 9);
     me.pet.asleep = true;
+    expect(tiredCalm(me)).toBe(1);
+  });
+
+  it('real hunger loosens it (HH, 11/28): untouched up to hunger 0.6, half gone at 0.75, gone from 0.9', () => {
+    const s = createSim(1, stillGenome(), 'full');
+    const me = s.critters[0];
+    const focus = me.genome.brain.tiredFocus;
+    me.chem.drives[D('tiredness')] = 0.8;
+    me.chem.drives[D('hunger')] = 0.6;
+    expect(tiredCalm(me)).toBeCloseTo(1 - focus * 0.8, 9);
+    me.chem.drives[D('hunger')] = 0.75;
+    expect(tiredCalm(me)).toBeCloseTo(1 - focus * 0.8 * 0.5, 9);
+    me.chem.drives[D('hunger')] = 0.95;
     expect(tiredCalm(me)).toBe(1);
   });
 
