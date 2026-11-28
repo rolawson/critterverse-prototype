@@ -4,9 +4,10 @@
 import { SCORED_KINDS, feelingEffects } from './balance.ts';
 import { defaultGenome, type Genome } from './genome.ts';
 import { HARM, HARM_KEY, HARM_MAX, HARM_MIN } from './harm.ts';
+import { SOUP_SMELL_REACH } from './reach.ts';
 import { KIND_NAMES } from './kindnames.ts';
 import {
-  NEARBY, BODY_SOURCE, EFFECT_MAX, EFFECT_MIN, SENSE_LIMITS, TEMP_NAMES, tempKey, tempKeyName, tempLimits, effectKey, howOf, newFeelingField, senseKey, senseKeyField,
+  NEARBY, BODY_SOURCE, EFFECT_MAX, EFFECT_MIN, SENSE_LIMITS, TEMP_NAMES, tempKey, tempKeyName, tempLimits, effectKey, howOf, newFeelingField, senseKey, senseKeyField, rangeKey,
   BUILD_LIMITS, COMPANY_GIVEN, COMPANY_LIMITS, COMPANY_SOURCE, DEATH_LIMITS, DEATH_NAMES, NUZZLED_HOW, STRANGER_HOW, YOU, YOU_SOURCE,
   buildUpKey, buildUpKeyFeeling, companyKey, companyKeyName, deathKey, deathKeyName,
   type EffectField, type SenseField,
@@ -129,6 +130,14 @@ export function senseRows(): { key: string; given: number }[] {
         out.set(senseKey(kind, 'heat', 'strength'), heat.strength);
         out.set(senseKey(kind, 'heat', 'range'), heat.range);
       }
+    }
+  }
+  // (AV: how far the fan's wind and the fountain's lull reach, and how far a smell is drawn, which the sim has no number for.)
+  out.set(rangeKey('fan', 'wind'), g.world.fanBlowRange);
+  out.set(rangeKey('fountain', 'lull'), g.world.fountainLullRange);
+  for (const kind of Object.keys(KIND_DEFS) as KindName[]) {
+    for (const state of KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : ['']) {
+      if (CLASS_DEFS[KIND_DEFS[kind].classFor(state)].senses?.smell) out.set(rangeKey(kind, 'smell'), SOUP_SMELL_REACH);
     }
   }
   // How near the fountain's sound and the jambox's music reach (the nearby effects' own distance).

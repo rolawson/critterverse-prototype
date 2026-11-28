@@ -18,7 +18,7 @@ import { apart } from '../core/place.ts';
 import { standOnUnder } from '../core/room.ts';
 import { STOOP_DEPTH_HALF, wallSpotIndex } from '../core/world.ts';
 import type { Critter, SimState } from '../core/index.ts';
-import { givesOff, goesWith, togethers } from '../core/reach.ts';
+import { givesOffAll, goesWith, togethers } from '../core/reach.ts';
 import { poseFor, selectedOf } from '../view/render/critter.ts';
 import { drawReach, noteTap } from '../view/render/reach.ts';
 import { BED_TOP, FLOOR_Y, PX_PER_UNIT, TRAMPOLINE_TOP, roomToPx, view, worldWidthPx } from '../view/render/stage.ts';
@@ -618,8 +618,8 @@ export function buildRoom(s: SimState): Room3D {
   const shapes = new Map<number, Shape>();
   const spots = new Map<number, Target>();
 
-  // What a thing gives off (D4): the jambox's notes and waves, the soup's curls of smell, the lava lamp's sparkles, out
-  // to the very distance the rules use. The flat game's own drawing of them, on a clear sheet that stands in the room
+  // What a thing gives off (D4; AV: everything the rules give it, sound, light, smell, warmth, cold, the fan's wind), out
+  // to the very distance the rules use, the sheet as wide as its longest reach. The flat game's own drawing of them, on a clear sheet that stands in the room
   // through the thing and turns to face you: reach in the rules is a round now (RR), so any upright slice through the
   // thing shows it truly.
   const REACH = { up: 170, down: 30, most: 1400 };
@@ -662,7 +662,8 @@ export function buildRoom(s: SimState): Room3D {
   let looked = false;
   /** Draw what this thing gives off, if anything, on its sheet at (x, up, z). */
   const reachOf = (s: SimState, o: Thing, x: number, up: number, z: number, time: number, inHand: boolean, yaw: number): void => {
-    const gives = o.kind === 'jambox' || o.kind === 'lamp' || o.kind === 'soup' ? givesOff(s, o) : null;
+    const all = givesOffAll(s, o);
+    const gives = all.length > 0 ? all.reduce((a, b) => (b.range > a.range ? b : a)) : null;
     const old = sheets.get(o.id);
     if (!gives || inHand) {
       if (!gives) giving.delete(o.id);

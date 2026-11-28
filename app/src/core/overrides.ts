@@ -142,9 +142,21 @@ export function deathOf(name: DeathName, given: number): number {
   const v = overrides[deathKey(name)];
   return typeof v === 'number' ? v : given;
 }
+/**
+ * How far a reach goes: Rob's number if set, else the game's (`given`). Keys `<Thing>|<what>|range`: `nearby` (Fountain,
+ * Jambox: where their sound does something), `wind` (Fan bot: where it blows out a flame), `lull` (Fountain: where it
+ * lulls to sleep), `smell` (Soup, Fruit: how far the smell is drawn; the sim has no smell range).
+ */
+export type ReachWhat = 'nearby' | 'wind' | 'lull' | 'smell';
+export const rangeKey = (kind: KindName, what: ReachWhat): string => `${KIND_NAMES[kind]}|${what}|range`;
+export function rangeOf(kind: KindName, what: ReachWhat, given: number): number {
+  if (!any) return given;
+  const v = overrides[rangeKey(kind, what)];
+  return typeof v === 'number' ? v : given;
+}
 /** How near a thing's nearby effect reaches: Rob's number if set. (Key `Fountain|nearby|range`.) */
 export function nearRangeOf(kind: 'fountain' | 'jambox', given: number): number {
-  return any ? overrides[`${KIND_NAMES[kind]}|nearby|range`] ?? given : given;
+  return rangeOf(kind, 'nearby', given);
 }
 
 let overrides: Readonly<Record<string, number>> = {};
