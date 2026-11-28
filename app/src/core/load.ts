@@ -242,6 +242,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (w.doubtUntil === undefined || int(w.doubtUntil)) &&
         (w.pull === undefined || (whole(w.pull) && w.pull >= 0 && w.pull <= 1)) &&
         (w.cryHeardAt === undefined || int(w.cryHeardAt)) &&
+        // (TF: it was once its name. Older saves have none.)
+        (w.wasName === undefined || typeof w.wasName === 'boolean') &&
         // (11/22, the teaching report: when it first heard it, and how it was learned. Older saves have neither.)
         (w.heardAt === undefined || int(w.heardAt)) &&
         // (BT: how many times it was said tapped. Older saves have none.)

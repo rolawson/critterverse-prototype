@@ -419,6 +419,24 @@ describe('BT fixes: a word known for something else moves over with repeats', ()
     expect(word(s, 'mochi')!.yelp[HURT]).toBeLessThan(0.05);
   });
 
+  it('TF: a name scolded all the way down never becomes the scold word, however long the scolding goes on', () => {
+    for (const seed of [1, 2, 3]) {
+      const s = named(seed);
+      expect(word(s, 'mochi')!.wasName, `seed ${seed}`).toBe(true);
+      // Scold it until the name is gone (below quietBelow, where the old guard let it pair), then keep scolding.
+      let i = 0;
+      while (i < 30 && word(s, 'mochi')!.who[0] > s.critters[0].genome.lang.quietBelow / 4) {
+        noThenScold(s, 'mochi');
+        i++;
+      }
+      expect(word(s, 'mochi')!.who[0], `seed ${seed}`).toBeLessThan(s.critters[0].genome.lang.quietBelow);
+      for (let k = 0; k < 12; k++) noThenScold(s, 'mochi');
+      expect(word(s, 'mochi')!.wasName, `seed ${seed}`).toBe(true);
+      expect(cryOf(word(s, 'mochi')!), `seed ${seed}`).not.toBe(HURT);
+      expect(word(s, 'mochi')!.yelp[HURT], `seed ${seed}`).toBeLessThan(0.05);
+    }
+  });
+
   it('goes spread too far apart start over', () => {
     const s = named(3);
     s.critters[0].chem.drives[D('hunger')] = 0.9;
