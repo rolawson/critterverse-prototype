@@ -19,8 +19,25 @@ import { heldLift } from './things.ts';
 
 /** How long a tap, or a thing starting, makes its drawing stronger. */
 export const BOOST_SEC = 3;
-const FAINT = 0.62;
-const FULL = 1;
+// (AV, Rob 11/27: "a little too busy all the time. they should be more subtle. very translucent, with fading animations.
+// seeing the fountain's constant soundwaves all the time is distracting.") Left alone, what a thing gives off only
+// breathes: a soft swell every BREATH_SEC, very see-through, then nothing for a while, each thing on its own clock so the
+// room never pulses together. A tap, or the thing starting, shows it plainly for BOOST_SEC, then it eases back.
+const BREATH_SEC = 9;
+/** Of each breath, how long it shows (swelling in and fading out); the rest of it, nothing. */
+const BREATH_ON = 3.6;
+/** The strongest a breath gets: very see-through. */
+const AT_REST = 0.26;
+/** The strongest after a tap or a start. */
+const TAPPED = 0.8;
+
+/** 0 to 1: where this thing is in its breath now (a smooth swell, sine squared), 0 between breaths. */
+function breathOf(id: number, now: number): number {
+  const phase = (((now + id * 2.39) % BREATH_SEC) + BREATH_SEC) % BREATH_SEC;
+  if (phase >= BREATH_ON) return 0;
+  const k = Math.sin((phase / BREATH_ON) * Math.PI);
+  return k * k;
+}
 
 // --- Taps and starts --------------------------------------------------------------------------------------------
 
@@ -339,7 +356,7 @@ function drawSqueak(ctx: CanvasRenderingContext2D, g: Gives, x: number, y: numbe
   for (let k = 0; k < 3; k++) {
     const d = front - k * 22;
     if (d < 14) continue;
-    const a = (1 - p) * (1 - k * 0.25);
+    const a = 0.6 * (1 - p) * (1 - k * 0.25);
     if (a < 0.02) continue;
     for (const side of [-1, 1]) {
       const px = x + side * d;
@@ -418,7 +435,7 @@ export function drawReach(ctx: CanvasRenderingContext2D, s: SimState, objPx: num
     const x = objPx[i];
     const reach = Math.max(...all.map((g) => g.range)) * PX_PER_UNIT;
     if (x + reach < view.left || x - reach > view.left + view.width) return;
-    const boosted = FAINT + (FULL - FAINT) * boostOf(o.id, now);
+    const boosted = Math.max(AT_REST * breathOf(o.id, now), TAPPED * boostOf(o.id, now));
     const y = FLOOR_Y - heldLift(s, o) - (o.kind === 'soup' ? 28 : 30);
     for (const giving of all) {
       const strength = boosted * (giving.share === undefined ? 1 : 0.4 + 0.6 * giving.share);

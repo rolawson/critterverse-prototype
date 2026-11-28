@@ -2922,6 +2922,8 @@ Rob, after playing 3D on the Vercel copy: the "ambient visuals" help him "unders
 
 Built by a critter-builder agent (Opus, medium effort, about 157k tokens) from a narrow brief; the fountain's waves were made larger and stronger after the browser check (at room distance they vanished). New tests: `core/reach-av.test.ts` (9). In 3D each sheet is sized to the thing's longest range.
 
+**Quieter, after Rob's look (11/27):** "a little too busy all the time. they should be more subtle. very translucent, with fading animations. seeing the fountain's constant soundwaves all the time is distracting." Left alone, a thing's marks now only breathe: a soft swell every 9 s (shown for 3.6 s, sine squared, at most 0.26 strong), then nothing, each thing on its own clock (`breathOf` in `view/render/reach.ts`). A tap, or the thing starting, shows its reach plainly (0.8) for 3 s, then it eases back. The squeak's burst is at 0.6. Checked in the Browser pane: at rest the room is quiet, a breath is barely there, a tap on the fountain shows its whole reach.
+
 **Hunger**: `"Build-up|hunger": 0.002` in `app/effects.json` (the dashboard edit mode's own key; the gene's 0.004 is untouched, so the tests that pin it stand). At the 75% dial, nothing to its worst in about 11 minutes, not 5.5. Measured, 30 newborns, 20 minutes, left alone (a light touch in brackets):
 
 | | Before | After |
