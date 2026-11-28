@@ -288,6 +288,11 @@ export function bodyCard(g: Genome): ThingCard {
     const as = m.disappointUpset > 0 ? 'upset rises by that much' : 'a lesson that changes no feeling, like a yuck\'s';
     lines.push(`it gets disappointed: doing something that paid before and pays nothing now is a dip of ${m.disappointment}× what it expected (worn thin as the fun is; once it expects at least ${m.disappointAbove}): ${as}; it frowns for ${m.disappointShowSec} s, and expects ${Math.round(m.expectLearns * 100)}% less of it next time; a thing with its own let-down (a tummy ache) has that instead`);
   }
+  // (NP: what didn't work drops; tired, it stays on track.)
+  if (m.unpaidLesson > 0) lines.push(`it learns from what didn't work: a try at a thing that eases nothing and makes nothing happen, while a feeling is at ${m.unpaidNeedAbove} or more, holds that try back for that feeling (and ${Math.round(m.unpaidSpread * 100)}% as much for that thing whatever it feels), more each time up to ${m.unpaidMost}×; it forgets half those tries every ${m.unpaidForgetSec} s; and what pays after such a try is no reward for it`);
+  // (LK: upset comes with sore and scared.)
+  if (g.chem.upsetWithHurt > 0) lines.push(`upset comes with a hurt or a fright: whatever raises sore or scared raises upset ${Math.round(g.chem.upsetWithHurt * 100)}% as much`);
+  if (g.brain.tiredFocus > 0) lines.push(`tired, it stays on track: what catches its eye, and where its eye wanders, count ${Math.round(g.brain.tiredFocus * 100)}% less at its most tired`);
   return { title: 'Its body and mind', lines };
 }
 

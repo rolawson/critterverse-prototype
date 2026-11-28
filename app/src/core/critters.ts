@@ -119,6 +119,8 @@ export function newborn(id: number, genome: Genome, x: number, born = 0, z?: num
       plantCureUntil: -1,
       expects: {},
       letDown: { kind: '', drive: -1, until: -1 },
+      unpaid: {},
+      judged: { verb: -1, cls: -1, at: -1 },
       tiltUntil: -1,
       // (11/22: the teaching report. No command yet.)
       told: { verb: -1, at: -1 },

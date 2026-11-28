@@ -4,7 +4,7 @@
 import { DEC, decisionInputs } from './brain.ts';
 import { fadePerTick, injectPunishment, injectReward } from './chemistry.ts';
 import { lowMods } from './low.ts';
-import { actionInFocus, bodyWordFor, confirmPending, cryWordsIn, denyPending, doubtWord, feelStrength, pendingLive, meaningOf, shownOf, thingNamedIn, wordFor } from './language.ts';
+import { actionInFocus, bodyWordFor, confirmPending, cryWordsIn, denyPending, doubtWord, feelStrength, guessAfterScold, pendingLive, meaningOf, sameScoldedAct, shownOf, thingNamedIn, wordFor } from './language.ts';
 import { nextRandom } from './rng.ts';
 import type { Critter, HeardWord, SimEvent, SimState, VerbName, WordEntry } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, TICK_HZ, VERBS, YELPS } from './types.ts';
@@ -23,7 +23,15 @@ export function correctWord(s: SimState, me: Critter, ev: SimEvent[]): void {
   const a = me.lang.actedOn;
   if (a.texts.length === 0 || a.tick < 0 || s.tick - a.tick > secToTicks(me.genome.lang.wrongWordSec)) return;
   const unsure = pendingLive(s, me) ? me.lang.pending.texts : [];
-  for (const text of a.texts) if (!unsure.includes(text)) doubtWord(s, me, text, a.action, a.cls, ev);
+  let opened = false;
+  for (const text of a.texts) {
+    if (unsure.includes(text) || !doubtWord(s, me, text, a.action, a.cls, ev) || opened) continue;
+    // (BT, the 11/22 plan, change 3: the scolding starts it guessing at once, and not back at what it was scolded for, so
+    // "scold, then pat the right thing" is the whole fix.)
+    guessAfterScold(s, me, text);
+    me.brain.tried[a.action] += me.genome.lang.triedStep;
+    opened = true;
+  }
   a.texts = [];
 }
 
@@ -79,7 +87,7 @@ export function cryWordsSaid(s: SimState, me: Critter, text: string, ev: SimEven
     injectReward(me, amount);
     if (amount > 0) ev.push({ type: 'reward', tick: s.tick, amount, source: `"${shownOf(word)}"` });
   } else {
-    if (answering) {
+    if (answering && !sameScoldedAct(me)) {
       quietYelps(s, me);
       denyPending(s, me);
       me.brain.tried[actionInFocus(s, me, from)] += g.lang.triedStep;

@@ -13,6 +13,7 @@ import { setOff } from './crowd.ts';
 import { startedAction } from './teaching.ts';
 import { heldByOther } from './critters.ts';
 import { CRITTER } from './others.ts';
+import { dislikes, fedUp, upsetOf } from './affinity.ts';
 import { maybeSpeak } from './decide.ts';
 import { applyDrifts, applyEffect, finishAction } from './effects.ts';
 import { downFromShelf, downTop, letGo, needsLadder, needsRampDown, standSpot, startClimb, walkToward } from './movement.ts';
@@ -49,6 +50,14 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
   if (obj && (verb === 'grab' || verb === 'carry' || verb === 'throw' || verb === 'eat') && heldByOther(s, me, obj)) return false;
   // (TU: it doesn't go over to one it doesn't like by itself, whatever for; named or told, it does.)
   if (obj?.kind === 'critter' && GO_TO.includes(verb) && me.social.affinity < me.genome.social.followFrom && apart(obj, pet) > me.genome.body.reach && !askedFor(me, v)) return false;
+  // (LK: nor once its company has tired it; one it doesn't like it pushes only while upset; it swats or nips the other only
+  // while very upset. Told to, it does.)
+  if (obj?.kind === 'critter' && !askedFor(me, v)) {
+    const soc = me.genome.social;
+    if (GO_TO.includes(verb) && fedUp(me) >= 1 && apart(obj, pet) > me.genome.body.reach) return false;
+    if (verb === 'push' && dislikes(me) && upsetOf(me) < soc.pushUpsetAbove) return false;
+    if ((verb === 'hit' || verb === 'eat') && upsetOf(me) < soc.swatUpsetAbove) return false;
+  }
   // Asleep, all it can do is sleep on, or wake up. Awake, it can't wake up, and it only sleeps when tired enough.
   if (pet.asleep) return verb === 'sleep' || verb === 'wake up';
   if (verb === 'wake up') return false;
@@ -278,6 +287,7 @@ export function beginAction(s: SimState, me: Critter, ev: SimEvent[]): void {
     pet.asleep = false;
     pet.wakeAt = -1;
     pet.patsAsleep = [];
+    pet.wordsAsleep = [];
     ev.push({ type: 'sleep', tick: s.tick, asleep: false, by: 'you' });
   }
   // To push, hit, lie on, go to or walk away from the thing in its mouth, it puts it down first.

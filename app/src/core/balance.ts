@@ -332,6 +332,13 @@ const EXTRAS: Extra[] = [
     },
     when: (g) => `only once it has come to expect something of it (at least ${g.mind.disappointAbove}); ${g.mind.disappointUpset > 0 ? 'as upset' : 'a lesson only, no feeling'}`,
   },
+  // LK (Rob, 11/25): upset comes with sore and scared. Every rise in either raises upset by a share of it, quietly. It
+  // changes how much each hurt and fright upsets it rather than coming round by itself: listed, not counted.
+  {
+    who: 'body', how: 'a rise in sore or scared: upset rises with it', per: 'go', modifier: true, quiet: ['distress'],
+    changes: (g) => ({ distress: g.chem.upsetWithHurt }),
+    when: (g) => `upset rises ${Math.round(g.chem.upsetWithHurt * 100)}% of whatever sore or scared rose (a hurt, a fright, sore climbing by itself, a stranger close by)`,
+  },
   // The fountain's sound lulls it (H3, Rob 11/22): a sleep near it eases tiredness faster, and is that much shorter.
   {
     who: 'thing', kind: 'fountain', how: 'sleeping near the fountain: tiredness eases faster', per: 'second', modifier: true,
@@ -390,13 +397,27 @@ const EXTRAS: Extra[] = [
     when: (g) => `within ${g.world.fountainSoundRange} steps, awake; less as it gets used to it (one more go every ${g.world.fountainUsedEverySec} s it hears it)`,
   },
   { who: 'you', how: 'seeing your hand', per: 'second', changes: (g) => ({ loneliness: -g.world.handSeePerSec, fear: -g.world.handSeePerSec }), floors: (g) => ({ loneliness: g.world.handComfortAbove }) },
+  // (BT, Rob 11/23: a pat soothes sore, lonely, bored, scared and upset, no longer tired; your voice, said to it, lonely,
+  // bored, tired, scared and upset, never sore; a scolding eases tired. Each no lower than the teaching floor but
+  // loneliness.)
   {
-    who: 'you', how: 'a pat', per: 'go', changes: (g) => ({ loneliness: -g.chem.patLonelinessRelief, tiredness: -g.chem.patTirednessRelief, fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief }),
-    quiet: ['tiredness', 'fear', 'distress'],
+    who: 'you', how: 'a pat', per: 'go',
+    changes: (g) => ({ loneliness: -g.chem.patLonelinessRelief, tiredness: -g.chem.patTirednessRelief, fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief, pain: -g.chem.patSoreRelief, boredom: -g.chem.patBoredomRelief }),
+    quiet: ['tiredness', 'fear', 'distress', 'pain', 'boredom'], floors: (g) => soothedFloors(g),
   },
-  { who: 'you', how: 'a scolding', per: 'go', changes: (g) => ({ distress: g.chem.scoldDistress }) },
-  { who: 'you', how: 'your voice (anything you say)', per: 'go', changes: (g) => ({ loneliness: -g.chem.voiceLonelinessRelief }) },
+  { who: 'you', how: 'a scolding', per: 'go', changes: (g) => ({ distress: g.chem.scoldDistress, tiredness: -g.chem.scoldTirednessRelief }), quiet: ['tiredness'], floors: (g) => soothedFloors(g) },
+  {
+    who: 'you', how: 'your voice (anything you say)', per: 'go',
+    changes: (g) => ({ loneliness: -g.chem.voiceLonelinessRelief, boredom: -g.chem.voiceBoredomRelief, tiredness: -g.chem.voiceTirednessRelief, fear: -g.chem.voiceFearRelief, distress: -g.chem.voiceUpsetRelief }),
+    quiet: ['boredom', 'tiredness', 'fear', 'distress'], floors: (g) => soothedFloors(g),
+  },
 ];
+
+/** BT's teaching floor: what a pat, your voice or a scolding soothes goes no lower than this, loneliness aside. */
+function soothedFloors(g: Genome): DriveChanges {
+  const f = g.chem.soothedFloor;
+  return { tiredness: f, boredom: f, fear: f, distress: f, pain: f };
+}
 
 const round = (x: number): number => Math.round(x * 10000) / 10000;
 const cap = (t: string): string => t[0].toUpperCase() + t.slice(1);
@@ -410,15 +431,17 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
   const WORN = wornAtPace(g, 60);
   // `floors`: a relief that only counts while the feeling is above this (the hand, a rest), noted on that feeling only.
   // `how often`: a sleep comes round once a sleep cycle; a thing that empties for good waits for you (see the top).
-  const add = (who: Who, source: string, how: string, changes: DriveChanges | undefined, per: 'go' | 'second', lastsSec: number, quiet: readonly DriveName[] = [], when = '', floors?: DriveChanges, often: { field?: EffectField; verb?: VerbName; empties?: boolean; modifier?: boolean; every?: { min: number; why: string }; atMost?: DriveChanges; group?: string; worn?: boolean } = {}): void => {
+  const add = (who: Who, source: string, how: string, changes: DriveChanges | undefined, per: 'go' | 'second', lastsSec: number, quiet: readonly DriveName[] = [], when = '', floors?: DriveChanges, often: { field?: EffectField; verb?: VerbName; empties?: boolean; modifier?: boolean; every?: { min: number; why: string }; atMost?: DriveChanges; group?: string; worn?: boolean; wears?: number } = {}): void => {
     if (!changes) return;
     for (const d of DRIVES) {
       const given = changes[d];
       if (typeof given !== 'number' || given === 0) continue;
       // (Fun and frights wear thin with repeats, Rob 11/21: counted as worn as they'd be coming round once a minute.)
       const worn = often.worn && wears(g, d, given);
-      const amount = worn ? given * WORN : given;
-      const whenHere = worn ? `${when ? `${when}; ` : ''}worn thin to ${Math.round(WORN * 100)}% (once a minute, it gets used to it)` : when;
+      // (NP: a thing that wears thin more slowly, the trampoline, says so.)
+      const wornTo = often.wears !== undefined && often.wears !== 1 ? wornAtPace(g, 60, often.wears) : WORN;
+      const amount = worn ? given * wornTo : given;
+      const whenHere = worn ? `${when ? `${when}; ` : ''}worn thin to ${Math.round(wornTo * 100)}% (once a minute, it gets used to it)` : when;
       const length = per === 'second' ? lastsSec : 0;
       const floor = floors?.[d];
       const cap = often.atMost?.[d];
@@ -467,7 +490,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
         // (A thing that empties until you fill it: the urn once its few drinks are gone. Not the soup since H1: the cauldron.)
         // (H2b: the fruit only comes when the plant drops it.)
         const often = { verb, empties: (a.physical === 'empty' || a.physical === 'drink') && def.returnsAfterSec === 0 && kind !== 'soup', every: kind === 'fruit' ? fruitEvery(g) : kind === 'leaf' ? { min: 0, why: 'only when you pull one off the plant' } : undefined };
-        add(who, source, how, a.drives, 'go', 0, [], '', a.floors, { ...often, field: 'drives', worn: true });
+        add(who, source, how, a.drives, 'go', 0, [], '', a.floors, { ...often, field: 'drives', worn: true, wears: a.wears });
         add(who, source, how, a.drivesPerSec, 'second', length, [], '', a.floors, { ...often, field: 'drivesPerSec', worn: true });
         // Having it in its eyes without stopping to look (11/21: `tickSeen` in sim.ts), a glance as long as a look.
         if (verb === 'look' && a.drivesPerSec && g.brain.seenShare > 0) {

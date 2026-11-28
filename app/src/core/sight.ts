@@ -19,6 +19,7 @@ import { lightPull, lightWidens } from './things/light.ts';
 import { usedTo } from './used.ts';
 import { climbTimesFor } from './heat.ts';
 import { driftOf } from './overrides.ts';
+import { fedUp, movingCatch } from './affinity.ts';
 
 /** Something just happened to a thing that makes it catch the eye. Fades (see `eyeCatchHalfLifeSec`). */
 export function catchEye(s: SimState, o: WorldObject, pull: number): void {
@@ -123,15 +124,17 @@ export function visibility(s: SimState, me: Critter, obj: WorldObject): number {
   // (H2a: a thing whose moving and sound carry only so far, the fountain, gives off nothing beyond that. Being moved
   // still catches the eye.)
   const gives = !senses.within || apart(obj, me.pet) <= senses.within(me.genome);
-  let v = b.proximityPull * near + (rolling(obj) || (senses.moves && gives) ? b.movementPull : 0) + (gives ? givesOffPull(me.genome, senses) : 0);
+  // (LK: the other critter's moving catches its eye less each time it has seen it set off lately.)
+  const moved = (rolling(obj) || (senses.moves && gives) ? b.movementPull : 0) * (obj.kind === 'critter' ? movingCatch(me) : 1);
+  let v = b.proximityPull * near + moved + (gives ? givesOffPull(me.genome, senses) : 0);
   v += lightPull(s, me, obj);
   if (obj.kind === 'doll' && me.pet.squeakAt >= 0) {
     v += w.squeakDrawsEye * Math.pow(0.5, (s.tick - me.pet.squeakAt) / TICK_HZ / Math.max(0.1, w.squeakHalfLifeSec));
   }
   // Something that just happened to it: dropped, thrown, popped, filled, bounced on, music started (twelfth pass).
   v += catchLeft(s, me.genome, obj);
-  // (TU: the other critter catches its eye as much as it likes it.)
-  return obj.kind === 'critter' ? v * likedPull(me) : v;
+  // (TU: the other critter catches its eye as much as it likes it. LK: and less as its company tires it.)
+  return obj.kind === 'critter' ? v * likedPull(me) * (1 - fedUp(me)) : v;
 }
 
 /** How much of its pull the other critter has on its eye, by how much it likes it (TU). */

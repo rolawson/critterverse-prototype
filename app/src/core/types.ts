@@ -401,6 +401,11 @@ export interface PetState {
    */
   patsAsleep: number[];
   /**
+   * BT (the 11/22 plan): the ticks of the words said to it while asleep that only stirred it, the latest few; `wordsToWake`
+   * inside `wordWakeWindowSec` wake it. Missing in a save from before BT: none. Emptied when it wakes.
+   */
+  wordsAsleep?: number[];
+  /**
    * Eating the flower cures it at a rate (thirteenth pass): until this tick, each feeling marked in `cureDrives` (the ones
    * it was low in when it ate) eases a little more each second, down to `flowerCureFloor`. Quiet. -1 when not curing.
    */
@@ -417,6 +422,13 @@ export interface PetState {
   expects: Record<string, number[]>;
   /** The frown of its last disappointment: what let it down ('' for an action on nothing), the feeling, until when. */
   letDown: { kind: KindName | ''; drive: number; until: number };
+  /**
+   * What didn't work (NP, unpaid.ts): for each try at a thing ("eat critter"), how many times lately it eased nothing
+   * while it needed something, forgotten by half every `mind.unpaidForgetSec`.
+   */
+  unpaid: Record<string, number>;
+  /** The last try that paid nothing (NP): the action and the class it was at, and the tick it landed; -1s for none. */
+  judged: { verb: number; cls: number; at: number };
   /**
    * Torn between two meanings of a word it heard (pass 15): until this tick it holds still and tilts its head, then acts.
    * -1 for not.
@@ -489,6 +501,17 @@ export interface WordEntry {
    */
   heardAt?: number;
   learnedIn?: { goes: number; sec: number };
+  /**
+   * BT (Rob 11/25, its own name): when it was last said with the critter tapped, and whether that time it was said tapped
+   * again within `lang.renameWithinSec` (you insisting it is its name). Missing in saves from before BT: never.
+   */
+  tapped?: { at: number; again: boolean };
+  /**
+   * BT fixes (11/28): a word it knows for something else, said alone just before a Scold (`cry` hurt) or just after a Pat
+   * (`cry` delighted): how many goes running (each within `lang.moveWithinSec` of the last, the latest at tick `at`). From
+   * `lang.moveFromGoes` on, it moves over to being its word for that cry. Missing in saves from before: none.
+   */
+  moveGoes?: { cry: number; n: number; at: number };
 }
 
 /**
@@ -589,9 +612,21 @@ export interface Critter {
       holdUntil: number;
       /** A near-word it is asking about: the spelling heard, and the known word it took it for. A pat or scolding settles it. */
       near?: { heard: string; word: string };
+      /**
+       * BT (the 11/22 plan, change 3): a scolding opened this guess, about a word it had just carried out. A further
+       * scolding is a "no" only for an act it started after this.
+       */
+      byScold?: boolean;
     };
     /** The words it knew in the last thing the player said, and when (pass 15). */
     lastKnown: { texts: string[]; tick: number };
+    /**
+     * BT fixes (11/28): the words of the last thing said to it (not overheard), and when, so a Scold a moment later can be
+     * about them, known or not. A Scold uses them up. Missing in saves from before: nothing said.
+     */
+    lastSaid?: { texts: string[]; tick: number };
+    /** BT fixes (11/28): the words the last Pat answered (on its mind when it came), and that Pat's tick. Missing: none. */
+    patAnswered?: { texts: string[]; tick: number };
     /**
      * The words it knew that the action it began at `tick` carried out (`action` on `cls`): told "jump", it jumped. A
      * scolding right after is also about those words (pass 15: fixing a wrong word). Empty texts for none.
@@ -622,6 +657,10 @@ export interface Social {
   calledOtherAt?: number;
   /** C2: what the other just told it to do, to see whether it follows: leave a thing alone, or come over. */
   told?: { how: 'warn' | 'call'; cls: number; at: number };
+  /** LK: seconds of company added up (halving apart), for company wearing thin. Missing: none. */
+  company?: number;
+  /** LK: was the other walking last tick, as it saw it (so it counts each time it sets off)? Missing: no. */
+  sawMoving?: boolean;
 }
 
 export interface SimState {

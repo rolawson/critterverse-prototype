@@ -10,10 +10,13 @@ export function usedTo(me: Critter, source: string): number {
   return me.pet.used[source] ?? 0;
 }
 
-/** One more repeat of a source. (The most worn are forgotten first if it ever knows too many.) */
-export function getUsedTo(me: Critter, source: string): void {
+/**
+ * One more repeat of a source. (The most worn are forgotten first if it ever knows too many.) `by`: how much of a repeat
+ * it counts (NP: a bounce on the trampoline, `world.trampolineWears`); 1 for anything else.
+ */
+export function getUsedTo(me: Critter, source: string, by = 1): void {
   const used = me.pet.used;
-  used[source] = (used[source] ?? 0) + 1;
+  used[source] = (used[source] ?? 0) + by;
   const keys = Object.keys(used);
   if (keys.length > USED_MAX) delete used[keys.reduce((a, b) => (used[a] <= used[b] ? a : b))];
 }

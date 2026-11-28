@@ -103,8 +103,12 @@ describe('feelings words', () => {
   });
 
   it('a calm pet does not pin its words on a feeling', () => {
+    // (NP: tired, a tap draws its eye less, so on seed 9 the lesson took long enough for it to tire (0.46) and pin a
+    // little of "push" on that. Off here: this is about a calm pet.)
+    const g = defaultGenome();
+    g.brain.tiredFocus = 0;
     for (const seed of SEEDS) {
-      const s = createSim(seed);
+      const s = createSim(seed, g);
       run(s, ticks(10));
       expect(teachNoun(s, 'ball', 'ball', { pat: true }).learned).toBe(true);
       expect(teachVerbByPat(s, 'push', 'push').learned).toBe(true);

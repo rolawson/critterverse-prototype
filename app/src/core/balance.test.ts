@@ -14,6 +14,8 @@ const NOT_FEELINGS = [
   'world.edgeNear', 'world.edgeClear', 'world.bedCatch',
   'body.climbSpeed', 'body.standOff', 'body.comeStandOff', 'body.actSeconds', 'body.comeMinSec', 'body.handFedSec', 'body.carrySpeed', 'body.holdAhead',
   'body.carryTurnFromWall', 'body.approachTimeoutSec', 'body.throwSpeed', 'body.patsToWake', 'body.patWakeWindowSec',
+  // (BT: how many words said while it sleeps wake it, and how close together.)
+  'body.wordsToWake', 'body.wordWakeWindowSec',
   // (How many drinks the urn holds: how often it can come round, which needs you to refill it anyway.)
   'world.urnDrinks',
   // (A yuck's lesson, as a multiple of its upset's punishment: it teaches, but changes no feeling. Thirteenth pass, section 7.)
@@ -22,6 +24,8 @@ const NOT_FEELINGS = [
   'body.sleepNeedsQuiet', 'body.sleepWindowNear', 'world.candleWakesWithin',
   // (Disappointment's when and how fast, and how long its frown shows: not how much. Rob, 11/21.)
   'mind.expectLearns', 'mind.disappointShowSec',
+  // (NP: what didn't work drops. A lesson that changes no feeling, like a yuck's: how big, when, how fast forgotten.)
+  'mind.unpaidLesson', 'mind.unpaidNeedAbove', 'mind.unpaidGrows', 'mind.unpaidMost', 'mind.unpaidForgetSec', 'mind.unpaidSpread',
   // (Whether a go counts as exercise: a label for cards, worked out from the effort. Rob, 11/21.)
   'body.exerciseAt',
   // (H2a: where a loaf comes out, how fast and from how near the fountain fills the urn, how much the ice box holds.)

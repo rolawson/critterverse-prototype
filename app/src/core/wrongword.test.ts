@@ -85,7 +85,9 @@ describe('a scolding right after it acts on a word it knows', () => {
     // "eat", so the jump isn't the word carried out and the first scolding isn't a correction.) (11 for 10 since H1 and
     // H2a met, 11/21: seed 10's jump after "eat" isn't noted as the word carried out, so its first scolding isn't a
     // correction either. 28 of seeds 1 to 30 pass; 10 and 15 are the two that don't, and none fails the second scolding.)
-    for (const seed of [5, 6, 8, 9, 11]) {
+    // (BT: 7 for 6. Its soothing changes the run, and on seed 6 the jump told "eat" started over 3 s before the scolding,
+    // so it isn't a correction; 15 of seeds 1 to 16 pass, 6 is the one that doesn't.)
+    for (const seed of [5, 7, 8, 9, 11]) {
       const s = wrongEat(seed);
       sayEatUntilItJumps(s);
       const first = step(s, [{ type: 'scold' }]);
@@ -124,7 +126,8 @@ describe('a word in doubt', () => {
   });
 
   it('a pat when it does the right thing moves the meaning over and settles it', () => {
-    const s = wrongEat(6);
+    // (Seed 7, was 6: see "one correction per thing it did".)
+    const s = wrongEat(7);
     sayEatUntilItJumps(s);
     step(s, [{ type: 'scold' }]);
     run(s, ticks(2));
