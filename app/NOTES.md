@@ -3158,3 +3158,47 @@ Taught nonstop with care (`node scripts/fl.ts taught 120`, 40 minutes, twelve wo
 - `balance.test.ts`: `body.wordsToWake` and `body.wordWakeWindowSec` registered as not changing a feeling.
 
 Full `npm test`: 1096 of 1097, the usual timeout (`ninth`'s jack, and `habits` on an earlier run) passes alone. **Not checked:** the Words list's new icons on screen (either page), a real phone, a pair taught, play longer than 40 minutes.
+
+### BT fixes (11/28)
+
+Rob, 11/28, after BT on his phone: "scold word is slowly working but wont commit" and "there doesn't seem to be a pat word at all"; his go: "do those fixes in opus only". Measured first in the 3D page: "no" then Scold was known after 3 goes at 0.587 and still 0.587 after 10 (once known, the word is a marker and never went on its mind, so the Scold had nothing to pair); a word known for anything else was never converted; and Pat, then "good", six rounds, made "good" the action it was doing (rest, 0.94), never the delighted cry. Code: `language.ts` (`pairScoldWord`, new `pairsWithCry`, `pairToCry`, `settleCry`, `moving`, `countGo`; `hear`), `commands.ts` (Pat and Scold), `genome.ts`, `types.ts`, `load.ts`. Measure: `node scripts/bt.ts firm|move|praise|jump|noeat [seeds]` (new rows). Tests: 12 new in `core/bt.test.ts`.
+
+1. **The scold word keeps firming.** A Scold now looks at the last thing said to it (`lang.lastSaid`, said within `scoldPairSec`), not at the words still on its mind, so its scold word counts a go every time, and climbs toward 1. One saying, one go: the Scold uses it up. In a sentence that holds its scold word, only that word counts ("no eat": "eat" is what is being scolded).
+2. **A word known for something else moves over.** Said alone, then Scold, `moveFromGoes` (3) goes running (each within `moveWithinSec`, 20 s, of the last): from the third go on it counts toward the scold word, and its old meaning falls as for any paired word (the scolding's "no, not that", then `confirmDown`). The first two goes are what they always were, so one word-then-Scold on a word it carried out is still the correction (weakened by `wrongWordDown`, in doubt, guessing). While it moves, the old meaning doesn't push the new one down (without this, each hearing of the word in between undid the go). Once it is the scold word it is out of doubt and says so ("no!"). Never its name, nor a name a scolding has just worn below known (scolded, its name becomes no word); never its praise word.
+3. **The window** `scoldPairSec` is 3 s (was 2). A saved critter still on 2 takes 3 (`RETUNED_BT`).
+4. **The pat word.** A word said within `patPairSec` (3 s) after a Pat counts toward its praise word at `cryPairShare` a go, as one before a Scold does toward the scold word, and firms the same way. It is settled: not learned as what it is doing, not on its mind, so the next Pat (the start of the next round) confirms nothing. Not when you tap, call or point, nor asleep (a word then is about sleeping), not a word still on its mind, and **not after a Pat that answered a word**: that Pat ended a lesson, and the next word is the next lesson (the first build paired every word after any Pat, and `feelings.test.ts` caught it: "ball" taught with a Pat, then "push" straight after, went to the praise). Word-then-Pat is unchanged. A word it knows for an action, said after a Pat, is the command, never moved over (the brief asked both for this and for known words to move with repeats: for actions they conflict, and the command is the safer reading, or "eat" said again after each Pat in a lesson would turn into "good"). A word known for a thing or a feeling moves over with repeats as in 2; never its name.
+5. **"no eat fountain"** is no longer "eat". In a sentence with its scold word, an action word is heard and learned from as before, but the call it would make is put back as it was (as the thing's name already was), and it isn't counted as a command for the teaching report. Where the lesson lands is unchanged.
+
+Also: a word said straight after one of its cries no longer pairs with the cry when it is its own name said plainly (before, a name said after each scolding drifted toward the scold word).
+
+Saves: still version 20. New optional fields `lang.lastSaid`, `lang.patAnswered` and a word's `moveGoes`, each checked on load.
+
+| Number (`genome.ts`) | Default |
+|---|---|
+| `lang.scoldPairSec`: a word this soon before Scold counts toward the scold word | 3 s (was 2) |
+| `lang.patPairSec`: a word this soon after a Pat counts toward the praise word | 3 s |
+| `lang.moveFromGoes`: a word known for something else moves over from this go | 3 |
+| `lang.moveWithinSec`: goes count as running within this of the last | 20 s |
+
+#### Measured (`node scripts/bt.ts <row> 30`, newborns in the full room, deaths off, Rob's effect numbers, 75% dial; before = 77b1a30, in a copy)
+
+| | before | BT fixes |
+|---|---|---|
+| "no" then Scold: go it became its scold word; strength after 10 goes (median, lowest to highest) | go 3; **0.592** (0.538 to 0.674) | go 3; **0.951** (0.943 to 0.970) |
+| "no" known first for jump, then "no", Scold: its scold word within 15 goes | **0 of 30** (stays an action, unsure: look, jump, rest …) | **30 of 30**, median 5 goes (most 5) |
+| "no" known first for hungry (tapped), the same | **0 of 30** (29 still hungry) | **30 of 30**, median 4 (most 5) |
+| Pat, then "good", 10 rounds 2 to 4 s apart: its praise word; strength after 10 | **0 of 30**; 0 | **30 of 30**, median round 3; 0.950 |
+| ... "good" ever leaning to an action or a thing (known, or over 0.3) | **30 of 30** (push, jump, come, carry, eat …) | **0 of 30** |
+| "jump", Pat when it jumps, then silence: learned; rounds | 30 of 30, median 1 (most 3) | 30 of 30, median 1 (most 3) |
+| "no eat fountain", all three known, hunger 0.15: started eating within 5 s | **28 of 30** | **6 of 30** |
+| ... the same after "no" alone; "eat" alone; nothing said | 5; 28; 4 | 5; 28; 4 |
+
+The BT rows (name, unname, no, sleep S1 to S2b, synonym Y1, fix C1) are the same before and after, to the count.
+
+Taught nonstop with care (`node scripts/fl.ts taught 120`, 40 minutes): unchanged from BT, to the figure: dead by 10 / 20 / 40 min 0 / 0 / 0 of 30, half dead at more than 40, falls 0.70 a critter, up high 58.4%, words known 8.36.
+
+#### Tests changed (on purpose)
+
+- `bt.test.ts`: 12 new (scold word firms past 0.85; 3 s window and the retune; "no" learned for jumping moves over in at most 6 goes after one correction; a feeling word moves over, a name never; goes too far apart start over; Pat-then-"good" at 2 to 4 s is the praise word within 4 rounds and nothing else; the paired word isn't on its mind; "jump" by Pat still learned and a word after that Pat is the next lesson; Pat then a known command is the command; a known thing word moves over with repeats, a name never; "no eat" makes no call; saves). No existing test changed.
+
+Full `npm test`: 1101 of 1109 with the machine heavily loaded (load average over 80); the 8 that failed were timeouts (`eighth`, `health`, `habits`, `tenth`, `twocritters`, `ninth`'s jack) and all pass alone. **Not checked:** a real phone; the 3D page (it runs the same rules); the mic; a pair taught; the left-alone balance (`npm run measure -- balance`, not rerun: nothing here runs without you teaching). On screen (flat page, dev server): Pat, "good", four rounds 2 to 3 s apart: the Words list shows "good" with the Pat drawing and "its praise word (like Pat)", also in grayscale and under a red-green filter (one dark drawing and printed words; nothing told apart by colour).
