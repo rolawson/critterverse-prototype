@@ -1,5 +1,8 @@
-// How far things reach, and sparkles where things go together (RS, board 7). Three shapes, never told apart by colour:
-// notes and waves for the jambox's music, curls for the soup's smell, four-pointed sparkles for the lava lamp's light.
+// How far things reach, and sparkles where things go together (RS, board 7; AV, 11/27: every range the rules give). One
+// shape per sense, never told apart by colour: waves for sound (the jambox's music adds notes; the fountain's are soft
+// and low; the doll's squeak is one quick burst of three), curls for smell (the soup, an overripe fruit), four-pointed
+// sparkles for light (the lamp, a lit candle, the lit torch), upward chevrons rising for warmth (orange), six-armed
+// snowflakes drifting out and down for cold (blue), and long streaks with a curl at the end for the fan's wind.
 // Each is drawn only while the thing gives it off and fades to nothing at the very distance the sim uses
 // (core/reach.ts). Faint by default; stronger for 3 s after you tap the thing, or when it first starts.
 // Cheap on purpose: a fixed handful of marks per thing, from shapes built once, flat colours, and nothing for what is
@@ -7,7 +10,7 @@
 
 import type { SimState } from '../../core/index.ts';
 import { worldGenome } from '../../core/room.ts';
-import { givesOff, togethers } from '../../core/reach.ts';
+import { SQUEAK_BURST_SEC, givesOffAll, togethers } from '../../core/reach.ts';
 import { canGoInIcebox, inIcebox } from '../../core/things/icebox.ts';
 import { iceboxAt } from './hit.ts';
 import type { Gives, Together } from '../../core/reach.ts';
@@ -62,6 +65,22 @@ const NOTE_PAIR = shape('notePair', () => 'M3 0V-12L12 -14V-2');
 const HEAD = shape('head', () => 'M-3 0a3 2.6 0 1 0 6 0a3 2.6 0 1 0 -6 0z');
 /** A four-pointed sparkle, radius 1. */
 const STAR = shape('star', () => 'M0 -1L0.22 -0.22L1 0L0.22 0.22L0 1L-0.22 0.22L-1 0L-0.22 -0.22z');
+/** Warmth (AV): a short upward chevron, 10 wide. */
+const CHEVRON = shape('chevron', () => 'M-5 3L0 -2.5L5 3');
+/** Cold (AV): a six-armed snowflake, radius 5, each arm with a small fork near its tip. */
+const FLAKE = shape('flake', () => {
+  let d = '';
+  for (let k = 0; k < 6; k++) {
+    const a = (k * Math.PI) / 3;
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    const at = (r: number, off: number): string => `${(c * r - sn * off).toFixed(2)} ${(sn * r + c * off).toFixed(2)}`;
+    d += `M0 0L${at(5, 0)}M${at(3.2, 0)}L${at(4.6, 1.5)}M${at(3.2, 0)}L${at(4.6, -1.5)}`;
+  }
+  return d;
+});
+/** The fan's wind (AV): a long streak blowing right, curling up at its end. The left side mirrors it. */
+const STREAK = shape('streak', () => 'M0 0h20q6 0 6 -4.5q0 -4 -4 -4q-3 0 -3 3');
 
 // --- What each thing draws ----------------------------------------------------------------------------------------
 
@@ -69,6 +88,11 @@ const INK = '#4b443c';
 const AROMA = '#6b5136';
 const PINK = '#c9538f';
 const PINK_EDGE = '#7d2b57';
+/** (AV) Warmth orange, cold blue: a second cue only (Rob: blue against orange reads; the shapes tell them apart). */
+const WARM = '#c46a1c';
+const COLD = '#3a76b8';
+const WIND = '#5d7387';
+const WATER = '#3f6f8a';
 
 /** The room's x (steps) as a stage pixel, and whether a mark at this pixel is on the screen at all. */
 let roomRight = 1e9;
@@ -190,6 +214,150 @@ function drawLightSparkles(ctx: CanvasRenderingContext2D, g: Gives, x: number, y
   ctx.restore();
 }
 
+/** (AV) Warmth: chevrons that rise from where they sit across the reach and fade as they go up, fainter farther out. */
+function drawWarmth(ctx: CanvasRenderingContext2D, g: Gives, x: number, y: number, strength: number, time: number): void {
+  const reach = g.range * PX_PER_UNIT;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = WARM;
+  ctx.lineWidth = 2;
+  const N = 4;
+  for (let i = 0; i < N; i++) {
+    // Each chevron sits at its own share of the reach, both sides, and rises on its own clock.
+    const t = (i + 0.5) / N;
+    const rise = (time * 0.5 + i * 0.37) % 1;
+    const a = strength * fade(t, 0.25) * (1 - rise) * 0.85;
+    if (a < 0.02) continue;
+    for (const side of [-1, 1]) {
+      const px = x + side * t * reach;
+      if (!onScreen(px)) continue;
+      ctx.globalAlpha = a;
+      ctx.save();
+      ctx.translate(px, y + 8 - rise * 26);
+      ctx.scale(t < 0.5 ? 1.2 : 1, 1);
+      ctx.stroke(CHEVRON);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+/** (AV) Cold: snowflakes drifting out to the reach and a little down, turning slowly. */
+function drawCold(ctx: CanvasRenderingContext2D, g: Gives, x: number, y: number, strength: number, time: number): void {
+  const reach = g.range * PX_PER_UNIT;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = COLD;
+  ctx.lineWidth = 1.5;
+  const N = 5;
+  for (let i = 0; i < N; i++) {
+    const t = along(N, time, 0.06, i);
+    const d = 10 + t * (reach - 10);
+    const a = strength * fade(t, 0.2) * 0.9;
+    if (a < 0.02) continue;
+    for (const side of [-1, 1]) {
+      const px = x + side * d;
+      if (!onScreen(px)) continue;
+      ctx.globalAlpha = a;
+      ctx.save();
+      ctx.translate(px, y - 6 + (i % 2) * 8 + t * 18);
+      ctx.rotate(time * 0.6 * side + i);
+      ctx.scale(i % 2 ? 0.9 : 1.15, i % 2 ? 0.9 : 1.15);
+      ctx.stroke(FLAKE);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+/** (AV) The fan's wind: streaks blowing out from it to the reach, quick, at three heights. */
+function drawWind(ctx: CanvasRenderingContext2D, g: Gives, x: number, y: number, strength: number, time: number): void {
+  const reach = g.range * PX_PER_UNIT;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = WIND;
+  ctx.lineWidth = 1.8;
+  const N = 3;
+  for (let i = 0; i < N; i++) {
+    const t = along(N, time, 0.5, i);
+    // (The streak is 26 long: its tail starts at the fan and its curl ends at the reach.)
+    const d = 8 + t * Math.max(0, reach - 34);
+    const a = strength * Math.min(1, t * 5) * fade(t, 0.5) * 0.85;
+    if (a < 0.02) continue;
+    for (const side of [-1, 1]) {
+      const px = x + side * d;
+      if (!onScreen(px)) continue;
+      ctx.globalAlpha = a;
+      ctx.save();
+      ctx.translate(px, y - 8 + i * 9);
+      ctx.scale(side, 1);
+      ctx.stroke(STREAK);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+/** (AV) The fountain's sound: soft, low, short waves, no notes. */
+function drawWater(ctx: CanvasRenderingContext2D, g: Gives, x: number, y: number, strength: number, time: number): void {
+  const reach = g.range * PX_PER_UNIT;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = WATER;
+  // (Lower and smaller than the music's waves, but not so faint it vanishes at room distance: Rob asked for this one.)
+  ctx.lineWidth = 1.8;
+  const N = 6;
+  for (let i = 0; i < N; i++) {
+    const t = along(N, time, 0.05, i);
+    const d = 30 + t * (reach - 30);
+    const a = strength * fade(t, 0.3) * 0.95;
+    if (a < 0.02) continue;
+    for (const side of [-1, 1]) {
+      const px = x + side * d;
+      if (!onScreen(px)) continue;
+      ctx.globalAlpha = a;
+      ctx.save();
+      ctx.translate(px, y + 14);
+      ctx.scale(side * 0.8, 1);
+      ctx.stroke(wave(22));
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+/** (AV) The doll's squeak: one quick burst of three waves racing out to the reach, gone in `SQUEAK_BURST_SEC`. */
+function drawSqueak(ctx: CanvasRenderingContext2D, g: Gives, x: number, y: number, p: number): void {
+  const reach = g.range * PX_PER_UNIT;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  // (Eased: fast out of the doll, slowing as it goes.)
+  const front = 20 + (1 - (1 - p) * (1 - p)) * (reach - 20);
+  for (let k = 0; k < 3; k++) {
+    const d = front - k * 22;
+    if (d < 14) continue;
+    const a = (1 - p) * (1 - k * 0.25);
+    if (a < 0.02) continue;
+    for (const side of [-1, 1]) {
+      const px = x + side * d;
+      if (!onScreen(px)) continue;
+      ctx.globalAlpha = a;
+      ctx.save();
+      ctx.translate(px, y - 4);
+      ctx.scale(side, 1);
+      ctx.stroke(wave(36 - k * 6));
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+/** (AV) When each doll's current burst started, on the page's clock (the sim's squeak moves in whole ticks). */
+const burstAt = new Map<number, number>();
+
 /** One thing's sparkle: where two things go together, a small ring of cream stars with a thin dark edge (board 7). */
 const TOGETHER_SPOTS: ReadonlyArray<readonly [number, number, number]> = [
   [0, -34, 3.6],
@@ -227,7 +395,7 @@ const PAIR_SEC = 3;
 export const reachSwitch = { on: true };
 
 /**
- * Draw what the things in the room are giving off (music, smell, light), and a sparkle where two things have just come
+ * Draw what the things in the room are giving off (sound, smell, light, warmth, cold, the fan's wind), and a sparkle where two things have just come
  * close enough to go together. Over the room, under the pet. `now` is seconds, for the animation and the fading.
  */
 export function drawReach(ctx: CanvasRenderingContext2D, s: SimState, objPx: number[], now: number, dragging?: { id: number; x: number; y: number } | null): void {
@@ -235,9 +403,10 @@ export function drawReach(ctx: CanvasRenderingContext2D, s: SimState, objPx: num
   roomRight = worldWidthPx(s) - 8;
   // What each thing gives off.
   s.objects.forEach((o, i) => {
-    const giving = o.present && (o.kind === 'jambox' || o.kind === 'lamp' || o.kind === 'soup') ? givesOff(s, o) : null;
-    if (!giving) {
+    const all = o.present ? givesOffAll(s, o) : [];
+    if (all.length === 0) {
       wasGiving.delete(o.id);
+      burstAt.delete(o.id);
       return;
     }
     // Starting up counts like a tap: stronger for a moment (not on the first look at a room that is already going).
@@ -247,13 +416,27 @@ export function drawReach(ctx: CanvasRenderingContext2D, s: SimState, objPx: num
     }
     if (o.id === dragging?.id) return;
     const x = objPx[i];
-    const reach = giving.range * PX_PER_UNIT;
+    const reach = Math.max(...all.map((g) => g.range)) * PX_PER_UNIT;
     if (x + reach < view.left || x - reach > view.left + view.width) return;
-    const strength = FAINT + (FULL - FAINT) * boostOf(o.id, now);
+    const boosted = FAINT + (FULL - FAINT) * boostOf(o.id, now);
     const y = FLOOR_Y - heldLift(s, o) - (o.kind === 'soup' ? 28 : 30);
-    if (giving.sense === 'sound') drawMusic(ctx, giving, x, y, strength, now);
-    else if (giving.sense === 'smell') drawAroma(ctx, giving, x, y, strength, now);
-    else drawLightSparkles(ctx, giving, x, y - 12, strength, now);
+    for (const giving of all) {
+      const strength = boosted * (giving.share === undefined ? 1 : 0.4 + 0.6 * giving.share);
+      if (giving.sense === 'sound' && giving.tone === 'squeak') {
+        // A new squeak (or the first look at one) starts the burst on this clock.
+        const age = giving.age ?? 0;
+        const at = burstAt.get(o.id);
+        if (at === undefined || now - at > age + 0.3) burstAt.set(o.id, now - age);
+        const p = (now - (burstAt.get(o.id) ?? now)) / SQUEAK_BURST_SEC;
+        if (p < 1) drawSqueak(ctx, giving, x, y, Math.max(0, p));
+      } else if (giving.sense === 'sound' && giving.tone === 'water') drawWater(ctx, giving, x, y, strength, now);
+      else if (giving.sense === 'sound') drawMusic(ctx, giving, x, y, strength, now);
+      else if (giving.sense === 'smell') drawAroma(ctx, giving, x, y, strength, now);
+      else if (giving.sense === 'warmth') drawWarmth(ctx, giving, x, y, strength, now);
+      else if (giving.sense === 'cold') drawCold(ctx, giving, x, y, strength, now);
+      else if (giving.sense === 'wind') drawWind(ctx, giving, x, y, strength, now);
+      else drawLightSparkles(ctx, giving, x, y - 12, strength, now);
+    }
   });
   // Where two things go together.
   const pairs = togethers(s);

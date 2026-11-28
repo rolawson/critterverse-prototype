@@ -2902,3 +2902,34 @@ What was decided, checked and left: `research/3d-prototype.md`, "What the parity
 - Start over uses the browser's own confirm box, as the flat game does: in the Browser pane, set `window.confirm = () => true` first.
 - `npm run measure -- balance roam pair`: a second newborn beside each; prints, writes nothing.
 - Full `npm test`: 1021 of 1023; `ninth.test.ts` and `habits.test.ts` time out with the machine busy and pass alone (30/30).
+
+## AV: what things give off, shown, and hunger half as fast (Rob, 11/27: "Yes, go")
+
+Rob, after playing 3D on the Vercel copy: the "ambient visuals" help him "understand the range of influence a particular object has", and the fan's cool air, the doll's squeak and the fountain's sound were missing. And "critters dying is likely due to hunger, which may simply rise too fast".
+
+**What each thing shows**, to the rules' own distance and only while the rules apply it (`givesOffAll` in `core/reach.ts`; `givesOff` keeps RS's three kinds for its old callers; nothing in the sim reads either). One shape per sense, never colour alone:
+
+| Thing | Sense | Shape | Range (steps) |
+|---|---|---|---|
+| Jambox, playing | sound (music) | waves and notes, as before | as far as it sees in the dark |
+| Fountain | sound (water) | low soft waves, no notes | `fountainSoundRange` 30 (its lull, also 30, is for sleeping by it) |
+| Doll | sound (squeak) | one burst of three waves, 1.2 s after a squeak | to the farther wall: every living critter hears a squeak |
+| Lava lamp, candle, torch, lit | light | four-point sparkles | `lampLightRange` 35, `candleLightRange` 30, `torchLightRange` 32 |
+| Candle, torch, lit; cauldron hot; bed always | warmth | rising chevrons | `candleRange` 20, `torchRange` 55, `cauldronRange` 25, `bedRange` 8 |
+| Fan bot on or flying; ice box on; cauldron chilled | cold | six-armed snowflakes drifting out and down | `fanRange` 45, `iceboxChillRange` 15, `cauldronRange` 25 |
+| Fan bot on or flying | wind | streaks with a curl at the end | `fanBlowRange` 10 (where it blows out a flame) |
+| Full soup, overripe fruit | smell | curls, as before | 25 (the picture's own: smell has no range in the sim) |
+
+Built by a critter-builder agent (Opus, medium effort, about 157k tokens) from a narrow brief; the fountain's waves were made larger and stronger after the browser check (at room distance they vanished). New tests: `core/reach-av.test.ts` (9). In 3D each sheet is sized to the thing's longest range.
+
+**Hunger**: `"Build-up|hunger": 0.002` in `app/effects.json` (the dashboard edit mode's own key; the gene's 0.004 is untouched, so the tests that pin it stand). At the 75% dial, nothing to its worst in about 11 minutes, not 5.5. Measured, 30 newborns, 20 minutes, left alone (a light touch in brackets):
+
+| | Before | After |
+|---|---|---|
+| Flat room, one | 9 died, median 15.2 min (0) | 2 died, median 18.8 min (0) |
+| Roaming room, one | 6 died, median 9.5 min (0) | 1 died, median 15.5 min (0) |
+| Roaming room, a pair | 8 died, median 11 min (1) | 8 died, median 15.5 min (0) |
+
+A pair left alone still dies of hunger, later: two share one room's food. That is a food-supply question (the bread box, the plant's fruit), not the build-up; Rob's call.
+
+**Checked** in the Browser pane at phone size: the play corner (fan's wind and cold, a squeak wave, the jambox, the lamp), the bed corner (fountain's waves, the candle's sparkles and warmth), the kitchen in the red-green view (ice box snowflakes, soup curls), no console errors. **Not seen**: the cauldron hot or chilled, the overripe fruit, the bed's small warmth, the squeak's whole burst, a real phone. Full `npm test`: 1030 of 1032, the usual two timeouts (`ninth`, `habits`) pass alone.

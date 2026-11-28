@@ -3,17 +3,20 @@
 // itself uses (named beside each), so a drawing ends where the game's effect does.
 
 import { apart } from './place.ts';
-import { livedSpan, presentKind, worldGenome } from './room.ts';
+import { livedSpan, presentKind, roomWidth, worldGenome } from './room.ts';
+import { heatOf, potHeat } from './heat.ts';
+import { fanTurning } from './things/fan.ts';
 import { torchNear } from './things/fire.ts';
 import { TEA_PARTS, brewable } from './things/tea.ts';
 import { nearRangeOf } from './overrides.ts';
 import type { SimState, WorldObject } from './types.ts';
+import { TICK_HZ } from './types.ts';
 import { sensesOf } from './world.ts';
 
 /** How far a bowl of soup smells, for the drawing (RS). The sim has no smell range (a full bowl catches the eye from anywhere), so this is only the picture's. */
 export const SOUP_SMELL_REACH = 25;
 
-export type GiveSense = 'sound' | 'smell' | 'light';
+export type GiveSense = 'sound' | 'smell' | 'light' | 'warmth' | 'cold' | 'wind';
 
 /** What a thing gives off right now, and how far (steps along the room, each way). */
 export interface Gives {
@@ -22,26 +25,74 @@ export interface Gives {
   range: number;
   /** Out to here it is at its strongest (the music's best distance; 0 for the others). */
   full: number;
+  /** A sound's kind (AV): the jambox's music (waves and notes), the fountain's water (soft low waves), the doll's squeak (one burst). */
+  tone?: 'music' | 'water' | 'squeak';
+  /** (AV) How strong it is now, 0 to 1, where that changes (the cauldron as it warms or cools); missing is 1. */
+  share?: number;
+  /** (AV) The squeak only: seconds since it squeaked, for the burst. */
+  age?: number;
 }
+
+/** How long the doll's squeak shows, as one burst (AV). The picture's only: the sim's squeak is one moment. */
+export const SQUEAK_BURST_SEC = 1.2;
 
 /**
  * What this thing gives off right now that the screen draws: the playing jambox's music, a full soup bowl's smell, the
- * lava lamp's light. Null when it is off, empty or away.
+ * lava lamp's light. Null when it is off, empty or away. (RS's three; `givesOffAll` has every one.)
  * - Music: the sim's `inEarshot`, as far as a critter sees in the dark room (`brain.sightShare` of the lived span; the
  *   widest of the living critters), with its best distance `jamNearRange` (music.ts `hearMusic`).
  * - Light: the light's own `range` (light.ts), with Rob's override.
  */
 export function givesOff(s: SimState, o: WorldObject): Gives | null {
-  if (!o.present) return null;
+  if (o.kind !== 'jambox' && o.kind !== 'lamp' && o.kind !== 'soup') return null;
+  return givesOffAll(s, o)[0] ?? null;
+}
+
+/** When the doll last squeaked, as a tick (every living critter hears a squeak: commands.ts, effects.ts), or -1. */
+function lastSqueak(s: SimState): number {
+  let at = -1;
+  for (const c of s.critters) if (c.pet.squeakAt > at) at = c.pet.squeakAt;
+  return at;
+}
+
+/**
+ * Everything this thing gives off right now (AV, Rob 11/27: "these help me understand the range of influence"), each to
+ * the rules' own distance and only while the rules apply it. Nothing in the sim reads it. Empty when it gives off nothing.
+ * - Sound: the jambox's music as `givesOff`; the fountain's water out to `fountainSoundRange` (with Rob's override: where
+ *   it makes a critter drowsy and catches its eye, fountain.ts and `senses.within`; its lull, `fountainLullRange`, is
+ *   for sleeping by it); the doll's squeak for `SQUEAK_BURST_SEC` after it squeaks, out to the far wall (every living
+ *   critter hears a squeak, wherever it is).
+ * - Light: any thing whose class gives off light (the glowing lamp, a lit candle, the lit torch), to its `range`.
+ * - Warmth and cold: heat.ts `heatOf`, the sim's own (the bed always, a lit candle and the lit torch, the cauldron by its
+ *   warmth, the turning fan's cold, the ice box's chill while on), to its `range`.
+ * - Wind: the turning fan, out to `fanBlowRange` (where it blows out a candle or the torch, fan.ts).
+ * - Smell: any thing whose class smells (a full bowl, an overripe fruit): the sim has no smell range, so `SOUP_SMELL_REACH`.
+ */
+export function givesOffAll(s: SimState, o: WorldObject): Gives[] {
+  const out: Gives[] = [];
+  if (!o.present) return out;
   const senses = sensesOf(o.cls);
   const g = worldGenome(s);
   if (o.kind === 'jambox' && senses.sound) {
     const share = Math.max(0, ...s.critters.filter((c) => !c.pet.dead).map((c) => c.genome.brain.sightShare));
-    return { sense: 'sound', range: share * livedSpan(s), full: nearRangeOf('jambox', g.world.jamNearRange) };
+    out.push({ sense: 'sound', range: share * livedSpan(s), full: nearRangeOf('jambox', g.world.jamNearRange), tone: 'music' });
+  } else if (o.kind === 'fountain' && senses.sound) {
+    out.push({ sense: 'sound', range: nearRangeOf('fountain', g.world.fountainSoundRange), full: 0, tone: 'water' });
+  } else if (o.kind === 'doll') {
+    const at = lastSqueak(s);
+    const age = at < 0 ? -1 : (s.tick - at) / TICK_HZ;
+    if (age >= 0 && age < SQUEAK_BURST_SEC) out.push({ sense: 'sound', range: Math.max(o.x, roomWidth(s) - o.x), full: 0, tone: 'squeak', age });
   }
-  if (o.kind === 'lamp' && senses.light) return { sense: 'light', range: senses.light(g).range, full: 0 };
-  if (o.kind === 'soup' && senses.smell) return { sense: 'smell', range: SOUP_SMELL_REACH, full: 0 };
-  return null;
+  const light = senses.light?.(g);
+  if (light && light.range > 0) out.push({ sense: 'light', range: light.range, full: 0 });
+  const heat = heatOf(g, o);
+  if (heat && heat.range > 0 && heat.strength !== 0) {
+    const share = o.kind === 'cauldron' ? Math.min(1, Math.abs(potHeat(g, o))) : undefined;
+    out.push({ sense: heat.strength > 0 ? 'warmth' : 'cold', range: heat.range, full: 0, ...(share !== undefined ? { share } : {}) });
+  }
+  if (fanTurning(o) && g.world.fanBlowRange > 0) out.push({ sense: 'wind', range: g.world.fanBlowRange, full: 0 });
+  if (senses.smell) out.push({ sense: 'smell', range: SOUP_SMELL_REACH, full: 0 });
+  return out;
 }
 
 /** Two things close enough that the game does something with them (a hint on the screen, nothing more). */
