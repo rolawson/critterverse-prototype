@@ -19,7 +19,9 @@
 
 import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import { TICK_HZ, canGoInIcebox, inIcebox, living, meaningOf } from '../core/index.ts';
-import { ROLLS, canGoOnWall } from '../core/world.ts';
+import { ROLLS, canGoOnHighFloor, canGoOnWall } from '../core/world.ts';
+import { COURT } from '../core/hearth.ts';
+import { PLACE } from '../mock3d/layout.ts';
 import type { SimState } from '../core/index.ts';
 import { harmFrom, setHarmDial } from '../core/harm.ts';
 import { setEffectOverrides } from '../core/overrides.ts';
@@ -109,7 +111,7 @@ function start(): void {
   const sun = new DirectionalLight(hearthRoom ? '#fff0d4' : '#ffe9c8', hearthRoom ? 2.5 : 2.35);
   /** Where the sun is from what the camera looks at; how far its shadows reach round that (the Hearth is bigger). */
   const SUN_FROM = hearthRoom ? new Vector3(-18, 34, 14).multiplyScalar(0.62) : new Vector3(-7, 12, 6);
-  const SHADE = hearthRoom ? 22 : 13;
+  const SHADE = hearthRoom ? 31 : 13;
   sun.position.copy(SUN_FROM);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -118,7 +120,7 @@ function start(): void {
   sun.shadow.camera.top = SHADE;
   sun.shadow.camera.bottom = -SHADE;
   sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = hearthRoom ? 110 : 50;
+  sun.shadow.camera.far = hearthRoom ? 150 : 50;
   sun.shadow.radius = 5;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
@@ -252,7 +254,7 @@ function start(): void {
       return { x: box.left + p.x, y: box.top + p.y };
     };
     // (`info`: what the last picture cost, draw calls and triangles; `merged`: the Hearth's scenery meshes, before and after merging.)
-    (window as unknown as { critters3d?: unknown }).critters3d = { sent, state: () => latest, at, send: client.send, scene, info: () => ({ ...renderer.info.render }), merged: () => room?.merged, zoom: (z?: number) => (z === undefined ? zoom : (zoom = z)) };
+    (window as unknown as { critters3d?: unknown }).critters3d = { sent, state: () => latest, at, send: client.send, scene, info: () => ({ ...renderer.info.render }), merged: () => room?.merged, zoom: (z?: number) => (z === undefined ? zoom : (zoom = z)), view: (y?: number, t?: number) => { if (y !== undefined) yaw = yawGoal = y; if (t !== undefined) tilt = t; return { yaw, tilt }; }, platforms: () => (room?.platforms ? { meshes: room.platforms.meshes, shown: room.platforms.shown() } : null) };
   }
 
   // Sound (the flat game's own: the jambox's tune and the doll's squeak). Browsers only let it out after a touch, so
@@ -350,10 +352,18 @@ function start(): void {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
   // (HH: a little steeper over the courtyard, as the mock-up's view of it, so the deck shows under the crown.)
   const TILT = hearthRoom ? 0.62 : (30 * Math.PI) / 180;
+  // (HH, Rob 11/28: "I'm not sure how to rotate the camera". Over the Hearth a drag on open ground turns the view round
+  // the courtyard and tilts it, as the mock-up's page does; two fingers, a right-drag or a shift-drag slide it.)
+  /** How far the Hearth's view tilts: from nearly level (under the deck) to nearly straight down, as the mock-up's. */
+  const TILT_LOW = 0.2;
+  const TILT_HIGH = 1.45;
+  /** Lower than this, the camera looks in under the bedroom deck, and the platforms fade. */
+  const UNDER_TILT = 0.36;
+  let tilt = Math.min(TILT_HIGH, Math.max(TILT_LOW, Number(asked.get('tilt')) || TILT));
   const DISTANCE = 80;
   // (`?turn=` opens it that many quarter turns round, for checking.)
   // (HH: straight from the front, as the mock-up's view of the Hearth: the fire in the middle, the deck behind it.)
-  let yaw = (hearthRoom ? 0 : Math.PI / 7) + (Number(asked.get('turn')) || 0) * (Math.PI / 2);
+  let yaw = (hearthRoom ? 0 : Math.PI / 7) + (Number(asked.get('turn')) || 0) * (hearthRoom ? Math.PI / 4 : Math.PI / 2);
   let yawGoal = yaw;
   // (RR: far enough out to see the whole roaming room on a phone.)
   // (HH: the Hearth opens at 1, the whole courtyard, and zooms out to the Garden beyond the fence, or in to a critter.)
@@ -367,15 +377,15 @@ function start(): void {
   let zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, Number(asked.get('zoom')) || 1));
   /** How much of the world has to fit: across, and up and down. One critter close up, the row of five, or the room. */
   // (HH: at zoom 1, the whole courtyard, about as the mock-up's view of the Hearth.)
-  const SPANS = { one: { w: 4.4, h: 4.6, y: 1.25 }, five: { w: 13.5, h: 6, y: 1.1 }, room: hearthRoom ? { w: 30, h: 28, y: 2.4 } : { w: 8.4, h: 10.2, y: 3.4 } };
+  const SPANS = { one: { w: 4.4, h: 4.6, y: 1.25 }, five: { w: 13.5, h: 6, y: 1.1 }, room: hearthRoom ? { w: 42, h: 39, y: 2.4 } : { w: 8.4, h: 10.2, y: 3.4 } };
   let span = SPANS.one;
   const shown = { ...span };
   /** What the camera looks at, along the room and front to back. The lab's critter stands at the middle of the world. */
   const target = { x: 0, z: 0 };
 
   function aim(): void {
-    const flat = Math.cos(TILT) * DISTANCE;
-    camera.position.set(target.x + Math.sin(yaw) * flat, shown.y + Math.sin(TILT) * DISTANCE, target.z + Math.cos(yaw) * flat);
+    const flat = Math.cos(tilt) * DISTANCE;
+    camera.position.set(target.x + Math.sin(yaw) * flat, shown.y + Math.sin(tilt) * DISTANCE, target.z + Math.cos(yaw) * flat);
     camera.lookAt(target.x, shown.y, target.z);
     // The light and its shadows go where the camera looks, so a long room is lit wherever you are in it.
     sun.position.set(target.x + SUN_FROM.x, SUN_FROM.y, target.z + SUN_FROM.z);
@@ -401,14 +411,30 @@ function start(): void {
   const touches = new Map<number, { x: number; y: number }>();
   let pinch = 0;
   // A press that lifts where it landed, soon, is a tap (E1); one that moves is a slide or a turn.
-  let press: { x: number; y: number; at: number; slid: boolean; grab: Grab | null } | null = null;
+  let press: { x: number; y: number; at: number; slid: boolean; grab: Grab | null; slide: boolean } | null = null;
+  /** The two fingers' middle, last move: a two-finger drag slides the view by how far it moves. */
+  let mid: { x: number; y: number } | null = null;
+  /** Slide the view over the floor by a drag of (dx, dy) pixels, the way the picture moves under the finger. */
+  const slideBy = (dx: number, dy0: number): void => {
+    // (Whichever way the camera stands: across the screen is across the view, up and down is nearer and further.)
+    const perPixel = (camera.right - camera.left) / (wrap.clientWidth || 1);
+    const dy = dy0 / Math.max(0.3, Math.sin(tilt));
+    pan.x -= perPixel * (dx * Math.cos(yaw) + dy * Math.sin(yaw));
+    pan.z -= perPixel * (dy * Math.cos(yaw) - dx * Math.sin(yaw));
+    draggedAt = performance.now();
+  };
+  // (A right-drag slides: no menu over the picture.)
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     pinch = 0;
     if (touches.size !== 1 && press?.grab) letGo(true);
     // (In move mode a press grabs nothing: the drag moves the piece, from wherever it starts.)
-    press = touches.size === 1 ? { x: e.clientX, y: e.clientY, at: performance.now(), slid: false, grab: mode === 'room' && !moving ? grabAt(e.clientX, e.clientY) : null } : null;
+    // (A right-press or a shift-press slides the view, and grabs nothing.)
+    const slide = e.button === 2 || e.shiftKey;
+    press = touches.size === 1 ? { x: e.clientX, y: e.clientY, at: performance.now(), slid: false, grab: mode === 'room' && !moving && !slide ? grabAt(e.clientX, e.clientY) : null, slide } : null;
+    mid = null;
     if (press && moving && room) {
       const h = handleOf(moving.piece, moving.id);
       moving.from = h ? { ...h.at } : null;
@@ -436,14 +462,16 @@ function start(): void {
       if (mode === 'lab') {
         yawGoal -= dx * 0.012;
         yaw = yawGoal;
-      } else {
-        // In the room a drag slides over the floor both ways (RR), the way the picture moves under the finger,
-        // whichever way the camera stands: across the screen is across the view, up and down is nearer and further.
-        const perPixel = (camera.right - camera.left) / (wrap.clientWidth || 1);
-        const dy = (e.clientY - was.y) / Math.sin(TILT);
-        pan.x -= perPixel * (dx * Math.cos(yaw) + dy * Math.sin(yaw));
-        pan.z -= perPixel * (dy * Math.cos(yaw) - dx * Math.sin(yaw));
+      } else if (room?.hearth && !press?.slide) {
+        // HH: over the Hearth a drag on open ground turns the view round the courtyard; up and down tilts it.
+        yawGoal -= dx * 0.008;
+        yaw = yawGoal;
+        tilt = Math.min(TILT_HIGH, Math.max(TILT_LOW, tilt + (e.clientY - was.y) * 0.006));
         draggedAt = performance.now();
+      } else {
+        // In the roaming room (and over the Hearth with a right-drag or a shift-drag) a drag slides over the floor both
+        // ways (RR).
+        slideBy(dx, e.clientY - was.y);
       }
     }
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -452,11 +480,16 @@ function start(): void {
       const apart = Math.hypot(a.x - b.x, a.y - b.y);
       if (pinch > 0) zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, (zoom * apart) / pinch));
       pinch = apart;
+      // (HH: and the two fingers' middle slides the view, as the mock-up's page does.)
+      const now = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (mid && mode === 'room' && room?.hearth && !moving) slideBy(now.x - mid.x, now.y - mid.y);
+      mid = now;
     }
   });
   const lift = (e: PointerEvent): void => {
     touches.delete(e.pointerId);
     pinch = 0;
+    mid = null;
   };
   canvas.addEventListener('pointerup', (e) => {
     const tapped = press && !press.slid && performance.now() - press.at < 600 && touches.size === 1;
@@ -699,10 +732,16 @@ function start(): void {
     const { from, way } = ray;
     let land: Land | null = null;
     // Up on something first, if it can go up: the one nearest the camera along the line, if the line meets two.
-    if (o.kind !== 'platform' && canGoUp(o.kind)) {
+    // (HH, Rob 11/28: "when I pick up the bed, I can't put it back down on the upper floor". Each surface by its own
+    // rule, the rules' own: the bedroom deck takes what the high floor takes, the bed too; a shelf, the platform or a
+    // post what a platform takes.)
+    const onPlatform = o.kind !== 'platform' && canGoUp(o.kind);
+    const onHighFloor = canGoOnHighFloor(o.kind);
+    if (onPlatform || onHighFloor) {
       let nearest = Infinity;
       for (const sf of room.surfaces()) {
         if (sf.on === o.id) continue;
+        if (!(sf.area ? onHighFloor : onPlatform)) continue;
         let k: number;
         let hx: number;
         let hz = sf.a.z;
@@ -1207,8 +1246,10 @@ function start(): void {
     },
     { passive: false },
   );
-  el('turnleft').addEventListener('click', () => (yawGoal -= Math.PI / 2));
-  el('turnright').addEventListener('click', () => (yawGoal += Math.PI / 2));
+  // (HH: an eighth at a time over the Hearth, eased; a quarter in the roaming room and the lab.)
+  const turnStep = (): number => (mode === 'room' && room?.hearth ? Math.PI / 4 : Math.PI / 2);
+  el('turnleft').addEventListener('click', () => (yawGoal -= turnStep()));
+  el('turnright').addEventListener('click', () => (yawGoal += turnStep()));
 
   // The flat puppet of the same genes, in its corner.
   const flat = el<HTMLCanvasElement>('flat');
@@ -1290,7 +1331,7 @@ function start(): void {
     el('mode').setAttribute('aria-label', inLab ? 'Go to the room' : 'Go to the lab');
     span = inLab ? (grouped ? SPANS.five : SPANS.one) : SPANS.room;
     if (inLab) target.x = target.z = 0;
-    canvas.setAttribute('aria-label', inLab ? 'A critter drawn in 3D. Drag to turn it.' : 'The room and its critters drawn in 3D. Drag to slide over the floor.');
+    canvas.setAttribute('aria-label', inLab ? 'A critter drawn in 3D. Drag to turn it.' : room?.hearth || hearthRoom ? 'The Hearth and its critters drawn in 3D. Drag to turn the view, pinch to zoom, two fingers to slide.' : 'The room and its critters drawn in 3D. Drag to slide over the floor.');
   }
   el('mode').addEventListener('click', () => {
     mode = mode === 'lab' ? 'room' : 'lab';
@@ -1385,7 +1426,7 @@ function start(): void {
         scene.add(room.group);
         room.update(latest, t, dt, yaw);
         // (HH: the courtyard's middle, a little toward the back, as the mock-up's view of the Hearth.)
-        Object.assign(pan, room.hearth ? { x: room.width / 2, z: room.floorZ(56) } : room.focus());
+        Object.assign(pan, room.hearth ? { x: room.width / 2, z: room.floorZ(COURT.cz - 6) } : room.focus());
         // `?at=` (room units along the room) and `?deep=` (room units from the back wall) hold the camera there, for
         // checking a place.
         const at = Number(asked.get('at') ?? NaN);
@@ -1411,7 +1452,7 @@ function start(): void {
         }
         // (HH: over the courtyard, and out over the Garden as far as its far hedge.)
         pan.x = Math.min(room.width - 2, Math.max(2, pan.x));
-        pan.z = Math.min(room.hearth ? room.floorZ(262) : room.depth - 1, Math.max(1, pan.z));
+        pan.z = Math.min(room.hearth ? room.floorZ(PLACE.depth - 8) : room.depth - 1, Math.max(1, pan.z));
         target.x = pan.x;
         target.z = pan.z;
       }
@@ -1419,7 +1460,11 @@ function start(): void {
     else one.update(pose(t));
     // (HH: the crown fades over the courtyard's own views, so the deck always shows; zoomed out to the Garden it is
     // whole, unless it would hide a critter or the selected thing.)
-    if (mode === 'room' && room) room.look(camera, zoom >= FADE_FROM, dt);
+    if (mode === 'room' && room) {
+      // (And the platforms fade with the camera low, under the deck, or over the tapped thing.)
+      const tapped = open && open.kind === 'thing' && now < open.until ? room.targets().find((t) => t.kind === 'thing' && t.id === open!.id) : undefined;
+      room.look(camera, zoom >= FADE_FROM, dt, room.hearth && tilt < UNDER_TILT, tapped ? [tapped] : []);
+    }
     renderer.render(scene, camera);
     placeTaps(now);
     placeSays(now);

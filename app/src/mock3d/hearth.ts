@@ -20,6 +20,7 @@ import {
   CircleGeometry,
   Color,
   CylinderGeometry,
+  DoubleSide,
   Float32BufferAttribute,
   Group,
   Matrix4,
@@ -42,11 +43,11 @@ import type { PuppetState } from '../view/puppet.ts';
 import { PX_PER_UNIT } from '../view/render/stage.ts';
 import { buildCritter } from '../view3d/critter3d.ts';
 import { SHAPES } from '../view3d/things3d.ts';
-import { COURT, CRITTERS, DECKS, FISHBOWL, GROUND, HEARTH_THINGS, LEVELS, PLACE, POLES, RAILS, RUG, STONES, STONE_R, TREE, WHIMSY } from './layout.ts';
+import { COURT, CRITTERS, DECKS, FISHBOWL, GROUND, HEARTH_THINGS, LEVELS, PLACE, POLES, RAILS, RUG, SLIDE, STONES, STONE_R, TREE, WHIMSY } from './layout.ts';
 import { animal } from './animals.ts';
 import { lathe, lumpy, mul, smooth, tf, tube, turnX, turnY, turnZ } from './plants.ts';
 import { at, nightHooks, place, roofs, RU, tall } from './space.ts';
-import { cellarHatch, gong, jarLantern, mushroomStool, pulley, rainBarrel, slide } from './whimsy.ts';
+import { cellarHatch, gong, jarLantern, mushroomStool, pulley, rainBarrel } from './whimsy.ts';
 
 // ---------- Colours (lightness first: stone lightest, earth darker, bark darker still) ----------
 
@@ -88,6 +89,13 @@ function polar(a: number, r: number): [number, number] {
   return [COURT.cx + r * Math.cos(a * D2R), COURT.cz + r * Math.sin(a * D2R)];
 }
 /** The way out from the fire at an angle, on the ground. */
+/** A spot from the first (180 by 120) layout, scaled round the middle to the Hearth's size now (HH, Rob's "cramped"). */
+const OLD = 1.4;
+const ox = (x: number): number => COURT.cx + (x - 90) * OLD;
+const oz = (z: number): number => COURT.cz + (z - 60) * OLD;
+/** The crown's spread, against the first layout's. */
+const CROWN = TREE.crownR / 50;
+
 const outward = (a: number): Vector3 => new Vector3(Math.cos(a * D2R), 0, Math.sin(a * D2R));
 /** The way round (toward bigger angles) at an angle. */
 const around = (a: number): Vector3 => new Vector3(-Math.sin(a * D2R), 0, Math.cos(a * D2R));
@@ -166,17 +174,15 @@ const HANG_Y = 51;
 
 // ---------- Moved spots (the report says why) ----------
 
-/** The slide's chute runs from the landing's outer edge to its foot; its top end rests on the deck there. */
-const SLIDE_TOP = { x: WHIMSY.slide.topX, z: WHIMSY.slide.topZ } as const;
-const SLIDE_FOOT = { x: WHIMSY.slide.footX, z: WHIMSY.slide.footZ } as const;
-const SLIDE_DIR = new Vector3(SLIDE_FOOT.x - SLIDE_TOP.x, 0, SLIDE_FOOT.z - SLIDE_TOP.z).normalize();
+/** The slide (core/hearth.ts SLIDE, the rules' own): which way it runs from its top on the deck to its foot. */
+const SLIDE_DIR = new Vector3(SLIDE.foot.x - SLIDE.top.x, 0, SLIDE.foot.z - SLIDE.top.z).normalize();
 /** Is a spot inside the slide's top end (its lip on the deck and the first stretch of its chute)? Rails stop there. */
 function inSlide(x: number, z: number): boolean {
-  const dx = x - SLIDE_TOP.x;
-  const dz = z - SLIDE_TOP.z;
+  const dx = x - SLIDE.top.x;
+  const dz = z - SLIDE.top.z;
   const along = dx * SLIDE_DIR.x + dz * SLIDE_DIR.z;
   const across = dx * -SLIDE_DIR.z + dz * SLIDE_DIR.x;
-  return along > -4.8 && along < 9 && Math.abs(across) < 6.9;
+  return along > -4.8 && along < 9 && Math.abs(across) < SLIDE.wide / 2 + 0.6;
 }
 /** The pulley post just past the bedroom deck's right end, outside the pantry's kerb (core/hearth.ts WHIMSY), its arm
  *  turned so the basket hangs between the deck's end and the cellar hatch. */
@@ -190,10 +196,10 @@ const BARREL_SPOT = { x: WHIMSY.rainBarrel.x, z: WHIMSY.rainBarrel.z } as const;
 const CELLAR_SPOT = WHIMSY.cellar;
 const HATCH_R = 5.6;
 /** Standing stones at the back would hang off the diorama's back edge at the layout's radius: pull those in a little. */
-const stoneSpot = (at: number): [number, number] => {
-  const [x, z] = polar(at, STONE_R);
+const stoneSpot = (at: number, r: number = STONE_R): [number, number] => {
+  const [x, z] = polar(at, r);
   if (z >= 0) return [x, z];
-  return polar(at, (COURT.cz + 1.3) / -Math.sin(at * D2R) || STONE_R);
+  return polar(at, (COURT.cz + 1.3) / -Math.sin(at * D2R) || r);
 };
 
 // ---------- Gathering pieces by material ----------
@@ -398,6 +404,120 @@ function radialWillow(bin: Bin, a: number, r0: number, r1: number, inset: number
   );
 }
 
+// ---------- The slide: a way down from the bedroom deck (core/hearth.ts SLIDE, the rules' own) ----------
+
+/** The slide's polished chute: lighter than the planks, so it reads as its own thing by lightness. */
+const CHUTE = '#dcb98a';
+/** A smooth step from 0 to 1 as t goes from 0 to 1, flat before and after, its corners rounded over about `k`. */
+function softClamp(t: number, k: number): number {
+  const sp = (x: number): number => k * Math.log1p(Math.exp(x / k));
+  return clamp(sp(t) - sp(t - 1), 0, 1);
+}
+/** How high the slide's floor is (room units) this far along it from its top (`along`, room units; negative is back on
+ *  the deck, its lip). Straight down between, as the rules slide a critter, with its top and its foot rounded. */
+export function chuteY(along: number): number {
+  const run = Math.hypot(SLIDE.foot.x - SLIDE.top.x, SLIDE.foot.z - SLIDE.top.z);
+  const top = SLIDE.top.up + SURF;
+  const low = FLAG_TOP + 0.35;
+  return top - (top - low) * softClamp(along / run, 2.2 / run);
+}
+
+/**
+ * The slide, from the rules' SLIDE: a lip on the deck at the mouth in its rail, a straight U chute down to its foot on
+ * the courtyard floor with a short run-out, a willow rail along each side on posts, and a pair of legs under its low
+ * half (inside the rules' solid foot, where nobody walks under it).
+ */
+function chute(body: Bin, legs: Bin, rails: Bin): void {
+  const run = Math.hypot(SLIDE.foot.x - SLIDE.top.x, SLIDE.foot.z - SLIDE.top.z);
+  const dir = new Vector3(SLIDE.foot.x - SLIDE.top.x, 0, SLIDE.foot.z - SLIDE.top.z).normalize();
+  const side = new Vector3(-dir.z, 0, dir.x);
+  const W = SLIDE.wide / 2 - 0.9; // half the inside width
+  const D = 2.4; // how deep: low sides
+  const TH = 0.8; // the wood's thickness
+  const K = 1.1;
+  const from = -3.5;
+  const to = run + 3;
+  const steps = 34;
+  const ring: [number, number][] = [];
+  const n = 10;
+  const arc = (t: number, w: number, base: number): [number, number] => [w * (Math.sin(K * t) / Math.sin(K)), base + (D - base) * ((1 - Math.cos(K * t)) / (1 - Math.cos(K)))];
+  for (let i = 0; i <= n; i++) ring.push(arc(-1 + (2 * i) / n, W, 0));
+  ring.push([W + TH * 0.5, D + TH * 0.45]);
+  for (let i = n; i >= 0; i--) ring.push(arc(-1 + (2 * i) / n, W + TH, -TH));
+  ring.push([-(W + TH * 0.5), D + TH * 0.45]);
+  const centre = (along: number): Vector3 => new Vector3(SLIDE.top.x + dir.x * along, chuteY(along), SLIDE.top.z + dir.z * along);
+  const pos: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const along = from + ((to - from) * i) / steps;
+    const o = centre(along);
+    const t = centre(along + 0.05).sub(centre(along - 0.05)).normalize();
+    const up = new Vector3().crossVectors(t, side).normalize();
+    if (up.y < 0) up.negate();
+    for (const [sx, h] of ring) pos.push(o.x + side.x * sx + up.x * h, o.y + up.y * h, o.z + side.z * sx + up.z * h);
+  }
+  const m = ring.length;
+  const idx: number[] = [];
+  for (let i = 0; i < steps; i++)
+    for (let j = 0; j < m; j++) {
+      const a = i * m + j;
+      const b = i * m + ((j + 1) % m);
+      idx.push(a, a + m, b, b, a + m, b + m);
+    }
+  // (The two ends: the wood's cut edge closed, the trough left open.)
+  const outerOf = (k: number): number => n + 2 + (n - k);
+  for (const i of [0, steps]) {
+    const base = i * m;
+    for (let k = 0; k < n; k++) idx.push(base + k, base + k + 1, base + outerOf(k + 1), base + k, base + outerOf(k + 1), base + outerOf(k));
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // (The floor's inside should face up: turn every face round if it came out facing down.)
+  if (g.getAttribute('normal').getY((steps >> 1) * m + (n >> 1)) < 0) {
+    for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2]!, idx[i + 1]!];
+    g.setIndex(idx);
+    g.computeVertexNormals();
+  }
+  const wood = new Color(CHUTE);
+  body.add(g, (p, nn, out) => lit(wood, 0.03 * wave(p.x * 0.8, p.z * 0.8) + (nn.y > 0.6 ? 0.04 : -0.04), out));
+
+  // A willow rail along each side, on short posts from the rim, from the lip to the run-out.
+  const RAIL = 4.2;
+  const withy = new Color(WILLOW);
+  const stake = new Color(STAKE);
+  for (const s of [-1, 1]) {
+    const rim = (along: number): Vector3 => centre(along).addScaledVector(side, s * (W + TH * 0.5)).add(new Vector3(0, D + TH * 0.4, 0));
+    const pts: [number, number, number][] = [];
+    for (let i = 0; i <= 16; i++) {
+      const a = from + 0.6 + ((run + 1.5 - from - 0.6) * i) / 16;
+      const p = rim(a);
+      pts.push([p.x, p.y + RAIL, p.z]);
+    }
+    rails.add(tube(pts, 0.42, 0.42, 5, 32), (p, _n, out) => lit(withy, 0.05 + 0.04 * wave(p.x * 2, p.z * 2), out));
+    for (let k = 0; k <= 5; k++) {
+      const a = from + 0.6 + ((run + 1.5 - from - 0.6) * k) / 5;
+      const p = rim(a);
+      rails.add(new CapsuleGeometry(0.38, RAIL, 1, 5), lit(stake, (hash(k + s * 9 + 700) - 0.5) * 0.1, new Color()).getStyle(), tf(p.x, p.y + RAIL / 2, p.z));
+    }
+  }
+  // Two legs under its low half, braced across.
+  {
+    const along = run * 0.62;
+    const o = centre(along);
+    const bark = new Color(BARK);
+    const top = o.y - TH - 0.2;
+    for (const s of [-1, 1]) {
+      const x = o.x + side.x * s * (W - 0.6);
+      const z = o.z + side.z * s * (W - 0.6);
+      legs.add(tube([[x, -0.3, z], [x, top * 0.5, z], [x, top, z]], POLES.thick * 0.8, POLES.thick * 0.7, 7, 4), (p, _n, out) => lit(bark, 0.04 * wave(p.y * 2, p.x), out));
+    }
+    const a = o.clone().addScaledVector(side, -(W - 0.6));
+    const b = o.clone().addScaledVector(side, W - 0.6);
+    legs.add(tube([[a.x, top * 0.55, a.z], [(a.x + b.x) / 2, top * 0.55 - 0.2, (a.z + b.z) / 2], [b.x, top * 0.55, b.z]], 0.5, 0.45, 6, 6), (p, _n, out) => lit(bark, 0.02 * wave(p.x, p.z), out));
+  }
+}
+
 // ---------- Planks, poles, braces ----------
 
 /** Triangles pushed so each faces away from `centre` (the pieces here are all near enough round or boxy for that). */
@@ -558,6 +678,12 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     crown: new Bin(clay(0.88)),
     iron: new Bin(clay(0.6)),
     glow: new Bin(new MeshBasicMaterial({ color: '#ffffff', vertexColors: true }), false, false),
+    // The platforms (HH, Rob's "platforms don't turn translucent"): the decks' planks, the logs right under them, their
+    // rails and the slide, in their own meshes, so the game's page can fade them apart from the rest.
+    deck: new Bin(clay(0.88)),
+    deckBeam: new Bin(clay(0.9)),
+    deckRail: new Bin(clay(0.85)),
+    chute: new Bin(Object.assign(clay(0.55), { side: DoubleSide })),
   };
   const stoneC = new Color(FLAG);
   const barkC = new Color(BARK);
@@ -628,8 +754,8 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     }
   };
   // The courtyard floor, out to COURT.floor, and the pantry's paving out to its kerb.
-  pave([11.4, 16, 21.6, COURT.floor], 0, 360, 6, 1);
-  pave([GROUND.pantry.r0, 30, 36, 42, 48.5, GROUND.pantry.r1 - 2.4], GROUND.pantry.from, GROUND.pantry.to, 6.5, 2);
+  pave([11.4, 16, 21.6, 27.8, COURT.floor], 0, 360, 6, 1);
+  pave([GROUND.pantry.r0, 42, 50, 58, 67, GROUND.pantry.r1 - 2.4], GROUND.pantry.from, GROUND.pantry.to, 6.5, 2);
 
   // The playroom's floor, under the bedroom deck: soft packed earth, worn smooth where the critters play, moss creeping
   // in from the edges and round the back. (Its inner edge runs under the courtyard's flagstones.)
@@ -780,11 +906,11 @@ export function buildHearth(opts: HearthOptions = {}): Group {
 
   {
     const W = 2.8;
-    planks(bins.plank, R.from, R.to, R.r0, R.r1, W, 1);
-    planks(bins.plank, L.from, L.to, L.r0, L.r1, W, 2);
-    planks(bins.plank, R2.from, R2.to, R2.r0, R2.r1, W, 3);
-    planks(bins.plank, BED.from, BED.to, BED.r0, BED_MID, W, 4);
-    planks(bins.plank, BED.from, BED.to, BED_MID, BED.r1, W, 5);
+    planks(bins.deck, R.from, R.to, R.r0, R.r1, W, 1);
+    planks(bins.deck, L.from, L.to, L.r0, L.r1, W, 2);
+    planks(bins.deck, R2.from, R2.to, R2.r0, R2.r1, W, 3);
+    planks(bins.deck, BED.from, BED.to, BED.r0, BED_MID, W, 4);
+    planks(bins.deck, BED.from, BED.to, BED_MID, BED.r1, W, 5);
 
     // The ramp's foot rests on a flat stone sill, worn smooth, at the courtyard's edge.
     {
@@ -802,8 +928,8 @@ export function buildHearth(opts: HearthOptions = {}): Group {
         const [x, z] = polar(a, r + (hash(seed + i) - 0.5) * 0.25);
         pts.push([x, y(a), z]);
       }
-      bins.bark.add(tube(pts, BEAM_R, BEAM_R * 0.9, 7, Math.ceil(n * 1.3)), barkPaint);
-      for (const e of [pts[0]!, pts[pts.length - 1]!]) bins.bark.add(new SphereGeometry(BEAM_R * 0.92, 7, 5), barkPaint, tf(e[0], e[1], e[2]));
+      bins.deckBeam.add(tube(pts, BEAM_R, BEAM_R * 0.9, 7, Math.ceil(n * 1.3)), barkPaint);
+      for (const e of [pts[0]!, pts[pts.length - 1]!]) bins.deckBeam.add(new SphereGeometry(BEAM_R * 0.92, 7, 5), barkPaint, tf(e[0], e[1], e[2]));
     };
     bearer(SP_IN, R.from + 1, HANGERS[0] + 1, 1);
     bearer(SP_OUT, R.from + 1, R2.to - 0.4, 2);
@@ -908,8 +1034,8 @@ export function buildHearth(opts: HearthOptions = {}): Group {
       const [x0, z0] = polar(a, r0);
       const [x1, z1] = polar(a, r1);
       const [xm, zm] = polar(a, (r0 + r1) / 2);
-      bins.bark.add(tube([[x0, tieY, z0], [xm, tieY - 0.15, zm], [x1, tieY, z1]], TIE_R, TIE_R * 0.9, 7, 10), barkPaint);
-      bins.bark.add(new SphereGeometry(TIE_R * 0.92, 7, 5), barkPaint, tf(x0, tieY, z0));
+      bins.deckBeam.add(tube([[x0, tieY, z0], [xm, tieY - 0.15, zm], [x1, tieY, z1]], TIE_R, TIE_R * 0.9, 7, 10), barkPaint);
+      bins.deckBeam.add(new SphereGeometry(TIE_R * 0.92, 7, 5), barkPaint, tf(x0, tieY, z0));
       // Lashed where each bearer crosses it.
       for (const r of [BED_IN, BED_MID, BED_OUT]) {
         if (r > r1) continue;
@@ -985,18 +1111,18 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     const IN = 0.9;
     const atTrunk = (x: number, z: number): boolean => Math.hypot(x - HOLE.x, z - HOLE.z) < HOLE.r + 1.6;
     const foot = R.from + 3; // (the ramp's foot, at the ground, is its way in)
-    arcWillow(bins.willow, R.r0 + IN, foot, R.to, 11);
-    arcWillow(bins.willow, R.r1 - IN, foot, R.to, 21, inSlide);
-    arcWillow(bins.willow, L.r0 + IN, L.from, L.to, 31);
-    arcWillow(bins.willow, L.r1 - IN, L.from, L.to, 41, inSlide);
-    arcWillow(bins.willow, R2.r0 + IN, R2.from, R2.to, 51);
-    arcWillow(bins.willow, R2.r1 - IN, R2.from, R2.to, 61);
-    arcWillow(bins.willow, BED.r0 + IN, BED.from, BED.to, 71);
-    arcWillow(bins.willow, BED.r1 - IN, BED.from, BED.to, 81, atTrunk);
+    arcWillow(bins.deckRail, R.r0 + IN, foot, R.to, 11);
+    arcWillow(bins.deckRail, R.r1 - IN, foot, R.to, 21, inSlide);
+    arcWillow(bins.deckRail, L.r0 + IN, L.from, L.to, 31);
+    arcWillow(bins.deckRail, L.r1 - IN, L.from, L.to, 41, inSlide);
+    arcWillow(bins.deckRail, R2.r0 + IN, R2.from, R2.to, 51);
+    arcWillow(bins.deckRail, R2.r1 - IN, R2.from, R2.to, 61);
+    arcWillow(bins.deckRail, BED.r0 + IN, BED.from, BED.to, 71);
+    arcWillow(bins.deckRail, BED.r1 - IN, BED.from, BED.to, 81, atTrunk);
     // Short rails across the steps in width: the landing is wider than the ramps, ramp2 wider than the bed's outer edge.
     const jog = (a: number, r0: number, r1: number, seed: number): void => {
       const [x, z] = polar(a, (r0 + r1) / 2);
-      if (!inSlide(x, z)) radialWillow(bins.willow, a, r0, r1, 0, seed);
+      if (!inSlide(x, z)) radialWillow(bins.deckRail, a, r0, r1, 0, seed);
     };
     jog(L.from, L.r0 + IN, R.r0 + IN, 91);
     jog(L.from, R.r1 - IN, L.r1 - IN, 93);
@@ -1004,8 +1130,13 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     jog(L.to, R2.r1 - IN, L.r1 - IN, 97);
     jog(BED.from, BED.r1 - IN, R2.r1 - IN, 99);
     // Across the bedroom's open side where it starts (from its inner edge to where ramp2 comes in), and its right end.
-    radialWillow(bins.willow, BED.from, BED.r0 + IN, R2.r0 + IN, IN, 101);
-    radialWillow(bins.willow, BED.to, BED.r0 + IN, BED.r1 - IN, -IN, 103);
+    radialWillow(bins.deckRail, BED.from, BED.r0 + IN, R2.r0 + IN, IN, 101);
+    // (Its right end has the slide's mouth in it: the rail stops either side of the chute.)
+    const mouth = Math.hypot(SLIDE.top.x - COURT.cx, SLIDE.top.z - COURT.cz);
+    const gap = SLIDE.wide / 2 + 0.6;
+    radialWillow(bins.deckRail, BED.to, BED.r0 + IN, mouth - gap, -IN, 103);
+    radialWillow(bins.deckRail, BED.to, mouth + gap, BED.r1 - IN, -IN, 105);
+    chute(bins.chute, bins.deckBeam, bins.deckRail);
   }
 
   // ---------- 5. Standing stones: tall, rounded, leaning a little, each its own lightness ----------
@@ -1015,7 +1146,7 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     return lumpy(lathe(smooth([[0, -1.5], [B * 0.95, -1.5], [B, high * 0.1], [B * 0.97, high * 0.35], [B * 0.85, high * 0.6], [B * 0.62, high * 0.82], [B * 0.3, high * 0.96], [0, high]], 14), 14), 0.3, 0.35, seed);
   };
   STONES.forEach((s, k) => {
-    const [x, z] = stoneSpot(s.at);
+    const [x, z] = stoneSpot(s.at, s.r);
     const lean = 0.05 + hash(k + 200) * 0.05;
     const m = mul(tf(x, 0, z), turnY(Math.PI / 2 - s.at * D2R), turnX(lean), turnZ((hash(k + 210) - 0.5) * 0.12), tf(0, 0, 0, 0, 0, 0, [1, 1, 0.72]));
     const own = [0.06, -0.05, 0.1, -0.08, 0.02, -0.11][k % 6]!;
@@ -1054,11 +1185,11 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     // Branches out under the crown: one carries the jar lantern over the landing, one reaches out to the rain chain.
     const CL = crownLantern();
     const branches: [number, number, number][][] = [
-      [[T.x - 2, 44, T.z + 5], [72, 50, 32], [57, 49.4, 54], [CL.x, CL.y + LANTERN_DROP, CL.z]],
-      [[T.x, 52, T.z + 11], [T.x, 55.5, 36], [T.x + 1, 55, 52]],
-      [[T.x - 2, 48, T.z + 6], [72, 51, 12], [60, 50, 6]],
-      [[T.x + 2, 48, T.z + 6], [108, 51, 12], [120, 50, 6]],
-      [[T.x + 3, 45, T.z + 6], [118, 48.5, 18], [140, 47, 26], [BARREL_SPOT.x, WHIMSY.rainBarrel.chain + 1.4, BARREL_SPOT.z]],
+      [[T.x - 2, 44, T.z + 5], [ox(72), 50, oz(32)], [ox(57), 49.4, oz(54)], [CL.x, CL.y + LANTERN_DROP, CL.z]],
+      [[T.x, 52, T.z + 11], [T.x, 55.5, oz(36)], [T.x + 1, 55, oz(52)]],
+      [[T.x - 2, 48, T.z + 6], [ox(72), 51, oz(12)], [ox(60), 50, oz(6)]],
+      [[T.x + 2, 48, T.z + 6], [ox(108), 51, oz(12)], [ox(120), 50, oz(6)]],
+      [[T.x + 3, 45, T.z + 6], [ox(118), 48.5, oz(18)], [ox(140), 47, oz(26)], [BARREL_SPOT.x, WHIMSY.rainBarrel.chain + 1.4, BARREL_SPOT.z]],
     ];
     // Four reach out over the bedroom deck's inner edge, each holding one of its ropes.
     HANGERS.forEach((a, k) => {
@@ -1079,10 +1210,10 @@ export function buildHearth(opts: HearthOptions = {}): Group {
 
     // Roots over the back corners, half sunk in the grass, round the standing stones.
     const roots: [number, number, number][][] = [
-      [[T.x - 5, 1.2, T.z - 5], [72, 0.6, 1.0], [56, 0.45, 1.4], [36, 0.35, 5], [14, 0.25, 9]],
-      [[T.x + 5, 1.2, T.z - 5], [110, 0.6, 1.0], [126, 0.45, 2.4], [148, 0.35, 7], [170, 0.25, 12]],
-      [[T.x - 3, 1.0, T.z - 5.5], [81, 0.5, 0.8], [74, 0.3, 0.7]],
-      [[T.x + 3, 1.0, T.z - 5.5], [100, 0.5, 0.9], [110, 0.3, 1.2]],
+      [[T.x - 5, 1.2, T.z - 5], [ox(72), 0.6, oz(1.0)], [ox(56), 0.45, oz(1.4)], [ox(36), 0.35, oz(5)], [ox(14), 0.25, oz(9)]],
+      [[T.x + 5, 1.2, T.z - 5], [ox(110), 0.6, oz(1.0)], [ox(126), 0.45, oz(2.4)], [ox(148), 0.35, oz(7)], [ox(170), 0.25, oz(12)]],
+      [[T.x - 3, 1.0, T.z - 5.5], [ox(81), 0.5, oz(0.8)], [ox(74), 0.3, oz(0.7)]],
+      [[T.x + 3, 1.0, T.z - 5.5], [ox(100), 0.5, oz(0.9)], [ox(110), 0.3, oz(1.2)]],
     ];
     roots.forEach((r, k) => {
       bins.bark.add(tube(r, k < 2 ? 2.4 : 1.6, 0.35, 7, k < 2 ? 22 : 10), barkPaint);
@@ -1093,16 +1224,16 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     // The crown: one wide soft dome and a ring of lobes round it, higher in the middle, the underside clear of the
     // lanterns; a small lobe out at the rain chain's branch.
     const leaf = new Color(LEAF);
-    const lobes: { x: number; y: number; z: number; r: number; v: number }[] = [{ x: T.crownX, y: T.crownY - 1, z: T.crownZ, r: 30, v: 11 }];
+    const lobes: { x: number; y: number; z: number; r: number; v: number }[] = [{ x: T.crownX, y: T.crownY - 1, z: T.crownZ, r: 30 * CROWN, v: 11 }];
     for (let k = 0; k < 8; k++) {
       const a = (k * 45 + 22.5) * D2R;
-      lobes.push({ x: T.crownX + 33 * Math.cos(a), y: T.crownY - 7 + hash(k + 300) * 2, z: T.crownZ + 33 * Math.sin(a), r: 17 + hash(k + 310) * 2, v: 9.5 });
+      lobes.push({ x: T.crownX + 33 * CROWN * Math.cos(a), y: T.crownY - 7 + hash(k + 300) * 2, z: T.crownZ + 33 * CROWN * Math.sin(a), r: (17 + hash(k + 310) * 2) * CROWN, v: 9.5 });
     }
     for (let k = 0; k < 5; k++) {
       const a = (k * 72 + 10) * D2R;
-      lobes.push({ x: T.crownX + 17 * Math.cos(a), y: T.crownY + 4, z: T.crownZ + 17 * Math.sin(a), r: 13, v: 7.5 });
+      lobes.push({ x: T.crownX + 17 * CROWN * Math.cos(a), y: T.crownY + 4, z: T.crownZ + 17 * CROWN * Math.sin(a), r: 13 * CROWN, v: 7.5 });
     }
-    lobes.push({ x: 141, y: 54, z: 28, r: 11, v: 7 });
+    lobes.push({ x: ox(141), y: 54, z: oz(28), r: 11, v: 7 });
     // A small leafy tuft where the lantern's branch reaches out past the crown, over the landing.
     lobes.push({ x: CL.x + 3, y: CL.y + LANTERN_DROP + 5, z: CL.z - 3, r: 9, v: 5.5 });
     lobes.forEach((l, k) => {
@@ -1137,6 +1268,7 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     const m = bin.mesh();
     if (m) {
       m.name = `hearth-${name}`;
+      if (name.startsWith('deck') || name === 'chute') m.userData.platform = true;
       frame.add(m);
     }
   }
@@ -1292,14 +1424,6 @@ function dress(hearth: Group, gameDraws: boolean): Box[] {
 
   {
     const w = WHIMSY;
-    // The slide: its foot on the grass, turned to face its top on the landing's outer edge, its lip on the planks.
-    const dx = SLIDE_TOP.x - SLIDE_FOOT.x;
-    const dz = SLIDE_TOP.z - SLIDE_FOOT.z;
-    const sl = slide(Math.hypot(dx, dz), w.slide.topY + SURF + 0.1);
-    place(sl, SLIDE_FOOT.x, SLIDE_FOOT.z, 0);
-    sl.rotation.y = Math.atan2(-dx, -dz);
-    hearth.add(sl);
-
     w.stools.forEach((s, k) => {
       const g = mushroomStool(k);
       place(g, s.x, s.z, FLAG_TOP);

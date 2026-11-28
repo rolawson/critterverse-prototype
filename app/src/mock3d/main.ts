@@ -41,8 +41,8 @@ sun.position.copy(centre).add(new Vector3(-18, 34, 14));
 sun.target.position.copy(centre);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-const reach = 30;
-Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 120 });
+const reach = 30 * 1.4;
+Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 170 });
 sun.shadow.radius = 4;
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
@@ -65,13 +65,13 @@ scene.add(buildGarden({ noFountain: true }));
 
 const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
 const VIEWS = {
-  whole: { x: 90, z: 140, y: 10, half: 27 },
-  hearth: { x: 90, z: 58, y: 14, half: 14 },
-  garden: { x: 90, z: 196, y: 6, half: 17 },
+  whole: { x: 126, z: 160, y: 10, half: 37 },
+  hearth: { x: 126, z: 84, y: 14, half: 19 },
+  garden: { x: 126, z: 244, y: 6, half: 23 },
 } as const;
 type ViewName = keyof typeof VIEWS;
 const target = new Vector3();
-let half = 27;
+let half = 37;
 let yaw = Number(asked.get('yaw')) || 0;
 let pitch = Math.min(1.45, Math.max(0.2, Number(asked.get('pitch')) || 0.62));
 let zoom = Math.min(4, Math.max(0.5, Number(asked.get('zoom')) || 1));

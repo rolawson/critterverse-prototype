@@ -13,14 +13,20 @@ import { Group } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildGarden } from '../mock3d/garden.ts';
 import { buildHearth } from '../mock3d/hearth.ts';
-import { PLACE } from '../mock3d/layout.ts';
+import { COURT, DECKS, PLACE, SLIDE } from '../mock3d/layout.ts';
+import { chuteY, DECK_SURF } from '../mock3d/hearth.ts';
+import { alongArc, inArc } from '../core/hearth.ts';
 import { at, nightHooks, roofs, RU, tall } from '../mock3d/space.ts';
 
 export interface HearthScenery {
   /** The whole place, its middle along x at x 0 and its back at z 0 (room units times RU): the caller puts it in place. */
   group: GroupT;
-  /** Ease the crown toward faded or shown. `hidden`: points (in the group's parent's space) that must not be hidden by it. */
-  fade(camera: Camera, close: boolean, hidden: Vector3[], dt: number): void;
+  /** Ease the crown toward faded or shown. `hidden`: points (in the group's parent's space) that must not be hidden by it.
+   *  The platforms (the decks, the ramps, their rails and the slide) fade the same way when they would hide one of those
+   *  points, or when `under` (the camera looks in underneath the bedroom deck). */
+  fade(camera: Camera, close: boolean, hidden: Vector3[], dt: number, under?: boolean): void;
+  /** How many draws the platforms take, and how faded they are now (1 is whole), for checking. */
+  platforms: { meshes: number; shown(): number };
   /** How many meshes went into how many (for the phone's numbers). */
   merged: { from: number; to: number };
   dispose(): void;
@@ -28,6 +34,8 @@ export interface HearthScenery {
 
 /** How faded the crown gets: enough to see the deck and the critters through it, still plainly a canopy. */
 const FADED = 0.22;
+/** How faded the platforms get (HH, Rob: "platforms don't turn translucent to show what's beneath them"). */
+const PLATFORM_FADED = 0.25;
 
 /** A plain material (no picture on it): its colour can ride in the vertices, so every such piece of one finish merges. */
 function plain(m: Material): m is MeshStandardMaterial {
@@ -70,7 +78,7 @@ function mergeStatic(root: Group, keep: Set<Object3D>): { from: number; to: numb
   const m = new Matrix4();
   root.traverse((o) => {
     const mesh = o as Mesh;
-    if (!mesh.isMesh || keep.has(mesh) || (mesh as unknown as { isInstancedMesh?: boolean }).isInstancedMesh || (mesh as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh) return;
+    if (!mesh.isMesh || keep.has(mesh) || mesh.userData.platform || (mesh as unknown as { isInstancedMesh?: boolean }).isInstancedMesh || (mesh as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh) return;
     if (Array.isArray(mesh.material) || !plain(mesh.material) || Object.keys(mesh.geometry.morphAttributes).length) return;
     m.multiplyMatrices(toRoot, mesh.matrixWorld);
     // (A mirrored piece would come out inside out: it stays as it is.)
@@ -146,6 +154,12 @@ export function buildHearthScenery(opts: { merge?: boolean; gardenShadows?: bool
   for (const l of lights) l.parent?.remove(l);
 
   const crown = (group.getObjectByName('hearth-crown') as Mesh | undefined) ?? null;
+  // The platforms: already merged by the mock-up into a mesh per finish (planks, the logs under them, rails, the slide),
+  // each with its own material, so they fade apart from the rest at no extra draws.
+  const platforms: Mesh[] = [];
+  group.traverse((o) => {
+    if ((o as Mesh).isMesh && o.userData.platform) platforms.push(o as Mesh);
+  });
   const merged = opts.merge === false ? { from: 0, to: 0 } : mergeStatic(group, new Set(crown ? [crown] : []));
 
   // The crown's own material, faded by easing its opacity. Its depth is still written, so its lobes hide one another
@@ -158,10 +172,84 @@ export function buildHearthScenery(opts: { merge?: boolean; gardenShadows?: bool
   let blockedAt = -1;
   let blocked = false;
   let frame = 0;
+  // (Whether a platform hides a point: walked from the point toward the camera a room unit at a time, in room units, by
+  // the platforms' own shapes from the rules (core/hearth.ts), not by their triangles: cheap enough for a phone.)
+  const spiral = [DECKS.ramp1, DECKS.landing, DECKS.ramp2, DECKS.bed] as const;
+  const slideRun = Math.hypot(SLIDE.foot.x - SLIDE.top.x, SLIDE.foot.z - SLIDE.top.z);
+  const slideDir = { x: (SLIDE.foot.x - SLIDE.top.x) / slideRun, z: (SLIDE.foot.z - SLIDE.top.z) / slideRun };
+  const RAIL = 6.5;
+  const coversAt = (x: number, y: number, z: number): boolean => {
+    for (const d of spiral) {
+      if (!inArc(d, x, z, COURT.cx, COURT.cz)) continue;
+      const t = d.y0 === d.y1 ? 0 : Math.min(1, Math.max(0, alongArc(d, x, z)));
+      const surf = d.y0 + (d.y1 - d.y0) * t + DECK_SURF;
+      const r = Math.hypot(x - COURT.cx, z - COURT.cz);
+      const edge = r - d.r0 < 1.6 || d.r1 - r < 1.6;
+      if (y > surf - 2.6 && y < surf + (edge ? RAIL : 0.3)) return true;
+    }
+    const dx = x - SLIDE.top.x;
+    const dz = z - SLIDE.top.z;
+    const along = dx * slideDir.x + dz * slideDir.z;
+    const across = Math.abs(dz * slideDir.x - dx * slideDir.z);
+    if (along > -3.5 && along < slideRun + 3 && across < SLIDE.wide / 2 + 0.5) {
+      const floor = chuteY(along);
+      if (y > floor - 1 && y < floor + (across > SLIDE.wide / 2 - 1.5 ? 7.5 : 1.5)) return true;
+    }
+    return false;
+  };
+  const back = new Vector3();
+  const platformMats = platforms.map((m) => m.material as MeshStandardMaterial);
+  let platShown = 1;
+  let platBlocked = false;
+  let platAt = -1;
+  let platFrame = 0;
+  const hides = (camera: Camera, hidden: Vector3[]): boolean => {
+    camera.getWorldDirection(back).negate();
+    for (const p of hidden) {
+      local.copy(p);
+      group.parent?.localToWorld(local);
+      group.worldToLocal(local);
+      // (In room units: the group's middle along x is the place's middle, its back at z 0.)
+      let x = local.x / RU + PLACE.width / 2;
+      let y = local.y / RU;
+      let z = local.z / RU;
+      for (let k = 0; k < 220 && y < 42; k++) {
+        x += back.x;
+        y += back.y;
+        z += back.z;
+        if (k > 1 && coversAt(x, y, z)) return true;
+      }
+    }
+    return false;
+  };
+  const fadePlatforms = (camera: Camera, hidden: Vector3[], dt: number, under: boolean): void => {
+    if (platforms.length === 0) return;
+    if (platFrame++ % 6 === 0) {
+      platBlocked = hides(camera, hidden);
+      if (platBlocked) platAt = performance.now();
+    }
+    const want = under || platBlocked || performance.now() - platAt < 1200 ? PLATFORM_FADED : 1;
+    platShown += (want - platShown) * Math.min(1, dt * 4);
+    if (Math.abs(want - platShown) < 0.005) platShown = want;
+    const see = platShown < 0.995;
+    for (let i = 0; i < platforms.length; i++) {
+      const mat = platformMats[i]!;
+      if (mat.transparent !== see) {
+        mat.transparent = see;
+        mat.needsUpdate = true;
+      }
+      mat.opacity = see ? platShown : 1;
+      // (Faded, they no longer hide what is under them from the sun's point of view either: a faint deck, a faint shadow.)
+      platforms[i]!.castShadow = !see || platShown > 0.6;
+      platforms[i]!.renderOrder = see ? 2 : 0;
+    }
+  };
   return {
     group,
     merged,
-    fade(camera: Camera, close: boolean, hidden: Vector3[], dt: number): void {
+    platforms: { meshes: platforms.length, shown: () => platShown },
+    fade(camera: Camera, close: boolean, hidden: Vector3[], dt: number, under = false): void {
+      fadePlatforms(camera, hidden, dt, under);
       if (!crown || !crownMat) return;
       // (Whether it hides a critter or the selected thing: a line from each toward the camera, a few times a second.)
       if (!close && frame++ % 6 === 0) {

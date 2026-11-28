@@ -14,6 +14,7 @@
 import { BoxGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, Shape, ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import type { BufferGeometry, Camera, Material, Texture } from 'three';
 import { CLASSES, FLOOR, living, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches } from '../core/index.ts';
+import { SLIDING } from '../core/world.ts';
 import { apart } from '../core/place.ts';
 import { standOnUnder } from '../core/room.ts';
 import { STOOP_DEPTH_HALF, wallSpotIndex } from '../core/world.ts';
@@ -22,8 +23,8 @@ import { givesOffAll, goesWith, togethers } from '../core/reach.ts';
 import { poseFor, selectedOf } from '../view/render/critter.ts';
 import { drawReach, noteTap } from '../view/render/reach.ts';
 import { BED_TOP, FLOOR_Y, PX_PER_UNIT, TRAMPOLINE_TOP, pxToRoom, roomToPx, view, worldWidthPx } from '../view/render/stage.ts';
-import { COURT, DECKS, FENCE, inArc } from '../core/hearth.ts';
-import { DECK_SURF } from '../mock3d/hearth.ts';
+import { COURT, DECKS, FENCE, inArc, slideDistance } from '../core/hearth.ts';
+import { chuteY, DECK_SURF } from '../mock3d/hearth.ts';
 import { buildHearthScenery } from './hearth3d.ts';
 import { drawThing, heldLift } from '../view/render/things.ts';
 import { buildCritter } from './critter3d.ts';
@@ -163,8 +164,12 @@ export interface Room3D {
   hearth: boolean;
   /** Where on the ground a thing put down at (x, z) comes down (units here): inside the walls, or in the Hearth inside the fence and off the ramp. */
   floorSpot(x: number, z: number): { x: number; z: number };
-  /** Before each picture (HH): the tree's crown fades when the camera is close, or when it would hide a critter or the selected thing. */
-  look(camera: Camera, close: boolean, dt: number): void;
+  /** Before each picture (HH): the tree's crown fades when the camera is close, or when it would hide a critter or the
+   *  selected thing; the platforms fade when they would hide those, the thing in the hand or `also` (the tapped thing),
+   *  or when `under` (the camera low, looking in under the deck). */
+  look(camera: Camera, close: boolean, dt: number, under?: boolean, also?: { x: number; y: number; z: number }[]): void;
+  /** HH: how many draws the platforms take and how whole they are now, for checking. */
+  platforms: { meshes: number; shown(): number } | null;
   /** The phone's numbers (HH): how many scenery meshes were merged into how many. */
   merged: { from: number; to: number } | null;
   dispose(): void;
@@ -1158,6 +1163,9 @@ export function buildRoom(s: SimState): Room3D {
         const pose = poseFor(s, roomToPx(me.pet.x), time, self.listening, me);
         // (HH: the Hearth's way up is a ramp, not a ladder: it walks up it.)
         if (hearthy && me.pet.perch === LADDER && pose.puppet.action === 'climbing') pose.puppet.action = 'walking';
+        // (HH: down the slide, it rides it with the flat puppet's own joy, its jumping pose: arms up, the glad face.)
+        const sliding = hearthy && !!room.slide && me.pet.perch === LADDER && me.pet.ladder === SLIDING;
+        if (sliding) pose.puppet.action = 'jumping';
         let live = lives.get(me.id);
         if (!live) {
           // (Its own material: each critter's called ring fades on its own.)
@@ -1185,7 +1193,10 @@ export function buildRoom(s: SimState): Room3D {
         // (RR, a room with depth, on the floor: how high the rules have it, which is the bed's or the trampoline's top
         // whenever it is on one, eased with a little hop. The flat game's guesses above are not needed there.)
         // (HH: in the Hearth, on the ramp and the bedroom deck too, where `up` is the planks' height there.)
-        const ruled = deep && me.pet.perch === FLOOR ? stepUp(live, me.pet.up * RU, dt) : hearthy && me.pet.perch < 0 ? stepUp(live, me.pet.up * RU + (me.pet.up > 0.5 ? deckTop : 0), dt) : null;
+        // (HH: on the slide, on its chute's floor where it is drawn, as the scenery draws it, with no easing: it is fast.)
+        const chute = sliding ? chuteY(slideDistance(room.slide!, pxToRoom(live.x * PX), roomZ(live.z))) * RU : null;
+        if (chute !== null) live.up = { now: chute, from: chute, to: chute };
+        const ruled = chute !== null ? chute : deep && me.pet.perch === FLOOR ? stepUp(live, me.pet.up * RU, dt) : hearthy && me.pet.perch < 0 ? stepUp(live, me.pet.up * RU + (me.pet.up > 0.5 ? deckTop : 0), dt) : null;
         live.z += (depthOf(me, s) - live.z) * ease;
         // Which way it is going over the floor, from how it just moved (the rules only say left or right).
         const went = Math.hypot(live.x - wasX, live.z - wasZ);
@@ -1308,6 +1319,7 @@ export function buildRoom(s: SimState): Room3D {
     focus: () => focus,
     hearth: hearthy,
     merged: scenery?.merged ?? null,
+    platforms: scenery?.platforms ?? null,
     floorSpot(x: number, z: number): { x: number; z: number } {
       if (!hearthy) return { x: Math.min(width - 0.3, Math.max(0.3, x)), z: Math.min(ROOM_DEPTH - 0.3, Math.max(0.3, z)) };
       // (Inside the fence, and in from the courtyard's sides and back.)
@@ -1323,7 +1335,7 @@ export function buildRoom(s: SimState): Room3D {
       }
       return { x: X(rx), z: Z(rz) };
     },
-    look(camera: Camera, close: boolean, dt: number): void {
+    look(camera: Camera, close: boolean, dt: number, under = false, also: { x: number; y: number; z: number }[] = []): void {
       if (!scenery) return;
       // (What it must not hide: every critter, the thing the selected one is looking at, and the thing in the hand.)
       const keep: Vector3[] = [];
@@ -1335,7 +1347,8 @@ export function buildRoom(s: SimState): Room3D {
         const t = id === undefined ? undefined : spots.get(id);
         if (t) keep.push(new Vector3(t.x, t.y, t.z));
       }
-      scenery.fade(camera, close, keep, dt);
+      for (const p of also) keep.push(new Vector3(p.x, p.y, p.z));
+      scenery.fade(camera, close, keep, dt, under);
     },
     roomZ,
     floorZ: Z,

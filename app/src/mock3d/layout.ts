@@ -2,15 +2,30 @@
 // room units. Look only: nothing here is the game. Every builder of the mock-up reads its spots from this one file, so
 // the Hearth, the Garden and the plants line up.
 //
-// x runs 0 to 180, left to right as seen from the front (the camera's usual side).
+// x runs 0 to 252, left to right as seen from the front (the camera's usual side).
 // (The first mock-up's bungalow Hearth, 11/28 morning, is in git history: commit 515ab32.)
-// z runs from the Hearth's back wall (0) toward the front gate (270). The Hearth is z 0 to 120, the Garden 120 to 270.
+// z runs from the Hearth's back wall (0) toward the front gate (319). The Hearth is z 0 to 169 (its fence), the Garden 169 to 319.
+// (HH, 11/28: the Hearth is 1.4 times bigger than the first mock-up's 180 by 120; the Garden, first drawn 180 wide, now
+// spans the same width and sits behind the fence. Its spots below are written at the first size and mapped by `gx`/`gz`.)
 // y is height above the ground. A critter is about 12 high and 12 across.
 
-import { LEVELS, TORCH_POST } from '../core/hearth.ts';
+import { COURT, DECKS, FENCE, LEVELS, SLIDE, TORCH_POST, WHIMSY as CORE_WHIMSY, polar } from '../core/hearth.ts';
 import { ROOMS } from '../core/world.ts';
 
-export const PLACE = { width: 180, depth: 270, hearthDepth: 120 } as const;
+/** The Garden's depth, from the fence back to the front hedge. */
+const GARDEN_DEPTH = 150;
+export const PLACE = { width: 252, depth: FENCE.z + GARDEN_DEPTH, hearthDepth: FENCE.z } as const;
+
+/** The first mock-up's size (a Hearth 180 wide and 120 deep, then the Garden), which the Garden's spots are written at. */
+const OLD = { width: 180, hearthDepth: 120 } as const;
+const STRETCH = PLACE.width / OLD.width;
+/** A Garden x written at the first size, in the room now (wider by the Hearth's 1.4). */
+export const gx = (x: number): number => x * STRETCH;
+/** A Garden z written at the first size, in the room now (behind the fence instead of the old 120). */
+export const gz = (z: number): number => z + (PLACE.hearthDepth - OLD.hearthDepth);
+/** A Hearth spot written at the first size, kept round the Hearth's middle. */
+const hx = (x: number): number => COURT.cx + (x - OLD.width / 2) * STRETCH;
+const hz = (z: number): number => COURT.cz + (z - OLD.hearthDepth / 2) * STRETCH;
 
 
 export interface Rect {
@@ -19,6 +34,8 @@ export interface Rect {
   z0: number;
   z1: number;
 }
+/** A Garden rect written at the first size, in the room now. */
+export const gRect = (x0: number, x1: number, z0: number, z1: number): Rect => ({ x0: gx(x0), x1: gx(x1), z0: gz(z0), z1: gz(z1) });
 
 // ---------- The Hearth: a fire-ring courtyard (Rob, 11/28: "Fire-ring courtyard") ----------
 //
@@ -34,7 +51,13 @@ export interface Rect {
 
 // The Hearth's shape (LEVELS, COURT, Arc, DECKS, GROUND, STONES, STONE_R, TREE, FENCE, RUG, FISHBOWL) is rules data now,
 // shared with the game: core/hearth.ts. Re-exported here so every builder of the mock-up still reads it from this file.
-export { LEVELS, COURT, DECKS, GROUND, STONES, STONE_R, TREE, FENCE, RUG, FISHBOWL, WHIMSY } from '../core/hearth.ts';
+export { LEVELS, COURT, DECKS, GROUND, STONES, STONE_R, TREE, FENCE, RUG, FISHBOWL, SLIDE } from '../core/hearth.ts';
+/** The rules' whimsy, with the slide (rules data now, `SLIDE` and `ROOMS.hearth.slide`) in the mock-up's old shape, until
+ *  the mock-up draws it from `SLIDE` (HH, 11/28: the Hearth 1.4 times bigger, the slide a way down). */
+export const WHIMSY = {
+  ...CORE_WHIMSY,
+  slide: { topX: SLIDE.top.x, topZ: SLIDE.top.z, topY: SLIDE.top.up, footX: SLIDE.foot.x, footZ: SLIDE.foot.z },
+} as const;
 export type { Arc } from '../core/hearth.ts';
 /** Poles under the decks and ramps: about this far apart, lashed with crossed braces. Low stone footings under each. */
 export const POLES = { apart: 16, thick: 1.6 } as const;
@@ -94,22 +117,22 @@ export const HEARTH_THINGS: readonly Spot[] = [
 
 // ---------- The Garden ----------
 
-export const GARDEN = { z0: 120, z1: 270 } as const;
-/** Stepping stones from the porch step down the middle to the gate. */
-export const PATH = { x0: 82, x1: 98, z0: 124, z1: 266 } as const;
+export const GARDEN = { z0: FENCE.z, z1: PLACE.depth } as const;
+/** Stepping stones from the porch step down the middle to the gate, 16 wide, centred on the fence's gate. */
+export const PATH = { x0: FENCE.gate.x - 8, x1: FENCE.gate.x + 8, z0: gz(124), z1: gz(266) } as const;
 /** The gate in the front hedge: the future way out to the rest of Hearthstead, shut for now. */
-export const GATE = { x: 90, z: 270, wide: 20 } as const;
+export const GATE = { x: FENCE.gate.x, z: PLACE.depth, wide: 20 } as const;
 export const HEDGE = { high: 7, thick: 4 } as const;
-export const FOUNTAIN = { x: 66, z: 134 } as const;
-export const WATERING_CAN = { x: 54, z: 132 } as const;
+export const FOUNTAIN = { x: gx(66), z: gz(134) } as const;
+export const WATERING_CAN = { x: gx(54), z: gz(132) } as const;
 /** Potting bench, with three pots on it (an empty one, a rose, a dayflower) and the basket beside it. */
-export const BENCH = { x0: 108, x1: 134, z0: 126, z1: 134, y: 8 } as const;
+export const BENCH = { ...gRect(108, 134, 126, 134), y: 8 } as const;
 export const POTS: readonly { x: number; z: number; flower: 'none' | 'rose' | 'dayflower' }[] = [
-  { x: 112, z: 130, flower: 'none' },
-  { x: 121, z: 130, flower: 'rose' },
-  { x: 130, z: 130, flower: 'dayflower' },
+  { x: gx(112), z: gz(130), flower: 'none' },
+  { x: gx(121), z: gz(130), flower: 'rose' },
+  { x: gx(130), z: gz(130), flower: 'dayflower' },
 ];
-export const BASKET = { x: 142, z: 132 } as const;
+export const BASKET = { x: gx(142), z: gz(132) } as const;
 
 export type PlantKind = 'dayflower' | 'tomato' | 'brassica' | 'melon' | 'corn' | 'appletree' | 'rosebush' | 'datulip';
 /** Each plant's stages, first to last. The mock-up shows them side by side. */
@@ -132,27 +155,27 @@ export interface PlantSpot {
   z: number;
 }
 
-export const FLOWER_GARDEN: Rect = { x0: 4, x1: 78, z0: 142, z1: 222 };
-export const DATULIP_BED: Rect = { x0: 28, x1: 66, z0: 150, z1: 172 };
-export const VINE_GARDEN: Rect = { x0: 104, x1: 176, z0: 142, z1: 196 };
+export const FLOWER_GARDEN: Rect = gRect(4, 78, 142, 222);
+export const DATULIP_BED: Rect = gRect(28, 66, 150, 172);
+export const VINE_GARDEN: Rect = gRect(104, 176, 142, 196);
 /** One long trellis, its posts and arches along x, the tomatoes growing up it. */
-export const TRELLIS = { x0: 108, x1: 174, z: 150, high: 24 } as const;
-export const FARM: Rect = { x0: 104, x1: 176, z0: 206, z1: 266 };
+export const TRELLIS = { x0: gx(108), x1: gx(174), z: gz(150), high: 24 } as const;
+export const FARM: Rect = gRect(104, 176, 206, 266);
 /** The apple tree: trunk and round canopy. Some apples hang low enough for a critter (below about 18). */
-export const APPLE_TREE = { x: 40, z: 238, trunk: 5, canopy: 26, canopyY: 40 } as const;
+export const APPLE_TREE = { x: gx(40), z: gz(238), trunk: 5, canopy: 26, canopyY: 40 } as const;
 
 function row(kind: PlantKind, x: number, z0: number, z1: number, stages: readonly string[]): PlantSpot[] {
-  return stages.map((stage, i) => ({ kind, stage, x, z: z0 + ((z1 - z0) * i) / Math.max(1, stages.length - 1) }));
+  return stages.map((stage, i) => ({ kind, stage, x: gx(x), z: gz(z0 + ((z1 - z0) * i) / Math.max(1, stages.length - 1)) }));
 }
 
 /** Every plant in the mock-up, each kind with its stages side by side. */
 export const PLANTS: readonly PlantSpot[] = [
   ...row('dayflower', 10, 150, 214, PLANT_STAGES.dayflower),
-  ...PLANT_STAGES.datulip.map((stage, i) => ({ kind: 'datulip' as const, stage, x: 34 + i * 13, z: 161 })),
-  { kind: 'rosebush', stage: 'bloom', x: 66, z: 202 },
-  { kind: 'rosebush', stage: 'buds', x: 50, z: 210 },
-  ...PLANT_STAGES.tomato.map((stage, i) => ({ kind: 'tomato' as const, stage, x: 116 + i * 18, z: 152 })),
-  ...PLANT_STAGES.melon.map((stage, i) => ({ kind: 'melon' as const, stage, x: 114 + i * 18, z: 182 })),
+  ...PLANT_STAGES.datulip.map((stage, i) => ({ kind: 'datulip' as const, stage, x: gx(34 + i * 13), z: gz(161) })),
+  { kind: 'rosebush', stage: 'bloom', x: gx(66), z: gz(202) },
+  { kind: 'rosebush', stage: 'buds', x: gx(50), z: gz(210) },
+  ...PLANT_STAGES.tomato.map((stage, i) => ({ kind: 'tomato' as const, stage, x: gx(116 + i * 18), z: gz(152) })),
+  ...PLANT_STAGES.melon.map((stage, i) => ({ kind: 'melon' as const, stage, x: gx(114 + i * 18), z: gz(182) })),
   ...row('corn', 168, 212, 262, PLANT_STAGES.corn),
   ...row('corn', 157, 212, 262, PLANT_STAGES.corn),
   ...row('brassica', 140, 214, 258, PLANT_STAGES.brassica),
@@ -163,51 +186,55 @@ export const PLANTS: readonly PlantSpot[] = [
 export type ProduceKind = 'apple' | 'tomato' | 'cob' | 'melon' | 'seedbag' | 'rose' | 'dayflower' | 'honey';
 /** Loose things lying about: picked, fallen or in the basket. */
 export const PRODUCE: readonly { kind: ProduceKind; stage: string; x: number; z: number; y?: number }[] = [
-  { kind: 'apple', stage: 'unripe', x: 30, z: 256 },
-  { kind: 'apple', stage: 'ripe', x: 38, z: 260 },
-  { kind: 'apple', stage: 'overripe', x: 50, z: 258 },
-  { kind: 'tomato', stage: 'ripe', x: 142, z: 132, y: 3 },
-  { kind: 'cob', stage: 'ripe', x: 150, z: 240 },
-  { kind: 'honey', stage: 'full', x: 20, z: 262 },
+  { kind: 'apple', stage: 'unripe', x: gx(30), z: gz(256) },
+  { kind: 'apple', stage: 'ripe', x: gx(38), z: gz(260) },
+  { kind: 'apple', stage: 'overripe', x: gx(50), z: gz(258) },
+  { kind: 'tomato', stage: 'ripe', x: gx(142), z: gz(132), y: 3 },
+  { kind: 'cob', stage: 'ripe', x: gx(150), z: gz(240) },
+  { kind: 'honey', stage: 'full', x: gx(20), z: gz(262) },
 ];
 
 export type AnimalKind = 'goldfish' | 'fishbowl' | 'shufflebug' | 'mound' | 'bugegg' | 'bee' | 'hive' | 'warb' | 'nest';
-export const HIVE = { x: 12, z: 256, stool: 7 } as const;
-export const MOUND = { x: 114, z: 260 } as const;
+export const HIVE = { x: gx(12), z: gz(256), stool: 7 } as const;
+export const MOUND = { x: gx(114), z: gz(260) } as const;
 /** On top of the crown, where a camera from above sees it (inside the crown it would be hidden). */
-export const NEST = { x: 40, z: 238, y: 64 } as const;
+export const NEST = { x: gx(40), z: gz(238), y: 64 } as const;
 export const ANIMALS: readonly { kind: AnimalKind; x: number; z: number; y: number; turn?: number; note?: string }[] = [
   { kind: 'hive', x: HIVE.x, z: HIVE.z, y: 0 }, // its stool is part of its shape
-  { kind: 'bee', x: 18, z: 246, y: 14, turn: 0.6 },
-  { kind: 'bee', x: 13, z: 204, y: 26, turn: 2.0, note: 'at the dayflower' },
-  { kind: 'bee', x: 36, z: 228, y: 18, turn: -1.2 },
+  { kind: 'bee', x: gx(18), z: gz(246), y: 14, turn: 0.6 },
+  { kind: 'bee', x: gx(13), z: gz(204), y: 26, turn: 2.0, note: 'at the dayflower' },
+  { kind: 'bee', x: gx(36), z: gz(228), y: 18, turn: -1.2 },
   { kind: 'mound', x: MOUND.x, z: MOUND.z, y: 0 },
-  { kind: 'shufflebug', x: 122, z: 252, y: 0, turn: 2.4 },
-  { kind: 'shufflebug', x: 130, z: 240, y: 0, turn: 0.4 },
-  { kind: 'shufflebug', x: 126, z: 232, y: 0, turn: -0.8, note: 'carrying a fallen tomato' },
-  { kind: 'bugegg', x: 64, z: 186, y: 0 },
+  { kind: 'shufflebug', x: gx(122), z: gz(252), y: 0, turn: 2.4 },
+  { kind: 'shufflebug', x: gx(130), z: gz(240), y: 0, turn: 0.4 },
+  { kind: 'shufflebug', x: gx(126), z: gz(232), y: 0, turn: -0.8, note: 'carrying a fallen tomato' },
+  { kind: 'bugegg', x: gx(64), z: gz(186), y: 0 },
   { kind: 'nest', x: NEST.x, z: NEST.z, y: NEST.y },
-  { kind: 'warb', x: 15, z: 196, y: 24, turn: 1.6, note: 'sipping a dayflower' },
+  { kind: 'warb', x: gx(15), z: gz(196), y: 24, turn: 1.6, note: 'sipping a dayflower' },
 ];
 
 /** Two critters (the rules allow two in a place). */
 export const CRITTERS: readonly { x: number; z: number; y: number; seed: number; state: string; action?: string; turn: number }[] = [
-  { x: 84, z: 40, y: 0, seed: 11, state: 'happy', turn: 0.4 }, // in the playroom, under the bedroom deck
-  { x: 78, z: 146, y: 0, seed: 23, state: 'content', turn: -0.6 }, // on the path, by the fountain and the watering can
+  { x: hx(84), z: hz(40), y: 0, seed: 11, state: 'happy', turn: 0.4 }, // in the playroom, under the bedroom deck
+  { x: gx(78), z: gz(146), y: 0, seed: 23, state: 'content', turn: -0.6 }, // on the path, by the fountain and the watering can
 ];
 
 // ---------- Labels (for reading the plan only; the game itself keeps its no-English rule) ----------
 
+const landingMid = polar((DECKS.landing.from + DECKS.landing.to) / 2, (DECKS.landing.r0 + DECKS.landing.r1) / 2);
+const slideMid = { x: (SLIDE.top.x + SLIDE.foot.x) / 2, z: (SLIDE.top.z + SLIDE.foot.z) / 2 };
+
 export const LABELS: readonly { text: string; sub: string; x: number; z: number; y: number }[] = [
-  { text: 'Fire ring', sub: 'cooking, the middle', x: 90, z: 60, y: 22 },
-  { text: 'Pantry', sub: 'ground, root cellar', x: 146, z: 64, y: 20 },
-  { text: 'Playroom', sub: 'ground, under the bedroom', x: 62, z: 30, y: 18 },
-  { text: 'Bedroom', sub: 'deck, 28 up, round the tree', x: 104, z: 18, y: 46 },
-  { text: 'Landing', sub: '14 up, the slide', x: 36, z: 70, y: 26 },
-  { text: 'Fence and gate', sub: 'keeps animals out', x: 140, z: 121, y: 14 },
-  { text: 'Flower garden', sub: 'dayflowers, datulips, roses, bees', x: 44, z: 158, y: 34 },
-  { text: 'Vine garden', sub: 'tomatoes, melons', x: 140, z: 166, y: 32 },
-  { text: 'Farm', sub: 'corn, brassica, shuffle bugs', x: 140, z: 236, y: 30 },
-  { text: 'Apple tree', sub: 'warb nest on top', x: 40, z: 250, y: 72 },
-  { text: 'Gate', sub: 'to Hearthstead (shut)', x: 90, z: 270, y: 14 },
+  { text: 'Fire ring', sub: 'cooking, the middle', x: hx(90), z: hz(60), y: 22 },
+  { text: 'Pantry', sub: 'ground, root cellar', x: hx(146), z: hz(64), y: 20 },
+  { text: 'Playroom', sub: 'ground, under the bedroom', x: hx(62), z: hz(30), y: 18 },
+  { text: 'Bedroom', sub: 'deck, 28 up, round the tree', x: hx(104), z: hz(18), y: 46 },
+  { text: 'Landing', sub: '14 up, the slide', x: landingMid.x, z: landingMid.z, y: 26 },
+  { text: 'Slide', sub: 'down from the bedroom', x: slideMid.x, z: slideMid.z, y: 30 },
+  { text: 'Fence and gate', sub: 'keeps animals out', x: hx(140), z: FENCE.z, y: 14 },
+  { text: 'Flower garden', sub: 'dayflowers, datulips, roses, bees', x: gx(44), z: gz(158), y: 34 },
+  { text: 'Vine garden', sub: 'tomatoes, melons', x: gx(140), z: gz(166), y: 32 },
+  { text: 'Farm', sub: 'corn, brassica, shuffle bugs', x: gx(140), z: gz(236), y: 30 },
+  { text: 'Apple tree', sub: 'warb nest on top', x: gx(40), z: gz(250), y: 72 },
+  { text: 'Gate', sub: 'to Hearthstead (shut)', x: GATE.x, z: GATE.z, y: 14 },
 ];

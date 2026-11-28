@@ -7,14 +7,14 @@
 // Soft matte clay, no outlines, no comic marks. Things read by lightness, not colour alone: bronze and copper against
 // dark wood, pale spots on a dark cap, a dark opening under a pale hatch.
 
-import { BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, Matrix4, MeshStandardMaterial, Quaternion, Shape, ShapeGeometry, TorusGeometry, Vector3 } from 'three';
+import { Color, CylinderGeometry, ExtrudeGeometry, Group, Matrix4, MeshStandardMaterial, Quaternion, Shape, TorusGeometry, Vector3 } from 'three';
 import { Parts, ball, lathe, mat, mul, rand, smooth, tf, tube, turnX, vary, wrap } from './plants.ts';
 import { nightHooks } from './space.ts';
 
 // ---------- Colours (lightness first) ----------
 
 const WOOD_DARK = '#5e4330'; // rough posts and frames
-const WOOD_POLISH = '#b07c4c'; // the slide's polished chute
+const WOOD_POLISH = '#b07c4c'; // polished wood (the barrel's staves)
 const WOOD_PALE = '#c79e70'; // the hatch's planks, the pulley wheel
 const BRONZE = '#c4924a';
 const COPPER = '#b9824f';
@@ -43,102 +43,6 @@ function along(pos: Vector3, dir: Vector3, s: number | [number, number, number] 
   const sc = typeof s === 'number' ? new Vector3(s, s, s) : new Vector3(...s);
   return new Matrix4().compose(pos, q, sc);
 }
-
-// ---------- The slide ----------
-
-/** A slide: its foot at the origin, running back along -z for `run` and rising to `drop` at its top. */
-export function slide(run: number, drop: number): Group {
-  return once(`slide/${run}/${drop}`, () => buildSlide(run, drop));
-}
-
-function buildSlide(run: number, drop: number): Group {
-  const p = new Parts();
-  const chute = mat(WOOD_POLISH, 0.42);
-  const wood = mat(WOOD_DARK, 0.9);
-  const W = 5; // half the inside width
-  const D = 2.8; // how deep (low sides)
-  const TH = 0.9; // the wood's thickness
-  const K = 1.1;
-  // The chute's floor: a smooth S, flat at the foot (a soft run-out) and flat at the top (where you sit to start).
-  const P = (u: number): Vector3 => {
-    const a = 1 - u;
-    const z = 3 * a * a * u * (-0.4 * run) + 3 * a * u * u * (-0.58 * run) + u * u * u * -run;
-    const y = a * a * a * TH + 3 * a * a * u * TH + 3 * a * u * u * drop + u * u * u * drop;
-    return new Vector3(0, y, z);
-  };
-  // The cross-section, a shallow U with rounded rims: (across, up from the floor).
-  const ring: [number, number][] = [];
-  const n = 10;
-  const arc = (t: number, w: number, base: number): [number, number] => [w * (Math.sin(K * t) / Math.sin(K)), base + (D - base) * ((1 - Math.cos(K * t)) / (1 - Math.cos(K)))];
-  for (let i = 0; i <= n; i++) ring.push(arc(-1 + (2 * i) / n, W, 0));
-  ring.push([W + TH * 0.5, D + TH * 0.45]);
-  for (let i = n; i >= 0; i--) ring.push(arc(-1 + (2 * i) / n, W + TH, -TH));
-  ring.push([-(W + TH * 0.5), D + TH * 0.45]);
-  const steps = 22;
-  const pos: number[] = [];
-  const frame = (u: number): { o: Vector3; up: Vector3 } => {
-    const o = P(u);
-    const t = P(Math.min(1, u + 0.002)).sub(P(Math.max(0, u - 0.002))).normalize();
-    return { o, up: new Vector3(0, -t.z, t.y) };
-  };
-  const S = new Vector3(1, 0, 0);
-  for (let i = 0; i <= steps; i++) {
-    const { o, up } = frame(i / steps);
-    for (const [s, h] of ring) {
-      const v = o.clone().addScaledVector(S, s).addScaledVector(up, h);
-      pos.push(v.x, v.y, v.z);
-    }
-  }
-  const m = ring.length;
-  const idx: number[] = [];
-  for (let i = 0; i < steps; i++)
-    for (let j = 0; j < m; j++) {
-      const a = i * m + j;
-      const b = i * m + ((j + 1) % m);
-      const c = a + m;
-      const d = b + m;
-      idx.push(a, c, b, b, c, d);
-    }
-  const body = new BufferGeometry();
-  body.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  body.setIndex(idx);
-  body.computeVertexNormals();
-  // (One-sided, so it casts clean shadows: turn the faces round if the floor's inside came out facing down.)
-  if (body.getAttribute('normal').getY((steps >> 1) * m + (n >> 1)) < 0) {
-    for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2]!, idx[i + 1]!];
-    body.setIndex(idx);
-    body.computeVertexNormals();
-  }
-  p.add(body, chute);
-  // Its two ends, capped so it is whole.
-  const shape = new Shape();
-  ring.forEach(([s, h], i) => (i ? shape.lineTo(s, h) : shape.moveTo(s, h)));
-  for (const u of [0, 1]) {
-    const { o, up } = frame(u);
-    // (Each cap faces out of its end: forward at the foot, back at the top.)
-    const k = u ? -1 : 1;
-    const fwd = new Vector3().crossVectors(S, up).multiplyScalar(k);
-    const basis = new Matrix4().makeBasis(S.clone().multiplyScalar(k), up, fwd).setPosition(o);
-    p.add(new ShapeGeometry(shape), chute, basis);
-  }
-  // The landing lip at the top: a rounded board resting on the edge it starts from.
-  p.add(ball(1, 14, 6), chute, tf(0, drop - TH * 0.6, -run - 1.6, 0, 0, 0, [W + TH, 0.5, 2.4]));
-  // Rustic supports: two crooked posts and a crossbar under the chute, where it is high enough to need them.
-  for (const [k, u] of [0.42, 0.64, 0.84].entries()) {
-    const o = P(u);
-    const top = o.y - TH - 0.45;
-    if (top < 2) continue;
-    const lean = k % 2 ? 0.25 : -0.25;
-    for (const side of [-1, 1]) {
-      p.add(tube([[side * 3.4, 0, o.z + lean], [side * 3.25, top * 0.5, o.z - lean * 0.5], [side * 3.4, top, o.z]], 0.55, 0.45, 6, 4), wood);
-      p.add(ball(0.75, 6, 4), wood, tf(side * 3.4, 0.15, o.z + lean, 0, 0, 0, [1, 0.4, 1]));
-    }
-    p.add(tube([[-4.1, top, o.z], [0, top - 0.15, o.z], [4.1, top, o.z]], 0.45, 0.45, 6, 4), wood);
-  }
-  return p.group();
-}
-
-// ---------- Mushroom stools ----------
 
 /** A bouncing mushroom stool (about 6 high). */
 export function mushroomStool(seed = 0): Group {

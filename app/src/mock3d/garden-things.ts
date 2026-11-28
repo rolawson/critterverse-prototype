@@ -43,6 +43,8 @@ import {
   HEDGE,
   PATH,
   PLACE,
+  gRect,
+  gz,
   PLANTS,
   TRELLIS,
   VINE_GARDEN,
@@ -111,11 +113,11 @@ const RIDGE_HALF = 3.4;
 const FARM_TOP = 0.15;
 
 /** The dayflower strip along the left hedge. */
-export const DAYFLOWER_STRIP: Rect = { x0: 5, x1: 16, z0: 143, z1: 221 };
+export const DAYFLOWER_STRIP: Rect = gRect(5, 16, 143, 221);
 /** The soil under the trellis, where the tomatoes grow. */
 export const TRELLIS_BED: Rect = { x0: TRELLIS.x0 - 3, x1: TRELLIS.x1 + 3, z0: TRELLIS.z - 6, z1: TRELLIS.z + 7 };
 /** The melons' patch in front of the trellis. */
-export const MELON_PATCH: Rect = { x0: VINE_GARDEN.x0 + 2, x1: VINE_GARDEN.x1, z0: 174, z1: 191 };
+export const MELON_PATCH: Rect = { x0: VINE_GARDEN.x0 + 2, x1: VINE_GARDEN.x1, z0: gz(174), z1: gz(191) };
 const ROSE_BEDS = PLANTS.filter((p) => p.kind === 'rosebush').map((p) => ({ x: p.x, z: p.z, r: 6 }));
 const BEDS: Rect[] = [DAYFLOWER_STRIP, DATULIP_BED, TRELLIS_BED, MELON_PATCH];
 
