@@ -1,6 +1,64 @@
-// STUB: builder B replaces this file (research/hearth-garden.md, section 11). Returns the Garden as one group.
+// The Garden for the mock-up (research/hearth-garden.md, sections 3 and 11): open to the sky in front of the Hearth,
+// with the flower garden on the left, the vine garden and the farm on the right. Look only: no game runs. The ground,
+// hedge, gate and garden things are in garden-things.ts; plants, produce and animals come from plants.ts and animals.ts;
+// the fountain is the game's own shape. Every spot is from layout.ts.
+
 import { Group } from 'three';
+import { createSim, defaultGenome } from '../core/index.ts';
+import { SHAPES } from '../view3d/things3d.ts';
+import { ANIMALS, BENCH, FOUNTAIN, PLANT_STAGES, PLANTS, POTS, PRODUCE } from './layout.ts';
+import { animal } from './animals.ts';
+import { plant, produce } from './plants.ts';
+import { place, tall } from './space.ts';
+import { POT_SOIL, basket, bench, groundY, hedge, path, pot, trellis, wateringCan, ground } from './garden-things.ts';
+
+/** Does a plant at this stage stand tall enough to hide what is behind it? */
+function standsTall(kind: string, stage: string): boolean {
+  if (kind === 'corn' || kind === 'appletree') return true;
+  if (kind === 'dayflower') return PLANT_STAGES.dayflower.indexOf(stage as never) >= PLANT_STAGES.dayflower.indexOf('young');
+  return false;
+}
 
 export function buildGarden(): Group {
-  return new Group();
+  const garden = new Group();
+  garden.name = 'garden';
+  garden.add(ground(), path(), hedge(), trellis(), wateringCan(), bench(), basket());
+
+  // The game's own fountain, shown once as the game would show it.
+  const make = SHAPES['fountain'];
+  if (make) {
+    const f = make();
+    const s = createSim(1, defaultGenome(), 'roam');
+    const o = s.objects.find((t) => t.kind === 'fountain') ?? s.objects[0];
+    if (o) f.update(s, o, 0, 0);
+    garden.add(place(f.group, FOUNTAIN.x, FOUNTAIN.z));
+  }
+
+  // The three pots on the bench: one empty, one with a picked rose, one with a picked dayflower.
+  for (const p of POTS) {
+    garden.add(place(pot(), p.x, p.z, BENCH.y));
+    if (p.flower !== 'none') garden.add(place(produce(p.flower, 'picked'), p.x, p.z, BENCH.y + POT_SOIL));
+  }
+
+  // Every plant, each kind with its stages side by side, standing on its bed or ridge.
+  PLANTS.forEach((p, i) => {
+    const g = plant(p.kind, p.stage, i);
+    garden.add(place(g, p.x, p.z, groundY(p.x, p.z)));
+    if (standsTall(p.kind, p.stage)) {
+      g.userData.fadeRadius = p.kind === 'appletree' ? 5 : 2;
+      tall.push(g);
+    }
+  });
+
+  // Loose things: picked, fallen, or in the basket.
+  for (const p of PRODUCE) garden.add(place(produce(p.kind, p.stage), p.x, p.z, p.y ?? groundY(p.x, p.z)));
+
+  // The animals and their homes.
+  ANIMALS.forEach((a, i) => {
+    const g = animal(a.kind, { carrying: a.note?.includes('carrying') ?? false, seed: i });
+    g.rotation.y = a.turn ?? 0;
+    garden.add(place(g, a.x, a.z, a.y > 0 ? a.y : groundY(a.x, a.z)));
+  });
+
+  return garden;
 }

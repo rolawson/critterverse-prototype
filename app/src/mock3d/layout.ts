@@ -180,9 +180,10 @@ export const PRODUCE: readonly { kind: ProduceKind; stage: string; x: number; z:
 export type AnimalKind = 'goldfish' | 'fishbowl' | 'shufflebug' | 'mound' | 'bugegg' | 'bee' | 'hive' | 'warb' | 'nest';
 export const HIVE = { x: 12, z: 256, stool: 7 } as const;
 export const MOUND = { x: 114, z: 260 } as const;
-export const NEST = { x: 50, z: 234, y: 36 } as const;
+/** On top of the crown, where a camera from above sees it (inside the crown it would be hidden). */
+export const NEST = { x: 40, z: 238, y: 64 } as const;
 export const ANIMALS: readonly { kind: AnimalKind; x: number; z: number; y: number; turn?: number; note?: string }[] = [
-  { kind: 'hive', x: HIVE.x, z: HIVE.z, y: HIVE.stool },
+  { kind: 'hive', x: HIVE.x, z: HIVE.z, y: 0 }, // its stool is part of its shape
   { kind: 'bee', x: 18, z: 246, y: 14, turn: 0.6 },
   { kind: 'bee', x: 13, z: 204, y: 26, turn: 2.0, note: 'at the dayflower' },
   { kind: 'bee', x: 36, z: 228, y: 18, turn: -1.2 },
@@ -198,7 +199,7 @@ export const ANIMALS: readonly { kind: AnimalKind; x: number; z: number; y: numb
 /** Two critters (the rules allow two in a place). */
 export const CRITTERS: readonly { x: number; z: number; y: number; seed: number; state: string; action?: string; turn: number }[] = [
   { x: 46, z: 52, y: LEVELS.deck, seed: 11, state: 'happy', turn: 0.3 },
-  { x: 24, z: 172, y: 0, seed: 23, state: 'content', turn: -1.2 },
+  { x: 78, z: 146, y: 0, seed: 23, state: 'content', turn: -0.6 }, // on the path, by the fountain and the watering can
 ];
 
 // ---------- Labels (for reading the plan only; the game itself keeps its no-English rule) ----------
@@ -208,9 +209,9 @@ export const LABELS: readonly { text: string; sub: string; x: number; z: number;
   { text: 'Playroom', sub: 'deck, 14 up', x: 64, z: 60, y: 34 },
   { text: 'Bedroom', sub: 'loft, 28 up', x: 22, z: 24, y: 46 },
   { text: 'Porch', sub: 'ground', x: 50, z: 110, y: 14 },
-  { text: 'Flower garden', sub: 'dayflowers, datulips, roses, bees', x: 40, z: 178, y: 30 },
+  { text: 'Flower garden', sub: 'dayflowers, datulips, roses, bees', x: 44, z: 158, y: 34 },
   { text: 'Vine garden', sub: 'tomatoes, melons', x: 140, z: 166, y: 32 },
   { text: 'Farm', sub: 'corn, brassica, shuffle bugs', x: 140, z: 236, y: 30 },
-  { text: 'Apple tree', sub: 'warb nest', x: 40, z: 238, y: 70 },
+  { text: 'Apple tree', sub: 'warb nest on top', x: 40, z: 250, y: 72 },
   { text: 'Gate', sub: 'to Hearthstead (shut)', x: 90, z: 270, y: 14 },
 ];

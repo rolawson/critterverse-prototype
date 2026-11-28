@@ -1,5 +1,5 @@
 // The Hearth and the Garden mock-up page (research/hearth-garden.md, section 11). Look only: no game runs.
-// URL: ?view=whole|hearth|garden &yaw= &pitch= (radians) &zoom= &night=1 &labels=0 &roof=0 &see=deutan|gray
+// URL: ?view=whole|hearth|garden &yaw= &pitch= (radians) &zoom= &night=1 &labels=0 &roof=1 &see=deutan|gray
 
 import {
   BoxGeometry,
@@ -183,7 +183,8 @@ function setNight(on: boolean): void {
 document.getElementById('night')!.addEventListener('click', () => setNight(!night));
 setNight(asked.get('night') === '1');
 
-let roofOn = asked.get('roof') !== '0';
+// The roof starts cut away, so the levels show; the Roof button puts it back.
+let roofOn = asked.get('roof') === '1';
 function setRoof(on: boolean): void {
   roofOn = on;
   for (const r of roofs) r.visible = on;
@@ -234,6 +235,14 @@ function fadeBetween(): void {
   const toCam = camera.position.clone().sub(target).normalize();
   const p = new Vector3();
   for (const o of tall) {
+    // Shapes share their materials with every copy; give a tall thing its own before fading it.
+    if (!o.userData.ownMaterials) {
+      o.traverse((c: Object3D) => {
+        const mesh = c as Mesh;
+        if (mesh.isMesh) mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => m.clone()) : mesh.material.clone();
+      });
+      o.userData.ownMaterials = true;
+    }
     o.getWorldPosition(p);
     const rel = p.clone().sub(target);
     const along = rel.dot(toCam);
