@@ -479,17 +479,21 @@ export const CRITTER_EFFECTS = {
   overripeTomato: { hunger: -0.3 },
   /** Looking at a flowering dayflower (or a picked one, or one in a pot) eases upset, lonely and bored (Rob). */
   dayflowerLook: { distress: -0.1, loneliness: -0.1, boredom: -0.1 },
-  bloomEat: { hunger: -0.03 },
   /** The seed head: "Eating it slightly increases hungry" (Rob). */
   seedheadEat: { hunger: 0.03 },
   seedEat: { hunger: -0.01 },
   /** The goldfish: eases lonely a lot, bored and upset a little, slightly raises hunger; two fish double it (Rob). */
-  goldfishLook: { loneliness: -0.2, boredom: -0.04, distress: -0.04, hunger: 0.02 },
+  goldfishLook: { loneliness: -0.2, boredom: -0.04, distress: -0.04, hunger: 0.01 },
   /** A shuffle bug eaten: a small snack, and the bug dies (Rob). */
   bugEat: { hunger: -0.08 },
   /** Small things: their moving catches its eye only this near (a bug scuttling, a fish swimming), not across the place. */
   bugSeenWithin: 40,
   fishSeenWithin: 30,
+  /**
+   * And the Garden's colours and smells (a ripe tomato, a flower, an overripe tomato) catch its eye only this near: from
+   * the Hearth they don't draw it out across the place, away from its food (GA balance, step 4).
+   */
+  colourSeenWithin: 60,
   /** How much each catches its eye: a ripe tomato's and a flower's colour, an overripe tomato's smell. */
   tomatoColour: 0.15,
   flowerColour: 0.2,

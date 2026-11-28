@@ -292,6 +292,15 @@ function rollOverFloor(s: SimState, o: WorldObject, friction: number): void {
     vz = -vz * BOUNCE_KEEP;
     o.vx *= BOUNCE_KEEP;
   }
+  // (GA: off a fence, outside its gaps, as off a wall: the ball stays in the courtyard unless it rolls through the gate.)
+  if (r.fences) {
+    const kept = keepFenceSide(r.fences, { x: o.x, z: depthOf(o) }, { x: o.x, z });
+    if (kept.z !== z) {
+      z = depthOf(kept);
+      vz = -vz * BOUNCE_KEEP;
+      o.vx *= BOUNCE_KEEP;
+    }
+  }
   // Off a solid thing: back out to its edge, and away from it, as off a wall that curves.
   for (const t of s.objects) {
     if (t === o) continue;

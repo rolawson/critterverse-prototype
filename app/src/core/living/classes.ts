@@ -40,7 +40,7 @@ export const GARDEN_CLASS_DEFS: Record<
       ...nudge('tomato'),
       ...throwIt('tomato'),
     },
-    senses: { colour: () => E.tomatoColour },
+    senses: { colour: () => E.tomatoColour, within: () => E.colourSeenWithin },
     extras: () => ['full, round and glossy: great at easing hunger', `ripe for ${mins(TOMATO.fruit?.phases[1].sec ?? 0)}, then overripe`],
   },
   'overripe tomato': {
@@ -50,7 +50,7 @@ export const GARDEN_CLASS_DEFS: Record<
       ...nudge('overripe tomato'),
       ...throwIt('overripe tomato'),
     },
-    senses: { smell: () => E.overripeSmell },
+    senses: { smell: () => E.overripeSmell, within: () => E.colourSeenWithin },
     extras: () => ['slumped and split, with flies: eaten, it brings on a fever, as the overripe fruit does', `it falls from the plant, and rots away ${mins(TOMATO.fruit?.rotSec ?? 0)} later`],
   },
   dayflower: {
@@ -61,14 +61,14 @@ export const GARDEN_CLASS_DEFS: Record<
   'dayflower in flower': {
     returnsAfterSec: 0,
     affordances: { ...flowerLook('dayflower'), push: { physical: 'none', note: 'brushed the dayflower' }, hit: { physical: 'none', note: 'swatted the dayflower' } },
-    senses: { colour: () => E.flowerColour },
+    senses: { colour: () => E.flowerColour, within: () => E.colourSeenWithin },
     extras: () => ['a big flower that faces the sun: looking at it eases upset, lonely and bored'],
   },
   'dayflower bloom': {
     returnsAfterSec: 0,
-    affordances: { ...flowerLook('picked dayflower'), eat: { drives: { ...E.bloomEat }, physical: 'finish', note: 'nibbled the dayflower' }, ...nudge('dayflower'), ...throwIt('dayflower') },
-    senses: { colour: () => E.flowerColour },
-    extras: () => ['picked off the dayflower: it keeps, and looking at it comforts as the flower does; put in a pot, it stands'],
+    affordances: { ...flowerLook('picked dayflower'), ...nudge('dayflower'), ...throwIt('dayflower') },
+    senses: { colour: () => E.flowerColour, within: () => E.colourSeenWithin },
+    extras: () => ['picked off the dayflower: it keeps, and looking at it comforts as the flower does; put in a pot, it stands; it is no food'],
   },
   'seed head': {
     returnsAfterSec: 0,
