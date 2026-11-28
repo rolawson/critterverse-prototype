@@ -187,7 +187,10 @@ describe('what is sent, and by whom', () => {
     vi.advanceTimersByTime(60_000);
     await settle();
     const id = p.lives.idOf(0);
-    expect([...docs.keys()].sort()).toEqual([`lives/u_rob`, `lives/u_rob/life/${id}`, `reports/${id}`, `saves/${p.lives.browser()}`, `saves/${p.lives.browser()}/parts/0`].sort());
+    // (GA, GB: a save is in as many parts as it needs; since the Garden's new sights, a one-critter save is two.)
+    const parts = splitSave(serialize(p.s)).map((_, i) => `saves/${p.lives.browser()}/parts/${i}`);
+    expect(parts.length).toBeGreaterThanOrEqual(1);
+    expect([...docs.keys()].sort()).toEqual([`lives/u_rob`, `lives/u_rob/life/${id}`, `reports/${id}`, `saves/${p.lives.browser()}`, ...parts].sort());
     const off = await page(new Map(), 'u_rob', 'owner', false);
     expect(off.status).toEqual(['off']);
   });
@@ -203,7 +206,9 @@ describe('what is sent, and by whom', () => {
     expect(app.lives.browser()).not.toBe(safari.lives.browser());
     for (const p of [app, safari]) {
       expect(docs.get(`saves/${p.lives.browser()}`)!.where).toBe('iPhone app');
-      expect(docs.get(`saves/${p.lives.browser()}/parts/0`)!.text).toBe(serialize(p.s));
+      // (Its parts, joined, are the save: GA, GB, more than one since the Garden's new sights.)
+      const n = splitSave(serialize(p.s)).length;
+      expect(Array.from({ length: n }, (_, i) => docs.get(`saves/${p.lives.browser()}/parts/${i}`)!.text).join('')).toBe(serialize(p.s));
     }
   });
 

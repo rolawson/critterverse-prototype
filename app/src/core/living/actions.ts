@@ -87,6 +87,7 @@ export function gardenCommand(s: SimState, c: GardenCommand, ev: SimEvent[] = []
     case 'pot': {
       const o = thing(s, c.id);
       const pot = thing(s, c.pot);
+      if (o?.life?.stem !== undefined) pickOff(s, o, 'you');
       if (o && pot) potFlower(s, o, pot, 'you');
       break;
     }
