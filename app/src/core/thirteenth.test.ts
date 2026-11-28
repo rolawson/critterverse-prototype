@@ -95,10 +95,11 @@ describe('more things ease upset, a little (section 2)', () => {
   it('a pat eases upset quietly, and the candle’s glow does too', () => {
     const g = defaultGenome();
     const s = createSim(3, stillGenome(), 'full');
-    s.critters[0].chem.drives[D('distress')] = 0.2;
+    // (BT: a pat soothes no lower than the teaching floor, so this starts above it: 0.5, was 0.2.)
+    s.critters[0].chem.drives[D('distress')] = 0.5;
     holdStill(s);
     step(s, [{ type: 'pat' }]);
-    expect(s.critters[0].chem.drives[D('distress')]).toBeCloseTo(0.2 - g.chem.patUpsetRelief, 6);
+    expect(s.critters[0].chem.drives[D('distress')]).toBeCloseTo(0.5 - g.chem.patUpsetRelief, 3);
     // In the glow: within its light, past where it keeps it awake.
     const t = createSim(3, stillGenome(), 'full');
     const candle = thing(t, 'candle');

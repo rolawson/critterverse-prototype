@@ -210,6 +210,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     whole(me.lang.pending.until) &&
     whole(me.lang.pending.holdUntil) &&
     typeof me.lang.pending.guessing === 'boolean' &&
+    (me.lang.pending.byScold === undefined || typeof me.lang.pending.byScold === 'boolean') &&
     Array.isArray(me.lang.words) &&
     me.lang.words.every(
       (w) =>
@@ -235,6 +236,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (w.cryHeardAt === undefined || int(w.cryHeardAt)) &&
         // (11/22, the teaching report: when it first heard it, and how it was learned. Older saves have neither.)
         (w.heardAt === undefined || int(w.heardAt)) &&
+        // (BT: how many times it was said tapped. Older saves have none.)
+        (w.tapped === undefined || (!!w.tapped && typeof w.tapped === 'object' && int(w.tapped.at) && typeof w.tapped.again === 'boolean')) &&
         (w.learnedIn === undefined ||
           (!!w.learnedIn && typeof w.learnedIn === 'object' && int(w.learnedIn.goes) && w.learnedIn.goes >= 0 && whole(w.learnedIn.sec) && w.learnedIn.sec >= 0)),
     ) &&
@@ -352,6 +355,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     Array.isArray(me.pet.patsAsleep) &&
     me.pet.patsAsleep.length <= 20 &&
     me.pet.patsAsleep.every((t) => Number.isInteger(t)) &&
+    (me.pet.wordsAsleep === undefined || (Array.isArray(me.pet.wordsAsleep) && me.pet.wordsAsleep.length <= 20 && me.pet.wordsAsleep.every((t) => Number.isInteger(t)))) &&
     int(me.pet.cureUntil) &&
     numbers(me.pet.cureDrives, D) &&
     int(me.pet.plantCureUntil) &&

@@ -279,6 +279,7 @@ export function beginAction(s: SimState, me: Critter, ev: SimEvent[]): void {
     pet.asleep = false;
     pet.wakeAt = -1;
     pet.patsAsleep = [];
+    pet.wordsAsleep = [];
     ev.push({ type: 'sleep', tick: s.tick, asleep: false, by: 'you' });
   }
   // To push, hit, lie on, go to or walk away from the thing in its mouth, it puts it down first.

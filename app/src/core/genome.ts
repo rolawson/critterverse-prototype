@@ -90,6 +90,24 @@ export interface Genome {
     patFearRelief: number;
     /** A pat eases upset this much too (thirteenth pass). Quiet, like the pat's tiredness and fear relief. */
     patUpsetRelief: number;
+    /** BT (Rob, 11/23): a pat soothes sore and bored too, quietly. (It no longer eases tired: `patTirednessRelief` 0.) */
+    patSoreRelief: number;
+    patBoredomRelief: number;
+    /**
+     * BT (Rob, 11/23: being taught soothes lonely, bored, tired, scared and upset, never sore): each thing said to it eases
+     * these, quietly, besides `voiceLonelinessRelief`. Not for words aimed at the other critter.
+     */
+    voiceBoredomRelief: number;
+    voiceTirednessRelief: number;
+    voiceFearRelief: number;
+    voiceUpsetRelief: number;
+    /** BT (Rob, 11/23: a scold eases tired): a scolding eases tiredness this much, quietly. */
+    scoldTirednessRelief: number;
+    /**
+     * BT, the teaching floor (Rob, 11/23: "a teaching floor is good"; HQ: "so nothing is soothed to zero", about 30): a pat,
+     * your voice and a scolding soothe a feeling no lower than this. Not loneliness, whose easing is the pat's reward.
+     */
+    soothedFloor: number;
     /**
      * Boredom builds faster in a bare view (thirteenth pass, Rob): awake, seeing `boredomBusyAt` things or more it builds
      * at its own rate; seeing none, `boredomBareTimes` as fast; in a straight line between. Asleep, as before.
@@ -401,6 +419,29 @@ export interface Genome {
     selfTalk: number;
     /** Each time the pet uses a word itself, its link firms up by this share of what is left. */
     rehearsal: number;
+    /**
+     * BT, its own name (Rob, 11/25). Tapped while it plainly feels something, a word counts toward its name at this share
+     * of the tap (before BT: none, the word went to the feeling alone), so a new name lands over a few rounds whatever it
+     * feels, while a feeling word still lands in one go.
+     */
+    renameShare: number;
+    /**
+     * BT: a word said tapped again within this many seconds of the last time is taken as its name, whatever it feels (you
+     * are insisting). A feeling word taught by a tap long ago, said tapped again, is still the feeling.
+     */
+    renameWithinSec: number;
+    /** BT: a Pat that firms up a word as its name takes this share of the rise off every other word for itself: one name. */
+    nameTakesOver: number;
+    /**
+     * BT, the exclusivity of a Pat (the 11/22 plan, change 2): a word another word already means is cut by this, not by
+     * `mutualExclusivity`, when a Pat says "yes, that". Hearing alone keeps the full cut; a word in doubt does too.
+     */
+    mutualExclusivityPat: number;
+    /**
+     * BT, "no" (Rob, 11/25): a word said this soon before the Scold button is its scold word's (its hurt cry's), at
+     * `cryPairShare` a go, as a word said straight after the cry is.
+     */
+    scoldPairSec: number;
     /** Chance of saying what it is doing when it starts an action it has words for. */
     talkativeness: number;
     speakCooldownSec: number;
@@ -479,6 +520,12 @@ export interface Genome {
     /** Asleep, one pat doesn't wake it; this many within this many seconds do (thirteenth pass, Rob). */
     patsToWake: number;
     patWakeWindowSec: number;
+    /**
+     * BT, "sleep" taught while it sleeps (the 11/22 plan, change 1): a word said while it sleeps that isn't one it knows for
+     * something to do stirs it and no more; this many inside `wordWakeWindowSec` wake it.
+     */
+    wordsToWake: number;
+    wordWakeWindowSec: number;
   };
 
   /** What things in the room do to it. (The older things keep their numbers in world.ts; every new one lives here.) */
@@ -1388,6 +1435,9 @@ export const RETUNED_NP: readonly (readonly [string, number])[] = [['world.tramp
 /** Numbers retuned by LK (11/28: liking that is earned; a let-down is upsetting), from what they were. */
 export const RETUNED_LK: readonly (readonly [string, number])[] = [['social.closePerSec', 0.003], ['mind.disappointUpset', 0]];
 
+/** Numbers retuned by BT (11/28: a pat no longer eases tiredness, Rob 11/23), from what they were. */
+export const RETUNED_BT: readonly (readonly [string, number])[] = [['chem.patTirednessRelief', 0.1]];
+
 /** Take today's number for each of these paths that still has its old one. */
 export function retuneFrom(g: Genome, from: Genome, olds: readonly (readonly [string, number])[]): void {
   for (const [path, old] of olds) {
@@ -1440,9 +1490,18 @@ export function defaultGenome(): Genome {
       scoldDistress: 0.25,
       scoldPunishmentFloor: 0.15,
       voiceLonelinessRelief: 0.04,
-      patTirednessRelief: 0.1,
+      // (BT: a pat no longer eases tiredness, Rob 11/23. Was 0.1.)
+      patTirednessRelief: 0,
       patFearRelief: 0.15,
       patUpsetRelief: 0.04,
+      patSoreRelief: 0.08,
+      patBoredomRelief: 0.05,
+      voiceBoredomRelief: 0.04,
+      voiceTirednessRelief: 0.03,
+      voiceFearRelief: 0.03,
+      voiceUpsetRelief: 0.03,
+      scoldTirednessRelief: 0.05,
+      soothedFloor: 0.3,
       boredomBareTimes: 2,
       boredomBusyAt: 10,
       // (LK, 11/28: HQ's default, for Rob to check.)
@@ -1677,6 +1736,11 @@ export function defaultGenome(): Genome {
       maxPhraseWords: 3,
       selfTalk: 0.6,
       rehearsal: 0.04,
+      renameShare: 0.5,
+      renameWithinSec: 60,
+      nameTakesOver: 1,
+      mutualExclusivityPat: 0.3,
+      scoldPairSec: 2,
       talkativeness: 0.75,
       speakCooldownSec: 2.5,
       maxWords: 24,
@@ -1760,6 +1824,8 @@ export function defaultGenome(): Genome {
       throwSpeed: 25,
       patsToWake: 3,
       patWakeWindowSec: 5,
+      wordsToWake: 2,
+      wordWakeWindowSec: 15,
     },
 
     world: {

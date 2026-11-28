@@ -72,7 +72,8 @@ describe('feelings that hold (section 1)', () => {
     expect(s.critters[0].chem.drives[D('pain')]).toBeLessThan(0.5 - 0.2);
   });
 
-  it('a pat eases loneliness, tiredness and fear, and no longer wakes a sleeping pet', () => {
+  // (BT, Rob 11/23: a pat no longer eases tiredness. It still eases fear, and doesn't wake it.)
+  it('a pat eases loneliness and fear, not tiredness, and no longer wakes a sleeping pet', () => {
     const s = createSim(3, undefined, 'full');
     s.critters[0].chem.drives[D('tiredness')] = 0.9;
     doUntilEffect(s, 'bed', 'sleep', 20);
@@ -82,7 +83,7 @@ describe('feelings that hold (section 1)', () => {
     const tired = s.critters[0].chem.drives[D('tiredness')];
     step(s, [{ type: 'pat' }]);
     expect(s.critters[0].pet.asleep).toBe(true);
-    expect(s.critters[0].chem.drives[D('tiredness')]).toBeLessThan(tired - 0.05);
+    expect(s.critters[0].chem.drives[D('tiredness')]).toBeGreaterThan(tired - 0.01);
     expect(s.critters[0].chem.drives[D('fear')]).toBeLessThan(0.4 - 0.1);
   });
 });

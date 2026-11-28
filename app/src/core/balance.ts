@@ -397,13 +397,27 @@ const EXTRAS: Extra[] = [
     when: (g) => `within ${g.world.fountainSoundRange} steps, awake; less as it gets used to it (one more go every ${g.world.fountainUsedEverySec} s it hears it)`,
   },
   { who: 'you', how: 'seeing your hand', per: 'second', changes: (g) => ({ loneliness: -g.world.handSeePerSec, fear: -g.world.handSeePerSec }), floors: (g) => ({ loneliness: g.world.handComfortAbove }) },
+  // (BT, Rob 11/23: a pat soothes sore, lonely, bored, scared and upset, no longer tired; your voice, said to it, lonely,
+  // bored, tired, scared and upset, never sore; a scolding eases tired. Each no lower than the teaching floor but
+  // loneliness.)
   {
-    who: 'you', how: 'a pat', per: 'go', changes: (g) => ({ loneliness: -g.chem.patLonelinessRelief, tiredness: -g.chem.patTirednessRelief, fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief }),
-    quiet: ['tiredness', 'fear', 'distress'],
+    who: 'you', how: 'a pat', per: 'go',
+    changes: (g) => ({ loneliness: -g.chem.patLonelinessRelief, tiredness: -g.chem.patTirednessRelief, fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief, pain: -g.chem.patSoreRelief, boredom: -g.chem.patBoredomRelief }),
+    quiet: ['tiredness', 'fear', 'distress', 'pain', 'boredom'], floors: (g) => soothedFloors(g),
   },
-  { who: 'you', how: 'a scolding', per: 'go', changes: (g) => ({ distress: g.chem.scoldDistress }) },
-  { who: 'you', how: 'your voice (anything you say)', per: 'go', changes: (g) => ({ loneliness: -g.chem.voiceLonelinessRelief }) },
+  { who: 'you', how: 'a scolding', per: 'go', changes: (g) => ({ distress: g.chem.scoldDistress, tiredness: -g.chem.scoldTirednessRelief }), quiet: ['tiredness'], floors: (g) => soothedFloors(g) },
+  {
+    who: 'you', how: 'your voice (anything you say)', per: 'go',
+    changes: (g) => ({ loneliness: -g.chem.voiceLonelinessRelief, boredom: -g.chem.voiceBoredomRelief, tiredness: -g.chem.voiceTirednessRelief, fear: -g.chem.voiceFearRelief, distress: -g.chem.voiceUpsetRelief }),
+    quiet: ['boredom', 'tiredness', 'fear', 'distress'], floors: (g) => soothedFloors(g),
+  },
 ];
+
+/** BT's teaching floor: what a pat, your voice or a scolding soothes goes no lower than this, loneliness aside. */
+function soothedFloors(g: Genome): DriveChanges {
+  const f = g.chem.soothedFloor;
+  return { tiredness: f, boredom: f, fear: f, distress: f, pain: f };
+}
 
 const round = (x: number): number => Math.round(x * 10000) / 10000;
 const cap = (t: string): string => t[0].toUpperCase() + t.slice(1);

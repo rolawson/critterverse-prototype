@@ -400,6 +400,11 @@ export interface PetState {
    */
   patsAsleep: number[];
   /**
+   * BT (the 11/22 plan): the ticks of the words said to it while asleep that only stirred it, the latest few; `wordsToWake`
+   * inside `wordWakeWindowSec` wake it. Missing in a save from before BT: none. Emptied when it wakes.
+   */
+  wordsAsleep?: number[];
+  /**
    * Eating the flower cures it at a rate (thirteenth pass): until this tick, each feeling marked in `cureDrives` (the ones
    * it was low in when it ate) eases a little more each second, down to `flowerCureFloor`. Quiet. -1 when not curing.
    */
@@ -495,6 +500,11 @@ export interface WordEntry {
    */
   heardAt?: number;
   learnedIn?: { goes: number; sec: number };
+  /**
+   * BT (Rob 11/25, its own name): when it was last said with the critter tapped, and whether that time it was said tapped
+   * again within `lang.renameWithinSec` (you insisting it is its name). Missing in saves from before BT: never.
+   */
+  tapped?: { at: number; again: boolean };
 }
 
 /**
@@ -595,6 +605,11 @@ export interface Critter {
       holdUntil: number;
       /** A near-word it is asking about: the spelling heard, and the known word it took it for. A pat or scolding settles it. */
       near?: { heard: string; word: string };
+      /**
+       * BT (the 11/22 plan, change 3): a scolding opened this guess, about a word it had just carried out. A further
+       * scolding is a "no" only for an act it started after this.
+       */
+      byScold?: boolean;
     };
     /** The words it knew in the last thing the player said, and when (pass 15). */
     lastKnown: { texts: string[]; tick: number };

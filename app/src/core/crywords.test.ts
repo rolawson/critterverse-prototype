@@ -95,8 +95,10 @@ describe('hearing its praise or scold word', () => {
     const got = rewardsFrom(ev, '"good"');
     expect(got.length).toBe(1);
     expect(got[0].type === 'reward' && got[0].amount).toBeCloseTo(g.lang.praiseWordReward * (word(s, 'good').pull ?? 1), 5);
+    // (BT: your voice, said to it, soothes lonely, bored, tired, scared and upset a little, never sore.)
+    const soothes = ['loneliness', 'boredom', 'tiredness', 'fear', 'distress'];
     DRIVES.forEach((d, i) => {
-      if (d === 'loneliness') expect(s.critters[0].chem.drives[i]).toBeLessThanOrEqual(drives[i]);
+      if (soothes.includes(d)) expect(s.critters[0].chem.drives[i], d).toBeLessThanOrEqual(drives[i] + 0.01);
       else expect(Math.abs(s.critters[0].chem.drives[i] - drives[i]), d).toBeLessThan(0.01);
     });
     run(s, ticks(10));

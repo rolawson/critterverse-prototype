@@ -77,6 +77,8 @@ const OUTSIDE: readonly MeaningKind[] = ['noun', 'verb'];
 /** What a word said straight after a cry is paired with: the cries, and the things and actions it pushes down. */
 const PAIRED: readonly MeaningKind[] = ['noun', 'verb', 'yelp'];
 const SELF = WHO.indexOf('self');
+const HURT_CRY = YELPS.indexOf('hurt');
+const SLEEP_VERB = VERBS.indexOf('sleep');
 const WAIT = VERBS.indexOf('wait');
 const COME = VERBS.indexOf('come');
 
@@ -476,7 +478,18 @@ export function hasName(me: Critter): boolean {
  * otherwise never get a name by tapping, because every tapped word would go to the hunger.
  */
 function tappedForName(me: Critter): boolean {
-  return selectedNow(me) > 0 && !hasName(me);
+  return selectedNow(me) > 0 && (!hasName(me) || insisted);
+}
+
+/**
+ * BT (Rob 11/25: a new name took dozens of pats): the word being heard or confirmed now was said tapped a moment ago
+ * (within `renameWithinSec`), and is said tapped again. You are insisting it is about the critter itself, so it counts as its name whatever it feels, as
+ * before it had a name. Set only while one word's links are worked out (`hear`, `confirmPending`).
+ */
+let insisted = false;
+function insisting(s: SimState, me: Critter, w: WordEntry): boolean {
+  const last = w.tapped?.at ?? -1;
+  return selectedNow(me) > 0 && last >= 0 && s.tick - last <= me.genome.lang.renameWithinSec * TICK_HZ && !(cryOf(w) >= 0);
 }
 
 /** How hard the player is singling something out right now: a thing they clicked, the pet they called or tapped. */
@@ -596,7 +609,9 @@ export function presenceNow(s: SimState, me: Critter, kind: MeaningKind, index: 
   if (kind === 'who') {
     if (index !== SELF) return 0;
     const byName = Math.min(1, me.brain.called * g.pointingGain);
-    const byTap = tappedForName(me) || innerStrongest(s, me) < g.selectedNameBelow ? selectedNow(me) : 0;
+    // (BT, Rob 11/25: tapped while it plainly feels something, a word still counts toward its name, at `renameShare`: a
+    // new name said tapped over a few moments lands whatever it feels; a feeling word still goes to the feeling.)
+    const byTap = tappedForName(me) || innerStrongest(s, me) < g.selectedNameBelow ? selectedNow(me) : selectedNow(me) * g.renameShare;
     return Math.max(byName, byTap);
   }
   if (kind === 'verb') return me.lang.verbTrace[index] * mute;
@@ -614,6 +629,8 @@ export function presence(s: SimState, me: Critter, kind: MeaningKind, index: num
   const now = presenceNow(s, me, kind, index);
   const note = me.lang.listening;
   if (note.tick < 0 || s.tick - note.tick > me.genome.lang.listenWindowSec * TICK_HZ) return now;
+  // (BT: insisting on its name, what it felt as you began typing is muted too.)
+  if (insisted && inner(kind)) return now;
   const then = linksOf(note, kind)[index];
   const late = now * me.genome.lang.arrivalWeight;
   return then > late ? then : late;
@@ -665,6 +682,9 @@ function answerPresence(s: SimState, me: Critter, kind: MeaningKind, index: numb
   }
   const here = presenceNow(s, me, kind, index);
   if (kind !== 'verb') return here;
+  // (BT, the 11/22 plan: a pat while it sleeps is about its sleeping, so "sleep" can be taught while it sleeps. Hearing a
+  // word over it still sticks to "sleep" only a little, so "wake up" isn't learned as sleep.)
+  if (me.pet.asleep && index === SLEEP_VERB && me.pet.action === SLEEP_VERB) return 1;
   if (held) return here * g.confirmSpill;
   return index === actionInFocus(s, me, from) ? here : here * g.confirmSpill;
 }
@@ -673,18 +693,38 @@ function answerPresence(s: SimState, me: Critter, kind: MeaningKind, index: numb
  * "Yes, that", at `share` of a pat's strength: each link moves up by what is present and down by what is absent. A pat
  * is share 1; a word said straight after a cry (pass 15) is `cryPairShare` of one, as if the pat came straight away.
  */
-function confirmLinks(s: SimState, me: Critter, w: WordEntry, share: number, kinds: readonly MeaningKind[], held?: boolean, from = -1): void {
+function confirmLinks(s: SimState, me: Critter, w: WordEntry, share: number, kinds: readonly MeaningKind[], held?: boolean, from = -1, pat = false): void {
   const g = me.genome.lang;
+  // (BT, the 11/22 plan, change 2: a pat is "this too", so a word another word already means is cut less. Only a pat, and
+  // not a word in doubt.)
+  const exclusive = pat && !inDoubt(s, w) ? g.mutualExclusivityPat : g.mutualExclusivity;
+  const nameBefore = w.who[SELF];
   for (const kind of kinds) {
     const links = linksOf(w, kind);
     for (let i = 0; i < links.length; i++) {
       const a = links[i];
       const here = answerPresence(s, me, kind, i, held ?? holding(s, me), from);
       const claimed = claimedByOthers(me, w, kind, i);
-      const next = a + share * g.confirmUp * here * (1 - g.mutualExclusivity * claimed) * (1 - a) - share * g.confirmDown * (1 - here) * a;
+      const next = a + share * g.confirmUp * here * (1 - exclusive * claimed) * (1 - a) - share * g.confirmDown * (1 - here) * a;
       links[i] = !(next > 0) ? 0 : next > 1 ? 1 : next;
     }
   }
+  // (BT, its own name: one name at a time. A pat that firms a word up as its name, while you tap or call it, takes that
+  // rise off its other words for itself, so a new name can overtake an old one and the old one doesn't come back.)
+  const rise = w.who[SELF] - nameBefore;
+  if (pat && rise > 0 && (selectedNow(me) > 0 || me.brain.called > 0) && g.nameTakesOver > 0) {
+    for (const o of me.lang.words) {
+      if (o === w || !(o.who[SELF] > 0)) continue;
+      o.who[SELF] = Math.max(0, o.who[SELF] - g.nameTakesOver * rise);
+      if (o.known) o.known = (meaningOf(o)?.strength ?? 0) >= g.knownThreshold - g.knownSlack;
+    }
+  }
+}
+
+/** Is this word its name: a known word whose main meaning is itself? */
+function isItsName(w: WordEntry): boolean {
+  const m = w.known ? meaningOf(w) : null;
+  return !!m && m.kind === 'who' && m.index === SELF;
 }
 
 /** Once a name has landed, the pointing or calling that went with it has done its job. */
@@ -738,6 +778,8 @@ function afterChange(s: SimState, me: Critter, w: WordEntry, ev: SimEvent[]): He
       const links = linksOf(w, kind);
       for (let i = 0; i < links.length; i++) {
         // (A trait's other sense, its body's feeling of it, stays: one word, two senses. H1, TR4.)
+        // (BT: insisting on its name, the name it is becoming isn't pushed down by the feeling it was taken for.)
+        if (insisted && kind === 'who') continue;
         if (!(after.kind === kind && after.index === i) && !sameSense(after.kind, after.index, kind, i) && !spares(after.kind, kind)) links[i] *= 1 - squash;
       }
     }
@@ -871,9 +913,14 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
     // Its word for a cry, heard other than straight after that cry, is a marker ("good!"), not a name for what is going on:
     // it isn't relearned against the moment, or using it would unteach it (pass 15).
     const cry = cryOf(w);
-    const marker = cry >= 0 && cryJustNow(s, me) !== cry;
+    // (BT: its name, heard when you neither tap nor call it, is you talking to it: answered, not relearned against what is
+    // going on, or saying its name wore it away. Tapped or called, it is learned as before, so a name can be given anew.)
+    const ownName = isItsName(w) && !(selectedNow(me) > 0) && !(me.brain.called > 0);
+    const marker = (cry >= 0 && cryJustNow(s, me) !== cry) || ownName;
     // (C2: a word heard from the other about what both attend to is about that kind of thing only: the shared look
     // singles it out, as your tap does.)
+    insisted = !overheard && insisting(s, me, w);
+    if (!overheard && selectedNow(me) > 0) w.tapped = { at: s.tick, again: insisted };
     if (!marker) for (const kind of only ? [only] : doubted ? OUTSIDE : KINDS) updateLinks(s, me, w, kind, before, plastic, share);
     // Said straight after one of its cries, a word counts as part of a pat's "yes" straight away, with no pat: a few
     // pairings make it its word for the cry (pass 15). (Its cries, the things and the actions only: how it happens to
@@ -890,10 +937,15 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
       ev.push({ type: 'learned', tick: s.tick, word: w.text, shown: shownOf(w), kind: nowMain.kind, name: meaningName(nowMain) });
     }
     if (overheard) {
+      insisted = false;
       heard.push(doubted ? { ...report, known: false } : report);
       continue;
     }
-    nameLanded(me, w);
+    // (Insisting on its name, the tap stays until the Pat, unless the word has already landed as its name; and the word,
+    // whatever it was taken for, waits for the Pat as one it isn't sure of.)
+    const renaming = insisted && !isItsName(w);
+    if (!renaming) nameLanded(me, w);
+    insisted = false;
     const called = callBrain(s, me, w, doubted ? g.doubtStrength : 1);
     if (called > nameCall) nameCall = called;
     if (w.known && report.meaning) {
@@ -904,7 +956,7 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
       }
       if (report.meaning.kind !== 'who') otherCall = true;
     }
-    if (!w.known || doubted) unsure.push(w.text);
+    if (!w.known || doubted || renaming) unsure.push(w.text);
     // (Its cry words aren't commands: they are answered in sim.ts, and don't make it stop and think again.)
     const isCryWord = cryOf(w) >= 0;
     if (!isCryWord) onlyCryWords = false;
@@ -959,7 +1011,8 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
         const m = w ? meaningOf(w) : null;
         return !!m && m.kind === 'yelp';
       });
-    const guessing = !naming && !heardKnownVerb && !afterCry;
+    // (BT: asleep, it doesn't get up to try things: it waits for a pat, which is about its sleeping.)
+    const guessing = !naming && !heardKnownVerb && !afterCry && !me.pet.asleep;
     // Plainly feeling something (or just cried out)? Then wait a moment for a pat before going off guessing. (Not for a
     // word in doubt: that one is about a thing or an action.)
     const onlyDoubted = unsure.every((t) => {
@@ -992,6 +1045,14 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
 
   // The words it knew in this, so a scolding right after it acts on one can be about the word (pass 15).
   if (knownNow.length > 0) me.lang.lastKnown = { texts: knownNow, tick: s.tick };
+  // It answered to its name (BT, Rob 11/25): a scolding straight after is about the name, as for a word it carried out.
+  if (nameCall > 0) {
+    const names = knownNow.filter((t) => {
+      const w = findWord(me, t);
+      return !!w && isItsName(w);
+    });
+    if (names.length > 0) me.lang.actedOn = { texts: names, tick: s.tick, action: me.pet.action, cls: -1 };
+  }
   if (tilt && !me.pet.asleep) {
     me.pet.tiltUntil = s.tick + Math.max(1, Math.round(g.tiltSec * TICK_HZ));
     ev.push({ type: 'tilt', tick: s.tick, word: tilt.text, shown: shownOf(tilt) });
@@ -1091,9 +1152,11 @@ export function confirmPending(s: SimState, me: Critter, ev: SimEvent[], from = 
   for (const text of me.lang.pending.texts) {
     const w = findWord(me, text);
     if (!w) continue;
-    confirmLinks(s, me, w, 1, inDoubt(s, w) ? OUTSIDE : KINDS, undefined, from);
+    insisted = selectedNow(me) > 0 && !!w.tapped?.again && w.tapped.at >= me.lang.pending.since;
+    confirmLinks(s, me, w, 1, inDoubt(s, w) ? OUTSIDE : KINDS, undefined, from, true);
     const wasDoubted = inDoubt(s, w);
     const report = afterChange(s, me, w, ev);
+    insisted = false;
     nameLanded(me, w);
     // "Yes, that" settles a word it was in doubt about (pass 15): known again, in its new meaning if that moved over.
     if (wasDoubted && w.known) {
@@ -1127,6 +1190,59 @@ export function denyPending(s: SimState, me: Critter): void {
   }
 }
 
+/**
+ * "no" as a scold (BT, Rob 11/25: "no" couldn't be taught as a scold). A word said within `scoldPairSec` before the Scold
+ * button counts toward its scold word (its word for the hurt cry) at `cryPairShare` a go,
+ * as a word said straight after the cry does, and never toward a feeling, a thing or an action: those links fall. A word
+ * it knows for something else, or one in doubt, is left to the scolding's usual "no". Returns whether one was paired.
+ */
+export function pairScoldWord(s: SimState, me: Critter, ev: SimEvent[]): boolean {
+  const g = me.genome.lang;
+  const p = me.lang.pending;
+  if (!pendingLive(s, me) || p.texts.length === 0 || p.byScold || !(g.cryPairShare > 0)) return false;
+  if (s.tick - p.since > Math.round(g.scoldPairSec * TICK_HZ)) return false;
+  const share = g.cryPairShare;
+  const paired: string[] = [];
+  for (const text of p.texts) {
+    const w = findWord(me, text);
+    if (!w || inDoubt(s, w) || (w.known && cryOf(w) !== HURT_CRY)) continue;
+    for (const kind of KINDS) {
+      const links = linksOf(w, kind);
+      for (let i = 0; i < links.length; i++) {
+        const a = links[i];
+        const here = kind === 'yelp' && i === HURT_CRY ? 1 : 0;
+        const claimed = here ? claimedByOthers(me, w, kind, i) : 0;
+        // (Everything else present is the scolding's "no, not that", as `denyPending` does, and fades as for a cry's word.)
+        const kept = here ? a : a * (1 - g.denyDown * answerPresence(s, me, kind, i));
+        const next = kept + share * g.confirmUp * here * (1 - g.mutualExclusivityPat * claimed) * (1 - a) - share * g.confirmDown * (1 - here) * kept;
+        links[i] = !(next > 0) ? 0 : next > 1 ? 1 : next;
+      }
+    }
+    afterChange(s, me, w, ev);
+    paired.push(text);
+  }
+  if (paired.length === 0) return false;
+  p.texts = p.texts.filter((t) => !paired.includes(t));
+  if (p.texts.length === 0) clearPending(me);
+  return true;
+}
+
+/**
+ * Is a scolding now about the same act a scolding has just opened a guess about (BT, the 11/22 plan)? Then it leaves the
+ * guess alone: one correction per act.
+ */
+export function sameScoldedAct(me: Critter): boolean {
+  return !!me.lang.pending.byScold && me.pet.actionStartedAt <= me.lang.pending.since;
+}
+
+/**
+ * A scolding has just put a word it carried out in doubt (BT, the 11/22 plan, change 3: scold, then pat): it starts
+ * guessing what the word is about at once, so the player's next pat, on the right act, is the "yes".
+ */
+export function guessAfterScold(s: SimState, me: Critter, text: string): void {
+  me.lang.pending = { texts: [text], since: s.tick, until: s.tick + Math.round(me.genome.lang.guessSec * TICK_HZ), guessing: true, holdUntil: -1, byScold: true };
+}
+
 /** A guess came and went with no pat: a quiet "no". The words on its mind loosen their hold on that action. */
 export function missPending(me: Critter, action: number): void {
   const keep = 1 - me.genome.lang.guessMiss;
@@ -1146,6 +1262,14 @@ export function doubtWord(s: SimState, me: Critter, text: string, action: number
   const w = findWord(me, text);
   const m = w ? meaningOf(w) : null;
   if (!w || !m || !w.known) return false;
+  // (BT: scolded straight after it answered to its name, the name weakens as a wrong word does. Not put in doubt: a name
+  // in doubt would be relearned as a thing or an action.)
+  if (m.kind === 'who' && m.index === SELF) {
+    w.who[SELF] *= 1 - g.wrongWordDown;
+    w.known = (meaningOf(w)?.strength ?? 0) >= g.knownThreshold - g.knownSlack;
+    ev.push({ type: 'doubt', tick: s.tick, word: w.text, shown: shownOf(w), kind: m.kind, name: meaningName(m), known: w.known });
+    return false;
+  }
   const did = (m.kind === 'verb' && m.index === action) || (m.kind === 'noun' && m.index === cls);
   if (!did) return false;
   linksOf(w, m.kind)[m.index] *= 1 - g.wrongWordDown;
