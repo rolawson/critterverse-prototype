@@ -64,6 +64,8 @@ describe('HH: the Hearth loads', () => {
     const s = hearth();
     expect(s.objects.map((o) => o.kind)).toEqual(ROOMS.hearth.things.map((t) => t.kind));
     for (const [i, t] of ROOMS.hearth.things.entries()) {
+      // (GA, GB: but a living thing out of its pool, at its own spot.)
+      if (s.objects[i].life) continue;
       expect(s.objects[i].x).toBe(t.x);
       expect(s.objects[i].z).toBe(t.z);
       expect(s.objects[i].on).toBe(t.on ?? FLOOR);
@@ -82,7 +84,8 @@ describe('HH: the Hearth loads', () => {
     for (const k of ['bed', 'candle']) expect(inArc(DECKS.bed, thing(s, k).x, thing(s, k).z!)).toBe(true);
     expect(thing(s, 'bed').on).toBe(HIGH_SHELF);
     // (Every thing on the ground starts clear of the solid pieces; the cauldron inside the fire ring is the one meant to.)
-    for (const o of s.objects) if (o.on === FLOOR && o.kind !== 'cauldron' && o.present) expect(inAnySolid(solids, o.x, o.z!), o.kind).toBe(false);
+    // (GB: and the goldfish, in its bowl on the stump.)
+    for (const o of s.objects) if (o.on === FLOOR && o.kind !== 'cauldron' && o.kind !== 'goldfish' && o.present) expect(inAnySolid(solids, o.x, o.z!), o.kind).toBe(false);
     // (The pair starts on the open courtyard floor in front of the fire.)
     const p = s.critters[0].pet;
     expect(radiusOf(p.x, p.z!)).toBeGreaterThan(COURT.fire);
@@ -321,9 +324,16 @@ describe('HH: the fence, the deck and the ramp stay put', () => {
   it('keeps critters inside the fence, and the deck and ramp fixed while the stoop and low shelf move', () => {
     const s = hearth(13);
     const me = s.critters[0];
-    me.pet.x = 126;
-    me.pet.z = 140;
-    for (let t = 0; t < ticks(5); t++) walkToward(s, me, 126, 300);
+    // (GA: the fence's gate is open, so the Garden is walked into by it; anywhere else along the fence, never.)
+    me.pet.x = 30;
+    me.pet.z = 160;
+    const wentRound: number[] = [];
+    for (let t = 0; t < ticks(5); t++) {
+      const z = me.pet.z!;
+      walkToward(s, me, 30, 300);
+      if (z < FENCE.z && me.pet.z! >= FENCE.z) wentRound.push(me.pet.x);
+    }
+    for (const x of wentRound) expect(Math.abs(x - FENCE.gate.x)).toBeLessThanOrEqual(FENCE.gate.wide / 2);
     expect(me.pet.z!).toBeLessThanOrEqual(ROOMS.hearth.depth! - 5);
     const before = { ...s.structure! };
     step(s, [{ type: 'piece', piece: 'ladder', x: 20 }]);
@@ -332,8 +342,9 @@ describe('HH: the fence, the deck and the ramp stay put', () => {
     expect(s.structure!.highShelf).toBe(before.highShelf);
     step(s, [{ type: 'piece', piece: 'stoop', x: 120 }]);
     expect(s.structure!.stoop).toBe(120);
-    expect(ROOMS.hearth.place!.exits).toEqual([{ to: 'garden', at: { x: FENCE.gate.x, z: FENCE.z }, open: false }]);
-    expect(FENCE.z).toBeGreaterThan(ROOMS.hearth.depth!);
+    // (GA: the way out is the front hedge's gate, shut; the fence is inside the room now, its gate open.)
+    expect(ROOMS.hearth.place!.exits).toEqual([{ to: 'hearthstead', at: { x: FENCE.gate.x, z: ROOMS.hearth.depth! }, open: false }]);
+    expect(FENCE.z).toBeLessThan(ROOMS.hearth.depth!);
   });
 });
 
@@ -501,7 +512,8 @@ describe('HH: a thing on the deck stays on the deck (rails on every edge)', () =
 
 describe('HH (Rob, 11/28: "cramped"): the Hearth 1.4 times bigger, less cluttered, with a wider ramp and a slide', () => {
   it('is 252 by 168, its ramp wide enough for two critters to pass', () => {
-    expect([ROOMS.hearth.width, ROOMS.hearth.depth]).toEqual([252, 168]);
+    // (GA: the courtyard is 252 by 168 inside its fence; the room runs on through the Garden behind it.)
+    expect([ROOMS.hearth.width, FENCE.z - 1]).toEqual([252, 168]);
     for (const a of ramp.arcs) expect(a.r1 - a.r0).toBeGreaterThanOrEqual(22);
     // (The heights are not scaled. Since Rob's second play they are higher: 20 and 40, were 14 and 28.)
     expect([LEVELS.ground, LEVELS.landing, LEVELS.bed]).toEqual([0, 20, 40]);
@@ -510,7 +522,8 @@ describe('HH (Rob, 11/28: "cramped"): the Hearth 1.4 times bigger, less cluttere
   it('has one stool, and its standing stones in the corners or beyond the walls', () => {
     expect(WHIMSY.stools.length).toBe(1);
     const W = ROOMS.hearth.width;
-    const D = ROOMS.hearth.depth!;
+    // (The courtyard's front is its fence: GA, the Garden is behind it.)
+    const D = FENCE.z - 1;
     for (const p of solids) {
       if (p.shape !== 'round' || p.r !== 4) continue;
       // (A stone: within 15 of a side and of the back or the front.)

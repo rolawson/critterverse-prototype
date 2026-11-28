@@ -25,6 +25,7 @@ import { affordanceFor } from './things/affordance.ts';
 import { landed, placed } from './things/glimmers.ts';
 import { plantAtWindow } from './things/plant.ts';
 import { rampDistance, rampLength, rampSpot } from './ramp.ts';
+import { fenceVia, keepFenceSide } from './fences.ts';
 import { asCircles, clearOf, exitAlong, inAnySolid, insideSolid } from './solids.ts';
 import type { Surface } from './room.ts';
 
@@ -506,7 +507,10 @@ export function walkToward(s: SimState, me: Critter, x: number, z: number = dept
   } else {
     // (RR: across the floor. It faces the way it goes along the room; straight toward you or away, the way it faced.)
     const d = Math.hypot(dx, dz);
-    const go = perch ? { x: dx / d, z: dz / d } : steer(s, me, x, z);
+    // (GA: across a fence only by its gap: first to the gap, when the straight way crosses it elsewhere.)
+    const via = perch ? undefined : fenceVia(ROOMS[s.room].fences, pet, { x, z });
+    const go = perch ? { x: dx / d, z: dz / d } : via ? steer(s, me, via.x, depthOf(via)) : steer(s, me, x, z);
+    const was = { x: pet.x, z: depthOf(pet) };
     if (Math.abs(go.x) > 1e-9) pet.facing = go.x > 0 ? 1 : -1;
     if (area) {
       // (HH: a step across the area, kept on it.)
@@ -517,6 +521,7 @@ export function walkToward(s: SimState, me: Critter, x: number, z: number = dept
       pet.x = clampRoom(s, pet.x + go.x * stepSize);
       setDepth(s, pet, perch ? z : clampDepth(s, depthOf(pet) + go.z * stepSize));
       if (!perch) keepOffSolids(s, pet, x, z);
+      if (!perch && ROOMS[s.room].fences) setDepth(s, pet, depthOf(keepFenceSide(ROOMS[s.room].fences, was, pet)));
     }
   }
   // (Walking is effort a unit, and carrying something more on top: the body's rows, through its converter.)

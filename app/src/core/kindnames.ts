@@ -34,4 +34,19 @@ export const KIND_NAMES: Record<KindName, string> = {
   flower: 'Flower',
   // H3.
   fan: 'Fan bot',
+  // GA: the Garden's plants, what they give, and its things.
+  tomatoplant: 'Tomato plant',
+  tomato: 'Tomato',
+  dayflower: 'Dayflower',
+  bloom: 'Dayflower bloom',
+  seedhead: 'Seed head',
+  seed: 'Seed',
+  can: 'Watering can',
+  basket: 'Basket',
+  pot: 'Flower pot',
+  // GB: the first animals.
+  goldfish: 'Goldfish',
+  shufflebug: 'Shuffle bug',
+  egg: 'Egg',
+  mound: 'Mound',
 };

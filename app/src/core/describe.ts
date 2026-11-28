@@ -65,6 +65,21 @@ export const THING_NAMES: Record<KindName, string> = {
   // TE.
   leaf: 'Leaf',
   flower: 'Flower',
+  // GA: the Garden's plants, what they give, and its things.
+  tomatoplant: 'Tomato plant',
+  tomato: 'Tomato',
+  dayflower: 'Dayflower',
+  bloom: 'Dayflower bloom',
+  seedhead: 'Seed head',
+  seed: 'Seed',
+  can: 'Watering can',
+  basket: 'Basket',
+  pot: 'Flower pot',
+  // GB: the first animals.
+  goldfish: 'Goldfish',
+  shufflebug: 'Shuffle bug',
+  egg: 'Egg',
+  mound: 'Mound',
 };
 
 /** The name of each look of a thing, when it has more than one. */

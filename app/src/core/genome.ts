@@ -5,6 +5,7 @@
 //
 // Times are in seconds so the numbers stay readable. The core converts to ticks.
 
+import { GARDEN_HEARS } from './living/hears.ts';
 import type { DriveName, VerbName } from './types.ts';
 import type { LookGenes } from './look.ts';
 import { DEFAULT_LOOK, completeGameLook } from './look.ts';
@@ -1677,6 +1678,9 @@ export function defaultGenome(): Genome {
         { tract: 'attention', input: 'hear:leaf', output: 'leaf', weight: 0.9 },
         { tract: 'attention', input: 'hear:picked flower', output: 'picked flower', weight: 0.9 },
         { tract: 'attention', input: 'hear:tea', output: 'tea', weight: 0.9 },
+        // GA, GB: a word for any of the Garden's living things or things turns its head to it (the usual instinct, nothing
+        // more: it isn't born knowing a tomato is food, and eating a bug is learned, never instinct: Rob, 11/28).
+        ...GARDEN_HEARS.map((c) => ({ tract: 'attention' as const, input: `hear:${c}`, output: c, weight: 0.9 })),
       ],
     },
 

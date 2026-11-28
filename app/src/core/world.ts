@@ -8,9 +8,13 @@ import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, YelpName } from './types.ts';
 import type { Arc } from './hearth.ts';
 import type { SlideDef } from './hearth.ts';
+import { GARDEN_CLASS_DEFS } from './living/classes.ts';
 import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, slideSolids, stoneSpot, torchPostSpot, whimsySolids } from './hearth.ts';
 import type { RampDef } from './ramp.ts';
 import type { Solid } from './solids.ts';
+import type { Fence } from './fences.ts';
+import { BEDS, PLACE, WATERING_CAN, BASKET, POTS, GARDEN } from './garden.ts';
+import { MOUND_DEF } from './living/kinds.ts';
 import type { PlaceDef } from './zones.ts';
 import { underOpenSky } from './zones.ts';
 import { CLASSES } from './types.ts';
@@ -37,7 +41,9 @@ export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'p
   // nothing (a loaf is out already). See things/bread.ts.
   | 'bite' | 'dispense' | 'clunk'
   // H2b: 'finish', eaten up and gone, with nothing coming back by itself (the fruit: things/fruit.ts).
-  | 'finish';
+  | 'finish'
+  // GA, GB: 'living', it touched a living thing that answers by itself (a bug swatted, the mound pushed: core/living/).
+  | 'living';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -985,6 +991,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       `left alone, it is gone after ${g.world.fruitRotSec / 60} minutes`,
     ],
   },
+  ...GARDEN_CLASS_DEFS,
 };
 
 /** The loaf's states, whole to its last bite (H2a). The apple has none. */
@@ -1103,6 +1110,24 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   fan: { states: ['off', 'on', 'flying'], classFor: (state) => (state === 'off' ? 'fan bot' : 'turning fan bot') },
   // H2b: the plant's fruit, away until the plant drops it; ripe, then overripe (a different sight to it).
   fruit: { states: ['ripe', 'overripe'], classFor: (state) => (state === 'overripe' ? 'overripe fruit' : 'fruit'), away: true },
+  // GA (core/living/): the plants, by their phases (the tomato plant looks one way to it; the dayflower in flower another);
+  // a tomato by its ripeness; the dayflower's picked flower and seed head; a seed. Each pool starts away, in the Hearth only.
+  tomatoplant: { states: ['sprout', 'bush', 'flowering', 'fruiting'], classFor: () => 'tomato plant', away: true },
+  tomato: { states: ['unripe', 'ripe', 'overripe'], classFor: (state) => (state === 'ripe' ? 'tomato' : state === 'overripe' ? 'overripe tomato' : 'unripe tomato'), away: true },
+  dayflower: { states: ['sprout', 'stalk', 'bud', 'flower', 'seed head', 'withers', 'spent'], classFor: (state) => (state === 'flower' ? 'dayflower in flower' : 'dayflower'), away: true },
+  bloom: { states: [], classFor: () => 'dayflower bloom', away: true },
+  seedhead: { states: [], classFor: () => 'seed head', away: true },
+  seed: { states: [], classFor: () => 'seed', away: true },
+  // (The watering can, empty or full; the basket; a pot, empty or with a dayflower in it.)
+  can: { states: ['empty', 'full'], classFor: () => 'watering can' },
+  basket: { states: [], classFor: () => 'garden basket' },
+  pot: { states: ['empty', 'flower'], classFor: (state) => (state === 'flower' ? 'potted dayflower' : 'flower pot') },
+  // GB: the goldfish and the shuffle bug, young or grown ('pair': a grown fish with another in the bowl; 'dead': lying still
+  // before it fades, LF5); an egg (a fish's or a bug's); the mound, whole or flattened (RP8).
+  goldfish: { states: ['young', 'adult', 'pair', 'dead'], classFor: () => 'goldfish', away: true },
+  shufflebug: { states: ['young', 'adult', 'dead'], classFor: () => 'shuffle bug', away: true },
+  egg: { states: [], classFor: () => 'egg', away: true },
+  mound: { states: ['whole', 'flat'], classFor: () => 'mound' },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -1180,6 +1205,11 @@ export interface RoomDef {
    * edge, its foot on open floor. Missing in every other room.
    */
   slide?: SlideDef;
+  /**
+   * GA: low fences a critter can't step over, only go through by a gap in them (the Hearth's fence, its gate open since the
+   * Garden: core/fences.ts). Animals climb them. Missing, there are none.
+   */
+  fences?: readonly Fence[];
 }
 
 /**
@@ -1433,9 +1463,12 @@ export const ROOMS: Record<RoomName, RoomDef> = {
   // the jambox and the lava lamp (step 3): with the bed at the deck's far end and the fountain under it, a hungry critter
   // went to and fro between the two by the long ramp, and starved (left alone 8 of 30 died, roam 1). By the ramp's top,
   // with the fountain out in the pantry, the deck is a short trip. The fountain no longer lulls the bed.
+  // GA (11/28): the Hearth takes in the Garden behind its fence: 319 deep (was 168), the gate open (`fences`), the Garden's
+  // zones open to the sky and its beds soil (core/garden.ts), and its living things and things, each pool away until
+  // needed (core/living/). Nothing the critters had before moved.
   hearth: {
     width: 252,
-    depth: 168,
+    depth: PLACE.depth,
     petX: COURT.cx,
     petZ: COURT.cz + 20,
     // (No play mat: Rob, 11/28, "remove the play rug. no longer needed". The ball rolls free, off the walls and solids.)
@@ -1476,13 +1509,19 @@ export const ROOMS: Record<RoomName, RoomDef> = {
         { id: 'fire', name: 'the fire ring', level: 'ground', area: { shape: 'round', x: COURT.cx, z: COURT.cz, r: COURT.fire }, sky: 'roofed' },
         { id: 'pantry', name: 'the pantry', level: 'ground', area: { shape: 'band', cx: COURT.cx, cz: COURT.cz, ...GROUND.pantry }, sky: 'roofed' },
         { id: 'playroom', name: 'the playroom', level: 'ground', area: { shape: 'band', cx: COURT.cx, cz: COURT.cz, ...GROUND.playroom }, sky: 'roofed' },
+        // (GA: the Garden, behind the fence, all of it open to the sky: its beds, then the rest of it.)
+        ...BEDS.map((b) => ({ id: b.id, name: b.name, level: 'ground' as const, area: { shape: 'rect' as const, ...b.rect }, sky: 'open' as const })),
+        { id: 'garden', name: 'the Garden', level: 'ground', area: { shape: 'rect', x0: 0, x1: PLACE.width, z0: GARDEN.z0, z1: GARDEN.z1 }, sky: 'open' },
         { id: 'courtyard', name: 'the courtyard', level: 'ground', sky: 'open' },
         { id: 'deck', name: 'the bedroom deck', level: 'high', area: { shape: 'band', cx: COURT.cx, cz: COURT.cz, ...DECKS.bed }, sky: 'roofed' },
         { id: 'ramp', name: 'the ramp', level: 'ramp', sky: 'open' },
       ],
       roofs: [{ x: TREE.crownX, z: TREE.crownZ, r: TREE.crownR }],
-      exits: [{ to: 'garden', at: { x: FENCE.gate.x, z: FENCE.z }, open: false }],
+      // (GA: the fence's gate is open, so the Garden is part of the Hearth now; the front hedge's gate, the way out to the rest
+      // of Hearthstead, is shut.)
+      exits: [{ to: 'hearthstead', at: { x: FENCE.gate.x, z: PLACE.depth }, open: false }],
     },
+    fences: [{ z: FENCE.z, x0: FENCE.x0, x1: FENCE.x1, gaps: [{ x0: FENCE.gate.x - FENCE.gate.wide / 2, x1: FENCE.gate.x + FENCE.gate.wide / 2 }] }],
     things: [
       { kind: 'bread', x: 176, z: 112 },
       { kind: 'ball', x: 106, z: 45 },
@@ -1516,9 +1555,28 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'bread', x: 189, z: 113, away: true },
       { kind: 'bread', x: 189, z: 113, away: true },
       { kind: 'fan', x: 90, z: 106, on: AIR },
+      // GA, GB: the Garden's things where they start, and the pools its living things come from (away until needed).
+      { kind: 'can', x: WATERING_CAN.x, z: WATERING_CAN.z },
+      { kind: 'basket', x: BASKET.x, z: BASKET.z },
+      ...POTS.map((p) => ({ kind: 'pot' as const, x: p.x, z: p.z })),
+      { kind: 'mound', x: MOUND_DEF.points[0].x, z: MOUND_DEF.points[0].z ?? 0 },
+      ...gardenPool('tomatoplant', 4),
+      ...gardenPool('tomato', 12),
+      ...gardenPool('dayflower', 6),
+      ...gardenPool('bloom', 6),
+      ...gardenPool('seedhead', 6),
+      ...gardenPool('seed', 16),
+      ...gardenPool('goldfish', 2),
+      ...gardenPool('shufflebug', 5),
+      ...gardenPool('egg', 6),
     ],
   },
 };
+
+/** GA, GB: a pool of a living thing's kind, away until needed (core/living/state.ts), at the Garden's middle. */
+function gardenPool(kind: KindName, n: number): { kind: KindName; x: number; z: number; away: true }[] {
+  return Array.from({ length: n }, () => ({ kind, x: PLACE.width / 2, z: (GARDEN.z0 + GARDEN.z1) / 2, away: true as const }));
+}
 
 /**
  * What the pet doing `verb` to `obj` gives off, with any genome numbers filled in. Null if nothing. `dollWoken`: has
@@ -1595,7 +1653,9 @@ export function canGoOnPlatform(kind: KindName): boolean {
 }
 
 /** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */
-export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn', 'bread', 'fruit', 'leaf', 'flower'];
+export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn', 'bread', 'fruit', 'leaf', 'flower',
+  // (GA, GB: what a living thing gives, and the Garden's small things: L3, "the small ones (seeds, eggs, picked fruit)".)
+  'tomato', 'bloom', 'seedhead', 'seed', 'egg', 'can', 'basket', 'pot'];
 
 /** How far a window's light falls into a room with depth (RR): from its wall, in room units. */
 export const WINDOW_REACH = 30;

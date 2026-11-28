@@ -9,7 +9,9 @@ import { depthOf } from './place.ts';
 /** A round piece (a stone, the trunk, the fire ring, a post), or a band round a middle (a ramp on poles, too low to walk under). */
 export type Solid =
   | { shape: 'round'; x: number; z: number; r: number; /** Also solid up on the room's high floor (the trunk, through the deck). */ high?: boolean }
-  | { shape: 'band'; cx: number; cz: number; /** Degrees, as core/hearth.ts. */ from: number; to: number; r0: number; r1: number; high?: boolean };
+  | { shape: 'band'; cx: number; cz: number; /** Degrees, as core/hearth.ts. */ from: number; to: number; r0: number; r1: number; high?: boolean }
+  /** GA: a rectangle seen from above, x0 to x1 and z0 to z1 (a Garden bed, as a zone's area). */
+  | { shape: 'rect'; x0: number; x1: number; z0: number; z1: number; high?: boolean };
 
 /** Which level a walk is on: the ground, or the room's high floor (the deck). */
 export type SolidLevel = 'ground' | 'high';
@@ -29,6 +31,7 @@ function bandAlong(b: Extract<Solid, { shape: 'band' }>, x: number, z: number): 
 /** Is the spot inside this piece, grown each way by `grow`? (On its edge is outside.) */
 export function insideSolid(p: Solid, x: number, z: number, grow = 0): boolean {
   if (p.shape === 'round') return Math.hypot(x - p.x, z - p.z) < p.r + grow;
+  if (p.shape === 'rect') return x > p.x0 - grow && x < p.x1 + grow && z > p.z0 - grow && z < p.z1 + grow;
   const r = Math.hypot(x - p.cx, z - p.cz);
   if (r <= p.r0 - grow || r >= p.r1 + grow) return false;
   const t = bandAlong(p, x, z);
@@ -52,6 +55,7 @@ function exits(p: Solid, x: number, z: number): Spot[] {
     const a0 = Math.atan2(uz, ux);
     return Array.from({ length: 16 }, (_, i) => a0 + (i * Math.PI) / 8).map((a) => ({ x: p.x + Math.cos(a) * (p.r + out), z: p.z + Math.sin(a) * (p.r + out) }));
   }
+  if (p.shape === 'rect') return [{ x: p.x0 - out, z }, { x: p.x1 + out, z }, { x, z: p.z0 - out }, { x, z: p.z1 + out }];
   const a = Math.atan2(z - p.cz, x - p.cx);
   const at = (ang: number, r: number): Spot => ({ x: p.cx + r * Math.cos(ang), z: p.cz + r * Math.sin(ang) });
   const r = Math.hypot(x - p.cx, z - p.cz);
@@ -91,6 +95,18 @@ export function asCircles(solids: readonly Solid[]): { x: number; z: number; r: 
   for (const p of solids) {
     if (p.shape === 'round') {
       out.push({ x: p.x, z: p.z, r: p.r });
+      continue;
+    }
+    if (p.shape === 'rect') {
+      // (A chain of circles along its longer side, each as wide as its shorter.)
+      const along = p.x1 - p.x0 >= p.z1 - p.z0;
+      const half = (along ? p.z1 - p.z0 : p.x1 - p.x0) / 2;
+      const len = along ? p.x1 - p.x0 : p.z1 - p.z0;
+      const n = Math.max(1, Math.ceil(len / Math.max(half, 0.5)));
+      for (let i = 0; i <= n; i++) {
+        const t = half + ((len - 2 * half) * i) / n;
+        out.push(along ? { x: p.x0 + t, z: (p.z0 + p.z1) / 2, r: half } : { x: (p.x0 + p.x1) / 2, z: p.z0 + t, r: half });
+      }
       continue;
     }
     const half = (p.r1 - p.r0) / 2;

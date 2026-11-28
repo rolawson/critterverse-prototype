@@ -12,30 +12,19 @@
 import { COURT, DECKS, FENCE, LEVELS, SLIDE, TORCH_POST, WHIMSY as CORE_WHIMSY, polar } from '../core/hearth.ts';
 import { ROOMS } from '../core/world.ts';
 
-/** The Garden's depth, from the fence back to the front hedge. */
-const GARDEN_DEPTH = 150;
-export const PLACE = { width: 252, depth: FENCE.z + GARDEN_DEPTH, hearthDepth: FENCE.z } as const;
+// The Garden's spots (PLACE, gx, gz, the beds, the mound, the bench and the rest) are rules data now, shared with the game
+// (GA): core/garden.ts. Re-exported here so every builder of the mock-up still reads them from this file.
+export { PLACE, gx, gz, gRect, GARDEN, PATH, GATE, HEDGE, FOUNTAIN, WATERING_CAN, BENCH, POTS, BASKET, FLOWER_GARDEN, DATULIP_BED, VINE_GARDEN, TRELLIS, FARM, APPLE_TREE, HIVE, MOUND, NEST } from '../core/garden.ts';
+export type { Rect } from '../core/garden.ts';
+import { APPLE_TREE, GATE, HIVE, MOUND, NEST, PLACE, gx, gz } from '../core/garden.ts';
 
-/** The first mock-up's size (a Hearth 180 wide and 120 deep, then the Garden), which the Garden's spots are written at. */
+/** The first mock-up's size (a Hearth 180 wide and 120 deep), which some Hearth spots below are written at. */
 const OLD = { width: 180, hearthDepth: 120 } as const;
 const STRETCH = PLACE.width / OLD.width;
-/** A Garden x written at the first size, in the room now (wider by the Hearth's 1.4). */
-export const gx = (x: number): number => x * STRETCH;
-/** A Garden z written at the first size, in the room now (behind the fence instead of the old 120). */
-export const gz = (z: number): number => z + (PLACE.hearthDepth - OLD.hearthDepth);
 /** A Hearth spot written at the first size, kept round the Hearth's middle. */
 const hx = (x: number): number => COURT.cx + (x - OLD.width / 2) * STRETCH;
 const hz = (z: number): number => COURT.cz + (z - OLD.hearthDepth / 2) * STRETCH;
 
-
-export interface Rect {
-  x0: number;
-  x1: number;
-  z0: number;
-  z1: number;
-}
-/** A Garden rect written at the first size, in the room now. */
-export const gRect = (x0: number, x1: number, z0: number, z1: number): Rect => ({ x0: gx(x0), x1: gx(x1), z0: gz(z0), z1: gz(z1) });
 
 // ---------- The Hearth: a fire-ring courtyard (Rob, 11/28: "Fire-ring courtyard") ----------
 //
@@ -117,23 +106,6 @@ export const HEARTH_THINGS: readonly Spot[] = [
 
 // ---------- The Garden ----------
 
-export const GARDEN = { z0: FENCE.z, z1: PLACE.depth } as const;
-/** Stepping stones from the porch step down the middle to the gate, 16 wide, centred on the fence's gate. */
-export const PATH = { x0: FENCE.gate.x - 8, x1: FENCE.gate.x + 8, z0: gz(124), z1: gz(266) } as const;
-/** The gate in the front hedge: the future way out to the rest of Hearthstead, shut for now. */
-export const GATE = { x: FENCE.gate.x, z: PLACE.depth, wide: 20 } as const;
-export const HEDGE = { high: 7, thick: 4 } as const;
-export const FOUNTAIN = { x: gx(66), z: gz(134) } as const;
-export const WATERING_CAN = { x: gx(54), z: gz(132) } as const;
-/** Potting bench, with three pots on it (an empty one, a rose, a dayflower) and the basket beside it. */
-export const BENCH = { ...gRect(108, 134, 126, 134), y: 8 } as const;
-export const POTS: readonly { x: number; z: number; flower: 'none' | 'rose' | 'dayflower' }[] = [
-  { x: gx(112), z: gz(130), flower: 'none' },
-  { x: gx(121), z: gz(130), flower: 'rose' },
-  { x: gx(130), z: gz(130), flower: 'dayflower' },
-];
-export const BASKET = { x: gx(142), z: gz(132) } as const;
-
 export type PlantKind = 'dayflower' | 'tomato' | 'brassica' | 'melon' | 'corn' | 'appletree' | 'rosebush' | 'datulip';
 /** Each plant's stages, first to last. The mock-up shows them side by side. */
 export const PLANT_STAGES = {
@@ -154,15 +126,6 @@ export interface PlantSpot {
   x: number;
   z: number;
 }
-
-export const FLOWER_GARDEN: Rect = gRect(4, 78, 142, 222);
-export const DATULIP_BED: Rect = gRect(28, 66, 150, 172);
-export const VINE_GARDEN: Rect = gRect(104, 176, 142, 196);
-/** One long trellis, its posts and arches along x, the tomatoes growing up it. */
-export const TRELLIS = { x0: gx(108), x1: gx(174), z: gz(150), high: 24 } as const;
-export const FARM: Rect = gRect(104, 176, 206, 266);
-/** The apple tree: trunk and round canopy. Some apples hang low enough for a critter (below about 18). */
-export const APPLE_TREE = { x: gx(40), z: gz(238), trunk: 5, canopy: 26, canopyY: 40 } as const;
 
 function row(kind: PlantKind, x: number, z0: number, z1: number, stages: readonly string[]): PlantSpot[] {
   return stages.map((stage, i) => ({ kind, stage, x: gx(x), z: gz(z0 + ((z1 - z0) * i) / Math.max(1, stages.length - 1)) }));
@@ -195,10 +158,6 @@ export const PRODUCE: readonly { kind: ProduceKind; stage: string; x: number; z:
 ];
 
 export type AnimalKind = 'goldfish' | 'fishbowl' | 'shufflebug' | 'mound' | 'bugegg' | 'bee' | 'hive' | 'warb' | 'nest';
-export const HIVE = { x: gx(12), z: gz(256), stool: 7 } as const;
-export const MOUND = { x: gx(114), z: gz(260) } as const;
-/** On top of the crown, where a camera from above sees it (inside the crown it would be hidden). */
-export const NEST = { x: gx(40), z: gz(238), y: 64 } as const;
 export const ANIMALS: readonly { kind: AnimalKind; x: number; z: number; y: number; turn?: number; note?: string }[] = [
   { kind: 'hive', x: HIVE.x, z: HIVE.z, y: 0 }, // its stool is part of its shape
   { kind: 'bee', x: gx(18), z: gz(246), y: 14, turn: 0.6 },
