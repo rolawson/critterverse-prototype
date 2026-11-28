@@ -51,6 +51,9 @@ export function letDownBy(s: SimState, me: Critter): { kind: KindName | null; dr
  * is judged against what that action has paid on anything. A thing with its own when-nothing-to-ease effect (a tummy
  * ache) has that instead. Then the expectation moves toward what it got: the habit fades, and comes back when it pays.
  */
+/** The note an upsetting let-down reports under (uses.ts maps it to the balance's row). */
+export const LET_DOWN = 'let down: it paid before and paid nothing now';
+
 function expectAndJudge(
   s: SimState, me: Critter,
   verb: VerbName,
@@ -85,8 +88,9 @@ function expectAndJudge(
     }
     if (expected >= m.disappointAbove && m.disappointment > 0) {
       const dip = m.disappointment * expected;
-      const what = obj ? CLASSES[obj.cls] : 'nothing';
-      if (m.disappointUpset > 0) applyDriveChanges(s, me, { distress: dip }, 1, `let down by ${verb} ${what}`, ev);
+      // (LK: on by default since 11/28. One note for every let-down, so the dashboard's count knows it: what let it down is
+      // in the 'disappointed' event.)
+      if (m.disappointUpset > 0) applyDriveChanges(s, me, { distress: dip }, 1, LET_DOWN, ev);
       else injectPunishment(me, dip * g.chem.punishmentPerDriveRise);
       me.pet.letDown = { kind: obj?.kind ?? '', drive: most, until: s.tick + secToTicks(m.disappointShowSec) };
       ev.push({ type: 'disappointed', tick: s.tick, verb, target: obj ? (CLASSES[obj.cls] as ClassName) : null, expected, dip });
@@ -197,6 +201,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   switch (aff.physical) {
     case 'meet':
     case 'nuzzle':
+    case 'shove':
     case 'swat': {
       const other = critterOfBody(s, obj);
       if (other && other !== me) touchOther(s, me, other, aff.physical, away, ev);

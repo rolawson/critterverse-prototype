@@ -96,6 +96,13 @@ export interface Genome {
      */
     boredomBareTimes: number;
     boredomBusyAt: number;
+    /**
+     * LK (Rob, 11/25: "critters never get very upset; upset should often come with scared and sore"). Whatever raises
+     * sore or scared (a hurt, a fright, sore climbing by itself, a stranger close by) raises upset by this share of the
+     * rise, quietly (no punishment of its own: the hurt or fright has taught). The rise has had the harm dial already.
+     * 0 turns it off.
+     */
+    upsetWithHurt: number;
   };
 
   /**
@@ -1029,6 +1036,56 @@ export interface Genome {
     callAbove: number;
     callEverySec: number;
     followSec: number;
+    /**
+     * LK: liking that is earned (Rob, 11/25: they follow each other endlessly whatever their liking). Being close only
+     * raises it a little (`closePerSec`, above, was 0.003). Good moments raise it, as a share of what is left to 1: coming to
+     * it `comeRise` (a nuzzle, either way, `meetRise`), and playing or resting side by side, `sideBySidePerSec` a second
+     * while both are close and both rest or sleep, or both are busy at things (not each other, and not eating). Bad ones
+     * lower it: the other taking what it was going for or holding, `takenDrop`; a push from it, `pushDrop` (a swat or a nip,
+     * `hitDrop`).
+     */
+    comeRise: number;
+    sideBySidePerSec: number;
+    takenDrop: number;
+    pushDrop: number;
+    /**
+     * LK: a critter it knows catches its eye less each time it moves. Each time the other sets off walking in its sight it
+     * counts `moveWears` of a repeat (the mind's `getsUsed`, forgotten by half every `forgetHalfLifeSec`), and the other's
+     * moving pulls on its eye that much less.
+     */
+    moveWears: number;
+    /**
+     * LK: company wears thin, and after a while tires it (from TM). Time close adds up, and halves every `companyRestSec`
+     * apart. For `companyLastsSec` (times 1 + `likedLasts` × its liking: longer the more it likes the other) close by, its
+     * loneliness doesn't build up (EM); over as long again, it builds up more and more, and the other draws its eye less and
+     * less, until neither the eye nor company keeps it there. Then it doesn't go to the other by itself.
+     */
+    companyLastsSec: number;
+    likedLasts: number;
+    companyRestSec: number;
+    /**
+     * LK: one it doesn't like (under `avoidBelow`, the liking it starts with: it has come to like it less than a stranger): when the other comes over to it, or to a thing within `avoidNear` of it
+     * from further off, it walks away for `avoidSec` (not while a need is at `takenDesperate` or more) (a Caution with no hurt or fright in it: caution.ts). It pushes it away (`pushShove` steps) only while
+     * upset at `pushUpsetAbove` or more, and never nuzzles it. Liked or not, it swats or nips the other by itself only while
+     * upset at `swatUpsetAbove` or more. Told to, it does.
+     */
+    avoidBelow: number;
+    avoidNear: number;
+    avoidSec: number;
+    pushUpsetAbove: number;
+    pushShove: number;
+    swatUpsetAbove: number;
+    /**
+     * LK: jealous. The other takes (picks up or eats) what it was going for or holding: upset rises `jealousUpset` times
+     * how little it likes the other (1 − liking), and it likes it `takenDrop` less.
+     */
+    jealousUpset: number;
+    /**
+     * LK (was SP): bodies apart. Standing (not walking over) nearer than `spaceApart` to the other on the same level, it
+     * eases away `spacePerSec` steps a second, never out of reach of what it is doing.
+     */
+    spaceApart: number;
+    spacePerSec: number;
   };
 
   /**
@@ -1328,6 +1385,9 @@ export const RETUNED_SL: readonly (readonly [string, number])[] = [
  */
 export const RETUNED_NP: readonly (readonly [string, number])[] = [['world.trampolineFun', 0.35]];
 
+/** Numbers retuned by LK (11/28: liking that is earned; a let-down is upsetting), from what they were. */
+export const RETUNED_LK: readonly (readonly [string, number])[] = [['social.closePerSec', 0.003], ['mind.disappointUpset', 0]];
+
 /** Take today's number for each of these paths that still has its old one. */
 export function retuneFrom(g: Genome, from: Genome, olds: readonly (readonly [string, number])[]): void {
   for (const [path, old] of olds) {
@@ -1385,6 +1445,8 @@ export function defaultGenome(): Genome {
       patUpsetRelief: 0.04,
       boredomBareTimes: 2,
       boredomBusyAt: 10,
+      // (LK, 11/28: HQ's default, for Rob to check.)
+      upsetWithHurt: 0.5,
     },
 
     low: {
@@ -1926,7 +1988,8 @@ export function defaultGenome(): Genome {
       disappointment: 0.15,
       disappointAbove: 0.02,
       expectLearns: 0.5,
-      disappointUpset: 0,
+      // (LK, 11/28: 1, a let-down raises upset; it was 0, a lesson only. HQ's default, for Rob to check.)
+      disappointUpset: 1,
       disappointShowSec: 3,
       // (NP: HQ's defaults for Rob to check.)
       unpaidLesson: 6,
@@ -1961,7 +2024,7 @@ export function defaultGenome(): Genome {
       affinityStart: 0.1,
       closeRange: 30,
       meetApart: 8,
-      closePerSec: 0.003,
+      closePerSec: 0.0007,
       meetRise: 0.05,
       hitDrop: 0.15,
       apartHalfLifeSec: 600,
@@ -1995,6 +2058,24 @@ export function defaultGenome(): Genome {
       callAbove: 0.5,
       callEverySec: 20,
       followSec: 8,
+      // (LK, 11/28: HQ's defaults, for Rob to check. `closePerSec` was 0.003.)
+      comeRise: 0.02,
+      sideBySidePerSec: 0.01,
+      takenDrop: 0.06,
+      pushDrop: 0.08,
+      moveWears: 0.15,
+      companyLastsSec: 180,
+      likedLasts: 3,
+      companyRestSec: 120,
+      avoidBelow: 0.1,
+      avoidNear: 15,
+      avoidSec: 5,
+      pushUpsetAbove: 0.3,
+      pushShove: 4,
+      swatUpsetAbove: 0.6,
+      jealousUpset: 0.15,
+      spaceApart: 12,
+      spacePerSec: 4,
     },
 
     // (H1, 11/21: HQ's defaults, not tuned. Rob's table in `climbs`; the body a quarter of tiredness's own 0.001 a second.)

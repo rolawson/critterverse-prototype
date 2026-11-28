@@ -3,7 +3,7 @@
 
 import { attentionInputLabels, decisionInputLabels, remapTract } from './brain.ts';
 import type { Genome } from './genome.ts';
-import { RETUNED_NP, RETUNED_SL, RETUNED_V11, RETUNED_V12, RETUNED_V19, completeGenome, defaultGenome, retune, retuneFrom } from './genome.ts';
+import { RETUNED_LK, RETUNED_NP, RETUNED_SL, RETUNED_V11, RETUNED_V12, RETUNED_V19, completeGenome, defaultGenome, retune, retuneFrom } from './genome.ts';
 import type { Critter, ClassName, KindName, Layout, LayoutKey, SimState, Tract, WorldObject } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, RENAMED, RETIRED, RETIRED_KINDS, TRAITS, YELPS, currentLayout } from './types.ts';
 import { FLOOR, KIND_DEFS, ROOMS, ROOM_MARGIN, affordanceFor as affordanceFrom, DOLL_SQUEAK, JACK_POP, MAT_LEFT, MAT_RIGHT, PLATFORM_HEIGHT, classIndexFor } from './world.ts';
@@ -386,6 +386,8 @@ export function fillCritter(s: SimState, me: Critter): void {
   if (me.genome) retuneFrom(me.genome, defaultGenome(), RETUNED_SL);
   // (NP: a bounce pays twice what it did, for a critter still on the old number.)
   if (me.genome) retuneFrom(me.genome, defaultGenome(), RETUNED_NP);
+  // (LK: near alone raises liking only a little, and a let-down is upsetting, for a critter still on the old numbers.)
+  if (me.genome) retuneFrom(me.genome, defaultGenome(), RETUNED_LK);
   // (NP: no try that didn't work remembered, and none just judged.)
   if (me.pet && typeof me.pet === 'object') {
     if (!me.pet.unpaid || typeof me.pet.unpaid !== 'object') me.pet.unpaid = {};

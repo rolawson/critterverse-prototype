@@ -24,6 +24,8 @@ export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'p
   | 'flower' | 'drink' | 'spill' | 'switch'
   // C1a: 'meet', it came to the other critter; 'nuzzle', it nuzzled it; 'swat', it swatted or nipped it (see sim.ts).
   | 'meet' | 'nuzzle' | 'swat'
+  // LK: 'shove', it pushed away the other critter, one it doesn't like.
+  | 'shove'
   // H2a: 'bite', a bite of the loaf (the last one finishes it); 'dispense', the bread box gives a loaf; 'clunk', it gives
   // nothing (a loaf is out already). See things/bread.ts.
   | 'bite' | 'dispense' | 'clunk'
@@ -722,7 +724,10 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       eat: { physical: 'swat', note: 'nipped the other critter' },
     },
     extras: (g) => [
-      `close by (within ${g.social.closeRange} steps) its affinity for the other rises ${g.social.closePerSec} a second, of what is left to 1; each meeting adds ${g.social.meetRise} of what is left; a swat or nip from the other takes ${g.social.hitDrop} off`,
+      `close by (within ${g.social.closeRange} steps) its affinity for the other rises only ${g.social.closePerSec} a second, of what is left to 1; coming to it adds ${g.social.comeRise} of what is left, a nuzzle ${g.social.meetRise}, and playing or resting side by side ${g.social.sideBySidePerSec} a second; the other taking what it was going for takes ${g.social.takenDrop} off, a push ${g.social.pushDrop}, a swat or nip ${g.social.hitDrop}`,
+      `company wears thin: after ${g.social.companyLastsSec / 60} minutes close by (times 1 + ${g.social.likedLasts} × its liking) its loneliness builds up again and the other draws its eye less, until it goes off on its own; the other's moving catches its eye less each time it sees it set off`,
+      `one it likes less than a stranger (under ${g.social.avoidBelow}) it walks away from when it comes close, pushes away only while upset (${Math.round(g.social.pushUpsetAbove * 100)}%), and never nuzzles; liked or not, it swats or nips only while very upset (${Math.round(g.social.swatUpsetAbove * 100)}%); jealous when the other takes what it was going for (upset ${g.social.jealousUpset} times how little it likes it)`,
+      `standing nearer than ${g.social.spaceApart} steps, it eases away ${g.social.spacePerSec} steps a second`,
       `apart, a high affinity fades back to ${g.social.affinityStart} by half every ${g.social.apartHalfLifeSec / 60} minutes`,
       `a stranger (affinity under ${g.social.strangerBelow}) close by scares it, up to ${g.social.strangerFearPerSec} a second, to no more than ${g.social.strangerFearMax}`,
       // (EM: no longer a share by how much it likes the other: close by, none of the build-up lands, liked or not.)

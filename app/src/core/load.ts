@@ -372,7 +372,10 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     !!me.social &&
     whole(me.social.affinity) &&
     me.social.affinity >= 0 &&
-    me.social.affinity <= 1;
+    me.social.affinity <= 1 &&
+    // (LK: company added up, and whether the other was walking: optional.)
+    (me.social.company === undefined || (whole(me.social.company) && me.social.company >= 0)) &&
+    (me.social.sawMoving === undefined || typeof me.social.sawMoving === 'boolean');
   const ok =
     whole(s.tick) &&
     whole(s.rng) &&

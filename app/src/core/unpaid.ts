@@ -19,7 +19,7 @@ import { NO_RELIEF_BELOW, VERB_DEFS } from './world.ts';
 import { USED_MAX } from './base.ts';
 
 /** What a try did to the world that is worth something by itself: these make nothing happen (or nothing for it). */
-const NOTHING_HAPPENS: readonly (Affordance['physical'] | undefined)[] = [undefined, 'none', 'nudge', 'swat', 'clunk'];
+const NOTHING_HAPPENS: readonly (Affordance['physical'] | undefined)[] = [undefined, 'none', 'nudge', 'swat', 'shove', 'clunk'];
 
 /** The try's name, as its repeats are counted: what it did, to what class. */
 export const unpaidKey = (verb: VerbName, cls: number): string => `${verb} ${CLASSES[cls]}`;

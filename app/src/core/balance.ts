@@ -332,6 +332,13 @@ const EXTRAS: Extra[] = [
     },
     when: (g) => `only once it has come to expect something of it (at least ${g.mind.disappointAbove}); ${g.mind.disappointUpset > 0 ? 'as upset' : 'a lesson only, no feeling'}`,
   },
+  // LK (Rob, 11/25): upset comes with sore and scared. Every rise in either raises upset by a share of it, quietly. It
+  // changes how much each hurt and fright upsets it rather than coming round by itself: listed, not counted.
+  {
+    who: 'body', how: 'a rise in sore or scared: upset rises with it', per: 'go', modifier: true, quiet: ['distress'],
+    changes: (g) => ({ distress: g.chem.upsetWithHurt }),
+    when: (g) => `upset rises ${Math.round(g.chem.upsetWithHurt * 100)}% of whatever sore or scared rose (a hurt, a fright, sore climbing by itself, a stranger close by)`,
+  },
   // The fountain's sound lulls it (H3, Rob 11/22): a sleep near it eases tiredness faster, and is that much shorter.
   {
     who: 'thing', kind: 'fountain', how: 'sleeping near the fountain: tiredness eases faster', per: 'second', modifier: true,

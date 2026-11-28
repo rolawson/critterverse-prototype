@@ -628,6 +628,10 @@ export interface Social {
   calledOtherAt?: number;
   /** C2: what the other just told it to do, to see whether it follows: leave a thing alone, or come over. */
   told?: { how: 'warn' | 'call'; cls: number; at: number };
+  /** LK: seconds of company added up (halving apart), for company wearing thin. Missing: none. */
+  company?: number;
+  /** LK: was the other walking last tick, as it saw it (so it counts each time it sets off)? Missing: no. */
+  sawMoving?: boolean;
 }
 
 export interface SimState {

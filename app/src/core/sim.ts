@@ -34,6 +34,7 @@ import { syncBreadBox, tickBread } from './things/bread.ts';
 import { tickFountain, tickFountainSound } from './things/fountain.ts';
 import { tickFruit } from './things/fruit.ts';
 import { tickCaution } from './caution.ts';
+import { tickJealous } from './affinity.ts';
 import { tickFan } from './things/fan.ts';
 import { tickIcebox } from './things/icebox.ts';
 import { tickFever } from './fever.ts';
@@ -176,6 +177,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     tickSocial(s, me, ev);
   });
   tickMusic(s, ev);
+  // (LK: jealous of what the other took this tick, whichever of the two acted first; before Caution, as anything upsetting.)
+  eachLiving(s, ev, (me) => tickJealous(s, me, ev));
   // (CN: after everything this tick that could hurt or frighten it, before it decides.)
   eachLiving(s, ev, (me) => tickCaution(s, me, ev));
   eachLiving(s, ev, (me) => {

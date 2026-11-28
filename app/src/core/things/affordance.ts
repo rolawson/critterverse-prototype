@@ -46,6 +46,8 @@ function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldO
     if (low.length > 0) return { ...a, drives: Object.fromEntries(low.map((d) => [d, -w.flowerBite])), note: `ate the ${what} (it feels better)` };
     return { ...a, drives: { distress: w.flowerBitter }, note: `ate the ${what} (bitter)` };
   }
+  // LK: one it doesn't like it never nuzzles. A push is a push away (only while upset: canDo), no company in it.
+  if (a && verb === 'push' && obj?.kind === 'critter' && me.social.affinity < me.genome.social.avoidBelow) return { physical: 'shove', note: 'pushed the other critter away' };
   // Soup by how hot it is (H1, TE17; HC): hot is the soup's own row (warm and cosy: medicine, it makes it sleepy, and eases
   // boredom); tepid only fills, with a small calm; cold too, and bores it a little and refreshes it (tiredness down).
   if (a && verb === 'eat' && obj?.kind === 'soup' && a.physical === 'empty') return soupByWarmth(me, obj, a);

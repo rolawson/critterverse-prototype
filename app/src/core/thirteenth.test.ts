@@ -834,7 +834,8 @@ describe('the jack-in-the-box is scary and fun, and a little company (section 14
     s.critters[0].chem.drives[D('distress')] = 0;
     pop(s);
     expect(s.critters[0].chem.drives[D('fear')]).toBeCloseTo(g.world.jackFright, 2);
-    expect(s.critters[0].chem.drives[D('distress')]).toBeCloseTo(g.world.jackUpset, 2);
+    // (LK: and the fright upsets it too, by `chem.upsetWithHurt` of it.)
+    expect(s.critters[0].chem.drives[D('distress')]).toBeCloseTo(g.world.jackUpset + g.chem.upsetWithHurt * g.world.jackFright, 2);
     expect(s.critters[0].chem.drives[D('boredom')]).toBeLessThan(0.6 - g.world.jackFun + 0.02);
     expect(s.critters[0].chem.drives[D('loneliness')]).toBeLessThan(0.6 - g.world.jackCompany + 0.01);
     expect(s.critters[0].pet.used['the jack popping']).toBe(1);

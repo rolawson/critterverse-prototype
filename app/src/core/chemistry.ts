@@ -41,6 +41,17 @@ export function watchDrives(f: DriveWatcher | null): void {
 
 const SCARED = DRIVES.indexOf('fear');
 const SORE = DRIVES.indexOf('pain');
+const UPSET = DRIVES.indexOf('distress');
+
+/**
+ * LK (Rob, 11/25: "upset should often come with scared and sore"): sore or scared rose by `rise` (after the harm dial), so
+ * upset rises by `chem.upsetWithHurt` of it, quietly: the hurt or the fright has taught already.
+ */
+function upsetFollows(me: Critter, rise: number): void {
+  const share = me.genome.chem.upsetWithHurt;
+  if (!(share > 0) || !(rise > 0)) return;
+  me.chem.drives[UPSET] = clamp01(me.chem.drives[UPSET] + share * rise);
+}
 
 /** Something raised scared or sore (CN): added up for Caution (caution.ts), which looks for a sudden rise. A drift isn't. */
 function jolt(me: Critter, i: number, from: number, to: number): void {
@@ -60,7 +71,10 @@ export function raiseDrive(s: SimState, me: Critter, drive: number, amount: numb
   const actual = Math.min(1 - level, full * harmDial());
   me.chem.drives[drive] = level + actual;
   watcher?.(s.tick, drive, actual, source);
-  if (drive === SCARED || drive === SORE) jolt(me, drive === SCARED ? 0 : 1, level, level + actual);
+  if (drive === SCARED || drive === SORE) {
+    jolt(me, drive === SCARED ? 0 : 1, level, level + actual);
+    upsetFollows(me, actual);
+  }
   const released = full * me.genome.chem.punishmentPerDriveRise;
   me.chem.punishment = clamp01(me.chem.punishment + released);
   if (ev && released >= EVENT_FLOOR) ev.push({ type: 'punishment', tick: s.tick, amount: released, source });
@@ -117,7 +131,10 @@ export function applyDriveChanges(
  * glow makes it drowsy). Negative amounts bring it down. The harm dial scales a rise, never an easing.
  */
 export function driftDrive(me: Critter, drive: number, amount: number): void {
-  me.chem.drives[drive] = clamp01(me.chem.drives[drive] + (amount > 0 ? amount * harmDial() : amount));
+  const before = me.chem.drives[drive];
+  me.chem.drives[drive] = clamp01(before + (amount > 0 ? amount * harmDial() : amount));
+  // (LK: a quiet rise in sore or scared, a stranger close by or a low state's drift, upsets it too.)
+  if (drive === SCARED || drive === SORE) upsetFollows(me, me.chem.drives[drive] - before);
 }
 
 /** `driftDrive` for a set of changes (feeling name to amount), each times `scale`. */
@@ -160,7 +177,10 @@ export function tickChemistry(me: Critter, loneBuilds = 1): void {
     // Once set off, upset and sore keep rising by themselves until something eases them (twelfth pass).
     if (gene.climbShare > 0 && me.chem.drives[d] > gene.climbsAbove) level += (gene.climbShare * times * dial * me.chem.drives[d]) / TICK_HZ;
     level *= fadePerTick(gene.halfLifeSec);
+    const was = me.chem.drives[d];
     me.chem.drives[d] = clamp01(level);
+    // (LK: sore climbing by itself upsets it too. Upset has had its own tick already, so this lands as it is.)
+    if (d === SCARED || d === SORE) upsetFollows(me, me.chem.drives[d] - was);
   }
   me.chem.reward *= fadePerTick(g.rewardHalfLifeSec);
   me.chem.punishment *= fadePerTick(g.punishmentHalfLifeSec);

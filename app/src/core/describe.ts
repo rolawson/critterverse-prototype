@@ -290,6 +290,8 @@ export function bodyCard(g: Genome): ThingCard {
   }
   // (NP: what didn't work drops; tired, it stays on track.)
   if (m.unpaidLesson > 0) lines.push(`it learns from what didn't work: a try at a thing that eases nothing and makes nothing happen, while a feeling is at ${m.unpaidNeedAbove} or more, holds that try back for that feeling (and ${Math.round(m.unpaidSpread * 100)}% as much for that thing whatever it feels), more each time up to ${m.unpaidMost}×; it forgets half those tries every ${m.unpaidForgetSec} s; and what pays after such a try is no reward for it`);
+  // (LK: upset comes with sore and scared.)
+  if (g.chem.upsetWithHurt > 0) lines.push(`upset comes with a hurt or a fright: whatever raises sore or scared raises upset ${Math.round(g.chem.upsetWithHurt * 100)}% as much`);
   if (g.brain.tiredFocus > 0) lines.push(`tired, it stays on track: what catches its eye, and where its eye wanders, count ${Math.round(g.brain.tiredFocus * 100)}% less at its most tired`);
   return { title: 'Its body and mind', lines };
 }

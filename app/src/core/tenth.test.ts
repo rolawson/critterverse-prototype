@@ -307,7 +307,9 @@ describe('the trampoline', () => {
     const g = defaultGenome().world;
     expect(s.critters[0].pet.x).toBe(t.x);
     expect(s.critters[0].chem.drives[BORED]).toBeLessThan(0.9 - g.trampolineFun + 0.03);
-    expect(s.critters[0].chem.drives[DISTRESS]).toBeLessThan(0.4 - g.trampolineCalm + 0.03);
+    // (LK: the bounce's little soreness and fright upset it a little too.)
+    const hurt = defaultGenome().chem.upsetWithHurt * (s.critters[0].chem.drives[PAIN] + s.critters[0].chem.drives[FEAR]);
+    expect(s.critters[0].chem.drives[DISTRESS]).toBeLessThan(0.4 - g.trampolineCalm + 0.03 + hurt);
     expect(s.critters[0].chem.drives[PAIN]).toBeGreaterThan(0);
     expect(s.critters[0].chem.drives[FEAR]).toBeGreaterThan(0);
     expect(events.some((e) => e.type === 'reward')).toBe(true);
