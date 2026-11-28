@@ -13,7 +13,7 @@ import type { Genome } from '../genome.ts';
 import type { SimEvent, SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import { FLOOR, ROOM_MARGIN } from '../world.ts';
-import { clampRoom, onSurfaceX, roomWidth, setState, surfaceOf, worldGenome, setDepth } from '../room.ts';
+import { clampRoom, onSurfaceX, putOnSurface, roomWidth, setState, surfaceOf, worldGenome, setDepth } from '../room.ts';
 import { catchEye } from '../sight.ts';
 import { iceboxOn, inIcebox } from './icebox.ts';
 import { tempOf } from '../overrides.ts';
@@ -69,6 +69,8 @@ export function pressBreadBox(s: SimState, box: WorldObject, by: 'you' | 'it', e
   loaf.x = surface ? onSurfaceX(s, surface, x) : clampRoom(s, x);
   loaf.on = surface ? surface.id : FLOOR;
   setDepth(s, loaf, box.z);
+  // (HH: on a floor with an area, inside it.)
+  if (surface?.area) putOnSurface(s, surface, loaf, loaf.x);
   homeHere(loaf);
   loaf.vx = 0;
   loaf.present = true;

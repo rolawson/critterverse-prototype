@@ -12,7 +12,7 @@ import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import type { Genome } from '../genome.ts';
 import { FLOOR, FRUIT_STAGES, PLANT_STAGES } from '../world.ts';
-import { clampRoom, onSurfaceX, setState, surfaceOf, worldGenome, setDepth } from '../room.ts';
+import { clampRoom, onSurfaceX, putOnSurface, setState, surfaceOf, worldGenome, setDepth } from '../room.ts';
 import { catchEye } from '../sight.ts';
 import { inIcebox } from './icebox.ts';
 
@@ -64,6 +64,8 @@ export function dropFruit(s: SimState, plant: WorldObject, side: number, ev: Sim
   fruit.x = surface ? onSurfaceX(s, surface, x) : clampRoom(s, x);
   fruit.on = surface ? surface.id : FLOOR;
   setDepth(s, fruit, plant.z);
+  // (HH: on a floor with an area, inside it.)
+  if (surface?.area) putOnSurface(s, surface, fruit, fruit.x);
   homeHere(fruit);
   fruit.vx = 0;
   fruit.present = true;

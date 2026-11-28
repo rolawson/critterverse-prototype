@@ -15,9 +15,12 @@ import { scheduleRedecide } from '../critters.ts';
 import { blameThing } from '../caution.ts';
 import { frightWakes, wakeUp } from '../sleep.ts';
 import { getUsedTo, usedTo } from '../used.ts';
+import { onHighFloor } from '../room.ts';
 
 /** Is the doll within its reach (on the floor or the low shelf, or in its paws: not up on the platform or the high shelf)? */
 export function dollBeside(s: SimState, me: Critter): boolean {
+  // (HH: up on a high floor with an area, the Hearth's deck, a doll up there with it; on the ground, not one up there.)
+  if (onHighFloor(s, me)) return s.objects.some((o) => o.kind === 'doll' && o.present && o.on === HIGH_SHELF && apart(o, me.pet) <= me.genome.body.reach);
   return s.objects.some((o) => o.kind === 'doll' && o.present && o.on < 0 && o.on !== HIGH_SHELF && apart(o, me.pet) <= me.genome.body.reach);
 }
 

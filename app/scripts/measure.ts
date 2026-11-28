@@ -1748,7 +1748,7 @@ const TEACH_ON: Partial<Record<string, string>> = {};
  * `npm run measure -- balance` prints it and writes `status/balance-measured.json`, which is committed: measuring takes
  * too long for the commit hook, so `status/build.mjs` only reads it. Not part of the full run, which writes no files.
  */
-function measuredBalance(room: 'full' | 'roam' = 'full', pair = false): void {
+function measuredBalance(room: 'full' | 'roam' | 'hearth' = 'full', pair = false): void {
   const SEC = 1200;
   const HUNGER = DRIVES.indexOf('hunger');
   const g = defaultGenome();
@@ -1821,7 +1821,7 @@ function measuredBalance(room: 'full' | 'roam' = 'full', pair = false): void {
   const { rates, unmatched } = useRates({ alone: useCase(cases.alone), touch: useCase(cases.touch) }, effects);
   const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 
-  console.log(`\n== The balance score, measured (${room === 'roam' ? 'the roaming room' : 'full room'}${pair ? ', each with a second newborn beside it' : ''}, 30 newborns, ${SEC / 60} minutes) ==`);
+  console.log(`\n== The balance score, measured (${room === 'roam' ? 'the roaming room' : room === 'hearth' ? 'the Hearth' : 'full room'}${pair ? ', each with a second newborn beside it' : ''}, 30 newborns, ${SEC / 60} minutes) ==`);
   for (const [k, title] of [['alone', 'left alone'], ['touch', 'a light touch']] as const) {
     const x = deaths(cases[k]);
     console.log(`${title}: died ${x.died}/30${x.died ? `, median at ${x.died_median_min} min` : ''}`);
@@ -2412,7 +2412,7 @@ else if (onlySection === 'eleventh') eleventhPass();
 else if (onlySection === 'twelfth') twelfthPass((globalThis as { process?: { argv?: string[] } }).process?.argv?.[3]);
 else if (onlySection === 'balance') {
   const args = (globalThis as { process?: { argv?: string[] } }).process?.argv?.slice(3) ?? [];
-  measuredBalance(args.includes('roam') ? 'roam' : 'full', args.includes('pair'));
+  measuredBalance(args.includes('hearth') ? 'hearth' : args.includes('roam') ? 'roam' : 'full', args.includes('pair'));
 }
 else if (onlySection === 'c1') c1Pass();
 else if (onlySection === 'r1') r1Pass();

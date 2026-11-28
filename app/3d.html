@@ -81,6 +81,16 @@
       <!-- Shown only when the browser, or the frame the page sits in, won't draw 3D. -->
       <!-- Room or lab: on the picture, so the row of buttons under it has room on a phone. -->
       <button id="mode" type="button" class="tb modebtn" aria-label="Go to the lab">Lab</button>
+      <!-- The Room or the Hearth (HH, Rob 11/28: "Both need to be available"): a house and a tree, the one shown pressed.
+           Each keeps its own save; a switch saves this one and opens the other. -->
+      <div class="worlds roomonly" id="worlds" role="group" aria-label="Which world">
+        <button id="worldroom" type="button" class="tb" aria-label="The Room" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3 2.5 11h2.7v9.5h5.3V15h3v5.5h5.3V11h2.7z" fill="currentColor" /></svg>
+        </button>
+        <button id="worldhearth" type="button" class="tb" aria-label="The Hearth" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="9" r="7" fill="currentColor" /><rect x="10.4" y="13" width="3.2" height="8.5" rx="1" fill="currentColor" /><rect x="5" y="20" width="14" height="2" rx="1" fill="currentColor" /></svg>
+        </button>
+      </div>
 
       <div class="nogo" id="nogo" hidden>
         <strong>3D is off here.</strong>
@@ -111,8 +121,8 @@
 
     <div class="controls" role="toolbar" aria-label="Controls">
       <div class="row">
-        <button id="turnleft" type="button" class="tb" aria-label="Turn a quarter to the left">↺</button>
-        <button id="turnright" type="button" class="tb" aria-label="Turn a quarter to the right">↻</button>
+        <button id="turnleft" type="button" class="tb" aria-label="Turn the view to the left">↺</button>
+        <button id="turnright" type="button" class="tb" aria-label="Turn the view to the right">↻</button>
         <!-- Pat and Scold, for the selected critter, always to hand: a pat is about what it is doing right now. -->
         <button id="pat" type="button" class="tb do roomonly" aria-label="Pat"></button>
         <button id="scold" type="button" class="tb dont roomonly" aria-label="Scold"></button>

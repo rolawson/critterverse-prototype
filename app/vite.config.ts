@@ -107,10 +107,10 @@ export default defineConfig({
   // Relative asset paths, so a built copy works from any folder or inside a desktop wrapper.
   base: './',
   server: { port: 5173, strictPort: false },
-  // Three pages: the game, the look and screen lab (lab.html, L1), and the 3D test (3d.html, pass 3D).
+  // Four pages: the game, the look and screen lab (lab.html, L1), the 3D test (3d.html, pass 3D), and the Hearth and Garden mock-up (hearth.html, look only).
   build: {
     rollupOptions: {
-      input: { main: 'index.html', lab: 'lab.html', three: '3d.html' },
+      input: { main: 'index.html', lab: 'lab.html', three: '3d.html', hearth: 'hearth.html' },
     },
   },
   test: {

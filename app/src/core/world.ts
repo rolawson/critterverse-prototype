@@ -6,6 +6,13 @@
 
 import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, YelpName } from './types.ts';
+import type { Arc } from './hearth.ts';
+import type { SlideDef } from './hearth.ts';
+import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, slideSolids, stoneSpot, torchPostSpot, whimsySolids } from './hearth.ts';
+import type { RampDef } from './ramp.ts';
+import type { Solid } from './solids.ts';
+import type { PlaceDef } from './zones.ts';
+import { underOpenSky } from './zones.ts';
 import { CLASSES } from './types.ts';
 import { COMPANY_GIVEN, anyOverrides, companyOf, overridesVersion, rangeOf, senseOverride } from './overrides.ts';
 
@@ -1107,7 +1114,7 @@ export interface RoomDef {
   width: number;
   /** Where a newborn starts. */
   petX: number;
-  /** The play mat the ball stays on (its raised edges bounce a rolling thing back). */
+  /** The play mat the ball stays on (its raised edges bounce a rolling thing back). `NO_MAT` in a room with none. */
   mat: [number, number];
   /**
    * The windows, from where to where along the wall (thirteenth pass: part of the room, so the plant can grow under
@@ -1145,6 +1152,34 @@ export interface RoomDef {
   matZ?: [number, number];
   structureZ?: Structure;
   sideWindows?: { wall: 'left' | 'right'; z: [number, number] }[];
+  /**
+   * HH: where each wall spot is, in a room that says so: its depth and how high it holds a thing (the Hearth's torch on its
+   * standing stone). Missing, a wall spot is on the back wall, at depth 0 and `WALL_SPOT_HEIGHT`, as before.
+   */
+  wallSpotsAt?: { z: number; height: number }[];
+  /**
+   * HH: the room's up-high level as a floor with an area, in place of a high shelf (the Hearth's bedroom deck): a ring
+   * piece round (cx, cz), angles `from` to `to` (degrees, core/hearth.ts), radii `r0` to `r1`, its top `y0` high. A thing
+   * or a critter on it has `on` (`perch`) `HIGH_SHELF`, and its own `x` and `z` on the area. Missing in every other room.
+   */
+  highFloor?: { cx: number; cz: number } & Arc;
+  /**
+   * HH: the ramp between the ground and the high floor (`highFloor`), in place of the ladder: walked, not climbed
+   * (core/ramp.ts). The structure's `ladder` is its foot. Missing in every other room.
+   */
+  ramp?: RampDef;
+  /**
+   * HH: solid ground pieces a critter on the ground walks round and a dropped thing never lands inside (core/solids.ts):
+   * part of the room, not things. Missing, there are none.
+   */
+  solids?: readonly Solid[];
+  /** HH6: which place the room is, its zones, its roof and its exits (core/zones.ts). Missing, it is no place. */
+  place?: PlaceDef;
+  /**
+   * HH: a slide, one way down from the high floor to the ground (core/hearth.ts `SlideDef`): its top on the high floor's
+   * edge, its foot on open floor. Missing in every other room.
+   */
+  slide?: SlideDef;
 }
 
 /**
@@ -1187,6 +1222,18 @@ export const LOW_SHELF = -3;
 export const LADDER = -4;
 /** The ladder reaches the high shelf when it stands under it, or this far beyond either end. */
 export const LADDER_LEAN = 4;
+/**
+ * HH: sliding down a room's slide (`RoomDef.slide`). The critter is on the ladder's level (`LADDER`) with `pet.ladder`
+ * this, its `x` and `z` on the slide's middle line and `up` the slide's height there (the 3D page poses it by these).
+ */
+export const SLIDING = -2;
+/**
+ * HH: how bored a critter up on the high floor has to be to go down by the slide, not the ramp, when it goes down (to get
+ * down, or to a thing on the ground). Boredom is 0 to 1.
+ */
+export const SLIDE_FROM_BOREDOM = 0.25;
+/** HH: how many times its walking speed it slides down. */
+export const SLIDE_SPEED_TIMES = 2.5;
 /** How high the wall spots are (R1, room units). */
 export const WALL_SPOT_HEIGHT = 30;
 /**
@@ -1221,6 +1268,12 @@ export const PLATFORM_HEIGHT = 165 / 8.6;
  * candle, the jack-in-the-box and the trampoline. The candle stands well away from the doll (the ninth pass found a doll
  * beside the candle drew burned pets back to the flame).
  */
+/** HH: how far round past the ramp's foot (degrees) its band starts being solid: the foot is where a critter steps on. */
+export const RAMP_FOOT_CLEAR = 4;
+
+/** A room's `mat` when it has none (HH, the Hearth since Rob's second play): ends the wrong way round, so no spot is on it. */
+export const NO_MAT: [number, number] = [0, -1];
+
 export const ROOMS: Record<RoomName, RoomDef> = {
   classic: {
     width: 100,
@@ -1364,6 +1417,107 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'fan', x: 130, z: 96, on: AIR },
     ],
   },
+  // HH, the Hearth (Rob, 11/28: the fire-ring courtyard, "the hollow back", "a fence and gate"): the roaming room's
+  // successor, 252 along by 168 deep (1.4 times the roaming room each way: Rob, 11/28, "cramped"), laid out round the fire as core/hearth.ts says (the mock-up draws today's
+  // things where this list puts them). The fire ring and the cauldron at the middle, the torch on its post at the ring's
+  // edge (within `lightsWithin` of the cauldron) and the soup beside it (within `fillRange`); the pantry on the ground at
+  // the right (the urn, the bread box on the stoop, the ice box on the low shelf, and the fountain, the kitchen's water);
+  // the playroom on the ground under the bedroom deck (the ball, the trampoline, the jack-in-the-box, the doll, and the
+  // jambox and the lava lamp at its right end, far from the bed so it can sleep); the bedroom deck at 40 (28 until Rob's second play)
+  // round the tree, the up-high level, with the bed by the top of the ramp and the candle near enough to glow on it, not
+  // to keep it awake. The pair starts on the open courtyard floor in front of the fire. No windows: a plant grows under
+  // open sky. The ramp (`ramp`) climbs the left side; the structure's `ladder` is its foot and its `highShelf` the deck's
+  // middle (the Hearth has no ladder and no high shelf: the deck takes the shelf's place, `highFloor`).
+  // Moved from the mock-up's first spots (HH steps 2 and 3): the torch (on the 40 degree stone there, 64 from the
+  // cauldron), the soup (30 from it there), the fountain (in the Garden there, out of reach); and the bed with the candle,
+  // the jambox and the lava lamp (step 3): with the bed at the deck's far end and the fountain under it, a hungry critter
+  // went to and fro between the two by the long ramp, and starved (left alone 8 of 30 died, roam 1). By the ramp's top,
+  // with the fountain out in the pantry, the deck is a short trip. The fountain no longer lulls the bed.
+  hearth: {
+    width: 252,
+    depth: 168,
+    petX: COURT.cx,
+    petZ: COURT.cz + 20,
+    // (No play mat: Rob, 11/28, "remove the play rug. no longer needed". The ball rolls free, off the walls and solids.)
+    mat: NO_MAT,
+    windows: [],
+    // (It sees as far across the Hearth as it does across the roaming room: 230 there, 1.4 times that here.)
+    livedSpan: 320,
+    structure: { stoop: 189, lowShelf: 199, ladder: rampFoot(DECKS.ramp1).x, highShelf: COURT.cx },
+    structureZ: { stoop: 113, lowShelf: 80, ladder: rampFoot(DECKS.ramp1).z, highShelf: polar(270, (DECKS.bed.r0 + DECKS.bed.r1) / 2).z },
+    wallSpots: [torchPostSpot().x],
+    wallSpotsAt: [{ z: torchPostSpot().z, height: TORCH_POST.high }],
+    highFloor: { cx: COURT.cx, cz: COURT.cz, ...DECKS.bed },
+    ramp: { cx: COURT.cx, cz: COURT.cz, arcs: [DECKS.ramp1, DECKS.landing, DECKS.ramp2] },
+    slide: SLIDE,
+    solids: [
+      // The fire ring round the cauldron (the cauldron's own footprint is inside it), with the torch's post at its edge.
+      { shape: 'round', x: COURT.cx, z: COURT.cz, r: COURT.fire },
+      { shape: 'round', ...torchPostSpot(), r: TORCH_POST.half },
+      // The tree's trunk, on the ground and up through the deck.
+      { shape: 'round', x: TREE.x, z: TREE.z, r: TREE.trunk, high: true },
+      // The standing stones in the courtyard's corners (the one at the back stands beyond the back wall).
+      ...STONES.map((st) => ({ shape: 'round' as const, ...stoneSpot(st), r: STONE_HALF })).filter((st) => st.z >= 0),
+      // The ramp's band, too low to walk under: from just past its foot, where a critter steps on, to the deck.
+      { shape: 'band', cx: COURT.cx, cz: COURT.cz, from: DECKS.ramp1.from + RAMP_FOOT_CLEAR, to: DECKS.ramp1.to, r0: DECKS.ramp1.r0, r1: DECKS.ramp1.r1 },
+      { shape: 'band', cx: COURT.cx, cz: COURT.cz, from: DECKS.landing.from, to: DECKS.landing.to, r0: DECKS.landing.r0, r1: DECKS.landing.r1 },
+      { shape: 'band', cx: COURT.cx, cz: COURT.cz, from: DECKS.ramp2.from, to: DECKS.ramp2.to, r0: DECKS.ramp2.r0, r1: DECKS.ramp2.r1 },
+      // The whimsy that stands up on the ground, where it is drawn: the stool, the gong, the fishbowl's stump, the rain
+      // barrel and the pulley's post (the cellar hatch is flush with the paving: walked over).
+      ...whimsySolids().map((w) => ({ shape: 'round' as const, ...w })),
+      // The slide's low end, too low to walk under (higher up the chute, critters walk under it).
+      ...slideSolids(SLIDE).map((w) => ({ shape: 'round' as const, ...w })),
+    ],
+    place: {
+      id: 'hearth',
+      name: 'the Hearth',
+      // (In order: the first that has a spot, at its level. The courtyard is the rest of the ground.)
+      zones: [
+        { id: 'fire', name: 'the fire ring', level: 'ground', area: { shape: 'round', x: COURT.cx, z: COURT.cz, r: COURT.fire }, sky: 'roofed' },
+        { id: 'pantry', name: 'the pantry', level: 'ground', area: { shape: 'band', cx: COURT.cx, cz: COURT.cz, ...GROUND.pantry }, sky: 'roofed' },
+        { id: 'playroom', name: 'the playroom', level: 'ground', area: { shape: 'band', cx: COURT.cx, cz: COURT.cz, ...GROUND.playroom }, sky: 'roofed' },
+        { id: 'courtyard', name: 'the courtyard', level: 'ground', sky: 'open' },
+        { id: 'deck', name: 'the bedroom deck', level: 'high', area: { shape: 'band', cx: COURT.cx, cz: COURT.cz, ...DECKS.bed }, sky: 'roofed' },
+        { id: 'ramp', name: 'the ramp', level: 'ramp', sky: 'open' },
+      ],
+      roofs: [{ x: TREE.crownX, z: TREE.crownZ, r: TREE.crownR }],
+      exits: [{ to: 'garden', at: { x: FENCE.gate.x, z: FENCE.z }, open: false }],
+    },
+    things: [
+      { kind: 'bread', x: 176, z: 112 },
+      { kind: 'ball', x: 106, z: 45 },
+      { kind: 'bed', x: 76, z: 36, on: HIGH_SHELF },
+      { kind: 'candle', x: 92, z: 24, on: HIGH_SHELF },
+      { kind: 'jack', x: 154, z: 36 },
+      { kind: 'doll', x: 98, z: 70 },
+      { kind: 'lamp', x: 175, z: 42 },
+      { kind: 'trampoline', x: 88, z: 56 },
+      { kind: 'hand', x: COURT.cx, z: COURT.cz + 20 },
+      { kind: 'platform', x: 70, z: 90 },
+      { kind: 'soup', x: COURT.cx + 13, z: COURT.cz },
+      { kind: 'jambox', x: 165, z: 31 },
+      { kind: 'plant', x: 157, z: 137 },
+      { kind: 'urn', x: 176, z: 63 },
+      { kind: 'torch', ...torchPostSpot(), on: WALL_SPOT },
+      { kind: 'cauldron', x: COURT.cx, z: COURT.cz },
+      { kind: 'breadbox', x: 189, z: 113 },
+      { kind: 'fountain', x: 196, z: 98 },
+      { kind: 'icebox', x: 199, z: 80, on: LOW_SHELF },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'leaf', x: 157, z: 137 },
+      { kind: 'leaf', x: 157, z: 137 },
+      { kind: 'leaf', x: 157, z: 137 },
+      { kind: 'flower', x: 157, z: 137 },
+      { kind: 'bread', x: 189, z: 113, away: true },
+      { kind: 'bread', x: 189, z: 113, away: true },
+      { kind: 'bread', x: 189, z: 113, away: true },
+      { kind: 'fan', x: 90, z: 106, on: AIR },
+    ],
+  },
 };
 
 /**
@@ -1432,6 +1586,10 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
  * it is big enough to walk along, and to put things on: anything but the furniture (and the player's hand).
  */
 export const PLATFORM_HALF_WIDTH = 14;
+/** HH: anything but the platform, the fan bot, the player's hand and a critter can go on a floor with an area (the deck). */
+export function canGoOnHighFloor(kind: KindName): boolean {
+  return kind !== 'platform' && kind !== 'hand' && kind !== 'critter' && kind !== 'fan';
+}
 export function canGoOnPlatform(kind: KindName): boolean {
   return kind !== 'bed' && kind !== 'trampoline' && kind !== 'platform' && kind !== 'hand' && kind !== 'critter' && kind !== 'cauldron' && kind !== 'fan';
 }
@@ -1460,6 +1618,10 @@ export function windowAt(room: RoomName, x: number, z = 0, margin = 0): number {
 
 /** Is this spot under one of the room's windows? */
 export function underWindow(room: RoomName, x: number, z = 0): number {
+  // (HH: in a place open to the sky, a plant under open sky grows as one under a window does: "window" one past the
+  // room's own windows, the sky.)
+  const place = ROOMS[room].place;
+  if (place) return underOpenSky(place, x, z) ? ROOMS[room].windows.length + (ROOMS[room].sideWindows?.length ?? 0) : -1;
   return windowAt(room, x, z);
 }
 

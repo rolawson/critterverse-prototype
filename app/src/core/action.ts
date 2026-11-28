@@ -6,7 +6,7 @@ import { fleeFrom } from './caution.ts';
 import { felt, sourceOf } from './mind.ts';
 import type { Critter, ClassName, KindName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
-import { FLOOR, GRABBABLE, HEARD_QUIET, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, VERB_DEFS, classIndexFor } from './world.ts';
+import { FLOOR, GRABBABLE, HEARD_QUIET, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, ROOMS, VERB_DEFS, classIndexFor } from './world.ts';
 import { SLEEP, TIREDNESS, secToTicks } from './base.ts';
 import { noteActedOn } from './cries.ts';
 import { setOff } from './crowd.ts';
@@ -16,9 +16,9 @@ import { CRITTER } from './others.ts';
 import { dislikes, fedUp, upsetOf } from './affinity.ts';
 import { maybeSpeak } from './decide.ts';
 import { applyDrifts, applyEffect, finishAction } from './effects.ts';
-import { letGo, needsLadder, standSpot, startClimb, walkToward } from './movement.ts';
+import { downFromShelf, downTop, letGo, needsLadder, needsRampDown, standSpot, startClimb, walkToward } from './movement.ts';
 import { apart, depthOf, toward } from './place.ts';
-import { atEdge, clampDepth, clampRoom, ladderReaches, ladderTopX, objectOfClass, roomWidth, stepBackX } from './room.ts';
+import { atEdge, clampDepth, clampRoom, ladderReaches, objectOfClass, onHighFloor, roomWidth, stepBackX } from './room.ts';
 import { fallAsleep, lullCalm, lulled, lullTimes, quietForSleep, sleepLine, tooHungryToSleep, wakeUp } from './sleep.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { spoiled } from './things/light.ts';
@@ -66,8 +66,10 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
   // Up onto the floating platform from the floor; down again from up there (or from the high shelf: R1).
   if (verb === 'descend') return pet.perch >= 0 || pet.perch === HIGH_SHELF;
   if (verb === 'climb') return pet.perch === FLOOR && !!obj && obj.kind === 'platform';
-  // (Up high: on the platform, the high shelf or the ladder. R1.)
-  if (pet.perch !== FLOOR) {
+  // (Up high: on the platform, the high shelf or the ladder. R1.) (HH: up on a high floor with an area, the Hearth's deck, it
+  // does what it does on the floor: it walks about up there, sleeps there, and goes down the ramp to a thing on the ground.)
+  const deck = onHighFloor(s, me);
+  if (pet.perch !== FLOOR && !deck) {
     // Up there it can't walk anywhere, or go to sleep (it would fall): only what it can do where it is (to the
     // platform, or to what it holds), or with no thing at all (wait, jump, look, drop, lie down).
     // (Things put up there with it it can go to, pick up and carry about on top.)
@@ -84,7 +86,7 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
     // (Nor bounce on the bed or the trampoline down below.)
     if (affordanceFor(s, me, verb, obj)?.onIt && !upHere) return false;
     if (VERB_DEFS[verb].needsContact) return !!obj && (obj.id === pet.perch || obj.id === pet.holding || upHere);
-  } else if (obj && VERB_DEFS[verb].needsContact && !reachableFromFloor(s, obj, verb)) {
+  } else if (obj && VERB_DEFS[verb].needsContact && !(deck && obj.on === HIGH_SHELF) && !reachableFromFloor(s, obj, verb)) {
     // A thing up on the platform is out of reach from the floor: it has to climb up first. (R1: so is one on the high
     // shelf, unless the ladder stands there; then it climbs the ladder to it.)
     return false;
@@ -93,7 +95,8 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
   // (Nor that hungry, unless told: Rob, 11/21.)
   // (H3: a little less tired where the fountain lulls it.)
   if (verb === 'sleep') {
-    const spot = obj ? standSpot(s, me, obj, 'sleep') : pet;
+    // (HH: to sleep up on the deck it walks up the ramp first: the spot is where it will sleep, not the ramp's foot.)
+    const spot = obj ? (needsLadder(s, me, obj, 'sleep') && ROOMS[s.room].ramp ? { x: obj.x, z: depthOf(obj) } : standSpot(s, me, obj, 'sleep')) : pet;
     return me.chem.drives[TIREDNESS] >= sleepLine(s, me, spot) && (me.brain.heardVerb[SLEEP] >= HEARD_QUIET || (quietForSleep(s, me, spot) && !tooHungryToSleep(me)));
   }
   if (verb === 'drop') return pet.holding >= 0;
@@ -110,7 +113,8 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
  */
 export function reachableFromFloor(s: SimState, obj: WorldObject, verb: VerbName): boolean {
   if (obj.on === FLOOR || obj.on === LOW_SHELF) return true;
-  if (obj.on === HIGH_SHELF) return verb !== 'sleep' && ladderReaches(s);
+  // (HH: by a ramp, sleeping up there too: in the bed on the deck.)
+  if (obj.on === HIGH_SHELF) return (verb !== 'sleep' || !!ROOMS[s.room].ramp) && ladderReaches(s);
   return false;
 }
 
@@ -162,7 +166,9 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   // is nothing in its paws to show for it. It used to land as "threw the thing", fun with nothing thrown. H2b review.)
   if (!obj && VERB_DEFS[verb].needsGrabbable) return finishAction(s, me);
   // Down from the high shelf by the ladder: first it walks along the shelf to the ladder (R1).
-  if (verb === 'descend' && pet.perch === HIGH_SHELF && !pet.effectDone && ladderReaches(s) && !walkToward(s, me, ladderTopX(s))) return;
+  // (HH: across the deck to the top of the ramp.)
+  const top = downTop(s, me);
+  if (verb === 'descend' && pet.perch === HIGH_SHELF && !pet.effectDone && ladderReaches(s) && !walkToward(s, me, top.x, top.z ?? depthOf(pet))) return;
   pet.phaseTicks++;
 
   if (pet.phase === 'approach') {
@@ -174,6 +180,8 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
         if (!startClimb(s, me)) finishAction(s, me);
         return;
       }
+      // (HH: from the deck to a thing on the ground: at the top of the ramp, down it goes.)
+      if (needsRampDown(s, me, obj, verb)) return downFromShelf(s, me, ev);
       if (!stillInReach(me, obj, verb)) return finishAction(s, me);
       pet.phase = 'act';
       pet.phaseTicks = 0;
@@ -187,7 +195,7 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   if (verb === 'sleep') {
     // (Never asleep up off the floor: it would fall, and a save of it is refused. A thing it meant to sleep by can end up
     // on the high shelf while it walks over: R1 review, 11/21.)
-    if (!pet.asleep && pet.perch !== FLOOR) {
+    if (!pet.asleep && pet.perch !== FLOOR && !onHighFloor(s, me)) {
       finishAction(s, me);
       return;
     }
@@ -221,7 +229,7 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
       }
       return finishAction(s, me);
     }
-  } else if (verb === 'leave' && pet.perch !== FLOOR) {
+  } else if (verb === 'leave' && pet.perch !== FLOOR && !onHighFloor(s, me)) {
     // Up high, leaving is stepping back from the edge (FL), whatever it is looking at.
     if (walkToward(s, me, stepBackX(s, me))) return finishAction(s, me);
   } else if (verb === 'leave' && obj) {

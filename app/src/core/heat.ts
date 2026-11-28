@@ -14,7 +14,7 @@ import type { Critter, DriveName, SimState, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ, TRAITS, VERBS } from './types.ts';
 import type { Heat } from './world.ts';
 import { FLOOR, sensesOf } from './world.ts';
-import { heightOf, worldGenome } from './room.ts';
+import { heightOf, onHighFloor, worldGenome } from './room.ts';
 import { tempOf } from './overrides.ts';
 
 export const HOT = TRAITS.indexOf('hot');
@@ -108,9 +108,10 @@ export function airAt(s: SimState, g: Genome, x: number, up: number, skip = -1, 
 export function onBed(s: SimState, me: Critter): boolean {
   const verb = VERBS[me.pet.action];
   const lying = me.pet.asleep || ((verb === 'rest' || verb === 'sleep') && me.pet.phase === 'act');
-  if (!lying || me.pet.perch !== FLOOR) return false;
+  // (HH: or up on a high floor with an area, the Hearth's deck, by a bed up there: the bed on its own level.)
+  if (!lying || (me.pet.perch !== FLOOR && !onHighFloor(s, me))) return false;
   const range = me.genome.heat.bedRange;
-  return s.objects.some((o) => o.present && o.kind === 'bed' && o.on === FLOOR && apart(o, me.pet) <= range);
+  return s.objects.some((o) => o.present && o.kind === 'bed' && o.on === me.pet.perch && apart(o, me.pet) <= range);
 }
 
 /**

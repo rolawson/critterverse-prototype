@@ -96,6 +96,8 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
     ...(structure ? { structure } : {}),
     ...(wallSpots ? { wallSpots } : {}),
     ...(structureZ ? { structureZ } : {}),
+    // (HH6: the save names the place, in a room that is one.)
+    ...(ROOMS[room].place ? { place: ROOMS[room].place.id } : {}),
   };
 }
 

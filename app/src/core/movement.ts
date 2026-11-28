@@ -9,13 +9,14 @@ import { nextRandom } from './rng.ts';
 import type { Critter, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import type { PieceName } from './world.ts';
-import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, VERB_DEFS, canGoOnPlatform, canGoOnWall, wallSpotIndex, ROOMS, BALL_FRICTION_PER_SEC, BOUNCE_KEEP, ROOM_MARGIN, STOP_SPEED, AIR, BODY_HALF, BY_YOU, CRITTER_FOOTPRINT, FLICK_MAX, ROLLS, STAND_GAP } from './world.ts';
-import { FEAR, TIREDNESS } from './base.ts';
+import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, SLIDE_FROM_BOREDOM, SLIDE_SPEED_TIMES, SLIDING, PIECES, PIECE_DEFS, VERB_DEFS, canGoOnHighFloor, canGoOnPlatform, canGoOnWall, wallSpotIndex, ROOMS, BALL_FRICTION_PER_SEC, BOUNCE_KEEP, ROOM_MARGIN, STOP_SPEED, AIR, BODY_HALF, BY_YOU, CRITTER_FOOTPRINT, FLICK_MAX, ROLLS, STAND_GAP } from './world.ts';
+import { BOREDOM, FEAR, TIREDNESS } from './base.ts';
+import { slideDistance, slideLength, slideSpot } from './hearth.ts';
 import { critterById, eachLiving, living, scheduleRedecide, selectedCritter, tag } from './critters.ts';
 import { exert, finishAction } from './effects.ts';
 import type { Spot } from './place.ts';
 import { apart, depthOf, span, spotOf, toward } from './place.ts';
-import { atEdge, clampDepth, clampRoom, footprintOf, insideFootprint, ladderFoot, ladderReaches, ladderTopX, nearerEnd, offSurface, onMat, onSurfaceX, perchOf, putOnFloor, putOnSurface, rolling, roomDepth, roomWidth, setDepth, settleUp, stopRolling, surfaceOf, worldGenome } from './room.ts';
+import { atEdge, clampDepth, clampRoom, footprintOf, groundSolids, insideFootprint, ladderFoot, ladderReaches, ladderTop, ladderTopX, onArea, nearerEnd, offSurface, onMat, onSurfaceX, perchOf, putOnFloor, putOnSurface, rolling, roomDepth, roomWidth, setDepth, settleUp, stopRolling, surfaceOf, worldGenome } from './room.ts';
 import { blamePlace, cameDownFrom, cautionWalk } from './caution.ts';
 import { COMES, dropGesture } from './gesture.ts';
 import { catchEye, inSight, showThing } from './sight.ts';
@@ -23,6 +24,9 @@ import { frightWakes, wakeUp } from './sleep.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { landed, placed } from './things/glimmers.ts';
 import { plantAtWindow } from './things/plant.ts';
+import { rampDistance, rampLength, rampSpot } from './ramp.ts';
+import { asCircles, clearOf, exitAlong, inAnySolid, insideSolid } from './solids.ts';
+import type { Surface } from './room.ts';
 
 /**
  * The player is taking this thing (to move it, or to hold it up): a critter with it in its mouth lets go, one asleep on
@@ -76,7 +80,8 @@ export function moveThing(s: SimState, id: number, x: number, ontoId: number | u
   if (vz !== undefined && (typeof vz !== 'number' || !Number.isFinite(vz))) return;
   // Put up on the floating platform, or a shelf (R1)? Only a thing that can go up, onto a surface that is there.
   // (A wall spot takes only the torch: H1.)
-  const fits = typeof ontoId === 'number' && ontoId !== FLOOR && canGoOnPlatform(o.kind) && (wallSpotIndex(ontoId) < 0 || canGoOnWall(o.kind));
+  // (HH: a floor with an area, the Hearth's deck, takes more than the platform does.)
+  const fits = typeof ontoId === 'number' && ontoId !== FLOOR && (surfaceOf(s, ontoId)?.area ? canGoOnHighFloor(o.kind) : canGoOnPlatform(o.kind)) && (wallSpotIndex(ontoId) < 0 || canGoOnWall(o.kind));
   // (H3: the fan bot stays in the air wherever it is put, and nothing else goes up there.)
   const onto = o.kind === 'fan' ? surfaceOf(s, AIR) : fits && ontoId !== AIR ? surfaceOf(s, ontoId) : undefined;
   eachLiving(s, ev, (me) => takenFrom(s, me, o, ev));
@@ -87,6 +92,8 @@ export function moveThing(s: SimState, id: number, x: number, ontoId: number | u
   // (RR: anywhere on the floor, in a room with depth; on a surface, at its depth. The air has none: the fan bot hangs
   // over wherever it is put.)
   if (onto && onto.z !== undefined) putOnSurface(s, onto, o, x);
+  // (HH: on a floor with an area, where it is put on it.)
+  else if (onto?.area) putOnSurface(s, onto, o, x, z ?? depthOf(o));
   else {
     putOnFloor(s, o, x, z);
     if (onto) o.x = onSurfaceX(s, onto, x);
@@ -201,7 +208,9 @@ export function tickObjects(s: SimState, ev: SimEvent[]): void {
     // (In the player's hand, it goes where the hand goes.)
     if (o.id === s.youHold) continue;
     const wasRolling = rolling(o);
+    const deck = wasRolling && o.on !== FLOOR ? surfaceOf(s, o.on)?.area : undefined;
     if (wasRolling && o.on === FLOOR && roomDepth(s) > 0) rollOverFloor(s, o, friction);
+    else if (deck) rollOverDeck(s, o, deck, friction);
     else if (o.vx !== 0 && o.on !== FLOOR) {
       // Rolling along the platform (or a shelf: R1): off the end, it falls to the floor and rolls on from there.
       o.x += o.vx / TICK_HZ;
@@ -309,8 +318,53 @@ function rollOverFloor(s: SimState, o: WorldObject, friction: number): void {
       vz = (vz - 2 * into * nz) * BOUNCE_KEEP;
     }
   }
+  // (HH: off a solid piece of the room too: out to its edge, and the way it was going turned back off it.)
+  const solids = groundSolids(s);
+  if (solids.length && inAnySolid(solids, o.x, z)) {
+    const c = clearOf(solids, o.x, z);
+    const nx0 = c.x - o.x;
+    const nz0 = depthOf(c) - z;
+    const n = Math.hypot(nx0, nz0);
+    o.x = c.x;
+    z = depthOf(c);
+    if (n > 1e-9) {
+      const into = (o.vx * nx0 + vz * nz0) / n;
+      if (into < 0) {
+        o.vx = (o.vx - (2 * into * nx0) / n) * BOUNCE_KEEP;
+        vz = (vz - (2 * into * nz0) / n) * BOUNCE_KEEP;
+      }
+    }
+  }
   o.x = clampRoom(s, o.x);
   o.z = clampDepth(s, z);
+  o.vx *= friction;
+  vz *= friction;
+  if (Math.hypot(o.vx, vz) < STOP_SPEED) stopRolling(o);
+  else o.vz = vz;
+}
+
+/**
+ * A thing rolling across a floor with an area (HH: the Hearth's deck), railed on every edge: it rolls both ways, stays up
+ * there, and bounces back off the rails and the trunk, as off the floor's walls. (At the ramp's top it stops at the rail
+ * too: nothing rolls down the ramp.)
+ */
+function rollOverDeck(s: SimState, o: WorldObject, area: NonNullable<Surface['area']>, friction: number): void {
+  let vz = o.vz ?? 0;
+  const x = o.x + o.vx / TICK_HZ;
+  const z = depthOf(o) + vz / TICK_HZ;
+  const p = onArea(area, ROOMS[s.room].solids, x, z);
+  const nx0 = p.x - x;
+  const nz0 = p.z - z;
+  const n = Math.hypot(nx0, nz0);
+  if (n > 1e-9) {
+    const into = (o.vx * nx0 + vz * nz0) / n;
+    if (into < 0) {
+      o.vx = (o.vx - (2 * into * nx0) / n) * BOUNCE_KEEP;
+      vz = (vz - (2 * into * nz0) / n) * BOUNCE_KEEP;
+    }
+  }
+  o.x = p.x;
+  o.z = p.z;
   o.vx *= friction;
   vz *= friction;
   if (Math.hypot(o.vx, vz) < STOP_SPEED) stopRolling(o);
@@ -327,6 +381,8 @@ export function standSpot(s: SimState, me: Critter, obj: WorldObject, verb: Verb
   // Up on the platform: to a thing up there it walks along the top; anything else it does from where it is.
   // (The same up on the high shelf: R1.)
   const perch = perchOf(s, me);
+  // (HH: up on a floor with an area, as on the floor: anywhere on it, and down the ramp to a thing on the ground.)
+  if (perch?.area) return standOnArea(s, me, perch.area, obj, verb);
   if (perch) {
     if (obj.on !== perch.id) return here;
     const d = obj.x - me.pet.x;
@@ -355,11 +411,45 @@ export function standSpot(s: SimState, me: Critter, obj: WorldObject, verb: Verb
   // (RR: off a solid thing, at least at its edge along the way it comes, but never beyond its reach.)
   const reach = me.genome.body.reach;
   const f = footprintOf(s, obj);
-  const clear = (by: number): number => (f ? Math.min(reach, Math.max(by, 1 / Math.hypot(way.x / f.along, way.z / f.deep) + STAND_GAP)) : by);
+  // (HH: a thing inside a solid piece of the room, the cauldron in the fire ring, is stood off at the piece's edge.)
+  const solids = groundSolids(s);
+  const piece = solids.length ? exitAlong(solids, at, { x: -way.x, z: -way.z }) : 0;
+  const clear = (by: number): number => (piece > 0 ? Math.min(reach, Math.max(by, piece)) : f ? Math.min(reach, Math.max(by, 1 / Math.hypot(way.x / f.along, way.z / f.deep) + STAND_GAP)) : by);
   // "Come" means right up close, even if it was already within reach.
   if (verb === 'come') return off(clear(reach * me.genome.body.comeStandOff));
   if (dist <= reach) return here;
   return off(clear(reach * me.genome.body.standOff));
+}
+
+/**
+ * Where it stands to act on a thing from up on a floor with an area (HH: the Hearth's deck). A thing up there with it: as
+ * on the floor, by it (onto the bed to sleep or lie on it, onto what it bounces on). A thing on the ground it reaches from
+ * the floor: the top of the ramp, to go down. Anything else: where it is.
+ */
+function standOnArea(s: SimState, me: Critter, area: NonNullable<Surface['area']>, obj: WorldObject, verb: VerbName): Spot {
+  const here = spotOf(me.pet);
+  if (needsRampDown(s, me, obj, verb)) return downTop(s, me);
+  if (obj.on !== me.pet.perch || obj.id === me.pet.holding) return here;
+  const at = { x: obj.x, z: depthOf(obj) };
+  const on = (x: number, z: number): Spot => onArea(area, ROOMS[s.room].solids, x, z);
+  if (verb === 'climb') return here;
+  if ((verb === 'rest' || verb === 'sleep') && (CLASSES[obj.cls] === 'bed' || CLASSES[obj.cls] === 'doll')) return on(at.x, at.z);
+  if (affordanceFor(s, me, verb, obj)?.onIt) return on(at.x, at.z);
+  const way = toward(here, at);
+  const off = (by: number): Spot => on(at.x - way.x * by, at.z - way.z * by);
+  if (obj.kind === 'critter') return off(me.genome.social.meetApart);
+  const reach = me.genome.body.reach;
+  if (verb === 'come') return off(reach * me.genome.body.comeStandOff);
+  if (apart(at, here) <= reach) return here;
+  return off(reach * me.genome.body.standOff);
+}
+
+/**
+ * Does it have to go down the ramp to do this to that (HH)? Up on the high floor, to touch a thing it reaches from the
+ * floor (on it or on the low shelf), in a room with a ramp.
+ */
+export function needsRampDown(s: SimState, me: Critter, obj: WorldObject, verb: VerbName): boolean {
+  return !!ROOMS[s.room].ramp && me.pet.perch === HIGH_SHELF && obj.id !== me.pet.holding && (obj.on === FLOOR || obj.on === LOW_SHELF) && (VERB_DEFS[verb].needsContact || !!affordanceFor(s, me, verb, obj)?.onIt);
 }
 
 /** A spot on the floor inside the walls: along the room, and into it in a room with depth (RR). */
@@ -389,7 +479,13 @@ export function walkToward(s: SimState, me: Critter, x: number, z: number = dept
   // (On the ladder it doesn't walk at all: the ladder moves it. R1.)
   if (pet.perch === LADDER) return false;
   const perch = perchOf(s, me);
-  if (perch) {
+  const area = perch?.area;
+  if (area) {
+    // (HH: anywhere on a floor with an area, off what rises through it.)
+    const to = onArea(area, ROOMS[s.room].solids, x, z);
+    x = to.x;
+    z = to.z;
+  } else if (perch) {
     x = onSurfaceX(s, perch, x);
     z = perch.z ?? depthOf(pet);
   }
@@ -412,12 +508,32 @@ export function walkToward(s: SimState, me: Critter, x: number, z: number = dept
     const d = Math.hypot(dx, dz);
     const go = perch ? { x: dx / d, z: dz / d } : steer(s, me, x, z);
     if (Math.abs(go.x) > 1e-9) pet.facing = go.x > 0 ? 1 : -1;
-    pet.x = clampRoom(s, pet.x + go.x * stepSize);
-    setDepth(s, pet, perch ? z : clampDepth(s, depthOf(pet) + go.z * stepSize));
+    if (area) {
+      // (HH: a step across the area, kept on it.)
+      const p = onArea(area, ROOMS[s.room].solids, pet.x + go.x * stepSize, depthOf(pet) + go.z * stepSize);
+      pet.x = p.x;
+      pet.z = p.z;
+    } else {
+      pet.x = clampRoom(s, pet.x + go.x * stepSize);
+      setDepth(s, pet, perch ? z : clampDepth(s, depthOf(pet) + go.z * stepSize));
+      if (!perch) keepOffSolids(s, pet, x, z);
+    }
   }
   // (Walking is effort a unit, and carrying something more on top: the body's rows, through its converter.)
   exert(me, stepSize * walkEffort(me.genome, pet.holding >= 0));
   return false;
+}
+
+/**
+ * A step on the ground never ends inside a solid piece of the room (HH): out to its nearest clear edge, as at a wall, so
+ * it slides along it. Not a piece the goal itself is inside: it may walk in to that, as to a thing's own footprint.
+ */
+function keepOffSolids(s: SimState, pet: Spot, gx: number, gz: number): void {
+  const solids = groundSolids(s).filter((p) => !insideSolid(p, gx, gz));
+  if (!solids.length || !inAnySolid(solids, pet.x, depthOf(pet))) return;
+  const c = clearOf(solids, pet.x, depthOf(pet), (x, z) => x === clampRoom(s, x) && z === clampDepth(s, z));
+  pet.x = clampRoom(s, c.x);
+  setDepth(s, pet, clampDepth(s, depthOf(c)));
 }
 
 /** Something in the way of a walk (RR): an ellipse round a middle, half its size each way. */
@@ -446,6 +562,8 @@ function inTheWay(s: SimState, me: Critter, gx: number, gz: number): InTheWay[] 
     if (f) add(o, f.along, f.deep);
   }
   for (const other of s.critters) if (other !== me && other.pet.perch === FLOOR) add(other.pet, CRITTER_FOOTPRINT, CRITTER_FOOTPRINT);
+  // (HH: and the solid pieces of the room, as circles.)
+  for (const c of asCircles(groundSolids(s))) add(c, c.r, c.r);
   return out;
 }
 
@@ -500,6 +618,8 @@ function steer(s: SimState, me: Critter, gx: number, gz: number): { x: number; z
     for (const a of arcs) if (a.near < before && blocks(a, angle) && (!best || a.near < best.near)) best = a;
     return best;
   };
+  // (HH: a room's solid pieces come as chains of circles, so round them takes more hops than round a thing or two.)
+  const hops = ROOMS[s.room].solids ? 48 : 6;
   const first = firstIn(0, Infinity);
   if (!first) {
     if (me.pet.round !== undefined) delete me.pet.round;
@@ -511,7 +631,7 @@ function steer(s: SimState, me: Critter, gx: number, gz: number): { x: number; z
     let angle = 0;
     let last = first;
     let before = Infinity;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < hops; i++) {
       const hit = firstIn(angle, before);
       if (!hit) break;
       last = hit;
@@ -550,8 +670,10 @@ export function letGo(s: SimState, me: Critter, ev: SimEvent[], byYou = false): 
   if (!byYou) catchEye(s, o, me.genome.world.dropCatch);
   // Up on the platform (or the high shelf), it puts it down up there.
   const perch = perchOf(s, me);
-  o.on = perch && canGoOnPlatform(o.kind) ? perch.id : FLOOR;
+  o.on = perch && (perch.area ? canGoOnHighFloor(o.kind) : canGoOnPlatform(o.kind)) ? perch.id : FLOOR;
   if (perch && o.on !== FLOOR) putOnSurface(s, perch, o, o.x);
+  // (HH: never inside a solid piece of the room.)
+  else if (o.z !== undefined && groundSolids(s).length) putOnFloor(s, o, o.x, o.z);
   else if (o.z !== undefined) o.z = clampDepth(s, o.z);
   if (o.kind !== 'food') homeHere(o);
   ev.push({ type: 'holding', tick: s.tick, kind: o.kind, held: false });
@@ -628,6 +750,8 @@ function tickUpHigh(s: SimState, me: Critter, ev: SimEvent[]): void {
   const pet = me.pet;
   const w = me.genome.world;
   const shelf = pet.perch === HIGH_SHELF;
+  // (HH: a floor with an area, the Hearth's deck, is a floor, not a perch: no fun in being up there, railed, no falls.)
+  if (perchOf(s, me)?.area) return;
   // Being up there is fun in itself, for as long as it stays: so it lingers (Rob, 11/20). (Up on the high shelf too.)
   applyDriveChanges(s, me, { boredom: -w.platformFunPerSec }, 1 / TICK_HZ, shelf ? 'up on the high shelf' : 'up on the platform', ev);
   // (FL: away from the edges, it never falls.)
@@ -674,7 +798,10 @@ function landOn(s: SimState, me: Critter, hurt: { pain: number; fear: number; di
  * the ladder standing at the shelf.
  */
 export function needsLadder(s: SimState, me: Critter, obj: WorldObject, verb: VerbName): boolean {
-  return verb !== 'sleep' && me.pet.perch === FLOOR && obj.on === HIGH_SHELF && VERB_DEFS[verb].needsContact && ladderReaches(s);
+  // (HH: by a ramp to the high floor, sleeping up there too: in the bed, never from the floor under it.)
+  // (And by a ramp, to bounce on the bed up there: onto it, never from the floor under it.)
+  const ramp = !!ROOMS[s.room].ramp;
+  return (verb !== 'sleep' || ramp) && me.pet.perch === FLOOR && obj.on === HIGH_SHELF && (VERB_DEFS[verb].needsContact || (ramp && !!affordanceFor(s, me, verb, obj)?.onIt)) && ladderReaches(s);
 }
 
 /** At the foot of the ladder, it starts up it (R1). False if the ladder doesn't reach the high shelf now. */
@@ -683,12 +810,34 @@ export function startClimb(s: SimState, me: Critter): boolean {
   me.pet.perch = LADDER;
   me.pet.ladder = 1;
   onTheLadder(s, me);
+  // (HH: at the ramp's foot, on the ground.)
+  if (ROOMS[s.room].ramp) me.pet.up = 0;
   return true;
+}
+
+/**
+ * Where a critter up on the high floor goes to get down (HH): the slide's mouth, in a room with a slide when it is bored
+ * enough (`SLIDE_FROM_BOREDOM`); otherwise the top of the ramp (or of the ladder).
+ */
+export function downTop(s: SimState, me: Critter): Spot {
+  const sl = ROOMS[s.room].slide;
+  if (sl && me.pet.perch === HIGH_SHELF && me.chem.drives[BOREDOM] >= SLIDE_FROM_BOREDOM) return { x: sl.top.x, z: sl.top.z };
+  return ladderTop(s);
 }
 
 /** Down from the high shelf (R1): by the ladder if it stands there, or it hops down, and that is a knock. */
 export function downFromShelf(s: SimState, me: Critter, ev: SimEvent[]): void {
   if (!s.structure || !ladderReaches(s)) return knock(s, me, ev, 'hop');
+  // (HH: by the slide, when it stands at the slide's mouth rather than the ramp's top.)
+  const sl = ROOMS[s.room].slide;
+  if (sl && me.pet.perch === HIGH_SHELF && apart(me.pet, sl.top) < apart(me.pet, ladderTop(s))) {
+    me.pet.perch = LADDER;
+    me.pet.ladder = SLIDING;
+    me.pet.x = sl.top.x;
+    setDepth(s, me.pet, sl.top.z);
+    me.pet.up = sl.top.up;
+    return;
+  }
   me.pet.perch = LADDER;
   me.pet.ladder = -1;
   me.pet.up = PIECE_DEFS.highShelf.height;
@@ -697,6 +846,15 @@ export function downFromShelf(s: SimState, me: Critter, ev: SimEvent[]): void {
 
 /** On the ladder it is where the ladder is (RR: along the room and, in a room with depth, into it). */
 function onTheLadder(s: SimState, me: Critter): void {
+  // (HH: on a ramp, at its foot going up, at its top coming down, and as high as it is there.)
+  const ramp = ROOMS[s.room].ramp;
+  if (ramp) {
+    const at = rampSpot(ramp, me.pet.ladder > 0 ? 0 : rampLength(ramp));
+    me.pet.x = at.x;
+    me.pet.z = at.z;
+    me.pet.up = at.up;
+    return;
+  }
   const foot = ladderFoot(s);
   me.pet.x = foot.x;
   if (foot.z !== undefined) me.pet.z = foot.z;
@@ -709,6 +867,7 @@ function onTheLadder(s: SimState, me: Critter): void {
  * it set out to do carries on from there (its action waits while it climbs).
  */
 function tickLadder(s: SimState, me: Critter, ev: SimEvent[]): void {
+  if (ROOMS[s.room].ramp) return tickRamp(s, me, ev);
   const pet = me.pet;
   const g = me.genome;
   if (pet.ladder > 0 && !ladderReaches(s)) pet.ladder = -1;
@@ -729,6 +888,74 @@ function tickLadder(s: SimState, me: Critter, ev: SimEvent[]): void {
     pet.perch = FLOOR;
     pet.ladder = 0;
     cameDownFrom(me, HIGH_SHELF);
+    ev.push({ type: 'climbed', tick: s.tick, up: false });
+  }
+}
+
+/**
+ * A tick on the ramp (HH): it walks on up (or down) along the ramp's middle line at its walking speed, with walking's
+ * effort, its height rising with the slope and flat across the landing. Railed: it never slips. At the top it steps onto
+ * the high floor; at the foot, onto the ground (no wariness: it only walked down). Whatever it set out to do carries on
+ * from there, as from the ladder.
+ */
+function tickRamp(s: SimState, me: Critter, ev: SimEvent[]): void {
+  if (me.pet.ladder === SLIDING) return tickSlide(s, me, ev);
+  const ramp = ROOMS[s.room].ramp!;
+  const pet = me.pet;
+  const g = me.genome;
+  const step = (g.body.walkSpeed * lowMods(me).walk * cautionWalk(me) * (pet.holding >= 0 ? g.body.carrySpeed : 1)) / TICK_HZ;
+  exert(me, step * walkEffort(g, pet.holding >= 0));
+  const length = rampLength(ramp);
+  const d = Math.min(length, Math.max(0, rampDistance(ramp, pet.x, depthOf(pet)) + (pet.ladder > 0 ? 1 : -1) * step));
+  const at = rampSpot(ramp, d);
+  if (Math.abs(at.x - pet.x) > 1e-9) pet.facing = at.x > pet.x ? 1 : -1;
+  pet.x = at.x;
+  pet.z = at.z;
+  pet.up = at.up;
+  // (Off the ramp, the walk on to what it set out for is a fresh leg: it has as long again to get there, as a walk
+  // across the room has. The ramp is a long way round, and the deck's far end a long way from its top.)
+  if (pet.ladder > 0 && d >= length) {
+    pet.perch = HIGH_SHELF;
+    pet.ladder = 0;
+    pet.phaseTicks = 0;
+    settleUp(s, me);
+    ev.push({ type: 'climbed', tick: s.tick, up: true });
+  } else if (pet.ladder < 0 && d <= 0) {
+    pet.perch = FLOOR;
+    pet.ladder = 0;
+    pet.phaseTicks = 0;
+    settleUp(s, me);
+    ev.push({ type: 'climbed', tick: s.tick, up: false });
+  }
+}
+
+/**
+ * A tick on the slide (HH): down its middle line, `SLIDE_SPEED_TIMES` its walking speed, with no effort, its height
+ * falling along the chute. Railed and polished: never a fall, no pain, no fear, no lesson. At the foot it is on the
+ * ground, and the ride has eased its boredom as much as a bounce on the trampoline does. Whatever it set out to do
+ * carries on from there, as off the ramp. Nothing goes up a slide.
+ */
+function tickSlide(s: SimState, me: Critter, ev: SimEvent[]): void {
+  const pet = me.pet;
+  const sl = ROOMS[s.room].slide;
+  // (No slide in this room: it walks down the ramp from here.)
+  if (!sl) {
+    pet.ladder = -1;
+    return;
+  }
+  const run = slideLength(sl);
+  const d = Math.min(run, slideDistance(sl, pet.x, depthOf(pet)) + (me.genome.body.walkSpeed * SLIDE_SPEED_TIMES) / TICK_HZ);
+  const at = slideSpot(sl, d);
+  if (Math.abs(at.x - pet.x) > 1e-9) pet.facing = at.x > pet.x ? 1 : -1;
+  pet.x = at.x;
+  setDepth(s, pet, at.z);
+  pet.up = at.up;
+  if (d >= run) {
+    pet.perch = FLOOR;
+    pet.ladder = 0;
+    pet.phaseTicks = 0;
+    settleUp(s, me);
+    applyDriveChanges(s, me, { boredom: -me.genome.world.trampolineFun }, 1, 'slid down the slide (whee!)', ev);
     ev.push({ type: 'climbed', tick: s.tick, up: false });
   }
 }
@@ -758,6 +985,8 @@ export function knock(s: SimState, me: Critter, ev: SimEvent[], from: 'ladder' |
  */
 export function movePiece(s: SimState, piece: PieceName, x: number, ev: SimEvent[], z?: number): void {
   if (!s.structure || !PIECES.includes(piece) || typeof x !== 'number' || !Number.isFinite(x)) return;
+  // (HH: a ramp and a high floor with an area are fixed: the Hearth's ramp and deck don't move.)
+  if ((piece === 'ladder' && ROOMS[s.room].ramp) || (piece === 'highShelf' && ROOMS[s.room].highFloor)) return;
   const half = PIECE_DEFS[piece].half;
   const to = Math.min(roomWidth(s) - ROOM_MARGIN - half, Math.max(ROOM_MARGIN + half, x));
   const was = s.structure[piece];

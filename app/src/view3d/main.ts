@@ -19,7 +19,9 @@
 
 import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import { TICK_HZ, canGoInIcebox, inIcebox, living, meaningOf } from '../core/index.ts';
-import { ROLLS, canGoOnWall } from '../core/world.ts';
+import { ROLLS, canGoOnHighFloor, canGoOnWall } from '../core/world.ts';
+import { COURT } from '../core/hearth.ts';
+import { PLACE } from '../mock3d/layout.ts';
 import type { SimState } from '../core/index.ts';
 import { harmFrom, setHarmDial } from '../core/harm.ts';
 import { setEffectOverrides } from '../core/overrides.ts';
@@ -52,6 +54,8 @@ import { mountRecords } from './records3d.ts';
 import type { Handle, Room3D, Target } from './room3d.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+/** Which world this browser played last: 'roam' (the Room) or 'hearth'. */
+const WORLD_KEY = 'critters.3d.world';
 
 const canvas = el<HTMLCanvasElement>('stage3d');
 const wrap = el('stagewrap');
@@ -95,23 +99,44 @@ function start(): void {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
 
+  // HH (Rob, 11/28: "I dont think this world will fully replace the Room for quite some time. Both need to be
+  // available on main."): the page opens on the world used last here (the Room or the Hearth, each with its own save),
+  // and a brand-new player on the Room. `?room=roam` or `?room=hearth` opens that one.
+  const forcedRoom = new URLSearchParams(location.search).get('room');
+  const lastWorld = ((): string | null => {
+    try {
+      return localStorage.getItem(WORLD_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  const hearthRoom = forcedRoom === 'roam' || forcedRoom === 'hearth' ? forcedRoom === 'hearth' : lastWorld === 'hearth';
+  try {
+    localStorage.setItem(WORLD_KEY, hearthRoom ? 'hearth' : 'roam');
+  } catch {
+    /* no storage: the Room next time */
+  }
   const scene = new Scene();
-  scene.background = new Color('#f8e9da');
+  scene.background = new Color(hearthRoom ? '#bfe0f5' : '#f8e9da');
 
   // Soft light (DESIGN.md, "The room's things"): smooth light and shade from the upper left, nothing harsh.
   // (Warm, like a room with the sun in it: a golden sun, and the shade filled from a peach floor, not a grey one.)
-  scene.add(new HemisphereLight('#fff4e2', '#e8b890', 1.5));
-  scene.add(new AmbientLight('#fff3e6', 0.32));
-  const sun = new DirectionalLight('#ffe9c8', 2.35);
-  sun.position.set(-7, 12, 6);
+  // (HH: outdoors, the mock-up's day: a pale sky, the shade filled from warm earth, a high sun from the upper left.)
+  scene.add(hearthRoom ? new HemisphereLight('#eaf4ff', '#d6c08e', 1.45) : new HemisphereLight('#fff4e2', '#e8b890', 1.5));
+  scene.add(new AmbientLight('#fff3e6', hearthRoom ? 0.12 : 0.32));
+  const sun = new DirectionalLight(hearthRoom ? '#fff0d4' : '#ffe9c8', hearthRoom ? 2.5 : 2.35);
+  /** Where the sun is from what the camera looks at; how far its shadows reach round that (the Hearth is bigger). */
+  const SUN_FROM = hearthRoom ? new Vector3(-18, 34, 14).multiplyScalar(0.62) : new Vector3(-7, 12, 6);
+  const SHADE = hearthRoom ? 31 : 13;
+  sun.position.copy(SUN_FROM);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -13;
-  sun.shadow.camera.right = 13;
-  sun.shadow.camera.top = 13;
-  sun.shadow.camera.bottom = -13;
+  sun.shadow.camera.left = -SHADE;
+  sun.shadow.camera.right = SHADE;
+  sun.shadow.camera.top = SHADE;
+  sun.shadow.camera.bottom = -SHADE;
   sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 50;
+  sun.shadow.camera.far = hearthRoom ? 150 : 50;
   sun.shadow.radius = 5;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
@@ -184,11 +209,17 @@ function start(): void {
   /** Where the camera looks on the floor: along the room, and from the back wall (RR: it slides both ways). */
   const pan = { x: 0, z: 0 };
   let draggedAt = -1e9;
+  /** The view was slid with the keys: it stays there until a critter is tapped or picked. */
+  let keyPanned = false;
   /** `?at=` or `?deep=` was asked: the camera never goes back to following a critter, even after a carry. */
   let held = false;
   // (RR: the roaming room has its own save. The 3D page's save from before it, `critters.3d.save`, and the flat game's
   // are in other rooms, and a critter can't be moved between rooms yet; both are left as they are.)
-  const ROOM_SAVE = 'critters.3d.roam.save';
+  // (HH: the Hearth has its own too, and a fresh pair the first time.)
+  const ROOM_NAME = hearthRoom ? 'hearth' : 'roam';
+  // (HH, 11/28: the Hearth grew from 180 by 120 to 252 by 168 after Rob's first play, so the first build's save, at the
+  // old spots, is left behind and the bigger Hearth starts with a new pair.)
+  const ROOM_SAVE = hearthRoom ? 'critters.3d.hearth2.save' : 'critters.3d.roam.save';
   const read = (key: string): string | null => {
     try {
       return localStorage.getItem(key);
@@ -203,12 +234,12 @@ function start(): void {
       const save = read(key);
       if (!save) continue;
       try {
-        return new LocalSimClient(save, 'roam');
+        return new LocalSimClient(save, ROOM_NAME);
       } catch {
         /* a save this build can't read: try the next */
       }
     }
-    const fresh = new LocalSimClient((Date.now() % 1_000_000) | 0, 'roam');
+    const fresh = new LocalSimClient((Date.now() % 1_000_000) | 0, ROOM_NAME);
     // A pair, as the flat game has had since C1a.
     fresh.send({ type: 'add' });
     return fresh;
@@ -242,7 +273,8 @@ function start(): void {
       const p = onScreen(t.x, t.y, t.z);
       return { x: box.left + p.x, y: box.top + p.y };
     };
-    (window as unknown as { critters3d?: unknown }).critters3d = { sent, state: () => latest, at, send: client.send };
+    // (`info`: what the last picture cost, draw calls and triangles; `merged`: the Hearth's scenery meshes, before and after merging.)
+    (window as unknown as { critters3d?: unknown }).critters3d = { sent, state: () => latest, at, send: client.send, scene, info: () => ({ ...renderer.info.render }), merged: () => room?.merged, zoom: (z?: number) => (z === undefined ? zoom : (zoom = z)), view: (y?: number, t?: number) => { if (y !== undefined) yaw = yawGoal = y; if (t !== undefined) tilt = t; return { yaw, tilt }; }, platforms: () => (room?.platforms ? { meshes: room.platforms.meshes, shown: room.platforms.shown() } : null), target: () => ({ ...target, yaw, zoom, following: !keyPanned }) };
   }
 
   // Sound (the flat game's own: the jambox's tune and the doll's squeak). Browsers only let it out after a touch, so
@@ -338,28 +370,45 @@ function start(): void {
 
   // The camera: no perspective, looking down at 30 degrees (requirement B1). `yaw` is which way round it stands.
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
-  const TILT = (30 * Math.PI) / 180;
+  // (HH: a little steeper over the courtyard, as the mock-up's view of it, so the deck shows under the crown.)
+  const TILT = hearthRoom ? 0.62 : (30 * Math.PI) / 180;
+  // (HH, Rob 11/28: "I'm not sure how to rotate the camera". Over the Hearth a drag on open ground turns the view round
+  // the courtyard and tilts it, as the mock-up's page does; two fingers, a right-drag or a shift-drag slide it.)
+  /** How far the Hearth's view tilts: from nearly level (under the deck) to nearly straight down, as the mock-up's. */
+  const TILT_LOW = 0.2;
+  const TILT_HIGH = 1.45;
+  /** Lower than this, the camera looks in under the bedroom deck, and the platforms fade. */
+  const UNDER_TILT = 0.36;
+  let tilt = Math.min(TILT_HIGH, Math.max(TILT_LOW, Number(asked.get('tilt')) || TILT));
   const DISTANCE = 80;
   // (`?turn=` opens it that many quarter turns round, for checking.)
-  let yaw = Math.PI / 7 + (Number(asked.get('turn')) || 0) * (Math.PI / 2);
+  // (HH: straight from the front, as the mock-up's view of the Hearth: the fire in the middle, the deck behind it.)
+  let yaw = (hearthRoom ? 0 : Math.PI / 7) + (Number(asked.get('turn')) || 0) * (hearthRoom ? Math.PI / 4 : Math.PI / 2);
   let yawGoal = yaw;
   // (RR: far enough out to see the whole roaming room on a phone.)
-  const ZOOM_OUT = 0.32;
+  // (HH: the Hearth opens at 1, the whole courtyard, and zooms out to the Garden beyond the fence, or in to a critter.)
+  const ZOOM_OUT = hearthRoom ? 0.5 : 0.32;
+  const ZOOM_IN = hearthRoom ? 8 : 3;
+  /** HH: closer than this the crown is faded and the camera follows the first critter. */
+  const CLOSE = 1.6;
+  /** HH: at this zoom or closer the tree's crown is faded (the opening view is 1). */
+  const FADE_FROM = 0.85;
   // (`?zoom=` opens it that much closer, for checking a thing.)
-  let zoom = Math.min(3, Math.max(ZOOM_OUT, Number(asked.get('zoom')) || 1));
+  let zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, Number(asked.get('zoom')) || 1));
   /** How much of the world has to fit: across, and up and down. One critter close up, the row of five, or the room. */
-  const SPANS = { one: { w: 4.4, h: 4.6, y: 1.25 }, five: { w: 13.5, h: 6, y: 1.1 }, room: { w: 8.4, h: 10.2, y: 3.4 } };
+  // (HH: at zoom 1, the whole courtyard, about as the mock-up's view of the Hearth.)
+  const SPANS = { one: { w: 4.4, h: 4.6, y: 1.25 }, five: { w: 13.5, h: 6, y: 1.1 }, room: hearthRoom ? { w: 42, h: 39, y: 2.4 } : { w: 8.4, h: 10.2, y: 3.4 } };
   let span = SPANS.one;
   const shown = { ...span };
   /** What the camera looks at, along the room and front to back. The lab's critter stands at the middle of the world. */
   const target = { x: 0, z: 0 };
 
   function aim(): void {
-    const flat = Math.cos(TILT) * DISTANCE;
-    camera.position.set(target.x + Math.sin(yaw) * flat, shown.y + Math.sin(TILT) * DISTANCE, target.z + Math.cos(yaw) * flat);
+    const flat = Math.cos(tilt) * DISTANCE;
+    camera.position.set(target.x + Math.sin(yaw) * flat, shown.y + Math.sin(tilt) * DISTANCE, target.z + Math.cos(yaw) * flat);
     camera.lookAt(target.x, shown.y, target.z);
     // The light and its shadows go where the camera looks, so a long room is lit wherever you are in it.
-    sun.position.set(target.x - 7, 12, target.z + 6);
+    sun.position.set(target.x + SUN_FROM.x, SUN_FROM.y, target.z + SUN_FROM.z);
     sun.target.position.set(target.x, 0, target.z);
   }
   function frame(): void {
@@ -382,14 +431,30 @@ function start(): void {
   const touches = new Map<number, { x: number; y: number }>();
   let pinch = 0;
   // A press that lifts where it landed, soon, is a tap (E1); one that moves is a slide or a turn.
-  let press: { x: number; y: number; at: number; slid: boolean; grab: Grab | null } | null = null;
+  let press: { x: number; y: number; at: number; slid: boolean; grab: Grab | null; slide: boolean } | null = null;
+  /** The two fingers' middle, last move: a two-finger drag slides the view by how far it moves. */
+  let mid: { x: number; y: number } | null = null;
+  /** Slide the view over the floor by a drag of (dx, dy) pixels, the way the picture moves under the finger. */
+  const slideBy = (dx: number, dy0: number): void => {
+    // (Whichever way the camera stands: across the screen is across the view, up and down is nearer and further.)
+    const perPixel = (camera.right - camera.left) / (wrap.clientWidth || 1);
+    const dy = dy0 / Math.max(0.3, Math.sin(tilt));
+    pan.x -= perPixel * (dx * Math.cos(yaw) + dy * Math.sin(yaw));
+    pan.z -= perPixel * (dy * Math.cos(yaw) - dx * Math.sin(yaw));
+    draggedAt = performance.now();
+  };
+  // (A right-drag slides: no menu over the picture.)
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     pinch = 0;
     if (touches.size !== 1 && press?.grab) letGo(true);
     // (In move mode a press grabs nothing: the drag moves the piece, from wherever it starts.)
-    press = touches.size === 1 ? { x: e.clientX, y: e.clientY, at: performance.now(), slid: false, grab: mode === 'room' && !moving ? grabAt(e.clientX, e.clientY) : null } : null;
+    // (A right-press or a shift-press slides the view, and grabs nothing.)
+    const slide = e.button === 2 || e.shiftKey;
+    press = touches.size === 1 ? { x: e.clientX, y: e.clientY, at: performance.now(), slid: false, grab: mode === 'room' && !moving && !slide ? grabAt(e.clientX, e.clientY) : null, slide } : null;
+    mid = null;
     if (press && moving && room) {
       const h = handleOf(moving.piece, moving.id);
       moving.from = h ? { ...h.at } : null;
@@ -417,27 +482,34 @@ function start(): void {
       if (mode === 'lab') {
         yawGoal -= dx * 0.012;
         yaw = yawGoal;
-      } else {
-        // In the room a drag slides over the floor both ways (RR), the way the picture moves under the finger,
-        // whichever way the camera stands: across the screen is across the view, up and down is nearer and further.
-        const perPixel = (camera.right - camera.left) / (wrap.clientWidth || 1);
-        const dy = (e.clientY - was.y) / Math.sin(TILT);
-        pan.x -= perPixel * (dx * Math.cos(yaw) + dy * Math.sin(yaw));
-        pan.z -= perPixel * (dy * Math.cos(yaw) - dx * Math.sin(yaw));
+      } else if (room?.hearth && !press?.slide) {
+        // HH: over the Hearth a drag on open ground turns the view round the courtyard; up and down tilts it.
+        yawGoal -= dx * 0.008;
+        yaw = yawGoal;
+        tilt = Math.min(TILT_HIGH, Math.max(TILT_LOW, tilt + (e.clientY - was.y) * 0.006));
         draggedAt = performance.now();
+      } else {
+        // In the roaming room (and over the Hearth with a right-drag or a shift-drag) a drag slides over the floor both
+        // ways (RR).
+        slideBy(dx, e.clientY - was.y);
       }
     }
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touches.size === 2) {
       const [a, b] = [...touches.values()] as [{ x: number; y: number }, { x: number; y: number }];
       const apart = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinch > 0) zoom = Math.min(3, Math.max(ZOOM_OUT, (zoom * apart) / pinch));
+      if (pinch > 0) zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, (zoom * apart) / pinch));
       pinch = apart;
+      // (HH: and the two fingers' middle slides the view, as the mock-up's page does.)
+      const now = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (mid && mode === 'room' && room?.hearth && !moving) slideBy(now.x - mid.x, now.y - mid.y);
+      mid = now;
     }
   });
   const lift = (e: PointerEvent): void => {
     touches.delete(e.pointerId);
     pinch = 0;
+    mid = null;
   };
   canvas.addEventListener('pointerup', (e) => {
     const tapped = press && !press.slid && performance.now() - press.at < 600 && touches.size === 1;
@@ -680,13 +752,35 @@ function start(): void {
     const { from, way } = ray;
     let land: Land | null = null;
     // Up on something first, if it can go up: the one nearest the camera along the line, if the line meets two.
-    if (o.kind !== 'platform' && canGoUp(o.kind)) {
+    // (HH, Rob 11/28: "when I pick up the bed, I can't put it back down on the upper floor". Each surface by its own
+    // rule, the rules' own: the bedroom deck takes what the high floor takes, the bed too; a shelf, the platform or a
+    // post what a platform takes.)
+    const onPlatform = o.kind !== 'platform' && canGoUp(o.kind);
+    const onHighFloor = canGoOnHighFloor(o.kind);
+    if (onPlatform || onHighFloor) {
       let nearest = Infinity;
       for (const sf of room.surfaces()) {
         if (sf.on === o.id) continue;
+        if (!(sf.area ? onHighFloor : onPlatform)) continue;
         let k: number;
         let hx: number;
-        if (sf.wall) {
+        let hz = sf.a.z;
+        if (sf.post) {
+          // (HH: the torch's post out in the courtyard: where the line passes nearest its ring, near enough it.)
+          if (!canGoOnWall(o.kind)) continue;
+          const to = new Vector3(sf.a.x - from.x, sf.a.y - from.y, sf.a.z - from.z);
+          k = to.dot(way);
+          const miss = to.addScaledVector(way, -k).length();
+          if (miss > 0.9) continue;
+          hx = sf.a.x;
+        } else if (sf.area) {
+          // (HH: the bedroom deck: where the line meets its planks, if that is on it.)
+          if (Math.abs(way.y) < 1e-4) continue;
+          k = (sf.a.y - from.y) / way.y;
+          hx = from.x + way.x * k;
+          hz = from.z + way.z * k;
+          if (!sf.area(hx, hz)) continue;
+        } else if (sf.wall) {
           // (A wall spot: where the line meets the back wall, near enough its ring. Only while the back wall faces you.)
           if (!canGoOnWall(o.kind) || way.z > -1e-4) continue;
           k = (sf.a.z - from.z) / way.z;
@@ -703,9 +797,11 @@ function start(): void {
         }
         if (k >= nearest) continue;
         nearest = k;
-        // (Along its top as the rules will put it: no further than its ends.)
+        // (Along its top as the rules will put it: no further than its ends. On the deck, where the finger is; on a
+        // post, on its ring, with the mark lying flat on its top.)
         const x = clamp(hx, sf.a.x, sf.b.x);
-        land = { x, z: sf.a.z, onto: sf.on, y: sf.foot, wall: sf.wall, draw: { x, y: sf.foot + (sf.wall ? 0.05 : HOVER * 0.6), z: sf.a.z }, fed: null, inBox: false };
+        const wall = sf.wall && !sf.post;
+        land = { x, z: hz, onto: sf.on, y: sf.foot, wall, draw: { x, y: sf.foot + (wall ? 0.05 : HOVER * 0.6), z: hz }, fed: null, inBox: false };
       }
     }
     if (!land) {
@@ -713,12 +809,12 @@ function start(): void {
       const k = -from.y / way.y;
       const fx = from.x + way.x * k;
       const fz = from.z + way.z * k;
-      const x = clamp(fx, 0.3, room.width - 0.3);
-      const z = clamp(fz, 0.3, room.depth - 0.3);
+      // (HH: inside the fence and off the ramp.)
+      const { x, z } = room.floorSpot(fx, fz);
       land = { x, z, onto: null, y: 0, wall: false, draw: { x, y: HOVER, z }, fed: null, inBox: false };
       // With the finger past a wall, it lands at the foot of that wall, and is drawn up the wall at the finger's height:
-      // where the line, coming back toward you from the floor, crosses into the room.
-      if (x !== fx || z !== fz) {
+      // where the line, coming back toward you from the floor, crosses into the room. (The Hearth has no walls.)
+      if (!room.hearth && (x !== fx || z !== fz)) {
         let kw = -Infinity;
         if (x !== fx && Math.abs(way.x) > 1e-6) kw = Math.max(kw, (x - from.x) / way.x);
         if (z !== fz && Math.abs(way.z) > 1e-6) kw = Math.max(kw, (z - from.z) / way.z);
@@ -855,8 +951,7 @@ function start(): void {
     m.dragged = true;
     draggedAt = performance.now();
     const at = floorAt(clientX, clientY, 0);
-    const x = clamp(m.from.x + at.x - m.start.x, 0.3, room.width - 0.3);
-    const z = clamp(m.from.z + at.z - m.start.z, 0.3, room.depth - 0.3);
+    const { x, z } = room.floorSpot(m.from.x + at.x - m.start.x, m.from.z + at.z - m.start.z);
     if (m.piece === 'platform') room.carry = { id: m.id, x, y: LIFT, z };
     const rx = pxToRoom(x * 50);
     const rz = room.roomZ(z);
@@ -895,8 +990,10 @@ function start(): void {
     }
     moveOpen = null;
     for (const fn of tapFns) fn({ kind: hit.kind, id: hit.id });
-    if (hit.kind === 'critter') client.send({ type: 'select', who: hit.id });
-    else {
+    if (hit.kind === 'critter') {
+      client.send({ type: 'select', who: hit.id });
+      keyPanned = false;
+    } else {
       const o = latest.objects.find((t) => t.id === hit!.id);
       if (o) client.send({ type: 'point', cls: o.cls });
       // (What it gives off shows stronger for a moment, as in the flat game.)
@@ -1167,12 +1264,100 @@ function start(): void {
     'wheel',
     (e) => {
       e.preventDefault();
-      zoom = Math.min(3, Math.max(ZOOM_OUT, zoom * Math.exp(-e.deltaY * 0.0015)));
+      zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, zoom * Math.exp(-e.deltaY * 0.0015)));
     },
     { passive: false },
   );
-  el('turnleft').addEventListener('click', () => (yawGoal -= Math.PI / 2));
-  el('turnright').addEventListener('click', () => (yawGoal += Math.PI / 2));
+  // (HH: an eighth at a time over the Hearth, eased; a quarter in the roaming room and the lab.)
+  const turnStep = (): number => (mode === 'room' && room?.hearth ? Math.PI / 4 : Math.PI / 2);
+  el('turnleft').addEventListener('click', () => (yawGoal -= turnStep()));
+  el('turnright').addEventListener('click', () => (yawGoal += turnStep()));
+
+  // The Room or the Hearth (HH): the one shown is pressed. A switch saves this world's game first, remembers the other as
+  // the one to open, and opens the page again on it, with its own save (the two set up their light and camera at load).
+  el('worldroom').setAttribute('aria-pressed', String(!hearthRoom));
+  el('worldhearth').setAttribute('aria-pressed', String(hearthRoom));
+  const goTo = (hearth: boolean): void => {
+    if (hearth === hearthRoom) return;
+    saveGame();
+    const want = hearth ? 'hearth' : 'roam';
+    let kept = false;
+    try {
+      localStorage.setItem(WORLD_KEY, want);
+      kept = localStorage.getItem(WORLD_KEY) === want;
+    } catch {
+      /* no storage: the address says which */
+    }
+    // (An address that asked for one world asks for the other now; a plain one stays plain while storage remembers.)
+    const url = new URL(location.href);
+    if (forcedRoom !== null || !kept) url.searchParams.set('room', want);
+    location.replace(url.href);
+  };
+  el('worldroom').addEventListener('click', () => goTo(false));
+  el('worldhearth').addEventListener('click', () => goTo(true));
+
+  // The keys (HH, Rob 11/28: "I can't track the camera forward/backwards/left/right. can the keyboard arrows do
+  // that?"): the arrows and W A S D slide the view over the ground, the way the camera faces (forward is away from it),
+  // gliding while held, eased in and out, at a speed that is the same share of the picture however far in it is
+  // zoomed. Q and E turn as the buttons do. Not while typing in the word box, nor with Cmd, Ctrl or Alt held.
+  // After a key slide the camera stays where it was put until a critter is tapped or picked.
+  const KEY_WAY: Record<string, readonly [number, number]> = {
+    ArrowUp: [0, 1],
+    KeyW: [0, 1],
+    ArrowDown: [0, -1],
+    KeyS: [0, -1],
+    ArrowLeft: [-1, 0],
+    KeyA: [-1, 0],
+    ArrowRight: [1, 0],
+    KeyD: [1, 0],
+  };
+  /** How much of the picture's width a held key slides in a second. */
+  const GLIDE = 0.55;
+  const keysDown = new Set<string>();
+  /** The glide now, across and forward, in shares of the picture's width a second: eased toward what the keys ask. */
+  const gliding = { across: 0, ahead: 0 };
+  const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || !!t.closest('input, textarea, select, [contenteditable]'));
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
+    if (KEY_WAY[e.code] && mode === 'room') {
+      keysDown.add(e.code);
+      e.preventDefault();
+    } else if (e.code === 'KeyQ' || e.code === 'KeyE') {
+      if (!e.repeat) yawGoal += e.code === 'KeyQ' ? -turnStep() : turnStep();
+      e.preventDefault();
+    }
+  });
+  window.addEventListener('keyup', (e) => void keysDown.delete(e.code));
+  // (A key let go while the page wasn't looking would glide on for ever.)
+  window.addEventListener('blur', () => keysDown.clear());
+  document.addEventListener('visibilitychange', () => keysDown.clear());
+  function glide(dt: number): void {
+    let across = 0;
+    let ahead = 0;
+    for (const k of keysDown) {
+      const w = KEY_WAY[k];
+      if (!w) continue;
+      across += w[0];
+      ahead += w[1];
+    }
+    const n = Math.hypot(across, ahead);
+    if (n > 0) {
+      across /= n;
+      ahead /= n;
+    }
+    const ease = Math.min(1, dt * 7);
+    gliding.across += (across - gliding.across) * ease;
+    gliding.ahead += (ahead - gliding.ahead) * ease;
+    if (n === 0 && Math.hypot(gliding.across, gliding.ahead) < 0.01) {
+      gliding.across = gliding.ahead = 0;
+      return;
+    }
+    const step = GLIDE * (camera.right - camera.left) * dt;
+    // (Across the screen is (cos yaw, -sin yaw) on the ground; away from the camera is (-sin yaw, -cos yaw).)
+    pan.x += step * (gliding.across * Math.cos(yaw) - gliding.ahead * Math.sin(yaw));
+    pan.z += step * (-gliding.across * Math.sin(yaw) - gliding.ahead * Math.cos(yaw));
+    keyPanned = true;
+  }
 
   // The flat puppet of the same genes, in its corner.
   const flat = el<HTMLCanvasElement>('flat');
@@ -1254,7 +1439,7 @@ function start(): void {
     el('mode').setAttribute('aria-label', inLab ? 'Go to the room' : 'Go to the lab');
     span = inLab ? (grouped ? SPANS.five : SPANS.one) : SPANS.room;
     if (inLab) target.x = target.z = 0;
-    canvas.setAttribute('aria-label', inLab ? 'A critter drawn in 3D. Drag to turn it.' : 'The room and its critters drawn in 3D. Drag to slide over the floor.');
+    canvas.setAttribute('aria-label', inLab ? 'A critter drawn in 3D. Drag to turn it.' : room?.hearth || hearthRoom ? 'The Hearth and its critters drawn in 3D. Drag to turn the view, pinch to zoom, two fingers to slide.' : 'The room and its critters drawn in 3D. Drag to slide over the floor.');
   }
   el('mode').addEventListener('click', () => {
     mode = mode === 'lab' ? 'room' : 'lab';
@@ -1348,7 +1533,8 @@ function start(): void {
         room = buildRoom(latest);
         scene.add(room.group);
         room.update(latest, t, dt, yaw);
-        Object.assign(pan, room.focus());
+        // (HH: the courtyard's middle, a little toward the back, as the mock-up's view of the Hearth.)
+        Object.assign(pan, room.hearth ? { x: room.width / 2, z: room.floorZ(COURT.cz - 6) } : room.focus());
         // `?at=` (room units along the room) and `?deep=` (room units from the back wall) hold the camera there, for
         // checking a place.
         const at = Number(asked.get('at') ?? NaN);
@@ -1366,18 +1552,28 @@ function start(): void {
         room.listening = listening || (!!sel && sel.lang.listening.tick >= 0 && shownNow.tick - sel.lang.listening.tick < TICK_HZ);
         room.update(shownNow, t, dt, yaw);
         // It follows the first critter over the floor, both ways (RR), unless you slid it yourself in the last few seconds.
-        if (!held && now - draggedAt > 6000) {
+        // (HH: only when zoomed in on it: further out, the whole courtyard stays put.)
+        if (!held && !keyPanned && now - draggedAt > 6000 && (!room.hearth || zoom > CLOSE)) {
           const to = room.focus();
           pan.x += (to.x - pan.x) * Math.min(1, dt * 1.5);
           pan.z += (to.z - pan.z) * Math.min(1, dt * 1.5);
         }
+        glide(dt);
+        // (HH: over the courtyard, and out over the Garden as far as its far hedge.)
         pan.x = Math.min(room.width - 2, Math.max(2, pan.x));
-        pan.z = Math.min(room.depth - 1, Math.max(1, pan.z));
+        pan.z = Math.min(room.hearth ? room.floorZ(PLACE.depth - 8) : room.depth - 1, Math.max(1, pan.z));
         target.x = pan.x;
         target.z = pan.z;
       }
     } else if (grouped) five.forEach((c, i) => c.update(pose(t + i * 0.9)));
     else one.update(pose(t));
+    // (HH: the crown fades over the courtyard's own views, so the deck always shows; zoomed out to the Garden it is
+    // whole, unless it would hide a critter or the selected thing.)
+    if (mode === 'room' && room) {
+      // (And the platforms fade with the camera low, under the deck, or over the tapped thing.)
+      const tapped = open && open.kind === 'thing' && now < open.until ? room.targets().find((t) => t.kind === 'thing' && t.id === open!.id) : undefined;
+      room.look(camera, zoom >= FADE_FROM, dt, room.hearth && tilt < UNDER_TILT, tapped ? [tapped] : []);
+    }
     renderer.render(scene, camera);
     placeTaps(now);
     placeSays(now);

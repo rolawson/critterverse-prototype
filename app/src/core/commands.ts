@@ -16,7 +16,7 @@ import { holdByHand, homeHere, letGo, movePiece, moveThing } from './movement.ts
 import { LADDER } from './world.ts';
 import { addCritter, sawPatted } from './pair.ts';
 import { endCaution, toldOff } from './caution.ts';
-import { clampRoom, objectOfClass, onSurfaceX, perchOf, putOnFloor, setDepth, setState, worldGenome } from './room.ts';
+import { clampRoom, objectOfClass, onSurfaceX, perchOf, putOnFloor, putOnSurface, setDepth, setState, worldGenome } from './room.ts';
 import { COMES, dropGesture, noticed, rollGesture, wasSnap } from './gesture.ts';
 import { catchEye, inSight } from './sight.ts';
 import { patWhileAsleep, wordWhileAsleep } from './sleep.ts';
@@ -539,7 +539,8 @@ function handFeed(s: SimState, me: Critter, ev: SimEvent[]): void {
   // (Up on the platform, what it doesn't finish is left up there.)
   const perch = perchOf(s, me);
   food.on = perch ? perch.id : -1;
-  if (perch) food.x = onSurfaceX(s, perch, food.x);
+  if (perch?.area) putOnSurface(s, perch, food, food.x);
+  else if (perch) food.x = onSurfaceX(s, perch, food.x);
   pet.previousAction = pet.action;
   pet.attention = FOOD;
   pet.action = EAT;
