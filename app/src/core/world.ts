@@ -7,7 +7,7 @@
 import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, YelpName } from './types.ts';
 import { CLASSES } from './types.ts';
-import { COMPANY_GIVEN, anyOverrides, companyOf, overridesVersion, senseOverride } from './overrides.ts';
+import { COMPANY_GIVEN, anyOverrides, companyOf, overridesVersion, rangeOf, senseOverride } from './overrides.ts';
 
 /** Negative numbers reduce a drive, positive numbers raise it. */
 export type DriveChanges = Partial<Record<DriveName, number>>;
@@ -814,7 +814,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       moves: 'its water spills and splashes',
       // (Its sound keeps it awake nowhere: Rob's default, it doesn't stop sleep. H3, Rob 11/22: near it, it sleeps more
       // easily.)
-      sound: (g) => ({ pull: g.world.fountainSoundPull, keepsAwake: 0, lulls: g.world.fountainLullRange }),
+      sound: (g) => ({ pull: g.world.fountainSoundPull, keepsAwake: 0, lulls: rangeOf('fountain', 'lull', g.world.fountainLullRange) }),
       // (Its splashing and its sound are small: they catch the eye as far as its sound reaches. From anywhere, an always
       // moving thing pulled its eyes across the whole room, and teaching took 13.3 s, 45 of 330 lessons failing.)
       within: (g) => g.world.fountainSoundRange,
@@ -863,7 +863,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     extras: (g) => [
       `on, it cools the air below it; flying, it goes ${g.world.fanSpeed} steps a second to the end of the room and back`,
-      `it blows out a lit candle or the lit torch within ${g.world.fanBlowRange} steps along the room (not the cauldron)`,
+      `it blows out a lit candle or the lit torch within ${rangeOf('fan', 'wind', g.world.fanBlowRange)} steps along the room (not the cauldron)`,
       'a feverish critter under it cools down faster',
     ],
   },

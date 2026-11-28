@@ -38,7 +38,7 @@
 import { defaultGenome, type Genome } from './genome.ts';
 import { harmDial } from './harm.ts';
 import { KIND_NAMES } from './kindnames.ts';
-import { deathOf, driftOf, effectKey, howOf, isNearby, isYouAction, type EffectField } from './overrides.ts';
+import { deathOf, driftOf, effectKey, howOf, isNearby, isYouAction, rangeOf, type EffectField } from './overrides.ts';
 import { DRIVES, FEELINGS, KINDS, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
 import { CLASS_DEFS, GRABBABLE, KIND_DEFS, ROOMS, VERB_DEFS, fruitCycleMin, plantFlowerMin, type Affordance, type DriveChanges } from './world.ts';
 import { effortOf, exertion } from './body.ts';
@@ -336,12 +336,12 @@ const EXTRAS: Extra[] = [
   {
     who: 'thing', kind: 'fountain', how: 'sleeping near the fountain: tiredness eases faster', per: 'second', modifier: true,
     lastsSec: (g) => g.body.actSeconds.sleep, changes: (g) => ({ tiredness: -g.world.sleepBedPerSec * (g.body.lullSleepTimes - 1) }),
-    when: (g) => `within ${g.world.fountainLullRange} steps: ${g.body.lullSleepTimes} times the rate, and it can go to sleep there at ${Math.round(g.body.lullSleepShare * 100)}% of the tiredness it needs elsewhere (here, a sleep on the bed, which is 18 steps from the fountain)`,
+    when: (g) => `within ${rangeOf('fountain', 'lull', g.world.fountainLullRange)} steps: ${g.body.lullSleepTimes} times the rate, and it can go to sleep there at ${Math.round(g.body.lullSleepShare * 100)}% of the tiredness it needs elsewhere (here, a sleep on the bed, which is 18 steps from the fountain)`,
   },
   // (SL, Rob 11/23: and upset.)
   {
     who: 'thing', kind: 'fountain', how: 'slept by the fountain', per: 'second', lastsSec: (g) => g.body.actSeconds.sleep, sleep: true,
-    changes: (g) => ({ distress: -g.world.lullCalmPerSec }), when: (g) => `within ${g.world.fountainLullRange} steps, on top of what the sleep itself eases`,
+    changes: (g) => ({ distress: -g.world.lullCalmPerSec }), when: (g) => `within ${rangeOf('fountain', 'lull', g.world.fountainLullRange)} steps, on top of what the sleep itself eases`,
   },
   {
     who: 'thing', kind: 'lamp', how: 'resting or sleeping in the lava lamp’s light: tiredness eases more slowly', per: 'second', modifier: true,

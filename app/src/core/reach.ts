@@ -8,7 +8,7 @@ import { heatOf, potHeat } from './heat.ts';
 import { fanTurning } from './things/fan.ts';
 import { torchNear } from './things/fire.ts';
 import { TEA_PARTS, brewable } from './things/tea.ts';
-import { nearRangeOf } from './overrides.ts';
+import { nearRangeOf, rangeOf } from './overrides.ts';
 import type { SimState, WorldObject } from './types.ts';
 import { TICK_HZ } from './types.ts';
 import { sensesOf } from './world.ts';
@@ -90,8 +90,8 @@ export function givesOffAll(s: SimState, o: WorldObject): Gives[] {
     const share = o.kind === 'cauldron' ? Math.min(1, Math.abs(potHeat(g, o))) : undefined;
     out.push({ sense: heat.strength > 0 ? 'warmth' : 'cold', range: heat.range, full: 0, ...(share !== undefined ? { share } : {}) });
   }
-  if (fanTurning(o) && g.world.fanBlowRange > 0) out.push({ sense: 'wind', range: g.world.fanBlowRange, full: 0 });
-  if (senses.smell) out.push({ sense: 'smell', range: SOUP_SMELL_REACH, full: 0 });
+  if (fanTurning(o) && rangeOf('fan', 'wind', g.world.fanBlowRange) > 0) out.push({ sense: 'wind', range: rangeOf('fan', 'wind', g.world.fanBlowRange), full: 0 });
+  if (senses.smell) out.push({ sense: 'smell', range: rangeOf(o.kind, 'smell', SOUP_SMELL_REACH), full: 0 });
   return out;
 }
 
