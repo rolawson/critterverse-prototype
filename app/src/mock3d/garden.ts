@@ -19,13 +19,19 @@ function standsTall(kind: string, stage: string): boolean {
   return false;
 }
 
-export function buildGarden(): Group {
+/** How the Garden is built: for this mock-up (the default), or for the game's 3D page, which has its own fountain inside. */
+export interface GardenOptions {
+  /** Leave out the Garden's fountain (the game's own fountain stands where the rules put it, in the Hearth). */
+  noFountain?: boolean;
+}
+
+export function buildGarden(opts: GardenOptions = {}): Group {
   const garden = new Group();
   garden.name = 'garden';
   garden.add(ground(), path(), hedge(), fence(), trellis(), wateringCan(), bench(), basket());
 
   // The game's own fountain, shown once as the game would show it.
-  const make = SHAPES['fountain'];
+  const make = opts.noFountain ? undefined : SHAPES['fountain'];
   if (make) {
     const f = make();
     const s = createSim(1, defaultGenome(), 'roam');

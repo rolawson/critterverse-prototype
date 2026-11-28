@@ -12,7 +12,7 @@
 // Lengths: 50 stage pixels of the flat game are one unit here, as for the critter, so the flat game's numbers carry over.
 
 import { BoxGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, Shape, ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector3 } from 'three';
-import type { BufferGeometry, Material, Texture } from 'three';
+import type { BufferGeometry, Camera, Material, Texture } from 'three';
 import { CLASSES, FLOOR, living, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches } from '../core/index.ts';
 import { apart } from '../core/place.ts';
 import { standOnUnder } from '../core/room.ts';
@@ -21,7 +21,10 @@ import type { Critter, SimState } from '../core/index.ts';
 import { givesOffAll, goesWith, togethers } from '../core/reach.ts';
 import { poseFor, selectedOf } from '../view/render/critter.ts';
 import { drawReach, noteTap } from '../view/render/reach.ts';
-import { BED_TOP, FLOOR_Y, PX_PER_UNIT, TRAMPOLINE_TOP, roomToPx, view, worldWidthPx } from '../view/render/stage.ts';
+import { BED_TOP, FLOOR_Y, PX_PER_UNIT, TRAMPOLINE_TOP, pxToRoom, roomToPx, view, worldWidthPx } from '../view/render/stage.ts';
+import { COURT, DECKS, FENCE, inArc } from '../core/hearth.ts';
+import { DECK_SURF } from '../mock3d/hearth.ts';
+import { buildHearthScenery } from './hearth3d.ts';
 import { drawThing, heldLift } from '../view/render/things.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
@@ -104,6 +107,10 @@ export interface Surface3D {
   foot: number;
   /** A wall spot: its line is the ring on the back wall, not a top to stand on. */
   wall: boolean;
+  /** HH: a wall spot out in the room, on a post (the Hearth's torch): `a` is its ring, met by the finger's line passing near it. */
+  post?: boolean;
+  /** HH: a floor with an area (the Hearth's bedroom deck), at `a.y`: is this spot (units here) on it? Its line is then unused. */
+  area?: (x: number, z: number) => boolean;
 }
 
 /** Where a carried thing (or a piece being moved) will come down: a spot on what it lies on, and how big round. */
@@ -152,6 +159,14 @@ export interface Room3D {
   handles(): Handle[];
   /** What a tap can land on, as last drawn. */
   targets(): Target[];
+  /** HH: the Hearth (no walls; its scenery from the mock-up; the deck for the high shelf). */
+  hearth: boolean;
+  /** Where on the ground a thing put down at (x, z) comes down (units here): inside the walls, or in the Hearth inside the fence and off the ramp. */
+  floorSpot(x: number, z: number): { x: number; z: number };
+  /** Before each picture (HH): the tree's crown fades when the camera is close, or when it would hide a critter or the selected thing. */
+  look(camera: Camera, close: boolean, dt: number): void;
+  /** The phone's numbers (HH): how many scenery meshes were merged into how many. */
+  merged: { from: number; to: number } | null;
   dispose(): void;
 }
 
@@ -168,6 +183,10 @@ export function buildRoom(s: SimState): Room3D {
   const ROOM_DEPTH = deep ? Z_BACK + room.depth! * RU + Z_FRONT : FLAT_DEPTH;
   const Z = (roomZ: number | undefined): number => (deep ? Z_BACK + (roomZ ?? 0) * RU : ROOM_DEPTH / 2);
   const roomZ = (z: number): number => (deep ? (z - Z_BACK) / RU : 0);
+  // HH: the Hearth, the fire-ring courtyard: no walls, its own scenery, the bedroom deck in place of the high shelf.
+  const hearthy = s.room === 'hearth';
+  /** How far over a level the planks' top is, in the Hearth (units): what a thing or a critter on a deck or the ramp stands on. */
+  const deckTop = DECK_SURF * RU;
 
   const matte = (colour: string, roughness = 0.92): MeshStandardMaterial => {
     const m = new MeshStandardMaterial({ color: colour, roughness, metalness: 0 });
@@ -222,6 +241,20 @@ export function buildRoom(s: SimState): Room3D {
     return m;
   };
 
+  const back = new Group();
+  const front = new Group();
+  const left = new Group();
+  const right = new Group();
+  group.add(back, front, left, right);
+  // HH: the Hearth has no walls, tiles or windows: its scenery is the mock-up's courtyard, whimsy, fence and Garden
+  // (hearth3d.ts), put so its spots are the rules' own (its middle along x at the room's 90, its back at depth 0).
+  const scenery = hearthy ? buildHearthScenery({ merge: !new URLSearchParams(location.search).has('nomerge'), gardenShadows: new URLSearchParams(location.search).has('nomerge') }) : null;
+  if (scenery) {
+    scenery.group.position.set(X(COURT.cx), 0, Z(0));
+    group.add(scenery.group);
+  }
+
+  if (!hearthy) {
   // The base: a thick slab the room stands on, with a pale lip that shows as a border round the tiles.
   const EDGE = 0.5;
   box(group, matte('#e3b98f'), width / 2, -0.56, ROOM_DEPTH / 2, width + 2 * EDGE, 0.88, ROOM_DEPTH + 2 * EDGE, false);
@@ -288,11 +321,6 @@ export function buildRoom(s: SimState): Room3D {
   const endMat = papered('#f6d9bd', '#fae6d0', ROOM_DEPTH);
   const endDado = glowing('#ecc39d');
   const trimMat = glowing('#fff5e8', 0.3);
-  const back = new Group();
-  const front = new Group();
-  const left = new Group();
-  const right = new Group();
-  group.add(back, front, left, right);
   /** A wall along the room, its inner face at `z`; `face` is the way that face looks (+1 toward the front). */
   const longWall = (g: Group, z: number, face: number): void => {
     const mid = z - (face * WALL_THICK) / 2;
@@ -438,6 +466,7 @@ export function buildRoom(s: SimState): Room3D {
     rug.receiveShadow = true;
     group.add(rug);
   }
+  }
 
   // A string of small warm lights, to hang under the high shelf's front edge.
   const bulbGeo = new SphereGeometry(0.1, 14, 10);
@@ -484,7 +513,47 @@ export function buildRoom(s: SimState): Room3D {
   const spotY = WALL_SPOT_HEIGHT * RU;
   const ring = new TorusGeometry(0.26, 0.035, 8, 20);
   geometries.push(ring);
-  for (const at of room.wallSpots ?? []) {
+  /** HH: a wall spot out in the room (the Hearth's torch post): where it stands and how high it holds the torch (units). */
+  const postOf = (i: number, now: SimState): { x: number; z: number; top: number } | null => {
+    const at = room.wallSpotsAt?.[i];
+    const x = (now.wallSpots ?? room.wallSpots ?? [])[i];
+    return at && typeof x === 'number' ? { x: X(x), z: Z(at.z), top: at.height * RU } : null;
+  };
+  const posts: Group[] = [];
+  if (hearthy) {
+    // The torch's wall spot is a post by the fire ring (Rob's courtyard has no walls): a lashed pole on a stone footing,
+    // an iron ring on its top that the torch stands in.
+    const pole = matte('#7a5a40', 0.9);
+    const footing = matte('#b2a999', 0.92);
+    (room.wallSpots ?? []).forEach((_, i) => {
+      const p = postOf(i, s);
+      if (!p) return;
+      const post = new Group();
+      const g = new CylinderGeometry(0.12, 0.16, p.top, 10);
+      g.translate(0, p.top / 2, 0);
+      geometries.push(g);
+      const m = new Mesh(g, pole);
+      m.castShadow = m.receiveShadow = true;
+      post.add(m);
+      const fg = new CylinderGeometry(0.3, 0.38, 0.22, 12);
+      fg.translate(0, 0.11, 0);
+      geometries.push(fg);
+      const f = new Mesh(fg, footing);
+      f.castShadow = f.receiveShadow = true;
+      post.add(f);
+      const hoop = new Mesh(ring, iron);
+      hoop.rotation.x = Math.PI / 2;
+      hoop.position.y = p.top;
+      hoop.castShadow = true;
+      post.add(hoop);
+      // (Two lashings of rope round the pole.)
+      for (const y of [p.top * 0.35, p.top * 0.8]) box(post, matte('#d2b98c'), 0, y, 0, 0.3, 0.06, 0.3);
+      post.position.set(p.x, 0, p.z);
+      posts[i] = post;
+      group.add(post);
+    });
+  }
+  for (const at of hearthy ? [] : (room.wallSpots ?? [])) {
     const spot = new Group();
     spot.position.set(X(at), spotY, 0);
     box(spot, iron, 0, -0.38, 0.05, 0.36, 0.6, 0.1);
@@ -557,7 +626,16 @@ export function buildRoom(s: SimState): Room3D {
     // The stoop: a low wooden step on the floor.
     const w = (PIECE_DEFS.stoop.half * PX_PER_UNIT + 8) / PX;
     const h = PIECE_DEFS.stoop.height * RU;
-    box(pieces.stoop, wood, 0, h / 2, 0, 2 * w, h, deep ? 2 * STOOP_DEPTH_HALF * RU + 0.3 : ROOM_DEPTH * 0.6);
+    if (hearthy) {
+      // (HH: in the courtyard the stoop is a low flat stone, as the pantry's paving is.)
+      const g = new CylinderGeometry(1, 1.05, h, 24);
+      g.translate(0, h / 2, 0);
+      g.scale(w, 1, STOOP_DEPTH_HALF * RU + 0.15);
+      geometries.push(g);
+      const m = new Mesh(g, matte('#c3b8a6', 0.92));
+      m.castShadow = m.receiveShadow = true;
+      pieces.stoop.add(m);
+    } else box(pieces.stoop, wood, 0, h / 2, 0, 2 * w, h, deep ? 2 * STOOP_DEPTH_HALF * RU + 0.3 : ROOM_DEPTH * 0.6);
     group.add(pieces.stoop);
 
     // (Built again when it is dragged to or away from the shelf: reaching it and not reaching it are two shapes.)
@@ -578,6 +656,8 @@ export function buildRoom(s: SimState): Room3D {
       }
     };
     group.add(pieces.ladder);
+    // (HH: the Hearth's up-high level is the bedroom deck and its way up the ramp, both the scenery's: no shelf, no ladder.)
+    if (hearthy) pieces.highShelf.g.visible = pieces.ladder.visible = false;
   }
 
   // The floating platform: a slab that hovers, a little out from the wall. One mesh, slid to where the platform is.
@@ -908,6 +988,8 @@ export function buildRoom(s: SimState): Room3D {
   /** How far from the back wall a critter stands: where the rules have it; up the ladder, along the ladder's lean. */
   const depthOf = (me: Critter, now: SimState): number => {
     const pet = me.pet;
+    // (HH: on the ramp the rules have it on the ramp's middle line, at its own depth.)
+    if (hearthy) return Z(pet.z);
     if (pet.perch === LADDER) {
       const line = ladderLine(now);
       return line.foot - 0.45 - (line.foot - 0.45 - line.top) * Math.min(1, (pet.up * RU) / ladderTop);
@@ -995,6 +1077,11 @@ export function buildRoom(s: SimState): Room3D {
         }
       }
 
+      posts.forEach((post, i) => {
+        const p = postOf(i, s);
+        if (p) post.position.set(p.x, 0, p.z);
+      });
+
       // The things.
       spread(s);
       const seen = new Set<number>();
@@ -1014,7 +1101,8 @@ export function buildRoom(s: SimState): Room3D {
         const raisedShelf = self.raised === 'highShelf' ? HIGH_SHELF : self.raised === 'lowShelf' ? LOW_SHELF : null;
         // (A thing on the bed stands on the mattress; a critter sinks into it a little, which is where the rules' top is.)
         const onBed = !inHand && !s.critters.some((c) => c.pet.holding === o.id) && standOnUnder(s, o)?.kind === 'bed' ? MATTRESS_OVER : 0;
-        const up = inHand ? inHand.y : heldLift(s, o) / PX + onBed + (raisedShelf !== null && o.on === raisedShelf ? LIFT : 0);
+        // (HH: on the bedroom deck, on its planks, not in them.)
+        const up = inHand ? inHand.y : heldLift(s, o) / PX + onBed + (raisedShelf !== null && o.on === raisedShelf ? LIFT : 0) + (hearthy && o.on === HIGH_SHELF ? deckTop : 0);
         const make = SHAPES[o.kind];
         const at = placeOfThing(o, s);
         if (make) {
@@ -1068,6 +1156,8 @@ export function buildRoom(s: SimState): Room3D {
         if (gone) continue;
         here.add(me.id);
         const pose = poseFor(s, roomToPx(me.pet.x), time, self.listening, me);
+        // (HH: the Hearth's way up is a ramp, not a ladder: it walks up it.)
+        if (hearthy && me.pet.perch === LADDER && pose.puppet.action === 'climbing') pose.puppet.action = 'walking';
         let live = lives.get(me.id);
         if (!live) {
           // (Its own material: each critter's called ring fades on its own.)
@@ -1094,7 +1184,8 @@ export function buildRoom(s: SimState): Room3D {
         const stand = !onTop && (pose.stand === BED_TOP || pose.stand === TRAMPOLINE_TOP) ? 0 : pose.stand / PX;
         // (RR, a room with depth, on the floor: how high the rules have it, which is the bed's or the trampoline's top
         // whenever it is on one, eased with a little hop. The flat game's guesses above are not needed there.)
-        const ruled = deep && me.pet.perch === FLOOR ? stepUp(live, me.pet.up * RU, dt) : null;
+        // (HH: in the Hearth, on the ramp and the bedroom deck too, where `up` is the planks' height there.)
+        const ruled = deep && me.pet.perch === FLOOR ? stepUp(live, me.pet.up * RU, dt) : hearthy && me.pet.perch < 0 ? stepUp(live, me.pet.up * RU + (me.pet.up > 0.5 ? deckTop : 0), dt) : null;
         live.z += (depthOf(me, s) - live.z) * ease;
         // Which way it is going over the floor, from how it just moved (the rules only say left or right).
         const went = Math.hypot(live.x - wasX, live.z - wasZ);
@@ -1215,6 +1306,37 @@ export function buildRoom(s: SimState): Room3D {
       }
     },
     focus: () => focus,
+    hearth: hearthy,
+    merged: scenery?.merged ?? null,
+    floorSpot(x: number, z: number): { x: number; z: number } {
+      if (!hearthy) return { x: Math.min(width - 0.3, Math.max(0.3, x)), z: Math.min(ROOM_DEPTH - 0.3, Math.max(0.3, z)) };
+      // (Inside the fence, and in from the courtyard's sides and back.)
+      let rx = Math.min(FENCE.x1 - 3, Math.max(FENCE.x0 + 3, pxToRoom(x * PX)));
+      let rz = Math.min(FENCE.z - 4, Math.max(3, roomZ(z)));
+      // (Never on the ramp: off its low end, to whichever edge is nearer. The rules move it out of anything else solid.)
+      const r1 = DECKS.ramp1;
+      if (inArc({ ...r1, r0: r1.r0 - 1.5, r1: r1.r1 + 1.5 }, rx, rz)) {
+        const r = Math.hypot(rx - COURT.cx, rz - COURT.cz);
+        const to = r - r1.r0 < r1.r1 - r ? r1.r0 - 2 : r1.r1 + 2;
+        rx = COURT.cx + ((rx - COURT.cx) * to) / r;
+        rz = COURT.cz + ((rz - COURT.cz) * to) / r;
+      }
+      return { x: X(rx), z: Z(rz) };
+    },
+    look(camera: Camera, close: boolean, dt: number): void {
+      if (!scenery) return;
+      // (What it must not hide: every critter, the thing the selected one is looking at, and the thing in the hand.)
+      const keep: Vector3[] = [];
+      for (const live of lives.values()) keep.push(new Vector3(live.at.x, live.at.y, live.at.z));
+      const now = self.state;
+      const sel = now.critters.length ? selectedOf(now) : null;
+      const eyed = sel && sel.pet.attention >= 0 ? now.objects.find((o) => o.cls === sel.pet.attention && o.present) : undefined;
+      for (const id of [eyed?.id, self.carry?.id]) {
+        const t = id === undefined ? undefined : spots.get(id);
+        if (t) keep.push(new Vector3(t.x, t.y, t.z));
+      }
+      scenery.fade(camera, close, keep, dt);
+    },
     roomZ,
     floorZ: Z,
     depth: ROOM_DEPTH,
@@ -1223,7 +1345,8 @@ export function buildRoom(s: SimState): Room3D {
       const st = now.structure;
       if (!st) return [];
       const out: Handle[] = [];
-      for (const piece of ['highShelf', 'lowShelf'] as const) {
+      // (HH: the bedroom deck and the ramp are the Hearth's own: only the stoop and the low shelf move.)
+      for (const piece of hearthy ? (['lowShelf'] as const) : (['highShelf', 'lowShelf'] as const)) {
         const d = PIECE_DEFS[piece];
         const half = (d.half * PX_PER_UNIT) / PX;
         const y = d.height * RU - 0.13;
@@ -1237,7 +1360,7 @@ export function buildRoom(s: SimState): Room3D {
         out.push({ piece: 'stoop', id: -1, a: { x: X(st.stoop) - half, y: d.height * RU, z }, b: { x: X(st.stoop) + half, y: d.height * RU, z }, near: 1.2, at: { x: X(st.stoop), z }, half });
       }
       const line = ladderLine(now);
-      out.push({ piece: 'ladder', id: -1, a: { x: X(st.ladder), y: 0, z: line.foot }, b: { x: X(st.ladder), y: ladderTop, z: line.top }, near: 0.5, at: { x: X(st.ladder), z: line.foot }, half: 0.45 });
+      if (!hearthy) out.push({ piece: 'ladder', id: -1, a: { x: X(st.ladder), y: 0, z: line.foot }, b: { x: X(st.ladder), y: ladderTop, z: line.top }, near: 0.5, at: { x: X(st.ladder), z: line.foot }, half: 0.45 });
       // The floating platform: its top, where it is drawn (held, where the hand has it).
       for (const o of now.objects) {
         if (o.kind !== 'platform' || !o.present) continue;
@@ -1252,14 +1375,27 @@ export function buildRoom(s: SimState): Room3D {
       const now = self.state;
       const out: Surface3D[] = [];
       const line = (on: number, mid: number, half: number, y: number, z: number, deepBy: number, foot: number, wall = false): void => void out.push({ on, a: { x: mid - half, y, z }, b: { x: mid + half, y, z }, half: deepBy, foot, wall });
+      // HH: the bedroom deck, a floor with an area: a thing lands anywhere on it, under the finger.
+      const high = hearthy ? room.highFloor : undefined;
+      if (high) {
+        const y = high.y0 * RU + deckTop;
+        out.push({ on: HIGH_SHELF, a: { x: 0, y, z: 0 }, b: { x: width, y, z: 0 }, half: 0, foot: y, wall: false, area: (x, z) => inArc(high, pxToRoom(x * PX), roomZ(z)) });
+      }
+      // HH: the torch's post: its ring, out in the courtyard.
+      if (hearthy) {
+        (now.wallSpots ?? []).forEach((_, i) => {
+          const p = postOf(i, now);
+          if (p) out.push({ on: -5 - i, a: { x: p.x, y: p.top + 0.2, z: p.z }, b: { x: p.x, y: p.top + 0.2, z: p.z }, half: 0, foot: p.top, wall: true, post: true });
+        });
+      }
       if (now.structure) {
-        for (const [piece, on] of [['highShelf', HIGH_SHELF], ['lowShelf', LOW_SHELF]] as const) {
+        for (const [piece, on] of hearthy ? ([['lowShelf', LOW_SHELF]] as const) : ([['highShelf', HIGH_SHELF], ['lowShelf', LOW_SHELF]] as const)) {
           const top = PIECE_DEFS[piece].height * RU;
           line(on, X(now.structure[piece]), (PIECE_DEFS[piece].half * PX_PER_UNIT) / PX, top, pieceZ(piece, now), pieces?.[piece].hung ? BOARD.wall : BOARD.free, top);
         }
       }
       // (A wall spot's line is its ring; a torch on it hangs with its foot at the spot's own height.)
-      (now.wallSpots ?? []).forEach((x, i) => line(-5 - i, X(x), 0, spotY + 0.2, Z_BACK, 0, spotY, true));
+      if (!hearthy) (now.wallSpots ?? []).forEach((x, i) => line(-5 - i, X(x), 0, spotY + 0.2, Z_BACK, 0, spotY, true));
       for (const o of now.objects) if (o.kind === 'platform' && o.present) line(o.id, X(o.x), slabW / 2, platformY, Z(o.z), 1.15, platformY);
       return out;
     },
@@ -1269,6 +1405,7 @@ export function buildRoom(s: SimState): Room3D {
       return out;
     },
     dispose(): void {
+      scenery?.dispose();
       for (const live of lives.values()) live.body.dispose();
       for (const sh of shapes.values()) sh.body.dispose();
       for (const sh of sheets.values()) {

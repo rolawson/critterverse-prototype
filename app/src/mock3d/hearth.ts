@@ -97,6 +97,8 @@ const around = (a: number): Vector3 => new Vector3(-Math.sin(a * D2R), 0, Math.c
 const SPIRAL = [DECKS.ramp1, DECKS.landing, DECKS.ramp2, DECKS.bed] as const;
 /** The planks' tops stand this little over the level, so things set at the level sit on them, not in them. */
 const SURF = 0.12;
+/** The planks' walking surface over a deck's level (room units), for the game's page to stand things on (view3d/hearth3d.ts). */
+export const DECK_SURF = SURF;
 /** How thick a plank is, and the bearers (round logs) under them. */
 const PLANK_T = 0.9;
 const BEAM_R = 0.85;
@@ -528,7 +530,17 @@ function planks(bin: Bin, a0: number, a1: number, r0: number, r1: number, wide: 
 
 // ---------- The build ----------
 
-export function buildHearth(): Group {
+/** How the Hearth is built: for this mock-up (the default), or for the game's own 3D page (view3d/hearth3d.ts). */
+export interface HearthOptions {
+  /**
+   * The game draws its own things and critters where the rules put them. They are still built here and measured, so the
+   * poles stand where they do in the mock-up, then left out; and so are the torch's bracket on its stone and the bread
+   * box's boulder, which the game's own wall spot (a post) and stoop take the place of.
+   */
+  gameDraws?: boolean;
+}
+
+export function buildHearth(opts: HearthOptions = {}): Group {
   const hearth = new Group();
   hearth.name = 'hearth';
   // The structure on its own, in room units (x along, y up, z from the back), so its cost can be counted apart.
@@ -555,7 +567,7 @@ export function buildHearth(): Group {
   const barkPaint: Paint = (p, _n, out) => lit(barkC, 0.05 * wave(p.x * 1.6 + p.y * 0.4, p.z * 1.6 - p.y * 0.3), out);
 
   // Today's things, the critters and the whimsy go in first, so the poles can stand clear of them.
-  const keepOut = dress(hearth);
+  const keepOut = dress(hearth, !!opts.gameDraws);
 
   // ---------- 1. Ground: grass outside the courtyard, flagstones inside ----------
 
@@ -964,7 +976,7 @@ export function buildHearth(): Group {
 
     // A flat-topped boulder in the pantry, for the bread box to sit on.
     const bb = HEARTH_THINGS.find((t) => t.kind === 'breadbox');
-    if (bb && bb.y > 0) {
+    if (bb && bb.y > 0 && !opts.gameDraws) {
       const g2 = lumpy(lathe(smooth([[0, -0.5], [5.0, -0.5], [5.3, bb.y * 0.4], [4.8, bb.y * 0.85], [3.6, bb.y], [0, bb.y]], 10), 14), 0.06, 1.1, 3);
       bins.stone.add(g2, (p, n, out) => lit(new Color(STAND), 0.04 + n.y * 0.04 + 0.03 * wave(p.x * 2, p.z * 2), out), tf(bb.x, 0, bb.z));
     }
@@ -1017,7 +1029,7 @@ export function buildHearth(): Group {
 
   // The torch's bracket on the 40° stone: an iron plate on the stone, an arm out, a ring the torch hangs in.
   const torch = HEARTH_THINGS.find((t) => t.kind === 'torch');
-  if (torch) {
+  if (torch && !opts.gameDraws) {
     const k = STONES.findIndex((s) => s.at === 40);
     const s = STONES[k >= 0 ? k : 0]!;
     const [sx, sz] = stoneSpot(s.at);
@@ -1196,8 +1208,10 @@ interface Box {
  * Put the rug, today's things, the fishbowl, the critters and the whimsy in the Hearth. Gives back the footprints of
  * everything standing on the ground low enough to meet a pole (the slide is left out: its chute is beyond the decks).
  */
-function dress(hearth: Group): Box[] {
+function dress(hearth: Group, gameDraws: boolean): Box[] {
   const low: Object3D[] = [];
+  const bodies: { group: Object3D; dispose(): void }[] = [];
+  const shapes: { dispose(): void }[] = [];
 
   {
     const SIZE = 256;
@@ -1268,6 +1282,7 @@ function dress(hearth: Group): Box[] {
       if ((c as Mesh).isMesh) (c as Mesh).receiveShadow = true;
     });
     things.add(shape.group);
+    shapes.push(shape);
   }
 
   for (const c of CRITTERS) {
@@ -1277,6 +1292,7 @@ function dress(hearth: Group): Box[] {
     body.group.rotation.y = c.turn;
     hearth.add(body.group);
     low.push(body.group);
+    bodies.push(body);
   }
 
 
@@ -1348,6 +1364,15 @@ function dress(hearth: Group): Box[] {
     });
     if (b.isEmpty() || b.min.y / RU > LEVELS.bed - 3) continue;
     boxes.push({ x0: b.min.x / RU + PLACE.width / 2, x1: b.max.x / RU + PLACE.width / 2, z0: b.min.z / RU, z1: b.max.z / RU });
+  }
+  if (gameDraws) {
+    // (Measured, now left out: the game draws its own, where the rules put them.)
+    hearth.remove(things);
+    for (const sh of shapes) sh.dispose();
+    for (const body of bodies) {
+      hearth.remove(body.group);
+      body.dispose();
+    }
   }
   return boxes;
 }

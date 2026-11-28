@@ -7,6 +7,8 @@
 // z runs from the Hearth's back wall (0) toward the front gate (270). The Hearth is z 0 to 120, the Garden 120 to 270.
 // y is height above the ground. A critter is about 12 high and 12 across.
 
+import { LEVELS } from '../core/hearth.ts';
+
 export const PLACE = { width: 180, depth: 270, hearthDepth: 120 } as const;
 
 
@@ -29,56 +31,15 @@ export interface Rect {
 // Angles are in degrees round the fire, seen from above: 0 is +x (right), 90 is +z (the front, toward the Garden),
 // 180 is left, 270 the back. A spot at angle a and radius r is x = cx + r cos a, z = cz + r sin a.
 
-export const LEVELS = { ground: 0, landing: 14, bed: 28 } as const;
-
-/** The courtyard's middle and rings: the fire ring and the open flagstone floor round it. */
-export const COURT = { cx: 90, cz: 60, fire: 9, floor: 24 } as const;
-
-export interface Arc {
-  /** Start and end angle (degrees, as above), going the way the numbers grow. */
-  from: number;
-  to: number;
-  /** Inner and outer radius. */
-  r0: number;
-  r1: number;
-  /** Height at the start and at the end (the same for a flat deck, different for a ramp). */
-  y0: number;
-  y1: number;
-}
-
-/** The decks and ramps: plank surfaces on lashed poles, open underneath. In order up the spiral. */
-export const DECKS = {
-  ramp1: { from: 120, to: 160, r0: 48, r1: 60, y0: LEVELS.ground, y1: LEVELS.landing },
-  landing: { from: 160, to: 185, r0: 46, r1: 62, y0: LEVELS.landing, y1: LEVELS.landing },
-  ramp2: { from: 185, to: 215, r0: 48, r1: 60, y0: LEVELS.landing, y1: LEVELS.bed },
-  bed: { from: 215, to: 325, r0: 24, r1: 58, y0: LEVELS.bed, y1: LEVELS.bed },
-} as const satisfies Record<string, Arc>;
-
-/** Ground areas. The playroom is under the bedroom deck; the pantry at the right, paved, with a low stone kerb. */
-export const GROUND = {
-  playroom: { from: 200, to: 320, r0: 20, r1: 58 },
-  pantry: { from: -40, to: 40, r0: 24, r1: 58 },
-} as const;
-
+// The Hearth's shape (LEVELS, COURT, Arc, DECKS, GROUND, STONES, STONE_R, TREE, FENCE, RUG, FISHBOWL) is rules data now,
+// shared with the game: core/hearth.ts. Re-exported here so every builder of the mock-up still reads it from this file.
+export { LEVELS, COURT, DECKS, GROUND, STONES, STONE_R, TREE, FENCE, RUG, FISHBOWL } from '../core/hearth.ts';
+export type { Arc } from '../core/hearth.ts';
 /** Poles under the decks and ramps: about this far apart, lashed with crossed braces. Low stone footings under each. */
 export const POLES = { apart: 16, thick: 1.6 } as const;
 /** Woven willow rails on every deck and ramp edge, open only where the spiral runs on, at the slide and at the trunk.
  *  How high above the walking surface. The pantry has a low stone kerb on its outer edge (kerb high). */
 export const RAILS = { willow: 6, kerb: 2.5 } as const;
-
-/** Standing stones round the outside, flanking the open front and at the back. Angles; height above the ground. */
-export const STONES: readonly { at: number; high: number }[] = [
-  { at: 40, high: 22 },
-  { at: 128, high: 20 },
-  { at: 200, high: 30 },
-  { at: 255, high: 40 },
-  { at: 330, high: 36 },
-];
-export const STONE_R = 65;
-
-/** The living tree at the back: its trunk rises through the bedroom deck; its round crown is the roof over the back
- *  half of the courtyard (the page's Roof button hides it, as roofs). Roots spread over the back corners. */
-export const TREE = { x: 90, z: 9, trunk: 7, crownX: 90, crownZ: 30, crownR: 50, crownY: 64 } as const;
 
 export interface Spot {
   /** A thing kind from the game (core/types.ts KINDS), drawn by its own 3D shape (view3d/things3d.ts SHAPES). */
@@ -120,11 +81,6 @@ export const HEARTH_THINGS: readonly Spot[] = [
   { kind: 'candle', x: 74, z: 20, y: LEVELS.bed, on: true },
 ];
 
-/** The playroom's round rug (on the ground under the deck). */
-export const RUG = { x: 72, z: 30, r: 12, y: 0 } as const;
-/** The fishbowl on a stump against a pole in the playroom, off every path (Rob, 11/28: "that fishbowl cant block the path"). */
-export const FISHBOWL = { x: 58, z: 22, stand: 6, fish: 2 } as const;
-
 /** Whimsy (Rob, 11/28), drawn by whimsy.ts. */
 export const WHIMSY = {
   /** A slide from the landing's outer edge down onto the grass outside the ring, toward the Garden. */
@@ -159,10 +115,6 @@ export const PATH = { x0: 82, x1: 98, z0: 124, z1: 266 } as const;
 /** The gate in the front hedge: the future way out to the rest of Hearthstead, shut for now. */
 export const GATE = { x: 90, z: 270, wide: 20 } as const;
 export const HEDGE = { high: 7, thick: 4 } as const;
-/** A low woven fence right across the front of the courtyard, hedge to hedge, with a gate on the path, so walking
- *  animals stay in the Garden and out of the pantry (Rob, 11/28). With the hedge it closes the Garden in. */
-export const FENCE = { z: 121, x0: 4, x1: 176, high: 8, gate: { x: 90, wide: 16 } } as const;
-
 export const FOUNTAIN = { x: 66, z: 134 } as const;
 export const WATERING_CAN = { x: 54, z: 132 } as const;
 /** Potting bench, with three pots on it (an empty one, a rose, a dayflower) and the basket beside it. */
