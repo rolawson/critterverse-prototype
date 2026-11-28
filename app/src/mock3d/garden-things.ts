@@ -4,7 +4,9 @@
 // as the plan's. Soft matte clay shapes, no outlines; repeated pieces (hedge, stones, tufts, lattice) are instanced.
 
 import {
+  BoxGeometry,
   CapsuleGeometry,
+  CatmullRomCurve3,
   Color,
   ConeGeometry,
   CylinderGeometry,
@@ -35,6 +37,7 @@ import {
   BENCH,
   DATULIP_BED,
   FARM,
+  FENCE,
   GARDEN,
   GATE,
   HEDGE,
@@ -361,6 +364,90 @@ function gate(): Group {
   g.add(picket);
   const latch = mesh(new TorusGeometry(0.6, 0.18, 8, 16), mat('#5f5550', 0.5, 0.4), g);
   latch.position.set(x1 - 1.4, 6, z + 2.1);
+  return g;
+}
+
+// ---------- The low fence between the Hearth and the Garden ----------
+
+/** A low woven willow fence across the Garden's back at FENCE.z, from hedge to hedge, with a small shut gate on the
+ * path. Round posts every 12 units, thin stakes between, withies woven in and out. All merged into two meshes (dark
+ * wood, pale willow): two draw calls. Animals cannot walk through the weave, so they cannot reach the beds. */
+export function fence(): Group {
+  const g = new Group();
+  g.scale.setScalar(RU);
+  g.position.x = (-PLACE.width / 2) * RU;
+  const dark: BufferGeometry[] = [];
+  const pale: BufferGeometry[] = [];
+  const put = (list: BufferGeometry[], geo: BufferGeometry, x: number, y: number, z: number, rz = 0): void => {
+    geo.rotateZ(rz);
+    geo.translate(x, y, z);
+    list.push(geo);
+  };
+  const H = FENCE.high;
+  const z = FENCE.z;
+  const gx0 = FENCE.gate.x - FENCE.gate.wide / 2;
+  const gx1 = FENCE.gate.x + FENCE.gate.wide / 2;
+  const rnd = seeded(77);
+
+  const run = (a: number, b: number): void => {
+    const len = b - a;
+    const nPosts = Math.max(1, Math.round(len / 12));
+    for (let k = 0; k <= nPosts; k++) {
+      const x = a + (len * k) / nPosts;
+      put(dark, new CapsuleGeometry(0.85, H + 0.6, 2, 6), x, (H + 0.6) / 2 + 0.85 - 0.4, z);
+      put(dark, new SphereGeometry(0.95, 6, 4), x, H + 1.1, z);
+    }
+    // Thin stakes between the posts, about every 3 units.
+    const nStakes = Math.max(2, Math.round(len / 3));
+    for (let k = 1; k < nStakes; k++) {
+      const x = a + (len * k) / nStakes;
+      const h = H + 0.4 + rnd() * 0.5;
+      put(dark, new CapsuleGeometry(0.38, h, 2, 5), x, h / 2 + 0.38 - 0.3, z);
+    }
+    // Withies woven in and out of the stakes; the top one is a thicker bound rod.
+    const steps = Math.max(8, Math.ceil(len / 2));
+    const rod = (h: number, phase: number, wobble: number, r: number, radial: number): void => {
+      const pts: Vector3[] = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        pts.push(new Vector3(a + len * t, h + 0.12 * Math.sin(t * 9 + phase), z + wobble * Math.cos(Math.PI * t * nStakes + phase)));
+      }
+      pale.push(new TubeGeometry(new CatmullRomCurve3(pts), steps, r, radial, false));
+    };
+    rod(H * 0.28, 0, 0.5, 0.32, 5);
+    rod(H * 0.55, Math.PI, 0.5, 0.32, 5);
+    rod(H * 0.82, 0, 0.5, 0.32, 5);
+    rod(H, Math.PI / 2, 0.1, 0.5, 5);
+  };
+  run(FENCE.x0, gx0 - 1.5);
+  run(gx1 + 1.5, FENCE.x1);
+
+  // The gate: two taller posts with round caps, a shut leaf of two rails, a brace and round-topped pickets.
+  const GP = H + 2.2;
+  for (const x of [gx0 - 0.6, gx1 + 0.6]) {
+    put(dark, new CylinderGeometry(1.0, 1.1, GP, 7), x, GP / 2, z);
+    put(dark, new SphereGeometry(1.15, 7, 5), x, GP + 0.1, z);
+  }
+  const leafW = gx1 - gx0 - 1.0;
+  const lx = FENCE.gate.x;
+  const zl = z + 0.6;
+  for (const y of [1.9, H - 1.8]) put(dark, new BoxGeometry(leafW, 0.8, 0.6), lx, y, zl);
+  const dx = leafW - 1.6;
+  const dy = H - 3.7;
+  put(dark, new BoxGeometry(Math.hypot(dx, dy), 0.6, 0.5), lx, H / 2, zl, Math.atan2(dy, dx));
+  const PICKETS = 6;
+  for (let i = 0; i < PICKETS; i++) {
+    const x = gx0 + 1.2 + (i * (leafW - 1.4)) / (PICKETS - 1);
+    const h = H - 2.4 + (i % 2 ? 0 : 0.6);
+    put(pale, new CapsuleGeometry(0.5, h, 2, 6), x, 0.9 + 0.5 + h / 2, z + 1.0);
+  }
+  put(dark, new TorusGeometry(0.45, 0.14, 5, 10), gx1 - 1.2, H * 0.55, z + 1.5);
+
+  for (const [list, colour] of [[dark, WOOD_DARK], [pale, '#bf9663']] as const) {
+    const m = mesh(mergeGeometries(list)!, mat(colour, 0.9), g);
+    m.name = 'fence';
+    for (const geo of list) geo.dispose();
+  }
   return g;
 }
 

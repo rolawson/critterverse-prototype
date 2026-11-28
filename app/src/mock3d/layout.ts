@@ -19,54 +19,65 @@ export interface Rect {
 
 // ---------- The Hearth: a fire-ring courtyard (Rob, 11/28: "Fire-ring courtyard") ----------
 //
-// An open stone courtyard with the fire ring at its very middle. Three crescent terraces curve round it, joined by one
-// spiral ramp: the pantry at ground level on the right, the playroom raised on the left, the bedroom highest at the
-// back, wrapped round a living tree whose crown is the roof. The front is open to the Garden. Terraces are solid
-// (stone faces, earth and moss on top): nothing is under them. Natural things only: stone, woven willow, the tree.
+// An open stone courtyard with the fire ring at its very middle, under a living tree whose crown is the roof. The back
+// is hollow (Rob, 11/28: "directly behind the hearth could be more scaffolded, and the entire area below the bedroom
+// could then be utilized"): the bedroom is a deck on lashed branch poles wrapped round the trunk, and the playroom is on
+// the ground underneath it. A plank ramp on poles climbs the left side to a landing (where the slide starts) and on up
+// to the bedroom deck. The pantry is on the ground at the right. The front is open toward the Garden, which a low fence
+// and gate shut off (in the Garden's section). Natural things: stone, lashed poles, planks, woven willow, the tree.
 //
 // Angles are in degrees round the fire, seen from above: 0 is +x (right), 90 is +z (the front, toward the Garden),
 // 180 is left, 270 the back. A spot at angle a and radius r is x = cx + r cos a, z = cz + r sin a.
 
-export const LEVELS = { ground: 0, play: 14, bed: 28 } as const;
+export const LEVELS = { ground: 0, landing: 14, bed: 28 } as const;
 
-/** The courtyard's middle, and its rings: the fire ring, the open flagstone floor, the terraces' inner and outer edges. */
-export const COURT = { cx: 90, cz: 60, fire: 9, floor: 28, inner: 28, outer: 58 } as const;
+/** The courtyard's middle and rings: the fire ring and the open flagstone floor round it. */
+export const COURT = { cx: 90, cz: 60, fire: 9, floor: 24 } as const;
 
 export interface Arc {
   /** Start and end angle (degrees, as above), going the way the numbers grow. */
   from: number;
   to: number;
-  /** Height at the start and at the end (the same for a flat terrace, different for a ramp). */
+  /** Inner and outer radius. */
+  r0: number;
+  r1: number;
+  /** Height at the start and at the end (the same for a flat deck, different for a ramp). */
   y0: number;
   y1: number;
 }
 
-/** The terraces and ramps, between COURT.inner and COURT.outer, in order up the spiral. The front (40 to 130) is open. */
-export const WINGS = {
-  pantry: { from: -40, to: 40, y0: LEVELS.ground, y1: LEVELS.ground },
-  ramp1: { from: 130, to: 160, y0: LEVELS.ground, y1: LEVELS.play },
-  play: { from: 160, to: 220, y0: LEVELS.play, y1: LEVELS.play },
-  ramp2: { from: 220, to: 245, y0: LEVELS.play, y1: LEVELS.bed },
-  bed: { from: 245, to: 320, y0: LEVELS.bed, y1: LEVELS.bed },
+/** The decks and ramps: plank surfaces on lashed poles, open underneath. In order up the spiral. */
+export const DECKS = {
+  ramp1: { from: 120, to: 160, r0: 48, r1: 60, y0: LEVELS.ground, y1: LEVELS.landing },
+  landing: { from: 160, to: 185, r0: 46, r1: 62, y0: LEVELS.landing, y1: LEVELS.landing },
+  ramp2: { from: 185, to: 215, r0: 48, r1: 60, y0: LEVELS.landing, y1: LEVELS.bed },
+  bed: { from: 215, to: 325, r0: 24, r1: 58, y0: LEVELS.bed, y1: LEVELS.bed },
 } as const satisfies Record<string, Arc>;
 
-/** Woven willow rails along both edges of every raised terrace and ramp, open only where the spiral runs on.
- *  How high above the walking surface. The pantry has a low stone kerb on its outer edge instead (kerb high). */
+/** Ground areas. The playroom is under the bedroom deck; the pantry at the right, paved, with a low stone kerb. */
+export const GROUND = {
+  playroom: { from: 200, to: 320, r0: 20, r1: 58 },
+  pantry: { from: -40, to: 40, r0: 24, r1: 58 },
+} as const;
+
+/** Poles under the decks and ramps: about this far apart, lashed with crossed braces. Low stone footings under each. */
+export const POLES = { apart: 16, thick: 1.6 } as const;
+/** Woven willow rails on every deck and ramp edge, open only where the spiral runs on, at the slide and at the trunk.
+ *  How high above the walking surface. The pantry has a low stone kerb on its outer edge (kerb high). */
 export const RAILS = { willow: 6, kerb: 2.5 } as const;
 
-/** Standing stones round the outside, where wings meet and flanking the open front. Angles; height above the ground. */
+/** Standing stones round the outside, flanking the open front and at the back. Angles; height above the ground. */
 export const STONES: readonly { at: number; high: number }[] = [
   { at: 40, high: 22 },
-  { at: 130, high: 20 },
-  { at: 160, high: 26 },
-  { at: 220, high: 34 },
-  { at: 245, high: 40 },
-  { at: 322, high: 40 },
+  { at: 128, high: 20 },
+  { at: 200, high: 30 },
+  { at: 255, high: 40 },
+  { at: 330, high: 36 },
 ];
-export const STONE_R = 61;
+export const STONE_R = 65;
 
-/** The living tree at the back: its trunk rises through the bedroom terrace; its round crown is the roof over the
- *  back half of the courtyard (the page's Roof button hides it, as roofs). Roots spread over the back corners. */
+/** The living tree at the back: its trunk rises through the bedroom deck; its round crown is the roof over the back
+ *  half of the courtyard (the page's Roof button hides it, as roofs). Roots spread over the back corners. */
 export const TREE = { x: 90, z: 9, trunk: 7, crownX: 90, crownZ: 30, crownR: 50, crownY: 64 } as const;
 
 export interface Spot {
@@ -74,7 +85,7 @@ export interface Spot {
   kind: string;
   x: number;
   z: number;
-  /** Height it stands at (a terrace, a stone, the air). */
+  /** Height it stands at (the ground, a deck, a stone, the air). */
   y: number;
   /** A state to show, if the thing has one (lit, playing, on). */
   on?: boolean;
@@ -85,59 +96,59 @@ export const HEARTH_THINGS: readonly Spot[] = [
   // The fire ring, at the middle: the cauldron hangs over it on a tripod.
   { kind: 'cauldron', x: 90, z: 60, y: 0, on: true },
   // The torch on the standing stone at the front right of the opening.
-  { kind: 'torch', x: 130, z: 99, y: 16, on: true },
+  { kind: 'torch', x: 139, z: 101, y: 16, on: true },
   // Pantry, on the ground (right).
   { kind: 'soup', x: 119, z: 66, y: 0 },
-  { kind: 'urn', x: 126, z: 43, y: 0 },
+  { kind: 'urn', x: 126, z: 45, y: 0 },
   { kind: 'breadbox', x: 135, z: 81, y: 4 },
   { kind: 'bread', x: 126, z: 80, y: 0 },
-  { kind: 'icebox', x: 140, z: 47, y: 0, on: true },
+  { kind: 'icebox', x: 142, z: 50, y: 0, on: true },
   // By the open front: today's potted plant.
   { kind: 'plant', x: 112, z: 98, y: 0 },
-  // Playroom, on the left terrace.
-  { kind: 'ball', x: 53, z: 47, y: LEVELS.play },
-  { kind: 'trampoline', x: 44, z: 67, y: LEVELS.play },
-  { kind: 'jack', x: 48, z: 33, y: LEVELS.play },
-  { kind: 'doll', x: 38, z: 55, y: LEVELS.play },
-  { kind: 'jambox', x: 40, z: 74, y: LEVELS.play, on: true },
-  { kind: 'lamp', x: 38, z: 41, y: LEVELS.play, on: true },
-  { kind: 'fan', x: 60, z: 55, y: LEVELS.play + 24 },
-  // The floating platform, over the courtyard's front left.
-  { kind: 'platform', x: 66, z: 86, y: 30 },
-  // Bedroom, on the back terrace, against the tree.
-  { kind: 'bed', x: 74, z: 20, y: LEVELS.bed },
-  { kind: 'candle', x: 112, z: 21, y: LEVELS.bed, on: true },
+  // Playroom, on the ground under the bedroom deck.
+  { kind: 'ball', x: 76, z: 32, y: 0 },
+  { kind: 'trampoline', x: 54, z: 35, y: 0 },
+  { kind: 'jack', x: 110, z: 26, y: 0 },
+  { kind: 'doll', x: 66, z: 42, y: 0 },
+  { kind: 'jambox', x: 43, z: 40, y: 0, on: true },
+  { kind: 'lamp', x: 109, z: 8, y: 0, on: true },
+  // The fan bot flies over the open courtyard; the floating platform hangs above the landing.
+  { kind: 'fan', x: 64, z: 76, y: 24 },
+  { kind: 'platform', x: 50, z: 64, y: 33 },
+  // Bedroom, on the deck round the tree.
+  { kind: 'bed', x: 112, z: 24, y: LEVELS.bed },
+  { kind: 'candle', x: 74, z: 20, y: LEVELS.bed, on: true },
 ];
 
-/** The playroom's round rug (on the play terrace). */
-export const RUG = { x: 49, z: 49, r: 11, y: LEVELS.play } as const;
-/** The fishbowl on a stump by the open front. */
-export const FISHBOWL = { x: 62, z: 96, stand: 6, fish: 2 } as const;
+/** The playroom's round rug (on the ground under the deck). */
+export const RUG = { x: 72, z: 30, r: 12, y: 0 } as const;
+/** The fishbowl on a stump against a pole in the playroom, off every path (Rob, 11/28: "that fishbowl cant block the path"). */
+export const FISHBOWL = { x: 58, z: 22, stand: 6, fish: 2 } as const;
 
 /** Whimsy (Rob, 11/28), drawn by whimsy.ts. */
 export const WHIMSY = {
-  /** A slide from the playroom's outer edge down onto the grass outside the ring, toward the Garden. */
-  slide: { topX: 40, topZ: 89, topY: LEVELS.play, footX: 16, footZ: 114 },
+  /** A slide from the landing's outer edge down onto the grass outside the ring, toward the Garden. */
+  slide: { topX: 30, topZ: 76, topY: LEVELS.landing, footX: 14, footZ: 104 },
   /** Bouncing mushroom stools on the courtyard floor round the fire. */
   stools: [
     { x: 76, z: 74 },
     { x: 104, z: 77 },
-    { x: 75, z: 44 },
+    { x: 106, z: 46 },
   ],
-  /** Jar lanterns hanging from the tree's crown (the height is the hanging point). */
+  /** Jar lanterns: two hanging under the bedroom deck over the playroom, one from the crown over the landing. */
   lanterns: [
-    { x: 70, z: 38, y: 50 },
-    { x: 110, z: 38, y: 50 },
-    { x: 56, z: 58, y: 46 },
+    { x: 78, z: 34, y: 25 },
+    { x: 104, z: 36, y: 25 },
+    { x: 48, z: 66, y: 46 },
   ],
   /** A gong by the fire, to call the critters. */
-  gong: { x: 102, z: 41 },
-  /** A pulley basket from the pantry floor up to the bedroom's right end. */
-  pulley: { x: 127, z: 27, high: 38 },
+  gong: { x: 98, z: 38 },
+  /** A pulley basket from the pantry floor up to the bedroom deck's right end. */
+  pulley: { x: 134, z: 28, high: 38 },
   /** The root-cellar hatch in the pantry floor, beside the ice box. */
-  cellar: { x: 129, z: 33 },
+  cellar: { x: 134, z: 40 },
   /** A rain barrel at the crown's right edge, with a rain chain hanging into it from a branch. */
-  rainBarrel: { x: 150, z: 26, chain: 44 },
+  rainBarrel: { x: 152, z: 26, chain: 44 },
 } as const;
 
 // ---------- The Garden ----------
@@ -148,6 +159,9 @@ export const PATH = { x0: 82, x1: 98, z0: 124, z1: 266 } as const;
 /** The gate in the front hedge: the future way out to the rest of Hearthstead, shut for now. */
 export const GATE = { x: 90, z: 270, wide: 20 } as const;
 export const HEDGE = { high: 7, thick: 4 } as const;
+/** A low woven fence right across the front of the courtyard, hedge to hedge, with a gate on the path, so walking
+ *  animals stay in the Garden and out of the pantry (Rob, 11/28). With the hedge it closes the Garden in. */
+export const FENCE = { z: 121, x0: 4, x1: 176, high: 8, gate: { x: 90, wide: 16 } } as const;
 
 export const FOUNTAIN = { x: 66, z: 134 } as const;
 export const WATERING_CAN = { x: 54, z: 132 } as const;
@@ -241,7 +255,7 @@ export const ANIMALS: readonly { kind: AnimalKind; x: number; z: number; y: numb
 
 /** Two critters (the rules allow two in a place). */
 export const CRITTERS: readonly { x: number; z: number; y: number; seed: number; state: string; action?: string; turn: number }[] = [
-  { x: 46, z: 58, y: LEVELS.play, seed: 11, state: 'happy', turn: 0.9 }, // in the playroom
+  { x: 84, z: 40, y: 0, seed: 11, state: 'happy', turn: 0.4 }, // in the playroom, under the bedroom deck
   { x: 78, z: 146, y: 0, seed: 23, state: 'content', turn: -0.6 }, // on the path, by the fountain and the watering can
 ];
 
@@ -249,10 +263,11 @@ export const CRITTERS: readonly { x: number; z: number; y: number; seed: number;
 
 export const LABELS: readonly { text: string; sub: string; x: number; z: number; y: number }[] = [
   { text: 'Fire ring', sub: 'cooking, the middle', x: 90, z: 60, y: 22 },
-  { text: 'Pantry', sub: 'ground, root cellar', x: 140, z: 64, y: 20 },
-  { text: 'Playroom', sub: 'terrace, 14 up', x: 36, z: 58, y: 38 },
-  { text: 'Bedroom', sub: 'terrace, 28 up, the tree', x: 92, z: 18, y: 50 },
-  { text: 'Slide', sub: 'down to the garden', x: 22, z: 106, y: 16 },
+  { text: 'Pantry', sub: 'ground, root cellar', x: 146, z: 64, y: 20 },
+  { text: 'Playroom', sub: 'ground, under the bedroom', x: 62, z: 30, y: 18 },
+  { text: 'Bedroom', sub: 'deck, 28 up, round the tree', x: 104, z: 18, y: 46 },
+  { text: 'Landing', sub: '14 up, the slide', x: 36, z: 70, y: 26 },
+  { text: 'Fence and gate', sub: 'keeps animals out', x: 140, z: 121, y: 14 },
   { text: 'Flower garden', sub: 'dayflowers, datulips, roses, bees', x: 44, z: 158, y: 34 },
   { text: 'Vine garden', sub: 'tomatoes, melons', x: 140, z: 166, y: 32 },
   { text: 'Farm', sub: 'corn, brassica, shuffle bugs', x: 140, z: 236, y: 30 },

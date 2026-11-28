@@ -10,7 +10,7 @@ import { ANIMALS, BENCH, FOUNTAIN, PLANT_STAGES, PLANTS, POTS, PRODUCE } from '.
 import { animal } from './animals.ts';
 import { plant, produce } from './plants.ts';
 import { place, tall } from './space.ts';
-import { POT_SOIL, basket, bench, groundY, hedge, path, pot, trellis, wateringCan, ground } from './garden-things.ts';
+import { POT_SOIL, basket, bench, fence, groundY, hedge, path, pot, trellis, wateringCan, ground } from './garden-things.ts';
 
 /** Does a plant at this stage stand tall enough to hide what is behind it? */
 function standsTall(kind: string, stage: string): boolean {
@@ -22,7 +22,7 @@ function standsTall(kind: string, stage: string): boolean {
 export function buildGarden(): Group {
   const garden = new Group();
   garden.name = 'garden';
-  garden.add(ground(), path(), hedge(), trellis(), wateringCan(), bench(), basket());
+  garden.add(ground(), path(), hedge(), fence(), trellis(), wateringCan(), bench(), basket());
 
   // The game's own fountain, shown once as the game would show it.
   const make = SHAPES['fountain'];
