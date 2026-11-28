@@ -199,7 +199,9 @@ function start(): void {
   // are in other rooms, and a critter can't be moved between rooms yet; both are left as they are.)
   // (HH: the Hearth has its own too, and a fresh pair the first time.)
   const ROOM_NAME = hearthRoom ? 'hearth' : 'roam';
-  const ROOM_SAVE = hearthRoom ? 'critters.3d.hearth.save' : 'critters.3d.roam.save';
+  // (HH, 11/28: the Hearth grew from 180 by 120 to 252 by 168 after Rob's first play, so the first build's save, at the
+  // old spots, is left behind and the bigger Hearth starts with a new pair.)
+  const ROOM_SAVE = hearthRoom ? 'critters.3d.hearth2.save' : 'critters.3d.roam.save';
   const read = (key: string): string | null => {
     try {
       return localStorage.getItem(key);
