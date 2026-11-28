@@ -14,6 +14,8 @@ import { forCritter, living, newborn, say } from './critters.ts';
 import { clampDepth, clampRoom, livedSpan, roomDepth, roomWidth, upHigh, worldGenome } from './room.ts';
 import { inSight } from './sight.ts';
 import { wakeUp } from './sleep.ts';
+import { companyEases, tickAffinityRules } from './affinity.ts';
+import { toward } from './place.ts';
 
 /**
  * Another critter comes into the room (C1a, UI9): a newborn with no words, with the first one's genes and its own look
@@ -75,7 +77,8 @@ export function sawPatted(s: SimState, me: Critter, other: Critter, ev: SimEvent
 export function buildUpShare(s: SimState, me: Critter): number {
   const other = otherOf(s, me);
   if (!other || !closeTo(me, other)) return 1;
-  return 1 - companyOf('buildUpCancelled', COMPANY_GIVEN.buildUpCancelled);
+  // (LK: company wears thin. For a while none builds up close by; then, over as long again, more and more does.)
+  return 1 - companyOf('buildUpCancelled', COMPANY_GIVEN.buildUpCancelled) * companyEases(me);
 }
 
 /**
@@ -90,6 +93,8 @@ export function tickSocial(s: SimState, me: Critter, _ev: SimEvent[]): void {
   const g = me.genome.social;
   const close = closeTo(me, other);
   tickAffinity(me, close, fadePerTick(g.apartHalfLifeSec), TICK_HZ);
+  // (LK: company wearing thin, side by side, the other's moving, walking away, bodies apart.)
+  tickAffinityRules(s, me, other, _ev);
   if (!close) return;
   const a = me.social.affinity;
   const fearMax = companyOf('strangerFearMax', g.strangerFearMax);
@@ -104,11 +109,25 @@ export function tickSocial(s: SimState, me: Critter, _ev: SimEvent[]): void {
  * itself is applied there). A meeting or a nuzzle warms each to the other; a nuzzle is company for the other too. A swat
  * shoves the other away, hurts and frightens it, wakes it, and it likes the one that did it less.
  */
-export function touchOther(s: SimState, me: Critter, other: Critter, how: 'meet' | 'nuzzle' | 'swat', away: number, ev: SimEvent[]): void {
+export function touchOther(s: SimState, me: Critter, other: Critter, how: 'meet' | 'nuzzle' | 'swat' | 'shove', away: number, ev: SimEvent[]): void {
   const g = other.genome.social;
+  if (how === 'shove') {
+    // (LK: one it doesn't like, pushed away in a foul mood: shoved, woken, liking it less. No hurt.)
+    coolTo(other, g.pushDrop);
+    forCritter(other, ev, () => {
+      if (!upHigh(other)) {
+        const way = toward(me.pet, other.pet);
+        other.pet.x = clampRoom(s, other.pet.x + way.x * me.genome.social.pushShove);
+        if (other.pet.z !== undefined && roomDepth(s) > 0) other.pet.z = clampDepth(s, other.pet.z + way.z * me.genome.social.pushShove);
+      }
+      if (other.pet.asleep) wakeUp(s, other, ev, 'other');
+    });
+    return;
+  }
   if (how !== 'swat') {
-    warmTo(me, me.genome.social.meetRise);
-    warmTo(other, g.meetRise);
+    // (LK: coming to it is a small good moment, `comeRise`; a nuzzle, either way, `meetRise`.)
+    warmTo(me, how === 'meet' ? me.genome.social.comeRise : me.genome.social.meetRise);
+    warmTo(other, how === 'meet' ? g.comeRise : g.meetRise);
     if (how === 'nuzzle') {
       forCritter(other, ev, () => {
         applyDriveChanges(s, other, nuzzledChanges({ loneliness: -g.nuzzleRelief }), 1, 'nuzzled by the other critter', ev, { loneliness: g.comfortAbove });

@@ -53,7 +53,8 @@ export function anyWears(g: Genome, changes: DriveChanges | undefined): boolean 
  * How worn a source is when it comes round once every `everySec`, once it has settled: the count c that a repeat adds 1
  * to and forgetting brings back to c, so c = (c + 1) × ½^(everySec / half-life). For the balance score.
  */
-export function wornAtPace(g: Genome, everySec: number): number {
+export function wornAtPace(g: Genome, everySec: number, by = 1): number {
   const keep = g.mind.forgetHalfLifeSec > 0 ? Math.pow(0.5, everySec / g.mind.forgetHalfLifeSec) : 0;
-  return freshness(g, keep < 1 ? keep / (1 - keep) : Infinity);
+  // (NP: a thing that counts only `by` of a repeat, the trampoline: c = (c + by) × keep.)
+  return freshness(g, keep < 1 ? (by * keep) / (1 - keep) : Infinity);
 }

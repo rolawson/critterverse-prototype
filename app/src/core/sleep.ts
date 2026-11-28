@@ -98,6 +98,21 @@ export function frightWakes(me: Critter, rise: number): void {
 }
 
 /**
+ * A word said while it sleeps that isn't one it knows for something to do (BT, the 11/22 plan): it stirs and sleeps on,
+ * and the word is heard and learned as usual. `wordsToWake` of them inside `wordWakeWindowSec` wake it. Returns whether
+ * it woke.
+ */
+export function wordWhileAsleep(s: SimState, me: Critter, ev: SimEvent[]): boolean {
+  const b = me.genome.body;
+  const since = s.tick - secToTicks(b.wordWakeWindowSec);
+  const words = [...(me.pet.wordsAsleep ?? []).filter((t) => t > since), s.tick].slice(-10);
+  me.pet.wordsAsleep = words;
+  if (!(b.wordsToWake > 0) || words.length < b.wordsToWake) return false;
+  wakeUp(s, me, ev, 'you');
+  return true;
+}
+
+/**
  * It wakes up: by itself, once it has slept enough, or because the player woke it (stirred it and it chose to get up,
  * or fed it, or pulled the bed from under it). Getting up is the "wake up" action, a stretch the player can name.
  */
@@ -107,6 +122,7 @@ export function wakeUp(s: SimState, me: Critter, ev: SimEvent[], by: 'itself' | 
   pet.asleep = false;
   pet.wakeAt = -1;
   pet.patsAsleep = [];
+  pet.wordsAsleep = [];
   ev.push({ type: 'sleep', tick: s.tick, asleep: false, by });
   pet.previousAction = pet.action;
   pet.action = WAKE_UP;

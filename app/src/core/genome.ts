@@ -90,12 +90,37 @@ export interface Genome {
     patFearRelief: number;
     /** A pat eases upset this much too (thirteenth pass). Quiet, like the pat's tiredness and fear relief. */
     patUpsetRelief: number;
+    /** BT (Rob, 11/23): a pat soothes sore and bored too, quietly. (It no longer eases tired: `patTirednessRelief` 0.) */
+    patSoreRelief: number;
+    patBoredomRelief: number;
+    /**
+     * BT (Rob, 11/23: being taught soothes lonely, bored, tired, scared and upset, never sore): each thing said to it eases
+     * these, quietly, besides `voiceLonelinessRelief`. Not for words aimed at the other critter.
+     */
+    voiceBoredomRelief: number;
+    voiceTirednessRelief: number;
+    voiceFearRelief: number;
+    voiceUpsetRelief: number;
+    /** BT (Rob, 11/23: a scold eases tired): a scolding eases tiredness this much, quietly. */
+    scoldTirednessRelief: number;
+    /**
+     * BT, the teaching floor (Rob, 11/23: "a teaching floor is good"; HQ: "so nothing is soothed to zero", about 30): a pat,
+     * your voice and a scolding soothe a feeling no lower than this. Not loneliness, whose easing is the pat's reward.
+     */
+    soothedFloor: number;
     /**
      * Boredom builds faster in a bare view (thirteenth pass, Rob): awake, seeing `boredomBusyAt` things or more it builds
      * at its own rate; seeing none, `boredomBareTimes` as fast; in a straight line between. Asleep, as before.
      */
     boredomBareTimes: number;
     boredomBusyAt: number;
+    /**
+     * LK (Rob, 11/25: "critters never get very upset; upset should often come with scared and sore"). Whatever raises
+     * sore or scared (a hurt, a fright, sore climbing by itself, a stranger close by) raises upset by this share of the
+     * rise, quietly (no punishment of its own: the hurt or fright has taught). The rise has had the harm dial already.
+     * 0 turns it off.
+     */
+    upsetWithHurt: number;
   };
 
   /**
@@ -129,6 +154,13 @@ export interface Genome {
     /** Randomness added to each action's score. This is the pet's curiosity. */
     decisionNoise: number;
     attentionNoise: number;
+    /**
+     * Tired, it stays on track (NP; Rob, 11/25): awake, what catches its eye (things near, moving, giving off, just
+     * happening, a tap) and the randomness of where it looks count for 1 − `tiredFocus` × its tiredness, so what it has
+     * learned to look at when tired (whatever eased it before) counts for more. Nothing pulls it to the bed itself
+     * (Rob, 11/23). 0 turns it off.
+     */
+    tiredFocus: number;
     /** Activity of the always-on input. Lower means learning generalises less across situations. */
     biasActivity: number;
     /** Activity of the "I see a ball" inputs. Lower means habits tied to an object, whatever the mood, stay weaker. */
@@ -387,6 +419,46 @@ export interface Genome {
     selfTalk: number;
     /** Each time the pet uses a word itself, its link firms up by this share of what is left. */
     rehearsal: number;
+    /**
+     * BT, its own name (Rob, 11/25). Tapped while it plainly feels something, a word counts toward its name at this share
+     * of the tap (before BT: none, the word went to the feeling alone), so a new name lands over a few rounds whatever it
+     * feels, while a feeling word still lands in one go.
+     */
+    renameShare: number;
+    /**
+     * BT: a word said tapped again within this many seconds of the last time is taken as its name, whatever it feels (you
+     * are insisting). A feeling word taught by a tap long ago, said tapped again, is still the feeling.
+     */
+    renameWithinSec: number;
+    /** BT: a Pat that firms up a word as its name takes this share of the rise off every other word for itself: one name. */
+    nameTakesOver: number;
+    /**
+     * BT, the exclusivity of a Pat (the 11/22 plan, change 2): a word another word already means is cut by this, not by
+     * `mutualExclusivity`, when a Pat says "yes, that". Hearing alone keeps the full cut; a word in doubt does too.
+     */
+    mutualExclusivityPat: number;
+    /**
+     * BT, "no" (Rob, 11/25): a word said this soon before the Scold button is its scold word's (its hurt cry's), at
+     * `cryPairShare` a go, as a word said straight after the cry is. (BT fixes, 11/28: every go, its scold word too, so
+     * it firms with repeats; 3 s, was 2, as typing on a phone and the mic are slow.)
+     */
+    scoldPairSec: number;
+    /**
+     * BT fixes (Rob 11/28: "there doesn't seem to be a pat word at all"): a word said this soon after the Pat button is its
+     * praise word's (its delighted cry's), at `cryPairShare` a go, and settled: not learned as what it is doing. Not a word
+     * still on its mind, its name, or one it knows for an action (that is the command); and not after a Pat that answered
+     * a word (that Pat ended a lesson, and the next word is the next lesson).
+     */
+    patPairSec: number;
+    /**
+     * BT fixes (Rob 11/28: "scold word is slowly working but wont commit"): a word it knows for something else (a feeling,
+     * a thing, or before a Scold an action), said alone before a Scold or after a Pat this many goes running, moves over to
+     * that cry from this go on. The goes before are what they always were: one word-then-Scold on a word it carried out
+     * is the correction ("wrong word for what you did"). Never its name.
+     */
+    moveFromGoes: number;
+    /** BT fixes: goes count as running while each comes within this many seconds of the last. */
+    moveWithinSec: number;
     /** Chance of saying what it is doing when it starts an action it has words for. */
     talkativeness: number;
     speakCooldownSec: number;
@@ -465,6 +537,12 @@ export interface Genome {
     /** Asleep, one pat doesn't wake it; this many within this many seconds do (thirteenth pass, Rob). */
     patsToWake: number;
     patWakeWindowSec: number;
+    /**
+     * BT, "sleep" taught while it sleeps (the 11/22 plan, change 1): a word said while it sleeps that isn't one it knows for
+     * something to do stirs it and no more; this many inside `wordWakeWindowSec` wake it.
+     */
+    wordsToWake: number;
+    wordWakeWindowSec: number;
   };
 
   /** What things in the room do to it. (The older things keep their numbers in world.ts; every new one lives here.) */
@@ -595,6 +673,11 @@ export interface Genome {
     /** ...and makes it a little sore (pain) and a little scared (fear). Those rises are punished, as any rise is. */
     trampolineSore: number;
     trampolineScare: number;
+    /**
+     * NP (Rob, 11/25: "a bored critter should come back to it"): a bounce counts this much of a repeat toward getting used
+     * to it (the mind's one rule, `mind.getsUsed`), so its fun wears thin more slowly than other things'. 1 is like any.
+     */
+    trampolineWears: number;
     /**
      * Things that make an action harder (Rob, 11/21: a multiplier on the body's row, never a cost of their own). Jumping on
      * the trampoline goes higher: `trampolineJumpEffort` times a jump. Rolling or kicking the ball about is a game of ball,
@@ -928,6 +1011,25 @@ export interface Genome {
     expectLearns: number;
     disappointUpset: number;
     disappointShowSec: number;
+    /**
+     * What didn't work drops (NP; Rob, 11/26: "a habit is learned for the feeling it had at the time"). A try at a thing
+     * that eases nothing and makes nothing happen (a nip at the other critter, licking the empty bowl, lapping at the
+     * fountain, a clunk of the empty bread box), while a feeling was at `unpaidNeedAbove` or more, is a lesson against that
+     * try for that feeling: the hold-back from "that feeling, seeing that thing" to the action grows by `unpaidLesson`
+     * times the feeling's level (at the learning rate, as any lesson), times 1 + `unpaidGrows` for each such try at it it
+     * still remembers, up to `unpaidMost` times. It forgets those tries by half every `unpaidForgetSec`; the lesson
+     * itself fades as any lesson does. Once it moves on, nothing that pays later counts for that try. 0 turns it off.
+     */
+    unpaidLesson: number;
+    unpaidNeedAbove: number;
+    unpaidGrows: number;
+    unpaidMost: number;
+    unpaidForgetSec: number;
+    /**
+     * NP: the share of that lesson that also reaches seeing that thing, whatever it feels ("the fountain isn't for eating").
+     * (Not the feeling alone, "eating doesn't pay when hungry": tried at 0.25 and 0.5, meals came slower and more died.)
+     */
+    unpaidSpread: number;
   };
 
   /**
@@ -998,6 +1100,56 @@ export interface Genome {
     callAbove: number;
     callEverySec: number;
     followSec: number;
+    /**
+     * LK: liking that is earned (Rob, 11/25: they follow each other endlessly whatever their liking). Being close only
+     * raises it a little (`closePerSec`, above, was 0.003). Good moments raise it, as a share of what is left to 1: coming to
+     * it `comeRise` (a nuzzle, either way, `meetRise`), and playing or resting side by side, `sideBySidePerSec` a second
+     * while both are close and both rest or sleep, or both are busy at things (not each other, and not eating). Bad ones
+     * lower it: the other taking what it was going for or holding, `takenDrop`; a push from it, `pushDrop` (a swat or a nip,
+     * `hitDrop`).
+     */
+    comeRise: number;
+    sideBySidePerSec: number;
+    takenDrop: number;
+    pushDrop: number;
+    /**
+     * LK: a critter it knows catches its eye less each time it moves. Each time the other sets off walking in its sight it
+     * counts `moveWears` of a repeat (the mind's `getsUsed`, forgotten by half every `forgetHalfLifeSec`), and the other's
+     * moving pulls on its eye that much less.
+     */
+    moveWears: number;
+    /**
+     * LK: company wears thin, and after a while tires it (from TM). Time close adds up, and halves every `companyRestSec`
+     * apart. For `companyLastsSec` (times 1 + `likedLasts` × its liking: longer the more it likes the other) close by, its
+     * loneliness doesn't build up (EM); over as long again, it builds up more and more, and the other draws its eye less and
+     * less, until neither the eye nor company keeps it there. Then it doesn't go to the other by itself.
+     */
+    companyLastsSec: number;
+    likedLasts: number;
+    companyRestSec: number;
+    /**
+     * LK: one it doesn't like (under `avoidBelow`, the liking it starts with: it has come to like it less than a stranger): when the other comes over to it, or to a thing within `avoidNear` of it
+     * from further off, it walks away for `avoidSec` (not while a need is at `takenDesperate` or more) (a Caution with no hurt or fright in it: caution.ts). It pushes it away (`pushShove` steps) only while
+     * upset at `pushUpsetAbove` or more, and never nuzzles it. Liked or not, it swats or nips the other by itself only while
+     * upset at `swatUpsetAbove` or more. Told to, it does.
+     */
+    avoidBelow: number;
+    avoidNear: number;
+    avoidSec: number;
+    pushUpsetAbove: number;
+    pushShove: number;
+    swatUpsetAbove: number;
+    /**
+     * LK: jealous. The other takes (picks up or eats) what it was going for or holding: upset rises `jealousUpset` times
+     * how little it likes the other (1 − liking), and it likes it `takenDrop` less.
+     */
+    jealousUpset: number;
+    /**
+     * LK (was SP): bodies apart. Standing (not walking over) nearer than `spaceApart` to the other on the same level, it
+     * eases away `spacePerSec` steps a second, never out of reach of what it is doing.
+     */
+    spaceApart: number;
+    spacePerSec: number;
   };
 
   /**
@@ -1291,6 +1443,22 @@ export const RETUNED_SL: readonly (readonly [string, number])[] = [
   ['body.sleepMinSec', 20],
 ];
 
+/**
+ * Numbers retuned by NP (11/28: what paid well sticks), from what they were: a saved critter still on the old number
+ * takes today's on load, as for SL.
+ */
+export const RETUNED_NP: readonly (readonly [string, number])[] = [['world.trampolineFun', 0.35]];
+
+/** Numbers retuned by LK (11/28: liking that is earned; a let-down is upsetting), from what they were. */
+export const RETUNED_LK: readonly (readonly [string, number])[] = [['social.closePerSec', 0.003], ['mind.disappointUpset', 0]];
+
+/** Numbers retuned by BT (11/28: a pat no longer eases tiredness, Rob 11/23), from what they were. */
+export const RETUNED_BT: readonly (readonly [string, number])[] = [
+  ['chem.patTirednessRelief', 0.1],
+  // (BT fixes, 11/28: the window before a Scold, 3 s, was 2.)
+  ['lang.scoldPairSec', 2],
+];
+
 /** Take today's number for each of these paths that still has its old one. */
 export function retuneFrom(g: Genome, from: Genome, olds: readonly (readonly [string, number])[]): void {
   for (const [path, old] of olds) {
@@ -1343,11 +1511,22 @@ export function defaultGenome(): Genome {
       scoldDistress: 0.25,
       scoldPunishmentFloor: 0.15,
       voiceLonelinessRelief: 0.04,
-      patTirednessRelief: 0.1,
+      // (BT: a pat no longer eases tiredness, Rob 11/23. Was 0.1.)
+      patTirednessRelief: 0,
       patFearRelief: 0.15,
       patUpsetRelief: 0.04,
+      patSoreRelief: 0.08,
+      patBoredomRelief: 0.05,
+      voiceBoredomRelief: 0.04,
+      voiceTirednessRelief: 0.03,
+      voiceFearRelief: 0.03,
+      voiceUpsetRelief: 0.03,
+      scoldTirednessRelief: 0.05,
+      soothedFloor: 0.3,
       boredomBareTimes: 2,
       boredomBusyAt: 10,
+      // (LK, 11/28: HQ's default, for Rob to check.)
+      upsetWithHurt: 0.5,
     },
 
     low: {
@@ -1383,6 +1562,8 @@ export function defaultGenome(): Genome {
       slowWeightKeep: 0.25,
       decisionNoise: 0.22,
       attentionNoise: 0.2,
+      // (NP: HQ's default for Rob to check.)
+      tiredFocus: 0.6,
       biasActivity: 0.25,
       seeActivity: 0.5,
       actionFatigueStep: 0.15,
@@ -1576,6 +1757,14 @@ export function defaultGenome(): Genome {
       maxPhraseWords: 3,
       selfTalk: 0.6,
       rehearsal: 0.04,
+      renameShare: 0.5,
+      renameWithinSec: 60,
+      nameTakesOver: 1,
+      mutualExclusivityPat: 0.3,
+      scoldPairSec: 3,
+      patPairSec: 3,
+      moveFromGoes: 3,
+      moveWithinSec: 20,
       talkativeness: 0.75,
       speakCooldownSec: 2.5,
       maxWords: 24,
@@ -1659,6 +1848,8 @@ export function defaultGenome(): Genome {
       throwSpeed: 25,
       patsToWake: 3,
       patWakeWindowSec: 5,
+      wordsToWake: 2,
+      wordWakeWindowSec: 15,
     },
 
     world: {
@@ -1715,10 +1906,12 @@ export function defaultGenome(): Genome {
       bedJumpFun: 0.2,
       bedJumpCalm: 0.1,
       bedJumpEffort: 1 / 0.15,
-      trampolineFun: 0.35,
+      // (NP: twice what it was, 0.35, and it wears thin more slowly: `trampolineWears`.)
+      trampolineFun: 0.7,
       trampolineCalm: 0.15,
       trampolineSore: 0.03,
       trampolineScare: 0.03,
+      trampolineWears: 0.5,
       // (Of a plain jump's effort: 1.5 of a hard burst, as it was before plain jumps were made light.)
       trampolineJumpEffort: 1.5 / 0.15,
       ballPlayEffort: 5,
@@ -1885,8 +2078,16 @@ export function defaultGenome(): Genome {
       disappointment: 0.15,
       disappointAbove: 0.02,
       expectLearns: 0.5,
-      disappointUpset: 0,
+      // (LK, 11/28: 1, a let-down raises upset; it was 0, a lesson only. HQ's default, for Rob to check.)
+      disappointUpset: 1,
       disappointShowSec: 3,
+      // (NP: HQ's defaults for Rob to check.)
+      unpaidLesson: 6,
+      unpaidNeedAbove: 0.3,
+      unpaidGrows: 1,
+      unpaidMost: 4,
+      unpaidForgetSec: 180,
+      unpaidSpread: 0.5,
     },
 
     // (C1a, 11/21: defaults, not tuned. Company numbers as your hand's; close is a little over three reaches.)
@@ -1913,7 +2114,7 @@ export function defaultGenome(): Genome {
       affinityStart: 0.1,
       closeRange: 30,
       meetApart: 8,
-      closePerSec: 0.003,
+      closePerSec: 0.0007,
       meetRise: 0.05,
       hitDrop: 0.15,
       apartHalfLifeSec: 600,
@@ -1947,6 +2148,24 @@ export function defaultGenome(): Genome {
       callAbove: 0.5,
       callEverySec: 20,
       followSec: 8,
+      // (LK, 11/28: HQ's defaults, for Rob to check. `closePerSec` was 0.003.)
+      comeRise: 0.02,
+      sideBySidePerSec: 0.01,
+      takenDrop: 0.06,
+      pushDrop: 0.08,
+      moveWears: 0.15,
+      companyLastsSec: 180,
+      likedLasts: 3,
+      companyRestSec: 120,
+      avoidBelow: 0.1,
+      avoidNear: 15,
+      avoidSec: 5,
+      pushUpsetAbove: 0.3,
+      pushShove: 4,
+      swatUpsetAbove: 0.6,
+      jealousUpset: 0.15,
+      spaceApart: 12,
+      spacePerSec: 4,
     },
 
     // (H1, 11/21: HQ's defaults, not tuned. Rob's table in `climbs`; the body a quarter of tiredness's own 0.001 a second.)

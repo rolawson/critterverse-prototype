@@ -93,8 +93,8 @@ function forget(base: SimState, used: Record<string, number>, sec: number): Reco
 const resolve = (g: Genome, a: AffordanceSource | undefined, state?: string): Affordance | null => (!a ? null : typeof a === 'function' ? a(g, state) : a);
 
 /** Every thing, in every state, and every action on it that changes a feeling that wears thin (or one that never does). */
-function cases(g: Genome, which: (d: DriveName, v: number) => boolean): { kind: string; state: string; cls: ClassName; verb: VerbName; drives: DriveName[] }[] {
-  const out: { kind: string; state: string; cls: ClassName; verb: VerbName; drives: DriveName[] }[] = [];
+function cases(g: Genome, which: (d: DriveName, v: number) => boolean): { kind: string; state: string; cls: ClassName; verb: VerbName; drives: DriveName[]; wears: number }[] {
+  const out: { kind: string; state: string; cls: ClassName; verb: VerbName; drives: DriveName[]; wears: number }[] = [];
   for (const kind of KINDS) {
     if (kind === 'hand' || kind === 'jambox') continue; // (Your hand isn't in the room by itself; the jambox's fun is its music's.)
     for (const state of KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : ['']) {
@@ -105,7 +105,8 @@ function cases(g: Genome, which: (d: DriveName, v: number) => boolean): { kind: 
         if (!a) continue;
         if (verb === 'sleep' || verb === 'eat') continue; // (A sleep never counts as a repeat; eating is a need.)
         const drives = DRIVES.filter((d) => which(d, a.drives?.[d] ?? 0) || which(d, a.drivesPerSec?.[d] ?? 0));
-        if (drives.length && !out.some((c) => c.cls === cls && c.verb === verb)) out.push({ kind, state, cls, verb, drives });
+        // (NP: a thing can count less than a whole repeat, the trampoline: `wears`.)
+        if (drives.length && !out.some((c) => c.cls === cls && c.verb === verb)) out.push({ kind, state, cls, verb, drives, wears: a.wears ?? 1 });
       }
     }
   }
@@ -150,8 +151,10 @@ describe('getting used to things, one rule (Rob, 11/21)', () => {
       for (const d of c.drives) {
         const size = (m: number[]) => Math.abs(m[D(d)]);
         const name = `${c.verb} ${c.cls} (${d}): ${gos.map((m) => size(m).toFixed(3)).join(', ')}, rested ${size(rested).toFixed(3)}`;
+        // (Each repeat counts `wears` of one since NP: the trampoline's 0.5 wears to getsUsed^0.5, about 87%.)
+        const per = Math.pow(g.mind.getsUsed, c.wears);
         if (!(size(gos[0]) > 0.005)) bad.push(`${name}: the first go did nothing`);
-        else if (!(size(gos[1]) < size(gos[0]) * 0.85 && size(gos[2]) < size(gos[1]) * 0.9)) bad.push(`${name}: didn't wear thin`);
+        else if (!(size(gos[1]) < size(gos[0]) * (per + 0.1) && size(gos[2]) < size(gos[1]) * (per + 0.15))) bad.push(`${name}: didn't wear thin`);
         else if (!(size(rested) > size(gos[2]) * 1.2)) bad.push(`${name}: didn't recover`);
       }
     }

@@ -78,6 +78,17 @@ export function toldOff(s: SimState, me: Critter, id: number, ev: SimEvent[]): v
   if (me.pet.holding === id) letGo(s, me, ev);
 }
 
+/**
+ * It walks away from the other critter, one it doesn't like, coming close (LK): it moves away for `sec`, as in a jolt, with
+ * no hurt or fright in it, and then it's over (no wary fade). Shown on the scared bar, as a Wag's is.
+ */
+export function walkAway(s: SimState, me: Critter, id: number, sec: number, _ev: SimEvent[]): void {
+  if (!(me.genome.caution.lastsSec > 0) || me.pet.asleep) return;
+  const t = ticksOf(sec);
+  me.pet.caution = { thing: id, place: FLOOR, ...spotOf(me.pet), left: t, total: t, flee: t, fear: false, pain: false };
+  scheduleRedecide(s, me, 1 / TICK_HZ);
+}
+
 /** None: nothing left of it. (Never null: a save is plain numbers.) */
 export function noCaution(): Critter['pet']['caution'] {
   return { thing: -1, place: FLOOR, x: 0, left: 0, total: 1, flee: 0, fear: false, pain: false };

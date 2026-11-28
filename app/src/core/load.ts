@@ -102,6 +102,10 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   const B = BODY_FEELS.length;
   const whole = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n);
   const spellings = (a: unknown): boolean => a === undefined || (Array.isArray(a) && a.length <= 200 && a.every((x) => typeof x === 'string' && x.length <= 80));
+  // (BT fixes, 11/28: an optional list of words with a tick.)
+  const saidList = (a: { texts?: unknown; tick?: unknown } | undefined): boolean =>
+    a === undefined ||
+    (!!a && typeof a === 'object' && Array.isArray(a.texts) && a.texts.length <= 20 && a.texts.every((x) => typeof x === 'string') && Number.isInteger(a.tick));
   const unitNumbers = (a: unknown, length: number): boolean => numbers(a, length) && (a as number[]).every((n) => n >= 0 && n <= 1);
   const int = (n: unknown): boolean => Number.isInteger(n);
 
@@ -214,6 +218,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     whole(me.lang.pending.until) &&
     whole(me.lang.pending.holdUntil) &&
     typeof me.lang.pending.guessing === 'boolean' &&
+    (me.lang.pending.byScold === undefined || typeof me.lang.pending.byScold === 'boolean') &&
     Array.isArray(me.lang.words) &&
     me.lang.words.every(
       (w) =>
@@ -239,6 +244,11 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (w.cryHeardAt === undefined || int(w.cryHeardAt)) &&
         // (11/22, the teaching report: when it first heard it, and how it was learned. Older saves have neither.)
         (w.heardAt === undefined || int(w.heardAt)) &&
+        // (BT: how many times it was said tapped. Older saves have none.)
+        (w.tapped === undefined || (!!w.tapped && typeof w.tapped === 'object' && int(w.tapped.at) && typeof w.tapped.again === 'boolean')) &&
+        // (BT fixes, 11/28: goes running toward a cry word. Older saves have none.)
+        (w.moveGoes === undefined ||
+          (!!w.moveGoes && typeof w.moveGoes === 'object' && int(w.moveGoes.cry) && w.moveGoes.cry >= 0 && w.moveGoes.cry < Y && int(w.moveGoes.n) && w.moveGoes.n >= 0 && int(w.moveGoes.at))) &&
         (w.learnedIn === undefined ||
           (!!w.learnedIn && typeof w.learnedIn === 'object' && int(w.learnedIn.goes) && w.learnedIn.goes >= 0 && whole(w.learnedIn.sec) && w.learnedIn.sec >= 0)),
     ) &&
@@ -257,6 +267,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     me.lang.lastKnown.texts.length <= 20 &&
     me.lang.lastKnown.texts.every((x) => typeof x === 'string') &&
     int(me.lang.lastKnown.tick) &&
+    // (BT fixes, 11/28: the last thing said, and the words the last Pat answered. Older saves have neither.)
+    saidList(me.lang.lastSaid) &&
+    saidList(me.lang.patAnswered) &&
     !!me.lang.actedOn &&
     Array.isArray(me.lang.actedOn.texts) &&
     me.lang.actedOn.texts.length <= 20 &&
@@ -357,6 +370,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     Array.isArray(me.pet.patsAsleep) &&
     me.pet.patsAsleep.length <= 20 &&
     me.pet.patsAsleep.every((t) => Number.isInteger(t)) &&
+    (me.pet.wordsAsleep === undefined || (Array.isArray(me.pet.wordsAsleep) && me.pet.wordsAsleep.length <= 20 && me.pet.wordsAsleep.every((t) => Number.isInteger(t)))) &&
     int(me.pet.cureUntil) &&
     numbers(me.pet.cureDrives, D) &&
     int(me.pet.plantCureUntil) &&
@@ -367,11 +381,20 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     me.pet.letDown.drive >= -1 &&
     me.pet.letDown.drive < D &&
     int(me.pet.letDown.until) &&
+    // (NP: what didn't work lately, and the last try judged.)
+    usedCounts(me.pet.unpaid) &&
+    !!me.pet.judged &&
+    int(me.pet.judged.verb) &&
+    int(me.pet.judged.cls) &&
+    int(me.pet.judged.at) &&
     // (How much it likes the other critter: C1a. A save from before has it filled in.)
     !!me.social &&
     whole(me.social.affinity) &&
     me.social.affinity >= 0 &&
-    me.social.affinity <= 1;
+    me.social.affinity <= 1 &&
+    // (LK: company added up, and whether the other was walking: optional.)
+    (me.social.company === undefined || (whole(me.social.company) && me.social.company >= 0)) &&
+    (me.social.sawMoving === undefined || typeof me.social.sawMoving === 'boolean');
   const ok =
     whole(s.tick) &&
     whole(s.rng) &&

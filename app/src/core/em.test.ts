@@ -48,22 +48,37 @@ const near = (x: number, y: number): void => expect(x).toBeCloseTo(y, 4);
 
 describe('EM: what you do (a pat, a scolding, your voice)', () => {
   it('the game\'s own numbers are what they were, with no overrides', () => {
+    // (BT, Rob 11/23: a pat soothes sore and bored too and no longer tired; a scolding eases tired; your voice, said to it,
+    // soothes lonely, bored, tired, scared and upset. Everything here is at 0.5, above the teaching floor's 0.3.)
     const m = moved([{ type: 'pat' }]);
     near(m.loneliness, 0.25);
-    near(m.tiredness, 0.1);
+    near(m.tiredness, 0);
     near(m.fear, 0.15);
     near(m.distress, 0.04);
+    near(m.pain, 0.08);
+    near(m.boredom, 0.05);
     near(m.hunger, 0);
     const sc = moved([{ type: 'scold' }]);
     near(sc.distress, -0.25);
+    near(sc.tiredness, 0.05);
     const v = moved([{ type: 'say', text: 'hello' }]);
     near(v.loneliness, 0.04);
+    near(v.boredom, 0.04);
+    near(v.tiredness, 0.03);
+    near(v.fear, 0.03);
+    near(v.distress, 0.03);
+    near(v.pain, 0);
   });
 
   it('the keys are the action format, any feeling can be added, and the save keeps them in -2 to 2', () => {
     const rows = new Map(effectRows().map((r) => [r.key, r.given]));
     expect(rows.get('You|a pat|loneliness|drives')).toBeCloseTo(-0.25);
-    expect(rows.get('You|a pat|tiredness|drives')).toBeCloseTo(-0.1);
+    // (BT: a pat no longer eases tiredness, so it has no row; it soothes sore and bored.)
+    expect(rows.get('You|a pat|tiredness|drives')).toBeUndefined();
+    expect(rows.get('You|a pat|pain|drives')).toBeCloseTo(-0.08);
+    expect(rows.get('You|a pat|boredom|drives')).toBeCloseTo(-0.05);
+    expect(rows.get('You|a scolding|tiredness|drives')).toBeCloseTo(-0.05);
+    expect(rows.get('You|your voice (anything you say)|boredom|drives')).toBeCloseTo(-0.04);
     expect(rows.get('You|a pat|fear|drives')).toBeCloseTo(-0.15);
     expect(rows.get('You|a pat|distress|drives')).toBeCloseTo(-0.04);
     expect(rows.get('You|a scolding|distress|drives')).toBeCloseTo(0.25);
@@ -126,7 +141,8 @@ describe('EM: what you do (a pat, a scolding, your voice)', () => {
 
   it('is in balance.ts\'s rows as the game\'s own numbers, still not counted', () => {
     const rows = feelingEffects().filter((e) => e.who === 'you' && ['a pat', 'a scolding', 'your voice (anything you say)'].includes(e.how));
-    expect(rows.length).toBe(6);
+    // (BT: a pat 5, a scolding 2, your voice 5; was 4, 1 and 1.)
+    expect(rows.length).toBe(12);
     for (const r of rows) {
       expect(r.key, r.how).toBe(`You|${r.how}|${r.feeling}|drives`);
       expect(r.counted).toBe(false);

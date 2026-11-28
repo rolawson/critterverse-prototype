@@ -22,7 +22,9 @@ export function meaningItems(kind: MeaningKind | 'yelp', name: string, me: Critt
   if (kind === 'verb') return [{ icon: name as never }];
   if (kind === 'who') return [{ pic: critterRef(me.id, critterSig(me)) }];
   if (kind === 'feel') return [{ label: name }];
-  if (kind === 'yelp') return [{ icon: 'cry' }];
+  // (BT, Rob 11/25: its word for the hurt cry is its scold word, and works as the Scold button does; shown as that button,
+  // and its word for delight as the Pat button. Before, both showed as "a cry", and "no" read as its word for a hurt.)
+  if (kind === 'yelp') return [{ icon: name === 'hurt' ? 'scold' : 'pat' }];
   return [];
 }
 
@@ -30,7 +32,7 @@ export function meaningItems(kind: MeaningKind | 'yelp', name: string, me: Critt
 export function standardWord(kind: MeaningKind | 'yelp', name: string): string {
   if (kind === 'noun') return name === 'critter' ? 'the other critter' : name;
   if (kind === 'who') return 'its name';
-  if (kind === 'yelp') return `cry: ${name}`;
+  if (kind === 'yelp') return name === 'hurt' ? 'its scold word (like Scold)' : 'its praise word (like Pat)';
   return name;
 }
 

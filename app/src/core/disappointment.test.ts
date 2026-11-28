@@ -68,6 +68,8 @@ describe('disappointment (Rob, 11/21)', () => {
 
   it('once soup has fed it, licking the empty bowl while hungry lets it down: a lesson sized by what it expected, no upset kept, and a frown', () => {
     const g = stillGenome();
+    // (LK: a let-down is upsetting by default since 11/28; this is the lesson-only setting, 0. lk.test.ts has the default.)
+    g.mind.disappointUpset = 0;
     const s = createSim(2, g, 'full');
     s.critters[0].chem.drives[D('hunger')] = 0.7;
     oneGo(s, 'soup', 'eat');

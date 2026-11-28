@@ -9,6 +9,7 @@ import { TICK_HZ, VERBS } from './types.ts';
 import { inSight } from './sight.ts';
 import { forgetUsed } from './used.ts';
 import { selectedCritter } from './critters.ts';
+import { tickJudged } from './unpaid.ts';
 
 function scale(values: number[], factor: number): void {
   for (let i = 0; i < values.length; i++) {
@@ -67,13 +68,16 @@ export function tickTraces(s: SimState, me: Critter): void {
   else if (pet.phase === 'approach') verbSalience = g.verbSalienceApproaching;
   else if (verb === 'come' || verb === 'leave') verbSalience = g.verbSalienceMoving;
   else verbSalience = g.verbSalienceActing;
-  me.lang.nounTrace[pet.attention] = 1;
+  // (BT, the 11/22 plan: asleep, its eyes are shut, so a word said over it isn't about the bed it lies on.)
+  if (!pet.asleep) me.lang.nounTrace[pet.attention] = 1;
   if (verbSalience > me.lang.verbTrace[pet.action]) me.lang.verbTrace[pet.action] = verbSalience;
 }
 
 export function tickLearning(s: SimState, me: Critter): void {
   const g = me.genome.brain;
   const { attention, decision } = me.brain;
+  // (NP: a try that paid nothing gets no credit for what pays after it.)
+  tickJudged(s, me);
   if (me.pet.attention >= 0) {
     markResponsible(attention, attentionInputs(s, me), me.pet.attention);
     markResponsible(decision, decisionInputs(s, me), me.pet.action);
