@@ -22,6 +22,8 @@ const NOT_FEELINGS = [
   'body.sleepNeedsQuiet', 'body.sleepWindowNear', 'world.candleWakesWithin',
   // (Disappointment's when and how fast, and how long its frown shows: not how much. Rob, 11/21.)
   'mind.expectLearns', 'mind.disappointShowSec',
+  // (NP: what didn't work drops. A lesson that changes no feeling, like a yuck's: how big, when, how fast forgotten.)
+  'mind.unpaidLesson', 'mind.unpaidNeedAbove', 'mind.unpaidGrows', 'mind.unpaidMost', 'mind.unpaidForgetSec', 'mind.unpaidSpread',
   // (Whether a go counts as exercise: a label for cards, worked out from the effort. Rob, 11/21.)
   'body.exerciseAt',
   // (H2a: where a loaf comes out, how fast and from how near the fountain fills the urn, how much the ice box holds.)

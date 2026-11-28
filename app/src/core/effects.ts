@@ -32,6 +32,7 @@ import { foodHeat, warmBy } from './heat.ts';
 import { eatFruit } from './things/fruit.ts';
 import { usePart } from './things/tea.ts';
 import { catchSickness } from './fever.ts';
+import { judgeTry } from './unpaid.ts';
 
 /**
  * What let it down just now, if anything, while its frown shows (Rob, 11/21: the let-down is a disappointment now). The
@@ -148,7 +149,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   // (What each feeling eased by, and whether anything changed at all, for what it comes to expect: see expectAndJudge.)
   const got = DRIVES.map((_, d) => Math.max(0, before[d] - me.chem.drives[d]));
   const moved = DRIVES.some((_, d) => Math.abs(before[d] - me.chem.drives[d]) > 1e-9);
-  getUsedTo(me, source);
+  getUsedTo(me, source, aff.wears ?? 1);
   // A yuck teaches its own lesson too, only about the thing (thirteenth pass, section 7): "not that", not "don't eat".
   if (aff.yuck) me.chem.yuck = Math.min(1, me.chem.yuck + me.genome.world.yuckLesson * (aff.drives?.distress ?? 0) * me.genome.chem.punishmentPerDriveRise);
   // A touch that hurts teaches every way of touching the thing at once (thirteenth pass).
@@ -173,6 +174,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   // An action that paid before and pays nothing now is a disappointment (Rob, 11/21: the mind's).
   // ("Nothing at all": no feeling moved, nothing moved, and nothing to come while it lasts: watching the plant pays a second.)
   expectAndJudge(s, me, verb, obj, aff, count, before, got, relief, !moved && (!aff.physical || aff.physical === 'none') && !aff.drivesPerSec, ev);
+  // (NP: a try that paid nothing while it needed something is a lesson against it, for that feeling: unpaid.ts.)
+  judgeTry(s, me, verb, obj, aff, before, got);
   const target = CLASSES[me.pet.attention] as ClassName;
   ev.push({ type: 'effect', tick: s.tick, verb, target, note: aff.note });
   // It met a real need and nobody had just told it to: it is looking after itself.

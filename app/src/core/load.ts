@@ -362,6 +362,12 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     me.pet.letDown.drive >= -1 &&
     me.pet.letDown.drive < D &&
     int(me.pet.letDown.until) &&
+    // (NP: what didn't work lately, and the last try judged.)
+    usedCounts(me.pet.unpaid) &&
+    !!me.pet.judged &&
+    int(me.pet.judged.verb) &&
+    int(me.pet.judged.cls) &&
+    int(me.pet.judged.at) &&
     // (How much it likes the other critter: C1a. A save from before has it filled in.)
     !!me.social &&
     whole(me.social.affinity) &&

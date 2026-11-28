@@ -417,6 +417,13 @@ export interface PetState {
   /** The frown of its last disappointment: what let it down ('' for an action on nothing), the feeling, until when. */
   letDown: { kind: KindName | ''; drive: number; until: number };
   /**
+   * What didn't work (NP, unpaid.ts): for each try at a thing ("eat critter"), how many times lately it eased nothing
+   * while it needed something, forgotten by half every `mind.unpaidForgetSec`.
+   */
+  unpaid: Record<string, number>;
+  /** The last try that paid nothing (NP): the action and the class it was at, and the tick it landed; -1s for none. */
+  judged: { verb: number; cls: number; at: number };
+  /**
    * Torn between two meanings of a word it heard (pass 15): until this tick it holds still and tilts its head, then acts.
    * -1 for not.
    */

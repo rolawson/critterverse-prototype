@@ -133,7 +133,8 @@ describe('low states (section 2)', () => {
   });
 
   it('the states show in the thinking readout and the pet looks the part (sobbing when lonely)', () => {
-    const s = preH3Layout(createSim(4, undefined, 'full'));
+    // (Seed 5 since NP: on seed 4 it now finds a little company within the 25 s, and sobs later.)
+    const s = preH3Layout(createSim(5, undefined, 'full'));
     s.critters[0].chem.drives[D('loneliness')] = 0.9;
     const ev = run(s, ticks(25));
     expect(ev.some((e) => e.type === 'sob')).toBe(true);

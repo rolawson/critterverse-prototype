@@ -81,6 +81,12 @@ export interface Affordance {
    * pop). See mind.ts: fun and frights wear thin with repeats.
    */
   source?: string;
+  /**
+   * How much of a repeat a go counts toward getting used to it (NP: the trampoline's fun wears thin more slowly). The
+   * mind's one rule still decides how much a repeat is worth (`mind.getsUsed`); this is the thing saying what is special
+   * about it. 1 if not given.
+   */
+  wears?: number;
   /** It makes it sick (H2b, SK1): the name of the sickness it brings on ("fever", from overripe fruit). See fever.ts. */
   sickens?: string;
   /** Plain words for the event log. "{thing}" is filled in with what it was done to. */
@@ -526,6 +532,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
         drives: { boredom: -g.world.trampolineFun, distress: -g.world.trampolineCalm, pain: g.world.trampolineSore, fear: g.world.trampolineScare },
         effortTimes: g.world.trampolineJumpEffort,
         onIt: true,
+        // (NP: what paid well sticks. Its fun wears thin half as fast as other things'.)
+        wears: g.world.trampolineWears,
         note: 'bounced on the trampoline (whee!)',
       }),
       push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the trampoline (it did not move)' }),

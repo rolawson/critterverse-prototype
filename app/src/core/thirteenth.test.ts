@@ -937,6 +937,8 @@ describe('a yuck teaches "not that", not "don\'t eat" (section 7, Rob\'s yes 11/
   const biteBall = (lesson: number) => {
     const g = defaultGenome();
     g.world.yuckLesson = lesson;
+    // (NP's own lesson for a try that eased nothing is off here, so only the yuck's is measured: both teach the same cells.)
+    g.mind.unpaidLesson = 0;
     const s = createSim(7, g, 'full');
     s.critters[0].chem.drives[D('hunger')] = 0.5;
     doUntilEffect(s, 'ball', 'eat');

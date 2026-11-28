@@ -129,6 +129,13 @@ export interface Genome {
     /** Randomness added to each action's score. This is the pet's curiosity. */
     decisionNoise: number;
     attentionNoise: number;
+    /**
+     * Tired, it stays on track (NP; Rob, 11/25): awake, what catches its eye (things near, moving, giving off, just
+     * happening, a tap) and the randomness of where it looks count for 1 − `tiredFocus` × its tiredness, so what it has
+     * learned to look at when tired (whatever eased it before) counts for more. Nothing pulls it to the bed itself
+     * (Rob, 11/23). 0 turns it off.
+     */
+    tiredFocus: number;
     /** Activity of the always-on input. Lower means learning generalises less across situations. */
     biasActivity: number;
     /** Activity of the "I see a ball" inputs. Lower means habits tied to an object, whatever the mood, stay weaker. */
@@ -596,6 +603,11 @@ export interface Genome {
     trampolineSore: number;
     trampolineScare: number;
     /**
+     * NP (Rob, 11/25: "a bored critter should come back to it"): a bounce counts this much of a repeat toward getting used
+     * to it (the mind's one rule, `mind.getsUsed`), so its fun wears thin more slowly than other things'. 1 is like any.
+     */
+    trampolineWears: number;
+    /**
      * Things that make an action harder (Rob, 11/21: a multiplier on the body's row, never a cost of their own). Jumping on
      * the trampoline goes higher: `trampolineJumpEffort` times a jump. Rolling or kicking the ball about is a game of ball,
      * running after it: `ballPlayEffort` times a push or a hit. Pushing something heavy that doesn't move (the bed, the
@@ -928,6 +940,25 @@ export interface Genome {
     expectLearns: number;
     disappointUpset: number;
     disappointShowSec: number;
+    /**
+     * What didn't work drops (NP; Rob, 11/26: "a habit is learned for the feeling it had at the time"). A try at a thing
+     * that eases nothing and makes nothing happen (a nip at the other critter, licking the empty bowl, lapping at the
+     * fountain, a clunk of the empty bread box), while a feeling was at `unpaidNeedAbove` or more, is a lesson against that
+     * try for that feeling: the hold-back from "that feeling, seeing that thing" to the action grows by `unpaidLesson`
+     * times the feeling's level (at the learning rate, as any lesson), times 1 + `unpaidGrows` for each such try at it it
+     * still remembers, up to `unpaidMost` times. It forgets those tries by half every `unpaidForgetSec`; the lesson
+     * itself fades as any lesson does. Once it moves on, nothing that pays later counts for that try. 0 turns it off.
+     */
+    unpaidLesson: number;
+    unpaidNeedAbove: number;
+    unpaidGrows: number;
+    unpaidMost: number;
+    unpaidForgetSec: number;
+    /**
+     * NP: the share of that lesson that also reaches seeing that thing, whatever it feels ("the fountain isn't for eating").
+     * (Not the feeling alone, "eating doesn't pay when hungry": tried at 0.25 and 0.5, meals came slower and more died.)
+     */
+    unpaidSpread: number;
   };
 
   /**
@@ -1291,6 +1322,12 @@ export const RETUNED_SL: readonly (readonly [string, number])[] = [
   ['body.sleepMinSec', 20],
 ];
 
+/**
+ * Numbers retuned by NP (11/28: what paid well sticks), from what they were: a saved critter still on the old number
+ * takes today's on load, as for SL.
+ */
+export const RETUNED_NP: readonly (readonly [string, number])[] = [['world.trampolineFun', 0.35]];
+
 /** Take today's number for each of these paths that still has its old one. */
 export function retuneFrom(g: Genome, from: Genome, olds: readonly (readonly [string, number])[]): void {
   for (const [path, old] of olds) {
@@ -1383,6 +1420,8 @@ export function defaultGenome(): Genome {
       slowWeightKeep: 0.25,
       decisionNoise: 0.22,
       attentionNoise: 0.2,
+      // (NP: HQ's default for Rob to check.)
+      tiredFocus: 0.6,
       biasActivity: 0.25,
       seeActivity: 0.5,
       actionFatigueStep: 0.15,
@@ -1715,10 +1754,12 @@ export function defaultGenome(): Genome {
       bedJumpFun: 0.2,
       bedJumpCalm: 0.1,
       bedJumpEffort: 1 / 0.15,
-      trampolineFun: 0.35,
+      // (NP: twice what it was, 0.35, and it wears thin more slowly: `trampolineWears`.)
+      trampolineFun: 0.7,
       trampolineCalm: 0.15,
       trampolineSore: 0.03,
       trampolineScare: 0.03,
+      trampolineWears: 0.5,
       // (Of a plain jump's effort: 1.5 of a hard burst, as it was before plain jumps were made light.)
       trampolineJumpEffort: 1.5 / 0.15,
       ballPlayEffort: 5,
@@ -1887,6 +1928,13 @@ export function defaultGenome(): Genome {
       expectLearns: 0.5,
       disappointUpset: 0,
       disappointShowSec: 3,
+      // (NP: HQ's defaults for Rob to check.)
+      unpaidLesson: 6,
+      unpaidNeedAbove: 0.3,
+      unpaidGrows: 1,
+      unpaidMost: 4,
+      unpaidForgetSec: 180,
+      unpaidSpread: 0.5,
     },
 
     // (C1a, 11/21: defaults, not tuned. Company numbers as your hand's; close is a little over three reaches.)

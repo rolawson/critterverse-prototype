@@ -8,7 +8,7 @@ import { nextNoise, nextRandom } from './rng.ts';
 import type { Critter, SimEvent, SimState } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import { beginAction, canDo } from './action.ts';
-import { COME, HIDDEN_SCORE, LEAVE, LOOK, SELF, WAIT } from './base.ts';
+import { COME, HIDDEN_SCORE, LEAVE, LOOK, SELF, TIREDNESS, WAIT } from './base.ts';
 import { CRITTER } from './others.ts';
 import { VERB_DEFS } from './world.ts';
 import { leavesTaken } from './crowd.ts';
@@ -47,6 +47,17 @@ export function maybeSpeak(s: SimState, me: Critter, ev: SimEvent[]): void {
   if (nameWord && byName) nameWord.who[SELF] += g.rehearsal * (1 - nameWord.who[SELF]);
 }
 
+/**
+ * Tired, it stays on track (NP; Rob, 11/25): how much what catches its eye (near, moving, giving off, just happening, a
+ * tap) and where its eye wanders by chance still count, 1 − `brain.tiredFocus` × its tiredness. Your words aren't
+ * damped: being asked beats it. Nothing here pulls it to the bed (Rob, 11/23): what it keeps to is what it learned.
+ */
+export function tiredCalm(me: Critter): number {
+  const focus = me.genome.brain.tiredFocus;
+  if (!(focus > 0) || me.pet.asleep) return 1;
+  return Math.max(0, 1 - focus * me.chem.drives[TIREDNESS]);
+}
+
 /** The two questions the brain answers: what am I attending to, and what do I do to it? */
 export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
   const g = me.genome.brain;
@@ -73,6 +84,8 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
   // 1. Attention: one cell per class. Learned pulls plus what catches the eye. Strongest wins.
   //    (Asleep, its eyes are shut: stirred, it only decides whether to sleep on or get up.)
   const xa = attentionInputs(s, me);
+  // (NP: tired, what catches its eye counts for less, so where it has learned to look when tired counts for more.)
+  const calm = tiredCalm(me);
   let seen = -1;
   let seenScore = -Infinity;
   for (let c = 0; c < CLASSES.length && !pet.asleep; c++) {
@@ -84,14 +97,14 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
     }
     const score =
       tractScore(me.brain.attention, xa, c) +
-      visibility(s, me, obj) +
-      ((c === CRITTER ? 0 : g.pointPull * drawnEye(s, me, c)) + (me.brain.shown[c] > 0 && spokenTo(s, me, c) ? g.showPull * me.brain.shown[c] : 0)) * mods.answers -
+      visibility(s, me, obj) * calm +
+      ((c === CRITTER ? 0 : g.pointPull * drawnEye(s, me, c) * calm) + (me.brain.shown[c] > 0 && spokenTo(s, me, c) ? g.showPull * me.brain.shown[c] : 0)) * mods.answers -
       leavesTaken(s, me, obj) * me.genome.social.takenEye -
       // (CN: wary of it, it looks at it less.)
       waryLook(s, me, obj) +
       (c === pet.attention ? g.attentionStickiness : 0) -
       me.brain.attentionFatigue[c] +
-      g.attentionNoise * mods.attentionNoise * nextNoise(s);
+      g.attentionNoise * mods.attentionNoise * calm * nextNoise(s);
     me.brain.attentionScores[c] = score;
     if (score > seenScore) {
       seenScore = score;
