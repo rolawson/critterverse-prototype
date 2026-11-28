@@ -8,8 +8,8 @@ import { BODY_FEELS, CLASSES, DRIVES, TICK_HZ, TRAITS, VERBS, WHO, YELPS } from 
 import { zeros } from './base.ts';
 import { noCaution } from './caution.ts';
 
-/** A newborn critter with these genes, at x: no words, nothing learned but its instincts. */
-export function newborn(id: number, genome: Genome, x: number, born = 0): Critter {
+/** A newborn critter with these genes, at x (RR: and `z` deep, in a room with depth): no words, nothing learned but its instincts. */
+export function newborn(id: number, genome: Genome, x: number, born = 0, z?: number): Critter {
   // Copy the genome so the critter owns its own, and so it is plain data like everything else.
   const g = JSON.parse(JSON.stringify(genome)) as Genome;
   const attention = newTract(ATT.size, CLASSES.length);
@@ -66,6 +66,7 @@ export function newborn(id: number, genome: Genome, x: number, born = 0): Critte
     },
     pet: {
       x,
+      ...(z !== undefined ? { z } : {}),
       facing: 1,
       attention: -1,
       action: 0,
@@ -118,6 +119,8 @@ export function newborn(id: number, genome: Genome, x: number, born = 0): Critte
       plantCureUntil: -1,
       expects: {},
       letDown: { kind: '', drive: -1, until: -1 },
+      unpaid: {},
+      judged: { verb: -1, cls: -1, at: -1 },
       tiltUntil: -1,
       // (11/22: the teaching report. No command yet.)
       told: { verb: -1, at: -1 },

@@ -1,6 +1,7 @@
 // TP (Rob, 11/24): "reduce multiple critters doing the exact same thing at the same time, especially when that means
 // competing for objects like food". What the other critter is using, or is nearer to on its way there, pulls less.
 
+import { apart } from './place.ts';
 import { scheduleRedecide, living } from './critters.ts';
 import { otherOf } from './others.ts';
 import { objectOfClass } from './room.ts';
@@ -28,8 +29,8 @@ export function takenByOther(s: SimState, me: Critter, o: WorldObject): boolean 
   const theirs = at(s, other, o);
   if (!theirs || at(s, me, o) === 'there') return false;
   if (theirs === 'there') return true;
-  const mine = Math.abs(o.x - me.pet.x);
-  const far = Math.abs(o.x - other.pet.x);
+  const mine = apart(o, me.pet);
+  const far = apart(o, other.pet);
   return far < mine || (far === mine && other.id < me.id);
 }
 

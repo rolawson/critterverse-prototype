@@ -298,15 +298,18 @@ describe('the trampoline', () => {
   it('bouncing on it eases boredom and upset, and makes it a little sore and a little scared', () => {
     const s = createSim(3, undefined, 'full');
     const t = s.objects.find((o) => o.kind === 'trampoline')!;
-    s.critters[0].chem.drives[BORED] = 0.6;
+    // (0.9 since NP: a bounce eases boredom 0.7, twice what it did, more than 0.6 holds.)
+    s.critters[0].chem.drives[BORED] = 0.9;
     s.critters[0].chem.drives[DISTRESS] = 0.4;
     startDoing(s, 'trampoline', 'jump');
     const events: SimEvent[] = [];
     runUntil(s, () => events.some((e) => e.type === 'effect' && e.verb === 'jump'), ticks(20), events);
     const g = defaultGenome().world;
     expect(s.critters[0].pet.x).toBe(t.x);
-    expect(s.critters[0].chem.drives[BORED]).toBeLessThan(0.6 - g.trampolineFun + 0.03);
-    expect(s.critters[0].chem.drives[DISTRESS]).toBeLessThan(0.4 - g.trampolineCalm + 0.03);
+    expect(s.critters[0].chem.drives[BORED]).toBeLessThan(0.9 - g.trampolineFun + 0.03);
+    // (LK: the bounce's little soreness and fright upset it a little too.)
+    const hurt = defaultGenome().chem.upsetWithHurt * (s.critters[0].chem.drives[PAIN] + s.critters[0].chem.drives[FEAR]);
+    expect(s.critters[0].chem.drives[DISTRESS]).toBeLessThan(0.4 - g.trampolineCalm + 0.03 + hurt);
     expect(s.critters[0].chem.drives[PAIN]).toBeGreaterThan(0);
     expect(s.critters[0].chem.drives[FEAR]).toBeGreaterThan(0);
     expect(events.some((e) => e.type === 'reward')).toBe(true);

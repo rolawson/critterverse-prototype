@@ -126,8 +126,8 @@ export const SIM_NOTES: ({ note: string } & SourceWay)[] = [
   { note: 'your voice', source: 'You', how: 'your voice (anything you say)' },
   { note: 'a pat', source: 'You', how: 'a pat' },
   { note: 'a scolding', source: 'You', how: 'a scolding' },
-  // (The thirteenth pass's let-downs became the effort build's disappointment: a lesson, with no upset unless
-  // `mind.disappointUpset` is set, so no note today.)
+  // (The thirteenth pass's let-downs became the effort build's disappointment; since LK, 11/28, it is upsetting.)
+  { note: 'let down: it paid before and paid nothing now', source: 'Its own body', how: 'disappointed: an action that paid before pays nothing now (a bounce on the bed, say)' },
   // Thirteenth pass. A glimmer's note doesn't say which pair it was, so every glimmer counts as the doll's by the bed,
   // the one a critter left alone can make; the urn by the plant is rarer. Naming the pair in sim.ts would split them.
   { note: 'a glimmer', source: 'Doll', how: 'put down by the bed: a glimmer' },
@@ -163,7 +163,7 @@ export const SIM_NOTES: ({ note: string } & SourceWay)[] = [
   { note: 'ate a bite of the stale bread', source: 'Bread', how: 'ate a bite of the stale bread' },
   { note: 'ate a bite of the stale bread, for nothing', source: 'Bread', how: 'ate a bite of the bread, when it eases nothing' },
   // (C1a: 'nuzzled by the other critter' and 'swatted by the other critter' happen only with two critters in the room,
-  // which the score doesn't count yet: SCORED_KINDS in balance.ts.)
+  // which the score doesn't count yet: SCORED_KINDS in balance.ts. LK's 'the other critter took it' too.)
 ];
 
 /**

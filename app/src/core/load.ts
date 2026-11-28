@@ -6,7 +6,7 @@ import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
 import type { Critter, KindName, Layout, LayoutKey, SimState, Tract } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, KINDS, TRAITS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
-import { AIR, FLOOR, GRABBABLE, KIND_DEFS, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, ROOM_MARGIN, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
+import { AIR, FLOOR, GRABBABLE, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, ROOM_MARGIN, SLIDING, canGoOnHighFloor, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
 import { JAM_MINUTES, USED_MAX, USED_NAME_MAX } from './base.ts';
 import { newObject, setState, settleUp, surfaceOf } from './room.ts';
 import { noCaution, sourceInRoom } from './caution.ts';
@@ -14,6 +14,9 @@ import type { LoadNotes } from './save.ts';
 import { notASave } from './save.ts';
 import { instinctsNewSince, renameOldNames, retireOldThings, retiredName, upgradeLayout } from './upgrade.ts';
 import { afterNewThings, beforeNewThings } from './things/sources.ts';
+import { slideDistance, slideSpot } from './hearth.ts';
+import { rampDistance, rampSpot } from './ramp.ts';
+import { depthOf } from './place.ts';
 
 function sameLayout(a: Layout, b: Layout): boolean {
   const same = (x: string[], y: string[]): boolean => x.length === y.length && x.every((n, i) => n === y[i]);
@@ -33,7 +36,7 @@ function isLayout(l: unknown): l is Layout {
 export function loadRoom(s: SimState, savedVersion: number, respread: boolean, capped: boolean): { state: SimState; notes: LoadNotes } {
   const bad = notASave;
   for (const me of s.critters) renameOldNames(s, me);
-  if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full')) bad();
+  if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full' && s.room !== 'roam' && s.room !== 'hearth')) bad();
   /** The layout it was saved with, before it is brought up to date. */
   const savedLayout = s.layout;
   // Only ever upgraded, never cut down: a save naming anything this build doesn't have (made by a newer build, or
@@ -99,6 +102,10 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   const B = BODY_FEELS.length;
   const whole = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n);
   const spellings = (a: unknown): boolean => a === undefined || (Array.isArray(a) && a.length <= 200 && a.every((x) => typeof x === 'string' && x.length <= 80));
+  // (BT fixes, 11/28: an optional list of words with a tick.)
+  const saidList = (a: { texts?: unknown; tick?: unknown } | undefined): boolean =>
+    a === undefined ||
+    (!!a && typeof a === 'object' && Array.isArray(a.texts) && a.texts.length <= 20 && a.texts.every((x) => typeof x === 'string') && Number.isInteger(a.tick));
   const unitNumbers = (a: unknown, length: number): boolean => numbers(a, length) && (a as number[]).every((n) => n >= 0 && n <= 1);
   const int = (n: unknown): boolean => Number.isInteger(n);
 
@@ -109,7 +116,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     if (!me?.pet || !Array.isArray(s.objects)) continue;
     const held = Number.isInteger(me.pet.holding) && me.pet.holding >= 0 ? s.objects.find((o) => o?.id === me.pet.holding) : undefined;
     if (held && (!GRABBABLE.includes(held.kind) || held.present !== true)) me.pet.holding = -1;
-    if (me.pet.asleep === true && me.pet.perch !== FLOOR) me.pet.asleep = false;
+    // (HH: asleep up on a high floor with an area, the Hearth's deck, is asleep on a floor: kept.)
+    if (me.pet.asleep === true && me.pet.perch !== FLOOR && !(me.pet.perch === HIGH_SHELF && ROOMS[s.room]?.highFloor)) me.pet.asleep = false;
     // (CN: wary of a thing no longer in the save: it isn't any more.)
     if (me.pet.caution && Number.isInteger(me.pet.caution.thing) && !sourceInRoom(s, me.pet.caution.thing)) me.pet.caution = noCaution();
     // (An action pinned to a thing no longer in the save, one an upgrade took out: it finds its thing by class again.)
@@ -210,6 +218,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     whole(me.lang.pending.until) &&
     whole(me.lang.pending.holdUntil) &&
     typeof me.lang.pending.guessing === 'boolean' &&
+    (me.lang.pending.byScold === undefined || typeof me.lang.pending.byScold === 'boolean') &&
     Array.isArray(me.lang.words) &&
     me.lang.words.every(
       (w) =>
@@ -235,6 +244,11 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (w.cryHeardAt === undefined || int(w.cryHeardAt)) &&
         // (11/22, the teaching report: when it first heard it, and how it was learned. Older saves have neither.)
         (w.heardAt === undefined || int(w.heardAt)) &&
+        // (BT: how many times it was said tapped. Older saves have none.)
+        (w.tapped === undefined || (!!w.tapped && typeof w.tapped === 'object' && int(w.tapped.at) && typeof w.tapped.again === 'boolean')) &&
+        // (BT fixes, 11/28: goes running toward a cry word. Older saves have none.)
+        (w.moveGoes === undefined ||
+          (!!w.moveGoes && typeof w.moveGoes === 'object' && int(w.moveGoes.cry) && w.moveGoes.cry >= 0 && w.moveGoes.cry < Y && int(w.moveGoes.n) && w.moveGoes.n >= 0 && int(w.moveGoes.at))) &&
         (w.learnedIn === undefined ||
           (!!w.learnedIn && typeof w.learnedIn === 'object' && int(w.learnedIn.goes) && w.learnedIn.goes >= 0 && whole(w.learnedIn.sec) && w.learnedIn.sec >= 0)),
     ) &&
@@ -253,6 +267,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     me.lang.lastKnown.texts.length <= 20 &&
     me.lang.lastKnown.texts.every((x) => typeof x === 'string') &&
     int(me.lang.lastKnown.tick) &&
+    // (BT fixes, 11/28: the last thing said, and the words the last Pat answered. Older saves have neither.)
+    saidList(me.lang.lastSaid) &&
+    saidList(me.lang.patAnswered) &&
     !!me.lang.actedOn &&
     Array.isArray(me.lang.actedOn.texts) &&
     me.lang.actedOn.texts.length <= 20 &&
@@ -276,6 +293,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (me.lang.pending.near === undefined ||
       (!!me.lang.pending.near && typeof me.lang.pending.near.heard === 'string' && typeof me.lang.pending.near.word === 'string')) &&
     whole(me.pet.x) &&
+    // (RR: how deep into the room it stands, in a room with depth and only there. An old save has none: depth 0.)
+    depthOk(s, me.pet.z) &&
+    (me.pet.caution.z === undefined || depthOk(s, me.pet.caution.z)) &&
     whole(me.pet.facing) &&
     int(me.pet.attention) &&
     me.pet.attention >= -1 &&
@@ -314,7 +334,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     // A thing up on a platform (or a shelf: R1) is on one that is there, and is a thing that can go up.
     // (H1: a wall spot holds only the torch.)
     // (H3: the fan bot is in the air, and nothing else is.)
-    s.objects.every((o) => (o.kind === 'fan' ? o.on === AIR : o.on === FLOOR || (o.on !== AIR && canGoOnPlatform(o.kind) && o.id !== me.pet.holding && !!surfaceOf(s, o.on) && (wallSpotIndex(o.on) < 0 || canGoOnWall(o.kind))))) &&
+    s.objects.every((o) => (o.kind === 'fan' ? o.on === AIR : o.on === FLOOR || (o.on !== AIR && (surfaceOf(s, o.on)?.area ? canGoOnHighFloor(o.kind) : canGoOnPlatform(o.kind)) && o.id !== me.pet.holding && !!surfaceOf(s, o.on) && (wallSpotIndex(o.on) < 0 || canGoOnWall(o.kind))))) &&
     int(me.pet.holding) &&
     (me.pet.holding === -1 || s.objects.some((o) => o.id === me.pet.holding && o.present && GRABBABLE.includes(o.kind))) &&
     typeof me.pet.asleep === 'boolean' &&
@@ -335,12 +355,14 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     whole(me.pet.feverWarmth) &&
     me.pet.feverWarmth >= 0 &&
     me.pet.feverWarmth <= 0.5 &&
-    // (Never asleep up there: it would fall.)
-    (me.pet.perch === FLOOR || !me.pet.asleep) &&
+    // (Never asleep up there: it would fall. HH: but on the Hearth's deck, a railed floor, yes.)
+    (me.pet.perch === FLOOR || !me.pet.asleep || (me.pet.perch === HIGH_SHELF && !!ROOMS[s.room].highFloor)) &&
     whole(me.pet.up) &&
+    (me.pet.round === undefined || me.pet.round === 1 || me.pet.round === -1) &&
     me.pet.up >= 0 &&
     me.pet.up <= 100 &&
-    (me.pet.ladder === 0 || me.pet.ladder === 1 || me.pet.ladder === -1) &&
+    // (HH: or sliding down the room's slide.)
+    (me.pet.ladder === 0 || me.pet.ladder === 1 || me.pet.ladder === -1 || (me.pet.ladder === SLIDING && !!ROOMS[s.room].slide)) &&
     (me.pet.ladder !== 0) === (me.pet.perch === LADDER) &&
     int(me.pet.squeaksHeard) &&
     me.pet.squeaksHeard >= 0 &&
@@ -348,6 +370,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     Array.isArray(me.pet.patsAsleep) &&
     me.pet.patsAsleep.length <= 20 &&
     me.pet.patsAsleep.every((t) => Number.isInteger(t)) &&
+    (me.pet.wordsAsleep === undefined || (Array.isArray(me.pet.wordsAsleep) && me.pet.wordsAsleep.length <= 20 && me.pet.wordsAsleep.every((t) => Number.isInteger(t)))) &&
     int(me.pet.cureUntil) &&
     numbers(me.pet.cureDrives, D) &&
     int(me.pet.plantCureUntil) &&
@@ -358,11 +381,20 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     me.pet.letDown.drive >= -1 &&
     me.pet.letDown.drive < D &&
     int(me.pet.letDown.until) &&
+    // (NP: what didn't work lately, and the last try judged.)
+    usedCounts(me.pet.unpaid) &&
+    !!me.pet.judged &&
+    int(me.pet.judged.verb) &&
+    int(me.pet.judged.cls) &&
+    int(me.pet.judged.at) &&
     // (How much it likes the other critter: C1a. A save from before has it filled in.)
     !!me.social &&
     whole(me.social.affinity) &&
     me.social.affinity >= 0 &&
-    me.social.affinity <= 1;
+    me.social.affinity <= 1 &&
+    // (LK: company added up, and whether the other was walking: optional.)
+    (me.social.company === undefined || (whole(me.social.company) && me.social.company >= 0)) &&
+    (me.social.sawMoving === undefined || typeof me.social.sawMoving === 'boolean');
   const ok =
     whole(s.tick) &&
     whole(s.rng) &&
@@ -377,7 +409,10 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
       (o) =>
         !!o &&
         whole(o.x) &&
+        depthOk(s, o.z) &&
+        depthOk(s, o.homeZ) &&
         whole(o.vx) &&
+        (o.vz === undefined || whole(o.vz)) &&
         whole(o.homeX) &&
         whole(o.returnsAt) &&
         typeof o.present === 'boolean' &&
@@ -414,10 +449,16 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (s.structure === undefined
       ? !ROOMS[s.room].structure
       : !!ROOMS[s.room].structure && !!s.structure && typeof s.structure === 'object' && PIECES.every((k) => whole(s.structure![k]) && s.structure![k] >= 0 && s.structure![k] <= ROOMS[s.room].width)) &&
+    // (RR: how deep each piece is, in a room with depth and only there.)
+    (s.structureZ === undefined
+      ? !((ROOMS[s.room].depth ?? 0) > 0 && ROOMS[s.room].structureZ)
+      : (ROOMS[s.room].depth ?? 0) > 0 && !!ROOMS[s.room].structureZ && !!s.structureZ && typeof s.structureZ === 'object' && PIECES.every((k) => depthOk(s, s.structureZ![k]) && s.structureZ![k] !== undefined)) &&
     // (The wall spots, H1: as many as its kind of room has, each inside the walls.)
     (s.wallSpots === undefined
       ? !ROOMS[s.room].wallSpots
       : Array.isArray(s.wallSpots) && s.wallSpots.length === (ROOMS[s.room].wallSpots?.length ?? 0) && s.wallSpots.every((x) => whole(x) && x >= 0 && x <= ROOMS[s.room].width)) &&
+    // (HH6: the place it names is its room's, when its room is one; old saves name none.)
+    (s.place === undefined || s.place === ROOMS[s.room].place?.id) &&
     !!s.plant &&
     whole(s.plant.grownSec) &&
     s.plant.grownSec >= 0 &&
@@ -441,6 +482,15 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   if (!ok) bad();
   // (How high each critter stands follows from its place: R1.)
   for (const me of s.critters) settleUp(s, me);
+  // (HH, Rob's second play: the Hearth's deck is at 40, was 28, and the landing at 20, was 14. On the deck it stands at
+  // the deck's height already, by its place. On the ramp or the slide it is as high as the ramp or the slide is where it
+  // is, so one saved at the old heights comes in at the new, not inside the planks or floating under them.)
+  for (const me of s.critters) {
+    if (me.pet.perch !== LADDER) continue;
+    const room = ROOMS[s.room];
+    if (me.pet.ladder === SLIDING && room.slide) me.pet.up = slideSpot(room.slide, slideDistance(room.slide, me.pet.x, depthOf(me.pet))).up;
+    else if (room.ramp) me.pet.up = rampSpot(room.ramp, rampDistance(room.ramp, me.pet.x, depthOf(me.pet))).up;
+  }
 
   // (H2a, with no new version: the full room's apple becomes the loaf, and the ice box's and the fountain's numbers are
   // checked. See things/sources.ts.)
@@ -459,7 +509,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     seen.set(r.kind, j + 1);
     if (j < (had.get(r.kind) ?? 0)) continue;
     // (On the level its room puts it: the torch on its wall spot, H1.)
-    const o = newObject(nextId++, r.kind, r.x, r.on !== undefined && surfaceOf(s, r.on) ? r.on : FLOOR);
+    const o = newObject(nextId++, r.kind, r.x, r.on !== undefined && surfaceOf(s, r.on) ? r.on : FLOOR, (ROOMS[s.room].depth ?? 0) > 0 ? (r.z ?? 0) : undefined);
     // (H3: a spare loaf comes in away, as a new room has it.)
     if (r.away) o.present = false;
     s.objects.push(o);
@@ -504,6 +554,13 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
 }
 
 /** A save's expectations: by name, a number a feeling, finite and not negative, and not too many. */
+/** A depth (RR): a number inside its room's floor, in a room with depth; none at all in a room without. */
+function depthOk(s: SimState, z: unknown): boolean {
+  const deep = ROOMS[s.room].depth ?? 0;
+  if (z === undefined) return true;
+  return deep > 0 && typeof z === 'number' && Number.isFinite(z) && z >= 0 && z <= deep;
+}
+
 function expectations(x: unknown, n: number): boolean {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
   const entries = Object.entries(x as Record<string, unknown>);

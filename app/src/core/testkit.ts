@@ -129,7 +129,7 @@ export function teachNoun(s: SimState, cls: ClassName, word: string, opts: Teach
   for (let rep = 1; rep <= maxReps; rep++) {
     // A person wouldn't point at an empty plate: wait for the thing to be there. And since the thirteenth pass a tap only
     // points at a thing it can see: told "it can't see that from here", a person waits until it can.
-    runUntil(s, () => s.objects.some((o) => o.cls === c && o.present && inSight(s, s.critters[0], o.x)), ticks(15), events);
+    runUntil(s, () => s.objects.some((o) => o.cls === c && o.present && inSight(s, s.critters[0], o)), ticks(15), events);
     const pointed = step(s, [{ type: 'point', cls: c }]);
     for (const e of pointed) events.push(e);
     // Still out of its sight: a person doesn't say the name of a thing it can't see; they wait and try again.
@@ -654,7 +654,7 @@ export function lightEverything(s: SimState, x = 205): void {
 export function sayAt(s: SimState, cls: ClassName, word: string, opts: { pat?: boolean; events?: SimEvent[] } = {}): boolean {
   const { pat = true, events = [] } = opts;
   const c = CLASSES.indexOf(cls);
-  runUntil(s, () => s.objects.some((o) => o.cls === c && o.present && inSight(s, s.critters[0], o.x)), ticks(15), events);
+  runUntil(s, () => s.objects.some((o) => o.cls === c && o.present && inSight(s, s.critters[0], o)), ticks(15), events);
   const pointed = step(s, [{ type: 'point', cls: c }]);
   for (const e of pointed) events.push(e);
   if (pointed.some((e) => e.type === 'unseen')) return false;

@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Critterverse 3D Test</title>
+    <link rel="stylesheet" href="/src/view3d/three.css" />
+  </head>
+  <body>
+    <!-- For the "red-green colour-blind" view: the standard deuteranopia matrix (as lab.html has it). -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <filter id="deutan" color-interpolation-filters="linearRGB">
+        <feColorMatrix type="matrix" values="0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0" />
+      </filter>
+    </svg>
+
+    <!-- The game's own column: the word box, the picture, the feelings and the buttons. -->
+    <div class="maincol" id="maincol">
+    <!-- Say a word to the critter (as in the flat game). At the top, so a phone's keyboard never covers it. The microphone at
+         the left; inside, at the right, the last word said (tap: again; hold: the last six, which open under the box). -->
+    <form id="talk" class="talk roomonly" autocomplete="off">
+      <div class="saybox">
+        <button id="mic" type="button" class="mic" aria-pressed="false" aria-label="Microphone">
+          <svg viewBox="0 0 20 22" width="20" height="22" aria-hidden="true" focusable="false"><rect x="6.5" y="1" width="7" height="12" rx="3.5" fill="currentColor" /><path d="M3 10a7 7 0 0 0 14 0M10 17v4" fill="none" stroke="currentColor" stroke-width="1.8" /></svg>
+        </button>
+        <input
+          id="say"
+          type="text"
+          inputmode="text"
+          enterkeyhint="send"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          autocomplete="off"
+          data-1p-ignore
+          data-lpignore="true"
+          data-bwignore
+          data-form-type="other"
+          maxlength="40"
+          placeholder="Type a word"
+          aria-label="Say something to your critter"
+        />
+        <button id="again" type="button" class="again" hidden aria-label="Say it again"><span aria-hidden="true">↻</span> <span id="againword"></span></button>
+      </div>
+      <div id="recent" class="recentpop" role="listbox" aria-label="The last six words" hidden></div>
+      <p id="talknote" class="talknote" role="status" hidden></p>
+    </form>
+
+    <div class="stagewrap" id="stagewrap">
+      <canvas id="stage3d" aria-label="The room and its critters drawn in 3D. Drag to slide over the floor."></canvas>
+
+      <!-- The buttons a tap opens (Pat and Scold by a critter; a thing's own button, Snap and Wag), laid over the picture. -->
+      <div class="taps" id="taps"></div>
+
+      <!-- While a piece of the room or the platform is being moved: a four-way arrow near the top, so it is plain that a drag moves it. -->
+      <div class="movepill" id="movepill" role="status" aria-label="Moving it: drag anywhere to move it, lift to set it down" hidden></div>
+
+      <!-- What a critter says, in a bubble over it, and what you last said, for a moment. -->
+      <div class="says" id="says"></div>
+      <div class="yousaid" id="yousaid" hidden></div>
+
+      <!-- When every critter has died: how the last one went, and a new pair when you are ready. -->
+      <div class="gone" id="gone" role="alert" hidden>
+        <span id="gonetext"></span>
+        <button id="newpair" type="button" class="tb primary">Start a new pair</button>
+        <button id="gonecopy" type="button" class="tb" hidden>Copy play report</button>
+      </div>
+
+      <!-- The speed read-out (requirement F1): pictures a second now, and the lowest since the page settled. -->
+      <div class="readout" id="readout" role="status" aria-live="off">
+        <span class="big" id="fps">–</span> <span class="unit">a second</span>
+        <span class="small">· lowest <span id="low">–</span></span>
+      </div>
+
+      <!-- The flat puppet with the same genes, to compare with. -->
+      <figure class="flat labonly" id="flatbox">
+        <canvas id="flat" width="150" height="190" aria-label="The same critter as the flat puppet"></canvas>
+        <figcaption>Flat, today</figcaption>
+      </figure>
+
+      <!-- Shown only when the browser, or the frame the page sits in, won't draw 3D. -->
+      <!-- Room or lab: on the picture, so the row of buttons under it has room on a phone. -->
+      <button id="mode" type="button" class="tb modebtn" aria-label="Go to the lab">Lab</button>
+      <!-- The Room or the Hearth (HH, Rob 11/28: "Both need to be available"): a house and a tree, the one shown pressed.
+           Each keeps its own save; a switch saves this one and opens the other. -->
+      <div class="worlds roomonly" id="worlds" role="group" aria-label="Which world">
+        <button id="worldroom" type="button" class="tb" aria-label="The Room" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3 2.5 11h2.7v9.5h5.3V15h3v5.5h5.3V11h2.7z" fill="currentColor" /></svg>
+        </button>
+        <button id="worldhearth" type="button" class="tb" aria-label="The Hearth" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="9" r="7" fill="currentColor" /><rect x="10.4" y="13" width="3.2" height="8.5" rx="1" fill="currentColor" /><rect x="5" y="20" width="14" height="2" rx="1" fill="currentColor" /></svg>
+        </button>
+      </div>
+
+      <div class="nogo" id="nogo" hidden>
+        <strong>3D is off here.</strong>
+        <span id="nogowhy">This browser or frame won't draw 3D.</span>
+      </div>
+    </div>
+
+    <!-- The selected critter's feelings (the flat game's own bars): tap them for long bars, with reward and punishment. -->
+    <section id="feelings" class="feelings roomonly" aria-label="Feelings: tap for the long bars" tabindex="0" role="button" aria-expanded="false">
+      <div class="lifeline">
+        <span id="who" class="who" hidden></span>
+        <span class="lifelabel"><span aria-hidden="true">♥</span> life</span>
+        <span id="lifetrack" class="ltrack"><i id="health" class="lfill"></i></span>
+        <span id="healthnote" class="lifenote"></span>
+        <span class="lifelabel heatlabel">heat</span>
+        <span id="temptrack" class="htrack" role="img" aria-label="Body heat"><i id="tempcold" class="hcold"></i><i id="temphot" class="hhot"></i><i id="tempband" class="hband"></i><i id="tempmark" class="hmark"></i></span>
+      </div>
+      <div id="meters" class="meters"></div>
+      <div id="longbars" class="longbars" hidden>
+        <div id="drives" class="hbars"></div>
+        <div class="chemrows">
+          <div class="hrow"><span class="hname">reward</span><span class="htr"><i id="reward" class="hfill"></i></span><em id="rewardnum"></em></div>
+          <div class="hrow"><span class="hname">punishment</span><span class="htr"><i id="punish" class="hfill"></i></span><em id="punishnum"></em></div>
+        </div>
+        <p id="tempnote" class="tempnote en"></p>
+      </div>
+    </section>
+
+    <div class="controls" role="toolbar" aria-label="Controls">
+      <div class="row">
+        <button id="turnleft" type="button" class="tb" aria-label="Turn the view to the left">↺</button>
+        <button id="turnright" type="button" class="tb" aria-label="Turn the view to the right">↻</button>
+        <!-- Pat and Scold, for the selected critter, always to hand: a pat is about what it is doing right now. -->
+        <button id="pat" type="button" class="tb do roomonly" aria-label="Pat"></button>
+        <button id="scold" type="button" class="tb dont roomonly" aria-label="Scold"></button>
+        <button id="roll" type="button" class="tb grow labonly">Roll</button>
+        <button id="today" type="button" class="tb labonly">Today's</button>
+        <!-- LANE C: pause here (speed is in the side panel: the row is full on a phone) -->
+        <button id="recpause" type="button" class="tb roomonly recpause" aria-label="Pause"></button>
+        <button id="sight" type="button" class="tb last" aria-label="How it is seen: as it is">Sight</button>
+        <button id="more" type="button" class="tb roomonly morebtn" aria-label="More: its words, its story, records and settings" aria-expanded="false" aria-controls="side"><span aria-hidden="true">☰</span><span id="morecount" class="morecount" hidden></span></button>
+      </div>
+      <div class="row labonly">
+        <select id="feeling" class="tb pick" aria-label="How it feels"></select>
+        <select id="doing" class="tb pick" aria-label="What it is doing"></select>
+        <button id="group" type="button" class="tb" aria-pressed="false">Five</button>
+        <button id="genesbtn" type="button" class="tb" aria-expanded="false" aria-controls="genes">Genes ▾</button>
+      </div>
+    </div>
+
+    <!-- One control for every look gene, as the flat lab has. -->
+    <div class="genes labonly" id="genes" hidden></div>
+    </div>
+
+    <!-- Everything else the flat game has (parity, RR part 4): a column beside the game on a wide window, a sheet over it
+         on a phone, opened by the More button. Each lane keeps to its own block. -->
+    <aside class="side roomonly" id="side" aria-label="More: its words, its story, records and settings">
+      <button id="sideclose" type="button" class="tb sideclose" aria-label="Close">×</button>
+      <!-- LANE B: the critter's own fold, its words, how well it's taught, the hint -->
+      <div id="lane-critter">
+        <!-- The flat game's own markup (index.html), so its modules (critterline.ts, wordsui.ts, aa.ts) fill it as they do there. -->
+        <details id="critter" class="fold">
+          <summary id="critterline" class="foldhead">
+            <span id="cname" class="pill">It</span>
+            <span id="cparts" class="parts"></span>
+            <span id="cen" class="en"></span>
+            <span class="grow"></span>
+            <span class="chev" aria-hidden="true"></span>
+          </summary>
+          <div class="foldbody">
+            <div class="agerow">
+              <span id="ageic" class="icslot"></span><b id="age">0:00</b>
+              <span class="because" id="because">because <span id="why" class="whyparts"></span></span>
+            </div>
+            <ol id="log" class="logrows" aria-label="What just happened"></ol>
+            <div id="affinity" class="affinity" aria-label="How much each critter likes the other" hidden></div>
+            <details id="chose" class="sub">
+              <summary><b>How it chose</b></summary>
+              <div id="chosebody">
+                <div id="attention" class="srows"></div>
+                <div id="actions-rows" class="srows"></div>
+                <button id="showall" type="button" class="linkbtn">Show all</button>
+                <div id="credit" class="landrow"></div>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details id="wordsfold" class="fold">
+          <summary class="foldhead"><b>Words</b><span id="wordcount" class="count"></span><span class="chev" aria-hidden="true"></span></summary>
+          <div class="foldbody">
+            <div id="words" class="wordrows"></div>
+            <label class="switch small" title="Debugging tools: a × beside each word wipes it from its memory."><input id="debug" type="checkbox" /> debug</label>
+          </div>
+        </details>
+
+        <details id="taught" class="fold">
+          <summary class="foldhead"><b>How well it's taught</b><span id="taughtcount" class="count"></span><span class="chev" aria-hidden="true"></span></summary>
+          <div class="foldbody">
+            <div id="obeywrap" class="obeywrap">
+              <span id="obeymark" class="obeymark" aria-hidden="true">▾</span>
+              <span id="obeytrack" class="otrack" role="img" aria-label="Did as told"><i id="obeyfill" class="ofill"></i><i id="obeynorm" class="onorm"></i></span>
+            </div>
+            <div id="taughtwords" class="taughtrows"></div>
+          </div>
+        </details>
+
+        <!-- The one next thing to try, as icons and pictures; the sentence only with Aa on (or for a warning). -->
+        <div id="hint" class="hint" aria-live="polite" hidden></div>
+
+        <div class="lanerow">
+          <button id="numbers" type="button" class="mb" aria-pressed="false" aria-label="Numbers for a thing">
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><circle cx="10" cy="6" r="1.3" fill="currentColor"></circle><rect x="9" y="8.6" width="2" height="6" fill="currentColor"></rect></svg>
+          </button>
+          <span class="grow"></span>
+          <!-- English on or off. -->
+          <label class="aatoggle"><input type="checkbox" id="aa" aria-label="Show English" /><span class="tg">Aa</span></label>
+        </div>
+
+        <section id="card" class="card" aria-live="polite" hidden>
+          <h3 id="cardtitle"></h3>
+          <p id="cardtime" class="cardtime"></p>
+          <ul id="cardlines"></ul>
+          <details id="bodycard">
+            <summary id="bodytitle">Its body and mind</summary>
+            <ul id="bodylines"></ul>
+          </details>
+          <details id="wordscard">
+            <summary id="wordstitle">How it learns words</summary>
+            <ul id="wordslines"></ul>
+          </details>
+          <p class="muted cardhelp">Tap a thing in the room to see its card. Numbers are changes on a scale of 0 to 1. A fall in a feeling is a reward; a rise is a punishment.</p>
+        </section>
+      </div>
+      <!-- LANE C: play reports, the harm dial, start over -->
+      <div id="lane-records">
+        <div class="recspeedrow">
+          <button id="recspeed" type="button" class="tb" aria-label="Speed, now 1 times">1×</button>
+          <span class="rechint">how fast time goes</span>
+        </div>
+
+        <details id="recreports" class="fold reports">
+          <summary class="foldhead"><b>Play reports</b><span class="chev" aria-hidden="true"></span></summary>
+          <div class="foldbody">
+            <p class="taught-note">Kept in this browser for each critter: which version of the game, what kind of device and browser, when it was played, how long it lived, what it died of, its feelings as they changed, its falls, and how often it was fed, patted, scolded, spoken to and learned a word, and how long there was nothing to eat. Not its name, not the words, and nothing you said to it.</p>
+            <p id="recreportown" class="taught-note" hidden>On your own copy it also sends each critter's name and words, and a copy of the save, where only you can read them.</p>
+            <label id="recreportsendrow" class="switch small" hidden><input id="recreportsend" type="checkbox" /> send them to the game's maker</label>
+            <p id="recreportstatus" class="taught-note">This page can't send them by itself. Copy one below and paste it to whoever gave you the game.</p>
+            <button id="recreportcopy" type="button" class="tb">Copy play report</button>
+            <textarea id="recreporttext" class="reporttext" readonly rows="4" aria-label="The play report, to copy" hidden></textarea>
+          </div>
+        </details>
+
+        <details id="recharmfold" class="fold harmfold">
+          <summary class="foldhead"><b>Harm dial</b><span id="recharmcount" class="count"></span><span class="chev" aria-hidden="true"></span></summary>
+          <div class="foldbody">
+            <p class="taught-note">How much of every rise of a feeling lands: hunger building, a fall, a fright. Lower is kinder; easing is always in full. It changes the game at once, in this browser only (the flat game's dial is the same one). The game's own is <b id="recharmgame"></b>%.</p>
+            <div class="harmrow" role="group" aria-label="Harm dial">
+              <button id="recharmdown" type="button" class="tb harmstep" aria-label="5% lower">−</button>
+              <output id="recharmval" class="harmval" aria-live="polite"></output>
+              <button id="recharmup" type="button" class="tb harmstep" aria-label="5% higher">+</button>
+              <button id="recharmreset" type="button" class="tb">Game's own</button>
+            </div>
+          </div>
+        </details>
+
+        <button id="recnewpet" type="button" class="tb recfoot">Start over</button>
+      </div>
+    </aside>
+
+    <script type="module" src="/src/view3d/main.ts"></script>
+  </body>
+</html>

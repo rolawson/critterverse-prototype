@@ -6,8 +6,15 @@
 
 import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, YelpName } from './types.ts';
+import type { Arc } from './hearth.ts';
+import type { SlideDef } from './hearth.ts';
+import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, slideSolids, stoneSpot, torchPostSpot, whimsySolids } from './hearth.ts';
+import type { RampDef } from './ramp.ts';
+import type { Solid } from './solids.ts';
+import type { PlaceDef } from './zones.ts';
+import { underOpenSky } from './zones.ts';
 import { CLASSES } from './types.ts';
-import { COMPANY_GIVEN, anyOverrides, companyOf, overridesVersion, senseOverride } from './overrides.ts';
+import { COMPANY_GIVEN, anyOverrides, companyOf, overridesVersion, rangeOf, senseOverride } from './overrides.ts';
 
 /** Negative numbers reduce a drive, positive numbers raise it. */
 export type DriveChanges = Partial<Record<DriveName, number>>;
@@ -24,6 +31,8 @@ export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'p
   | 'flower' | 'drink' | 'spill' | 'switch'
   // C1a: 'meet', it came to the other critter; 'nuzzle', it nuzzled it; 'swat', it swatted or nipped it (see sim.ts).
   | 'meet' | 'nuzzle' | 'swat'
+  // LK: 'shove', it pushed away the other critter, one it doesn't like.
+  | 'shove'
   // H2a: 'bite', a bite of the loaf (the last one finishes it); 'dispense', the bread box gives a loaf; 'clunk', it gives
   // nothing (a loaf is out already). See things/bread.ts.
   | 'bite' | 'dispense' | 'clunk'
@@ -81,6 +90,12 @@ export interface Affordance {
    * pop). See mind.ts: fun and frights wear thin with repeats.
    */
   source?: string;
+  /**
+   * How much of a repeat a go counts toward getting used to it (NP: the trampoline's fun wears thin more slowly). The
+   * mind's one rule still decides how much a repeat is worth (`mind.getsUsed`); this is the thing saying what is special
+   * about it. 1 if not given.
+   */
+  wears?: number;
   /** It makes it sick (H2b, SK1): the name of the sickness it brings on ("fever", from overripe fruit). See fever.ts. */
   sickens?: string;
   /** Plain words for the event log. "{thing}" is filled in with what it was done to. */
@@ -526,6 +541,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
         drives: { boredom: -g.world.trampolineFun, distress: -g.world.trampolineCalm, pain: g.world.trampolineSore, fear: g.world.trampolineScare },
         effortTimes: g.world.trampolineJumpEffort,
         onIt: true,
+        // (NP: what paid well sticks. Its fun wears thin half as fast as other things'.)
+        wears: g.world.trampolineWears,
         note: 'bounced on the trampoline (whee!)',
       }),
       push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the trampoline (it did not move)' }),
@@ -714,7 +731,10 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       eat: { physical: 'swat', note: 'nipped the other critter' },
     },
     extras: (g) => [
-      `close by (within ${g.social.closeRange} steps) its affinity for the other rises ${g.social.closePerSec} a second, of what is left to 1; each meeting adds ${g.social.meetRise} of what is left; a swat or nip from the other takes ${g.social.hitDrop} off`,
+      `close by (within ${g.social.closeRange} steps) its affinity for the other rises only ${g.social.closePerSec} a second, of what is left to 1; coming to it adds ${g.social.comeRise} of what is left, a nuzzle ${g.social.meetRise}, and playing or resting side by side ${g.social.sideBySidePerSec} a second; the other taking what it was going for takes ${g.social.takenDrop} off, a push ${g.social.pushDrop}, a swat or nip ${g.social.hitDrop}`,
+      `company wears thin: after ${g.social.companyLastsSec / 60} minutes close by (times 1 + ${g.social.likedLasts} × its liking) its loneliness builds up again and the other draws its eye less, until it goes off on its own; the other's moving catches its eye less each time it sees it set off`,
+      `one it likes less than a stranger (under ${g.social.avoidBelow}) it walks away from when it comes close, pushes away only while upset (${Math.round(g.social.pushUpsetAbove * 100)}%), and never nuzzles; liked or not, it swats or nips only while very upset (${Math.round(g.social.swatUpsetAbove * 100)}%); jealous when the other takes what it was going for (upset ${g.social.jealousUpset} times how little it likes it)`,
+      `standing nearer than ${g.social.spaceApart} steps, it eases away ${g.social.spacePerSec} steps a second`,
       `apart, a high affinity fades back to ${g.social.affinityStart} by half every ${g.social.apartHalfLifeSec / 60} minutes`,
       `a stranger (affinity under ${g.social.strangerBelow}) close by scares it, up to ${g.social.strangerFearPerSec} a second, to no more than ${g.social.strangerFearMax}`,
       // (EM: no longer a share by how much it likes the other: close by, none of the build-up lands, liked or not.)
@@ -814,7 +834,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       moves: 'its water spills and splashes',
       // (Its sound keeps it awake nowhere: Rob's default, it doesn't stop sleep. H3, Rob 11/22: near it, it sleeps more
       // easily.)
-      sound: (g) => ({ pull: g.world.fountainSoundPull, keepsAwake: 0, lulls: g.world.fountainLullRange }),
+      sound: (g) => ({ pull: g.world.fountainSoundPull, keepsAwake: 0, lulls: rangeOf('fountain', 'lull', g.world.fountainLullRange) }),
       // (Its splashing and its sound are small: they catch the eye as far as its sound reaches. From anywhere, an always
       // moving thing pulled its eyes across the whole room, and teaching took 13.3 s, 45 of 330 lessons failing.)
       within: (g) => g.world.fountainSoundRange,
@@ -863,7 +883,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     extras: (g) => [
       `on, it cools the air below it; flying, it goes ${g.world.fanSpeed} steps a second to the end of the room and back`,
-      `it blows out a lit candle or the lit torch within ${g.world.fanBlowRange} steps along the room (not the cauldron)`,
+      `it blows out a lit candle or the lit torch within ${rangeOf('fan', 'wind', g.world.fanBlowRange)} steps along the room (not the cauldron)`,
       'a feverish critter under it cools down faster',
     ],
   },
@@ -1094,7 +1114,7 @@ export interface RoomDef {
   width: number;
   /** Where a newborn starts. */
   petX: number;
-  /** The play mat the ball stays on (its raised edges bounce a rolling thing back). */
+  /** The play mat the ball stays on (its raised edges bounce a rolling thing back). `NO_MAT` in a room with none. */
   mat: [number, number];
   /**
    * The windows, from where to where along the wall (thirteenth pass: part of the room, so the plant can grow under
@@ -1106,7 +1126,7 @@ export interface RoomDef {
    * ice box, on the low shelf; H3: the lamp and the jambox on the high shelf, the fan bot in the air). `away`: it starts
    * out of the room (H3: the spare loaves), as a kind that is always away does (the fruit).
    */
-  things: { kind: KindName; x: number; on?: number; away?: boolean }[];
+  things: { kind: KindName; x: number; z?: number; on?: number; away?: boolean }[];
   /**
    * The stretch of the room it lives in: its width before R1. What was reckoned as a share of the room's width still is
    * a share of this, so the full room getting wider changed none of it: how far it sees from the floor (`sightShare` of
@@ -1117,6 +1137,49 @@ export interface RoomDef {
   structure?: Structure;
   /** The wall spots (R1), along the wall, at `WALL_SPOT_HEIGHT`: empty for now; H1's torch goes on one. */
   wallSpots?: number[];
+  /**
+   * How deep the floor is, in room units (RR, the roaming room): 0 at the back wall, this at the front, walls at
+   * `ROOM_MARGIN` from each. Missing in a room with no depth (the classic and the full room): there nothing has a depth,
+   * and how far apart two things are is how far apart they are along the room, as it always was.
+   *
+   * In a room with depth: a thing's `z` and the newborn's `petZ` say how deep each starts; `matZ` is the play mat's
+   * stretch into the room; `structureZ` is how deep each piece of the structure is (a shelf runs along the room at that
+   * depth; the wall spots are on the back wall, at depth 0); `windows` are on the back wall and `sideWindows` on an end
+   * wall, from where to where into the room.
+   */
+  depth?: number;
+  petZ?: number;
+  matZ?: [number, number];
+  structureZ?: Structure;
+  sideWindows?: { wall: 'left' | 'right'; z: [number, number] }[];
+  /**
+   * HH: where each wall spot is, in a room that says so: its depth and how high it holds a thing (the Hearth's torch on its
+   * standing stone). Missing, a wall spot is on the back wall, at depth 0 and `WALL_SPOT_HEIGHT`, as before.
+   */
+  wallSpotsAt?: { z: number; height: number }[];
+  /**
+   * HH: the room's up-high level as a floor with an area, in place of a high shelf (the Hearth's bedroom deck): a ring
+   * piece round (cx, cz), angles `from` to `to` (degrees, core/hearth.ts), radii `r0` to `r1`, its top `y0` high. A thing
+   * or a critter on it has `on` (`perch`) `HIGH_SHELF`, and its own `x` and `z` on the area. Missing in every other room.
+   */
+  highFloor?: { cx: number; cz: number } & Arc;
+  /**
+   * HH: the ramp between the ground and the high floor (`highFloor`), in place of the ladder: walked, not climbed
+   * (core/ramp.ts). The structure's `ladder` is its foot. Missing in every other room.
+   */
+  ramp?: RampDef;
+  /**
+   * HH: solid ground pieces a critter on the ground walks round and a dropped thing never lands inside (core/solids.ts):
+   * part of the room, not things. Missing, there are none.
+   */
+  solids?: readonly Solid[];
+  /** HH6: which place the room is, its zones, its roof and its exits (core/zones.ts). Missing, it is no place. */
+  place?: PlaceDef;
+  /**
+   * HH: a slide, one way down from the high floor to the ground (core/hearth.ts `SlideDef`): its top on the high floor's
+   * edge, its foot on open floor. Missing in every other room.
+   */
+  slide?: SlideDef;
 }
 
 /**
@@ -1159,6 +1222,18 @@ export const LOW_SHELF = -3;
 export const LADDER = -4;
 /** The ladder reaches the high shelf when it stands under it, or this far beyond either end. */
 export const LADDER_LEAN = 4;
+/**
+ * HH: sliding down a room's slide (`RoomDef.slide`). The critter is on the ladder's level (`LADDER`) with `pet.ladder`
+ * this, its `x` and `z` on the slide's middle line and `up` the slide's height there (the 3D page poses it by these).
+ */
+export const SLIDING = -2;
+/**
+ * HH: how bored a critter up on the high floor has to be to go down by the slide, not the ramp, when it goes down (to get
+ * down, or to a thing on the ground). Boredom is 0 to 1.
+ */
+export const SLIDE_FROM_BOREDOM = 0.25;
+/** HH: how many times its walking speed it slides down. */
+export const SLIDE_SPEED_TIMES = 2.5;
 /** How high the wall spots are (R1, room units). */
 export const WALL_SPOT_HEIGHT = 30;
 /**
@@ -1193,6 +1268,12 @@ export const PLATFORM_HEIGHT = 165 / 8.6;
  * candle, the jack-in-the-box and the trampoline. The candle stands well away from the doll (the ninth pass found a doll
  * beside the candle drew burned pets back to the flame).
  */
+/** HH: how far round past the ramp's foot (degrees) its band starts being solid: the foot is where a critter steps on. */
+export const RAMP_FOOT_CLEAR = 4;
+
+/** A room's `mat` when it has none (HH, the Hearth since Rob's second play): ends the wrong way round, so no spot is on it. */
+export const NO_MAT: [number, number] = [0, -1];
+
 export const ROOMS: Record<RoomName, RoomDef> = {
   classic: {
     width: 100,
@@ -1274,6 +1355,169 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'fan', x: 200, on: AIR },
     ],
   },
+  // RR, the roaming room (Rob, 11/27: "everything feels like it's on a conveyor belt, a straight line"): the full room's
+  // things over a floor nearer square, 180 along by 120 deep, from the floor plan he agreed ("floor plan is great. move
+  // the jambox to the lounge area"). Four areas with open floor between them, where the pair starts:
+  //   back left, the bed area: the bed and the candle (18 steps off: beyond where it keeps the bed awake, inside its glow);
+  //   back right, the kitchen: the torch on the first wall spot, the cauldron under the second (8 deep: a lit torch on the second wall
+  //     spot, at depth 0, is inside `lightsWithin` of it), the soup by the cauldron (inside `fillRange`), the urn, the bread box on the stoop, the ice box on the low shelf on the back wall;
+  //   front left, the lounge: the fountain at its back edge (inside `fountainLullRange` of the bed, as in the full room),
+  //     the plant under the end wall's window, the floating platform, and the jambox at the front edge (Rob's change:
+  //     far beyond `jamNearRange` of the bed, so the bed can be slept in while it plays);
+  //   front right, the play area: the mat and the ball, the trampoline, the jack-in-the-box, the doll (as far from the
+  //     candle as the room allows: the ninth pass), the fan bot in the air, and the high shelf with its ladder and the
+  //     lava lamp, corner to corner from the bed.
+  // It sees as far as in the full room (`livedSpan` 230: about 115 steps), which from the middle is nearly all of it.
+  // Not measured: how fast feelings build was tuned to the full room's walking times, and this room is quicker to cross.
+  roam: {
+    width: 180,
+    depth: 120,
+    petX: 88,
+    petZ: 54,
+    mat: [108, 146],
+    matZ: [62, 90],
+    windows: [[72, 90]],
+    sideWindows: [{ wall: 'left', z: [75, 93] }],
+    livedSpan: 230,
+    structure: { stoop: 166, lowShelf: 166, ladder: 147, highShelf: 160 },
+    structureZ: { stoop: 34, lowShelf: 4, ladder: 108, highShelf: 104 },
+    wallSpots: [112, 148],
+    things: [
+      { kind: 'bread', x: 153, z: 34 },
+      { kind: 'ball', x: 127, z: 76 },
+      { kind: 'bed', x: 26, z: 26 },
+      { kind: 'candle', x: 10, z: 18 },
+      { kind: 'jack', x: 96, z: 100 },
+      { kind: 'doll', x: 122, z: 106 },
+      { kind: 'lamp', x: 166, z: 104, on: HIGH_SHELF },
+      { kind: 'trampoline', x: 162, z: 72 },
+      { kind: 'hand', x: 88, z: 54 },
+      { kind: 'platform', x: 56, z: 86 },
+      { kind: 'soup', x: 137, z: 13 },
+      { kind: 'jambox', x: 36, z: 108 },
+      { kind: 'plant', x: 14, z: 84 },
+      { kind: 'urn', x: 120, z: 24 },
+      { kind: 'torch', x: 112, z: 0, on: -5 },
+      { kind: 'cauldron', x: 148, z: 8 },
+      { kind: 'breadbox', x: 166, z: 34 },
+      { kind: 'fountain', x: 28, z: 50 },
+      { kind: 'icebox', x: 166, z: 4, on: LOW_SHELF },
+      { kind: 'fruit', x: 14, z: 84 },
+      { kind: 'fruit', x: 14, z: 84 },
+      { kind: 'fruit', x: 14, z: 84 },
+      { kind: 'fruit', x: 14, z: 84 },
+      { kind: 'fruit', x: 14, z: 84 },
+      { kind: 'leaf', x: 14, z: 84 },
+      { kind: 'leaf', x: 14, z: 84 },
+      { kind: 'leaf', x: 14, z: 84 },
+      { kind: 'flower', x: 14, z: 84 },
+      { kind: 'bread', x: 166, z: 34, away: true },
+      { kind: 'bread', x: 166, z: 34, away: true },
+      { kind: 'bread', x: 166, z: 34, away: true },
+      { kind: 'fan', x: 130, z: 96, on: AIR },
+    ],
+  },
+  // HH, the Hearth (Rob, 11/28: the fire-ring courtyard, "the hollow back", "a fence and gate"): the roaming room's
+  // successor, 252 along by 168 deep (1.4 times the roaming room each way: Rob, 11/28, "cramped"), laid out round the fire as core/hearth.ts says (the mock-up draws today's
+  // things where this list puts them). The fire ring and the cauldron at the middle, the torch on its post at the ring's
+  // edge (within `lightsWithin` of the cauldron) and the soup beside it (within `fillRange`); the pantry on the ground at
+  // the right (the urn, the bread box on the stoop, the ice box on the low shelf, and the fountain, the kitchen's water);
+  // the playroom on the ground under the bedroom deck (the ball, the trampoline, the jack-in-the-box, the doll, and the
+  // jambox and the lava lamp at its right end, far from the bed so it can sleep); the bedroom deck at 40 (28 until Rob's second play)
+  // round the tree, the up-high level, with the bed by the top of the ramp and the candle near enough to glow on it, not
+  // to keep it awake. The pair starts on the open courtyard floor in front of the fire. No windows: a plant grows under
+  // open sky. The ramp (`ramp`) climbs the left side; the structure's `ladder` is its foot and its `highShelf` the deck's
+  // middle (the Hearth has no ladder and no high shelf: the deck takes the shelf's place, `highFloor`).
+  // Moved from the mock-up's first spots (HH steps 2 and 3): the torch (on the 40 degree stone there, 64 from the
+  // cauldron), the soup (30 from it there), the fountain (in the Garden there, out of reach); and the bed with the candle,
+  // the jambox and the lava lamp (step 3): with the bed at the deck's far end and the fountain under it, a hungry critter
+  // went to and fro between the two by the long ramp, and starved (left alone 8 of 30 died, roam 1). By the ramp's top,
+  // with the fountain out in the pantry, the deck is a short trip. The fountain no longer lulls the bed.
+  hearth: {
+    width: 252,
+    depth: 168,
+    petX: COURT.cx,
+    petZ: COURT.cz + 20,
+    // (No play mat: Rob, 11/28, "remove the play rug. no longer needed". The ball rolls free, off the walls and solids.)
+    mat: NO_MAT,
+    windows: [],
+    // (It sees as far across the Hearth as it does across the roaming room: 230 there, 1.4 times that here.)
+    livedSpan: 320,
+    structure: { stoop: 189, lowShelf: 199, ladder: rampFoot(DECKS.ramp1).x, highShelf: COURT.cx },
+    structureZ: { stoop: 113, lowShelf: 80, ladder: rampFoot(DECKS.ramp1).z, highShelf: polar(270, (DECKS.bed.r0 + DECKS.bed.r1) / 2).z },
+    wallSpots: [torchPostSpot().x],
+    wallSpotsAt: [{ z: torchPostSpot().z, height: TORCH_POST.high }],
+    highFloor: { cx: COURT.cx, cz: COURT.cz, ...DECKS.bed },
+    ramp: { cx: COURT.cx, cz: COURT.cz, arcs: [DECKS.ramp1, DECKS.landing, DECKS.ramp2] },
+    slide: SLIDE,
+    solids: [
+      // The fire ring round the cauldron (the cauldron's own footprint is inside it), with the torch's post at its edge.
+      { shape: 'round', x: COURT.cx, z: COURT.cz, r: COURT.fire },
+      { shape: 'round', ...torchPostSpot(), r: TORCH_POST.half },
+      // The tree's trunk, on the ground and up through the deck.
+      { shape: 'round', x: TREE.x, z: TREE.z, r: TREE.trunk, high: true },
+      // The standing stones in the courtyard's corners (the one at the back stands beyond the back wall).
+      ...STONES.map((st) => ({ shape: 'round' as const, ...stoneSpot(st), r: STONE_HALF })).filter((st) => st.z >= 0),
+      // The ramp's band, too low to walk under: from just past its foot, where a critter steps on, to the deck.
+      { shape: 'band', cx: COURT.cx, cz: COURT.cz, from: DECKS.ramp1.from + RAMP_FOOT_CLEAR, to: DECKS.ramp1.to, r0: DECKS.ramp1.r0, r1: DECKS.ramp1.r1 },
+      { shape: 'band', cx: COURT.cx, cz: COURT.cz, from: DECKS.landing.from, to: DECKS.landing.to, r0: DECKS.landing.r0, r1: DECKS.landing.r1 },
+      { shape: 'band', cx: COURT.cx, cz: COURT.cz, from: DECKS.ramp2.from, to: DECKS.ramp2.to, r0: DECKS.ramp2.r0, r1: DECKS.ramp2.r1 },
+      // The whimsy that stands up on the ground, where it is drawn: the stool, the gong, the fishbowl's stump, the rain
+      // barrel and the pulley's post (the cellar hatch is flush with the paving: walked over).
+      ...whimsySolids().map((w) => ({ shape: 'round' as const, ...w })),
+      // The slide's low end, too low to walk under (higher up the chute, critters walk under it).
+      ...slideSolids(SLIDE).map((w) => ({ shape: 'round' as const, ...w })),
+    ],
+    place: {
+      id: 'hearth',
+      name: 'the Hearth',
+      // (In order: the first that has a spot, at its level. The courtyard is the rest of the ground.)
+      zones: [
+        { id: 'fire', name: 'the fire ring', level: 'ground', area: { shape: 'round', x: COURT.cx, z: COURT.cz, r: COURT.fire }, sky: 'roofed' },
+        { id: 'pantry', name: 'the pantry', level: 'ground', area: { shape: 'band', cx: COURT.cx, cz: COURT.cz, ...GROUND.pantry }, sky: 'roofed' },
+        { id: 'playroom', name: 'the playroom', level: 'ground', area: { shape: 'band', cx: COURT.cx, cz: COURT.cz, ...GROUND.playroom }, sky: 'roofed' },
+        { id: 'courtyard', name: 'the courtyard', level: 'ground', sky: 'open' },
+        { id: 'deck', name: 'the bedroom deck', level: 'high', area: { shape: 'band', cx: COURT.cx, cz: COURT.cz, ...DECKS.bed }, sky: 'roofed' },
+        { id: 'ramp', name: 'the ramp', level: 'ramp', sky: 'open' },
+      ],
+      roofs: [{ x: TREE.crownX, z: TREE.crownZ, r: TREE.crownR }],
+      exits: [{ to: 'garden', at: { x: FENCE.gate.x, z: FENCE.z }, open: false }],
+    },
+    things: [
+      { kind: 'bread', x: 176, z: 112 },
+      { kind: 'ball', x: 106, z: 45 },
+      { kind: 'bed', x: 76, z: 36, on: HIGH_SHELF },
+      { kind: 'candle', x: 92, z: 24, on: HIGH_SHELF },
+      { kind: 'jack', x: 154, z: 36 },
+      { kind: 'doll', x: 98, z: 70 },
+      { kind: 'lamp', x: 175, z: 42 },
+      { kind: 'trampoline', x: 88, z: 56 },
+      { kind: 'hand', x: COURT.cx, z: COURT.cz + 20 },
+      { kind: 'platform', x: 70, z: 90 },
+      { kind: 'soup', x: COURT.cx + 13, z: COURT.cz },
+      { kind: 'jambox', x: 165, z: 31 },
+      { kind: 'plant', x: 157, z: 137 },
+      { kind: 'urn', x: 176, z: 63 },
+      { kind: 'torch', ...torchPostSpot(), on: WALL_SPOT },
+      { kind: 'cauldron', x: COURT.cx, z: COURT.cz },
+      { kind: 'breadbox', x: 189, z: 113 },
+      { kind: 'fountain', x: 196, z: 98 },
+      { kind: 'icebox', x: 199, z: 80, on: LOW_SHELF },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'leaf', x: 157, z: 137 },
+      { kind: 'leaf', x: 157, z: 137 },
+      { kind: 'leaf', x: 157, z: 137 },
+      { kind: 'flower', x: 157, z: 137 },
+      { kind: 'bread', x: 189, z: 113, away: true },
+      { kind: 'bread', x: 189, z: 113, away: true },
+      { kind: 'bread', x: 189, z: 113, away: true },
+      { kind: 'fan', x: 90, z: 106, on: AIR },
+    ],
+  },
 };
 
 /**
@@ -1342,6 +1586,10 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
  * it is big enough to walk along, and to put things on: anything but the furniture (and the player's hand).
  */
 export const PLATFORM_HALF_WIDTH = 14;
+/** HH: anything but the platform, the fan bot, the player's hand and a critter can go on a floor with an area (the deck). */
+export function canGoOnHighFloor(kind: KindName): boolean {
+  return kind !== 'platform' && kind !== 'hand' && kind !== 'critter' && kind !== 'fan';
+}
 export function canGoOnPlatform(kind: KindName): boolean {
   return kind !== 'bed' && kind !== 'trampoline' && kind !== 'platform' && kind !== 'hand' && kind !== 'critter' && kind !== 'cauldron' && kind !== 'fan';
 }
@@ -1349,9 +1597,32 @@ export function canGoOnPlatform(kind: KindName): boolean {
 /** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */
 export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn', 'bread', 'fruit', 'leaf', 'flower'];
 
+/** How far a window's light falls into a room with depth (RR): from its wall, in room units. */
+export const WINDOW_REACH = 30;
+/** How deep the stoop is each side of its middle, in a room with depth (RR). Along the room it is `PIECE_DEFS.stoop.half`. */
+export const STOOP_DEPTH_HALF = 9;
+
+/**
+ * Is this spot by one of the room's windows, give or take `margin`? Which one: the back wall's first, then the end
+ * walls' (RR); -1 if none. In a room with no depth a window reaches the whole floor under it, as it always did. In a room
+ * with depth its light falls `WINDOW_REACH` in from its wall.
+ */
+export function windowAt(room: RoomName, x: number, z = 0, margin = 0): number {
+  const r = ROOMS[room];
+  const deep = (r.depth ?? 0) > 0;
+  const back = r.windows.findIndex(([lo, hi]) => x >= lo - margin && x <= hi + margin && (!deep || z <= WINDOW_REACH + margin));
+  if (back >= 0 || !deep) return back;
+  const side = (r.sideWindows ?? []).findIndex((w) => z >= w.z[0] - margin && z <= w.z[1] + margin && (w.wall === 'left' ? x : r.width - x) <= WINDOW_REACH + margin);
+  return side >= 0 ? r.windows.length + side : -1;
+}
+
 /** Is this spot under one of the room's windows? */
-export function underWindow(room: RoomName, x: number): number {
-  return ROOMS[room].windows.findIndex(([lo, hi]) => x >= lo && x <= hi);
+export function underWindow(room: RoomName, x: number, z = 0): number {
+  // (HH: in a place open to the sky, a plant under open sky grows as one under a window does: "window" one past the
+  // room's own windows, the sky.)
+  const place = ROOMS[room].place;
+  if (place) return underOpenSky(place, x, z) ? ROOMS[room].windows.length + (ROOMS[room].sideWindows?.length ?? 0) : -1;
+  return windowAt(room, x, z);
 }
 
 /** Speeds the ball gets, in room units per second. */
@@ -1364,6 +1635,40 @@ export const ROOM_MARGIN = 5;
 export const BOUNCE_KEEP = 0.7;
 /** Below this speed a rolling thing stops. */
 export const STOP_SPEED = 1;
+
+/**
+ * What stands solid on the floor of a room with depth (RR, the rules lane; Rob, 11/27: "critter can fully walk through
+ * the trampoline", "... through bed"): half its size along the room and into it, in room units, from the 3D shapes'
+ * own sizes (scene units / 0.172). A critter walks round it. The two with a `top` are stand-ons: a critter steps up onto
+ * one to use it, and a thing put down on one sits on it. The tops are where the 3D page has always drawn a critter on
+ * them (`ON_BED`, `ON_TRAMPOLINE`). A thing is solid only while it is in the room, on the floor and in nobody's hands.
+ * In a room with no depth nothing is solid: the flat game walks through everything, as it always did.
+ */
+export const FOOTPRINTS: Partial<Record<KindName, { along: number; deep: number; top?: number; /** Its top is a rectangle, corners and all (the bed); walked round, it is still an oval. */ box?: boolean }>> = {
+  bed: { along: 7.6, deep: 4.4, top: 4.3, box: true },
+  trampoline: { along: 6.4, deep: 6.4, top: 4.4 },
+  cauldron: { along: 4.7, deep: 4.7 },
+  fountain: { along: 4, deep: 4 },
+  jambox: { along: 3.3, deep: 2.4 },
+  plant: { along: 2.6, deep: 2.6 },
+  urn: { along: 2.2, deep: 2.2 },
+  breadbox: { along: 3.6, deep: 3.6 },
+  jack: { along: 4.2, deep: 4.2 },
+  icebox: { along: 3.6, deep: 3.6 },
+  lamp: { along: 2.3, deep: 2.3 },
+};
+/** How far a critter's body reaches out from its middle, for walking round things (RR): what a solid thing is grown by. */
+export const BODY_HALF = 4;
+/** How big round another critter is to one walking round it (RR): about a body. */
+export const CRITTER_FOOTPRINT = 6;
+/** How far off a solid thing's edge a critter stands to act on it (RR), within its reach. */
+export const STAND_GAP = 1;
+/** The things a flick of the finger sets rolling over the floor (RR). */
+export const ROLLS: readonly KindName[] = ['ball'];
+/** The fastest a flick sends a thing, room units a second (RR). With friction 0.35 a second it rolls about this far. */
+export const FLICK_MAX = 90;
+/** `movedBy` for a thing the player flicked (RR): no critter set it rolling, so its landing pays nobody. */
+export const BY_YOU = -1;
 /** A nudged thing shifts this far, and never strays further than this from where it belongs. */
 export const NUDGE_STEP = 2;
 export const NUDGE_LIMIT = 4;

@@ -2,15 +2,33 @@
 
 The game's title is **Critterverse**. **Critters** is the codename; existing notes and the app still use it (Rob, 11/20). Don't rename existing files or the app unless Rob asks.
 
+- World bible (the source of truth for the world: continent, biomes, isles, names; Rob, 11/28): `WORLD.md`.
 - Design brief: `DESIGN.md`. Build notes and measurements: `app/NOTES.md`. Run and test from `app/` (`npm run dev`, `npm test`, `npm run measure`).
 - Nothing is deployed, published or paid for without Rob's go.
 - Rob writes design notes in SideNotes, in the Critters folder. `/crittersync` (a user skill in `~/.claude/skills/crittersync`) shows what changed there since the last check and how each change compares with the game. It reads no other folder and changes nothing.
+
+## Delegate the build (Rob, 11/27)
+
+"From here on, make sure to delegate to agents with different models/efforts as needed", and "are you properly answering my questions before developing?" So, in every session here:
+
+1. **Answer his notes first.** Every question and note gets an answer before any building, and building waits for his go.
+2. **Split before you build.** Before a build that edits more than two files, write the split, one line per part: the part, the agent, its model and effort, and a rough token count. Do this in the same message that asks for his go, or before the first edit once you have it.
+3. **Hand out what isn't judgment.** This chat keeps design calls, rules changes that one mind has to hold, the briefs and the checking. Everything else goes to the project agents (`.claude/agents/`), whose model and effort are fixed in their files:
+   - `critter-sweeper` (Sonnet, medium): tests after a rules change, numbers and layout tables, the same edit across many call sites, renames.
+   - `critter-builder` (Opus, medium): a feature from a clear brief in its own files, such as a drawing, a 3D shape or a panel.
+   - `critter-lookup` (Haiku, low): read-only lookups.
+   Parts that share files go to one agent. Briefs stay narrow: the files, the exact list, and what done looks like.
+4. **Check their work** in this chat before calling it done.
+
+A hook (`.claude/hooks/delegate-reminder.sh`, run on every message Rob sends) repeats rules 1 to 3 to the model, so they hold however long the chat gets.
 
 ## Phone copies: republish after every merge into main
 
 Standing go from Rob (11/22): after every merge into `main` that Claude does, republish the phone copy as the last step, without asking. Build in `app/` (`npm run build`), then Artifact-publish `app/dist/index.html` plus its `assets/` files to the existing private link, setting the previous build's asset paths to `null`. Steps, the link and the quirks are in the memory note `phone-build-artifact`. Say in one line that it went up. This covers only that private link and the Vercel copy below: GitHub, Pages and anything else public still need Rob's go. Skip it if the build or tests fail, and say so.
 
 **The Vercel copy too** (standing go from Rob, 11/24: "Yes, keep it current"). It's the one where the mic works: [a private test copy], behind the Vercel login. After the same merges, deploy the same build there as a **preview** and point that address at it; steps in the memory note `phone-mic-plan`. Never `--prod`: that address is public. Afterwards check, signed out, that the page and its script both redirect to the Vercel login; if either doesn't, say so at once. Say in one line that it went up.
+
+**The 3D test link** (standing go from Rob, 11/27: "Yes, every time"). The 3D prototype (pass 3D) has its own private link, [private link]. After a 3D slice is built and checked, publish `app/dist/3d.html` there without asking (steps in the memory note `three-d-prototype`) and say in one line that it went up. This covers only that private link.
 
 ## The harm dial
 

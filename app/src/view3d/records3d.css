@@ -1,0 +1,209 @@
+/* Parity (RR part 4), lane C: pause and speed, play reports, the harm dial, start over, and the notices that go with them.
+   The rules are copied from the flat game's src/view/style.css (.fold, .foldhead, .count, .chev, .foldbody, .switch,
+   .taught-note, .reporttext, .harmrow, .harmval, .notice) and scoped under #lane-records (or #rec-notices) so another
+   lane's copy of the same look can't fight them. The colours are three.css's variables. */
+
+/* Pause: a picture, in the controls row. Paused shows a triangle, playing shows two bars: told apart by shape. */
+.recpause {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 420px) {
+  /* The row is tight on a phone (two arrows, Pat, Scold, Sight, More): this one is a little narrower. */
+  .recpause {
+    min-width: 38px;
+    padding: 0 6px;
+  }
+}
+
+#lane-records {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#lane-records .recspeedrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#lane-records .rechint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+#lane-records .recfoot {
+  align-self: flex-start;
+}
+
+/* From style.css: the folds */
+#lane-records .fold {
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+#lane-records summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+#lane-records summary::-webkit-details-marker {
+  display: none;
+}
+
+#lane-records .foldhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+
+#lane-records .foldhead > b {
+  flex: 1;
+}
+
+#lane-records .foldhead .count {
+  padding-right: 2px;
+}
+
+#lane-records .chev::after {
+  content: '▾';
+  font-size: 15px;
+}
+
+#lane-records details[open] > summary .chev::after {
+  content: '▴';
+}
+
+#lane-records .foldbody {
+  padding: 2px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+#lane-records .switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+#lane-records .switch input {
+  width: 18px;
+  height: 18px;
+}
+
+#lane-records .switch.small {
+  font-size: 13px;
+}
+
+#lane-records .switch[hidden],
+#lane-records .taught-note[hidden],
+#lane-records .reporttext[hidden],
+#lane-records .fold[hidden] {
+  display: none;
+}
+
+#lane-records .taught-note {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 6px 0;
+}
+
+#lane-records .reports .reporttext {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  font: 12px/1.4 ui-monospace, Menlo, monospace;
+}
+
+/* From style.css: the harm dial */
+#lane-records .harmrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+
+#lane-records .harmrow .harmstep {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+#lane-records .harmval {
+  min-width: 3.4em;
+  text-align: center;
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* From style.css: the notices. On the page's top edge, over the side sheet too, so a question is never hidden behind it. */
+#rec-notices {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(94vw, 520px);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#rec-notices .notice {
+  margin: 0;
+  padding: 8px 10px 8px 12px;
+  border: 1.5px solid #ecc3bb;
+  background: #fcefec;
+  color: #7a2f24;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.4;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  box-shadow: 0 4px 14px rgba(58, 47, 40, 0.25);
+}
+
+#rec-notices .notice[hidden] {
+  display: none;
+}
+
+#rec-notices .notice span {
+  flex: 1 1 auto;
+}
+
+#rec-notices .notice button.close {
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+  line-height: 1.2;
+  color: inherit;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+#rec-notices .notice.ask {
+  border-color: #b9cbe6;
+  background: #eef4fc;
+  color: #23405f;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+#rec-notices .notice.ask span {
+  flex: 1 1 100%;
+}

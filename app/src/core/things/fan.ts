@@ -4,6 +4,8 @@
 // under it drifts cooler, a feverish one faster) and blows out a lit candle or the lit torch it comes over. Not the
 // cauldron: its fire is under a pot (HQ's default). Rob can drag it anywhere along the room; it stays in the air.
 
+import { apart } from '../place.ts';
+import { rangeOf } from '../overrides.ts';
 import type { SimEvent, SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import { ROOM_MARGIN } from '../world.ts';
@@ -55,7 +57,7 @@ export function tickFan(s: SimState, ev: SimEvent[]): void {
   }
   for (const o of s.objects) {
     if (!o.present || o.state !== 'lit' || (o.kind !== 'candle' && o.kind !== 'torch')) continue;
-    if (Math.abs(o.x - fan.x) > w.fanBlowRange) continue;
+    if (apart(o, fan) > rangeOf('fan', 'wind', w.fanBlowRange)) continue;
     setState(o, 'out');
     ev.push({ type: 'blownOut', tick: s.tick, kind: o.kind });
   }

@@ -17,6 +17,7 @@
 //
 // No random numbers are drawn here, and with one critter nothing here runs, so a one-critter run is what it was.
 
+import { apart } from './place.ts';
 import { cryWordsSaid } from './cries.ts';
 import { critterById, forCritter, living, say, scheduleRedecide } from './critters.ts';
 import { feelStrength, hear, meaningOf, pendingLive, shownOf, unitsOfCased, wordFor } from './language.ts';
@@ -112,7 +113,7 @@ function tellOther(s: SimState, me: Critter, other: Critter, ev: SimEvent[]): vo
       if (!headingFor(other, h.cls)) continue;
       const thing = thingOfClass(s, other, h.cls);
       const name = wordFor(me, 'noun', h.cls);
-      if (!thing || thing.state !== h.state || !name || !inSight(s, me, other.pet.x)) continue;
+      if (!thing || thing.state !== h.state || !name || !inSight(s, me, other.pet)) continue;
       say(s, me, `${shownOf(scold)} ${shownOf(name)}`, ev, other.id);
       me.social.warnedAt = s.tick;
       return;
@@ -169,7 +170,7 @@ export function tickTalk(s: SimState, commands: readonly Command[], ev: SimEvent
     if (e.type !== 'said') continue;
     const from = critterById(s, e.who!);
     const me = from ? otherOf(s, from) : null;
-    if (!from || !me || me.pet.asleep || Math.abs(me.pet.x - from.pet.x) > me.genome.social.hearRange) continue;
+    if (!from || !me || me.pet.asleep || apart(me.pet, from.pet) > me.genome.social.hearRange) continue;
     const toMe = e.to === me.id;
     if (youSpoke && !toMe) continue;
     forCritter(me, ev, () => {

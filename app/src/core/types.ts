@@ -5,8 +5,12 @@
 import type { Genome } from './genome.ts';
 import type { PieceName, Structure } from './world.ts';
 
-/** The rooms a pet can be born into. "classic" is the first three things; "full" is the room the page uses. */
-export type RoomName = 'classic' | 'full';
+/**
+ * The rooms a pet can be born into. "classic" is the first three things; "full" is the room the page uses; "roam" is the
+ * roaming room (RR), the full room's things over a floor with depth, which the 3D page uses; "hearth" is its successor
+ * (HH), the fire-ring courtyard, with a bedroom deck for its up-high level.
+ */
+export type RoomName = 'classic' | 'full' | 'roam' | 'hearth';
 
 /** The simulation advances in fixed steps: 10 per simulated second. */
 export const TICK_HZ = 10;
@@ -201,9 +205,21 @@ export interface WorldObject {
   /** Index into CLASSES: what it looks like to the pet right now, which for the candle depends on whether it is lit. */
   cls: number;
   x: number;
+  /**
+   * How deep into the room it is (RR): 0 at the back wall, growing toward the front. Only in a room with depth (the
+   * roaming room); missing, it is 0. Read it with `depthOf`, and ask how far apart two things are with `apart` (place.ts).
+   */
+  z?: number;
   /** Speed along the room, in room units per second. */
   vx: number;
+  /**
+   * Speed into the room (RR), room units per second: only a thing rolling over the floor of a room with depth has one
+   * (the ball, kicked or flicked). Never written in a room with no depth. Ask whether it rolls with `rolling` (room.ts).
+   */
+  vz?: number;
   homeX: number;
+  /** How deep its home is (RR), with `homeX`. Missing in a room with no depth. */
+  homeZ?: number;
   /** False while eaten food is waiting to come back. */
   present: boolean;
   /** Tick at which an absent object returns. -1 when not waiting. */
@@ -253,6 +269,8 @@ export type ActionPhase = 'approach' | 'act';
 
 export interface PetState {
   x: number;
+  /** How deep into the room it stands (RR), as a thing's `z`. Missing in a room with no depth. */
+  z?: number;
   /** -1 faces left, 1 faces right. */
   facing: number;
   /** Index into CLASSES of what it is attending to. -1 before the first decision. */
@@ -336,6 +354,11 @@ export interface PetState {
    * ladder how far up it has climbed. Kept by the sim every tick, from its place; the page draws it there.
    */
   up: number;
+  /**
+   * Which way round it is going round something in its way on the floor (RR): 1 or -1, so it keeps to one side rather
+   * than dithering between the two. Missing when nothing is in its way, and always in a room with no depth.
+   */
+  round?: number;
   /** On the ladder (R1): 1 going up, -1 coming down. 0 when it is not on it. */
   ladder: number;
   /** How much of its fear the edge it is by (or just was) gave it, still to be given back (FL). 0 when none. */
@@ -344,7 +367,7 @@ export interface PetState {
    * Caution (CN; caution.ts): what it is wary of (a thing's id, or a high place, or else a spot), ticks left of how many,
    * ticks of the jolt left, and which bars it shows on. `left` 0 when it isn't.
    */
-  caution: { thing: number; place: number; x: number; left: number; total: number; flee: number; fear: boolean; pain: boolean };
+  caution: { thing: number; place: number; x: number; /** RR: the spot's depth, in a room with depth. */ z?: number; left: number; total: number; flee: number; fear: boolean; pain: boolean };
   /** Its recent rises in scared and sore, fading in about a second; which rose this tick, and which crossed the low line (bits). */
   jolt: number[];
   rose: number;
@@ -378,6 +401,11 @@ export interface PetState {
    */
   patsAsleep: number[];
   /**
+   * BT (the 11/22 plan): the ticks of the words said to it while asleep that only stirred it, the latest few; `wordsToWake`
+   * inside `wordWakeWindowSec` wake it. Missing in a save from before BT: none. Emptied when it wakes.
+   */
+  wordsAsleep?: number[];
+  /**
    * Eating the flower cures it at a rate (thirteenth pass): until this tick, each feeling marked in `cureDrives` (the ones
    * it was low in when it ate) eases a little more each second, down to `flowerCureFloor`. Quiet. -1 when not curing.
    */
@@ -394,6 +422,13 @@ export interface PetState {
   expects: Record<string, number[]>;
   /** The frown of its last disappointment: what let it down ('' for an action on nothing), the feeling, until when. */
   letDown: { kind: KindName | ''; drive: number; until: number };
+  /**
+   * What didn't work (NP, unpaid.ts): for each try at a thing ("eat critter"), how many times lately it eased nothing
+   * while it needed something, forgotten by half every `mind.unpaidForgetSec`.
+   */
+  unpaid: Record<string, number>;
+  /** The last try that paid nothing (NP): the action and the class it was at, and the tick it landed; -1s for none. */
+  judged: { verb: number; cls: number; at: number };
   /**
    * Torn between two meanings of a word it heard (pass 15): until this tick it holds still and tilts its head, then acts.
    * -1 for not.
@@ -466,6 +501,17 @@ export interface WordEntry {
    */
   heardAt?: number;
   learnedIn?: { goes: number; sec: number };
+  /**
+   * BT (Rob 11/25, its own name): when it was last said with the critter tapped, and whether that time it was said tapped
+   * again within `lang.renameWithinSec` (you insisting it is its name). Missing in saves from before BT: never.
+   */
+  tapped?: { at: number; again: boolean };
+  /**
+   * BT fixes (11/28): a word it knows for something else, said alone just before a Scold (`cry` hurt) or just after a Pat
+   * (`cry` delighted): how many goes running (each within `lang.moveWithinSec` of the last, the latest at tick `at`). From
+   * `lang.moveFromGoes` on, it moves over to being its word for that cry. Missing in saves from before: none.
+   */
+  moveGoes?: { cry: number; n: number; at: number };
 }
 
 /**
@@ -566,9 +612,21 @@ export interface Critter {
       holdUntil: number;
       /** A near-word it is asking about: the spelling heard, and the known word it took it for. A pat or scolding settles it. */
       near?: { heard: string; word: string };
+      /**
+       * BT (the 11/22 plan, change 3): a scolding opened this guess, about a word it had just carried out. A further
+       * scolding is a "no" only for an act it started after this.
+       */
+      byScold?: boolean;
     };
     /** The words it knew in the last thing the player said, and when (pass 15). */
     lastKnown: { texts: string[]; tick: number };
+    /**
+     * BT fixes (11/28): the words of the last thing said to it (not overheard), and when, so a Scold a moment later can be
+     * about them, known or not. A Scold uses them up. Missing in saves from before: nothing said.
+     */
+    lastSaid?: { texts: string[]; tick: number };
+    /** BT fixes (11/28): the words the last Pat answered (on its mind when it came), and that Pat's tick. Missing: none. */
+    patAnswered?: { texts: string[]; tick: number };
     /**
      * The words it knew that the action it began at `tick` carried out (`action` on `cls`): told "jump", it jumped. A
      * scolding right after is also about those words (pass 15: fixing a wrong word). Empty texts for none.
@@ -599,6 +657,10 @@ export interface Social {
   calledOtherAt?: number;
   /** C2: what the other just told it to do, to see whether it follows: leave a thing alone, or come over. */
   told?: { how: 'warn' | 'call'; cls: number; at: number };
+  /** LK: seconds of company added up (halving apart), for company wearing thin. Missing: none. */
+  company?: number;
+  /** LK: was the other walking last tick, as it saw it (so it counts each time it sets off)? Missing: no. */
+  sawMoving?: boolean;
 }
 
 export interface SimState {
@@ -628,6 +690,16 @@ export interface SimState {
    * at `WALL_SPOT_HEIGHT`. Only the torch goes on one. Missing in a room without (the classic room).
    */
   wallSpots?: number[];
+  /**
+   * How deep into the room each piece of the structure is (RR): the same pieces as `structure`, their depth. Only in a
+   * room with depth; missing, every piece is at depth 0.
+   */
+  structureZ?: Structure;
+  /**
+   * The place it is (HH6): its room's place id (`RoomDef.place`, the Hearth's `hearth`). Missing in a room that is no
+   * place, and in saves from before HH, which load as they always did.
+   */
+  place?: string;
   /** Is the game in view (the page visible)? The death clock only counts while it is. Headless runs are always in view. */
   seen: boolean;
   /** The thing the player is holding up by hand (dragging), or -1. It moves with the hand; the pet can't touch it. */
@@ -690,15 +762,24 @@ export type Command =
   /** Take back a pointing: the tap that opened a thing's button was about the button, not about naming the thing. */
   | { type: 'unpoint' }
   /** The player is holding a thing in the room by hand (dragging it) at x; it moves with the hand. Id -1: let go of it where it is. */
-  | { type: 'hold'; id: number; x?: number }
+  | { type: 'hold'; id: number; x?: number; /** RR: and how deep into the room, in a room with depth. */ z?: number }
   /** The game has come into view, or gone out of it (another tab, a minimised window). */
   | { type: 'seen'; on: boolean }
   /** Pick a thing up and put it down somewhere else in the room. */
-  | { type: 'move'; id: number; x: number; /** Put up on a surface: the platform's id, or a shelf (R1). */ onto?: number }
+  | {
+      type: 'move';
+      id: number;
+      x: number;
+      /** Put up on a surface: the platform's id, or a shelf (R1). */ onto?: number;
+      /** RR: how deep into the room. */ z?: number;
+      /** RR, a flick: the speed it leaves the finger at, room units a second, along the room and into it. Only a thing that rolls, put down on the floor of a room with depth, takes it. */
+      vx?: number;
+      vz?: number;
+    }
   /** Move a piece of the room's structure (R1, RL4): the stoop, the ladder or a shelf, its middle to x. */
-  | { type: 'piece'; piece: PieceName; x: number }
+  | { type: 'piece'; piece: PieceName; x: number; /** RR: how deep into the room. */ z?: number }
   /** The player's hand is in the room at x (the pointer is over the room), or has left it (null). */
-  | { type: 'hand'; x: number | null }
+  | { type: 'hand'; x: number | null; /** RR: how deep into the room. */ z?: number }
   /** Wipe one word from the pet's memory (a correction tool in the thinking panel). */
   | { type: 'forget'; word: string; who?: number }
   /** Bring another critter into the room (C1a, UI9): a newborn with no words. Never more than two. */
@@ -750,9 +831,9 @@ type SimEventOf =
   /** The jambox started playing (or started again), or stopped. */
   | { type: 'music'; tick: number; on: boolean; by: 'you' | 'it' | 'itself' }
   /** The player moved a thing. */
-  | { type: 'moved'; tick: number; kind: KindName; x: number; /** Put up on the platform. */ on: boolean; /** Put on a shelf (R1). */ shelf?: 'high' | 'low'; /** Put in a wall spot's ring (H1: the torch). */ wall?: boolean }
+  | { type: 'moved'; tick: number; kind: KindName; x: number; /** RR: how deep, in a room with depth. */ z?: number; /** Put up on the platform. */ on: boolean; /** Put on a shelf (R1). */ shelf?: 'high' | 'low'; /** Put in a wall spot's ring (H1: the torch). */ wall?: boolean }
   /** The player moved a piece of the room's structure (R1). */
-  | { type: 'pieceMoved'; tick: number; piece: PieceName; x: number }
+  | { type: 'pieceMoved'; tick: number; piece: PieceName; x: number; z?: number }
   /** The player tapped a thing it can't see from where it is (thirteenth pass): no point was made, and any earlier one is gone. */
   | { type: 'unseen'; tick: number; kind: KindName }
   /** The plant grew to its next stage, or was cut back to a sprout. */

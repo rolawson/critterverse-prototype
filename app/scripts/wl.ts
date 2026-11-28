@@ -168,7 +168,7 @@ function sight(): void {
   const reach = (s: SimState): number => {
     const me = s.critters[0];
     let d = 0;
-    while (d < 400 && inSight(s, me, me.pet.x + d + 1)) d++;
+    while (d < 400 && inSight(s, me, { x: me.pet.x + d + 1 })) d++;
     return d;
   };
   const cases: [string, (s: SimState) => void][] = [

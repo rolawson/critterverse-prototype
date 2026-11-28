@@ -36,5 +36,6 @@
   "Ball|picked up the ball|distress|drives": -0.02,
   "Ball|carried the ball about|distress|drives": -0.02,
   "Water urn|drank the warm water|tiredness|sleepy": 0.03,
-  "Fountain|hearing the fountain|tiredness|nearby": 0.003
+  "Fountain|hearing the fountain|tiredness|nearby": 0.003,
+  "Build-up|hunger": 0.002
 }

@@ -12,6 +12,8 @@
 import { LEAVE } from './base.ts';
 import { spokenTo } from './gesture.ts';
 import { freshness } from './mind.ts';
+import type { Spot } from './place.ts';
+import { apart, depthOf, spotOf } from './place.ts';
 import { surfaceOf } from './room.ts';
 import { getUsedTo, usedTo } from './used.ts';
 import type { Critter, SimState, VerbName, WorldObject } from './types.ts';
@@ -41,7 +43,7 @@ export function cameDownFrom(me: Critter, perch: number): void {
   const c = me.genome.caution;
   if (!(c.lastsSec > 0) || wary(me)) return;
   // (No jolt: it starts where the jolt would have ended. Shown on the scared bar, heights being the matter.)
-  start(me, { thing: -1, place: placeOf(perch), x: me.pet.x }, 1, true, false, false);
+  start(me, { thing: -1, place: placeOf(perch), ...spotOf(me.pet) }, 1, true, false, false);
 }
 
 /** The ladder is the high shelf's. */
@@ -53,6 +55,8 @@ interface Source {
   thing: number;
   place: number;
   x: number;
+  /** RR: the spot's depth, in a room with depth. */
+  z?: number;
 }
 
 function start(me: Critter, from: Source, strength: number, fear: boolean, pain: boolean, jolt: boolean, lastsSec = me.genome.caution.lastsSec): void {
@@ -70,8 +74,19 @@ function start(me: Critter, from: Source, strength: number, fear: boolean, pain:
 export function toldOff(s: SimState, me: Critter, id: number, ev: SimEvent[]): void {
   const c = me.genome.caution;
   if (!(c.lastsSec > 0) || !(c.toldSec > 0) || me.pet.asleep) return;
-  start(me, { thing: id, place: FLOOR, x: me.pet.x }, 1, false, false, true, c.toldSec);
+  start(me, { thing: id, place: FLOOR, ...spotOf(me.pet) }, 1, false, false, true, c.toldSec);
   if (me.pet.holding === id) letGo(s, me, ev);
+}
+
+/**
+ * It walks away from the other critter, one it doesn't like, coming close (LK): it moves away for `sec`, as in a jolt, with
+ * no hurt or fright in it, and then it's over (no wary fade). Shown on the scared bar, as a Wag's is.
+ */
+export function walkAway(s: SimState, me: Critter, id: number, sec: number, _ev: SimEvent[]): void {
+  if (!(me.genome.caution.lastsSec > 0) || me.pet.asleep) return;
+  const t = ticksOf(sec);
+  me.pet.caution = { thing: id, place: FLOOR, ...spotOf(me.pet), left: t, total: t, flee: t, fear: false, pain: false };
+  scheduleRedecide(s, me, 1 / TICK_HZ);
 }
 
 /** None: nothing left of it. (Never null: a save is plain numbers.) */
@@ -106,13 +121,19 @@ function waits(me: Critter): boolean {
   return me.pet.asleep || me.pet.startled;
 }
 
-/** Where the source is now; null if it is gone. */
-export function sourceX(s: SimState, me: Critter): number | null {
+/** Where the source is now (RR: a spot on the floor, with its depth in a room that has one); null if it is gone. */
+export function sourceSpot(s: SimState, me: Critter): Spot | null {
   const c = me.pet.caution;
   if (!wary(me)) return null;
-  if (c.thing >= 0) return thingById(s, me, c.thing)?.x ?? null;
-  if (c.place !== FLOOR) return surfaceOf(s, c.place)?.mid ?? null;
-  return c.x;
+  if (c.thing >= 0) {
+    const thing = thingById(s, me, c.thing);
+    return thing ? spotOf(thing) : null;
+  }
+  if (c.place !== FLOOR) {
+    const place = surfaceOf(s, c.place);
+    return place ? spotOf({ x: place.mid, z: place.z }) : null;
+  }
+  return spotOf(c);
 }
 
 function thingById(s: SimState, me: Critter, id: number): WorldObject | null {
@@ -125,7 +146,7 @@ function thingById(s: SimState, me: Critter, id: number): WorldObject | null {
 /** What the jolt came from: what the code says, else what it was acting on in the last few seconds, else the spot. */
 function sourceFor(s: SimState, me: Critter): Source {
   const b = me.pet.blame;
-  const none = { thing: -1, place: FLOOR, x: me.pet.x };
+  const none = { thing: -1, place: FLOOR, ...spotOf(me.pet) };
   if (b.thing >= 0 || b.place !== FLOOR) return { ...none, ...b };
   const acted = me.pet.actedOnThing;
   if (acted.id >= 0 && s.tick - acted.tick <= ticksOf(me.genome.caution.blameSec)) return { ...none, thing: acted.id };
@@ -159,7 +180,7 @@ export function tickCaution(s: SimState, me: Critter, ev: SimEvent[]): void {
   const c = pet.caution;
   if (!wary(me)) return;
   // (Its source gone, eaten or taken away: over.)
-  if (sourceX(s, me) === null) {
+  if (sourceSpot(s, me) === null) {
     pet.caution = noCaution();
     return;
   }
@@ -231,9 +252,12 @@ export function waryLook(s: SimState, me: Critter, obj: WorldObject): number {
  */
 function roundIt(s: SimState, me: Critter, obj: WorldObject): boolean {
   const c = me.pet.caution;
-  const x = sourceX(s, me);
-  if (c.fear || c.pain || !fleeing(me) || x === null || me.pet.perch !== FLOOR) return false;
-  return Math.abs(obj.x - x) <= me.genome.caution.near || (obj.x - x) * (me.pet.x - x) < 0;
+  const from = sourceSpot(s, me);
+  if (c.fear || c.pain || !fleeing(me) || from === null || me.pet.perch !== FLOOR) return false;
+  // (RR: on the far side of it is the half of the floor beyond it, seen from where it stands.)
+  const dz = depthOf(from);
+  const beyond = (obj.x - from.x) * (me.pet.x - from.x) + (depthOf(obj) - dz) * (depthOf(me.pet) - dz);
+  return apart(obj, from) <= me.genome.caution.near || beyond < 0;
 }
 
 /** What Caution adds to this action's score: away in the jolt; less with the source, and back from it, in the fade. */
@@ -242,8 +266,8 @@ export function waryDo(s: SimState, me: Critter, obj: WorldObject | null, v: num
   const g = me.genome.caution;
   const verb = VERBS[v] as VerbName;
   const asked = !!obj && spokenTo(s, me, obj.cls);
-  const x = sourceX(s, me);
-  const near = x !== null && Math.abs(x - me.pet.x) <= g.near && sameLevel(s, me);
+  const from = sourceSpot(s, me);
+  const near = from !== null && apart(from, me.pet) <= g.near && sameLevel(s, me);
   if (v === LEAVE) return asked ? 0 : fleeing(me) ? (near || me.pet.perch !== FLOOR ? g.flee : 0) : near ? g.back * fadeNow(me) : 0;
   // (In the jolt, up high, it doesn't come down: it steps back from the edge.)
   if (verb === 'descend') return fleeing(me) ? -g.act : 0;
@@ -263,11 +287,16 @@ function sameLevel(s: SimState, me: Critter): boolean {
   return true;
 }
 
-/** Which way is away from the source, if it is fleeing it on the floor; 0 if not. */
+/** What it is fleeing on the floor, if it is: the spot to go straight away from (RR). Null if not. */
+export function fleeFrom(s: SimState, me: Critter): Spot | null {
+  if (!fleeing(me) || me.pet.perch !== FLOOR) return null;
+  return sourceSpot(s, me);
+}
+
+/** Which way along the room is away from the source, if it is fleeing it on the floor; 0 if not. */
 export function awayFrom(s: SimState, me: Critter): number {
-  if (!fleeing(me) || me.pet.perch !== FLOOR) return 0;
-  const x = sourceX(s, me);
-  return x === null ? 0 : me.pet.x >= x ? 1 : -1;
+  const from = fleeFrom(s, me);
+  return from === null ? 0 : me.pet.x >= from.x ? 1 : -1;
 }
 
 /** How many times as fast it walks: a bit faster while it flees. */

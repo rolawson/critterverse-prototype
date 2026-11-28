@@ -787,6 +787,8 @@ interface G {
   gap: number;
   lift: number;
   my?: number;
+  /** The 3D critter (pass 3D) has real eyes: an open eye is left to it, and only what sits round the eye is drawn. */
+  eyes3d?: boolean;
 }
 
 const INK = '#3a2a22';
@@ -1415,7 +1417,12 @@ function drawEye(g: G, side: number, ex: number, lx: number, ly: number): void {
   // Open: a glossy dark eye, cut flat on top by a lid when it is heavy, slanted when it is glaring.
   const lid = rig.lid;
   c.save();
-  if (lid > 0.02) {
+  if (g.eyes3d) {
+    // Nothing: the 3D critter has the eye, the lid and the shine itself.
+    c.beginPath();
+    c.rect(0, 0, 0, 0);
+    c.clip();
+  } else if (lid > 0.02) {
     const lidY = ey - er * 1.25 + er * 2.5 * lid;
     const tilt = rig.lidTilt * er;
     const outer = lidY - tilt;
@@ -2434,4 +2441,73 @@ export function drawStateMark(ctx: CanvasRenderingContext2D, state: PuppetState 
       break;
   }
   ctx.restore();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// For the 3D critter (pass 3D, research/3d-prototype.md): the same rig, face and marks, so the two can't drift apart.
+//
+// The 3D critter is built from shapes (view3d/critter3d.ts) but takes every number of its pose from `rigFor`, has its
+// face painted on by `drawFace`'s parts, and shows the printed marks on a card that faces the camera. Nothing here
+// changes what the flat puppet draws.
+
+export type PuppetRig = Rig;
+export type PuppetArm = Arm;
+export type PuppetHandTo = HandTo;
+
+/** What a pose does to the body, the face and the arms, facing right (the 3D critter turns itself). */
+export function puppetRig(pose: PuppetPose): PuppetRig {
+  return rigFor(pose, 1);
+}
+
+/** Does a 3D eye show this pose's eye on that side (-1 its left as you look at it, 1 its right)? If not, it is painted. */
+export function eyeIsSolid(rig: PuppetRig, side: number): boolean {
+  return rig.eyes === 'open' || (rig.eyes === 'wince' && side !== 1);
+}
+
+function gFor(ctx: CanvasRenderingContext2D, look: PartsLook, pose: PuppetPose, rig: Rig, plain: boolean): G {
+  const u = look.size;
+  const R = 50 * u;
+  // Plain: the body as it is at rest, its middle at the origin. The 3D critter squashes and lifts the body itself.
+  const rx = plain ? R : R * rig.sx;
+  const ry = plain ? R * look.roundness : R * look.roundness * rig.sy;
+  const lift = plain ? 0 : rig.lift * u + (pose.lift ?? 0);
+  const cy = plain ? 0 : -ry - lift;
+  const er = 9.5 * look.eyeSize * u * rig.eyeScale;
+  const g: G = { c: ctx, l: look, u, cx: 0, cy, rx, ry, f: 1, t: pose.time, rig, line: shade(look.body, -0.42), faceX: 0, eyeY: cy - ry * 0.08, er, gap: rx * 0.36, lift };
+  g.my = g.eyeY + er * 1.7;
+  return g;
+}
+
+/**
+ * Paint the face for the 3D critter: brows, blush, the mouth, and any eye a 3D eye can't show (shut, screwed up, wide,
+ * glazed, spiral). In puppet pixels with the middle of the body at the origin and y down, the face seen from the front.
+ */
+export function drawPuppetFace(ctx: CanvasRenderingContext2D, look: PartsLook, pose: PuppetPose): void {
+  const rig = rigFor(pose, 1);
+  const g = gFor(ctx, look, pose, rig, true);
+  g.eyes3d = true;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  drawFace(g);
+  ctx.restore();
+}
+
+/**
+ * Draw only the printed marks of a pose (z's, tears, sparkles, the thought of food, a rain cloud), where the flat puppet
+ * has them. In puppet pixels with the middle of its feet at the origin and y down.
+ */
+export function drawPuppetMarks(ctx: CanvasRenderingContext2D, look: PartsLook, pose: PuppetPose): void {
+  const rig = rigFor(pose, 1);
+  const g = gFor(ctx, look, pose, rig, false);
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  drawExtras(g, pose);
+  ctx.restore();
+}
+
+/** Does this pose have any printed marks at all? (So the 3D critter needn't redraw an empty card.) */
+export function hasMarks(pose: PuppetPose): boolean {
+  return pose.state !== 'content' || pose.action === 'jumping' || pose.action === 'eating' || pose.action === 'swatting' || !!pose.wondering;
 }

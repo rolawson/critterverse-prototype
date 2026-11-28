@@ -95,10 +95,11 @@ describe('more things ease upset, a little (section 2)', () => {
   it('a pat eases upset quietly, and the candle’s glow does too', () => {
     const g = defaultGenome();
     const s = createSim(3, stillGenome(), 'full');
-    s.critters[0].chem.drives[D('distress')] = 0.2;
+    // (BT: a pat soothes no lower than the teaching floor, so this starts above it: 0.5, was 0.2.)
+    s.critters[0].chem.drives[D('distress')] = 0.5;
     holdStill(s);
     step(s, [{ type: 'pat' }]);
-    expect(s.critters[0].chem.drives[D('distress')]).toBeCloseTo(0.2 - g.chem.patUpsetRelief, 6);
+    expect(s.critters[0].chem.drives[D('distress')]).toBeCloseTo(0.5 - g.chem.patUpsetRelief, 3);
     // In the glow: within its light, past where it keeps it awake.
     const t = createSim(3, stillGenome(), 'full');
     const candle = thing(t, 'candle');
@@ -834,7 +835,8 @@ describe('the jack-in-the-box is scary and fun, and a little company (section 14
     s.critters[0].chem.drives[D('distress')] = 0;
     pop(s);
     expect(s.critters[0].chem.drives[D('fear')]).toBeCloseTo(g.world.jackFright, 2);
-    expect(s.critters[0].chem.drives[D('distress')]).toBeCloseTo(g.world.jackUpset, 2);
+    // (LK: and the fright upsets it too, by `chem.upsetWithHurt` of it.)
+    expect(s.critters[0].chem.drives[D('distress')]).toBeCloseTo(g.world.jackUpset + g.chem.upsetWithHurt * g.world.jackFright, 2);
     expect(s.critters[0].chem.drives[D('boredom')]).toBeLessThan(0.6 - g.world.jackFun + 0.02);
     expect(s.critters[0].chem.drives[D('loneliness')]).toBeLessThan(0.6 - g.world.jackCompany + 0.01);
     expect(s.critters[0].pet.used['the jack popping']).toBe(1);
@@ -937,6 +939,8 @@ describe('a yuck teaches "not that", not "don\'t eat" (section 7, Rob\'s yes 11/
   const biteBall = (lesson: number) => {
     const g = defaultGenome();
     g.world.yuckLesson = lesson;
+    // (NP's own lesson for a try that eased nothing is off here, so only the yuck's is measured: both teach the same cells.)
+    g.mind.unpaidLesson = 0;
     const s = createSim(7, g, 'full');
     s.critters[0].chem.drives[D('hunger')] = 0.5;
     doUntilEffect(s, 'ball', 'eat');

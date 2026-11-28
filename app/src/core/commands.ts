@@ -5,21 +5,21 @@
 import { driftDrive, injectPunishment, injectReward, raiseDrive, reduceDrive } from './chemistry.ts';
 import { lowMods } from './low.ts';
 import { CRITTER, otherOf } from './others.ts';
-import { actionInFocus, aimedAtOther, aimedAtSelf, confirmPending, denyPending, echoFor, forgetWord, hear, pendingLive, startListening, startsKnown } from './language.ts';
+import { actionInFocus, aimedAtOther, aimedAtSelf, confirmPending, denyPending, echoFor, forgetWord, hear, pairScoldWord, pendingLive, sameScoldedAct, startListening, startsKnown } from './language.ts';
 import type { Critter, Command, DriveName, SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ, VERBS } from './types.ts';
 import { beginAction } from './action.ts';
 import { COME, DELIGHTED, DISTRESS, EAT, FOOD, HURT, LONELINESS, SLEEP, WAIT, WAKE_UP, secToTicks } from './base.ts';
 import { backCryWords, correctWord, cryWordsSaid, quietYelps } from './cries.ts';
 import { eachLiving, forCritter, living, say, scheduleRedecide, selectedCritter, targetOf } from './critters.ts';
-import { holdByHand, letGo, movePiece, moveThing } from './movement.ts';
+import { holdByHand, homeHere, letGo, movePiece, moveThing } from './movement.ts';
 import { LADDER } from './world.ts';
 import { addCritter, sawPatted } from './pair.ts';
 import { endCaution, toldOff } from './caution.ts';
-import { clampRoom, objectOfClass, onSurfaceX, perchOf, setState, worldGenome } from './room.ts';
+import { clampRoom, objectOfClass, onSurfaceX, perchOf, putOnFloor, putOnSurface, setDepth, setState, worldGenome } from './room.ts';
 import { COMES, dropGesture, noticed, rollGesture, wasSnap } from './gesture.ts';
 import { catchEye, inSight } from './sight.ts';
-import { patWhileAsleep } from './sleep.ts';
+import { patWhileAsleep, wordWhileAsleep } from './sleep.ts';
 import { squeak } from './things/doll.ts';
 import { switchLamp } from './things/light.ts';
 import { pressJambox } from './things/music.ts';
@@ -75,7 +75,7 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       // The other one, if it can see it, takes the tap as a point at this critter: what you say next is its name (MC2).
       // (TU: for its ears only. It doesn't draw its eye, so it no longer comes over: decide.ts.)
       for (const other of living(s)) {
-        if (other !== me && inSight(s, other, me.pet.x)) forCritter(other, ev, () => pointedAt(s, other, CRITTER, ev));
+        if (other !== me && inSight(s, other, me.pet)) forCritter(other, ev, () => pointedAt(s, other, CRITTER, ev));
       }
       break;
     }
@@ -96,7 +96,7 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       if (typeof c.on === 'boolean') s.seen = c.on;
       break;
     case 'hold':
-      holdByHand(s, c.id, c.x, ev);
+      holdByHand(s, c.id, c.x, ev, c.z);
       break;
     case 'hand': {
       // The player's hand comes into the room (the pointer is over it), moves about in it, or leaves.
@@ -106,17 +106,18 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
         hand.present = false;
       } else if (typeof c.x === 'number' && Number.isFinite(c.x)) {
         hand.present = true;
-        hand.x = clampRoom(s, c.x);
-        hand.homeX = hand.x;
+        // (RR: anywhere over the floor, in a room with depth.)
+        putOnFloor(s, hand, c.x, typeof c.z === 'number' && Number.isFinite(c.z) ? c.z : undefined);
+        homeHere(hand);
         hand.vx = 0;
       }
       break;
     }
     case 'move':
-      moveThing(s, c.id, c.x, c.onto, ev);
+      moveThing(s, c.id, c.x, c.onto, ev, c.z, c.vx, c.vz);
       break;
     case 'piece':
-      movePiece(s, c.piece, c.x, ev);
+      movePiece(s, c.piece, c.x, ev, c.z);
       break;
     case 'toggle':
       toggleThing(s, c.id, ev);
@@ -167,22 +168,35 @@ function forIt(s: SimState, me: Critter, text: string): boolean {
  * genome's). The one feeling each is about goes through the body's reward or punishment, as it always did: loneliness eased
  * (a pat, your voice, `lead`), upset raised (a scolding). Every other feeling, and a sign the other way, is quiet, like a
  * drift. `answers` is how much it counts in a low state. Returns the reward or punishment released by the lead feeling.
+ * (BT, the teaching floor: a quiet easing brings a feeling no lower than `chem.soothedFloor`, and does nothing below it.
+ * Loneliness, the pat's own reward, is eased as it always was. An easing lands in full; a rise goes through the harm dial.)
  */
 function applyYou(s: SimState, me: Critter, changes: DriveChanges, answers: number, source: string, lead: number = LONELINESS): number {
   let released = 0;
+  const floor = me.genome.chem.soothedFloor;
   for (let d = 0; d < DRIVES.length; d++) {
     const v = changes[DRIVES[d] as DriveName];
     if (!v) continue;
     if (d === lead && lead === LONELINESS && v < 0) released += reduceDrive(s, me, d, -v * answers, source);
     else if (d === lead && lead === DISTRESS && v > 0) released += raiseDrive(s, me, d, v * answers, source);
-    else driftDrive(me, d, v * answers);
+    else if (v < 0 && d !== LONELINESS) {
+      const room = me.chem.drives[d] - floor;
+      if (room > 0) driftDrive(me, d, -Math.min(room, -v * answers));
+    } else driftDrive(me, d, v * answers);
   }
   return released;
 }
 
-/** Your voice is company, whoever the words were for (EM: its numbers are Rob's if he set them). */
-function voiceCompany(s: SimState, me: Critter): void {
-  applyYou(s, me, youChanges('voice', { loneliness: -me.genome.chem.voiceLonelinessRelief }), 1, 'your voice');
+/**
+ * Your voice is company, whoever the words were for (EM: its numbers are Rob's if he set them). Said to it, it is being
+ * taught (BT, Rob 11/23): it soothes lonely, bored, tired, scared and upset, never sore. Overheard, only the company.
+ */
+function voiceCompany(s: SimState, me: Critter, toIt = false): void {
+  const c = me.genome.chem;
+  const base = toIt
+    ? { loneliness: -c.voiceLonelinessRelief, boredom: -c.voiceBoredomRelief, tiredness: -c.voiceTirednessRelief, fear: -c.voiceFearRelief, distress: -c.voiceUpsetRelief }
+    : { loneliness: -c.voiceLonelinessRelief };
+  applyYou(s, me, youChanges('voice', base), 1, 'your voice');
 }
 
 /** It hears what the player said. */
@@ -204,22 +218,36 @@ function heardSaid(s: SimState, me: Critter, text: string, ev: SimEvent[]): void
   const calledBefore = notThat >= 0 ? me.brain.heardNoun[notThat] : 0;
   const before = ev.length;
   // It hears the words first, then enjoys the company (so "lonely" is heard while it is still lonely).
+  const asleep = me.pet.asleep;
   const loudest = hear(s, me, text, ev);
   if (notThat >= 0) me.brain.heardNoun[notThat] = calledBefore;
-  voiceCompany(s, me);
+  voiceCompany(s, me, true);
   // Asleep, a command it knows (its name included) is a call to get up first: "Spot, eat!" wakes it, and the
   // command is still ringing when it is up.
-  if (me.pet.asleep) {
+  let stirOnly = false;
+  if (asleep) {
     let call = 0;
     for (let v = 0; v < VERBS.length; v++) if (v !== SLEEP && v !== WAKE_UP) call = Math.max(call, me.brain.heardVerb[v]);
     if (call > me.brain.heardVerb[WAKE_UP]) me.brain.heardVerb[WAKE_UP] = call;
+    // (BT, the 11/22 plan: any other word, "sleep" or one it doesn't know, only stirs it, so "sleep" can be taught while
+    // it sleeps; a second inside `wordWakeWindowSec` wakes it, and it gets up: no thinking again over that.)
+    if (!(me.brain.heardVerb[WAKE_UP] > 0)) {
+      stirOnly = true;
+      wordWhileAsleep(s, me, ev);
+    }
   }
   const heardEvent = ev.slice(before).find((e) => e.type === 'heard');
   if (heardEvent && heardEvent.type === 'heard' && !me.pet.asleep) say(s, me, echoFor([...answered, ...heardEvent.words]), ev);
-  // If any of it meant something, stop and think again. Asleep, anything said stirs it.
-  if (loudest >= g.lang.reactAbove || me.pet.asleep) scheduleRedecide(s, me, g.brain.reactionSec);
+  // If any of it meant something, stop and think again. Asleep, a word it knows for something to do stirs it up.
+  if (!stirOnly && (loudest >= g.lang.reactAbove || asleep)) scheduleRedecide(s, me, g.brain.reactionSec);
   // Torn about a word (pass 15): it holds still with its head tilted, and acts when that's over.
   if (me.pet.tiltUntil > s.tick) scheduleRedecide(s, me, (me.pet.tiltUntil - s.tick) / TICK_HZ);
+}
+
+/** What a pat does to the feelings: Rob's numbers if he set them, else the genome's (BT: no longer tiredness). */
+export function patChanges(g: Critter['genome']): DriveChanges {
+  const c = g.chem;
+  return youChanges('pat', { loneliness: -c.patLonelinessRelief, tiredness: -c.patTirednessRelief, fear: -c.patFearRelief, distress: -c.patUpsetRelief, pain: -c.patSoreRelief, boredom: -c.patBoredomRelief });
 }
 
 /** The player pats it. */
@@ -228,6 +256,8 @@ function patted(s: SimState, me: Critter, ev: SimEvent[]): void {
   // A pat that answers a word ("yes, that") is not a surprise: it won't make the pet cry out.
   // The answer is worked out before the pat eases its loneliness, so "lonely" can still be confirmed.
   const answering = pendingLive(s, me);
+  // (BT fixes, 11/28: the words this Pat answers. Said again straight after, they are the lesson going on, not its praise word.)
+  me.lang.patAnswered = { texts: answering ? [...me.lang.pending.texts] : [], tick: s.tick };
   const confirmed = answering ? confirmPending(s, me, ev) : [];
   if (answering) quietYelps(s, me);
   // Mostly a drive reducer (company eases loneliness), plus a small reward that is always there so teaching feels
@@ -236,8 +266,9 @@ function patted(s: SimState, me: Critter, ev: SimEvent[]): void {
   // teaches as strongly as before and a calm pat still doesn't make it squeal.
   const answers = lowMods(me).answers;
   // (EM: Rob's own numbers for what a pat does, over the genome's, each feeling he set or added: loneliness eased is the
-  // reward and the rest is quiet, as it was. The game's own: lonely, tired, scared and upset, a pat soothes.)
-  const fromDrive = applyYou(s, me, youChanges('pat', { loneliness: -g.chem.patLonelinessRelief, tiredness: -g.chem.patTirednessRelief, fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief }), answers, 'a pat');
+  // reward and the rest is quiet, as it was. The game's own since BT, Rob 11/23: sore, lonely, bored, scared and upset, a
+  // pat soothes; tired, no longer.)
+  const fromDrive = applyYou(s, me, patChanges(g), answers, 'a pat');
   injectReward(me, g.chem.patRewardFloor * answers);
   me.pet.lastPattedAt = s.tick;
   // (CN: a pat ends its Caution.)
@@ -256,18 +287,22 @@ function scolded(s: SimState, me: Critter, ev: SimEvent[]): void {
   const g = me.genome;
   if (pendingLive(s, me)) quietYelps(s, me);
   const answers = lowMods(me).answers;
-  // (EM: Rob's own numbers for what a scolding does: upset raised is the punishment, the rest is quiet.)
-  const fromDrive = applyYou(s, me, youChanges('scold', { distress: g.chem.scoldDistress }), answers, 'a scolding', DISTRESS);
+  // (EM: Rob's own numbers for what a scolding does: upset raised is the punishment, the rest is quiet. BT, Rob 11/23: a
+  // scold eases tired.)
+  const fromDrive = applyYou(s, me, youChanges('scold', { distress: g.chem.scoldDistress, tiredness: -g.chem.scoldTirednessRelief }), answers, 'a scolding', DISTRESS);
   injectPunishment(me, g.chem.scoldPunishmentFloor * answers);
   me.pet.lastScoldedAt = s.tick;
   backCryWords(s, me, HURT);
   ev.push({ type: 'punishment', tick: s.tick, amount: fromDrive + g.chem.scoldPunishmentFloor * answers, source: 'a scolding' });
+  // A word said just before the scolding counts toward its scold word (BT, "no": Rob 11/25), and is settled: it doesn't
+  // go off guessing what it means. (It is "no, not that" to whatever else it was taken for.)
+  const paired = pairScoldWord(s, me, ev);
   // If a word is still on its mind, the scolding also means "no, that's not what it means",
-  // and it won't try the same thing again for a while.
-  if (pendingLive(s, me)) {
-    denyPending(s, me);
-    me.brain.tried[actionInFocus(s, me)] += g.lang.triedStep;
-  }
+  // and it won't try the same thing again for a while. (BT: not the act a scolding has just opened the guess about.)
+  if (pendingLive(s, me) && !sameScoldedAct(me)) denyPending(s, me);
+  if ((paired.length > 0 || pendingLive(s, me)) && !sameScoldedAct(me)) me.brain.tried[actionInFocus(s, me)] += g.lang.triedStep;
+  // (BT fixes: a word the scolding paired toward its scold word is about the scolding, not a word it carried out wrongly.)
+  if (paired.length > 0) me.lang.actedOn.texts = me.lang.actedOn.texts.filter((t) => !paired.includes(t));
   // Right after it carried out a word it knows, the scolding is about the word too (pass 15).
   correctWord(s, me, ev);
   // A scolding stops it in its tracks.
@@ -280,7 +315,7 @@ function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[], how: '
   // You can only point at something that is there, and (thirteenth pass, Rob) that it can see from where it is. A tap
   // on a thing out of its sight makes no point and takes back any earlier one; the page says it can't see that.
   const target = Number.isInteger(cls) && cls >= 0 && cls < CLASSES.length ? objectOfClass(s, me, cls) : null;
-  if (target && !inSight(s, me, target.x)) {
+  if (target && !inSight(s, me, target)) {
     if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
     me.brain.pointed.fill(0);
     ev.push({ type: 'unseen', tick: s.tick, kind: target.kind });
@@ -298,7 +333,7 @@ function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[], how: '
   const answering = me.brain.drawn === COMES && fresh >= STILL_COMING;
   const again = how !== 'name' && (answering || (fresh >= SAME_GESTURE && (how === 'tap' || wasSnap(me.brain.drawn))));
   if (!again) dropGesture(me);
-  if (how !== 'name' && !again) me.brain.drawn = rollGesture(s, me, how, target.x);
+  if (how !== 'name' && !again) me.brain.drawn = rollGesture(s, me, how, target);
   me.brain.pointed.fill(0);
   me.brain.shown.fill(0);
   me.brain.pointed[cls] = again && how === 'snap' && !answering ? fresh : 1;
@@ -338,7 +373,7 @@ function wagged(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void {
   if (!target) return;
   me.brain.pointed.fill(0);
   me.brain.shown.fill(0);
-  if (!inSight(s, me, target.x)) {
+  if (!inSight(s, me, target)) {
     ev.push({ type: 'unseen', tick: s.tick, kind: target.kind });
     return;
   }
@@ -478,7 +513,7 @@ function handFeed(s: SimState, me: Critter, ev: SimEvent[]): void {
   const food = objectOfClass(s, me, FOOD);
   if (!food) return;
   // (On the ladder its paws are busy: the food is put down at the ladder's foot instead. R1.)
-  if (me.pet.perch === LADDER) return moveThing(s, food.id, me.pet.x, undefined, ev);
+  if (me.pet.perch === LADDER) return moveThing(s, food.id, me.pet.x, undefined, ev, me.pet.z);
   // Picking the food up was about getting it, not naming it: nothing is singled out any more.
   if (pendingLive(s, me) && !me.lang.pending.guessing) me.lang.pending.until = -1;
   // If it was guessing what a word means, the guessing is set aside while it eats from your hand: the clock stops for
@@ -500,10 +535,12 @@ function handFeed(s: SimState, me: Critter, ev: SimEvent[]): void {
   food.vx = 0;
   food.x = clampRoom(s, pet.x + pet.facing * me.genome.body.reach * 0.5);
   if (Math.abs(food.x - pet.x) < 1) food.x = clampRoom(s, pet.x - pet.facing * me.genome.body.reach * 0.5);
+  setDepth(s, food, pet.z);
   // (Up on the platform, what it doesn't finish is left up there.)
   const perch = perchOf(s, me);
   food.on = perch ? perch.id : -1;
-  if (perch) food.x = onSurfaceX(s, perch, food.x);
+  if (perch?.area) putOnSurface(s, perch, food, food.x);
+  else if (perch) food.x = onSurfaceX(s, perch, food.x);
   pet.previousAction = pet.action;
   pet.attention = FOOD;
   pet.action = EAT;

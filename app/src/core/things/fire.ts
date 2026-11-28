@@ -9,6 +9,7 @@
 // left alone it settles at tepid, not cold; the turning fan chills it as the torch heats it; and the bowl fills in your
 // hand, held by it.
 
+import { apart } from '../place.ts';
 import type { SimEvent, SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import { secToTicks } from '../base.ts';
@@ -23,13 +24,13 @@ const STALE_BY = 0.15;
 /** Is a lit torch within `lightsWithin` steps of this thing, along the room? */
 export function torchNear(s: SimState, o: WorldObject): boolean {
   const within = worldGenome(s).heat.lightsWithin;
-  return s.objects.some((t) => t.present && t.kind === 'torch' && t.state === 'lit' && t.id !== o.id && Math.abs(t.x - o.x) <= within);
+  return s.objects.some((t) => t.present && t.kind === 'torch' && t.state === 'lit' && t.id !== o.id && apart(t, o) <= within);
 }
 
 /** Is the fan turning within `fanChillsWithin` steps of this thing, along the room (HC)? */
 export function fanNear(s: SimState, o: WorldObject): boolean {
   const fan = fanOf(s);
-  return !!fan && fan.present && fanTurning(fan) && Math.abs(fan.x - o.x) <= worldGenome(s).heat.fanChillsWithin;
+  return !!fan && fan.present && fanTurning(fan) && apart(fan, o) <= worldGenome(s).heat.fanChillsWithin;
 }
 
 /** Rob lights the torch, or puts it out (its button). */
@@ -83,7 +84,7 @@ export function tickFire(s: SimState, ev: SimEvent[]): void {
     if (!bowl.present || bowl.kind !== 'soup') continue;
     const held = s.critters.some((c) => c.pet.holding === bowl.id);
     const yours = s.youHold === bowl.id;
-    const pot = pots.find((p) => (yours || p.on === bowl.on) && Math.abs(p.x - bowl.x) <= h.fillRange);
+    const pot = pots.find((p) => (yours || p.on === bowl.on) && apart(p, bowl) <= h.fillRange);
     const stale = yours && !!pot && Math.abs((bowl.temp ?? MIDDLE) - cauldronSoup(s, pot)) > STALE_BY;
     if ((bowl.state !== 'empty' && !stale) || held || !pot) {
       delete bowl.fillsAt;

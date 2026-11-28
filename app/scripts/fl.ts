@@ -73,7 +73,7 @@ function one(seed: number, taught: boolean): Run {
         const w = i < WORDS.length ? WORDS[i] : null;
         const c = w ? CLASSES.indexOf(w.cls) : -1;
         if (phase === 0) {
-          const ready = !w || s.objects.some((o) => o.cls === c && o.present && inSight(s, me(), o.x));
+          const ready = !w || s.objects.some((o) => o.cls === c && o.present && inSight(s, me(), o));
           if (!ready) at++;
           else {
             if (w) commands.push({ type: 'point', cls: c });

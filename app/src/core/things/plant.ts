@@ -1,6 +1,7 @@
 // The plant and the water (thirteenth pass): how it grows, the flower's cure, using a drink, watering the plant, and the
 // plant under a window.
 
+import { depthOf } from '../place.ts';
 import { driftDrive } from '../chemistry.ts';
 import { mend } from '../health.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
@@ -14,7 +15,7 @@ import { afterFlower, dropFruit, fruitStepSec, growsNow } from './fruit.ts';
 /** How fast the plant grows right now: faster under a window, faster watered (Rob), both at once their product. */
 export function plantGrowRate(s: SimState, plant: WorldObject): number {
   const w = worldGenome(s).world;
-  return (underWindow(s.room, plant.x) >= 0 ? w.plantWindowTimes : 1) * (s.plant.wateredUntil > s.tick ? w.plantWaterTimes : 1);
+  return (underWindow(s.room, plant.x, depthOf(plant)) >= 0 ? w.plantWindowTimes : 1) * (s.plant.wateredUntil > s.tick ? w.plantWaterTimes : 1);
 }
 
 /** Is the plant watered now (for the next few minutes)? */
@@ -115,6 +116,6 @@ export function water(s: SimState, maker: Critter | null, urn: WorldObject, ev: 
 
 /** You put the plant under a window: it glimmers there, a hint for you (the critter can't move the pot). Pays nothing. */
 export function plantAtWindow(s: SimState, plant: WorldObject, ev: SimEvent[]): void {
-  const win = underWindow(s.room, plant.x);
+  const win = underWindow(s.room, plant.x, depthOf(plant));
   if (win >= 0) glimmer(s, null, 'plant and window', [plant.id], win, false, ev);
 }
