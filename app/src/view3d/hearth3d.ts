@@ -13,7 +13,7 @@ import { Group } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildGarden } from '../mock3d/garden.ts';
 import { buildHearth } from '../mock3d/hearth.ts';
-import { COURT, DECKS, PLACE, SLIDE } from '../mock3d/layout.ts';
+import { COURT, DECKS, LEVELS, PLACE, SLIDE } from '../mock3d/layout.ts';
 import { chuteY, DECK_SURF } from '../mock3d/hearth.ts';
 import { alongArc, inArc } from '../core/hearth.ts';
 import { at, nightHooks, roofs, RU, tall } from '../mock3d/space.ts';
@@ -213,7 +213,8 @@ export function buildHearthScenery(opts: { merge?: boolean; gardenShadows?: bool
       let x = local.x / RU + PLACE.width / 2;
       let y = local.y / RU;
       let z = local.z / RU;
-      for (let k = 0; k < 220 && y < 42; k++) {
+      // (Up to just over the bedroom deck's rails: higher than that, nothing of the platforms is left to hide it.)
+      for (let k = 0; k < 220 && y < LEVELS.bed + RAIL + 1.5; k++) {
         x += back.x;
         y += back.y;
         z += back.z;

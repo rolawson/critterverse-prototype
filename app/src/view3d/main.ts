@@ -54,6 +54,8 @@ import { mountRecords } from './records3d.ts';
 import type { Handle, Room3D, Target } from './room3d.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+/** Which world this browser played last: 'roam' (the Room) or 'hearth'. */
+const WORLD_KEY = 'critters.3d.world';
 
 const canvas = el<HTMLCanvasElement>('stage3d');
 const wrap = el('stagewrap');
@@ -97,9 +99,23 @@ function start(): void {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
 
-  // HH (Rob, 11/28: "when I wake up, I want to test the new world!"): the page opens on the Hearth, the fire-ring
-  // courtyard. `?room=roam` opens the roaming room, with its own save, as before.
-  const hearthRoom = new URLSearchParams(location.search).get('room') !== 'roam';
+  // HH (Rob, 11/28: "I dont think this world will fully replace the Room for quite some time. Both need to be
+  // available on main."): the page opens on the world used last here (the Room or the Hearth, each with its own save),
+  // and a brand-new player on the Room. `?room=roam` or `?room=hearth` opens that one.
+  const forcedRoom = new URLSearchParams(location.search).get('room');
+  const lastWorld = ((): string | null => {
+    try {
+      return localStorage.getItem(WORLD_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  const hearthRoom = forcedRoom === 'roam' || forcedRoom === 'hearth' ? forcedRoom === 'hearth' : lastWorld === 'hearth';
+  try {
+    localStorage.setItem(WORLD_KEY, hearthRoom ? 'hearth' : 'roam');
+  } catch {
+    /* no storage: the Room next time */
+  }
   const scene = new Scene();
   scene.background = new Color(hearthRoom ? '#bfe0f5' : '#f8e9da');
 
@@ -193,6 +209,8 @@ function start(): void {
   /** Where the camera looks on the floor: along the room, and from the back wall (RR: it slides both ways). */
   const pan = { x: 0, z: 0 };
   let draggedAt = -1e9;
+  /** The view was slid with the keys: it stays there until a critter is tapped or picked. */
+  let keyPanned = false;
   /** `?at=` or `?deep=` was asked: the camera never goes back to following a critter, even after a carry. */
   let held = false;
   // (RR: the roaming room has its own save. The 3D page's save from before it, `critters.3d.save`, and the flat game's
@@ -256,7 +274,7 @@ function start(): void {
       return { x: box.left + p.x, y: box.top + p.y };
     };
     // (`info`: what the last picture cost, draw calls and triangles; `merged`: the Hearth's scenery meshes, before and after merging.)
-    (window as unknown as { critters3d?: unknown }).critters3d = { sent, state: () => latest, at, send: client.send, scene, info: () => ({ ...renderer.info.render }), merged: () => room?.merged, zoom: (z?: number) => (z === undefined ? zoom : (zoom = z)), view: (y?: number, t?: number) => { if (y !== undefined) yaw = yawGoal = y; if (t !== undefined) tilt = t; return { yaw, tilt }; }, platforms: () => (room?.platforms ? { meshes: room.platforms.meshes, shown: room.platforms.shown() } : null) };
+    (window as unknown as { critters3d?: unknown }).critters3d = { sent, state: () => latest, at, send: client.send, scene, info: () => ({ ...renderer.info.render }), merged: () => room?.merged, zoom: (z?: number) => (z === undefined ? zoom : (zoom = z)), view: (y?: number, t?: number) => { if (y !== undefined) yaw = yawGoal = y; if (t !== undefined) tilt = t; return { yaw, tilt }; }, platforms: () => (room?.platforms ? { meshes: room.platforms.meshes, shown: room.platforms.shown() } : null), target: () => ({ ...target, yaw, zoom, following: !keyPanned }) };
   }
 
   // Sound (the flat game's own: the jambox's tune and the doll's squeak). Browsers only let it out after a touch, so
@@ -972,8 +990,10 @@ function start(): void {
     }
     moveOpen = null;
     for (const fn of tapFns) fn({ kind: hit.kind, id: hit.id });
-    if (hit.kind === 'critter') client.send({ type: 'select', who: hit.id });
-    else {
+    if (hit.kind === 'critter') {
+      client.send({ type: 'select', who: hit.id });
+      keyPanned = false;
+    } else {
       const o = latest.objects.find((t) => t.id === hit!.id);
       if (o) client.send({ type: 'point', cls: o.cls });
       // (What it gives off shows stronger for a moment, as in the flat game.)
@@ -1253,6 +1273,92 @@ function start(): void {
   el('turnleft').addEventListener('click', () => (yawGoal -= turnStep()));
   el('turnright').addEventListener('click', () => (yawGoal += turnStep()));
 
+  // The Room or the Hearth (HH): the one shown is pressed. A switch saves this world's game first, remembers the other as
+  // the one to open, and opens the page again on it, with its own save (the two set up their light and camera at load).
+  el('worldroom').setAttribute('aria-pressed', String(!hearthRoom));
+  el('worldhearth').setAttribute('aria-pressed', String(hearthRoom));
+  const goTo = (hearth: boolean): void => {
+    if (hearth === hearthRoom) return;
+    saveGame();
+    const want = hearth ? 'hearth' : 'roam';
+    let kept = false;
+    try {
+      localStorage.setItem(WORLD_KEY, want);
+      kept = localStorage.getItem(WORLD_KEY) === want;
+    } catch {
+      /* no storage: the address says which */
+    }
+    // (An address that asked for one world asks for the other now; a plain one stays plain while storage remembers.)
+    const url = new URL(location.href);
+    if (forcedRoom !== null || !kept) url.searchParams.set('room', want);
+    location.replace(url.href);
+  };
+  el('worldroom').addEventListener('click', () => goTo(false));
+  el('worldhearth').addEventListener('click', () => goTo(true));
+
+  // The keys (HH, Rob 11/28: "I can't track the camera forward/backwards/left/right. can the keyboard arrows do
+  // that?"): the arrows and W A S D slide the view over the ground, the way the camera faces (forward is away from it),
+  // gliding while held, eased in and out, at a speed that is the same share of the picture however far in it is
+  // zoomed. Q and E turn as the buttons do. Not while typing in the word box, nor with Cmd, Ctrl or Alt held.
+  // After a key slide the camera stays where it was put until a critter is tapped or picked.
+  const KEY_WAY: Record<string, readonly [number, number]> = {
+    ArrowUp: [0, 1],
+    KeyW: [0, 1],
+    ArrowDown: [0, -1],
+    KeyS: [0, -1],
+    ArrowLeft: [-1, 0],
+    KeyA: [-1, 0],
+    ArrowRight: [1, 0],
+    KeyD: [1, 0],
+  };
+  /** How much of the picture's width a held key slides in a second. */
+  const GLIDE = 0.55;
+  const keysDown = new Set<string>();
+  /** The glide now, across and forward, in shares of the picture's width a second: eased toward what the keys ask. */
+  const gliding = { across: 0, ahead: 0 };
+  const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || !!t.closest('input, textarea, select, [contenteditable]'));
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
+    if (KEY_WAY[e.code] && mode === 'room') {
+      keysDown.add(e.code);
+      e.preventDefault();
+    } else if (e.code === 'KeyQ' || e.code === 'KeyE') {
+      if (!e.repeat) yawGoal += e.code === 'KeyQ' ? -turnStep() : turnStep();
+      e.preventDefault();
+    }
+  });
+  window.addEventListener('keyup', (e) => void keysDown.delete(e.code));
+  // (A key let go while the page wasn't looking would glide on for ever.)
+  window.addEventListener('blur', () => keysDown.clear());
+  document.addEventListener('visibilitychange', () => keysDown.clear());
+  function glide(dt: number): void {
+    let across = 0;
+    let ahead = 0;
+    for (const k of keysDown) {
+      const w = KEY_WAY[k];
+      if (!w) continue;
+      across += w[0];
+      ahead += w[1];
+    }
+    const n = Math.hypot(across, ahead);
+    if (n > 0) {
+      across /= n;
+      ahead /= n;
+    }
+    const ease = Math.min(1, dt * 7);
+    gliding.across += (across - gliding.across) * ease;
+    gliding.ahead += (ahead - gliding.ahead) * ease;
+    if (n === 0 && Math.hypot(gliding.across, gliding.ahead) < 0.01) {
+      gliding.across = gliding.ahead = 0;
+      return;
+    }
+    const step = GLIDE * (camera.right - camera.left) * dt;
+    // (Across the screen is (cos yaw, -sin yaw) on the ground; away from the camera is (-sin yaw, -cos yaw).)
+    pan.x += step * (gliding.across * Math.cos(yaw) - gliding.ahead * Math.sin(yaw));
+    pan.z += step * (-gliding.across * Math.sin(yaw) - gliding.ahead * Math.cos(yaw));
+    keyPanned = true;
+  }
+
   // The flat puppet of the same genes, in its corner.
   const flat = el<HTMLCanvasElement>('flat');
   const fctx = flat.getContext('2d')!;
@@ -1447,11 +1553,12 @@ function start(): void {
         room.update(shownNow, t, dt, yaw);
         // It follows the first critter over the floor, both ways (RR), unless you slid it yourself in the last few seconds.
         // (HH: only when zoomed in on it: further out, the whole courtyard stays put.)
-        if (!held && now - draggedAt > 6000 && (!room.hearth || zoom > CLOSE)) {
+        if (!held && !keyPanned && now - draggedAt > 6000 && (!room.hearth || zoom > CLOSE)) {
           const to = room.focus();
           pan.x += (to.x - pan.x) * Math.min(1, dt * 1.5);
           pan.z += (to.z - pan.z) * Math.min(1, dt * 1.5);
         }
+        glide(dt);
         // (HH: over the courtyard, and out over the Garden as far as its far hedge.)
         pan.x = Math.min(room.width - 2, Math.max(2, pan.x));
         pan.z = Math.min(room.hearth ? room.floorZ(PLACE.depth - 8) : room.depth - 1, Math.max(1, pan.z));

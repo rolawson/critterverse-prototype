@@ -49,9 +49,9 @@ export const gRect = (x0: number, x1: number, z0: number, z1: number): Rect => (
 // Angles are in degrees round the fire, seen from above: 0 is +x (right), 90 is +z (the front, toward the Garden),
 // 180 is left, 270 the back. A spot at angle a and radius r is x = cx + r cos a, z = cz + r sin a.
 
-// The Hearth's shape (LEVELS, COURT, Arc, DECKS, GROUND, STONES, STONE_R, TREE, FENCE, RUG, FISHBOWL) is rules data now,
+// The Hearth's shape (LEVELS, COURT, Arc, DECKS, GROUND, STONES, STONE_R, TREE, FENCE, FISHBOWL) is rules data now,
 // shared with the game: core/hearth.ts. Re-exported here so every builder of the mock-up still reads it from this file.
-export { LEVELS, COURT, DECKS, GROUND, STONES, STONE_R, TREE, FENCE, RUG, FISHBOWL, SLIDE } from '../core/hearth.ts';
+export { LEVELS, COURT, DECKS, GROUND, STONES, STONE_R, TREE, FENCE, FISHBOWL, SLIDE } from '../core/hearth.ts';
 /** The rules' whimsy, with the slide (rules data now, `SLIDE` and `ROOMS.hearth.slide`) in the mock-up's old shape, until
  *  the mock-up draws it from `SLIDE` (HH, 11/28: the Hearth 1.4 times bigger, the slide a way down). */
 export const WHIMSY = {
@@ -228,9 +228,9 @@ export const LABELS: readonly { text: string; sub: string; x: number; z: number;
   { text: 'Fire ring', sub: 'cooking, the middle', x: hx(90), z: hz(60), y: 22 },
   { text: 'Pantry', sub: 'ground, root cellar', x: hx(146), z: hz(64), y: 20 },
   { text: 'Playroom', sub: 'ground, under the bedroom', x: hx(62), z: hz(30), y: 18 },
-  { text: 'Bedroom', sub: 'deck, 28 up, round the tree', x: hx(104), z: hz(18), y: 46 },
-  { text: 'Landing', sub: '14 up, the slide', x: landingMid.x, z: landingMid.z, y: 26 },
-  { text: 'Slide', sub: 'down from the bedroom', x: slideMid.x, z: slideMid.z, y: 30 },
+  { text: 'Bedroom', sub: `deck, ${LEVELS.bed} up, round the tree`, x: hx(104), z: hz(18), y: LEVELS.bed + 18 },
+  { text: 'Landing', sub: `${LEVELS.landing} up, the slide`, x: landingMid.x, z: landingMid.z, y: LEVELS.landing + 12 },
+  { text: 'Slide', sub: 'down from the bedroom', x: slideMid.x, z: slideMid.z, y: LEVELS.bed + 2 },
   { text: 'Fence and gate', sub: 'keeps animals out', x: hx(140), z: FENCE.z, y: 14 },
   { text: 'Flower garden', sub: 'dayflowers, datulips, roses, bees', x: gx(44), z: gz(158), y: 34 },
   { text: 'Vine garden', sub: 'tomatoes, melons', x: gx(140), z: gz(166), y: 32 },

@@ -15,7 +15,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { Material, Object3D } from 'three';
-import { LABELS, PLACE } from './layout.ts';
+import { LABELS, LEVELS, PLACE } from './layout.ts';
 import { at, nightHooks, roofs, RU, tall } from './space.ts';
 import { buildHearth } from './hearth.ts';
 import { buildGarden } from './garden.ts';
@@ -66,7 +66,7 @@ scene.add(buildGarden({ noFountain: true }));
 const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
 const VIEWS = {
   whole: { x: 126, z: 160, y: 10, half: 37 },
-  hearth: { x: 126, z: 84, y: 14, half: 19 },
+  hearth: { x: 126, z: 84, y: LEVELS.landing, half: 19 },
   garden: { x: 126, z: 244, y: 6, half: 23 },
 } as const;
 type ViewName = keyof typeof VIEWS;

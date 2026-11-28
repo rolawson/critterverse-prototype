@@ -15,7 +15,6 @@ import {
   Box3,
   BoxGeometry,
   BufferGeometry,
-  CanvasTexture,
   CapsuleGeometry,
   CircleGeometry,
   Color,
@@ -28,7 +27,6 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PointLight,
-  SRGBColorSpace,
   SphereGeometry,
   TorusGeometry,
   Vector3,
@@ -43,7 +41,7 @@ import type { PuppetState } from '../view/puppet.ts';
 import { PX_PER_UNIT } from '../view/render/stage.ts';
 import { buildCritter } from '../view3d/critter3d.ts';
 import { SHAPES } from '../view3d/things3d.ts';
-import { COURT, CRITTERS, DECKS, FISHBOWL, GROUND, HEARTH_THINGS, LEVELS, PLACE, POLES, RAILS, RUG, SLIDE, STONES, STONE_R, TREE, WHIMSY } from './layout.ts';
+import { COURT, CRITTERS, DECKS, FISHBOWL, GROUND, HEARTH_THINGS, LEVELS, PLACE, POLES, RAILS, SLIDE, STONES, STONE_R, TREE, WHIMSY } from './layout.ts';
 import { animal } from './animals.ts';
 import { lathe, lumpy, mul, smooth, tf, tube, turnX, turnY, turnZ } from './plants.ts';
 import { at, nightHooks, place, roofs, RU, tall } from './space.ts';
@@ -130,13 +128,20 @@ const FLAG_TOP = 0.1;
 // ---------- The tree's trunk, which the bedroom deck wraps round ----------
 
 /** The trunk's line, foot to fork (leaning a little toward the courtyard as it rises), and how it thins. */
+// (HH, 11/28, Rob: "the upper level is a bit low... raise it". The trunk passes the landing's and the bedroom deck's
+// levels, and everything over the deck (the fork, the branches, the ropes' branches, the crown) stands as high over the
+// deck as it was first drawn over a deck at 28, so the crown stays well above the deck however high the rules put it.)
+/** The height the tree's crown is drawn at: the rules' (TREE.crownY), or higher if the deck has risen under it. */
+const CROWN_Y = Math.max(TREE.crownY, LEVELS.bed + 36);
+/** How much higher than first drawn (for a crown at 64) the fork, the branches and the crown stand. */
+const TREE_UP = CROWN_Y - 64;
 const TRUNK_PTS: [number, number, number][] = [
   [TREE.x, -0.5, TREE.z],
-  [TREE.x, 14, TREE.z + 0.4],
-  [TREE.x, 28, TREE.z + 1.4],
-  [TREE.x + 0.5, 40, TREE.z + 4],
-  [TREE.x, 50, TREE.z + 9],
-  [TREE.x, 57, TREE.z + 13],
+  [TREE.x, LEVELS.landing, TREE.z + 0.4],
+  [TREE.x, LEVELS.bed, TREE.z + 1.4],
+  [TREE.x + 0.5, 40 + TREE_UP, TREE.z + 4],
+  [TREE.x, 50 + TREE_UP, TREE.z + 9],
+  [TREE.x, 57 + TREE_UP, TREE.z + 13],
 ];
 const TRUNK_TOP_R = TREE.trunk * 0.58;
 /** The trunk's middle and its radius at a height (along its polyline, as tube() thins it). */
@@ -170,7 +175,7 @@ const HOLE = (() => {
 const HANGERS = [220, 254, 290, 322] as const;
 const HANGER_R = DECKS.bed.r0 - 0.9;
 /** How high the branches that hold them run. */
-const HANG_Y = 51;
+const HANG_Y = 51 + TREE_UP;
 
 // ---------- Moved spots (the report says why) ----------
 
@@ -770,7 +775,6 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     const radiusOf = (j: number): number => P.r0 + ((P.r1 + lip - P.r0) * j) / NR;
     const fadeAt = (a: number, r: number): number => smoothstep(P.r1 + lip, P.r1 - 0.5, r) * smoothstep(P.from - 1.5, P.from + 1, a) * smoothstep(P.to + 1.5, P.to - 1, a);
     const mossAt = (x: number, z: number, a: number, r: number): number => {
-      if (Math.hypot(x - RUG.x, z - RUG.z) < RUG.r + 1.2) return 0;
       const edge = Math.max(smoothstep(P.r1 - 12, P.r1, r), smoothstep(P.from + 14, P.from, a), smoothstep(P.to - 14, P.to, a));
       const patch = smoothstep(-0.15, 0.5, wave(x * 0.7, z * 0.7));
       return clamp(edge * (0.45 + 0.5 * patch), 0, 0.9);
@@ -1184,19 +1188,20 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     }
     // Branches out under the crown: one carries the jar lantern over the landing, one reaches out to the rain chain.
     const CL = crownLantern();
+    const U = TREE_UP;
     const branches: [number, number, number][][] = [
-      [[T.x - 2, 44, T.z + 5], [ox(72), 50, oz(32)], [ox(57), 49.4, oz(54)], [CL.x, CL.y + LANTERN_DROP, CL.z]],
-      [[T.x, 52, T.z + 11], [T.x, 55.5, oz(36)], [T.x + 1, 55, oz(52)]],
-      [[T.x - 2, 48, T.z + 6], [ox(72), 51, oz(12)], [ox(60), 50, oz(6)]],
-      [[T.x + 2, 48, T.z + 6], [ox(108), 51, oz(12)], [ox(120), 50, oz(6)]],
-      [[T.x + 3, 45, T.z + 6], [ox(118), 48.5, oz(18)], [ox(140), 47, oz(26)], [BARREL_SPOT.x, WHIMSY.rainBarrel.chain + 1.4, BARREL_SPOT.z]],
+      [[T.x - 2, 44 + U, T.z + 5], [ox(72), 50 + U, oz(32)], [ox(57), 49.4 + U, oz(54)], [CL.x, CL.y + LANTERN_DROP, CL.z]],
+      [[T.x, 52 + U, T.z + 11], [T.x, 55.5 + U, oz(36)], [T.x + 1, 55 + U, oz(52)]],
+      [[T.x - 2, 48 + U, T.z + 6], [ox(72), 51 + U, oz(12)], [ox(60), 50 + U, oz(6)]],
+      [[T.x + 2, 48 + U, T.z + 6], [ox(108), 51 + U, oz(12)], [ox(120), 50 + U, oz(6)]],
+      [[T.x + 3, 45 + U, T.z + 6], [ox(118), 48.5 + U, oz(18)], [ox(140), 47 + U, oz(26)], [BARREL_SPOT.x, WHIMSY.rainBarrel.chain + 1.4, BARREL_SPOT.z]],
     ];
     // Four reach out over the bedroom deck's inner edge, each holding one of its ropes.
     HANGERS.forEach((a, k) => {
       const [hx, hz] = polar(a, HANGER_R);
       const side = hx < T.x ? -1 : 1;
       const sx = T.x + side * 1.5;
-      const sy = 44.5 + k * 0.8;
+      const sy = 44.5 + TREE_UP + k * 0.8;
       const sz = T.z + 6.5;
       const ox = hx + (hx - sx) * 0.3;
       const oz = hz + (hz - sz) * 0.3;
@@ -1224,16 +1229,16 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     // The crown: one wide soft dome and a ring of lobes round it, higher in the middle, the underside clear of the
     // lanterns; a small lobe out at the rain chain's branch.
     const leaf = new Color(LEAF);
-    const lobes: { x: number; y: number; z: number; r: number; v: number }[] = [{ x: T.crownX, y: T.crownY - 1, z: T.crownZ, r: 30 * CROWN, v: 11 }];
+    const lobes: { x: number; y: number; z: number; r: number; v: number }[] = [{ x: T.crownX, y: CROWN_Y - 1, z: T.crownZ, r: 30 * CROWN, v: 11 }];
     for (let k = 0; k < 8; k++) {
       const a = (k * 45 + 22.5) * D2R;
-      lobes.push({ x: T.crownX + 33 * CROWN * Math.cos(a), y: T.crownY - 7 + hash(k + 300) * 2, z: T.crownZ + 33 * CROWN * Math.sin(a), r: (17 + hash(k + 310) * 2) * CROWN, v: 9.5 });
+      lobes.push({ x: T.crownX + 33 * CROWN * Math.cos(a), y: CROWN_Y - 7 + hash(k + 300) * 2, z: T.crownZ + 33 * CROWN * Math.sin(a), r: (17 + hash(k + 310) * 2) * CROWN, v: 9.5 });
     }
     for (let k = 0; k < 5; k++) {
       const a = (k * 72 + 10) * D2R;
-      lobes.push({ x: T.crownX + 17 * CROWN * Math.cos(a), y: T.crownY + 4, z: T.crownZ + 17 * CROWN * Math.sin(a), r: 13 * CROWN, v: 7.5 });
+      lobes.push({ x: T.crownX + 17 * CROWN * Math.cos(a), y: CROWN_Y + 4, z: T.crownZ + 17 * CROWN * Math.sin(a), r: 13 * CROWN, v: 7.5 });
     }
-    lobes.push({ x: ox(141), y: 54, z: oz(28), r: 11, v: 7 });
+    lobes.push({ x: ox(141), y: 54 + TREE_UP, z: oz(28), r: 11, v: 7 });
     // A small leafy tuft where the lantern's branch reaches out past the crown, over the landing.
     lobes.push({ x: CL.x + 3, y: CL.y + LANTERN_DROP + 5, z: CL.z - 3, r: 9, v: 5.5 });
     lobes.forEach((l, k) => {
@@ -1320,7 +1325,7 @@ export function buildHearth(opts: HearthOptions = {}): Group {
   return hearth;
 }
 
-// ---------- The rug, today's things, the fishbowl, the critters, the whimsy ----------
+// ---------- Today's things, the fishbowl, the critters, the whimsy ----------
 
 /** A footprint on the ground, in room units. */
 interface Box {
@@ -1331,7 +1336,7 @@ interface Box {
 }
 
 /**
- * Put the rug, today's things, the fishbowl, the critters and the whimsy in the Hearth. Gives back the footprints of
+ * Put today's things, the fishbowl, the critters and the whimsy in the Hearth. Gives back the footprints of
  * everything standing on the ground low enough to meet a pole (the slide is left out: its chute is beyond the decks).
  */
 function dress(hearth: Group, gameDraws: boolean): Box[] {
@@ -1339,39 +1344,7 @@ function dress(hearth: Group, gameDraws: boolean): Box[] {
   const bodies: { group: Object3D; dispose(): void }[] = [];
   const shapes: { dispose(): void }[] = [];
 
-  {
-    const SIZE = 256;
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = SIZE;
-    const c = cv.getContext('2d');
-    if (c) {
-      const ring = (r: number, fill: string): void => {
-        c.beginPath();
-        c.arc(SIZE / 2, SIZE / 2, r, 0, Math.PI * 2);
-        c.fillStyle = fill;
-        c.fill();
-      };
-      ring(SIZE / 2, '#aebfe3');
-      ring(SIZE / 2 - 10, '#f9e9cf');
-      ring(SIZE / 2 - 34, '#f6e1c1');
-      c.beginPath();
-      c.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 22, 0, Math.PI * 2);
-      c.strokeStyle = '#8796c4';
-      c.lineWidth = 3;
-      c.setLineDash([8, 8]);
-      c.stroke();
-    }
-    const tex = new CanvasTexture(cv);
-    tex.colorSpace = SRGBColorSpace;
-    const g = new CircleGeometry(RUG.r * RU, 40);
-    g.rotateX(-Math.PI / 2);
-    const rug = new Mesh(g, new MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 }));
-    rug.name = 'hearth-rug';
-    rug.position.copy(at(RUG.x, RUG.z, RUG.y + SURF + 0.08));
-    rug.receiveShadow = true;
-    hearth.add(rug);
-  }
-
+  // (HH, 11/28, Rob: "remove the play rug. no longer needed." The ball has no mat in the Hearth.)
   const bowl = animal('fishbowl', { fish: FISHBOWL.fish });
   place(bowl, FISHBOWL.x, FISHBOWL.z, FISHBOWL.stand);
   hearth.add(bowl);
@@ -1463,10 +1436,9 @@ function dress(hearth: Group, gameDraws: boolean): Box[] {
     hearth.add(low[low.length - 1]!);
   }
 
-  // The footprints, in room units, of what stands low on the ground; and the stump, and the rug.
+  // The footprints, in room units, of what stands low on the ground; and the stump.
   const boxes: Box[] = [
     { x0: FISHBOWL.x - STUMP_R, x1: FISHBOWL.x + STUMP_R, z0: FISHBOWL.z - STUMP_R, z1: FISHBOWL.z + STUMP_R },
-    { x0: RUG.x - RUG.r, x1: RUG.x + RUG.r, z0: RUG.z - RUG.r, z1: RUG.z + RUG.r },
   ];
   const b = new Box3();
   const part = new Box3();

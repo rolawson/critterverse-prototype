@@ -293,6 +293,40 @@ body {
   min-width: 64px;
 }
 
+/* The Room or the Hearth (HH): two picture buttons joined, on the picture's bottom right corner. The one shown is
+   pressed (a thick dark frame); the other is paler, so it reads in grey too. */
+.worlds {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right, 0px));
+  bottom: 8px;
+  display: flex;
+}
+
+.worlds[hidden] {
+  display: none;
+}
+
+.worlds .tb {
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+  border-radius: 0;
+  margin-left: -1.5px;
+}
+
+.worlds .tb:first-child {
+  border-radius: 12px 0 0 12px;
+  margin-left: 0;
+}
+
+.worlds .tb:last-child {
+  border-radius: 0 12px 12px 0;
+}
+
+.worlds .tb[aria-pressed='false'] {
+  color: var(--muted);
+}
+
 /* A picker: as wide as it can be, its words at the left. */
 .tb.pick {
   flex: 1 1 0;
