@@ -6,7 +6,9 @@ import { COME } from './base.ts';
 import { isGuessing, pendingLive } from './language.ts';
 import { livedSpan, upHigh } from './room.ts';
 import { nextRandom } from './rng.ts';
-import { inSight, sightShareNow } from './sight.ts';
+import { apart } from './place.ts';
+import type { Spot } from './place.ts';
+import { asSpot, inSight, sightShareNow } from './sight.ts';
 import type { Critter, SimState, WorldObject } from './types.ts';
 import { HEARD_QUIET } from './world.ts';
 
@@ -31,29 +33,30 @@ const WORD_FRESH = 0.35;
 const WORD_IN_HAND = 0.7;
 
 /** How far off the thing is, from 0 (really close) to 1 (the edge of its sight); null if it can't see it at all. */
-export function farness(s: SimState, me: Critter, x: number): number | null {
-  if (me.pet.asleep || !inSight(s, me, x)) return null;
+export function farness(s: SimState, me: Critter, at: Spot | number): number | null {
+  const spot = asSpot(at);
+  if (me.pet.asleep || !inSight(s, me, spot)) return null;
   const near = me.genome.brain.gestureNear;
   const reach = (upHigh(me) ? 1 : sightShareNow(s, me)) * livedSpan(s);
-  return Math.max(0, Math.min(1, (Math.abs(x - me.pet.x) - near) / Math.max(1, reach - near)));
+  return Math.max(0, Math.min(1, (apart(spot, me.pet) - near) / Math.max(1, reach - near)));
 }
 
 const between = (near: number, far: number, t: number): number => near + (far - near) * t;
 
 /** The chances that it goes (or comes), and that it at least looks, for a gesture on a thing at x. */
-export function gestureChances(s: SimState, me: Critter, how: 'tap' | 'snap', x: number): { go: number; look: number } {
-  const t = farness(s, me, x);
+export function gestureChances(s: SimState, me: Critter, how: 'tap' | 'snap', at: Spot | number): { go: number; look: number } {
+  const t = farness(s, me, at);
   if (t === null) return { go: 0, look: 0 };
   const g = me.genome.brain;
   if (how === 'snap') return { go: between(g.snapComeNear, g.snapComeFar, t), look: between(1, g.snapLookFar, t) };
   // (A tap makes no sound, so one behind its back is easier to miss. Really close, it can't be missed.)
-  const behind = t > 0 && (x - me.pet.x) * me.pet.facing < 0 ? g.tapBehind : 1;
+  const behind = t > 0 && (asSpot(at).x - me.pet.x) * me.pet.facing < 0 ? g.tapBehind : 1;
   return { go: between(g.tapGoNear, g.tapGoFar, t) * behind, look: between(g.tapSeeNear, g.tapSeeFar, t) * behind };
 }
 
 /** What this tap or Snap does to it: one roll, kept in `brain.drawn`. */
-export function rollGesture(s: SimState, me: Critter, how: 'tap' | 'snap', x: number): number {
-  const c = gestureChances(s, me, how, x);
+export function rollGesture(s: SimState, me: Critter, how: 'tap' | 'snap', at: Spot | number): number {
+  const c = gestureChances(s, me, how, at);
   const u = nextRandom(s);
   if (how === 'snap') return u < c.go ? COMES : u < c.look ? SNAP_LOOKS : SNAP_IGNORED;
   return u < c.go ? GOES : u < c.look ? LOOKS : IGNORED;

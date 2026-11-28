@@ -22,7 +22,7 @@ import { tickLow } from './health.ts';
 import { tickFading, tickLearning, tickTraces } from './learning.ts';
 import { tickHolding, tickObjects, tickPerch } from './movement.ts';
 import { buildUpShare, tickSocial } from './pair.ts';
-import { newGlimmer, newObject, newStructure, newWallSpots } from './room.ts';
+import { newGlimmer, newObject, newStructure, newStructureZ, newWallSpots } from './room.ts';
 import { tickBareView, tickHand, tickSeen } from './sight.ts';
 import { tickGlimmer } from './things/glimmers.ts';
 import { tickCandle } from './things/light.ts';
@@ -65,21 +65,24 @@ export { LAYOUT_V6, upgradeLayout } from './upgrade.ts';
 export function createSim(seed: number, genome: Genome = defaultGenome(), room: RoomName = 'classic'): SimState {
   // (H2a: a thing can start up on a shelf, as the ice box does; H1: the torch on a wall spot.)
   // (H3: the spare loaves start away.)
+  const deep = (ROOMS[room].depth ?? 0) > 0;
   const objects: WorldObject[] = ROOMS[room].things.map((r, i) => {
-    const o = newObject(i, r.kind, r.x, r.on);
+    // (RR: and how deep into the room, in a room with depth.)
+    const o = newObject(i, r.kind, r.x, r.on, deep ? (r.z ?? 0) : undefined);
     if (r.away) o.present = false;
     return o;
   });
   // (R1: the room's stoop, ladder and shelves where they start out; none in the classic room. H1: its wall spots.)
   const structure = newStructure(room);
   const wallSpots = newWallSpots(room);
+  const structureZ = newStructureZ(room);
   return {
     version: 20,
     layout: currentLayout(),
     room,
     tick: 0,
     rng: seedRng(seed),
-    critters: [newborn(0, genome, ROOMS[room].petX)],
+    critters: [newborn(0, genome, ROOMS[room].petX, 0, deep ? (ROOMS[room].petZ ?? 0) : undefined)],
     selected: 0,
     objects,
     seen: true,
@@ -91,6 +94,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
     glimmer: newGlimmer(),
     ...(structure ? { structure } : {}),
     ...(wallSpots ? { wallSpots } : {}),
+    ...(structureZ ? { structureZ } : {}),
   };
 }
 

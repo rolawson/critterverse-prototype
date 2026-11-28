@@ -15,9 +15,10 @@ import { FEAR, PAIN, TIREDNESS, USED_MAX, secToTicks, zeros } from './base.ts';
 import { spreadPain } from './cries.ts';
 import { eachLiving, heldByOther } from './critters.ts';
 import { mend } from './health.ts';
-import { caughtRolling, downFromShelf, letGo } from './movement.ts';
+import { caughtRolling, downFromShelf, homeHere, letGo } from './movement.ts';
 import { touchOther } from './pair.ts';
-import { clampRoom, onSurfaceX, roomWidth, setState, surfaceOf } from './room.ts';
+import { clampDepth, clampRoom, onSurfaceX, roomDepth, setDepth, roomWidth, setState, stopRolling, surfaceOf } from './room.ts';
+import { apart, toward } from './place.ts';
 import { catchEye } from './sight.ts';
 import { cameDownFrom } from './caution.ts';
 import { frightWakes } from './sleep.ts';
@@ -185,6 +186,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
     cameDownFrom(me, me.pet.perch);
     me.pet.perch = -1;
     me.pet.x = clampRoom(s, me.pet.x + me.pet.facing * me.genome.body.reach * me.genome.body.standOff);
+    if (me.pet.z !== undefined) me.pet.z = clampDepth(s, me.pet.z);
     return;
   }
   if (!obj || !aff.physical || aff.physical === 'none') return;
@@ -201,6 +203,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       if (obj.kind === 'platform' && me.pet.perch < 0) {
         me.pet.perch = obj.id;
         me.pet.x = obj.x;
+        setDepth(s, me.pet, obj.z);
       }
       break;
     case 'squeak':
@@ -214,15 +217,12 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       // (Gone from every paw: the other critter may be the one holding it. H1/H2a review, 11/21.)
       for (const c of s.critters) if (c.pet.holding === obj.id) c.pet.holding = -1;
       obj.present = false;
-      obj.vx = 0;
+      stopRolling(obj);
       obj.returnsAt = s.tick + secToTicks(CLASS_DEFS[CLASSES[obj.cls] as ClassName].returnsAfterSec);
       break;
     case 'roll':
-      obj.vx = away * BALL_ROLL_SPEED;
-      obj.movedBy = me.id;
-      break;
     case 'kick':
-      obj.vx = away * BALL_KICK_SPEED;
+      setRolling(s, me, obj, aff.physical === 'roll' ? BALL_ROLL_SPEED : BALL_KICK_SPEED, away);
       obj.movedBy = me.id;
       break;
     case 'nudge': {
@@ -241,7 +241,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
         // (Picking it up is effort: the body's grab and carry rows, charged with the action above.)
         me.pet.holding = obj.id;
         obj.on = FLOOR;
-        obj.vx = 0;
+        stopRolling(obj);
         ev.push({ type: 'holding', tick: s.tick, kind: obj.kind, held: true });
       }
       break;
@@ -318,12 +318,28 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       if ((pet.facing > 0 && pet.x > roomWidth(s) - ROOM_MARGIN - 2) || (pet.facing < 0 && pet.x < ROOM_MARGIN + 2)) pet.facing = -pet.facing;
       obj.on = FLOOR;
       obj.x = clampRoom(s, pet.x + pet.facing * me.genome.body.holdAhead);
+      setDepth(s, obj, pet.z === undefined ? undefined : clampDepth(s, pet.z));
+      stopRolling(obj);
       obj.vx = pet.facing * me.genome.body.throwSpeed;
       obj.movedBy = me.id;
-      if (obj.kind !== 'food') obj.homeX = obj.x;
+      if (obj.kind !== 'food') homeHere(obj);
       catchEye(s, obj, me.genome.world.throwCatch);
       ev.push({ type: 'thrown', tick: s.tick, kind: obj.kind });
       break;
     }
   }
+}
+
+/**
+ * A push or a kick sets the ball rolling (RR): along the room, away from it, as it always did; in a room with depth, on the
+ * floor, straight away from it across the floor (the way it faces, right on top of it).
+ */
+function setRolling(s: SimState, me: Critter, obj: WorldObject, speed: number, away: number): void {
+  if (!(roomDepth(s) > 0) || obj.on !== FLOOR) {
+    obj.vx = away * speed;
+    return;
+  }
+  const way = apart(me.pet, obj) > 1e-6 ? toward(me.pet, obj) : { x: me.pet.facing >= 0 ? 1 : -1, z: 0 };
+  obj.vx = way.x * speed;
+  obj.vz = way.z * speed;
 }

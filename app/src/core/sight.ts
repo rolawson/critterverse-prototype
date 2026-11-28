@@ -1,6 +1,8 @@
 // What it sees: eye-catches, what it can see from where it is, showing a thing, how much a thing catches the eye, how many
 // things are in view, and the small comforts of having the hand or a calming thing in its eyes.
 
+import { apart } from './place.ts';
+import type { Spot } from './place.ts';
 import { applyDriveChanges, driftDrive } from './chemistry.ts';
 import type { Genome } from './genome.ts';
 import { COMES } from './gesture.ts';
@@ -11,7 +13,7 @@ import type { Critter, SimEvent, SimState, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import { givesOffPull, sensesOf } from './world.ts';
 import { BOREDOM } from './base.ts';
-import { livedSpan, objectOfClass, upHigh, worldGenome } from './room.ts';
+import { livedSpan, objectOfClass, rolling, upHigh, worldGenome } from './room.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { lightPull, lightWidens } from './things/light.ts';
 import { usedTo } from './used.ts';
@@ -41,24 +43,29 @@ export function sightShareNow(s: SimState, me: Critter): number {
   return Math.min(1, me.genome.brain.sightShare + lightWidens(s, me.genome));
 }
 
+/** A spot, or (for a caller that holds only a place along the room) a place along it: at no depth. */
+export const asSpot = (at: Spot | number): Spot => (typeof at === 'number' ? { x: at } : at);
+
 /**
  * Can it see this spot? From the floor, within a share of the room's width on each side, wider with the lights on
  * (11/22); from up high (the floating platform, the high shelf, the ladder: R1), the whole room. (One rule for pointing,
  * showing a thing and the other critter in view. Attention itself still just dims far things, by the same widening.)
  */
-export function inSight(s: SimState, me: Critter, x: number): boolean {
+export function inSight(s: SimState, me: Critter, place: Spot | number): boolean {
   if (upHigh(me)) return true;
+  const at = asSpot(place);
   // (A share of the stretch it lives in, not of the whole room: R1's wider room didn't make it see further.)
-  return Math.abs(x - me.pet.x) <= sightShareNow(s, me) * livedSpan(s);
+  return apart(at, me.pet) <= sightShareNow(s, me) * livedSpan(s);
 }
 
 /**
  * Can it hear the jambox from here? As far as it sees in the dark room (`brain.sightShare`), or anywhere from up high.
  * The lights don't carry music further (11/22): until then hearing was `inSight`.
  */
-export function inEarshot(s: SimState, me: Critter, x: number): boolean {
+export function inEarshot(s: SimState, me: Critter, place: Spot | number): boolean {
   if (upHigh(me)) return true;
-  return Math.abs(x - me.pet.x) <= me.genome.brain.sightShare * livedSpan(s);
+  const at = asSpot(place);
+  return apart(at, me.pet) <= me.genome.brain.sightShare * livedSpan(s);
 }
 
 /** The player is showing it this thing: it counts like pointing at it (see `shown` in types.ts). */
@@ -77,7 +84,7 @@ export function showThing(me: Critter, cls: number): void {
 export function thingsInView(s: SimState, me: Critter): number {
   const other = otherOf(s, me);
   // (The other critter, in sight, is one more thing to look at: C1a.)
-  return s.objects.filter((o) => o.present && o.kind !== 'hand' && inSight(s, me, o.x)).length + (other && inSight(s, me, other.pet.x) ? 1 : 0);
+  return s.objects.filter((o) => o.present && o.kind !== 'hand' && inSight(s, me, o)).length + (other && inSight(s, me, other.pet) ? 1 : 0);
 }
 
 /**
@@ -110,13 +117,13 @@ export function visibility(s: SimState, me: Critter, obj: WorldObject): number {
   const w = me.genome.world;
   // (11/22: the lights widen how far it sees, and its eye's reach with it.)
   const reach = b.proximityRange * (b.sightShare > 0 ? sightShareNow(s, me) / b.sightShare : 1);
-  let near = Math.max(0, 1 - Math.abs(obj.x - me.pet.x) / reach);
+  let near = Math.max(0, 1 - apart(obj, me.pet) / reach);
   if (upHigh(me)) near = Math.max(near, w.platformSight);
   const senses = sensesOf(obj.cls);
   // (H2a: a thing whose moving and sound carry only so far, the fountain, gives off nothing beyond that. Being moved
   // still catches the eye.)
-  const gives = !senses.within || Math.abs(obj.x - me.pet.x) <= senses.within(me.genome);
-  let v = b.proximityPull * near + (obj.vx !== 0 || (senses.moves && gives) ? b.movementPull : 0) + (gives ? givesOffPull(me.genome, senses) : 0);
+  const gives = !senses.within || apart(obj, me.pet) <= senses.within(me.genome);
+  let v = b.proximityPull * near + (rolling(obj) || (senses.moves && gives) ? b.movementPull : 0) + (gives ? givesOffPull(me.genome, senses) : 0);
   v += lightPull(s, me, obj);
   if (obj.kind === 'doll' && me.pet.squeakAt >= 0) {
     v += w.squeakDrawsEye * Math.pow(0.5, (s.tick - me.pet.squeakAt) / TICK_HZ / Math.max(0.1, w.squeakHalfLifeSec));

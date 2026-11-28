@@ -7,11 +7,12 @@
 // There are two fruit in the full room, always the same two things, away until the plant drops them (the loaf's pattern:
 // things/bread.ts). Eating one, or its going, puts it away again, ready for the plant's next fruit.
 
+import { homeHere } from '../movement.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import type { Genome } from '../genome.ts';
 import { FLOOR, FRUIT_STAGES, PLANT_STAGES } from '../world.ts';
-import { clampRoom, onSurfaceX, setState, surfaceOf, worldGenome } from '../room.ts';
+import { clampRoom, onSurfaceX, setState, surfaceOf, worldGenome, setDepth } from '../room.ts';
 import { catchEye } from '../sight.ts';
 import { inIcebox } from './icebox.ts';
 
@@ -62,7 +63,8 @@ export function dropFruit(s: SimState, plant: WorldObject, side: number, ev: Sim
   const x = plant.x + side * w.fruitFallSide;
   fruit.x = surface ? onSurfaceX(s, surface, x) : clampRoom(s, x);
   fruit.on = surface ? surface.id : FLOOR;
-  fruit.homeX = fruit.x;
+  setDepth(s, fruit, plant.z);
+  homeHere(fruit);
   fruit.vx = 0;
   fruit.present = true;
   fruit.returnsAt = -1;

@@ -1106,7 +1106,7 @@ export interface RoomDef {
    * ice box, on the low shelf; H3: the lamp and the jambox on the high shelf, the fan bot in the air). `away`: it starts
    * out of the room (H3: the spare loaves), as a kind that is always away does (the fruit).
    */
-  things: { kind: KindName; x: number; on?: number; away?: boolean }[];
+  things: { kind: KindName; x: number; z?: number; on?: number; away?: boolean }[];
   /**
    * The stretch of the room it lives in: its width before R1. What was reckoned as a share of the room's width still is
    * a share of this, so the full room getting wider changed none of it: how far it sees from the floor (`sightShare` of
@@ -1117,6 +1117,21 @@ export interface RoomDef {
   structure?: Structure;
   /** The wall spots (R1), along the wall, at `WALL_SPOT_HEIGHT`: empty for now; H1's torch goes on one. */
   wallSpots?: number[];
+  /**
+   * How deep the floor is, in room units (RR, the roaming room): 0 at the back wall, this at the front, walls at
+   * `ROOM_MARGIN` from each. Missing in a room with no depth (the classic and the full room): there nothing has a depth,
+   * and how far apart two things are is how far apart they are along the room, as it always was.
+   *
+   * In a room with depth: a thing's `z` and the newborn's `petZ` say how deep each starts; `matZ` is the play mat's
+   * stretch into the room; `structureZ` is how deep each piece of the structure is (a shelf runs along the room at that
+   * depth; the wall spots are on the back wall, at depth 0); `windows` are on the back wall and `sideWindows` on an end
+   * wall, from where to where into the room.
+   */
+  depth?: number;
+  petZ?: number;
+  matZ?: [number, number];
+  structureZ?: Structure;
+  sideWindows?: { wall: 'left' | 'right'; z: [number, number] }[];
 }
 
 /**
@@ -1274,6 +1289,68 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'fan', x: 200, on: AIR },
     ],
   },
+  // RR, the roaming room (Rob, 11/27: "everything feels like it's on a conveyor belt, a straight line"): the full room's
+  // things over a floor nearer square, 180 along by 120 deep, from the floor plan he agreed ("floor plan is great. move
+  // the jambox to the lounge area"). Four areas with open floor between them, where the pair starts:
+  //   back left, the bed area: the bed and the candle (18 steps off: beyond where it keeps the bed awake, inside its glow);
+  //   back right, the kitchen: the torch on the first wall spot, the cauldron under the second (8 deep: a lit torch on the second wall
+  //     spot, at depth 0, is inside `lightsWithin` of it), the soup by the cauldron (inside `fillRange`), the urn, the bread box on the stoop, the ice box on the low shelf on the back wall;
+  //   front left, the lounge: the fountain at its back edge (inside `fountainLullRange` of the bed, as in the full room),
+  //     the plant under the end wall's window, the floating platform, and the jambox at the front edge (Rob's change:
+  //     far beyond `jamNearRange` of the bed, so the bed can be slept in while it plays);
+  //   front right, the play area: the mat and the ball, the trampoline, the jack-in-the-box, the doll (as far from the
+  //     candle as the room allows: the ninth pass), the fan bot in the air, and the high shelf with its ladder and the
+  //     lava lamp, corner to corner from the bed.
+  // It sees as far as in the full room (`livedSpan` 230: about 115 steps), which from the middle is nearly all of it.
+  // Not measured: how fast feelings build was tuned to the full room's walking times, and this room is quicker to cross.
+  roam: {
+    width: 180,
+    depth: 120,
+    petX: 88,
+    petZ: 54,
+    mat: [108, 146],
+    matZ: [62, 90],
+    windows: [[72, 90]],
+    sideWindows: [{ wall: 'left', z: [75, 93] }],
+    livedSpan: 230,
+    structure: { stoop: 166, lowShelf: 166, ladder: 147, highShelf: 160 },
+    structureZ: { stoop: 34, lowShelf: 4, ladder: 108, highShelf: 104 },
+    wallSpots: [112, 148],
+    things: [
+      { kind: 'bread', x: 153, z: 34 },
+      { kind: 'ball', x: 127, z: 76 },
+      { kind: 'bed', x: 26, z: 26 },
+      { kind: 'candle', x: 10, z: 18 },
+      { kind: 'jack', x: 96, z: 100 },
+      { kind: 'doll', x: 122, z: 106 },
+      { kind: 'lamp', x: 166, z: 104, on: HIGH_SHELF },
+      { kind: 'trampoline', x: 162, z: 72 },
+      { kind: 'hand', x: 88, z: 54 },
+      { kind: 'platform', x: 56, z: 86 },
+      { kind: 'soup', x: 137, z: 13 },
+      { kind: 'jambox', x: 36, z: 108 },
+      { kind: 'plant', x: 14, z: 84 },
+      { kind: 'urn', x: 120, z: 24 },
+      { kind: 'torch', x: 112, z: 0, on: -5 },
+      { kind: 'cauldron', x: 148, z: 8 },
+      { kind: 'breadbox', x: 166, z: 34 },
+      { kind: 'fountain', x: 28, z: 50 },
+      { kind: 'icebox', x: 166, z: 4, on: LOW_SHELF },
+      { kind: 'fruit', x: 14, z: 84 },
+      { kind: 'fruit', x: 14, z: 84 },
+      { kind: 'fruit', x: 14, z: 84 },
+      { kind: 'fruit', x: 14, z: 84 },
+      { kind: 'fruit', x: 14, z: 84 },
+      { kind: 'leaf', x: 14, z: 84 },
+      { kind: 'leaf', x: 14, z: 84 },
+      { kind: 'leaf', x: 14, z: 84 },
+      { kind: 'flower', x: 14, z: 84 },
+      { kind: 'bread', x: 166, z: 34, away: true },
+      { kind: 'bread', x: 166, z: 34, away: true },
+      { kind: 'bread', x: 166, z: 34, away: true },
+      { kind: 'fan', x: 130, z: 96, on: AIR },
+    ],
+  },
 };
 
 /**
@@ -1349,9 +1426,28 @@ export function canGoOnPlatform(kind: KindName): boolean {
 /** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */
 export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn', 'bread', 'fruit', 'leaf', 'flower'];
 
+/** How far a window's light falls into a room with depth (RR): from its wall, in room units. */
+export const WINDOW_REACH = 30;
+/** How deep the stoop is each side of its middle, in a room with depth (RR). Along the room it is `PIECE_DEFS.stoop.half`. */
+export const STOOP_DEPTH_HALF = 9;
+
+/**
+ * Is this spot by one of the room's windows, give or take `margin`? Which one: the back wall's first, then the end
+ * walls' (RR); -1 if none. In a room with no depth a window reaches the whole floor under it, as it always did. In a room
+ * with depth its light falls `WINDOW_REACH` in from its wall.
+ */
+export function windowAt(room: RoomName, x: number, z = 0, margin = 0): number {
+  const r = ROOMS[room];
+  const deep = (r.depth ?? 0) > 0;
+  const back = r.windows.findIndex(([lo, hi]) => x >= lo - margin && x <= hi + margin && (!deep || z <= WINDOW_REACH + margin));
+  if (back >= 0 || !deep) return back;
+  const side = (r.sideWindows ?? []).findIndex((w) => z >= w.z[0] - margin && z <= w.z[1] + margin && (w.wall === 'left' ? x : r.width - x) <= WINDOW_REACH + margin);
+  return side >= 0 ? r.windows.length + side : -1;
+}
+
 /** Is this spot under one of the room's windows? */
-export function underWindow(room: RoomName, x: number): number {
-  return ROOMS[room].windows.findIndex(([lo, hi]) => x >= lo && x <= hi);
+export function underWindow(room: RoomName, x: number, z = 0): number {
+  return windowAt(room, x, z);
 }
 
 /** Speeds the ball gets, in room units per second. */
@@ -1364,6 +1460,40 @@ export const ROOM_MARGIN = 5;
 export const BOUNCE_KEEP = 0.7;
 /** Below this speed a rolling thing stops. */
 export const STOP_SPEED = 1;
+
+/**
+ * What stands solid on the floor of a room with depth (RR, the rules lane; Rob, 11/27: "critter can fully walk through
+ * the trampoline", "... through bed"): half its size along the room and into it, in room units, from the 3D shapes'
+ * own sizes (scene units / 0.172). A critter walks round it. The two with a `top` are stand-ons: a critter steps up onto
+ * one to use it, and a thing put down on one sits on it. The tops are where the 3D page has always drawn a critter on
+ * them (`ON_BED`, `ON_TRAMPOLINE`). A thing is solid only while it is in the room, on the floor and in nobody's hands.
+ * In a room with no depth nothing is solid: the flat game walks through everything, as it always did.
+ */
+export const FOOTPRINTS: Partial<Record<KindName, { along: number; deep: number; top?: number; /** Its top is a rectangle, corners and all (the bed); walked round, it is still an oval. */ box?: boolean }>> = {
+  bed: { along: 7.6, deep: 4.4, top: 4.3, box: true },
+  trampoline: { along: 6.4, deep: 6.4, top: 4.4 },
+  cauldron: { along: 4.7, deep: 4.7 },
+  fountain: { along: 4, deep: 4 },
+  jambox: { along: 3.3, deep: 2.4 },
+  plant: { along: 2.6, deep: 2.6 },
+  urn: { along: 2.2, deep: 2.2 },
+  breadbox: { along: 3.6, deep: 3.6 },
+  jack: { along: 4.2, deep: 4.2 },
+  icebox: { along: 3.6, deep: 3.6 },
+  lamp: { along: 2.3, deep: 2.3 },
+};
+/** How far a critter's body reaches out from its middle, for walking round things (RR): what a solid thing is grown by. */
+export const BODY_HALF = 4;
+/** How big round another critter is to one walking round it (RR): about a body. */
+export const CRITTER_FOOTPRINT = 6;
+/** How far off a solid thing's edge a critter stands to act on it (RR), within its reach. */
+export const STAND_GAP = 1;
+/** The things a flick of the finger sets rolling over the floor (RR). */
+export const ROLLS: readonly KindName[] = ['ball'];
+/** The fastest a flick sends a thing, room units a second (RR). With friction 0.35 a second it rolls about this far. */
+export const FLICK_MAX = 90;
+/** `movedBy` for a thing the player flicked (RR): no critter set it rolling, so its landing pays nobody. */
+export const BY_YOU = -1;
 /** A nudged thing shifts this far, and never strays further than this from where it belongs. */
 export const NUDGE_STEP = 2;
 export const NUDGE_LIMIT = 4;

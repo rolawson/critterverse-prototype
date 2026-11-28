@@ -1742,16 +1742,21 @@ const TEACH_ON: Partial<Record<string, string>> = {};
  * after it empties). For each feeling: the share of the time it was alive that the feeling was low (above
  * `low.above`), the share at its worst (`low.deathAt` or more, where the death clock runs), and how many it killed.
  *
+ * `npm run measure -- balance roam` (RR) prints the same for the roaming room and writes nothing. Add `pair` (`-- balance roam pair`)
+ * for a second newborn beside each (the first is still the one measured).
+ *
  * `npm run measure -- balance` prints it and writes `status/balance-measured.json`, which is committed: measuring takes
  * too long for the commit hook, so `status/build.mjs` only reads it. Not part of the full run, which writes no files.
  */
-function measuredBalance(): void {
+function measuredBalance(room: 'full' | 'roam' = 'full', pair = false): void {
   const SEC = 1200;
   const HUNGER = DRIVES.indexOf('hunger');
   const g = defaultGenome();
   interface Run { lowTicks: number[]; worstTicks: number[]; everLow: boolean[]; ticks: number; diedOf: string; diedAtSec: number; uses: UseCounter }
   const one = (seed: number, touch: boolean): Run => {
-    const s = createSim(seed, undefined, 'full');
+    const s = createSim(seed, undefined, room);
+    // (`pair`: a second newborn with it, as the 3D page starts a game. The first one is still the one measured.)
+    if (pair) step(s, [{ type: 'add' }]);
     const bowl = s.objects.find((o) => o.kind === 'soup')!;
     const r: Run = { lowTicks: DRIVES.map(() => 0), worstTicks: DRIVES.map(() => 0), everLow: DRIVES.map(() => false), ticks: 0, diedOf: '', diedAtSec: -1, uses: new UseCounter() };
     // Every time a feeling really moved because of something (see src/core/uses.ts).
@@ -1816,7 +1821,7 @@ function measuredBalance(): void {
   const { rates, unmatched } = useRates({ alone: useCase(cases.alone), touch: useCase(cases.touch) }, effects);
   const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 
-  console.log(`\n== The balance score, measured (full room, 30 newborns, ${SEC / 60} minutes) ==`);
+  console.log(`\n== The balance score, measured (${room === 'roam' ? 'the roaming room' : 'full room'}${pair ? ', each with a second newborn beside it' : ''}, 30 newborns, ${SEC / 60} minutes) ==`);
   for (const [k, title] of [['alone', 'left alone'], ['touch', 'a light touch']] as const) {
     const x = deaths(cases[k]);
     console.log(`${title}: died ${x.died}/30${x.died ? `, median at ${x.died_median_min} min` : ''}`);
@@ -1835,6 +1840,8 @@ function measuredBalance(): void {
   }
   if (unmatched.length) console.log(`  NOT MATCHED to a source in balance.ts (map them in uses.ts): ${unmatched.map((u) => `${u.feeling} ${u.side} "${u.note}" x${u.uses}`).join('; ')}`);
 
+  // (RR: the roaming room's numbers are printed only. The file is the flat game's, which the dashboard reads.)
+  if (room !== 'full' || pair) return;
   const git = (args: string[]): string => childProcess.spawnSync('git', args, { encoding: 'utf8' }).stdout.trim();
   const root = git(['rev-parse', '--show-toplevel']);
   const out = {
@@ -2006,7 +2013,7 @@ function c1Pass(): void {
     for (const seed of SEEDS) {
       const s = pair(seed);
       run(s, ticks(2));
-      const sees = inSight(s, s.critters[0], s.critters[1].pet.x);
+      const sees = inSight(s, s.critters[0], s.critters[1].pet);
       if (sees) couldSee++;
       step(s, [{ type: 'select', who: 1 }]);
       typeAndSay(s, 'pip');
@@ -2403,7 +2410,10 @@ else if (onlySection === 'tenth') tenthPass();
 else if (onlySection === 'hand') hand();
 else if (onlySection === 'eleventh') eleventhPass();
 else if (onlySection === 'twelfth') twelfthPass((globalThis as { process?: { argv?: string[] } }).process?.argv?.[3]);
-else if (onlySection === 'balance') measuredBalance();
+else if (onlySection === 'balance') {
+  const args = (globalThis as { process?: { argv?: string[] } }).process?.argv?.slice(3) ?? [];
+  measuredBalance(args.includes('roam') ? 'roam' : 'full', args.includes('pair'));
+}
 else if (onlySection === 'c1') c1Pass();
 else if (onlySection === 'r1') r1Pass();
 else if (onlySection === 'h1') h1Pass();

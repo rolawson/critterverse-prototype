@@ -5,6 +5,7 @@
 // thin as it gets used to them: the look by the mind's one rule, as every look does, and the sound as one more go of
 // "the fountain's sound" for every `fountainUsedEverySec` it hears it. Its sound doesn't keep it from sleeping.
 
+import { apart } from '../place.ts';
 import { driftChanges } from '../chemistry.ts';
 import { nearRangeOf, nearbyChanges, tempOf } from '../overrides.ts';
 import { freshness } from '../mind.ts';
@@ -26,7 +27,7 @@ export function tickFountain(s: SimState, ev: SimEvent[]): void {
   const w = worldGenome(s).world;
   const urn = s.objects.find((o) => o.kind === 'urn');
   if (!urn) return;
-  const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && Math.abs(o.x - urn.x) <= w.fountainFillRange);
+  const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && apart(o, urn) <= w.fountainFillRange);
   // (HC, Rob 11/23: in your hand, held by it, it fills sooner, and a full urn gone warm is swapped for fresh.)
   const yours = s.youHold === urn.id;
   const held = s.critters.some((c) => !c.pet.dead && c.pet.holding === urn.id);
@@ -68,7 +69,7 @@ export function tickFountain(s: SimState, ev: SimEvent[]): void {
 export function tickFountainSound(s: SimState, me: Critter): void {
   if (me.pet.asleep || me.pet.dead) return;
   const w = me.genome.world;
-  const near = s.objects.some((o) => o.kind === 'fountain' && o.present && Math.abs(o.x - me.pet.x) <= nearRangeOf('fountain', w.fountainSoundRange));
+  const near = s.objects.some((o) => o.kind === 'fountain' && o.present && apart(o, me.pet) <= nearRangeOf('fountain', w.fountainSoundRange));
   if (!near) return;
   const f = freshness(me.genome, usedTo(me, FOUNTAIN_SOUND));
   driftChanges(me, nearbyChanges('fountain', { tiredness: w.fountainDrowsyPerSec }), f / TICK_HZ);

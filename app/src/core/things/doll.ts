@@ -1,5 +1,6 @@
 // The doll: is it within reach, its squeak, and a sudden noise making the pet stop and turn to look.
 
+import { apart } from '../place.ts';
 import { fadeResponsible } from '../brain.ts';
 import { applyDriveChanges } from '../chemistry.ts';
 import { nearbyChanges } from '../overrides.ts';
@@ -17,7 +18,7 @@ import { getUsedTo, usedTo } from '../used.ts';
 
 /** Is the doll within its reach (on the floor or the low shelf, or in its paws: not up on the platform or the high shelf)? */
 export function dollBeside(s: SimState, me: Critter): boolean {
-  return s.objects.some((o) => o.kind === 'doll' && o.present && o.on < 0 && o.on !== HIGH_SHELF && Math.abs(o.x - me.pet.x) <= me.genome.body.reach);
+  return s.objects.some((o) => o.kind === 'doll' && o.present && o.on < 0 && o.on !== HIGH_SHELF && apart(o, me.pet) <= me.genome.body.reach);
 }
 
 /**

@@ -33,7 +33,7 @@ function isLayout(l: unknown): l is Layout {
 export function loadRoom(s: SimState, savedVersion: number, respread: boolean, capped: boolean): { state: SimState; notes: LoadNotes } {
   const bad = notASave;
   for (const me of s.critters) renameOldNames(s, me);
-  if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full')) bad();
+  if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full' && s.room !== 'roam')) bad();
   /** The layout it was saved with, before it is brought up to date. */
   const savedLayout = s.layout;
   // Only ever upgraded, never cut down: a save naming anything this build doesn't have (made by a newer build, or
@@ -276,6 +276,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (me.lang.pending.near === undefined ||
       (!!me.lang.pending.near && typeof me.lang.pending.near.heard === 'string' && typeof me.lang.pending.near.word === 'string')) &&
     whole(me.pet.x) &&
+    // (RR: how deep into the room it stands, in a room with depth and only there. An old save has none: depth 0.)
+    depthOk(s, me.pet.z) &&
+    (me.pet.caution.z === undefined || depthOk(s, me.pet.caution.z)) &&
     whole(me.pet.facing) &&
     int(me.pet.attention) &&
     me.pet.attention >= -1 &&
@@ -338,6 +341,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     // (Never asleep up there: it would fall.)
     (me.pet.perch === FLOOR || !me.pet.asleep) &&
     whole(me.pet.up) &&
+    (me.pet.round === undefined || me.pet.round === 1 || me.pet.round === -1) &&
     me.pet.up >= 0 &&
     me.pet.up <= 100 &&
     (me.pet.ladder === 0 || me.pet.ladder === 1 || me.pet.ladder === -1) &&
@@ -377,7 +381,10 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
       (o) =>
         !!o &&
         whole(o.x) &&
+        depthOk(s, o.z) &&
+        depthOk(s, o.homeZ) &&
         whole(o.vx) &&
+        (o.vz === undefined || whole(o.vz)) &&
         whole(o.homeX) &&
         whole(o.returnsAt) &&
         typeof o.present === 'boolean' &&
@@ -414,6 +421,10 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (s.structure === undefined
       ? !ROOMS[s.room].structure
       : !!ROOMS[s.room].structure && !!s.structure && typeof s.structure === 'object' && PIECES.every((k) => whole(s.structure![k]) && s.structure![k] >= 0 && s.structure![k] <= ROOMS[s.room].width)) &&
+    // (RR: how deep each piece is, in a room with depth and only there.)
+    (s.structureZ === undefined
+      ? !((ROOMS[s.room].depth ?? 0) > 0 && ROOMS[s.room].structureZ)
+      : (ROOMS[s.room].depth ?? 0) > 0 && !!ROOMS[s.room].structureZ && !!s.structureZ && typeof s.structureZ === 'object' && PIECES.every((k) => depthOk(s, s.structureZ![k]) && s.structureZ![k] !== undefined)) &&
     // (The wall spots, H1: as many as its kind of room has, each inside the walls.)
     (s.wallSpots === undefined
       ? !ROOMS[s.room].wallSpots
@@ -459,7 +470,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     seen.set(r.kind, j + 1);
     if (j < (had.get(r.kind) ?? 0)) continue;
     // (On the level its room puts it: the torch on its wall spot, H1.)
-    const o = newObject(nextId++, r.kind, r.x, r.on !== undefined && surfaceOf(s, r.on) ? r.on : FLOOR);
+    const o = newObject(nextId++, r.kind, r.x, r.on !== undefined && surfaceOf(s, r.on) ? r.on : FLOOR, (ROOMS[s.room].depth ?? 0) > 0 ? (r.z ?? 0) : undefined);
     // (H3: a spare loaf comes in away, as a new room has it.)
     if (r.away) o.present = false;
     s.objects.push(o);
@@ -504,6 +515,13 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
 }
 
 /** A save's expectations: by name, a number a feeling, finite and not negative, and not too many. */
+/** A depth (RR): a number inside its room's floor, in a room with depth; none at all in a room without. */
+function depthOk(s: SimState, z: unknown): boolean {
+  const deep = ROOMS[s.room].depth ?? 0;
+  if (z === undefined) return true;
+  return deep > 0 && typeof z === 'number' && Number.isFinite(z) && z >= 0 && z <= deep;
+}
+
 function expectations(x: unknown, n: number): boolean {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
   const entries = Object.entries(x as Record<string, unknown>);

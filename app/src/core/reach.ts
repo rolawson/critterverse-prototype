@@ -2,8 +2,10 @@
 // screen draws from this, nothing in the sim reads it: the same seed gives the same run. Each distance is the one the sim
 // itself uses (named beside each), so a drawing ends where the game's effect does.
 
+import { apart } from './place.ts';
 import { livedSpan, presentKind, worldGenome } from './room.ts';
 import { torchNear } from './things/fire.ts';
+import { TEA_PARTS, brewable } from './things/tea.ts';
 import { nearRangeOf } from './overrides.ts';
 import type { SimState, WorldObject } from './types.ts';
 import { sensesOf } from './world.ts';
@@ -67,13 +69,13 @@ export function togethers(s: SimState): Together[] {
   const h = worldGenome(s).heat;
   const urn = s.objects.find((o) => o.kind === 'urn' && o.present);
   if (urn && !heldBy(s, urn) && urn.vx === 0 && urn.state !== 'tea' && s.urn.drinks < w.urnDrinks) {
-    const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && Math.abs(o.x - urn.x) <= w.fountainFillRange);
+    const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && apart(o, urn) <= w.fountainFillRange);
     if (fountain) out.push({ kind: 'urn and fountain', a: urn.id, b: fountain.id });
   }
   const pot = presentKind(s, 'cauldron');
   for (const bowl of s.objects) {
     if (!bowl.present || bowl.kind !== 'soup' || bowl.state !== 'empty' || heldBy(s, bowl)) continue;
-    if (pot && pot.on === bowl.on && Math.abs(pot.x - bowl.x) <= h.fillRange) out.push({ kind: 'bowl and cauldron', a: bowl.id, b: pot.id });
+    if (pot && pot.on === bowl.on && apart(pot, bowl) <= h.fillRange) out.push({ kind: 'bowl and cauldron', a: bowl.id, b: pot.id });
   }
   const torch = s.objects.find((o) => o.kind === 'torch' && o.present && o.state === 'lit');
   if (torch) {
@@ -81,6 +83,64 @@ export function togethers(s: SimState): Together[] {
       if (!o.present || o.id === torch.id) continue;
       if (o.kind === 'candle' && !heldBy(s, o) && torchNear(s, o)) out.push({ kind: 'torch and candle', a: o.id, b: torch.id });
       else if (o.kind === 'cauldron' && torchNear(s, o)) out.push({ kind: 'torch and cauldron', a: o.id, b: torch.id });
+    }
+  }
+  return out;
+}
+
+/** What a thing does something with when it is put near enough (RR, for the picture's rings while you carry it). */
+export interface GoesWith {
+  /** The other thing's id. */
+  id: number;
+  /** How near it has to be put, in steps on the floor: the sim's own distance for this pair. */
+  range: number;
+  /** What then happens. */
+  does: 'fills' | 'waters' | 'lights' | 'brews';
+}
+
+/**
+ * What this thing would do something with if you put it down near enough, right now: each other thing, how near, and
+ * what happens. Nothing in the sim reads it. Both ways round: carrying either of a pair lists the other. The thing is in
+ * the hand, so it has no level yet and the "same level" tests are left out; `o` itself may be "held", the others may not
+ * be in a critter's paws. The tests, by the sim's own:
+ * - urn and fountain ('fills'): the urn present, not tea, not full (`s.urn.drinks < urnDrinks`), within `fountainFillRange` (fountain.ts);
+ * - urn and plant ('waters'): the urn with water in it (`s.urn.drinks > 0`), not tea, within the body's `reach` (plant.ts `water`, `together` in room.ts);
+ * - empty bowl and cauldron ('fills'): within `heat.fillRange` (fire.ts);
+ * - a lit torch and an unlit candle or the cauldron ('lights'): within `heat.lightsWithin` (fire.ts `torchNear`);
+ * - a leaf, a ripe fruit or the flower and a brewable urn ('brews'): within `teaRange` (tea.ts `brew`, `brewable`).
+ */
+export function goesWith(s: SimState, o: WorldObject): GoesWith[] {
+  const out: GoesWith[] = [];
+  if (!o.present) return out;
+  const g = worldGenome(s);
+  const w = g.world;
+  const inPaws = (t: WorldObject): boolean => s.critters.some((c) => c.pet.holding === t.id);
+  const others = s.objects.filter((t) => t.present && t.id !== o.id);
+  const fillable = (u: WorldObject): boolean => u.state !== 'tea' && s.urn.drinks < w.urnDrinks;
+  const isPart = (t: WorldObject): boolean => TEA_PARTS.includes(t.kind) && (t.kind !== 'fruit' || t.state === 'ripe');
+  // (Every pair is listed whatever the distance now: the picture draws a ring of `range` round the other thing.)
+  const list = (t: WorldObject, range: number, does: GoesWith['does']): void => void out.push({ id: t.id, range, does });
+  for (const t of others) {
+    if (o.kind === 'urn') {
+      if (t.kind === 'fountain' && fillable(o)) list(t, w.fountainFillRange, 'fills');
+      else if (t.kind === 'plant' && o.state !== 'tea' && s.urn.drinks > 0) list(t, g.body.reach, 'waters');
+      else if (isPart(t) && brewable(s, o)) list(t, w.teaRange, 'brews');
+    } else if (o.kind === 'fountain') {
+      if (t.kind === 'urn' && !inPaws(t) && t.vx === 0 && fillable(t)) list(t, w.fountainFillRange, 'fills');
+    } else if (o.kind === 'plant') {
+      if (t.kind === 'urn' && !inPaws(t) && t.state !== 'tea' && s.urn.drinks > 0) list(t, g.body.reach, 'waters');
+    } else if (o.kind === 'soup') {
+      if (t.kind === 'cauldron' && o.state === 'empty') list(t, g.heat.fillRange, 'fills');
+    } else if (o.kind === 'cauldron') {
+      if (t.kind === 'soup' && t.state === 'empty' && !inPaws(t)) list(t, g.heat.fillRange, 'fills');
+      else if (t.kind === 'torch' && t.state === 'lit') list(t, g.heat.lightsWithin, 'lights');
+    } else if (o.kind === 'torch') {
+      if (o.state === 'lit' && t.kind === 'candle' && t.state !== 'lit' && !inPaws(t)) list(t, g.heat.lightsWithin, 'lights');
+      else if (o.state === 'lit' && t.kind === 'cauldron') list(t, g.heat.lightsWithin, 'lights');
+    } else if (o.kind === 'candle') {
+      if (o.state !== 'lit' && t.kind === 'torch' && t.state === 'lit') list(t, g.heat.lightsWithin, 'lights');
+    } else if (isPart(o)) {
+      if (t.kind === 'urn' && brewable(s, t) && !inPaws(t)) list(t, w.teaRange, 'brews');
     }
   }
   return out;

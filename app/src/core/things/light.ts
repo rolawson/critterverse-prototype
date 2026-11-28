@@ -1,6 +1,8 @@
 // Light (twelfth and thirteenth passes): the lava lamp's switch, the candle's glow, what a thing's light does to a thing it
 // falls on, and how light spoils rest.
 
+import { apart } from '../place.ts';
+import type { Spot } from '../place.ts';
 import { driftChanges } from '../chemistry.ts';
 import type { Genome } from '../genome.ts';
 import type { Critter, SimEvent, SimState, WorldObject } from '../types.ts';
@@ -43,7 +45,7 @@ export function restShare(s: SimState, me: Critter): number {
   for (const c of s.objects) {
     if (!c.present || me.pet.holding === c.id) continue;
     const light = sensesOf(c.cls).light?.(me.genome);
-    if (light && Math.abs(c.x - me.pet.x) <= wakesWithin(light)) share = Math.min(share, light.restShare);
+    if (light && apart(c, me.pet) <= wakesWithin(light)) share = Math.min(share, light.restShare);
   }
   return share;
 }
@@ -54,12 +56,12 @@ export function wakesWithin(light: Light): number {
 }
 
 /** Is this spot where a light soothes (SL): in its light, but past where it keeps it awake (the candle's outer glow)? */
-export function soothedAt(s: SimState, me: Critter, x: number): boolean {
+export function soothedAt(s: SimState, me: Critter, at: Spot): boolean {
   if (upHigh(me)) return false;
   return s.objects.some((c) => {
     if (!c.present || me.pet.holding === c.id) return false;
     const light = sensesOf(c.cls).light?.(me.genome);
-    const d = Math.abs(c.x - x);
+    const d = apart(c, at);
     return !!light && light.wakes !== undefined && d > wakesWithin(light) && d <= light.range;
   });
 }
@@ -73,7 +75,7 @@ export function lightPull(s: SimState, me: Critter, obj: WorldObject): number {
   for (const c of s.objects) {
     if (c === obj || !c.present) continue;
     const light = sensesOf(c.cls).light?.(me.genome);
-    if (light && light.range > 0) pull = Math.max(pull, light.lights * Math.max(0, 1 - Math.abs(c.x - obj.x) / light.range));
+    if (light && light.range > 0) pull = Math.max(pull, light.lights * Math.max(0, 1 - apart(c, obj) / light.range));
   }
   return pull;
 }
@@ -105,7 +107,7 @@ export function tickCandle(s: SimState, me: Critter): void {
     if (!c.present || c.kind !== 'candle' || c.state !== 'lit' || me.pet.holding === c.id) continue;
     // (Up on the platform, the high shelf or the ladder it is above the glow.)
     if (upHigh(me)) continue;
-    const d = Math.abs(c.x - me.pet.x);
+    const d = apart(c, me.pet);
     // (Asleep that close, it doesn't perk up: its sleep just eases it less, `restShare`.)
     if (d <= w.candleWakesWithin) { if (!me.pet.asleep) driftChanges(me, nearbyChanges('flame', { tiredness: -w.candlePerkPerSec }), 1 / TICK_HZ); }
     else if (d <= lightRangeOf('candle', w.candleLightRange)) {

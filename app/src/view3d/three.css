@@ -1,0 +1,928 @@
+/* The 3D lab page (pass 3D). Its own sheet: nothing here touches the game's. */
+
+:root {
+  --paper: #f6ecdd;
+  --ink: #3a2f28;
+  --card: #fffaf2;
+  --line: #d9c7ad;
+  /* (The flat game's own names: its bars are styled by its own rules, copied below.) */
+  --blue: #8fb4dc;
+  --blue2: #2f6fb5;
+  --ink2: #4b443c;
+  --muted: #655b50;
+  --soft: #e6dccd;
+  --orange: #d9691f;
+  --radius: 12px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.3 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The game's column beside the side panel. In the column: the word box, the picture (which takes what is left), the
+   feelings, the buttons, the gene controls. */
+body {
+  display: flex;
+  flex-direction: row;
+}
+
+.maincol {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.maincol > * {
+  flex: none;
+  min-width: 0;
+}
+
+/* The side panel (parity, RR part 4): the flat game's folds. Beside the game on a wide window; on a narrow one a sheet
+   over the game, opened by the More button. Its text can be picked, unlike the game's. */
+.side {
+  flex: 0 0 min(380px, 38vw);
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 12px 24px;
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.side[hidden] {
+  display: none;
+}
+
+.sideclose,
+.morebtn {
+  display: none;
+}
+
+.morebtn {
+  position: relative;
+  font-size: 20px;
+}
+
+.morebtn,
+.sideclose {
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+/* (A number on the More button: how many words it knows, so the panel's best news shows without opening it.) */
+.morecount {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  padding: 1px 5px;
+  border-radius: 10px;
+  background: var(--blue2);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+@media (max-width: 880px) {
+  .side {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: none;
+    border-left: 0;
+    padding: 12px 12px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  body.sideopen .side:not([hidden]) {
+    display: block;
+  }
+
+  /* (Its own row at the top right, so every fold under it is the sheet's full width.) */
+  .sideclose {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 0 8px auto;
+    font-size: 22px;
+  }
+
+  .morebtn {
+    display: inline-flex;
+  }
+}
+
+.stagewrap {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* While you type on a phone the keyboard covers the lower half: the picture is kept short, so the critters stay in sight. */
+@media (max-width: 880px) {
+  body.typing .stagewrap {
+    flex: 0 0 38svh;
+  }
+}
+
+#stage3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  /* A drag on the picture turns the critter: the page must not scroll or zoom under it. */
+  touch-action: none;
+  cursor: grab;
+}
+
+#stage3d.gray,
+.flat canvas.gray,
+.says.gray,
+.taps.gray,
+.feelings.gray,
+.tb.gray,
+.yousaid.gray,
+.gone.gray {
+  filter: grayscale(1);
+}
+
+#stage3d.deutan,
+.flat canvas.deutan,
+.says.deutan,
+.taps.deutan,
+.feelings.deutan,
+.tb.deutan,
+.yousaid.deutan,
+.gone.deutan {
+  filter: url(#deutan);
+}
+
+.readout {
+  position: absolute;
+  top: 8px;
+  left: max(10px, env(safe-area-inset-left, 0px));
+  padding: 5px 10px;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.readout .big {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.flat {
+  position: absolute;
+  top: 8px;
+  right: max(10px, env(safe-area-inset-right, 0px));
+  margin: 0;
+  padding: 4px 4px 2px;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  text-align: center;
+  font-size: 12px;
+}
+
+.flat canvas {
+  display: block;
+  width: 105px;
+  height: 133px;
+}
+
+.nogo {
+  position: absolute;
+  inset: 30% 16px auto 16px;
+  padding: 16px;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  text-align: center;
+}
+
+.nogo strong {
+  display: block;
+  font-size: 20px;
+  margin-bottom: 4px;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 8px max(10px, env(safe-area-inset-right, 0px)) 8px max(10px, env(safe-area-inset-left, 0px));
+}
+
+.row {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.seg {
+  display: flex;
+  flex: 1;
+}
+
+.seg .tb {
+  flex: 1;
+  border-radius: 0;
+  margin-left: -1.5px;
+}
+
+.seg .tb:first-child {
+  border-radius: 12px 0 0 12px;
+  margin-left: 0;
+}
+
+.seg .tb:last-child {
+  border-radius: 0 12px 12px 0;
+}
+
+.tb {
+  min-width: 46px;
+  min-height: 46px;
+  padding: 0 10px;
+  white-space: nowrap;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  touch-action: manipulation;
+}
+
+.tb.grow {
+  flex: 1;
+}
+
+/* The last in its row keeps to the right when nothing beside it grows. */
+.tb.last {
+  margin-left: auto;
+}
+
+/* The room-or-lab switch, on the picture's bottom left corner. */
+.modebtn {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left, 0px));
+  bottom: 8px;
+  min-width: 64px;
+}
+
+/* A picker: as wide as it can be, its words at the left. */
+.tb.pick {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  padding: 0 6px;
+  text-align: left;
+  appearance: auto;
+}
+
+/* On is told by a thick dark frame and bold ink, not by colour alone. */
+.tb[aria-pressed='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  position: relative;
+  z-index: 1;
+}
+
+.tb:active {
+  border-color: var(--blue2);
+  box-shadow: inset 0 0 0 2px var(--blue2);
+}
+
+.tb:focus-visible {
+  outline: 3px solid var(--blue2);
+  outline-offset: 2px;
+}
+
+.genes {
+  max-height: 38vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px max(12px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  border-top: 1.5px solid var(--line);
+  background: var(--card);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 12px;
+}
+
+.gene {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gene input[type='range'] {
+  width: 100%;
+  min-height: 32px;
+}
+
+.gene input[type='color'] {
+  width: 100%;
+  height: 36px;
+  padding: 0;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  background: none;
+}
+
+.gene select {
+  min-height: 36px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  padding: 0 6px;
+}
+
+/* The buttons a tap opens, laid over the picture. Each is moved to what it belongs to, every picture. */
+.taps {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: #fffdf8;
+  border: 2px solid var(--blue2);
+  border-radius: 13px;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+/* The two "don't"s: an orange frame, and a different drawing, so never the colour alone. */
+.tap.dont {
+  border-color: #c25a0a;
+}
+
+/* A thing's own button is the flat game's round badge, drawn whole. */
+.tap.round {
+  background: none;
+  border: 0;
+  border-radius: 50%;
+}
+
+.tap.round canvas {
+  width: 46px;
+  height: 46px;
+  display: block;
+}
+
+/* The Move button for a piece of the room or the platform: round, with a four-way arrow. */
+.tap.move {
+  border-radius: 50%;
+}
+
+/* Move mode is on: the same arrow in a pill near the top of the picture (on the right, clear of the speed read-out), a
+   dark frame round it (shape and lightness). */
+.movepill {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 64px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  background: #fffdf8;
+  border: 2.5px solid #2c2320;
+  border-radius: 20px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+
+.tap:active {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.tap:focus-visible {
+  outline: 3px solid var(--blue2);
+  outline-offset: 2px;
+}
+
+/* --- Words -------------------------------------------------------------------------------------------------- */
+
+.talk {
+  margin: 0;
+  padding: 8px max(10px, env(safe-area-inset-right, 0px)) 6px max(10px, env(safe-area-inset-left, 0px));
+}
+
+.saybox {
+  height: 48px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.saybox input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: 16px system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  min-height: 40px;
+  padding: 0 4px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.saybox:focus-within {
+  border-color: var(--blue2);
+  box-shadow: 0 0 0 2px var(--blue);
+}
+
+/* The last word, to say again with one tap. */
+.again {
+  height: 38px;
+  border: 1.5px solid var(--blue2);
+  border-radius: 9px;
+  background: #eef4fb;
+  color: #1f4d80;
+  font: 600 15px system-ui, -apple-system, sans-serif;
+  padding: 0 11px;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: none;
+  touch-action: manipulation;
+}
+
+/* What a critter says: a bubble over it, with a tail. A cry is bold and slanted with a thick dark frame, so it reads as a
+   reaction and not as talk, without leaning on colour. */
+.says {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 5px 13px;
+  background: #fff;
+  border: 2.5px solid #e2703a;
+  border-radius: 14px;
+  font: 700 19px system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.bubble::after {
+  content: '';
+  position: absolute;
+  left: var(--tail, 50%);
+  bottom: -9px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  background: inherit;
+  border-right: inherit;
+  border-bottom: inherit;
+  transform: rotate(45deg);
+}
+
+/* After a pat, two hearts rise from its head; after a scolding, a dark scribble stands over it. Told apart by shape. */
+.hearts,
+.scribble,
+.mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.hearts span {
+  position: absolute;
+  color: #e2523f;
+  -webkit-text-stroke: 1.2px #3a2a22;
+  line-height: 1;
+}
+
+.hearts span:first-child {
+  left: -1.35em;
+  top: -0.7em;
+}
+
+.hearts span:last-child {
+  left: 0.65em;
+  top: -1.2em;
+}
+
+.scribble {
+  transform-origin: 0 0;
+}
+
+/* Over a thing the critter couldn't see when you tapped it: the crossed-out eye, on a white round. */
+.mark.unseen {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+
+.bubble.cry {
+  font-style: italic;
+  font-weight: 800;
+  border-color: #3a2a22;
+  border-width: 3.5px;
+}
+
+.yousaid {
+  position: absolute;
+  top: 8px;
+  right: max(10px, env(safe-area-inset-right, 0px));
+  max-width: 60%;
+  padding: 7px 13px;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 13px;
+  font: 600 16px system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Every critter has died: a card over the middle of the picture, with the way back. */
+.gone {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  width: min(86%, 340px);
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  text-align: center;
+  font: 600 16px/1.35 system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 6px 22px rgba(47, 42, 37, 0.25);
+}
+
+.tb.primary {
+  min-height: 50px;
+  color: #fff;
+  background: var(--blue2);
+  border-color: #1f4d80;
+  font-size: 17px;
+}
+
+/* Pat and Scold in the row: the drawing, in a blue frame for the "do" and an orange one for the "don't". */
+.tb.do,
+.tb.dont {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-width: 2px;
+  border-color: var(--blue2);
+}
+
+.tb.dont {
+  border-color: #c25a0a;
+}
+
+.tb:disabled {
+  opacity: 0.4;
+}
+
+/* --- The feelings: the flat game's own rules for its bars (view/style.css), copied so the bars are the same. ------ */
+
+.feelings {
+  margin: 6px max(10px, env(safe-area-inset-right, 0px)) 0 max(10px, env(safe-area-inset-left, 0px));
+}
+
+.who {
+  font-weight: 700;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.en {
+  display: none;
+}
+
+.feelings {
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding: 9px 8px 8px;
+  cursor: pointer;
+}
+
+.lifeline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 0 4px 8px;
+}
+
+.lifelabel {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ltrack {
+  flex: 1;
+  height: 12px;
+  border: 1.5px solid var(--ink2);
+  border-radius: 7px;
+  background: var(--card);
+  overflow: hidden;
+  display: block;
+  min-width: 40px;
+}
+
+.lfill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--blue);
+}
+
+.lfill.low {
+  background: var(--orange);
+}
+
+.lifenote {
+  white-space: nowrap;
+}
+
+.lifenote.low {
+  font-weight: 700;
+}
+
+.heatlabel {
+  padding-left: 6px;
+}
+
+.htrack {
+  width: 74px;
+  height: 12px;
+  border: 1.5px solid var(--ink2);
+  border-radius: 7px;
+  background: var(--card);
+  position: relative;
+  display: block;
+  flex: none;
+}
+
+/* Too cold at the left, too hot at the right: told by the side, the dotted line and the shade as well as the color. */
+.hcold,
+.hhot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.hcold {
+  left: 0;
+  /* Much darker than --blue, which means "well" on the bars beside it (Rob, 11/24). */
+  background: #1f4e96;
+  border-radius: 5.5px 0 0 5.5px;
+}
+
+.hhot {
+  right: 0;
+  background: #f3a35f;
+  border-radius: 0 5.5px 5.5px 0;
+}
+
+.hband {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* Two dotted lines. (Painted, not a dotted border: on a bar this short Safari draws only the first dot.) */
+  background:
+    linear-gradient(var(--ink2) 55%, transparent 0) left top / 1.5px 3px repeat-y,
+    linear-gradient(var(--ink2) 55%, transparent 0) right top / 1.5px 3px repeat-y;
+}
+
+.hmark {
+  position: absolute;
+  top: -5px;
+  width: 6px;
+  height: 19px;
+  margin-left: -3px;
+  background: var(--ink);
+  border: 1.5px solid #fff;
+  border-radius: 3px;
+}
+
+.meters {
+  display: flex;
+}
+
+.m {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.m .t {
+  width: 22px;
+  height: 56px;
+  border: 1.5px solid var(--ink2);
+  border-radius: 6px;
+  background: var(--card);
+  position: relative;
+  overflow: hidden;
+}
+
+.m .f {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--blue);
+}
+
+.m .l {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1.5px dotted var(--ink2);
+}
+
+/* Caution (CN): the yield sign, inside the top of the sore or scared track, above the dotted line. */
+.cmark {
+  position: absolute;
+  pointer-events: none;
+}
+
+.cmark[hidden] {
+  display: none;
+}
+
+.m .cmark {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.htr .cmark {
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%) scale(0.79);
+}
+
+.m.low .t {
+  border-width: 2.5px;
+}
+
+.m.low .f {
+  background: var(--orange);
+}
+
+.m.low .mn,
+.m.low .ml {
+  font-weight: 700;
+}
+
+.longbars {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1.5px solid var(--soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hbars,
+.chemrows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.hrow .hname {
+  width: 78px;
+  flex: none;
+}
+
+.hrow em {
+  width: 40px;
+  text-align: right;
+  font-style: normal;
+  flex: none;
+}
+
+.htr {
+  height: 15px;
+  flex: 1;
+  border: 1.5px solid var(--ink2);
+  border-radius: 8px;
+  background: var(--card);
+  overflow: hidden;
+  display: block;
+  position: relative;
+}
+
+.htr .hfill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--blue);
+}
+
+.htr u {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1.5px dotted var(--ink2);
+}
+
+.hrow.low .htr {
+  border-width: 2.5px;
+}
+
+.hrow.low .hfill {
+  background: var(--orange);
+}
+
+.hrow.low .hname,
+.hrow.low em {
+  font-weight: 700;
+}
+
+.tempnote {
+  margin: 0;
+}
+
+/* ---------------------------------------------------- words and taught */
+
+
+/* Hidden means hidden, whatever display a rule above gives it. */
+[hidden] {
+  display: none !important;
+}
+
+/* The ice box's and the plant's item buttons: the round look, with a ring so they read as buttons (shape, not colour). */
+.tap.item {
+  width: 46px;
+  height: 46px;
+}

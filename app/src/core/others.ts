@@ -8,6 +8,7 @@
 //
 // More than two would need it to tell individuals apart, the same problem as "a named frog": not before Stage 4.
 
+import { apart } from './place.ts';
 import type { Critter, SimState, WorldObject } from './types.ts';
 import { CLASSES, VERBS } from './types.ts';
 
@@ -46,6 +47,8 @@ export function bodyOf(other: Critter): WorldObject {
     x: p.x,
     vx: walking ? p.facing * other.genome.body.walkSpeed : 0,
     homeX: p.x,
+    // (RR: where it is in the room, in a room with depth.)
+    ...(p.z !== undefined ? { z: p.z, homeZ: p.z } : {}),
     present: !p.dead,
     returnsAt: -1,
     // (Its level: on the ladder it is on no surface, out of reach of a touch.)
@@ -67,7 +70,7 @@ export function thingOfClass(s: SimState, me: Critter, cls: number): WorldObject
   for (const o of s.objects) {
     if (o.cls !== cls || !o.present) continue;
     if (o.id === me.pet.holding) return o;
-    if (!best || Math.abs(o.x - me.pet.x) < Math.abs(best.x - me.pet.x)) best = o;
+    if (!best || apart(o, me.pet) < apart(best, me.pet)) best = o;
   }
   return best;
 }
@@ -81,7 +84,7 @@ export function thingOfClass(s: SimState, me: Critter, cls: number): WorldObject
 
 /** Are they close (within `social.closeRange` steps of each other)? */
 export function closeTo(me: Critter, other: Critter): boolean {
-  return Math.abs(me.pet.x - other.pet.x) <= me.genome.social.closeRange;
+  return apart(me.pet, other.pet) <= me.genome.social.closeRange;
 }
 
 /** It likes the other more: by `amount` of what is left to 1. */

@@ -11,7 +11,7 @@ import type { Critter, SimEvent, SimState } from './types.ts';
 import { TICK_HZ } from './types.ts';
 import { FEAR, MAX_CRITTERS } from './base.ts';
 import { forCritter, living, newborn, say } from './critters.ts';
-import { clampRoom, livedSpan, upHigh, worldGenome } from './room.ts';
+import { clampDepth, clampRoom, livedSpan, roomDepth, roomWidth, upHigh, worldGenome } from './room.ts';
 import { inSight } from './sight.ts';
 import { wakeUp } from './sleep.ts';
 
@@ -28,9 +28,10 @@ export function addCritter(s: SimState, ev: SimEvent[] = []): Critter | null {
   const id = dead ? dead.id : [0, 1, 2].find((n) => !s.critters.some((c) => c.id === n))!;
   const first = alive[0];
   // (The middle of the stretch it lives in: R1's new stretch has only the room's structure.)
-  const middle = livedSpan(s) / 2;
+  // (RR: of the room itself, in a room with depth, which is no wider than it sees; and the newcomer as deep in as the first.)
+  const middle = roomDepth(s) > 0 ? roomWidth(s) / 2 : livedSpan(s) / 2;
   const x = clampRoom(s, first.pet.x + (first.pet.x <= middle ? 1 : -1) * NEWCOMER_APART);
-  const me = newborn(id, worldGenome(s), x, s.tick);
+  const me = newborn(id, worldGenome(s), x, s.tick, first.pet.z === undefined ? undefined : clampDepth(s, first.pet.z));
   // The newcomer is a stranger to the one that stayed: it forgets how much it liked a critter that died, and the word it
   // had for that one's name, which would now name this one.
   first.social.affinity = first.genome.social.affinityStart;
@@ -59,7 +60,7 @@ const NEWCOMER_APART = 25;
  * else: the pat itself is the other's.
  */
 export function sawPatted(s: SimState, me: Critter, other: Critter, ev: SimEvent[]): void {
-  if (!pendingLive(s, me) || me.lang.pending.guessing || !(me.brain.pointed[CRITTER] > 0) || !inSight(s, me, other.pet.x)) return;
+  if (!pendingLive(s, me) || me.lang.pending.guessing || !(me.brain.pointed[CRITTER] > 0) || !inSight(s, me, other.pet)) return;
   const confirmed = confirmPending(s, me, ev);
   say(s, me, echoFor(confirmed), ev);
 }

@@ -670,7 +670,7 @@ function canGesture(id: number): boolean {
   if (!latest || !o || !o.present || o.kind === 'hand' || latest.critters.some((c) => c.pet.holding === id)) return false;
   const me = selectedCritter(latest);
   // (Nor while it sleeps, its eyes shut: TP.)
-  return !me.pet.dead && !me.pet.asleep && inSight(latest, me, o.x);
+  return !me.pet.dead && !me.pet.asleep && inSight(latest, me, o);
 }
 function gestureNow(now: number): number | null {
   return gestureBadge && now < gestureBadge.until ? gestureBadge.id : null;

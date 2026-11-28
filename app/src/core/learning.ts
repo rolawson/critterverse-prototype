@@ -32,7 +32,7 @@ export function tickFading(s: SimState, me: Critter): void {
   // A thing you hold up in its sight stays shown for as long as you hold it there.
   const held = s.youHold >= 0 ? s.objects.find((o) => o.id === s.youHold && o.present) : undefined;
   // (TU: shown to the critter you are tuned to, as a tap is.)
-  const heldInSight = !!held && selectedCritter(s) === me && inSight(s, me, held.x);
+  const heldInSight = !!held && selectedCritter(s) === me && inSight(s, me, held);
   if (held && heldInSight) me.brain.shown[held.cls] = 1;
   // While it waits to hear whether it got a name right, it keeps hold of what you singled out.
   if (pendingLive(s, me) && !me.lang.pending.guessing) return;
