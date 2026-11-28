@@ -9,8 +9,9 @@ import { nextRandom } from './rng.ts';
 import type { Critter, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import type { PieceName } from './world.ts';
-import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, VERB_DEFS, canGoOnHighFloor, canGoOnPlatform, canGoOnWall, wallSpotIndex, ROOMS, BALL_FRICTION_PER_SEC, BOUNCE_KEEP, ROOM_MARGIN, STOP_SPEED, AIR, BODY_HALF, BY_YOU, CRITTER_FOOTPRINT, FLICK_MAX, ROLLS, STAND_GAP } from './world.ts';
-import { FEAR, TIREDNESS } from './base.ts';
+import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, SLIDE_FROM_BOREDOM, SLIDE_SPEED_TIMES, SLIDING, PIECES, PIECE_DEFS, VERB_DEFS, canGoOnHighFloor, canGoOnPlatform, canGoOnWall, wallSpotIndex, ROOMS, BALL_FRICTION_PER_SEC, BOUNCE_KEEP, ROOM_MARGIN, STOP_SPEED, AIR, BODY_HALF, BY_YOU, CRITTER_FOOTPRINT, FLICK_MAX, ROLLS, STAND_GAP } from './world.ts';
+import { BOREDOM, FEAR, TIREDNESS } from './base.ts';
+import { slideDistance, slideLength, slideSpot } from './hearth.ts';
 import { critterById, eachLiving, living, scheduleRedecide, selectedCritter, tag } from './critters.ts';
 import { exert, finishAction } from './effects.ts';
 import type { Spot } from './place.ts';
@@ -427,7 +428,7 @@ export function standSpot(s: SimState, me: Critter, obj: WorldObject, verb: Verb
  */
 function standOnArea(s: SimState, me: Critter, area: NonNullable<Surface['area']>, obj: WorldObject, verb: VerbName): Spot {
   const here = spotOf(me.pet);
-  if (needsRampDown(s, me, obj, verb)) return ladderTop(s);
+  if (needsRampDown(s, me, obj, verb)) return downTop(s, me);
   if (obj.on !== me.pet.perch || obj.id === me.pet.holding) return here;
   const at = { x: obj.x, z: depthOf(obj) };
   const on = (x: number, z: number): Spot => onArea(area, ROOMS[s.room].solids, x, z);
@@ -814,9 +815,29 @@ export function startClimb(s: SimState, me: Critter): boolean {
   return true;
 }
 
+/**
+ * Where a critter up on the high floor goes to get down (HH): the slide's mouth, in a room with a slide when it is bored
+ * enough (`SLIDE_FROM_BOREDOM`); otherwise the top of the ramp (or of the ladder).
+ */
+export function downTop(s: SimState, me: Critter): Spot {
+  const sl = ROOMS[s.room].slide;
+  if (sl && me.pet.perch === HIGH_SHELF && me.chem.drives[BOREDOM] >= SLIDE_FROM_BOREDOM) return { x: sl.top.x, z: sl.top.z };
+  return ladderTop(s);
+}
+
 /** Down from the high shelf (R1): by the ladder if it stands there, or it hops down, and that is a knock. */
 export function downFromShelf(s: SimState, me: Critter, ev: SimEvent[]): void {
   if (!s.structure || !ladderReaches(s)) return knock(s, me, ev, 'hop');
+  // (HH: by the slide, when it stands at the slide's mouth rather than the ramp's top.)
+  const sl = ROOMS[s.room].slide;
+  if (sl && me.pet.perch === HIGH_SHELF && apart(me.pet, sl.top) < apart(me.pet, ladderTop(s))) {
+    me.pet.perch = LADDER;
+    me.pet.ladder = SLIDING;
+    me.pet.x = sl.top.x;
+    setDepth(s, me.pet, sl.top.z);
+    me.pet.up = sl.top.up;
+    return;
+  }
   me.pet.perch = LADDER;
   me.pet.ladder = -1;
   me.pet.up = PIECE_DEFS.highShelf.height;
@@ -878,6 +899,7 @@ function tickLadder(s: SimState, me: Critter, ev: SimEvent[]): void {
  * from there, as from the ladder.
  */
 function tickRamp(s: SimState, me: Critter, ev: SimEvent[]): void {
+  if (me.pet.ladder === SLIDING) return tickSlide(s, me, ev);
   const ramp = ROOMS[s.room].ramp!;
   const pet = me.pet;
   const g = me.genome;
@@ -903,6 +925,37 @@ function tickRamp(s: SimState, me: Critter, ev: SimEvent[]): void {
     pet.ladder = 0;
     pet.phaseTicks = 0;
     settleUp(s, me);
+    ev.push({ type: 'climbed', tick: s.tick, up: false });
+  }
+}
+
+/**
+ * A tick on the slide (HH): down its middle line, `SLIDE_SPEED_TIMES` its walking speed, with no effort, its height
+ * falling along the chute. Railed and polished: never a fall, no pain, no fear, no lesson. At the foot it is on the
+ * ground, and the ride has eased its boredom as much as a bounce on the trampoline does. Whatever it set out to do
+ * carries on from there, as off the ramp. Nothing goes up a slide.
+ */
+function tickSlide(s: SimState, me: Critter, ev: SimEvent[]): void {
+  const pet = me.pet;
+  const sl = ROOMS[s.room].slide;
+  // (No slide in this room: it walks down the ramp from here.)
+  if (!sl) {
+    pet.ladder = -1;
+    return;
+  }
+  const run = slideLength(sl);
+  const d = Math.min(run, slideDistance(sl, pet.x, depthOf(pet)) + (me.genome.body.walkSpeed * SLIDE_SPEED_TIMES) / TICK_HZ);
+  const at = slideSpot(sl, d);
+  if (Math.abs(at.x - pet.x) > 1e-9) pet.facing = at.x > pet.x ? 1 : -1;
+  pet.x = at.x;
+  setDepth(s, pet, at.z);
+  pet.up = at.up;
+  if (d >= run) {
+    pet.perch = FLOOR;
+    pet.ladder = 0;
+    pet.phaseTicks = 0;
+    settleUp(s, me);
+    applyDriveChanges(s, me, { boredom: -me.genome.world.trampolineFun }, 1, 'slid down the slide (whee!)', ev);
     ev.push({ type: 'climbed', tick: s.tick, up: false });
   }
 }

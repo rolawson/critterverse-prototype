@@ -6,7 +6,7 @@ import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
 import type { Critter, KindName, Layout, LayoutKey, SimState, Tract } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, KINDS, TRAITS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
-import { AIR, FLOOR, GRABBABLE, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, ROOM_MARGIN, canGoOnHighFloor, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
+import { AIR, FLOOR, GRABBABLE, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, ROOM_MARGIN, SLIDING, canGoOnHighFloor, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
 import { JAM_MINUTES, USED_MAX, USED_NAME_MAX } from './base.ts';
 import { newObject, setState, settleUp, surfaceOf } from './room.ts';
 import { noCaution, sourceInRoom } from './caution.ts';
@@ -345,7 +345,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (me.pet.round === undefined || me.pet.round === 1 || me.pet.round === -1) &&
     me.pet.up >= 0 &&
     me.pet.up <= 100 &&
-    (me.pet.ladder === 0 || me.pet.ladder === 1 || me.pet.ladder === -1) &&
+    // (HH: or sliding down the room's slide.)
+    (me.pet.ladder === 0 || me.pet.ladder === 1 || me.pet.ladder === -1 || (me.pet.ladder === SLIDING && !!ROOMS[s.room].slide)) &&
     (me.pet.ladder !== 0) === (me.pet.perch === LADDER) &&
     int(me.pet.squeaksHeard) &&
     me.pet.squeaksHeard >= 0 &&

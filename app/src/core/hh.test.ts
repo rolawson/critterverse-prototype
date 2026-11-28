@@ -5,9 +5,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { beginAction } from './action.ts';
-import { BOREDOM, TIREDNESS } from './base.ts';
+import { BOREDOM, FEAR, PAIN, TIREDNESS } from './base.ts';
 import { watchDrives } from './chemistry.ts';
-import { COURT, DECKS, LEVELS, TORCH_POST, TREE, WHIMSY, inArc, radiusOf, torchPostSpot, whimsySolids } from './hearth.ts';
+import { COURT, DECKS, FENCE, LEVELS, OPEN_PATH, SLIDE, TORCH_POST, TREE, WHIMSY, inArc, radiusOf, slideDistance, slideLength, slideSolids, slideSpot, torchPostSpot, whimsySolids } from './hearth.ts';
 import { HEARTH_THINGS } from '../mock3d/layout.ts';
 import { walkToward } from './movement.ts';
 import { apart } from './place.ts';
@@ -16,13 +16,13 @@ import { heightOf, ladderFoot, ladderTop, surfaceOf, worldGenome } from './room.
 import { deserialize, serialize } from './save.ts';
 import { createSim, step } from './sim.ts';
 import { quietForSleep, lulledAt } from './sleep.ts';
-import { inAnySolid, insideSolid } from './solids.ts';
+import { asCircles, inAnySolid, insideSolid } from './solids.ts';
 import { noDeath, ticks } from './testkit.ts';
 import { torchNear } from './things/fire.ts';
 import { plantGrowRate } from './things/plant.ts';
 import type { Critter, SimEvent, SimState, VerbName } from './types.ts';
 import { CLASSES, VERBS } from './types.ts';
-import { AIR, AIR_HEIGHT, FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, ROOMS, WALL_SPOT } from './world.ts';
+import { AIR, AIR_HEIGHT, FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, ROOMS, SLIDE_FROM_BOREDOM, SLIDING, WALL_SPOT } from './world.ts';
 import { underOpenSky, zoneAt } from './zones.ts';
 
 const hearth = (seed = 1): SimState => createSim(seed, noDeath(), 'hearth');
@@ -128,7 +128,8 @@ describe('HH: the ramp and the deck', () => {
   it('comes down the ramp to a thing on the ground', () => {
     const s = hearth(3);
     const me = s.critters[0];
-    onDeck(me, 110, 20);
+    onDeck(me, 154, 28);
+    me.chem.drives[BOREDOM] = 0;
     let onRamp = false;
     start(s, me, 'ball', 'push');
     const ball = thing(s, 'ball');
@@ -143,11 +144,18 @@ describe('HH: the ramp and the deck', () => {
   it('descends by walking to the top of the ramp and down it, off at the foot', () => {
     const s = hearth(4);
     const me = s.critters[0];
-    onDeck(me, 120, 30);
+    onDeck(me, 168, 42);
+    // (Not bored: the ramp, not the slide.)
+    me.chem.drives[BOREDOM] = 0;
     start(s, me, 'bed', 'descend');
     let onRamp = false;
-    expect(runFor(s, me, 30, () => me.pet.perch === FLOOR, () => { if (me.pet.perch === LADDER) onRamp = true; })).toBe(true);
+    let slid = false;
+    expect(runFor(s, me, 30, () => me.pet.perch === FLOOR, () => {
+      if (me.pet.perch === LADDER) onRamp = true;
+      if (me.pet.ladder === SLIDING) slid = true;
+    })).toBe(true);
     expect(onRamp).toBe(true);
+    expect(slid).toBe(false);
     const foot = ladderFoot(s);
     expect(apart(me.pet, foot)).toBeLessThan(0.01);
     expect(me.pet.up).toBe(0);
@@ -192,7 +200,7 @@ describe('HH: the ramp and the deck', () => {
   it('walks anywhere on the deck, kept inside its arc and off the trunk', () => {
     const s = hearth(6);
     const me = s.critters[0];
-    onDeck(me, 130, 30);
+    onDeck(me, 182, 42);
     start(s, me, 'candle', 'push');
     const trunk = solids.find((p) => p.high)!;
     runFor(s, me, 20, () => me.pet.phase === 'act', () => {
@@ -216,7 +224,7 @@ describe('HH: the ramp and the deck', () => {
     expect(ev.filter((e) => e.type === 'fell')).toEqual([]);
     expect(ev.filter((e) => e.type === 'climbed').length).toBeGreaterThanOrEqual(12);
     // (Up there is a floor: no boredom eased for being up high.)
-    onDeck(me, 120, 30);
+    onDeck(me, 168, 42);
     me.chem.drives[BOREDOM] = 0.6;
     const sources: string[] = [];
     watchDrives((_t, _d, _c, source) => sources.push(source));
@@ -255,16 +263,16 @@ describe('HH: solid ground pieces', () => {
     const me = s.critters[0];
     const legs: [number, number, number, number][] = [
       // Across the fire ring and the torch post.
-      [90, 44, 92, 76],
-      [74, 60, 108, 62],
+      [126, 62, 129, 106],
+      [104, 84, 151, 87],
       // Round the trunk, at the back.
-      [76, 12, 104, 12],
-      // Round the standing stone by the front right.
-      [130, 102, 150, 101],
-      // Round the stone at the back right.
-      [140, 20, 152, 36],
+      [106, 17, 146, 17],
+      // Round the standing stone in the front right corner.
+      [234, 150, 245, 163],
+      // Round the stone in the back right corner.
+      [232, 16, 246, 5],
       // From behind the ramp's band (outside it, at the back left) to the courtyard, round its top end.
-      [26, 22, 80, 90],
+      [36, 31, 112, 126],
     ];
     for (const [x0, z0, x1, z1] of legs) {
       me.pet.x = x0;
@@ -276,9 +284,9 @@ describe('HH: solid ground pieces', () => {
   it('walks on the open floor under the deck, the playroom', () => {
     const s = hearth(10);
     const me = s.critters[0];
-    me.pet.x = 90;
-    me.pet.z = 80;
-    expect(walkTo(s, me, 112, 26)).toBe(true);
+    me.pet.x = 126;
+    me.pet.z = 112;
+    expect(walkTo(s, me, 157, 40)).toBe(true);
     expect(me.pet.perch).toBe(FLOOR);
     expect(me.pet.up).toBe(0);
     expect(zoneAt(ROOMS.hearth.place!, me.pet.x, me.pet.z!, 'ground')?.id).toBe('playroom');
@@ -288,7 +296,7 @@ describe('HH: solid ground pieces', () => {
     const s = hearth(11);
     const ball = thing(s, 'ball');
     const doll = thing(s, 'doll');
-    for (const [x, z] of [[COURT.cx + 2, COURT.cz + 1], [rampSpot(ramp, 40).x, rampSpot(ramp, 40).z], [90, 10], [torchPostSpot().x, torchPostSpot().z]]) {
+    for (const [x, z] of [[COURT.cx + 2, COURT.cz + 1], [rampSpot(ramp, 40).x, rampSpot(ramp, 40).z], [TREE.x, TREE.z + 1], [torchPostSpot().x, torchPostSpot().z]]) {
       for (const o of [ball, doll]) {
         step(s, [{ type: 'move', id: o.id, x, z }]);
         expect(o.on).toBe(FLOOR);
@@ -301,10 +309,10 @@ describe('HH: solid ground pieces', () => {
   it('a thing put on the deck stays where it is put on it', () => {
     const s = hearth(12);
     const doll = thing(s, 'doll');
-    step(s, [{ type: 'move', id: doll.id, x: 120, z: 30, onto: HIGH_SHELF }]);
+    step(s, [{ type: 'move', id: doll.id, x: 168, z: 42, onto: HIGH_SHELF }]);
     expect(doll.on).toBe(HIGH_SHELF);
-    expect(doll.x).toBe(120);
-    expect(doll.z).toBe(30);
+    expect(doll.x).toBe(168);
+    expect(doll.z).toBe(42);
     expect(heightOf(s, doll)).toBe(LEVELS.bed);
   });
 });
@@ -313,9 +321,9 @@ describe('HH: the fence, the deck and the ramp stay put', () => {
   it('keeps critters inside the fence, and the deck and ramp fixed while the stoop and low shelf move', () => {
     const s = hearth(13);
     const me = s.critters[0];
-    me.pet.x = 90;
-    me.pet.z = 100;
-    for (let t = 0; t < ticks(5); t++) walkToward(s, me, 90, 200);
+    me.pet.x = 126;
+    me.pet.z = 140;
+    for (let t = 0; t < ticks(5); t++) walkToward(s, me, 126, 300);
     expect(me.pet.z!).toBeLessThanOrEqual(ROOMS.hearth.depth! - 5);
     const before = { ...s.structure! };
     step(s, [{ type: 'piece', piece: 'ladder', x: 20 }]);
@@ -324,7 +332,8 @@ describe('HH: the fence, the deck and the ramp stay put', () => {
     expect(s.structure!.highShelf).toBe(before.highShelf);
     step(s, [{ type: 'piece', piece: 'stoop', x: 120 }]);
     expect(s.structure!.stoop).toBe(120);
-    expect(ROOMS.hearth.place!.exits).toEqual([{ to: 'garden', at: { x: 90, z: 121 }, open: false }]);
+    expect(ROOMS.hearth.place!.exits).toEqual([{ to: 'garden', at: { x: FENCE.gate.x, z: FENCE.z }, open: false }]);
+    expect(FENCE.z).toBeGreaterThan(ROOMS.hearth.depth!);
   });
 });
 
@@ -334,15 +343,15 @@ describe('HH6: place seams', () => {
     expect(place.id).toBe('hearth');
     expect(place.name).toBe('the Hearth');
     expect(zoneAt(place, COURT.cx, COURT.cz, 'ground')?.id).toBe('fire');
-    expect(zoneAt(place, 140, 45, 'ground')?.id).toBe('pantry');
-    expect(zoneAt(place, 90, 90, 'ground')?.id).toBe('courtyard');
+    expect(zoneAt(place, 196, 105, 'ground')?.id).toBe('pantry');
+    expect(zoneAt(place, 126, 126, 'ground')?.id).toBe('courtyard');
     // (One spot at two levels: the playroom under the deck, the deck over the playroom.)
-    expect(zoneAt(place, 112, 24, 'ground')?.id).toBe('playroom');
-    expect(zoneAt(place, 112, 24, 'high')?.id).toBe('deck');
-    expect(zoneAt(place, 40, 60, 'ramp')?.id).toBe('ramp');
-    expect(underOpenSky(place, 112, 98)).toBe(true);
+    expect(zoneAt(place, 157, 34, 'ground')?.id).toBe('playroom');
+    expect(zoneAt(place, 157, 34, 'high')?.id).toBe('deck');
+    expect(zoneAt(place, 56, 84, 'ramp')?.id).toBe('ramp');
+    expect(underOpenSky(place, 157, 137)).toBe(true);
     expect(underOpenSky(place, TREE.crownX, TREE.crownZ)).toBe(false);
-    expect(underOpenSky(place, 170, 110)).toBe(true);
+    expect(underOpenSky(place, 238, 154)).toBe(true);
     for (const z of place.zones) expect(['open', 'roofed']).toContain(z.sky);
   });
 
@@ -352,7 +361,7 @@ describe('HH6: place seams', () => {
     const w = worldGenome(s).world;
     expect(underOpenSky(place, plant.x, plant.z!)).toBe(true);
     expect(plantGrowRate(s, plant)).toBe(w.plantWindowTimes);
-    step(s, [{ type: 'move', id: plant.id, x: 100, z: 30 }]);
+    step(s, [{ type: 'move', id: plant.id, x: 140, z: 42 }]);
     expect(plantGrowRate(s, plant)).toBe(1);
   });
 
@@ -438,8 +447,8 @@ describe('HH: a thing on the deck stays on the deck (rails on every edge)', () =
     const s = hearth(seed);
     const me = s.critters[0];
     const ball = thing(s, 'ball');
-    step(s, [{ type: 'move', id: ball.id, x: 74, z: 28, onto: HIGH_SHELF }]);
-    onDeck(me, 82, 28);
+    step(s, [{ type: 'move', id: ball.id, x: 104, z: 39, onto: HIGH_SHELF }]);
+    onDeck(me, 115, 39);
     return { s, me, ball };
   }
   const onTheDeck = (o: { on: number; x: number; z?: number }): void => {
@@ -466,8 +475,8 @@ describe('HH: a thing on the deck stays on the deck (rails on every edge)', () =
       // (Its critter well away on the ground, so nobody picks the ball up meanwhile.)
       me.pet.perch = FLOOR;
       me.pet.up = 0;
-      me.pet.x = 150;
-      me.pet.z = 100;
+      me.pet.x = 210;
+      me.pet.z = 140;
       ball.vx = vx;
       ball.vz = vz;
       for (let t = 0; t < ticks(10); t++) {
@@ -485,7 +494,224 @@ describe('HH: a thing on the deck stays on the deck (rails on every edge)', () =
     start(s, me, 'ball', 'drop');
     expect(runFor(s, me, 10, () => me.pet.holding < 0)).toBe(true);
     onTheDeck(ball);
-    step(s, [{ type: 'move', id: ball.id, x: 100, z: 20, onto: HIGH_SHELF }]);
+    step(s, [{ type: 'move', id: ball.id, x: 140, z: 28, onto: HIGH_SHELF }]);
     onTheDeck(ball);
+  });
+});
+
+describe('HH (Rob, 11/28: "cramped"): the Hearth 1.4 times bigger, less cluttered, with a wider ramp and a slide', () => {
+  it('is 252 by 168, its ramp wide enough for two critters to pass', () => {
+    expect([ROOMS.hearth.width, ROOMS.hearth.depth]).toEqual([252, 168]);
+    for (const a of ramp.arcs) expect(a.r1 - a.r0).toBeGreaterThanOrEqual(22);
+    // (The heights are not scaled.)
+    expect([LEVELS.ground, LEVELS.landing, LEVELS.bed]).toEqual([0, 14, 28]);
+  });
+
+  it('has one stool, and its standing stones in the corners or beyond the walls', () => {
+    expect(WHIMSY.stools.length).toBe(1);
+    const W = ROOMS.hearth.width;
+    const D = ROOMS.hearth.depth!;
+    for (const p of solids) {
+      if (p.shape !== 'round' || p.r !== 4) continue;
+      // (A stone: within 15 of a side and of the back or the front.)
+      expect(Math.min(p.x, W - p.x), `${p.x}, ${p.z}`).toBeLessThan(15);
+      expect(Math.min(p.z, D - p.z), `${p.x}, ${p.z}`).toBeLessThan(15);
+    }
+  });
+
+  it('leaves two critters\' width of open floor between any two solid things', () => {
+    // (The fire ring and its torch post are one thing; so are the ramp's bands, and the slide's low end.)
+    const slide = slideSolids(SLIDE);
+    const group = (p: (typeof solids)[number], i: number): string =>
+      i <= 1 ? 'fire' : p.shape === 'band' ? 'ramp' : slide.some((w) => p.shape === 'round' && p.x === w.x && p.z === w.z) ? 'slide' : `#${i}`;
+    const circles = solids.flatMap((p, i) => asCircles([p]).map((c) => ({ ...c, g: group(p, i) })));
+    for (const a of circles) for (const b of circles) {
+      if (a.g === b.g) continue;
+      expect(Math.hypot(a.x - b.x, a.z - b.z) - a.r - b.r, `${a.g} to ${b.g}`).toBeGreaterThanOrEqual(OPEN_PATH);
+    }
+  });
+
+  it('has a slide: its top on the deck\'s edge, its foot on open floor away from the fence, the fire and the ramp\'s foot', () => {
+    const sl = ROOMS.hearth.slide!;
+    expect(sl).toBe(SLIDE);
+    expect(inArc(DECKS.bed, sl.top.x, sl.top.z)).toBe(true);
+    expect(sl.top.up).toBe(LEVELS.bed);
+    // (On the deck's right-hand end.)
+    expect(inArc({ ...DECKS.bed, to: DECKS.bed.to - 1 }, sl.top.x, sl.top.z)).toBe(false);
+    const run = Math.hypot(sl.foot.x - sl.top.x, sl.foot.z - sl.top.z);
+    expect(run).toBeGreaterThanOrEqual(40);
+    expect(run).toBeLessThanOrEqual(60);
+    expect(inAnySolid(solids, sl.foot.x, sl.foot.z)).toBe(false);
+    expect(zoneAt(ROOMS.hearth.place!, sl.foot.x, sl.foot.z, 'ground')?.id).toBe('courtyard');
+    expect(FENCE.z - sl.foot.z).toBeGreaterThan(40);
+    expect(radiusOf(sl.foot.x, sl.foot.z) - COURT.fire).toBeGreaterThan(40);
+    expect(apart(sl.foot, ladderFoot(hearth()))).toBeGreaterThan(40);
+    expect(sl.foot.x).toBeLessThan(ROOMS.hearth.width - 20);
+    // (The low shelf with the ice box stands a critter's width clear of the chute, seen from above, and still in the pantry.)
+    const shelf = { x: ROOMS.hearth.structure!.lowShelf, z: ROOMS.hearth.structureZ!.lowShelf };
+    let nearest = Infinity;
+    for (let i = 0; i <= 50; i++) for (let j = 0; j <= 20; j++) {
+      const c = slideSpot(sl, (run * i) / 50);
+      const x = shelf.x - PIECE_DEFS.lowShelf.half + (2 * PIECE_DEFS.lowShelf.half * j) / 20;
+      nearest = Math.min(nearest, Math.hypot(c.x - x, c.z - shelf.z) - sl.wide / 2);
+    }
+    expect(nearest).toBeGreaterThanOrEqual(12);
+    expect(zoneAt(ROOMS.hearth.place!, shelf.x, shelf.z, 'ground')?.id).toBe('pantry');
+    // (Its look-only whimsy entry is gone: the page draws it from the room.)
+    expect('slide' in WHIMSY).toBe(false);
+  });
+
+  it('puts the bed up on the deck by the hand, and it stays up there; and down again, and back', () => {
+    const s = hearth(40);
+    const bed = thing(s, 'bed');
+    step(s, [{ type: 'move', id: bed.id, x: 120, z: 120 }]);
+    expect(bed.on).toBe(FLOOR);
+    step(s, [{ type: 'move', id: bed.id, x: 168, z: 42, onto: HIGH_SHELF }]);
+    expect(bed.on).toBe(HIGH_SHELF);
+    expect([bed.x, bed.z]).toEqual([168, 42]);
+    for (let t = 0; t < ticks(20); t++) step(s);
+    expect(bed.on).toBe(HIGH_SHELF);
+    expect([bed.x, bed.z]).toEqual([168, 42]);
+    expect(heightOf(s, bed)).toBe(LEVELS.bed);
+    // (Down to the ground, and back up to where it started.)
+    step(s, [{ type: 'move', id: bed.id, x: 150, z: 130 }]);
+    expect(bed.on).toBe(FLOOR);
+    expect(heightOf(s, bed)).toBe(0);
+    const home = ROOMS.hearth.things.find((t) => t.kind === 'bed')!;
+    step(s, [{ type: 'move', id: bed.id, x: home.x, z: home.z!, onto: HIGH_SHELF }]);
+    for (let t = 0; t < ticks(5); t++) step(s);
+    expect(bed.on).toBe(HIGH_SHELF);
+    expect([bed.x, bed.z]).toEqual([home.x, home.z]);
+  });
+});
+
+describe('HH: the slide, a one-way way down from the deck (Rob, 11/28: "do critters slide down it? doesn\'t it lower boredom?")', () => {
+  const sl = ROOMS.hearth.slide!;
+  /** Watch one critter go down from the deck at this boredom, doing this; what happened on the way. */
+  function goDown(seed: number, boredom: number, cls: string, verb: VerbName) {
+    const s = hearth(seed);
+    const me = s.critters[0];
+    onDeck(me, 168, 42);
+    me.chem.drives[BOREDOM] = boredom;
+    const ev: SimEvent[] = [];
+    const seen = { slid: false, ramp: false, slideTicks: 0, lastUp: Infinity, offLine: 0, upOff: 0, rising: false, edge: 0, before: -1 };
+    const pain = me.chem.drives[PAIN];
+    const fear = me.chem.drives[FEAR];
+    const eased: number[] = [];
+    watchDrives((_t, d, change, source) => { if (source.includes('slide') && d === BOREDOM) eased.push(change); });
+    try {
+      start(s, me, cls, verb, ev);
+      runFor(s, me, 60, () => me.pet.perch === FLOOR && (verb === 'descend' || me.pet.phase === 'act'), () => {
+        seen.edge = Math.max(seen.edge, me.pet.edgeScare);
+        if (me.pet.perch !== LADDER) return;
+        if (me.pet.ladder !== SLIDING) {
+          seen.ramp = true;
+          return;
+        }
+        if (!seen.slid) seen.before = me.chem.drives[BOREDOM];
+        seen.slid = true;
+        seen.slideTicks++;
+        const d = slideDistance(sl, me.pet.x, me.pet.z!);
+        const on = slideSpot(sl, d);
+        seen.offLine = Math.max(seen.offLine, apart(me.pet, on));
+        seen.upOff = Math.max(seen.upOff, Math.abs(me.pet.up - on.up));
+        if (me.pet.up > seen.lastUp + 1e-9) seen.rising = true;
+        seen.lastUp = me.pet.up;
+      }, ev);
+    } finally {
+      watchDrives(null);
+    }
+    return { s, me, ev, seen, eased, pain, fear };
+  }
+
+  it('a bored critter going down takes the slide: down its middle line, its height falling, quicker than walking, onto the floor at its foot', () => {
+    const { me, ev, seen } = goDown(50, 0.8, 'bed', 'descend');
+    expect(seen.slid).toBe(true);
+    expect(seen.ramp).toBe(false);
+    expect(seen.offLine).toBeLessThan(1e-6);
+    expect(seen.upOff).toBeLessThan(1e-6);
+    expect(seen.rising).toBe(false);
+    expect(me.pet.perch).toBe(FLOOR);
+    expect(me.pet.up).toBe(0);
+    expect(apart(me.pet, sl.foot)).toBeLessThan(0.01);
+    expect(seen.slideTicks).toBeLessThan((slideLength(sl) / me.genome.body.walkSpeed) * ticks(1) * 0.6);
+    expect(ev.some((e) => e.type === 'climbed' && !e.up)).toBe(true);
+  });
+
+  it('eases its boredom by a trampoline bounce, and never hurts or scares it: no fall, no lesson, no edge fear', () => {
+    const { me, ev, seen, eased, pain, fear } = goDown(51, 0.8, 'bed', 'descend');
+    expect(eased.length).toBe(1);
+    expect(eased[0]).toBeCloseTo(-me.genome.world.trampolineFun, 6);
+    expect(me.chem.drives[BOREDOM]).toBeLessThan(seen.before);
+    expect(ev.filter((e) => e.type === 'fell')).toEqual([]);
+    expect(me.chem.drives[PAIN]).toBeLessThanOrEqual(pain + 1e-9);
+    expect(me.chem.drives[FEAR]).toBeLessThanOrEqual(fear + 1e-9);
+    expect(me.chem.fallLesson).toBe(0);
+    expect(seen.edge).toBe(0);
+  });
+
+  it('takes it to a thing on the ground too, and carries on to it', () => {
+    const { s, me, seen } = goDown(52, 0.8, 'ball', 'push');
+    expect(seen.slid).toBe(true);
+    expect(me.pet.perch).toBe(FLOOR);
+    expect(me.pet.phase).toBe('act');
+    expect(apart(me.pet, thing(s, 'ball'))).toBeLessThanOrEqual(me.genome.body.reach + 1);
+  });
+
+  it('takes the ramp when it is not bored enough', () => {
+    const { me, seen } = goDown(53, SLIDE_FROM_BOREDOM / 2, 'bed', 'descend');
+    expect(seen.slid).toBe(false);
+    expect(seen.ramp).toBe(true);
+    expect(me.pet.perch).toBe(FLOOR);
+  });
+
+  it('never goes up the slide: from its foot, bored, up to the bed by the ramp', () => {
+    const s = hearth(54);
+    const me = s.critters[0];
+    me.pet.x = sl.foot.x;
+    me.pet.z = sl.foot.z;
+    me.chem.drives[BOREDOM] = 0.9;
+    me.chem.drives[TIREDNESS] = 0.95;
+    let up = false;
+    start(s, me, 'bed', 'sleep');
+    expect(runFor(s, me, 90, () => me.pet.perch === HIGH_SHELF, () => {
+      expect(me.pet.ladder).not.toBe(SLIDING);
+      if (me.pet.perch === LADDER && me.pet.ladder === 1) up = true;
+      if (me.pet.perch === FLOOR) expect(inAnySolid(solids, me.pet.x, me.pet.z!)).toBe(false);
+    })).toBe(true);
+    expect(up).toBe(true);
+  });
+
+  it('keeps it sliding through a save', () => {
+    const s = hearth(55);
+    const me = s.critters[0];
+    onDeck(me, sl.top.x, sl.top.z);
+    me.chem.drives[BOREDOM] = 0.8;
+    start(s, me, 'bed', 'descend');
+    expect(runFor(s, me, 20, () => me.pet.ladder === SLIDING)).toBe(true);
+    step(s);
+    const back = deserialize(serialize(s));
+    expect(back.critters[0].pet.ladder).toBe(SLIDING);
+    expect(back.critters[0].pet.perch).toBe(LADDER);
+  });
+
+  it('a thing rolling at the slide\'s mouth stops on the deck, as at the ramp\'s top', () => {
+    const s = hearth(56);
+    const me = s.critters[0];
+    me.pet.x = 120;
+    me.pet.z = 140;
+    const ball = thing(s, 'ball');
+    const back = { x: sl.top.x - (sl.foot.x - sl.top.x) * 0.3, z: sl.top.z - (sl.foot.z - sl.top.z) * 0.3 };
+    step(s, [{ type: 'move', id: ball.id, x: back.x, z: back.z, onto: HIGH_SHELF }]);
+    const run = slideLength(sl);
+    ball.vx = ((sl.foot.x - sl.top.x) / run) * 90;
+    ball.vz = ((sl.foot.z - sl.top.z) / run) * 90;
+    for (let t = 0; t < ticks(10); t++) {
+      me.brain.redecideAt = s.tick + ticks(30);
+      step(s);
+      expect(ball.on).toBe(HIGH_SHELF);
+      expect(inArc(DECKS.bed, ball.x, ball.z!)).toBe(true);
+    }
+    expect(ball.vx).toBe(0);
   });
 });

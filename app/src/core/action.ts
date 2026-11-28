@@ -15,9 +15,9 @@ import { heldByOther } from './critters.ts';
 import { CRITTER } from './others.ts';
 import { maybeSpeak } from './decide.ts';
 import { applyDrifts, applyEffect, finishAction } from './effects.ts';
-import { downFromShelf, letGo, needsLadder, needsRampDown, standSpot, startClimb, walkToward } from './movement.ts';
+import { downFromShelf, downTop, letGo, needsLadder, needsRampDown, standSpot, startClimb, walkToward } from './movement.ts';
 import { apart, depthOf, toward } from './place.ts';
-import { atEdge, clampDepth, clampRoom, ladderReaches, ladderTop, objectOfClass, onHighFloor, roomWidth, stepBackX } from './room.ts';
+import { atEdge, clampDepth, clampRoom, ladderReaches, objectOfClass, onHighFloor, roomWidth, stepBackX } from './room.ts';
 import { fallAsleep, lullCalm, lulled, lullTimes, quietForSleep, sleepLine, tooHungryToSleep, wakeUp } from './sleep.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { spoiled } from './things/light.ts';
@@ -158,7 +158,7 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   if (!obj && VERB_DEFS[verb].needsGrabbable) return finishAction(s, me);
   // Down from the high shelf by the ladder: first it walks along the shelf to the ladder (R1).
   // (HH: across the deck to the top of the ramp.)
-  const top = ladderTop(s);
+  const top = downTop(s, me);
   if (verb === 'descend' && pet.perch === HIGH_SHELF && !pet.effectDone && ladderReaches(s) && !walkToward(s, me, top.x, top.z ?? depthOf(pet))) return;
   pet.phaseTicks++;
 

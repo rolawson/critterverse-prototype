@@ -7,7 +7,8 @@
 import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, YelpName } from './types.ts';
 import type { Arc } from './hearth.ts';
-import { COURT, DECKS, FENCE, GROUND, RUG, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, stoneSpot, torchPostSpot, whimsySolids } from './hearth.ts';
+import type { SlideDef } from './hearth.ts';
+import { COURT, DECKS, FENCE, GROUND, RUG, SLIDE, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, slideSolids, stoneSpot, torchPostSpot, whimsySolids } from './hearth.ts';
 import type { RampDef } from './ramp.ts';
 import type { Solid } from './solids.ts';
 import type { PlaceDef } from './zones.ts';
@@ -1161,6 +1162,11 @@ export interface RoomDef {
   solids?: readonly Solid[];
   /** HH6: which place the room is, its zones, its roof and its exits (core/zones.ts). Missing, it is no place. */
   place?: PlaceDef;
+  /**
+   * HH: a slide, one way down from the high floor to the ground (core/hearth.ts `SlideDef`): its top on the high floor's
+   * edge, its foot on open floor. Missing in every other room.
+   */
+  slide?: SlideDef;
 }
 
 /**
@@ -1203,6 +1209,18 @@ export const LOW_SHELF = -3;
 export const LADDER = -4;
 /** The ladder reaches the high shelf when it stands under it, or this far beyond either end. */
 export const LADDER_LEAN = 4;
+/**
+ * HH: sliding down a room's slide (`RoomDef.slide`). The critter is on the ladder's level (`LADDER`) with `pet.ladder`
+ * this, its `x` and `z` on the slide's middle line and `up` the slide's height there (the 3D page poses it by these).
+ */
+export const SLIDING = -2;
+/**
+ * HH: how bored a critter up on the high floor has to be to go down by the slide, not the ramp, when it goes down (to get
+ * down, or to a thing on the ground). Boredom is 0 to 1.
+ */
+export const SLIDE_FROM_BOREDOM = 0.25;
+/** HH: how many times its walking speed it slides down. */
+export const SLIDE_SPEED_TIMES = 2.5;
 /** How high the wall spots are (R1, room units). */
 export const WALL_SPOT_HEIGHT = 30;
 /**
@@ -1384,7 +1402,7 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     ],
   },
   // HH, the Hearth (Rob, 11/28: the fire-ring courtyard, "the hollow back", "a fence and gate"): the roaming room's
-  // successor, the same 180 along by 120 deep, laid out round the fire as core/hearth.ts says (the mock-up draws today's
+  // successor, 252 along by 168 deep (1.4 times the roaming room each way: Rob, 11/28, "cramped"), laid out round the fire as core/hearth.ts says (the mock-up draws today's
   // things where this list puts them). The fire ring and the cauldron at the middle, the torch on its post at the ring's
   // edge (within `lightsWithin` of the cauldron) and the soup beside it (within `fillRange`); the pantry on the ground at
   // the right (the urn, the bread box on the stoop, the ice box on the low shelf, and the fountain, the kitchen's water);
@@ -1400,35 +1418,39 @@ export const ROOMS: Record<RoomName, RoomDef> = {
   // went to and fro between the two by the long ramp, and starved (left alone 8 of 30 died, roam 1). By the ramp's top,
   // with the fountain out in the pantry, the deck is a short trip. The fountain no longer lulls the bed.
   hearth: {
-    width: 180,
-    depth: 120,
+    width: 252,
+    depth: 168,
     petX: COURT.cx,
     petZ: COURT.cz + 20,
     mat: [RUG.x - RUG.r, RUG.x + RUG.r],
     matZ: [RUG.z - RUG.r, RUG.z + RUG.r],
     windows: [],
-    livedSpan: 230,
-    structure: { stoop: 135, lowShelf: 142, ladder: rampFoot(DECKS.ramp1).x, highShelf: COURT.cx },
-    structureZ: { stoop: 81, lowShelf: 50, ladder: rampFoot(DECKS.ramp1).z, highShelf: polar(270, (DECKS.bed.r0 + DECKS.bed.r1) / 2).z },
+    // (It sees as far across the Hearth as it does across the roaming room: 230 there, 1.4 times that here.)
+    livedSpan: 320,
+    structure: { stoop: 189, lowShelf: 199, ladder: rampFoot(DECKS.ramp1).x, highShelf: COURT.cx },
+    structureZ: { stoop: 113, lowShelf: 80, ladder: rampFoot(DECKS.ramp1).z, highShelf: polar(270, (DECKS.bed.r0 + DECKS.bed.r1) / 2).z },
     wallSpots: [torchPostSpot().x],
     wallSpotsAt: [{ z: torchPostSpot().z, height: TORCH_POST.high }],
     highFloor: { cx: COURT.cx, cz: COURT.cz, ...DECKS.bed },
     ramp: { cx: COURT.cx, cz: COURT.cz, arcs: [DECKS.ramp1, DECKS.landing, DECKS.ramp2] },
+    slide: SLIDE,
     solids: [
       // The fire ring round the cauldron (the cauldron's own footprint is inside it), with the torch's post at its edge.
       { shape: 'round', x: COURT.cx, z: COURT.cz, r: COURT.fire },
       { shape: 'round', ...torchPostSpot(), r: TORCH_POST.half },
       // The tree's trunk, on the ground and up through the deck.
       { shape: 'round', x: TREE.x, z: TREE.z, r: TREE.trunk, high: true },
-      // The standing stones inside the room (the one at the back stands beyond the back wall).
-      ...STONES.map((st) => ({ shape: 'round' as const, ...stoneSpot(st.at), r: STONE_HALF })).filter((st) => st.z >= 0),
+      // The standing stones in the courtyard's corners (the one at the back stands beyond the back wall).
+      ...STONES.map((st) => ({ shape: 'round' as const, ...stoneSpot(st), r: STONE_HALF })).filter((st) => st.z >= 0),
       // The ramp's band, too low to walk under: from just past its foot, where a critter steps on, to the deck.
       { shape: 'band', cx: COURT.cx, cz: COURT.cz, from: DECKS.ramp1.from + RAMP_FOOT_CLEAR, to: DECKS.ramp1.to, r0: DECKS.ramp1.r0, r1: DECKS.ramp1.r1 },
       { shape: 'band', cx: COURT.cx, cz: COURT.cz, from: DECKS.landing.from, to: DECKS.landing.to, r0: DECKS.landing.r0, r1: DECKS.landing.r1 },
       { shape: 'band', cx: COURT.cx, cz: COURT.cz, from: DECKS.ramp2.from, to: DECKS.ramp2.to, r0: DECKS.ramp2.r0, r1: DECKS.ramp2.r1 },
-      // The whimsy that stands up on the ground, where it is drawn: the stools, the gong, the fishbowl's stump, the rain
-      // barrel, the pulley's post and the slide's low end (the cellar hatch is flush with the paving: walked over).
+      // The whimsy that stands up on the ground, where it is drawn: the stool, the gong, the fishbowl's stump, the rain
+      // barrel and the pulley's post (the cellar hatch is flush with the paving: walked over).
       ...whimsySolids().map((w) => ({ shape: 'round' as const, ...w })),
+      // The slide's low end, too low to walk under (higher up the chute, critters walk under it).
+      ...slideSolids(SLIDE).map((w) => ({ shape: 'round' as const, ...w })),
     ],
     place: {
       id: 'hearth',
@@ -1446,38 +1468,38 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       exits: [{ to: 'garden', at: { x: FENCE.gate.x, z: FENCE.z }, open: false }],
     },
     things: [
-      { kind: 'bread', x: 126, z: 80 },
-      { kind: 'ball', x: 76, z: 32 },
-      { kind: 'bed', x: 58, z: 24, on: HIGH_SHELF },
-      { kind: 'candle', x: 75, z: 18, on: HIGH_SHELF },
-      { kind: 'jack', x: 110, z: 26 },
-      { kind: 'doll', x: 70, z: 50 },
-      { kind: 'lamp', x: 125, z: 30 },
-      { kind: 'trampoline', x: 54, z: 35 },
+      { kind: 'bread', x: 176, z: 112 },
+      { kind: 'ball', x: 106, z: 45 },
+      { kind: 'bed', x: 76, z: 36, on: HIGH_SHELF },
+      { kind: 'candle', x: 92, z: 24, on: HIGH_SHELF },
+      { kind: 'jack', x: 154, z: 36 },
+      { kind: 'doll', x: 98, z: 70 },
+      { kind: 'lamp', x: 175, z: 42 },
+      { kind: 'trampoline', x: 88, z: 56 },
       { kind: 'hand', x: COURT.cx, z: COURT.cz + 20 },
-      { kind: 'platform', x: 50, z: 64 },
+      { kind: 'platform', x: 70, z: 90 },
       { kind: 'soup', x: COURT.cx + 13, z: COURT.cz },
-      { kind: 'jambox', x: 118, z: 22 },
-      { kind: 'plant', x: 112, z: 98 },
-      { kind: 'urn', x: 126, z: 45 },
+      { kind: 'jambox', x: 165, z: 31 },
+      { kind: 'plant', x: 157, z: 137 },
+      { kind: 'urn', x: 176, z: 63 },
       { kind: 'torch', ...torchPostSpot(), on: WALL_SPOT },
       { kind: 'cauldron', x: COURT.cx, z: COURT.cz },
-      { kind: 'breadbox', x: 135, z: 81 },
-      { kind: 'fountain', x: 140, z: 70 },
-      { kind: 'icebox', x: 142, z: 50, on: LOW_SHELF },
-      { kind: 'fruit', x: 112, z: 98 },
-      { kind: 'fruit', x: 112, z: 98 },
-      { kind: 'fruit', x: 112, z: 98 },
-      { kind: 'fruit', x: 112, z: 98 },
-      { kind: 'fruit', x: 112, z: 98 },
-      { kind: 'leaf', x: 112, z: 98 },
-      { kind: 'leaf', x: 112, z: 98 },
-      { kind: 'leaf', x: 112, z: 98 },
-      { kind: 'flower', x: 112, z: 98 },
-      { kind: 'bread', x: 135, z: 81, away: true },
-      { kind: 'bread', x: 135, z: 81, away: true },
-      { kind: 'bread', x: 135, z: 81, away: true },
-      { kind: 'fan', x: 64, z: 76, on: AIR },
+      { kind: 'breadbox', x: 189, z: 113 },
+      { kind: 'fountain', x: 196, z: 98 },
+      { kind: 'icebox', x: 199, z: 80, on: LOW_SHELF },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'fruit', x: 157, z: 137 },
+      { kind: 'leaf', x: 157, z: 137 },
+      { kind: 'leaf', x: 157, z: 137 },
+      { kind: 'leaf', x: 157, z: 137 },
+      { kind: 'flower', x: 157, z: 137 },
+      { kind: 'bread', x: 189, z: 113, away: true },
+      { kind: 'bread', x: 189, z: 113, away: true },
+      { kind: 'bread', x: 189, z: 113, away: true },
+      { kind: 'fan', x: 90, z: 106, on: AIR },
     ],
   },
 };

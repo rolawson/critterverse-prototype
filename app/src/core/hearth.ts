@@ -2,8 +2,14 @@
 // successor. Its shape as plain data, in the rules' own room units, shared by the game (world.ts `ROOMS.hearth`) and the
 // mock-up (mock3d/layout.ts re-exports all of it), so the two never drift apart. Nothing here draws.
 //
-// x runs 0 to 180, left to right as seen from the front. z runs from the back (0) toward the front fence (about 120).
+// x runs 0 to 252, left to right as seen from the front. z runs from the back (0) toward the front fence (about 168).
 // y is height above the ground. A critter is about 12 high and 12 across.
+//
+// (Rob, 11/28, after playing it: "the entire hearth area feels cramped, given the size of the critters". So the courtyard
+// is 1.4 times its first size each way, 252 by 168 (was 180 by 120), scaled round its new middle: the floor ring, the
+// decks, the ground areas, the tree, the fence, the rug, the whimsy's spots. Heights are not scaled (0, 14, 28), and nor
+// is anything critter-sized: the fire ring round the cauldron, the trunk's thickness, posts, stools, the gate. The ramp
+// is wider than scaling alone makes it, 22 across, so two critters pass on it.)
 //
 // Angles are in degrees round the fire, seen from above: 0 is +x (right), 90 is +z (the front, toward the Garden),
 // 180 is left, 270 the back. A spot at angle a and radius r is x = cx + r cos a, z = cz + r sin a (`polar`).
@@ -12,7 +18,7 @@
 export const LEVELS = { ground: 0, landing: 14, bed: 28 } as const;
 
 /** The courtyard's middle and rings: the fire ring and the open flagstone floor round it. */
-export const COURT = { cx: 90, cz: 60, fire: 9, floor: 24 } as const;
+export const COURT = { cx: 126, cz: 84, fire: 9, floor: 34 } as const;
 
 export interface Arc {
   /** Start and end angle (degrees, as above), going the way the numbers grow. */
@@ -28,41 +34,42 @@ export interface Arc {
 
 /** The decks and ramps: plank surfaces on lashed poles, open underneath. In order up the spiral. */
 export const DECKS = {
-  ramp1: { from: 120, to: 160, r0: 48, r1: 60, y0: LEVELS.ground, y1: LEVELS.landing },
-  landing: { from: 160, to: 185, r0: 46, r1: 62, y0: LEVELS.landing, y1: LEVELS.landing },
-  ramp2: { from: 185, to: 215, r0: 48, r1: 60, y0: LEVELS.landing, y1: LEVELS.bed },
-  bed: { from: 215, to: 325, r0: 24, r1: 58, y0: LEVELS.bed, y1: LEVELS.bed },
+  ramp1: { from: 120, to: 160, r0: 64, r1: 86, y0: LEVELS.ground, y1: LEVELS.landing },
+  landing: { from: 160, to: 185, r0: 62, r1: 88, y0: LEVELS.landing, y1: LEVELS.landing },
+  ramp2: { from: 185, to: 215, r0: 64, r1: 86, y0: LEVELS.landing, y1: LEVELS.bed },
+  bed: { from: 215, to: 325, r0: 34, r1: 81, y0: LEVELS.bed, y1: LEVELS.bed },
 } as const satisfies Record<string, Arc>;
 
 /** Ground areas. The playroom is under the bedroom deck; the pantry at the right, paved, with a low stone kerb. */
 export const GROUND = {
-  playroom: { from: 200, to: 320, r0: 20, r1: 58 },
-  pantry: { from: -40, to: 40, r0: 24, r1: 58 },
+  playroom: { from: 200, to: 320, r0: 28, r1: 81 },
+  pantry: { from: -40, to: 40, r0: 34, r1: 81 },
 } as const;
 
-/** Standing stones round the outside, flanking the open front and at the back. Angles; height above the ground. */
-export const STONES: readonly { at: number; high: number }[] = [
-  { at: 40, high: 22 },
-  { at: 128, high: 20 },
-  { at: 200, high: 30 },
-  { at: 255, high: 40 },
-  { at: 330, high: 36 },
+/** Standing stones, out of the walking area (HH, Rob's "cramped"): one in each corner of the courtyard, about 10 in from
+ *  its sides, and the tall one behind the back wall. Angle and distance from the fire; height above the ground. */
+export const STONES: readonly { at: number; r: number; high: number }[] = [
+  { at: 33, r: 136, high: 22 },
+  { at: 147, r: 136, high: 20 },
+  { at: 213, r: 136, high: 30 },
+  { at: 255, r: 95, high: 40 },
+  { at: 327, r: 136, high: 36 },
 ];
-/** How far from the fire the standing stones stand. */
-export const STONE_R = 65;
+/** How far from the fire a standing stone stands when it doesn't say (the first layout's ring of them, scaled). */
+export const STONE_R = 91;
 
 /** The living tree at the back: its trunk rises through the bedroom deck; its round crown is the roof over the back
  *  half of the courtyard. Roots spread over the back corners. */
-export const TREE = { x: 90, z: 9, trunk: 7, crownX: 90, crownZ: 30, crownR: 50, crownY: 64 } as const;
+export const TREE = { x: 126, z: 12.6, trunk: 7, crownX: 126, crownZ: 42, crownR: 70, crownY: 64 } as const;
 
 /** A low woven fence right across the front of the courtyard, hedge to hedge, with a gate on the path, so walking
  *  animals stay in the Garden and out of the pantry (Rob, 11/28). The gate is shut for now. */
-export const FENCE = { z: 121, x0: 4, x1: 176, high: 8, gate: { x: 90, wide: 16 } } as const;
+export const FENCE = { z: 169, x0: 4, x1: 248, high: 8, gate: { x: 126, wide: 16 } } as const;
 
 /** The playroom's round rug (on the ground under the deck): the ball's mat. */
-export const RUG = { x: 72, z: 30, r: 12, y: 0 } as const;
+export const RUG = { x: 101, z: 42, r: 16, y: 0 } as const;
 /** The fishbowl on a stump against a pole in the playroom, off every path (Rob, 11/28: "that fishbowl cant block the path"). */
-export const FISHBOWL = { x: 58, z: 22, stand: 6, fish: 2 } as const;
+export const FISHBOWL = { x: 91, z: 23, stand: 6, fish: 2 } as const;
 
 /** The spot at angle `a` (degrees) and radius `r` round the fire (or round another middle). */
 export function polar(a: number, r: number, cx: number = COURT.cx, cz: number = COURT.cz): { x: number; z: number } {
@@ -125,8 +132,8 @@ export function arcSpanX(arc: { from: number; to: number; r0: number; r1: number
 export const STONE_HALF = 4;
 
 /** A standing stone's spot. */
-export function stoneSpot(at: number): { x: number; z: number } {
-  return polar(at, STONE_R);
+export function stoneSpot(st: { at: number; r?: number }): { x: number; z: number } {
+  return polar(st.at, st.r ?? STONE_R);
 }
 
 /**
@@ -143,53 +150,108 @@ export function torchPostSpot(): { x: number; z: number } {
 /**
  * Whimsy (Rob, 11/28): the mock-up's and the 3D page's look-only pieces, at the spots they are drawn (mock3d/hearth.ts
  * and whimsy.ts read them from here). The ones that stand up on the ground are solid pieces of the Hearth too
- * (`WHIMSY_SOLIDS`), so critters walk round them. The pulley and the rain barrel are where the drawing put them (the
- * pulley just past the bedroom deck's right end, outside the pantry's kerb; the barrel clear of the 330 degree stone).
+ * (`WHIMSY_SOLIDS`), so critters walk round them. HH, Rob's "cramped": one stool, not three, and each standing piece
+ * placed off the paths critters use (round the fire, the ramp's foot to the pantry, through the playroom), at least two
+ * critters' width (`OPEN_PATH`) from the next solid thing. The slide is no longer whimsy: it is a way down (`SLIDE`).
  */
 export const WHIMSY = {
-  /** A slide from the landing's outer edge down onto the grass outside the ring, toward the Garden. */
-  slide: { topX: 30, topZ: 76, topY: LEVELS.landing, footX: 14, footZ: 104 },
-  /** Bouncing mushroom stools on the courtyard floor round the fire. */
-  stools: [
-    { x: 76, z: 74 },
-    { x: 104, z: 77 },
-    { x: 106, z: 46 },
-  ],
+  /** A bouncing mushroom stool on the courtyard floor, in front of the fire to the left of the gate. */
+  stools: [{ x: 117, z: 128 }],
   /** Jar lanterns: two hanging under the bedroom deck over the playroom, one from the crown over the landing. */
   lanterns: [
-    { x: 78, z: 34, y: 25 },
-    { x: 104, z: 36, y: 25 },
-    { x: 48, z: 66, y: 46 },
+    { x: 109, z: 48, y: 25 },
+    { x: 146, z: 50, y: 25 },
+    { x: 67, z: 92, y: 46 },
   ],
-  /** A gong by the fire, to call the critters. */
-  gong: { x: 98, z: 38 },
-  /** A pulley basket from the pantry floor up to the bedroom deck's right end: its post, just past the deck's end. */
-  pulley: { ...polar(DECKS.bed.to + 3, 58.5), high: 38 },
+  /** A gong in front of the fire, to its right, out of the way of the walk from the ramp to the pantry. */
+  gong: { x: 157, z: 121 },
+  /** A pulley basket from the ground behind the bedroom deck up to it: its post just outside the deck's back edge, by the
+   *  back wall, where nobody walks (it stood past the deck's right end, where the slide is now). */
+  pulley: { ...polar(300, DECKS.bed.r1 + 4), high: 38 },
   /** The root-cellar hatch in the pantry floor, beside the ice box (flush with the paving: walked over). */
-  cellar: { x: 134, z: 40 },
-  /** A rain barrel at the crown's right edge, with a rain chain hanging into it from a branch. */
-  rainBarrel: { x: 156, z: 31, chain: 44 },
+  cellar: { x: 188, z: 56 },
+  /** A rain barrel at the back right, behind the pantry, with a rain chain hanging into it from a branch. */
+  rainBarrel: { x: 205, z: 16, chain: 44 },
 } as const;
 
 /**
  * How far each standing piece of whimsy reaches round its foot, from its drawn shape (mock3d/whimsy.ts): a stool's cap,
- * the gong's A-frame (its gong hangs too low to walk under), the fishbowl's stump, the barrel, the pulley's post, and the
- * slide's low end (its chute is as wide as this near the foot; further up it is high enough to walk under).
+ * the gong's A-frame (its gong hangs too low to walk under), the fishbowl's stump, the barrel and the pulley's post.
  */
-export const WHIMSY_HALF = { stool: 5, gong: 7.2, stump: 4.2, barrel: 4.5, pulleyPost: 1.5, slide: 6 } as const;
+export const WHIMSY_HALF = { stool: 5, gong: 7.2, stump: 4.2, barrel: 4.5, pulleyPost: 1.5 } as const;
+
+/** How much open floor the Hearth leaves between solid things along the paths critters use: two critters' width. */
+export const OPEN_PATH = 24;
 
 /** The whimsy's solid pieces, as round pieces: x, z and how far each reaches. */
 export function whimsySolids(): { x: number; z: number; r: number }[] {
-  const s = WHIMSY.slide;
-  const run = Math.hypot(s.topX - s.footX, s.topZ - s.footZ);
-  const up = { x: (s.topX - s.footX) / run, z: (s.topZ - s.footZ) / run };
   return [
     ...WHIMSY.stools.map((t) => ({ x: t.x, z: t.z, r: WHIMSY_HALF.stool })),
     { x: WHIMSY.gong.x, z: WHIMSY.gong.z, r: WHIMSY_HALF.gong },
     { x: FISHBOWL.x, z: FISHBOWL.z, r: WHIMSY_HALF.stump },
     { x: WHIMSY.rainBarrel.x, z: WHIMSY.rainBarrel.z, r: WHIMSY_HALF.barrel },
     { x: WHIMSY.pulley.x, z: WHIMSY.pulley.z, r: WHIMSY_HALF.pulleyPost },
-    { x: s.footX, z: s.footZ, r: WHIMSY_HALF.slide },
-    { x: s.footX + up.x * WHIMSY_HALF.slide, z: s.footZ + up.z * WHIMSY_HALF.slide, r: WHIMSY_HALF.slide },
   ];
+}
+
+/**
+ * A slide (HH, Rob 11/28: "do critters slide down it? doesn't it lower boredom?"): a straight chute, one way down from the
+ * room's high floor. Its `top` is on the high floor's edge (its mouth, the one gap in the deck's rails there), `up` high;
+ * its `foot` on the ground, where a critter sliding down lands. `wide` is the chute across. Room data (`RoomDef.slide`).
+ */
+export interface SlideDef {
+  top: { x: number; z: number; up: number };
+  foot: { x: number; z: number };
+  wide: number;
+}
+
+/**
+ * The Hearth's slide: from the bedroom deck's right end (325 degrees, halfway across the deck) out to the right and a
+ * little forward, past the pantry's outer kerb, onto open floor between the pantry and the right side: 50 long,
+ * dropping the deck's 28. Away from the fence, the fire ring and the ramp's foot (all on the other sides).
+ */
+export const SLIDE: SlideDef = (() => {
+  const top = polar(DECKS.bed.to, 60);
+  const run = 50;
+  const dir = { x: 0.98, z: 0.2 };
+  const n = Math.hypot(dir.x, dir.z);
+  return { top: { ...top, up: LEVELS.bed }, foot: { x: top.x + (dir.x / n) * run, z: top.z + (dir.z / n) * run }, wide: 14 };
+})();
+
+/** How high a chute or a deck has to be for a critter to walk under it (a critter is about 12 high). */
+export const WALK_UNDER = 13;
+
+/**
+ * The slide's low end as round pieces: from the foot back up the chute to where it is high enough to walk under, each
+ * as wide as the chute, the first standing just short of the foot, so a critter sliding down lands on clear floor.
+ */
+export function slideSolids(sl: SlideDef): { x: number; z: number; r: number }[] {
+  const run = Math.hypot(sl.foot.x - sl.top.x, sl.foot.z - sl.top.z);
+  const up = { x: (sl.top.x - sl.foot.x) / run, z: (sl.top.z - sl.foot.z) / run };
+  const r = sl.wide / 2;
+  // (Low enough to bump into from this far up the chute: its height there under WALK_UNDER.)
+  const low = run * (WALK_UNDER / sl.top.up);
+  const out: { x: number; z: number; r: number }[] = [];
+  for (let d = r + 1; d <= low; d += r) out.push({ x: sl.foot.x + up.x * d, z: sl.foot.z + up.z * d, r });
+  return out;
+}
+
+/** How long a slide is along its middle line, top to foot. */
+export function slideLength(sl: SlideDef): number {
+  return Math.hypot(sl.foot.x - sl.top.x, sl.foot.z - sl.top.z);
+}
+
+/** The spot on a slide's middle line `d` down it from the top (0 to its length), and its height there. */
+export function slideSpot(sl: SlideDef, d: number): { x: number; z: number; up: number } {
+  const run = slideLength(sl);
+  const t = run > 0 ? Math.min(1, Math.max(0, d / run)) : 1;
+  return { x: sl.top.x + (sl.foot.x - sl.top.x) * t, z: sl.top.z + (sl.foot.z - sl.top.z) * t, up: sl.top.up * (1 - t) };
+}
+
+/** How far down a slide, from the top, a spot on (or by) its middle line is. */
+export function slideDistance(sl: SlideDef, x: number, z: number): number {
+  const run = slideLength(sl);
+  if (run <= 0) return 0;
+  const d = ((x - sl.top.x) * (sl.foot.x - sl.top.x) + (z - sl.top.z) * (sl.foot.z - sl.top.z)) / run;
+  return Math.min(run, Math.max(0, d));
 }
