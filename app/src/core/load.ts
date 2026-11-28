@@ -6,7 +6,7 @@ import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
 import type { Critter, KindName, Layout, LayoutKey, SimState, Tract } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, KINDS, TRAITS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
-import { AIR, FLOOR, GRABBABLE, KIND_DEFS, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, ROOM_MARGIN, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
+import { AIR, FLOOR, GRABBABLE, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, ROOM_MARGIN, canGoOnHighFloor, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
 import { JAM_MINUTES, USED_MAX, USED_NAME_MAX } from './base.ts';
 import { newObject, setState, settleUp, surfaceOf } from './room.ts';
 import { noCaution, sourceInRoom } from './caution.ts';
@@ -33,7 +33,7 @@ function isLayout(l: unknown): l is Layout {
 export function loadRoom(s: SimState, savedVersion: number, respread: boolean, capped: boolean): { state: SimState; notes: LoadNotes } {
   const bad = notASave;
   for (const me of s.critters) renameOldNames(s, me);
-  if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full' && s.room !== 'roam')) bad();
+  if (!isLayout(s.layout) || (s.room !== 'classic' && s.room !== 'full' && s.room !== 'roam' && s.room !== 'hearth')) bad();
   /** The layout it was saved with, before it is brought up to date. */
   const savedLayout = s.layout;
   // Only ever upgraded, never cut down: a save naming anything this build doesn't have (made by a newer build, or
@@ -109,7 +109,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     if (!me?.pet || !Array.isArray(s.objects)) continue;
     const held = Number.isInteger(me.pet.holding) && me.pet.holding >= 0 ? s.objects.find((o) => o?.id === me.pet.holding) : undefined;
     if (held && (!GRABBABLE.includes(held.kind) || held.present !== true)) me.pet.holding = -1;
-    if (me.pet.asleep === true && me.pet.perch !== FLOOR) me.pet.asleep = false;
+    // (HH: asleep up on a high floor with an area, the Hearth's deck, is asleep on a floor: kept.)
+    if (me.pet.asleep === true && me.pet.perch !== FLOOR && !(me.pet.perch === HIGH_SHELF && ROOMS[s.room]?.highFloor)) me.pet.asleep = false;
     // (CN: wary of a thing no longer in the save: it isn't any more.)
     if (me.pet.caution && Number.isInteger(me.pet.caution.thing) && !sourceInRoom(s, me.pet.caution.thing)) me.pet.caution = noCaution();
     // (An action pinned to a thing no longer in the save, one an upgrade took out: it finds its thing by class again.)
@@ -317,7 +318,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     // A thing up on a platform (or a shelf: R1) is on one that is there, and is a thing that can go up.
     // (H1: a wall spot holds only the torch.)
     // (H3: the fan bot is in the air, and nothing else is.)
-    s.objects.every((o) => (o.kind === 'fan' ? o.on === AIR : o.on === FLOOR || (o.on !== AIR && canGoOnPlatform(o.kind) && o.id !== me.pet.holding && !!surfaceOf(s, o.on) && (wallSpotIndex(o.on) < 0 || canGoOnWall(o.kind))))) &&
+    s.objects.every((o) => (o.kind === 'fan' ? o.on === AIR : o.on === FLOOR || (o.on !== AIR && (surfaceOf(s, o.on)?.area ? canGoOnHighFloor(o.kind) : canGoOnPlatform(o.kind)) && o.id !== me.pet.holding && !!surfaceOf(s, o.on) && (wallSpotIndex(o.on) < 0 || canGoOnWall(o.kind))))) &&
     int(me.pet.holding) &&
     (me.pet.holding === -1 || s.objects.some((o) => o.id === me.pet.holding && o.present && GRABBABLE.includes(o.kind))) &&
     typeof me.pet.asleep === 'boolean' &&
@@ -338,8 +339,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     whole(me.pet.feverWarmth) &&
     me.pet.feverWarmth >= 0 &&
     me.pet.feverWarmth <= 0.5 &&
-    // (Never asleep up there: it would fall.)
-    (me.pet.perch === FLOOR || !me.pet.asleep) &&
+    // (Never asleep up there: it would fall. HH: but on the Hearth's deck, a railed floor, yes.)
+    (me.pet.perch === FLOOR || !me.pet.asleep || (me.pet.perch === HIGH_SHELF && !!ROOMS[s.room].highFloor)) &&
     whole(me.pet.up) &&
     (me.pet.round === undefined || me.pet.round === 1 || me.pet.round === -1) &&
     me.pet.up >= 0 &&
@@ -429,6 +430,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (s.wallSpots === undefined
       ? !ROOMS[s.room].wallSpots
       : Array.isArray(s.wallSpots) && s.wallSpots.length === (ROOMS[s.room].wallSpots?.length ?? 0) && s.wallSpots.every((x) => whole(x) && x >= 0 && x <= ROOMS[s.room].width)) &&
+    // (HH6: the place it names is its room's, when its room is one; old saves name none.)
+    (s.place === undefined || s.place === ROOMS[s.room].place?.id) &&
     !!s.plant &&
     whole(s.plant.grownSec) &&
     s.plant.grownSec >= 0 &&

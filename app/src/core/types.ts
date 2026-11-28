@@ -7,9 +7,10 @@ import type { PieceName, Structure } from './world.ts';
 
 /**
  * The rooms a pet can be born into. "classic" is the first three things; "full" is the room the page uses; "roam" is the
- * roaming room (RR), the full room's things over a floor with depth, which the 3D page uses.
+ * roaming room (RR), the full room's things over a floor with depth, which the 3D page uses; "hearth" is its successor
+ * (HH), the fire-ring courtyard, with a bedroom deck for its up-high level.
  */
-export type RoomName = 'classic' | 'full' | 'roam';
+export type RoomName = 'classic' | 'full' | 'roam' | 'hearth';
 
 /** The simulation advances in fixed steps: 10 per simulated second. */
 export const TICK_HZ = 10;
@@ -655,6 +656,11 @@ export interface SimState {
    * room with depth; missing, every piece is at depth 0.
    */
   structureZ?: Structure;
+  /**
+   * The place it is (HH6): its room's place id (`RoomDef.place`, the Hearth's `hearth`). Missing in a room that is no
+   * place, and in saves from before HH, which load as they always did.
+   */
+  place?: string;
   /** Is the game in view (the page visible)? The death clock only counts while it is. Headless runs are always in view. */
   seen: boolean;
   /** The thing the player is holding up by hand (dragging), or -1. It moves with the hand; the pet can't touch it. */

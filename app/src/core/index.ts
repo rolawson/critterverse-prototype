@@ -39,6 +39,15 @@ export { FLOOR, HIGH_SHELF, LOW_SHELF, LADDER, PIECES, PIECE_DEFS, WALL_SPOT_HEI
 export type { PieceName, Structure } from './world.ts';
 export { groundAt, heightOf, ladderReaches, ladderTopX, surfaceOf } from './room.ts';
 export type { Surface } from './room.ts';
+// HH: the Hearth's shape, its ramp, its solid pieces and its place seams, for the pages.
+export { ladderFoot, ladderTop, onHighFloor } from './room.ts';
+export * as hearthShape from './hearth.ts';
+export { rampDistance, rampLength, rampSpot } from './ramp.ts';
+export type { RampDef } from './ramp.ts';
+export { asCircles, insideSolid } from './solids.ts';
+export type { Solid } from './solids.ts';
+export { underOpenSky, zoneAt } from './zones.ts';
+export type { Exit, PlaceDef, Zone, ZoneLevel } from './zones.ts';
 export { thingCard, bodyCard, wordsCard, cardForClass, THING_NAMES } from './describe.ts';
 // (H2a: what can go in the ice box.)
 export { canGoInIcebox, inIcebox } from './things/icebox.ts';

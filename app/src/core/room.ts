@@ -6,7 +6,11 @@ import { thingOfClass } from './others.ts';
 import type { Spot } from './place.ts';
 import { apart, depthOf } from './place.ts';
 import type { Critter, KindName, RoomName, SimState, WorldObject } from './types.ts';
-import type { PieceName, Structure } from './world.ts';
+import type { PieceName, RoomDef, Structure } from './world.ts';
+import { alongArc, arcSpanX, polar, radiusOf } from './hearth.ts';
+import { rampLength, rampSpot } from './ramp.ts';
+import type { Solid } from './solids.ts';
+import { clearOf, inAnySolid, solidsAt } from './solids.ts';
 import { AIR, AIR_HEIGHT, FLOOR, FOOTPRINTS, HIGH_SHELF, KIND_DEFS, LADDER, LADDER_LEAN, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, STOOP_DEPTH_HALF, WALL_SPOT_HALF, WALL_SPOT_HEIGHT, classIndexFor, ROOM_MARGIN, wallSpotIndex } from './world.ts';
 
 /** How wide its room is, in room units. */
@@ -42,6 +46,43 @@ export function setDepth(s: SimState, o: Spot, z: number | undefined): void {
 export function putOnFloor(s: SimState, o: Spot, x: number, z: number | undefined): void {
   o.x = clampRoom(s, x);
   setDepth(s, o, clampDepth(s, z ?? depthOf(o)));
+  // (HH: never inside a solid piece of the room: at the nearest clear floor.)
+  const solids = solidsAt(ROOMS[s.room].solids, 'ground');
+  if (solids.length && inAnySolid(solids, o.x, depthOf(o))) {
+    const c = clearOf(solids, o.x, depthOf(o));
+    o.x = clampRoom(s, c.x);
+    setDepth(s, o, clampDepth(s, depthOf(c)));
+  }
+}
+
+/** The solid pieces of the room on the ground (HH), for walking round and for where a thing comes to rest. None in most rooms. */
+export function groundSolids(s: SimState): readonly Solid[] {
+  return solidsAt(ROOMS[s.room].solids, 'ground');
+}
+
+/**
+ * The nearest spot on a floor with an area (HH: the Hearth's deck) to this one: inside its ring piece, and off what rises
+ * through it (the trunk).
+ */
+export function onArea(area: NonNullable<RoomDef['highFloor']>, solids: readonly Solid[] | undefined, x: number, z: number): { x: number; z: number } {
+  const keep = (px: number, pz: number): { x: number; z: number } => {
+    const r = Math.min(area.r1, Math.max(area.r0, radiusOf(px, pz, area.cx, area.cz)));
+    const t = Math.min(1, Math.max(0, alongArc(area, px, pz, area.cx, area.cz)));
+    const inside = r === radiusOf(px, pz, area.cx, area.cz) && t === alongArc(area, px, pz, area.cx, area.cz);
+    return inside ? { x: px, z: pz } : polar(area.from + (area.to - area.from) * t, r, area.cx, area.cz);
+  };
+  let p = keep(x, z);
+  const high = solidsAt(solids, 'high');
+  for (let i = 0; i < 3 && inAnySolid(high, p.x, p.z); i++) {
+    const c = clearOf(high, p.x, p.z);
+    p = keep(c.x, depthOf(c));
+  }
+  return p;
+}
+
+/** Is it up on the room's high floor, the one with an area (HH: the Hearth's deck)? */
+export function onHighFloor(s: SimState, me: Critter): boolean {
+  return me.pet.perch === HIGH_SHELF && !!ROOMS[s.room].highFloor;
 }
 
 /** Is this spot on the play mat? (RR: in a room with depth the mat is a patch of the floor, not a stretch of the room.) */
@@ -68,6 +109,11 @@ export interface Surface {
    * depth, and for the air, which is the whole room.
    */
   z?: number;
+  /**
+   * HH: a floor with an area (the Hearth's bedroom deck, `RoomDef.highFloor`): what is on it keeps its own `x` and `z`
+   * inside the area, so it has no one depth (`z` is missing). `mid` and `half` are the area's stretch along the room.
+   */
+  area?: NonNullable<RoomDef['highFloor']>;
 }
 
 /** A surface's own depth on it, if it has one: so a room with no depth, and the air, write none. */
@@ -85,8 +131,15 @@ export function surfaceOf(s: SimState, id: number): Surface | undefined {
   const spot = wallSpotIndex(id);
   if (spot >= 0) {
     const x = s.wallSpots?.[spot];
-    // (RR: on the back wall, at depth 0.)
-    return typeof x === 'number' ? { id, mid: x, half: WALL_SPOT_HALF, height: WALL_SPOT_HEIGHT, ...deepAt(s, 0) } : undefined;
+    // (RR: on the back wall, at depth 0. HH: or where the room says, at its own depth and height: the Hearth's stone.)
+    const at = ROOMS[s.room].wallSpotsAt?.[spot];
+    return typeof x === 'number' ? { id, mid: x, half: WALL_SPOT_HALF, height: at?.height ?? WALL_SPOT_HEIGHT, ...deepAt(s, at?.z ?? 0) } : undefined;
+  }
+  // (HH: the room's up-high level is a floor with an area, in place of the high shelf: the Hearth's bedroom deck.)
+  const high = ROOMS[s.room].highFloor;
+  if (id === HIGH_SHELF && high) {
+    const { x0, x1 } = arcSpanX(high, high.cx, high.cz);
+    return { id, mid: (x0 + x1) / 2, half: (x1 - x0) / 2, height: high.y0, area: high };
   }
   const piece = shelfPiece(id);
   if (!piece || !s.structure) return undefined;
@@ -96,7 +149,14 @@ export function surfaceOf(s: SimState, id: number): Surface | undefined {
 }
 
 /** Put a thing, or a critter's body, on a surface at `x` along it: at the surface's depth, if it has one (RR). */
-export function putOnSurface(s: SimState, surface: Surface, o: Spot, x: number): void {
+export function putOnSurface(s: SimState, surface: Surface, o: Spot, x: number, z: number = depthOf(o)): void {
+  // (HH: on a floor with an area, anywhere on it: at its own depth, inside the area.)
+  if (surface.area) {
+    const p = onArea(surface.area, ROOMS[s.room].solids, x, z);
+    o.x = p.x;
+    o.z = p.z;
+    return;
+  }
   o.x = onSurfaceX(s, surface, x);
   if (surface.z !== undefined) o.z = surface.z;
 }
@@ -134,6 +194,8 @@ export function upHigh(me: Critter): boolean {
 /** How far it stands from the nearer end of the high surface it is up on (FL); no end near at all off it, or on the ladder. */
 function edgeGap(s: SimState, me: Critter): number {
   const p = perchOf(s, me);
+  // (HH: a floor with an area has rails on every edge: no edge to be near.)
+  if (p?.area) return Infinity;
   return p ? Math.min(me.pet.x - onSurfaceX(s, p, -Infinity), onSurfaceX(s, p, Infinity) - me.pet.x) : Infinity;
 }
 
@@ -260,6 +322,8 @@ export function stopRolling(o: WorldObject): void {
  * a room with depth, no further than that in front of it or behind it.)
  */
 export function ladderReaches(s: SimState): boolean {
+  // (HH: a ramp is fixed, and always reaches.)
+  if (ROOMS[s.room].ramp) return true;
   const shelf = surfaceOf(s, HIGH_SHELF);
   if (!shelf || !s.structure) return false;
   const x = s.structure.ladder;
@@ -269,12 +333,29 @@ export function ladderReaches(s: SimState): boolean {
 
 /** Where on the high shelf the ladder comes out: the nearest spot along it to the ladder. */
 export function ladderTopX(s: SimState): number {
+  return ladderTop(s).x;
+}
+
+/** Where it steps off the ladder at the top (R1), or off the ramp onto the high floor (HH), with its depth where it has one. */
+export function ladderTop(s: SimState): Spot {
+  const ramp = ROOMS[s.room].ramp;
+  if (ramp) {
+    const top = rampSpot(ramp, rampLength(ramp));
+    return { x: top.x, z: top.z };
+  }
   const shelf = surfaceOf(s, HIGH_SHELF);
-  return shelf && s.structure ? onSurfaceX(s, shelf, s.structure.ladder) : 0;
+  const x = shelf && s.structure ? onSurfaceX(s, shelf, s.structure.ladder) : 0;
+  return shelf?.z !== undefined ? { x, z: shelf.z } : { x };
 }
 
 /** Where the foot of the ladder is on the floor (RR: with its depth, in a room that has one). */
 export function ladderFoot(s: SimState): Spot {
+  // (HH: the ramp's foot, on its middle line.)
+  const ramp = ROOMS[s.room].ramp;
+  if (ramp) {
+    const foot = rampSpot(ramp, 0);
+    return { x: foot.x, z: foot.z };
+  }
   const x = clampRoom(s, s.structure?.ladder ?? 0);
   return s.structureZ ? { x, z: clampDepth(s, s.structureZ.ladder) } : { x };
 }

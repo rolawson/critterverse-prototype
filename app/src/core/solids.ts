@@ -1,0 +1,120 @@
+// Solid ground pieces (HH): parts of a room, not things, that a critter on the ground walks round and a dropped or
+// rolling thing never comes to rest inside: the Hearth's fire ring, the tree trunk, the standing stones and the band of
+// the ramp. Room data (`RoomDef.solids`), so the next place just lists its own. A room without the field has none, and
+// nothing here changes anything there.
+
+import type { Spot } from './place.ts';
+import { depthOf } from './place.ts';
+
+/** A round piece (a stone, the trunk, the fire ring, a post), or a band round a middle (a ramp on poles, too low to walk under). */
+export type Solid =
+  | { shape: 'round'; x: number; z: number; r: number; /** Also solid up on the room's high floor (the trunk, through the deck). */ high?: boolean }
+  | { shape: 'band'; cx: number; cz: number; /** Degrees, as core/hearth.ts. */ from: number; to: number; r0: number; r1: number; high?: boolean };
+
+/** Which level a walk is on: the ground, or the room's high floor (the deck). */
+export type SolidLevel = 'ground' | 'high';
+
+const D2R = Math.PI / 180;
+
+/** How far round a band a spot's angle is: 0 at its start, 1 at its end, outside that beyond either end. */
+function bandAlong(b: Extract<Solid, { shape: 'band' }>, x: number, z: number): number {
+  const span = b.to - b.from;
+  let d = (Math.atan2(z - b.cz, x - b.cx) / D2R) - b.from;
+  const gap = 360 - span;
+  while (d < -gap / 2) d += 360;
+  while (d > span + gap / 2) d -= 360;
+  return d / span;
+}
+
+/** Is the spot inside this piece, grown each way by `grow`? (On its edge is outside.) */
+export function insideSolid(p: Solid, x: number, z: number, grow = 0): boolean {
+  if (p.shape === 'round') return Math.hypot(x - p.x, z - p.z) < p.r + grow;
+  const r = Math.hypot(x - p.cx, z - p.cz);
+  if (r <= p.r0 - grow || r >= p.r1 + grow) return false;
+  const t = bandAlong(p, x, z);
+  const slack = r > 0 ? grow / (r * D2R * (p.to - p.from)) : 0;
+  return t > -slack && t < 1 + slack;
+}
+
+/** The pieces solid on this level: every one on the ground; up on the high floor, only those that rise through it. */
+export function solidsAt(solids: readonly Solid[] | undefined, level: SolidLevel): readonly Solid[] {
+  if (!solids) return [];
+  return level === 'ground' ? solids : solids.filter((p) => p.high);
+}
+
+/** The ways out of a piece from a spot inside it: the nearest spot on each of its edges. */
+function exits(p: Solid, x: number, z: number): Spot[] {
+  const out = 1e-6;
+  if (p.shape === 'round') {
+    const d = Math.hypot(x - p.x, z - p.z);
+    const [ux, uz] = d > 1e-9 ? [(x - p.x) / d, (z - p.z) / d] : [0, 1];
+    return [{ x: p.x + ux * (p.r + out), z: p.z + uz * (p.r + out) }];
+  }
+  const a = Math.atan2(z - p.cz, x - p.cx);
+  const at = (ang: number, r: number): Spot => ({ x: p.cx + r * Math.cos(ang), z: p.cz + r * Math.sin(ang) });
+  const r = Math.hypot(x - p.cx, z - p.cz);
+  // (Off either end, straight across: the spot's own distance from the middle, just past the end's angle.)
+  const past = r > 0 ? out / r + 0.5 / Math.max(r, 1) : 0.01;
+  return [at(a, p.r0 - out), at(a, p.r1 + out), at(p.from * D2R - past, r), at(p.to * D2R + past, r)];
+}
+
+/**
+ * The nearest spot clear of every piece, from this one (itself, when it is clear). Out of the piece it is in by its
+ * nearest edge that isn't inside another piece; failing that, its nearest edge. A few rounds at most.
+ */
+export function clearOf(solids: readonly Solid[], x: number, z: number): Spot {
+  let here: Spot = { x, z };
+  for (let round = 0; round < 4; round++) {
+    const inside = solids.find((p) => insideSolid(p, here.x, depthOf(here)));
+    if (!inside) return here;
+    const ways = exits(inside, here.x, depthOf(here)).sort((a, b) => Math.hypot(a.x - here.x, depthOf(a) - depthOf(here)) - Math.hypot(b.x - here.x, depthOf(b) - depthOf(here)));
+    here = ways.find((w) => !solids.some((p) => insideSolid(p, w.x, depthOf(w)))) ?? ways[0];
+  }
+  return here;
+}
+
+/** Is the spot inside any of these pieces? */
+export function inAnySolid(solids: readonly Solid[], x: number, z: number): boolean {
+  return solids.some((p) => insideSolid(p, x, z));
+}
+
+/**
+ * The pieces as circles, for walking round them (`steer` goes round circles and ellipses): a round piece as it is, a band
+ * as a chain of overlapping circles along its middle, each as wide as the band, half a width apart.
+ */
+export function asCircles(solids: readonly Solid[]): { x: number; z: number; r: number }[] {
+  const out: { x: number; z: number; r: number }[] = [];
+  for (const p of solids) {
+    if (p.shape === 'round') {
+      out.push({ x: p.x, z: p.z, r: p.r });
+      continue;
+    }
+    const half = (p.r1 - p.r0) / 2;
+    const mid = (p.r0 + p.r1) / 2;
+    // (From a circle's width in from each end, so none sticks out past the band's ends.)
+    const inset = Math.min((p.to - p.from) / 2, half / mid / D2R);
+    const from = p.from + inset;
+    const to = p.to - inset;
+    const length = mid * D2R * (to - from);
+    const n = Math.max(1, Math.ceil(length / (half / 2)));
+    for (let i = 0; i <= n; i++) {
+      const a = (from + ((to - from) * i) / n) * D2R;
+      out.push({ x: p.cx + mid * Math.cos(a), z: p.cz + mid * Math.sin(a), r: half });
+    }
+  }
+  return out;
+}
+
+/**
+ * How far from `at`, going the way `dir` (a step one unit long), the piece it is inside ends: for standing off a thing
+ * inside a piece (the cauldron in the fire ring) at the piece's edge. 0 when `at` isn't inside one.
+ */
+export function exitAlong(solids: readonly Solid[], at: Spot, dir: { x: number; z: number }): number {
+  const x = at.x;
+  const z = depthOf(at);
+  const inside = solids.filter((p) => insideSolid(p, x, z));
+  if (!inside.length) return 0;
+  // (In small steps: the pieces are a few steps across.)
+  for (let d = 0.25; d < 200; d += 0.25) if (!inside.some((p) => insideSolid(p, x + dir.x * d, z + dir.z * d))) return d;
+  return 200;
+}
