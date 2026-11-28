@@ -46,6 +46,8 @@ import type { Critter3D } from './critter3d.ts';
 import { makeItemButtons } from './items3d.ts';
 import { BOWL_TARGET, gardenDraws } from './garden3d.ts';
 import { catchUpWhileClosed, gardenView, livingThings } from '../core/living/index.ts';
+import { GARDEN_THINGS, WETNESS } from '../core/living/kinds.ts';
+import { apartFrom } from '../core/place.ts';
 import { step as stepSim } from '../core/index.ts';
 import { buildRoom } from './room3d.ts';
 import { makeSound } from './sound3d.ts';
@@ -717,6 +719,9 @@ function start(): void {
     /** Held to a critter's mouth (food), or to the ice box: what letting go does instead. */
     fed: number | null;
     inBox: boolean;
+    /** GA, GB: held over the basket (it goes in), over an empty pot (a flower stands in it), or, the full can, over the
+     *  fishbowl (it tops it up): the target it goes to, else null. */
+    into?: { kind: 'basket' | 'pot' | 'bowl'; id: number } | null;
   }
   interface Grab {
     id: number;
@@ -880,8 +885,20 @@ function start(): void {
     const fits = canGoInIcebox(o.kind) && !(o.kind === 'candle' && o.state === 'lit') && !inIcebox(latest, o.id) && (latest.icebox?.length ?? 0) < holds;
     const icebox = fits ? latest.objects.find((t) => t.kind === 'icebox' && t.present) : undefined;
     if (land.fed === null && icebox) land.inBox = spots.some((t) => t.kind === 'thing' && t.id === icebox.id && on(t));
+    // GA, GB: the Garden's own places to put things: the basket, a pot, the fishbowl (the rules say what each takes).
+    if (land.fed === null && !land.inBox && latest.garden) {
+      const g = gardenView(latest);
+      const over = (id: number): boolean => spots.some((t) => t.kind === 'thing' && t.id === id && on(t));
+      if (g?.basket && BASKET_TAKES.includes(o.kind) && g.basket.things.length < GARDEN_THINGS.basketHolds && over(g.basket.id)) land.into = { kind: 'basket', id: g.basket.id };
+      else if (o.kind === 'bloom') {
+        const pot = g?.pots.find((p) => !p.flower && over(p.id));
+        if (pot) land.into = { kind: 'pot', id: pot.id };
+      } else if (o.kind === 'can' && o.state === 'full' && g && g.bowl.level < g.bowl.levels && over(BOWL_TARGET)) land.into = { kind: 'bowl', id: BOWL_TARGET };
+    }
     return land;
   }
+  /** What the basket takes (core/living/actions.ts: picked things, seeds, eggs and food). */
+  const BASKET_TAKES = ['tomato', 'bloom', 'seedhead', 'seed', 'egg', 'fruit', 'bread', 'food', 'leaf', 'flower'];
   function carryTo(g: Grab, clientX: number, clientY: number): void {
     if (!room || !latest) return;
     const land = landFor(g, clientX, clientY);
@@ -891,7 +908,8 @@ function start(): void {
     moveOpen = null;
     room.carry = { id: g.id, ...land.draw };
     // The mark: where it lands; round the critter's feet, or round the ice box, when that is where it goes.
-    const to = land.fed !== null || land.inBox ? room.targets().find((t) => (land.fed !== null ? t.kind === 'critter' && t.id === land.fed : t.kind === 'thing' && latest!.objects.find((o) => o.id === t.id)?.kind === 'icebox')) : undefined;
+    const into = land.into ?? null;
+    const to = land.fed !== null || land.inBox || into ? room.targets().find((t) => (land.fed !== null ? t.kind === 'critter' && t.id === land.fed : into ? t.kind === 'thing' && t.id === into.id : t.kind === 'thing' && latest!.objects.find((o) => o.id === t.id)?.kind === 'icebox')) : undefined;
     room.landing = to ? { x: to.x, y: to.foot, z: to.z, r: Math.max(0.5, to.r * 0.9) } : land.wall ? { x: land.x, y: land.y, z: 0.04, r: 0.75, wall: true, on: land.onto ?? -1 } : { x: land.x, y: land.y, z: land.z, r: g.r, on: land.onto ?? -1 };
     draggedAt = performance.now();
     // Only news is sent: a hand at rest needs none.
@@ -899,7 +917,7 @@ function start(): void {
     const z = room.roomZ(land.z);
     const now = performance.now();
     // (For a flick: where it would land on the floor, lately. Anywhere else, the trail starts again.)
-    if (land.onto === null && land.fed === null && !land.inBox) {
+    if (land.onto === null && land.fed === null && !land.inBox && !into) {
       g.trail.push({ t: now, x, z });
       while (g.trail.length > 2 && now - g.trail[1]!.t > FLICK_WINDOW_MS * 2) g.trail.shift();
     } else g.trail.length = 0;
@@ -932,8 +950,17 @@ function start(): void {
     }
     const x = pxToRoom(land.x * 50);
     const z = held.roomZ(land.z);
+    const kindNow = latest.objects.find((t) => t.id === g.id);
     if (land.fed !== null) client.send({ type: 'feed', who: land.fed });
     else if (land.inBox) client.send({ type: 'icebox', id: g.id, put: true });
+    // GA, GB: into the basket, a flower into a pot, the full can over the bowl to top it up.
+    else if (land.into?.kind === 'basket') client.send({ type: 'basket', id: g.id, put: true });
+    else if (land.into?.kind === 'pot') client.send({ type: 'pot', id: g.id, pot: land.into.id });
+    else if (land.into?.kind === 'bowl') client.send({ type: 'topUp' });
+    // (A seed or an egg put down on the ground: planted there, as the rules have it.)
+    else if (land.onto === null && (kindNow?.kind === 'seed' || kindNow?.kind === 'egg')) client.send({ type: 'plant', id: g.id, x, z });
+    // (The full can put down in the Garden: poured there, on every planted spot near it.)
+    else if (land.onto === null && kindNow?.kind === 'can' && kindNow.state === 'full' && latest.objects.some((t) => t.present && t.life?.wet !== undefined && apartFrom(t, x, z) <= WETNESS.wetsWithin)) client.send({ type: 'water', x, z });
     else if (land.onto !== null) client.send({ type: 'move', id: g.id, x, z, onto: land.onto });
     else {
       // (RR: a thing that rolls, let go of while the finger is moving, leaves it at the finger's speed. The rules say
@@ -1542,6 +1569,23 @@ function start(): void {
     el('genesbtn').textContent = genes.hidden ? 'Genes ▾' : 'Genes ▴';
   });
 
+  // GA (the phone budget): a tap on the read-out shows what a picture costs, draws and triangles; another hides it. This
+  // browser remembers which.
+  const COST_KEY = 'critters.3d.cost';
+  const costBox = el('cost');
+  try {
+    costBox.hidden = localStorage.getItem(COST_KEY) !== '1';
+  } catch {
+    /* no storage: hidden */
+  }
+  el('readout').addEventListener('click', () => {
+    costBox.hidden = !costBox.hidden;
+    try {
+      localStorage.setItem(COST_KEY, costBox.hidden ? '0' : '1');
+    } catch {
+      /* no storage: for this page only */
+    }
+  });
   // The read-out. "Lowest" is the slowest half-second since the page settled, so a hiccup while things load doesn't count.
   let frames = 0;
   let since = performance.now();
@@ -1630,6 +1674,10 @@ function start(): void {
       frames = 0;
       since = now;
       el('fps').textContent = String(Math.round(fps));
+      if (!costBox.hidden) {
+        el('calls').textContent = String(renderer.info.render.calls);
+        el('tris').textContent = `${Math.round(renderer.info.render.triangles / 1000)}k`;
+      }
       if (now > settledAt) {
         lowest = Math.min(lowest, fps);
         el('low').textContent = String(Math.round(lowest));

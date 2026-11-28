@@ -963,3 +963,6 @@ export function livePlant(kind: 'tomato' | 'dayflower' | 'part', look: string): 
   }
   return g;
 }
+
+/** The tomato's and the dayflower's own colours, for the game page's small pictures of them (view3d/items3d.ts). */
+export const LIVE_COLOURS = { unripe: UNRIPE, ripe: RIPE_TOMATO, overripe: OVER_TOMATO, flesh: FLESH, calyx: LEAF_DEEP, petal: PETAL_GOLD, face: SEED_FACE, sack: '#c7a46e' } as const;

@@ -194,6 +194,19 @@ body {
   font-weight: 700;
 }
 
+/* GA: tap the read-out for what a picture costs (draws and triangles), on a line of its own. */
+.readout {
+  cursor: pointer;
+  user-select: none;
+}
+.readout .cost {
+  display: block;
+  font-size: 12px;
+}
+.readout .cost[hidden] {
+  display: none;
+}
+
 .flat {
   position: absolute;
   top: 8px;

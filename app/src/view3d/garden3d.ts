@@ -18,6 +18,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SimState } from '../core/index.ts';
 import { BOWL, GOLDFISH, LIVING_KINDS, SHUFFLEBUG, TOMATO } from '../core/living/kinds.ts';
 import { FISHBOWL } from '../core/hearth.ts';
+import { BENCH, inRect } from '../core/garden.ts';
 import { PX_PER_UNIT } from '../view/render/stage.ts';
 import { BOWL_INSIDE, animal, carried, emptyBowl, fishEgg, flatMound } from '../mock3d/animals.ts';
 import { HEAD_UP, livePlant, produce } from '../mock3d/plants.ts';
@@ -94,8 +95,10 @@ const looks = new Map<string, Look>();
 function look(key: string, build: () => Object3D): Look {
   let l = looks.get(key);
   if (!l) {
-    const g = build();
-    const geo = bake(g) ?? new BufferGeometry();
+    // (Baked in a holder's space, so the builder's own place, turn and size are kept: some stand at their spot, scaled.)
+    const holder = new Group();
+    holder.add(build());
+    const geo = bake(holder) ?? new BufferGeometry();
     geo.computeBoundingBox();
     const b = geo.boundingBox;
     l = { geo, top: b ? Math.max(0.1, b.max.y) : 1, half: b ? Math.max(0.1, (b.max.x - b.min.x) / 2, (b.max.z - b.min.z) / 2) : 0.5 };
@@ -726,17 +729,22 @@ const pot = (): Thing3D => {
   const group = new Group();
   const body = ownMesh('pot', () => potShape(), 0.9);
   group.add(body.mesh);
-  const self: Thing3D = {
+  const self: Thing3D & { lift: number } = {
     group,
     top: body.look.top,
     half: body.look.half,
+    lift: 0,
     update(_s, o) {
-      const y = ground(o);
-      body.mesh.position.y = y;
+      // (On the potting bench's top while it stands at the bench, as the mock-up has them.)
+      const onBench = inRect(BENCH, o.x, o.z ?? 0);
+      const y = onBench ? BENCH.y * RU : ground(o);
+      self.lift = onBench ? y : 0;
+      body.mesh.position.y = onBench ? 0 : y;
+      group.position.y += onBench ? y : 0;
       const flower = o.state === 'flower';
       const p = group.position;
-      if (flower) put(group.parent, 'picked/bloom', () => produce('dayflower', 'picked'), at(p.x, p.y + y + POT_SOIL * RU, p.z, 0, 1));
-      self.top = body.look.top + y + (flower ? 6 * RU : 0);
+      if (flower) put(group.parent, 'picked/bloom', () => produce('dayflower', 'picked'), at(p.x, p.y + (onBench ? 0 : y) + POT_SOIL * RU, p.z, 0, 1));
+      self.top = body.look.top + (onBench ? 0 : y) + (flower ? 6 * RU : 0);
     },
     dispose() {
       body.material.dispose();
@@ -792,7 +800,7 @@ export function buildBowl(x: number, z: number): Bowl3D {
   });
   // The fish food from the button: a few flakes on the water while it lasts (its shape says the fish is fed).
   const flakeMat = new MeshStandardMaterial({ color: '#d9a35c', roughness: 0.9 });
-  const flakeGeo = new OctahedronGeometry(0.22 * RU, 0);
+  const flakeGeo = new OctahedronGeometry(0.4 * RU, 0);
   const flakes = new InstancedMesh(flakeGeo, flakeMat, 8);
   flakes.frustumCulled = false;
   group.add(flakes);
