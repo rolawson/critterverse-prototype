@@ -7,15 +7,18 @@
 //
 // (Rob, 11/28, after playing it: "the entire hearth area feels cramped, given the size of the critters". So the courtyard
 // is 1.4 times its first size each way, 252 by 168 (was 180 by 120), scaled round its new middle: the floor ring, the
-// decks, the ground areas, the tree, the fence, the rug, the whimsy's spots. Heights are not scaled (0, 14, 28), and nor
+// decks, the ground areas, the tree, the fence, the whimsy's spots. Heights are not scaled (0, 14, 28 then), and nor
 // is anything critter-sized: the fire ring round the cauldron, the trunk's thickness, posts, stools, the gate. The ramp
 // is wider than scaling alone makes it, 22 across, so two critters pass on it.)
 //
 // Angles are in degrees round the fire, seen from above: 0 is +x (right), 90 is +z (the front, toward the Garden),
 // 180 is left, 270 the back. A spot at angle a and radius r is x = cx + r cos a, z = cz + r sin a (`polar`).
 
-/** The heights of the Hearth's levels: the ground, the ramp's landing, the bedroom deck. */
-export const LEVELS = { ground: 0, landing: 14, bed: 28 } as const;
+/** The heights of the Hearth's levels: the ground, the ramp's landing, the bedroom deck. (Rob, 11/28, second play: "the
+ *  upper level is a bit low. if it's higher, it doesn't obscure things as much. raise it". So 20 and 40, were 14 and 28.) */
+export const LEVELS = { ground: 0, landing: 20, bed: 40 } as const;
+/** The heights the Hearth's levels had before that, which a save from then was written at (`load.ts` lifts it). */
+export const OLD_LEVELS = { ground: 0, landing: 14, bed: 28 } as const;
 
 /** The courtyard's middle and rings: the fire ring and the open flagstone floor round it. */
 export const COURT = { cx: 126, cz: 84, fire: 9, floor: 34 } as const;
@@ -32,11 +35,13 @@ export interface Arc {
   y1: number;
 }
 
-/** The decks and ramps: plank surfaces on lashed poles, open underneath. In order up the spiral. */
+/** The decks and ramps: plank surfaces on lashed poles, open underneath. In order up the spiral. (With the deck at 40 the
+ *  two ramps are 41 degrees each, were 40 and 30, and the landing 13, was 25, so neither climbs more steeply than the
+ *  steeper one did: about 0.37 up a unit along the middle line, was 0.36. The whole ramp still runs 120 to 215.) */
 export const DECKS = {
-  ramp1: { from: 120, to: 160, r0: 64, r1: 86, y0: LEVELS.ground, y1: LEVELS.landing },
-  landing: { from: 160, to: 185, r0: 62, r1: 88, y0: LEVELS.landing, y1: LEVELS.landing },
-  ramp2: { from: 185, to: 215, r0: 64, r1: 86, y0: LEVELS.landing, y1: LEVELS.bed },
+  ramp1: { from: 120, to: 161, r0: 64, r1: 86, y0: LEVELS.ground, y1: LEVELS.landing },
+  landing: { from: 161, to: 174, r0: 62, r1: 88, y0: LEVELS.landing, y1: LEVELS.landing },
+  ramp2: { from: 174, to: 215, r0: 64, r1: 86, y0: LEVELS.landing, y1: LEVELS.bed },
   bed: { from: 215, to: 325, r0: 34, r1: 81, y0: LEVELS.bed, y1: LEVELS.bed },
 } as const satisfies Record<string, Arc>;
 
@@ -66,8 +71,6 @@ export const TREE = { x: 126, z: 12.6, trunk: 7, crownX: 126, crownZ: 42, crownR
  *  animals stay in the Garden and out of the pantry (Rob, 11/28). The gate is shut for now. */
 export const FENCE = { z: 169, x0: 4, x1: 248, high: 8, gate: { x: 126, wide: 16 } } as const;
 
-/** The playroom's round rug (on the ground under the deck): the ball's mat. */
-export const RUG = { x: 101, z: 42, r: 16, y: 0 } as const;
 /** The fishbowl on a stump against a pole in the playroom, off every path (Rob, 11/28: "that fishbowl cant block the path"). */
 export const FISHBOWL = { x: 91, z: 23, stand: 6, fish: 2 } as const;
 
@@ -159,15 +162,15 @@ export const WHIMSY = {
   stools: [{ x: 117, z: 128 }],
   /** Jar lanterns: two hanging under the bedroom deck over the playroom, one from the crown over the landing. */
   lanterns: [
-    { x: 109, z: 48, y: 25 },
-    { x: 146, z: 50, y: 25 },
+    { x: 109, z: 48, y: LEVELS.bed - 3 },
+    { x: 146, z: 50, y: LEVELS.bed - 3 },
     { x: 67, z: 92, y: 46 },
   ],
   /** A gong in front of the fire, to its right, out of the way of the walk from the ramp to the pantry. */
   gong: { x: 157, z: 121 },
   /** A pulley basket from the ground behind the bedroom deck up to it: its post just outside the deck's back edge, by the
    *  back wall, where nobody walks (it stood past the deck's right end, where the slide is now). */
-  pulley: { ...polar(300, DECKS.bed.r1 + 4), high: 38 },
+  pulley: { ...polar(300, DECKS.bed.r1 + 4), high: LEVELS.bed + 10 },
   /** The root-cellar hatch in the pantry floor, beside the ice box (flush with the paving: walked over). */
   cellar: { x: 188, z: 56 },
   /** A rain barrel at the back right, behind the pantry, with a rain chain hanging into it from a branch. */
@@ -208,7 +211,7 @@ export interface SlideDef {
 /**
  * The Hearth's slide: from the bedroom deck's right end (325 degrees, halfway across the deck) out to the right and a
  * little forward, past the pantry's outer kerb, onto open floor between the pantry and the right side: 50 long,
- * dropping the deck's 28. Away from the fence, the fire ring and the ramp's foot (all on the other sides).
+ * dropping the deck's height (40 since the second play, was 28). Away from the fence, the fire ring and the ramp's foot (all on the other sides).
  */
 export const SLIDE: SlideDef = (() => {
   const top = polar(DECKS.bed.to, 60);

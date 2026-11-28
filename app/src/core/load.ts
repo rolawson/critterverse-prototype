@@ -14,6 +14,9 @@ import type { LoadNotes } from './save.ts';
 import { notASave } from './save.ts';
 import { instinctsNewSince, renameOldNames, retireOldThings, retiredName, upgradeLayout } from './upgrade.ts';
 import { afterNewThings, beforeNewThings } from './things/sources.ts';
+import { slideDistance, slideSpot } from './hearth.ts';
+import { rampDistance, rampSpot } from './ramp.ts';
+import { depthOf } from './place.ts';
 
 function sameLayout(a: Layout, b: Layout): boolean {
   const same = (x: string[], y: string[]): boolean => x.length === y.length && x.every((n, i) => n === y[i]);
@@ -456,6 +459,15 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   if (!ok) bad();
   // (How high each critter stands follows from its place: R1.)
   for (const me of s.critters) settleUp(s, me);
+  // (HH, Rob's second play: the Hearth's deck is at 40, was 28, and the landing at 20, was 14. On the deck it stands at
+  // the deck's height already, by its place. On the ramp or the slide it is as high as the ramp or the slide is where it
+  // is, so one saved at the old heights comes in at the new, not inside the planks or floating under them.)
+  for (const me of s.critters) {
+    if (me.pet.perch !== LADDER) continue;
+    const room = ROOMS[s.room];
+    if (me.pet.ladder === SLIDING && room.slide) me.pet.up = slideSpot(room.slide, slideDistance(room.slide, me.pet.x, depthOf(me.pet))).up;
+    else if (room.ramp) me.pet.up = rampSpot(room.ramp, rampDistance(room.ramp, me.pet.x, depthOf(me.pet))).up;
+  }
 
   // (H2a, with no new version: the full room's apple becomes the loaf, and the ice box's and the fountain's numbers are
   // checked. See things/sources.ts.)

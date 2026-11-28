@@ -8,7 +8,7 @@ import type { Genome } from './genome.ts';
 import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, YelpName } from './types.ts';
 import type { Arc } from './hearth.ts';
 import type { SlideDef } from './hearth.ts';
-import { COURT, DECKS, FENCE, GROUND, RUG, SLIDE, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, slideSolids, stoneSpot, torchPostSpot, whimsySolids } from './hearth.ts';
+import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, slideSolids, stoneSpot, torchPostSpot, whimsySolids } from './hearth.ts';
 import type { RampDef } from './ramp.ts';
 import type { Solid } from './solids.ts';
 import type { PlaceDef } from './zones.ts';
@@ -1101,7 +1101,7 @@ export interface RoomDef {
   width: number;
   /** Where a newborn starts. */
   petX: number;
-  /** The play mat the ball stays on (its raised edges bounce a rolling thing back). */
+  /** The play mat the ball stays on (its raised edges bounce a rolling thing back). `NO_MAT` in a room with none. */
   mat: [number, number];
   /**
    * The windows, from where to where along the wall (thirteenth pass: part of the room, so the plant can grow under
@@ -1258,6 +1258,9 @@ export const PLATFORM_HEIGHT = 165 / 8.6;
 /** HH: how far round past the ramp's foot (degrees) its band starts being solid: the foot is where a critter steps on. */
 export const RAMP_FOOT_CLEAR = 4;
 
+/** A room's `mat` when it has none (HH, the Hearth since Rob's second play): ends the wrong way round, so no spot is on it. */
+export const NO_MAT: [number, number] = [0, -1];
+
 export const ROOMS: Record<RoomName, RoomDef> = {
   classic: {
     width: 100,
@@ -1406,8 +1409,8 @@ export const ROOMS: Record<RoomName, RoomDef> = {
   // things where this list puts them). The fire ring and the cauldron at the middle, the torch on its post at the ring's
   // edge (within `lightsWithin` of the cauldron) and the soup beside it (within `fillRange`); the pantry on the ground at
   // the right (the urn, the bread box on the stoop, the ice box on the low shelf, and the fountain, the kitchen's water);
-  // the playroom on the ground under the bedroom deck (the rug is the ball's mat, the trampoline, the jack-in-the-box, the
-  // doll, and the jambox and the lava lamp at its right end, far from the bed so it can sleep); the bedroom deck at 28
+  // the playroom on the ground under the bedroom deck (the ball, the trampoline, the jack-in-the-box, the doll, and the
+  // jambox and the lava lamp at its right end, far from the bed so it can sleep); the bedroom deck at 40 (28 until Rob's second play)
   // round the tree, the up-high level, with the bed by the top of the ramp and the candle near enough to glow on it, not
   // to keep it awake. The pair starts on the open courtyard floor in front of the fire. No windows: a plant grows under
   // open sky. The ramp (`ramp`) climbs the left side; the structure's `ladder` is its foot and its `highShelf` the deck's
@@ -1422,8 +1425,8 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     depth: 168,
     petX: COURT.cx,
     petZ: COURT.cz + 20,
-    mat: [RUG.x - RUG.r, RUG.x + RUG.r],
-    matZ: [RUG.z - RUG.r, RUG.z + RUG.r],
+    // (No play mat: Rob, 11/28, "remove the play rug. no longer needed". The ball rolls free, off the walls and solids.)
+    mat: NO_MAT,
     windows: [],
     // (It sees as far across the Hearth as it does across the roaming room: 230 there, 1.4 times that here.)
     livedSpan: 320,

@@ -2961,3 +2961,16 @@ His notes: cramped; couldn't find how to turn the camera; platforms should turn 
 - **Balance** (prints only): left alone 2/30 die (roam 1), pair 4/30 (roam 8); asleep 7.7% alone (roam 7.8), 5.6% pair (roam 6.5); ramp 14% of the time. Other four runs byte-identical.
 - **Cost:** about 536 draw calls and 516k triangles opening; 544 and 521k zoomed out.
 - **Not checked:** a phone, touch, frame rate, the two-finger slide's movement; the Garden's apple tree can block a low front view (no fade).
+
+### HH, second play (11/28)
+
+Rob: "the upper level is a bit low. if it's higher, it doesn't obscure things as much. raise it", and "remove the play rug. no longer needed." The rules side, built by an Opus critter-builder.
+
+- **Higher deck.** `LEVELS` in core/hearth.ts is 0, 20 and 40 (was 0, 14 and 28); `OLD_LEVELS` keeps the old ones. The ramps, the slide's top, the deck's things and the pulley's top follow from it; the two jar lanterns under the deck hang 3 under it (37, were 25).
+- **Ramp reshaped** so it climbs no more steeply than before: ramp1 120 to 161, landing 161 to 174, ramp2 174 to 215 (were 120 to 160, 160 to 185, 185 to 215). Both slopes are about 0.37 up a unit along the middle line (ramp2 was 0.36, ramp1 0.27). The whole ramp still runs 120 to 215 onto the deck's own arc (215 to 325), so its length and its foot are unchanged and it stays clear of the slide.
+- **Slide** unchanged in plan: 50 long, now dropping 40 (was 28). Its foot stays on open courtyard floor away from the fence, the fire ring and the ramp's foot. Its low end, too low to walk under, is shorter (the chute is above 13 sooner).
+- **Under the deck:** everything on the ground there, the trampoline's top with a critter on it included, stays more than 12 under the planks (a test).
+- **No mat in the Hearth.** `ROOMS.hearth.mat` is `NO_MAT` (in world.ts, ends the wrong way round, so `onMat` is never true) and it has no `matZ`. The ball rolls free and stops at the walls and solid things. The `RUG` export is gone. The other rooms keep their mats.
+- **Old saves.** On load a critter on the ramp or the slide is put at the ramp's or slide's height where it stands (load.ts, after `settleUp`); one on the deck stands at the deck's height by its place already. So a save from the 28 deck comes in at the new heights (a test loads one).
+- **Balance** (`npm run measure -- balance hearth`, prints only): left alone 2/30 die before and after (median 10.4 then 19.4 minutes); the pair 4/30 before, 5/30 after, all but one of hunger, as before. Asleep 7.7% alone before, 7.3% after (roam 7.8); the pair 5.8% before, 6.2% after (roam 6.5). On the ramp 13.9% of the time before, 13.1% after. No falls. The four other balance runs are byte-identical. The numbers swing a lot from small changes: the raised deck with the rug kept loses 13/30 left alone, so the 4 to 5 for the pair is within that noise.
+- **Not checked:** the page (another builder's half); how the steeper slide looks.

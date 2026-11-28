@@ -89,7 +89,8 @@ export function onHighFloor(s: SimState, me: Critter): boolean {
 export function onMat(s: SimState, x: number, z = 0): boolean {
   const r = ROOMS[s.room];
   const [left, right] = r.mat;
-  if (x < left || x > right) return false;
+  // (HH: no mat at all, `NO_MAT`: nothing is on it.)
+  if (left > right || x < left || x > right) return false;
   return !r.matZ || !(roomDepth(s) > 0) || (z >= r.matZ[0] && z <= r.matZ[1]);
 }
 
