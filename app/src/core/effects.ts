@@ -1,6 +1,7 @@
 // What an action does when it lands: the feelings it moves, what it costs, what it teaches, and the thing's own part (a
 // ball rolling, the jack popping, the flower eaten, a throw). Disappointment is judged here too (the mind's, 11/21).
 
+import { eatenByCritter, touchedLiving } from './living/animals.ts';
 import { applyDriveChanges, driftDrive, injectPunishment } from './chemistry.ts';
 import { rememberHurt } from './others.ts';
 import { effortOf, exertion, exertionHeat } from './body.ts';
@@ -291,6 +292,15 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       if (obj.kind === 'fruit') eatFruit(s, me, obj);
       // (TE.)
       if (obj.kind === 'leaf') usePart(s, obj);
+      // (GA, GB: a living thing, or what one gives, eaten up: back to its pool; a bug eaten dies.)
+      if (obj.life) {
+        if (obj.kind === 'tomato' && obj.state === 'ripe') startPlantCure(s, me);
+        eatenByCritter(s, me, obj);
+      }
+      break;
+    // (GA, GB: a living thing that answers by itself: a bug swatted, the mound pushed.)
+    case 'living':
+      touchedLiving(s, me, obj);
       break;
     case 'dispense':
     case 'clunk':

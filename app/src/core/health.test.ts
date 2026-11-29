@@ -53,8 +53,8 @@ describe('health', () => {
 
   it('twelfth pass: with nothing to eat it sinks into a stupor first, and dies about three minutes after its hunger is at its worst', () => {
     // (HC, 11/23: seed 3, was 2. About 1 in 8 starving pets dies of tiredness first, as before HC (4 and 5 of 40); seed 2
-    // is one of them now.)
-    const s = createSim(3);
+    // is one of them now. TF: seed 4, was 3: of 40 starving pets 3 now die of tiredness first, 2 just before TF, and 3 is one.)
+    const s = createSim(4);
     setFood(s, false);
     const events: SimEvent[] = [];
     for (let t = 0; t < ticks(900) && !s.critters[0].pet.dead; t++) for (const e of step(s)) events.push(e);

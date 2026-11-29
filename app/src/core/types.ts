@@ -55,6 +55,13 @@ export const CLASSES = [
   'fan bot', 'turning fan bot',
   // TE (11/24): a leaf pulled off the plant, the flower picked off it, and the urn with tea in it.
   'leaf', 'picked flower', 'tea',
+  // GA (11/28): the Garden's plants and what they give: the tomato plant, its tomatoes (unripe, ripe, overripe), the
+  // dayflower (growing, and in flower), its picked flower, its seed head, a seed; the watering can, the basket, a pot
+  // (empty, and with a dayflower in it).
+  'tomato plant', 'unripe tomato', 'tomato', 'overripe tomato', 'dayflower', 'dayflower in flower', 'dayflower bloom', 'seed head', 'seed',
+  'watering can', 'garden basket', 'flower pot', 'potted dayflower',
+  // GB (11/28): the first animals: the goldfish, the shuffle bug, an egg, and the bugs' mound.
+  'goldfish', 'shuffle bug', 'egg', 'mound',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -148,7 +155,12 @@ export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', '
   // H3 (11/22): the fan bot, in the air.
   'fan',
   // TE (11/24): the leaf and the flower, away on the plant until pulled.
-  'leaf', 'flower'] as const;
+  'leaf', 'flower',
+  // GA (11/28): the Garden's plants (living things: core/living/), what they give, and the Garden's things. Each pool of
+  // them is in the Hearth only, away until it is needed (as the fruit are).
+  'tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'can', 'basket', 'pot',
+  // GB (11/28): the first animals (living things too), their eggs and the bugs' mound.
+  'goldfish', 'shufflebug', 'egg', 'mound'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -264,6 +276,45 @@ export interface WorldObject {
   growsAt?: number;
   /** The fan bot (H3) while it flies: the way it is going along the room, 1 or -1. Missing while it isn't flying. */
   dir?: number;
+  /**
+   * GA, GB: a living thing's own state (core/living/), and that of what one gives (a fruit, a seed, an egg). Missing on
+   * every other thing, and on a living thing's pool while it is away.
+   */
+  life?: Life;
+}
+
+/**
+ * A living thing's state (GA, GB; research/ga-gb-rules.md). A plant has phases and nothing else (no life force: PL4); an
+ * animal has one life force (LF1). Fruit, seeds and eggs carry the phase they are in too. Plain data, saved with the room.
+ */
+export interface Life {
+  /** Its kind (core/living/kinds.ts `LIVING_KINDS`): the plant or animal it is, or whose fruit, seed or egg it is. */
+  of: 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug';
+  /** The phase it is in: a plant's or a seed's, a fruit's ripeness, an animal's (egg, young, adult). */
+  phase: string;
+  /** Seconds into the phase: of good conditions for a plant, a seed or a fruit on its plant; of time for an animal or an egg. */
+  sec: number;
+  /** A plant or a seed: how wet the soil where it stands is, 0 to 1 (PL3). */
+  wet?: number;
+  /** An animal: its life force, 0 to 1 (LF1). */
+  force?: number;
+  /** A fruit or a part on its plant: the plant's id (it hangs there until picked or it falls). */
+  stem?: number;
+  /** A loose seed or seed head: seconds it has lain where it can't sprout (it rots away). */
+  more?: number;
+  /** A plant: how many fruit it has grown this round (fruiting), or 1 once its part (flower, seed head) has hung on it. */
+  grown?: number;
+  /** An animal: what it is doing (an instinct's act), until when (tick: the hold, IN2), and where it is going. */
+  act?: string;
+  actUntil?: number;
+  goal?: { x: number; z: number };
+  /** An animal: the thing it is after or carrying (an id), -1 none. */
+  target?: number;
+  carrying?: number;
+  /** An animal: dead (LF5), the tick it fades away. */
+  fadesAt?: number;
+  /** An animal: the weight of what it is doing (so only something stronger breaks the hold: IN2). */
+  weight?: number;
 }
 
 export type ActionPhase = 'approach' | 'act';
@@ -475,6 +526,11 @@ export interface WordEntry {
   pull?: number;
   /** The tick it was last heard as a cry word, while it waits to see whether a pat or scolding backs it. -1 or missing: none. */
   cryHeardAt?: number;
+  /**
+   * TF (11/28): this word was once its name. Kept however far the name wears later, so an old name never becomes its
+   * scold or praise word. Missing for a word that never was its name, and in older saves.
+   */
+  wasName?: boolean;
   /** Link strength to each object class, 0 to 1. Same order as CLASSES. */
   noun: number[];
   /** Link strength to each action, 0 to 1. Same order as VERBS. */
@@ -734,6 +790,46 @@ export interface SimState {
   icebox?: number[];
   /** The fountain (H2a): seconds the urn has stood by it toward its next drink. Missing until it first fills (0). */
   fountain?: { fillSec: number };
+  /** GA, GB: the Garden's living things' shared state (core/living/state.ts). Only in a room with a Garden (the Hearth). */
+  garden?: GardenState;
+}
+
+/** The Garden's shared state (GA, GB): what belongs to the place, not to one living thing. */
+export interface GardenState {
+  /** Its own random numbers, so the critters' own run as they would without it. */
+  rng: number;
+  /**
+   * The fishbowl: its water level (1, or 2 topped up), the tick the food button's meal wears off (-1 none), the morsels of
+   * food in its water (food that fell in is used up as it falls, and waits there as a morsel), and the shuffle bugs that fell
+   * in (ids: out of the room, in the water, until a fish eats one or it drowns).
+   */
+  bowl: { level: number; fedUntil: number; meals: number; food: number[] };
+  /** The bugs' mound: its food store (meals), the ticks of the latest pushes, the tick it was flattened (-1 whole), the tick of the colony's last egg. */
+  mound: { store: number; pushes: number[]; flatAt: number; lastEgg: number };
+  /** For each living kind with none left in the place: the tick one appears again at a spawn point (RP6). Missing: some are left. */
+  respawn: Record<string, number>;
+  /** The basket's things (ids), first put in first: out of sight and reach until taken out. */
+  basket: number[];
+  /** The watering can: seconds it has stood by the fountain or the barrel toward full. */
+  canFill: number;
+  /** Where the can and the urn last stood, and whether someone held them: put down by a plant, they water it. */
+  last: Record<string, { x: number; z: number; held: boolean; /** The critter holding it (its id); missing: you, or nobody. */ by?: number }>;
+  /**
+   * What happened to living things lately, newest last, at most `LOG_MOST` (core/living/state.ts): it grew to a phase,
+   * sprouted, hatched, ate, died. Kept here, not as the room's events, so the flat page's log has nothing new to show.
+   */
+  log: LivingHappening[];
+}
+
+/** Something that happened to a living thing (GA, GB). */
+export interface LivingHappening {
+  tick: number;
+  /** The thing's id and kind, and what happened ("sprouted", "ripe", "fell", "hatched", "ate", "died", "flattened"...). */
+  id: number;
+  kind: KindName;
+  what: string;
+  /** Who did it, when someone did: you, or a critter (its id). */
+  by?: 'you' | number;
 }
 
 /** The pairs of things that glimmer when they're together (thirteenth pass, Rob). */
@@ -790,7 +886,28 @@ export type Command =
   /** Put a thing in the ice box (H2a), or take it out (put false: it comes out at the ice box, in your hand if you then hold it). */
   | { type: 'icebox'; id: number; put: boolean }
   /** Pull a leaf or the flower off the plant (TE), by its id. */
-  | { type: 'pull'; id: number };
+  | { type: 'pull'; id: number }
+  /** GA, GB: the Garden's actions, for the page (core/living/actions.ts `gardenCommand`). */
+  | GardenCommand;
+
+/** The Garden's actions (GA, GB): what the player does there. */
+export type GardenCommand =
+  /** Pick a fruit, a flower or a seed head off its plant (tap it): it comes off beside the plant, in your hand if you then hold it. */
+  | { type: 'pick'; id: number }
+  /** Pour the watering can (it must be full) on a spot: every planted spot near there is wet. The can goes there. */
+  | { type: 'water'; x: number; z: number }
+  /** The fishbowl's food button: the fish is kept full for a long while. */
+  | { type: 'feedFish' }
+  /** Top up the fishbowl with the full can: its water rises to the second level, with room for a second fish. */
+  | { type: 'topUp' }
+  /** Put a seed or an egg (or any small thing) down on a spot (as `move`, kept for the page's words). */
+  | { type: 'plant'; id: number; x: number; z: number }
+  /** Push the mound (the player's own push: a few flatten it, RP8). */
+  | { type: 'pushMound' }
+  /** Put a picked thing in the basket, or take it out (put false: beside the basket). */
+  | { type: 'basket'; id: number; put: boolean }
+  /** Put a picked flower in a pot. */
+  | { type: 'pot'; id: number; pot: number };
 
 export interface HeardWord {
   text: string;

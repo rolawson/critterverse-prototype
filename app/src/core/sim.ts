@@ -40,6 +40,8 @@ import { tickIcebox } from './things/icebox.ts';
 import { tickFever } from './fever.ts';
 import { tickTalk } from './talk.ts';
 import { tickFaces } from './faces.ts';
+import { newGarden, roomHasGarden } from './living/state.ts';
+import { tickLiving } from './living/index.ts';
 
 // The sim's public API stays here: everything that used to be exported from this file still is, from the file it now lives in.
 export { canDo } from './action.ts';
@@ -78,7 +80,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
   const structure = newStructure(room);
   const wallSpots = newWallSpots(room);
   const structureZ = newStructureZ(room);
-  return {
+  const state: SimState = {
     version: 20,
     layout: currentLayout(),
     room,
@@ -100,6 +102,9 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
     // (HH6: the save names the place, in a room that is one.)
     ...(ROOMS[room].place ? { place: ROOMS[room].place.id } : {}),
   };
+  // (GA, GB: a room with a Garden starts with its first living things.)
+  if (roomHasGarden(room)) newGarden(state);
+  return state;
 }
 
 /**
@@ -155,6 +160,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   tickPlant(s, ev);
   // (H2b: the fallen fruit going overripe, then gone.)
   tickFruit(s, ev);
+  // (GA, GB: the Garden's living things: plants through their phases, animals by their instincts. Only where there is one.)
+  if (s.garden) tickLiving(s);
   // (H2a: the fountain fills the urn by it; the bread box follows whether a loaf is out.)
   tickFountain(s, ev);
   syncBreadBox(s);

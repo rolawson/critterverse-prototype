@@ -54,7 +54,7 @@ const FLAG = '#cdc6b8'; // flagstones, the lightest thing on the ground
 const FACE = '#b8ab98'; // the pantry's kerb, a little darker
 const STAND = '#b2a999'; // the standing stones
 const SOOT = '#4a403a';
-const PACKED = '#7d6650'; // packed earth round the fire
+const PACKED = '#8a7258'; // packed earth round the fire (HH 11/28: a shade lighter, under the crown's shadow)
 const EARTH = '#94744f';
 const MOSS = '#87aa5c';
 const WILLOW = '#bf9663';
@@ -1345,9 +1345,12 @@ function dress(hearth: Group, gameDraws: boolean): Box[] {
   const shapes: { dispose(): void }[] = [];
 
   // (HH, 11/28, Rob: "remove the play rug. no longer needed." The ball has no mat in the Hearth.)
-  const bowl = animal('fishbowl', { fish: FISHBOWL.fish });
-  place(bowl, FISHBOWL.x, FISHBOWL.z, FISHBOWL.stand);
-  hearth.add(bowl);
+  // (GA: on the game's page the bowl, its water and its fish are the game's own: view3d/garden3d.ts draws them.)
+  if (!gameDraws) {
+    const bowl = animal('fishbowl', { fish: FISHBOWL.fish });
+    place(bowl, FISHBOWL.x, FISHBOWL.z, FISHBOWL.stand);
+    hearth.add(bowl);
+  }
 
   const sim = createSim(1, defaultGenome(), 'roam');
   const used = new Set<number>();

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Critterverse Sound Board</title>
+    <link rel="stylesheet" href="/src/soundboard/soundboard.css" />
+  </head>
+  <body>
+    <!-- For the "red-green colour-blind" view (?see=deutan): the standard deuteranopia matrix. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <filter id="deutan" color-interpolation-filters="linearRGB">
+        <feColorMatrix type="matrix" values="0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0" />
+      </filter>
+    </svg>
+    <div class="wrap">
+      <header class="bar">
+        <h1>Sound board</h1>
+        <div id="meter" class="meter" role="img" aria-label="Output level"><div id="meter-fill" class="meter-fill"></div></div>
+        <button type="button" id="stop-all" class="btn icon-btn" aria-label="Stop all sounds"></button>
+        <p id="save-state" class="save-state" role="status">Kept on this device only</p>
+      </header>
+      <main id="app"></main>
+    </div>
+    <script type="module" src="/src/soundboard/main.ts"></script>
+  </body>
+</html>

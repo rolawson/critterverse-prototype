@@ -10,7 +10,7 @@ import type { PieceName, RoomDef, Structure } from './world.ts';
 import { alongArc, arcSpanX, polar, radiusOf } from './hearth.ts';
 import { rampLength, rampSpot } from './ramp.ts';
 import type { Solid } from './solids.ts';
-import { clearOf, inAnySolid, solidsAt } from './solids.ts';
+import { clearOf, holderAt, inAnySolid, solidsAt } from './solids.ts';
 import { AIR, AIR_HEIGHT, FLOOR, FOOTPRINTS, HIGH_SHELF, KIND_DEFS, LADDER, LADDER_LEAN, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, STOOP_DEPTH_HALF, WALL_SPOT_HALF, WALL_SPOT_HEIGHT, classIndexFor, ROOM_MARGIN, wallSpotIndex } from './world.ts';
 
 /** How wide its room is, in room units. */
@@ -49,6 +49,13 @@ export function putOnFloor(s: SimState, o: Spot, x: number, z: number | undefine
   // (HH: never inside a solid piece of the room: at the nearest clear floor.)
   const solids = solidsAt(ROOMS[s.room].solids, 'ground');
   if (solids.length && inAnySolid(solids, o.x, depthOf(o))) {
+    // (A thing the piece holds, the cauldron in the fire ring, goes to its middle, as at setup.)
+    const holder = 'kind' in o && typeof o.kind === 'string' ? holderAt(solids, o.kind, o.x, depthOf(o)) : undefined;
+    if (holder) {
+      o.x = holder.x;
+      setDepth(s, o, holder.z);
+      return;
+    }
     const c = clearOf(solids, o.x, depthOf(o), (x, z) => x === clampRoom(s, x) && z === clampDepth(s, z));
     o.x = clampRoom(s, c.x);
     setDepth(s, o, clampDepth(s, depthOf(c)));

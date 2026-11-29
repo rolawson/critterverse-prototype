@@ -194,6 +194,19 @@ body {
   font-weight: 700;
 }
 
+/* GA: tap the read-out for what a picture costs (draws and triangles), on a line of its own. */
+.readout {
+  cursor: pointer;
+  user-select: none;
+}
+.readout .cost {
+  display: block;
+  font-size: 12px;
+}
+.readout .cost[hidden] {
+  display: none;
+}
+
 .flat {
   position: absolute;
   top: 8px;
@@ -291,6 +304,20 @@ body {
   left: max(10px, env(safe-area-inset-left, 0px));
   bottom: 8px;
   min-width: 64px;
+}
+
+/* A second critter (HH): over the Room-or-Hearth pair, on the picture's right; only while one critter is alive. */
+.addcritter {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right, 0px));
+  bottom: 62px;
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+}
+
+.addcritter[hidden] {
+  display: none;
 }
 
 /* The Room or the Hearth (HH): two picture buttons joined, on the picture's bottom right corner. The one shown is

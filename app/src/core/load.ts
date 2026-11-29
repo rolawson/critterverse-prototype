@@ -18,6 +18,7 @@ import { slideDistance, slideSpot } from './hearth.ts';
 import { rampDistance, rampSpot } from './ramp.ts';
 import { depthOf } from './place.ts';
 import { validFaceTable } from './faces.ts';
+import { gardenOk, lifeOk, newGarden, roomHasGarden } from './living/state.ts';
 
 function sameLayout(a: Layout, b: Layout): boolean {
   const same = (x: string[], y: string[]): boolean => x.length === y.length && x.every((n, i) => n === y[i]);
@@ -243,6 +244,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (w.doubtUntil === undefined || int(w.doubtUntil)) &&
         (w.pull === undefined || (whole(w.pull) && w.pull >= 0 && w.pull <= 1)) &&
         (w.cryHeardAt === undefined || int(w.cryHeardAt)) &&
+        // (TF: it was once its name. Older saves have none.)
+        (w.wasName === undefined || typeof w.wasName === 'boolean') &&
         // (11/22, the teaching report: when it first heard it, and how it was learned. Older saves have neither.)
         (w.heardAt === undefined || int(w.heardAt)) &&
         // (BT: how many times it was said tapped. Older saves have none.)
@@ -398,6 +401,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (me.social.sawMoving === undefined || typeof me.social.sawMoving === 'boolean') &&
     // (C3a: what the other's faces mean to it. A save from before has none: an empty table.)
     validFaceTable(me.social.faces);
+  const objectIds = new Set(Array.isArray(s.objects) ? s.objects.map((o) => o?.id) : []);
   const ok =
     whole(s.tick) &&
     whole(s.rng) &&
@@ -445,8 +449,11 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (o.fellAt === undefined || (o.kind === 'fruit' && int(o.fellAt) && o.fellAt <= s.tick)) &&
         (o.kind !== 'fruit' || !o.present || o.fellAt !== undefined) &&
         // (H3: the fan bot's way while it flies.)
-        (o.dir === undefined || (o.kind === 'fan' && (o.dir === 1 || o.dir === -1))),
+        (o.dir === undefined || (o.kind === 'fan' && (o.dir === 1 || o.dir === -1))) &&
+        // (GA, GB: a living thing's state, sound; only on a thing of the room's Garden.)
+        (o.life === undefined || lifeOk(o, objectIds)),
     ) &&
+    gardenOk(s) &&
     new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
     // (The room's structure, R1: where each piece is, inside the walls; the room has it exactly when its kind of room does.)
     (s.structure === undefined
@@ -520,6 +527,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   }
   // (H2a: the ice box up on the low shelf, and the bread box following the loaf.)
   afterNewThings(s, addedThings);
+  // (GA, GB: a Hearth saved before the Garden gets its Garden now: its first living things, from the pools just put in.)
+  if (!s.garden && roomHasGarden(s.room)) newGarden(s);
 
   // A pet born before the 5th pass has no urge to eat when hungry, so it would never feed itself however long it
   // was played with: give it that one instinct, and nothing else, so an old pet otherwise behaves as it did.

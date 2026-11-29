@@ -23,12 +23,24 @@ function standsTall(kind: string, stage: string): boolean {
 export interface GardenOptions {
   /** Leave out the Garden's fountain (the game's own fountain stands where the rules put it, in the Hearth). */
   noFountain?: boolean;
+  /**
+   * GA, the game's 3D page: leave out what the game draws itself where the rules put it (the tomatoes, the dayflowers,
+   * the shuffle bugs and their mound, the bug egg, the watering can, the basket and the pots), and draw the fence's gate
+   * open (the Hearth takes in the Garden). The kinds the rules don't have yet stay as scenery.
+   */
+  game?: boolean;
 }
+
+/** What the game draws itself (GA): left out of the Garden's scenery on the game's page. */
+const LIVE_PLANTS = new Set(['tomato', 'dayflower']);
+const LIVE_ANIMALS = new Set(['shufflebug', 'mound', 'bugegg']);
 
 export function buildGarden(opts: GardenOptions = {}): Group {
   const garden = new Group();
   garden.name = 'garden';
-  garden.add(ground(), path(), hedge(), fence(), trellis(), wateringCan(), bench(), basket());
+  const game = !!opts.game;
+  garden.add(ground(), path(), hedge(), fence({ open: game }), trellis(), bench());
+  if (!game) garden.add(wateringCan(), basket());
 
   // The game's own fountain, shown once as the game would show it.
   const make = opts.noFountain ? undefined : SHAPES['fountain'];
@@ -41,13 +53,14 @@ export function buildGarden(opts: GardenOptions = {}): Group {
   }
 
   // The three pots on the bench: one empty, one with a picked rose, one with a picked dayflower.
-  for (const p of POTS) {
+  for (const p of game ? [] : POTS) {
     garden.add(place(pot(), p.x, p.z, BENCH.y));
     if (p.flower !== 'none') garden.add(place(produce(p.flower, 'picked'), p.x, p.z, BENCH.y + POT_SOIL));
   }
 
   // Every plant, each kind with its stages side by side, standing on its bed or ridge.
   PLANTS.forEach((p, i) => {
+    if (game && LIVE_PLANTS.has(p.kind)) return;
     const g = plant(p.kind, p.stage, i);
     garden.add(place(g, p.x, p.z, groundY(p.x, p.z)));
     if (standsTall(p.kind, p.stage)) {
@@ -57,10 +70,11 @@ export function buildGarden(opts: GardenOptions = {}): Group {
   });
 
   // Loose things: picked, fallen, or in the basket.
-  for (const p of PRODUCE) garden.add(place(produce(p.kind, p.stage), p.x, p.z, p.y ?? groundY(p.x, p.z)));
+  for (const p of PRODUCE) if (!game || !LIVE_PLANTS.has(p.kind)) garden.add(place(produce(p.kind, p.stage), p.x, p.z, p.y ?? groundY(p.x, p.z)));
 
   // The animals and their homes.
   ANIMALS.forEach((a, i) => {
+    if (game && LIVE_ANIMALS.has(a.kind)) return;
     const g = animal(a.kind, { carrying: a.note?.includes('carrying') ?? false, seed: i });
     g.rotation.y = a.turn ?? 0;
     garden.add(place(g, a.x, a.z, a.y > 0 ? a.y : groundY(a.x, a.z)));

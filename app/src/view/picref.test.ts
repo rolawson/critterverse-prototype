@@ -4,12 +4,14 @@
 import { describe, expect, it } from 'vitest';
 import { CLASSES, createSim } from '../core/index.ts';
 import { classRef, drawnAs } from './picref.ts';
+import { GARDEN_HEARS } from '../core/living/hears.ts';
 
 describe('SC: pictures for classes', () => {
   it('every class but the hand and the other critter is a thing in the bigger room', () => {
     const s = createSim(5, undefined, 'full');
     const kinds = s.objects.map((o) => o.kind);
-    const without = CLASSES.filter((c) => {
+    // (GA, GB: but the Garden's sights, which are in the Hearth only and have no flat picture.)
+    const without = CLASSES.filter((c) => !(GARDEN_HEARS as readonly string[]).includes(c)).filter((c) => {
       const ref = classRef(c);
       return !ref || ref.type !== 'thing' || !kinds.includes(drawnAs(ref.kind, ref.look, kinds).kind);
     });

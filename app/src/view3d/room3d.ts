@@ -26,6 +26,8 @@ import { BED_TOP, FLOOR_Y, PX_PER_UNIT, TRAMPOLINE_TOP, pxToRoom, roomToPx, view
 import { COURT, DECKS, FENCE, inArc, slideDistance } from '../core/hearth.ts';
 import { chuteY, DECK_SURF } from '../mock3d/hearth.ts';
 import { buildHearthScenery } from './hearth3d.ts';
+import { BOWL_AT, BOWL_TARGET, LIVING_SHAPES, beginGarden, buildBowl, endGarden } from './garden3d.ts';
+import { HEDGE, PLACE } from '../core/garden.ts';
 import { drawThing, heldLift } from '../view/render/things.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
@@ -258,6 +260,9 @@ export function buildRoom(s: SimState): Room3D {
     scenery.group.position.set(X(COURT.cx), 0, Z(0));
     group.add(scenery.group);
   }
+  // GB: the fishbowl on its stump, its water at the rules' level (the Hearth's scenery leaves it to the game).
+  const bowl = hearthy && s.garden ? buildBowl(X(BOWL_AT.x), Z(BOWL_AT.z)) : null;
+  if (bowl) group.add(bowl.group);
 
   if (!hearthy) {
   // The base: a thick slab the room stands on, with a pale lip that shows as a border round the tiles.
@@ -1009,6 +1014,8 @@ export function buildRoom(s: SimState): Room3D {
     const placed: { x: number; z: number; at: number }[] = [];
     for (const o of s.objects) {
       if (!o.present || o.on !== -1 || o.kind === 'platform' || o.kind === 'hand' || o.kind === 'fan') continue;
+      // (GA: living things stand where the rules have them: a fruit by its plant, a row of seedlings, bugs together.)
+      if (LIVING_SHAPES.has(o.kind)) continue;
       // (A thing on the bed or the trampoline is on it, where the rules have it: neither it nor what it stands on steps aside.)
       if (standOnUnder(s, o)) continue;
       if (s.critters.some((c) => c.pet.holding === o.id)) continue;
@@ -1089,6 +1096,9 @@ export function buildRoom(s: SimState): Room3D {
 
       // The things.
       spread(s);
+      // (GA: the Garden's looks start the picture empty; each living thing shown adds its instance.)
+      beginGarden(time);
+      bowl?.update(s, time);
       const seen = new Set<number>();
       slab.visible = false;
       for (const o of s.objects) {
@@ -1122,7 +1132,9 @@ export function buildRoom(s: SimState): Room3D {
           sh.body.group.position.set(sh.x, up, sh.z);
           sh.body.update(s, o, time, yaw);
           const top = sh.body.top;
-          spots.set(o.id, { kind: 'thing', id: o.id, x: sh.x, y: up + top / 2, z: sh.z, r: Math.max(sh.body.half, top / 2), top: up + top, foot: up });
+          // (GA: a thing drawn up off where it stands, a fruit on its plant or a fish in its bowl, is tapped up there.)
+          const lifted = inHand ? 0 : (sh.body.lift ?? 0);
+          spots.set(o.id, { kind: 'thing', id: o.id, x: sh.x, y: up + lifted + top / 2, z: sh.z, r: Math.max(sh.body.half, top / 2), top: up + lifted + top, foot: up + lifted });
           reachOf(s, o, sh.x, up, sh.z, time, !!inHand, yaw);
           continue;
         }
@@ -1323,8 +1335,9 @@ export function buildRoom(s: SimState): Room3D {
     floorSpot(x: number, z: number): { x: number; z: number } {
       if (!hearthy) return { x: Math.min(width - 0.3, Math.max(0.3, x)), z: Math.min(ROOM_DEPTH - 0.3, Math.max(0.3, z)) };
       // (Inside the fence, and in from the courtyard's sides and back.)
+      // (GA: the Hearth takes in the Garden behind its open gate: as far as the front hedge.)
       let rx = Math.min(FENCE.x1 - 3, Math.max(FENCE.x0 + 3, pxToRoom(x * PX)));
-      let rz = Math.min(FENCE.z - 4, Math.max(3, roomZ(z)));
+      let rz = Math.min((s.garden ? PLACE.depth - HEDGE.thick - 2 : FENCE.z - 4), Math.max(3, roomZ(z)));
       // (Never on the ramp: off its low end, to whichever edge is nearer. The rules move it out of anything else solid.)
       const r1 = DECKS.ramp1;
       if (inArc({ ...r1, r0: r1.r0 - 1.5, r1: r1.r1 + 1.5 }, rx, rz)) {
@@ -1414,11 +1427,14 @@ export function buildRoom(s: SimState): Room3D {
     },
     targets(): Target[] {
       const out: Target[] = [...spots.values()];
+      if (bowl) out.push({ kind: 'thing', id: BOWL_TARGET, ...bowl.spot });
       for (const [id, live] of lives) out.push({ kind: 'critter', id, x: live.at.x, y: live.at.y, z: live.at.z, r: live.at.r, top: live.at.y + live.at.r, foot: live.at.y - live.at.r });
       return out;
     },
     dispose(): void {
       scenery?.dispose();
+      bowl?.dispose();
+      endGarden();
       for (const live of lives.values()) live.body.dispose();
       for (const sh of shapes.values()) sh.body.dispose();
       for (const sh of sheets.values()) {

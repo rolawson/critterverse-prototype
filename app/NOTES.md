@@ -2974,6 +2974,7 @@ Rob: "the upper level is a bit low. if it's higher, it doesn't obscure things as
 - **Old saves.** On load a critter on the ramp or the slide is put at the ramp's or slide's height where it stands (load.ts, after `settleUp`); one on the deck stands at the deck's height by its place already. So a save from the 28 deck comes in at the new heights (a test loads one).
 - **Balance** (`npm run measure -- balance hearth`, prints only): left alone 2/30 die before and after (median 10.4 then 19.4 minutes); the pair 4/30 before, 5/30 after, all but one of hunger, as before. Asleep 7.7% alone before, 7.3% after (roam 7.8); the pair 5.8% before, 6.2% after (roam 6.5). On the ramp 13.9% of the time before, 13.1% after. No falls. The four other balance runs are byte-identical. The numbers swing a lot from small changes: the raised deck with the rug kept loses 13/30 left alone, so the 4 to 5 for the pair is within that noise.
 - **Not checked:** the page (another builder's half); how the steeper slide looks.
+
 - **The page** (second builder, Opus; Rob: "phone panning works. but need the keyboard fix for mac", and "Both need to be available on main"):
   - **Keys:** the arrows and W A S D glide the view along the ground relative to the camera, at a speed scaled to the zoom (0.55 of the visible width a second, eased). Q and E turn one step, as the ↺ ↻ buttons do. The keys are ignored while typing and with Cmd, Ctrl or Alt held, and held keys clear on blur. A key slide holds the camera until a critter is tapped; a drag pan still lets go after 6 s.
   - **Both worlds:** a house button (the Room) and a tree button (the Hearth) at the picture's bottom right switch between them. Switching saves the world you're in and reloads into the other, each with its own save. The last world is kept in `critters.3d.world`, and a new player starts in the Room. `?room=` still forces one.
@@ -3244,6 +3245,242 @@ Taught nonstop with care (`node scripts/fl.ts taught 120`, 40 minutes): unchange
 - `bt.test.ts`: 12 new (scold word firms past 0.85; 3 s window and the retune; "no" learned for jumping moves over in at most 6 goes after one correction; a feeling word moves over, a name never; goes too far apart start over; Pat-then-"good" at 2 to 4 s is the praise word within 4 rounds and nothing else; the paired word isn't on its mind; "jump" by Pat still learned and a word after that Pat is the next lesson; Pat then a known command is the command; a known thing word moves over with repeats, a name never; "no eat" makes no call; saves). No existing test changed.
 
 Full `npm test`: 1101 of 1109 with the machine heavily loaded (load average over 80); the 8 that failed were timeouts (`eighth`, `health`, `habits`, `tenth`, `twocritters`, `ninth`'s jack) and all pass alone. **Not checked:** a real phone; the 3D page (it runs the same rules); the mic; a pair taught; the left-alone balance (`npm run measure -- balance`, not rerun: nothing here runs without you teaching). On screen (flat page, dev server): Pat, "good", four rounds 2 to 3 s apart: the Words list shows "good" with the Pat drawing and "its praise word (like Pat)", also in grayscale and under a red-green filter (one dark drawing and printed words; nothing told apart by colour).
+
+## GA and GB: the Garden's first plants and animals (Rob, 11/28: "yes, delegate and build using opus only")
+
+These are the rules side of the spec in research/ga-gb-rules.md, built by one Opus critter-builder on `claude/garden`. Every rule id below is that note's. The page (src/view3d, src/mock3d, 3d.html) is another builder's half.
+
+### What was built
+
+- **The frame (L1, L2a, L3).** Each kind is plain data in `core/living/kinds.ts`: `TOMATO`, `DAYFLOWER`, `GOLDFISH`, `SHUFFLEBUG`, plus the bowl (`BOWL`), the mound (`MOUND_DEF`), light (`LIGHTS`), wetness (`WETNESS`), closed time (`CLOSED`), the Garden's things (`GARDEN_THINGS`) and what each does to a critter (`CRITTER_EFFECTS`). Every number lives there.
+  - Each living thing is one of the room's things, carrying `life` (types.ts `Life`). The Garden's shared state is `SimState.garden` (`GardenState`): its own random numbers, the bowl, the mound, respawn clocks, the basket, and a short log for the page.
+  - Each kind's things come from a fixed pool, away until needed, in the Hearth only.
+  - A plant has phases and no life force. An animal has `force`. A critter's life is untouched.
+- **The place.** The Hearth takes in the Garden.
+  - Depth is 319, was 168.
+  - The fence is `RoomDef.fences` (`core/fences.ts`). Critters cross it only through the open gate; rolling things bounce off it; animals ignore it.
+  - The Garden's zones are open sky, and its beds are soil (`core/garden.ts`, which `mock3d/layout.ts` re-exports).
+  - The only exit is the front hedge's gate, shut.
+- **Plants (PL1 to PL6, SP1 to SP3, MP1 and MP2, RP2, RP5, RP6), in `living/plants.ts`.**
+  - A phase moves on only while its needs are met: light by kind, warmth from `airAt`, bed soil. Otherwise it stalls. Water only speeds it.
+  - Nothing wilts. The dayflower ends by its own withering, dropping 3 to 5 seeds.
+  - Tomatoes ripen on the plant at its pace and off it at their own: unripe 4 min, ripe 6, overripe 4, then they fall, then rot 2 min later.
+  - Spacing takes the larger of the two kinds'. Max pop counts plants and sprouting seeds.
+  - A seed that can't sprout rots after 10 min. A kind with none left gets a seed at a spawn point after 2 min.
+- **Things (`living/things.ts`, `living/actions.ts`).**
+  - The can fills by the fountain or the rain barrel.
+  - The can poured, or the can or urn put down by plants, wets them.
+  - The basket holds 4. A picked dayflower put in or by an empty pot stands there.
+  - Food put by the bowl falls in.
+- **Animals (LF1 to LF7, IN1 to IN5, RP3, RP4, RP7, RP8), in `living/animals.ts`.**
+  - Upkeep, faster outside the animal's warmth range. Death, lying still, fading.
+  - Phases egg, young, adult. An egg hatches sooner where warm, and a fish's egg only in the bowl.
+  - The instinct engine: the strongest true instinct plus a little chance, held 3 s unless an urgent one comes stronger.
+  - The fish eats a bug that falls in. The bugs carry food home, eat together, dig and sleep, flee critters, and climb to food up high.
+  - The colony lays when its store is full. Three pushes or a jump flatten the mound; a new mound and egg come elsewhere 20 s later.
+- **Critters (IN6).** 17 new sights. Each gets only the usual instinct: hear its word, look. Eating a bug or a tomato is learned.
+- **Closed (section 9).** `catchUpWhileClosed`: plants only, capped at 1200 s.
+
+### Changed from the spec, and why
+
+- **"A day's worth" while closed** is read as a game day: 1200 s (`CLOSED.capSec`).
+- **Picked flowers and pots keep for good.** Rob's "nothing wilts" covers them too, until rain.
+- **A picked dayflower is no food.** Bugs don't take it. In the first balance run, critters nibbled it 78 times in 30 lives and starved.
+- **Bug fleeing, 26 a second.** A critter walks 24, so bugs at 11 were all eaten within three minutes.
+- **The Garden's colours, smells and moving things catch a critter's eye only from near:** 60 for colours and smells, 40 for a bug, 30 for the fish. From 150 away they drew critters out of the Hearth, away from its food.
+- **The fish's hunger nudge is 0.01 a look**, was 0.02.
+- **Bug range is 100**, so they reach the vine bed.
+- **The basket's sight is 'garden basket'.** Old saves use the class name `basket` for the ice box.
+- **Garden events go in `garden.log`, not as room events,** so the flat log has nothing new.
+
+### Measured
+
+**Other rooms.** The four other balance runs (full, full pair, roam, roam pair) are byte-identical to this branch before GA.
+
+**The Hearth** (`npm run measure -- balance hearth`, 30 newborns, 20 minutes), deaths, all of hunger:
+
+| | Left alone | Pair |
+|---|---|---|
+| Before GA | 8/30 | 8/30 |
+| After | 8/30 | 15/30 |
+| Before, with `brain.tiredFocus` 0 | 1/30 | 4/30 |
+| After, with `brain.tiredFocus` 0 | 7/30 | 14/30 |
+
+- The first untuned runs lost 13 left alone and 16 for the pair.
+- With `tiredFocus` off, the Garden's own cost is about 6 left alone and 10 for the pair.
+- Critters spend about 9% of their lives behind the fence. Most of that is just past the gate, at the can, the pots and the basket.
+- With every Garden thing hidden, the bigger, open place alone lost 4 of 30.
+- So the cost is the bigger place plus new things to attend to, not the bugs: they stored food once in 30 lives.
+- No critter numbers were changed.
+
+**Sleep.** Asleep 5.9% of the time in the Hearth left alone, against 6.4% in roam.
+
+**Speed** (one critter, ms per simulated minute on the Mac):
+
+| | Before | After |
+|---|---|---|
+| Full room | 81 | 104 |
+| Hearth | 134 | 217 |
+
+The 17 new sights make every brain bigger; the Hearth also pays for its living things.
+
+### Tests
+
+New:
+- `ga.test.ts` (9): the frame, the place, saves, an old Hearth save loading.
+- `ga-plants.test.ts` (18).
+- `gb.test.ts` (20).
+
+Changed on purpose:
+- `hh.test.ts`: the fence has a gate now, and the room is deeper.
+- `balance.test.ts` and `habits.test.ts`: the full room's things only.
+- `ninth.test.ts`: the jack test's timeout is 40 s.
+- `view/cloud.test.ts`: a save is two parts.
+- `view/picref.test.ts`: Hearth-only sights have no flat picture.
+
+### Not checked
+
+- The page, a phone, and a critter learning to eat bugs over a long run.
+- Seasons, rain and the moon: their slots are there, but nothing feeds them.
+
+## HH, third play: drive keys, a brighter Hearth, the cauldron back on the fire (Rob, 11/28: "Yes, build")
+
+Rob: "perhaps I wanted the arrows to move forward, back, left, and right, like a vehicle"; "when I take the cauldron off the fire, I can't put it back on"; "the world is a bit dark, esp in the hearth area". Built on claude/garden by a critter-builder (Opus) for the page and the GA rules builder for the core fix.
+
+- **Keys drive like a vehicle** (view3d/main.ts): ↑ or W moves forward along the ground the way the camera faces, ↓ or S back; ← → or A D turn round the point being looked at, about a quarter turn a second, eased; Shift with them slides sideways. Q, E and the ↺ ↻ buttons are gone; at 375 px the button row is Pat, Scold, Pause, Sight and ☰ on one line. The old rules hold: ignored while typing or with Cmd, Ctrl or Alt held, cleared on blur, the pan limits, a key move holds the camera until a critter is tapped.
+- **Trackpad:** a pinch (a wheel event with ctrlKey) zooms; a two-finger swipe (deltaMode 0) slides the view, as in a map; a mouse wheel (line steps, or whole steps of 50 or more with no sideways part) still zooms. For a second after a sideways swipe everything counts as trackpad.
+- **Brighter:** Hearth sky light 1.45 to 1.75, ambient 0.12 to 0.2, shadow strength 0.68; the Room a little (1.5 to 1.6, 0.32 to 0.34, 0.85). The packed earth round the fire a shade lighter (#7d6650 to #8a7258). Under the crown 83 to 112 and the courtyard 162 to 176 on a 0 to 255 grey scale; nothing washed out in grey or red-green.
+- **The cauldron:** the fire ring is a ground solid and `putOnFloor` pushed anything put down inside it out, so once lifted it never went back. A round solid may now hold kinds of thing (`holds`, solids.ts; the fire ring holds the cauldron), and a cauldron put down inside it stands at its middle, as at setup (room.ts). The page lands a cauldron let go within 6 of the ring on the fire's middle. Test in hh.test.ts.
+- **Tests:** all pass but two that time out on a loaded machine (ninth's jack, 87 s against 40; C1a review, 161 s against 120); neither failed on a result.
+- **Not checked:** a real trackpad or mouse, the phone, dragging the cauldron by hand.
+
+## TF: a strong need keeps it on track (Rob, 11/28: "Yes, build")
+
+Rob asked whether narrowing focus belongs to tiredness alone. It doesn't, so NP's `tiredFocus`, and the narrow patch after it (hunger 0.6 to 0.9 loosening the tired focus, f3d86e1), are replaced by one rule (`decide.ts`, `strongestFeeling`, `needCalm`, `strength`, `focusedInputs`).
+
+- **Any strong need** (hungry, tired, scared, sore, lonely: `FOCUS_NEEDS`) makes it less distractible. Awake, what catches its eye (near, moving, giving off, just happening, a tap) and where its eye wanders by chance count for 1 − `needFocus` × how strong its strongest need is. Your words aren't damped.
+- **The strongest need decides, and it keeps to what helped that need.** Damping the eye-catchers alone wasn't enough. It lets what it learned for every feeling count for more, the bed's pull included when it is starving. In the Hearth that left 16 of 90 dying, against 5 with the next step. So, only for scoring where it looks, the strongest need's learned pulls (its feeling's inputs to the attention tract) count in full and every other feeling's count for the same 1 − `needFocus` × strength. A critter hungrier than it is tired keeps to where it learned food is, not the bed. Learning still sees every feeling as it is (`attentionInputs` is unchanged), and nothing pulls it to any thing. What it keeps to is only what it learned.
+- **Boredom works the other way.** Bored more than it needs anything, the eye-catchers count for 1 + `boredWiden` × how strong its boredom is, so it is drawn to the new.
+- **Upset is neither.** Its low state (anger: reduced discernment) already does its part.
+- **Rob's "Reduced States" note, where it bears on attention.** Scared that has become trauma is "reduced habit", so fear no longer keeps it on track. Bored that has become depression is "reduced looking, increased habit", so boredom no longer widens its eye and keeps it on track like a need instead. Both follow his note over the plain rule.
+- **Strong means strong** (differs from the brief, which kept NP's straight line from 0). Below `strongFrom` nothing changes. From there to 1, the focus or the widening grows in a straight line. With a straight line from 0, a newborn's everyday hunger (0.15), loneliness (0.3) and boredom (0.4) were always narrowing or widening its eye. Flat pairs lost 16 of 120, against 8 with the rule off, and ten teaching tests broke. From 0.4, flat pairs lose 8 of 120 and roaming pairs 5.
+
+| Number (`genome.ts`, `brain`) | Default |
+|---|---|
+| `needFocus`: how much less the eye-catchers and the other feelings' pulls count, at a need's fullest (was `tiredFocus`) | 0.6 (0: off) |
+| `boredWiden`: how much more the eye-catchers count, at boredom's fullest | 0.5 (0: off) |
+| `strongFrom`: a feeling is strong from here up | 0.4 |
+
+An old save's `tiredFocus` is ignored, and the new numbers load as the defaults.
+
+**Never its name, however far the name wore (`language.ts`).** `pairsWithCry` refused a word that was its name, or still carried a little of it (`who[SELF] > quietBelow`). A scolding could wear a name below that, and then the old name could become the scold word. Now a word remembers it was once its name (`wasName`, saved; old saves load without it), and an old name never pairs with a cry. A new bt test scolds a name below `quietBelow` and twelve times more, on three seeds. It failed before the fix and passes now.
+
+### Measured (Rob's effect numbers, 75% dial, left alone, 20 minutes)
+
+"Before" here is the branch with the narrow patch and the name fix. "Main" is the brief's figures.
+
+| | main | before | TF |
+|---|---|---|---|
+| The Hearth, 90 seeds (`deaths.ts`) | 23 | 15 | **7** (rule off: 7) |
+| `balance` (flat), of 30 | 1 | 0 | 1 |
+| `balance pair` | 4 | 5 | 5 |
+| `balance roam` | 0 | 0 | 1 |
+| `balance roam pair` | 1 | 2 | 2 |
+| `balance hearth` | 8 | 6 | 2 |
+| `balance hearth pair` | 1 | 7 | 6 |
+| NP rates, pairs, 60 seeds (120 critters): flat / roaming | | | 8 / 5 (rule off: 8 / 9) |
+
+No balance run with a light touch got worse by more than one (0 or 1 of 30 in each).
+
+NP's rates (`scripts/np.ts rates`, 30 seeds), before then after. Failed eat tries a minute: flat 1.06 / 1.03, roaming 0.96 / 1.03, roaming pair 1.03 / 1.05, flat pair 1.05 / 1.05. Meals: 0.65 / 0.61, 0.68 / 0.73, 0.63 / 0.68, 0.59 / 0.60. Bounces: 0.10 / 0.09, 0.08 / 0.08, 0.06 / 0.07, 0.07 / 0.09. Died: 0 / 1, 0 / 1, 3 / 2 of 60, 6 / 6 of 60. Tired and awake, its eye on what eased tiredness before: 38% / 34% flat, 33% / 32% roaming.
+
+BT's measures (`scripts/bt.ts all`, 30 seeds) are the same, give or take one. Fix C1 fixed in one round went from 26 to 28. "No eat fountain" started eating in 7 of 30, from 6.
+
+Starving with no food, 40 seeds: 3 die of tiredness first (2 before).
+
+### Tests changed (on purpose)
+
+- `np.test.ts`: NP 3's tests rewritten for the rule: strength from `strongFrom`; every need; the strongest decides and upset doesn't count; hungrier than tired keeps to hunger's pulls; boredom widens; trauma and depression; both numbers 0 switch it off.
+- `bt.test.ts`: the new name test. "A feeling word tapped once": the name is no lower afterwards, rather than unchanged to six places (it says its own name in between, which firms it a little).
+- `feelings.test.ts`: the calm pet has `needFocus` and `boredWiden` off. The version 3 save uses seed 7, not 5. On 5 and 6, very hungry with no food about, it drops off to sleep as "hungry" is said, and the word lands on sleeping.
+- `twocritters.test.ts`, swats and nips: twelve seeds, not six. A strong need keeps its eye off the other critter, so they meet less.
+- `health.test.ts`, the stupor: seed 4, not 3 (3 now dies of tiredness first).
+- `uses.test.ts`, in play: seed 9 added. In their first five minutes, seeds 1 to 5 now eat the soup, not the bread.
+
+**Not checked:** taught critters over a long play (only BT's scripted rows); the Garden branch; a real phone; anything on screen (nothing drawn changed). The machine had a load average of 200 to 570 throughout, so timings are slow, and the timeouts in the full suite were rerun alone.
+
+## HH, fourth play: look-over keys and a gentle perspective (Rob, 11/28: "Look-over + perspective")
+
+Rob, after two tries at driving: "still wrong. feels like zooming (up/down) and rotating (left/right). Whats the standard way to do these controls on computer and on mobile? I feel like this is a solved problem." The cause: the camera was orthographic (requirement B1's "no perspective"), so going forward could only look like sliding a flat picture or zooming. He chose the look-over standard (maps, The Sims, city builders) with a gentle perspective, and dropped "no perspective" for the 3D page; B1's look-down angles stay. Built on claude/garden by a critter-builder (Opus).
+
+- **The camera** (view3d/main.ts): a PerspectiveCamera, 30° top to bottom. The zoom number is kept (`?zoom=`, `critters3d.zoom`, `CLOSE`, `FADE_FROM` unchanged) and now sets how far off the camera stands along its line of sight, so that at the point looked at the picture is as wide as the old flat one was: the Room still opens at 30° down, the Hearth at `TILT` 0.62 with its drag tilt and the `UNDER_TILT` deck fade, both framing what they did. Limits: the Room 0.32 to 3, the Hearth 0.5 to 6 (it was 8: at 8 the camera stands in among the fire's tripod). Near plane 4% of the distance, far plane 220 past the point looked at.
+- **What leaned on the flat camera:** the glide and `slideBy` measure the picture's width at the point looked at (`wide`); picking, the hearts and the buttons by a thing measure pixels a unit at that thing's own distance (`perUnit(x, y, z)`); each pixel's ray leaves from the camera its own way (`rayAt`), so dragging and `landFor` still land under the finger; a point behind the camera is nowhere on the picture; the see-through deck and the crown check a line from each critter to the camera itself (hearth3d.ts). The sun's shadow box is unchanged.
+- **Mac keys:** ↑ or W slides the view over the ground away from you, ↓ or S toward you, ← → or A D left and right across the screen; never a zoom. 0.55 of the picture's width a second however far in, eased, and a press starts at speed so a tap moves a little. Q and E turn about a quarter turn a second, eased; a tap turns about 20°. Room and Hearth; Q and E in the lab too. Not while typing or with Cmd, Ctrl or Alt; cleared on blur. The drive code (`gliding.turn` on ← →, Shift-slide, `DOLLY`, `DRIVE_ZOOM`) is gone.
+- **Trackpad:** swipe slides, pinch zooms, as before. In Safari a twist turns the view with the fingers (WebKit's `gesturechange` `rotation`); its `scale` zooms only when no ctrl-wheel pinch came in the last 0.3 s, so a pinch never zooms twice, and the gesture is held off over the picture so the page itself doesn't zoom. Ignored while fingers are on the screen (a phone's pointers do it there). Chrome reports no twist: Q and E.
+- **Phone:** two fingers now also twist to turn, by the change in the angle between them, beside the pinch and the two-finger slide. One finger as before. No ↺ ↻ buttons.
+- **Checked** in the browser pane (Chrome, 1024 by 768, `critters-garden`): in the Hearth and the Room, ↑, ←, Q held and tapped go the right ways and never change the zoom; typing in the word box moves nothing; wheel and ctrl-wheel stop at 6 and 0.5 in the Hearth, and 3 and 0.32 look right in the Room; a twist of +yaw turns the picture clockwise (36 of 36 things), as clockwise fingers should; a tapped critter gets its Pat and Scold beside it; the cauldron dragged off lands under the pointer, and dragged back near the ring goes on the fire (126, 84); tilted to 0.24 the decks fade (shown 0.25); the lab turns with E. The Hearth: 590 draws and 509k triangles before, 592 and 544k after (the triangles move with the plants and critters between loads: 529k on a second load at the first perspective).
+- **Not checked:** a real trackpad or Safari (the twist and its pinch are untested), a real phone's twist, two-finger anything (the pane has one pointer). Zoomed right in on the Room the picture centres on the point 3.4 up, as before, so a critter on the floor sits low or off the bottom.
+- **A second critter** (Rob, 11/28: "my second critter disapepared from 3D hearth test. need a second"; it had died, and a dead critter stops being drawn 3 s after): a picture button, a critter's outline with a plus, over the house and the tree on the picture (the row under it is full on a phone), shown only while exactly one critter is alive, in the Room and the Hearth. It sends `{ type: 'add' }`, as the flat game's "+ Critter" does: a newborn that knows no words takes the dead one's place (core/pair.ts). With none alive, the gone notice's new pair covers it. Checked in both: one marked dead in the live state, the button showed (at 375 px too, clear of the house and tree), a tap brought the newborn and hid it, and after a reload the Hearth's save had both, its clock running on. (Marking one dead in the saved JSON instead broke the save, so the pane's dev Hearth started a fresh pair.)
+- **Taken back** (Rob, 11/28, on v28: "very off. it was better before. I have no clue how to go towards something now"; then "put back v27"): the perspective camera and the look-over keys are reverted, so the page is again the flat camera with the drive-style keys of 9426a91 and 0ea5e3f (↑ ↓ forward and back, closing in; ← → turn; Shift slides). The second-critter button stays. Offered and not chosen: real driving with the perspective camera (↑ moves the eye forward along the ground, ← → steer where it stands).
+- **W A S D, a pad of their own** (Rob, 11/28: "can you also make WASD a separate arrowpad for rotating etc? that would help a lot", then "the WASD pad should handle whatever the regular arrow pad does not already handle"): the arrows are as before (↑ ↓ drive and close in, ← → turn, Shift with them slides). A and D slide the view sideways across the screen, as Shift with ← → does; W tilts toward straight down and S toward level, 0.6 a second, eased, between `TILT_LOW` and `TILT_HIGH`; low in the Hearth the decks fade. Each key starts at speed, so a tap moves a little; Shift does nothing special with them; nothing while typing or with Cmd, Ctrl or Alt. The Room tilts too: its walls, floor and a critter tap held up from level to straight down. Checked by key events in the pane, in the Hearth and the Room; not on a real keyboard.
+
+## Sounds: the sound board (SN, 11/27)
+
+Rob: "id love to work from a sound dashboard where I can try sounds before integrating them." The game plays nothing new yet: this pass is the page he tries sounds on, and the engine that makes them.
+
+- **Run it:** `npm run dev` in `app/`, then `/sound.html`. The private copy is an Artifact of its own (link in `status/status.json`, pass SN): publish `dist/sound.html` with its three `assets/` files after `npm run build`.
+- **The engine** is `src/sound/` (the door is `index.ts`). Every sound is made on the spot from numbers, with no sound files. `catalog.ts` lists the sounds, `recipes.ts` says which code makes each, `voice.ts` is the critters, `things.ts` the room. A new sound is a line in the catalog and a line in the recipes; the board shows it by itself.
+- **Each sound** has three versions (A, B, C), four sliders (pitch, length, brightness, loudness; the middle is the sound as designed) and a place (left or right, near or far). Version A of the doll squeak and of the jambox tune is the game's own sound, number for number.
+- **A critter's voice:** a word is cut into syllables, and each syllable is a note. The melody comes from the word's letters, so the same word always sounds the same; asked, the last syllable is longer and rises. Three critters (small, middling, big) and three moods (content, sore, scared) change the pitch, pace, brightness and tremble. The three versions are three kinds of voice: babble, whistle, thumb piano.
+- **A thing landing** is made from its material (wood, cloth, pottery, rubber) and how hard it landed. A new thing only names its material.
+- **Rob's picks** are saved by the board in its store as one document, `data/sound-picks` (the `Picks` type): for each sound he kept, the version, the sliders and his note. Read it with ArtifactData `get`. Without a store (the dev server) they stay in the browser.
+- **Checked:** 12 tests for the parts that need no browser. In the browser, `measure()` in `engine.ts` renders a sound into a buffer without playing it: all 39 (13 sounds, three versions) are there, none silent, none broken at the ends of the sliders (1,365 renders), and the squeak's version A peaks at 0.115 against the game's 0.12. **Not checked: what they sound like.** That is Rob's ear, on the board. Not checked either: the published page saving to its store (the store answers and is empty), and the mic with sounds playing.
+- **Loudness:** a sound in the middle, beside you, plays exactly as loud as it was made. Several loud sounds together are rounded off at the top instead of crackling.
+- **iPhone:** the page asks to play as media, so the ring switch should not silence it on iOS 17 and later. Not tried on a phone.
+
+### Sounds in the flat game, and softer voices (SN part 2, 11/27)
+
+Rob, after 15 minutes on the board: the critter sounds are "grating to listen to. not cute. id liek to test in game. if its still not good, we can do them last." He had kept a pick for all 13 sounds.
+
+- **The game plays them.** `src/sound/game.ts` turns the game's events and state into sounds at their place in the room: `cuesFor` (what just happened) and `loopsFor` (the jambox tune, the fountain) need no browser and are tested. A page hands it an `Ear`: where a place in the room is for the player. The flat game's is the middle of its window. The 3D page has its own copy of the old squeak and tune (`view3d/sound3d.ts` on its branch); it can swap that for this file with its own `Ear`.
+- **What makes a sound:** a critter saying a word (`said`), asking (`tilt`), its cries (`yelped`, or its own word for the cry), a sob; the doll's squeak; a thing put down, let go of or thrown, by its material (`MADE_OF`; anything not listed is wood) and force; a fall; the bread box; `dying`, the alert. Events older than 1.5 game seconds are not played, and one mouth speaks at most every 0.7 s.
+- **His picks** are `app/sounds.json`, copied by hand from the board's store (`data/sound-picks`). The five critter sounds are version A with the sliders in the middle: the voices were remade, so his sliders for the old ones no longer fit, and one critter gets one kind of voice. I set the same on the board so it plays what the game plays. What he had kept before: say A (pitch 0.45, length 0.45, brightness 0.31, loudness 0.36), ask B (pitch 0.27), delighted B (length 0.66, brightness 0.26), hurt C (pitch 0, length 0.49, brightness 0.42, loudness 0.48), in trouble A. He had turned them lower, duller and quieter, which is the direction the remake took.
+- **The voices, remade:** no buzz (a rounded note with a little edge, most of it straight through), gentler starts, a scoop up into each note from 2.5 semitones below, lower cries (delighted tops out 5 semitones lower, hurt starts 7 lower), a scared voice trembles less, all a little quieter. Versions are now coo, ocarina (a fifth above the voice, was an octave) and thumb piano. **I cannot hear, and found no number that stands for "cute"** (the share of a sound between 2,000 and 6,000 Hz was already under 2% for most of the old ones, so that was not it). If they are still wrong, his call is to do them last: the switch turns them off.
+- **Three switches** in a Sound fold, kept in the browser (`critters.sound.v1`): critter voices; things (the squeak, landings, the alert); the room (the fountain and the jambox).
+- **Checked in the browser:** events start sounds after the first touch, the fountain and tune loops follow their switch, a switch is saved. 25 tests. **Not checked:** by ear; on a phone; the mic with sounds playing (the game does not ask an iPhone to play despite the ring switch, since that could cost it the microphone; the board does).
+- **The test copy** is a private Artifact of its own, built from this branch with no store, so it sends no play reports and starts with a newborn: link in `status/status.json`, pass SN.
+
+### The room's things and the Hearth (SN part 3, 11/28)
+
+Rob, 11/28: finish SN "excluding Critter sounds". The five critter sounds, `voice.ts` and their picks are untouched; the voices wait for a last pass of their own.
+
+- **Sixteen new sounds**, each with three versions, the four sliders and a picture. What things do (`room.ts`): the jack pops (spring and pop, cork, chime), its lid shut (wooden clap, press and latch, felted thud), the lamp on or off (click and glow, two soft notes, a bubble), the bread box gives (slide and settle, spring up, low bell), the ice box on or off (clunk and hum, seal and latch, cold glint), the torch lit (whoomph, match, puff), a trampoline bounce (boing, drum, springs), down the slide (whoosh, over the planks, soft glide), drinks from the urn (gulps, lapping, a sip). What things give off (`room.ts`, all in the room together strip now): fire, the cauldron bubbling, the fan bot's hum, the ice box's hum. Things landing (`things.ts`): metal, food (a soft squash), leaf (a rustle).
+- **Soft on purpose:** sines, triangles and filtered hiss only. Measured at the middle of the sliders, no new one-shot peaks above 0.112 (the squeak's A is 0.115; the drops 0.145 to 0.306) or averages above 0.0063 (drop-wood A 0.0062, squeak B 0.0088); the new loops average 0.002 to 0.011 against the fountain's 0.012 to 0.016. 399 renders at the sliders' ends: none broken, none silent.
+- **Loops for an hour:** a hum is oscillators that never restart, each wavering on its own slow wobble; hiss is two lengths of the noise at slightly different speeds, so the pair only lines up after minutes; everything fades in over 0.6 s. The largest step between two samples in 20 s of each new loop is 0.0005 to 0.0044 (the fountain's is 0.008 to 0.058): no click.
+- **Made of:** metal is what the game draws as metal all through: the cauldron, the fan bot, the ice box (the lamp stays pottery: mostly glass). Food is the apple, the loaf and the fruit; leaf is the leaf and the picked flower. `MADE_OF` in `game.ts`.
+- **In the game** (`cuesFor`, `loopsFor`): the jack pops on an `effect` on the shut jack (not a bite); shut is `toggled` jack shut; the lamp and the ice box any `toggled`; the torch `toggled` lit, and a `fire` lit (a flame catching from it); `pressed` with a loaf; a bounce is `effect` jump on the trampoline; a drink is `effect` eat on water or tea. Fire plays at each lit torch and under a lit cauldron (the Hearth's fire ring is the cauldron's fire); the cauldron bubbles while the rules show it hot (`traitOf`); the fan bot while it turns; the ice box while on. A loop in two places at once has a `key` each. All sixteen are version A, sliders in the middle, in `sounds.json` until Rob picks.
+- **Not wired yet: the slide.** No event says a critter has started down it (`downFromShelf` sets `ladder = SLIDING` quietly; the only event is `climbed` at the foot). The next part needs one.
+- **The slide's picture** is drawn in `scripts/soundboard-pictures.mjs` (the dashboard has none); the fire ring uses the lit cauldron's.
+
+### SN: objects only, in both pages (11/29)
+
+Rob, 11/28: "we are not doing critter sounds right now. just objects." He had finished picking on the board.
+
+- **His picks** (read from `data/sound-picks` on 11/29, 01:24 UTC) are in `sounds.json` for every object sound: the nine actions, the four new loops, the landings, the squeak, the tune and the fountain. Fifteen changed (among them the jack's pop turned up and brighter, the drink short and high, the fan bot's hum low, version C for fire, the bounce and the cauldron). The five critter sounds and `alert-worst` are as they were.
+- **Only objects play.** `OBJECTS_ONLY` in `sound/game.ts` holds off the critters' voices and the alert (a feeling at its worst) on both pages: `heardCues` drops them whatever the switches say, the voices switch starts off and can't be turned on, and the pages hide it (`SHOWN_GROUPS`). A page saves only the switches it shows, so a "voices" already saved in a browser is kept as it was, and never brings them back meanwhile. **To turn them on, set `OBJECTS_ONLY` to false**: nothing else changes. All their code is still there. A critter's fall still thuds as a landing.
+- **The 3D page plays the same sounds** (`view3d/sound3d.ts`, the old copy of the squeak and the tune is gone): the same cues, loops and picks through `createGameSound`, in the Room and the Hearth. Its `Ear` puts a room x at the 3D page's place for it (`roomToPx(x) / 50`), at the depth the camera looks at, and projects it through the camera: left or right of the middle of the picture, farther the more it is off to a side, as the flat game's middle of the window. Turned round, the fountain moves from one ear to the other (checked: pan 0.38 to -0.38). It keeps the unlock on the first touch (`pointerdown`, `touchend`, `click`). Its own Sound fold sits in the side panel beside the harm dial, with the two switches, shared with the flat game's in the browser (`critters.sound.v1`). `view3d/main.ts` only makes the sound and calls `sound.frame(f, camera, target.z, mode !== 'room' || pausedNow)` each frame; quiet while paused or in the lab, and its loops stop while the page is put away.
+- **The mic doesn't hear the game.** `view/voice.ts` tells anyone listening (`onMicChange`) when a mic starts or stops, on either page; the game's sounds then go down to a fifth (`DUCK`, quickly) and back up (gently) through one gain in front of the engine's ceiling (`Sound.duck`).
+- **For checking**, both pages have `critterSound.recent()`: the last sounds started, the loops playing and where, and whether it is ducked.
+- **Checked:** the tests (voices and the alert never played even with a saved "on", his picks read from `sounds.json`, the duck). In the browser, the flat page and `3d.html` (the Room and the Hearth): no console errors, sound unlocks on a tap, a saved `voices: true` shows no voices switch and stays off, the fountain loop starts after the tap, a dragged urn lands as pottery; on the 3D page toggling the jambox, lamp, ice box, torch and doll and moving the ball, cauldron and loaf played `lamp-switch`, `icebox-switch`, `torch-light`, `squeak`, `drop-rubber`, `drop-metal`, `drop-food`, with the tune, the fountain, fire and the ice box's hum looping; in the Hearth the torch lit the cauldron (a second `torch-light`, and fire at both). The room switch stops the loops and pause stops them. The flat page's mic button ducked and came back up when the mic stopped. **Not checked:** by ear; on a phone; a live mic actually hearing words over the room (the pane has no mic).
+- **Left over: the slide.** Still no event when a critter starts down it, so its sound is picked but doesn't play.
+
+## ST: the shared dial
+
+- **What's saved, where.** On the claude.ai copy, the Harm dial fold's setting is also kept in the artifact's own database, one document `dial/harm`: `{ pct, at, updatedAt }` (`at` in ms). Code: `src/view/harmshare.ts`, used by both pages (`view/main.ts`, `view3d/records3d.ts`). Each browser still keeps its own dial under `critters.harm` (GD) and now also when it set it, `critters.harm.at`.
+- **Who can write.** `DB_RULES` (cloud.ts) gains `{ path: 'dial', read: 'view', write: 'admin' }`: everyone on the link reads it; only the owner and editors write it. A viewer's change stays in their browser, and the fold says so ("in this browser only, until the shared one is next changed"); the owner's says "here and on every device that opens this link". No database: the old wording and behaviour.
+- **Newest wins.** At start the page uses its own dial; when the database answers, the shared one replaces it if it was set later. A dial kept before ST has no time, so the shared one wins over it. If the owner's own browser holds a newer dial than the document (or there is none yet), it is written up. Read once at start, not live.
+- **Unchanged.** `effects.json` ("the game's own", set only by `status/apply-dial.mjs` on Rob's word). With no database nothing is read or sent; the only difference is the extra `critters.harm.at` key.
+- **Not checked.** The real claude.ai database and rules, a second device, the 3D link's declared capabilities. Tests use a stand-in (`harmshare.test.ts`).
 
 ## C3a: reading the other (11/28)
 

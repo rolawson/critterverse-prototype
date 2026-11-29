@@ -19,6 +19,7 @@ import type { Flame, Thing3D } from './kit3d.ts';
 import { FOOD } from './shapes-food.ts';
 import { TOYS } from './shapes-toys.ts';
 import { WORKS } from './shapes-works.ts';
+import { GARDEN_SHAPES } from './garden3d.ts';
 
 export type { Thing3D } from './kit3d.ts';
 
@@ -427,4 +428,4 @@ function cauldron(): Thing3D {
 }
 
 /** The things that are shapes, by kind. The rest are still cards. */
-export const SHAPES: Partial<Record<string, () => Thing3D>> = { candle, soup, jambox, plant, cauldron, ...WORKS, ...TOYS, ...FOOD };
+export const SHAPES: Partial<Record<string, () => Thing3D>> = { candle, soup, jambox, plant, cauldron, ...WORKS, ...TOYS, ...FOOD, ...GARDEN_SHAPES };

@@ -2,6 +2,7 @@
 // pressing things. `applyCommand` is the one door; the rest are what each command does to a critter or a thing.
 // (Moving a thing, and holding one up, are in movement.ts.)
 
+import { gardenCommand } from './living/actions.ts';
 import { driftDrive, injectPunishment, injectReward, raiseDrive, reduceDrive } from './chemistry.ts';
 import { lowMods } from './low.ts';
 import { CRITTER, otherOf } from './others.ts';
@@ -140,6 +141,17 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     case 'pull':
       // (TE: you pull a leaf or the flower off the plant.)
       if (Number.isInteger(c.id)) pull(s, c.id, ev);
+      break;
+    // GA, GB: the Garden's actions (core/living/actions.ts).
+    case 'pick':
+    case 'water':
+    case 'feedFish':
+    case 'topUp':
+    case 'plant':
+    case 'pushMound':
+    case 'basket':
+    case 'pot':
+      gardenCommand(s, c, ev);
       break;
   }
 }
