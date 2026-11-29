@@ -68,5 +68,5 @@ export { cautionNow } from './caution.ts';
 export { FACES, CONTENT, READINGS, SHOW_FEELING_ABOVE, FEELING_FACE, LOW_FACE, faceOf, facesKnown, readFace, seesFace } from './faces.ts';
 export { urgeOf } from './talk.ts';
 export type { Face, FaceTable } from './faces.ts';
-export { COMMANDS, TOGGLES, notYet } from './your-actions.ts';
+export { COMMANDS, TOGGLES, NOTHING_TO_DO, notYet } from './your-actions.ts';
 export type { CritterWay } from './your-actions.ts';

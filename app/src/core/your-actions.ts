@@ -1,4 +1,4 @@
-import type { Command, KindName } from './types.ts';
+import type { ClassName, Command, KindName } from './types.ts';
 
 /** How the critter does one of your actions (Rob's rule, 11/28). */
 export type CritterWay =
@@ -71,3 +71,10 @@ export function notYet(): { key: string; you: string; how: string }[] {
   }
   return out;
 }
+
+// Rob's rule (11/28): a critter can do anything you can do to a thing with its buttons, if it can reach it. A look the
+// critter can do nothing with (empty `affordances` in CLASS_DEFS) says why here, or the tests fail.
+export const NOTHING_TO_DO: Partial<Record<ClassName, string>> = {
+  'fan bot': 'it hangs in the air, out of its reach; the rope (RO) brings it in reach',
+  'turning fan bot': 'it hangs in the air, out of its reach (it cools the air and blows out flames, but there is nothing to touch); the rope (RO) brings it in reach',
+};
