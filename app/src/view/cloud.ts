@@ -57,6 +57,8 @@ export const DB_RULES = {
     { path: '', read: 'owner', write: 'owner' },
     { path: 'lives', read: 'owner', write: 'owner' },
     { path: 'lives/{self}', read: 'view', write: 'interact' },
+    // The shared harm dial (pass ST, harmshare.ts): everyone reads it, only the owner and editors set it.
+    { path: 'dial', read: 'view', write: 'admin' },
   ],
 } as const;
 
@@ -181,7 +183,8 @@ function keyOf(data: Record<string, unknown>): string {
   return JSON.stringify(rest);
 }
 
-async function use<T>(name: string): Promise<T | null> {
+/** A capability's namespace, or null where the page has none (anywhere but claude.ai). */
+export async function use<T>(name: string): Promise<T | null> {
   try {
     return ((await (window as { claude?: { use?: (name: string) => Promise<unknown> } }).claude?.use?.(name)) as T | null | undefined) ?? null;
   } catch {

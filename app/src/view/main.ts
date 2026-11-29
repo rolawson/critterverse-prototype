@@ -7,6 +7,8 @@ import { LocalSimClient } from './client.ts';
 import { setEffectOverrides } from '../core/overrides.ts';
 import { harmDial, harmFrom, setHarmDial } from '../core/harm.ts';
 import { HARM_LOCAL_KEY, harmAtMax, harmAtMin, readHarmPct, stepHarmPct } from './harmlocal.ts';
+import { HARM_WHERE, saveLocalDial, startSharedDial } from './harmshare.ts';
+import type { SharedDial } from './harmshare.ts';
 // Rob's own effect numbers, saved from the dashboard's edit mode (/dashboard/ on the dev server). Vite reloads this tab when the file changes.
 import effectNumbers from '../../effects.json';
 import type { Frame } from './client.ts';
@@ -1603,14 +1605,30 @@ function showHarm(): void {
 }
 function setHarm(pct: number): void {
   setHarmDial(pct / 100);
+  const at = Date.now();
   try {
-    if (pct === sharedHarmPct) localStorage.removeItem(HARM_LOCAL_KEY);
-    else localStorage.setItem(HARM_LOCAL_KEY, String(pct));
+    saveLocalDial(localStorage, pct, sharedHarmPct, at);
   } catch {
     // Not remembered: it holds until the page reloads.
   }
+  sharedDial?.changed({ pct, at });
   showHarm();
 }
+// On the claude.ai copy, the dial is also shared through the artifact's database (pass ST, harmshare.ts): newest wins.
+let sharedDial: SharedDial | null = null;
+void startSharedDial({
+  gamePct: sharedHarmPct,
+  store: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) },
+  apply: (pct) => {
+    setHarmDial(pct / 100);
+    showHarm();
+  },
+  onKind: (kind) => {
+    el('harmwhere').textContent = HARM_WHERE[kind];
+  },
+}).then((d) => {
+  sharedDial = d;
+});
 el('harmdown').addEventListener('click', () => setHarm(stepHarmPct(Math.round(harmDial() * 100), -1)));
 el('harmup').addEventListener('click', () => setHarm(stepHarmPct(Math.round(harmDial() * 100), 1)));
 el('harmreset').addEventListener('click', () => setHarm(sharedHarmPct));
