@@ -1310,6 +1310,14 @@ function start(): void {
   };
   const SCRIBBLE = '<svg viewBox="0 -18 64 38" width="64" height="38" aria-hidden="true"><path d="M3 16l6-16M19 16l6-22M35 16l6-16M51 16l6-22" fill="none" stroke="#fffdf8" stroke-width="7" stroke-linecap="round"/><path d="M3 16l6-16M19 16l6-22M35 16l6-16M51 16l6-22" fill="none" stroke="#3a2a22" stroke-width="3.4" stroke-linecap="round"/></svg>';
   const blind = piece('mark unseen', iconSvg('unseen', 30));
+  // A second critter (HH, Rob 11/28: "my second critter disapepared from 3D hearth test. need a second"): the flat game's
+  // "+ Critter" (view/main.ts), here a picture. A newborn that knows no words takes the dead one's place (core/pair.ts).
+  const addCritter = el<HTMLButtonElement>('addcritter');
+  addCritter.addEventListener('click', () => {
+    if (!latest || living(latest).length !== 1) return;
+    client.send({ type: 'add' });
+    addCritter.hidden = true;
+  });
   function placeSays(now: number): void {
     if (!youSaid.hidden && now - youSaidAt > 2500) youSaid.hidden = true;
     showGone();
@@ -1380,6 +1388,10 @@ function start(): void {
       o.scribble.remove();
       overs.delete(id);
     }
+    // (A second critter: its button only while exactly one is alive, in the Room or the Hearth. With none alive, the
+    // gone notice's new pair covers it.)
+    const one = mode === 'room' && !!s && living(s).length === 1;
+    if (addCritter.hidden === one) addCritter.hidden = !one;
     // (No one left to pat or scold.)
     const none = !s || living(s).length === 0;
     if (rowPat.disabled !== none) rowPat.disabled = rowScold.disabled = none;
