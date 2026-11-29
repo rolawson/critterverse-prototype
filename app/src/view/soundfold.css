@@ -1,0 +1,194 @@
+/* The Sound fold's list of sounds heard lately (SQb), on both pages. The colours are each page's own variables (style.css,
+   three.css), with the flat game's as a fallback. Off is a thick outline and a dot, and a dimmed picture: never colour
+   alone. An empty loudness bar is an outline, never a grey fill. Every button is at least 44 px for a phone. */
+
+.sqfold {
+  margin-top: 8px;
+}
+
+.sqlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sqrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 4px 6px;
+  border: 1.5px solid var(--line, #cdbfa9);
+  border-radius: 11px;
+  background: var(--card, #fffaf2);
+  color: var(--ink, #2f2a25);
+}
+
+.sqpic {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sqpic img {
+  width: 32px;
+  height: 32px;
+  display: block;
+}
+
+/* Off: the picture dims (with the button's outline and dot, two cues). */
+.sqrow.off .sqpic {
+  opacity: 0.35;
+}
+
+.sqname {
+  flex: 1 1 100px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sqinfo {
+  flex: 0 1 auto;
+  min-width: 56px;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sqtop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sqgap {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink2, #4b443c);
+}
+
+.sqcount {
+  flex: none;
+  min-width: 22px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink2, #4b443c);
+  display: inline-flex;
+  align-items: center;
+}
+
+.sqstate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink2, #4b443c);
+}
+
+/* The loudness: an outlined track, filled to the share. */
+.sqbar {
+  width: 28px;
+  height: 9px;
+  border: 1.5px solid var(--ink2, #4b443c);
+  border-radius: 5px;
+  background: transparent;
+  overflow: hidden;
+  display: inline-block;
+  box-sizing: border-box;
+}
+
+.sqfill {
+  display: block;
+  height: 100%;
+  background: var(--ink2, #4b443c);
+}
+
+.sqbtns {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 4px;
+}
+
+/* With Aa the row's words need room: the buttons go under the picture and the name. */
+.sqrow:has(.sqword) .sqbtns {
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+
+.sqb {
+  position: relative;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 2px 4px;
+  border: 1.5px solid var(--line, #cdbfa9);
+  border-radius: 10px;
+  background: var(--card2, #fffdf8);
+  color: var(--ink, #2f2a25);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sqb svg {
+  display: block;
+}
+
+.sqword {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.sqb[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The tray's "on": a thick outline and a dot. */
+.sqb.on {
+  border: 3px solid var(--ink, #2f2a25);
+}
+
+.sqb.on i {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--ink, #2f2a25);
+}
+
+.sqb:focus-visible {
+  outline: 3px solid var(--blue2, #2f6fb5);
+  outline-offset: 1px;
+}
+
+.sqempty {
+  margin: 4px 0;
+  color: var(--muted, #655b50);
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.sqempty[hidden] {
+  display: none;
+}
+
+.sqwhere {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted, #655b50);
+}

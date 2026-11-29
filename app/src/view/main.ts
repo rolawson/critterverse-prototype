@@ -32,6 +32,7 @@ import { make, putItems } from './parts.ts';
 import { critterSig, lookOf } from './pictures.ts';
 import { SPEEDS, START_SPEED_INDEX, nextSpeedIndex, speedLabel, speedSpoken } from './speeds.ts';
 import { Tray } from './tray.ts';
+import { mountSoundTweaks } from './soundfold.ts';
 import { WordsUI } from './wordsui.ts';
 import { critterFor, knownWordForKind, knownWordForVerb } from './wordsfor.ts';
 import { createVoice, onMicChange } from './voice.ts';
@@ -1424,6 +1425,8 @@ for (const group of GROUPS) {
     syncSound();
   });
 }
+// SQb: the sounds heard lately, each with quieter, less often, off and as made (view/soundfold.ts).
+mountSoundTweaks({ host: el('soundtweaks'), fold: el<HTMLDetailsElement>('soundfold'), sound: gameSound, state: () => latest });
 
 
 /**

@@ -17,6 +17,7 @@ import { GROUPS, SHOWN_GROUPS, createGameSound } from '../sound/game.ts';
 import type { Ear, Group, Switches } from '../sound/game.ts';
 import type { Frame } from '../view/client.ts';
 import { roomToPx } from '../view/render/stage.ts';
+import { mountSoundTweaks } from '../view/soundfold.ts';
 import { onMicChange } from '../view/voice.ts';
 
 /** The flat game's own key: one set of switches for both pages in a browser. */
@@ -71,7 +72,7 @@ export function makeSound(): Sound3D {
   let last: Frame['state'] | null = null;
   let lastQuiet = true;
 
-  mountFold(sound, () => sound.room(last, ear, lastQuiet));
+  mountFold(sound, () => sound.room(last, ear, lastQuiet), () => last);
 
   return {
     frame(f, camera, depth, quiet) {
@@ -86,7 +87,7 @@ export function makeSound(): Sound3D {
 }
 
 /** The Sound fold, in the side panel's settings beside the harm dial: the switches the flat game shows. */
-function mountFold(sound: ReturnType<typeof createGameSound>, sync: () => void): void {
+function mountFold(sound: ReturnType<typeof createGameSound>, sync: () => void, state: () => Frame['state'] | null): void {
   const lane = document.getElementById('lane-records');
   if (!lane) return;
   const fold = document.createElement('details');
@@ -118,4 +119,8 @@ function mountFold(sound: ReturnType<typeof createGameSound>, sync: () => void):
     });
   }
   lane.insertBefore(fold, document.getElementById('recharmfold'));
+  // SQb: the sounds heard lately, each with quieter, less often, off and as made (view/soundfold.ts).
+  const host = document.createElement('div');
+  body.append(host);
+  mountSoundTweaks({ host, fold, sound, state });
 }
