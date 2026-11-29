@@ -237,9 +237,11 @@ export interface GameSound {
   listening(on: boolean): void;
   /** For checking (you can't hear a test): the last sounds started, newest last, and the loops playing now. */
   recent(): { played: string[]; loops: string[]; ducked: boolean; places: Record<string, Where> };
-  /** SQ: the player's own tweaks (null: none). They hold at once, on a loop playing now too. */
+  /** SQ: the player's own set of tweaks (null: they never chose, so the game's own plays). It holds at once, on a loop
+   *  playing now too. Once there is one it is the whole of it (tweaks.ts, `layer`). */
   setChosen(t: Tweaks | null): void;
-  chosen(): Tweaks;
+  /** The player's set, or null if they never chose. */
+  chosen(): Tweaks | null;
   /** The game's own tweaks, from sounds.json (`tweaks`). */
   baked(): Tweaks;
   /** How a sound plays now: the player's tweak for it, else the game's own, else as made ({}). */
@@ -294,7 +296,7 @@ export function createGameSound(saved: unknown, start?: Partial<Switches>, engin
   const clock = opts.now ?? (() => performance.now());
   // SQ: the game's own tweaks (sounds.json) and the player's.
   const bakedTweaks = sanitizeTweaks(saved && typeof saved === 'object' ? (saved as { tweaks?: unknown }).tweaks : null);
-  let chosenTweaks: Tweaks = {};
+  let chosenTweaks: Tweaks | null = null;
   let tweaks: Tweaks = layer(bakedTweaks, null);
   const tweakOf = (id: string): Tweak => tweaks[id] ?? {};
   /** When each one-shot last started, and every start (one-shots and loops) for `heard`. */
@@ -388,12 +390,12 @@ export function createGameSound(saved: unknown, start?: Partial<Switches>, engin
     },
     recent: () => ({ played: [...played], loops: [...loops.keys()], ducked, places: Object.fromEntries([...loops].map(([k, l]) => [k, { ...l.where }])) }),
     setChosen(t) {
-      chosenTweaks = sanitizeTweaks(t);
+      chosenTweaks = t === null ? null : sanitizeTweaks(t);
       tweaks = layer(bakedTweaks, chosenTweaks);
       // At once: a loop turned off stops, one turned back on starts, one made quieter is turned down as it plays.
       if (lastRoom) api.room(lastRoom.s, lastRoom.ear, lastRoom.quiet);
     },
-    chosen: () => structuredClone(chosenTweaks),
+    chosen: () => (chosenTweaks === null ? null : structuredClone(chosenTweaks)),
     baked: () => structuredClone(bakedTweaks),
     effective: (id) => ({ ...tweakOf(id) }),
     heard(windowSec = 300) {

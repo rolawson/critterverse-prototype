@@ -82,7 +82,12 @@ export function sanitizeTweaks(raw: unknown): Tweaks {
   return out;
 }
 
-/** The player's tweaks over the game's own: the player's entry for a sound replaces the game's; no entry, the game's own. */
+/**
+ * The tweaks that play: the player's set, once they have chosen anything; until then (null) the game's own. The player's
+ * set is the whole of it, so a sound they put back is as made, even where the game's own has a tweak for it (the Sound fold
+ * starts a player's first set from the game's own, so nothing changes until they change it). Rob is the one player who
+ * sets these, and HQ copies his set into sounds.json, so for him the game's own and his own are the same set.
+ */
 export function layer(baked: Tweaks, chosen: Tweaks | null): Tweaks {
-  return { ...baked, ...(chosen ?? {}) };
+  return chosen ?? baked;
 }

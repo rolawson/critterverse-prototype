@@ -63,10 +63,12 @@ describe('tweaks made safe (SQ)', () => {
 });
 
 describe('the game\'s own and the player\'s (SQ)', () => {
-  it('the player\'s entry for a sound replaces the game\'s; no entry, the game\'s own', () => {
+  it('the player\'s set, once there is one, is the whole of it; until then the game\'s own', () => {
     const baked = { squeak: { loud: 0.5 }, bounce: { gap: 3 } };
-    expect(layer(baked, { squeak: { off: true } })).toEqual({ squeak: { off: true }, bounce: { gap: 3 } });
+    expect(layer(baked, { squeak: { off: true } })).toEqual({ squeak: { off: true } });
     expect(layer(baked, null)).toEqual(baked);
+    // (A player who put everything back hears it all as made, the game's own tweaks too.)
+    expect(layer(baked, {})).toEqual({});
     expect(layer({}, { drink: { loud: 0.7 } })).toEqual({ drink: { loud: 0.7 } });
   });
 });

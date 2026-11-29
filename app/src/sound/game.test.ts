@@ -417,25 +417,30 @@ describe('taming the sounds (SQ; Rob, 11/28: "some of the sounds are annoying al
     expect(fountain()[1].knobs).toEqual(pick.knobs);
   });
 
-  it('the game\'s own (sounds.json) holds where the player has chosen nothing for that sound', () => {
+  it('the game\'s own (sounds.json) plays until the player chooses; then the player\'s set is the whole of it', () => {
     const s = room();
     const file = { ...saved, tweaks: { squeak: { off: true }, bounce: { loud: 0.5 }, 'not-a-sound': { off: true } } };
     const g = make(file);
     expect(g.sound.baked()).toEqual({ squeak: { off: true }, bounce: { loud: 0.5 } });
-    expect(g.sound.chosen()).toEqual({});
+    expect(g.sound.chosen()).toBeNull();
     expect(g.sound.effective('squeak')).toEqual({ off: true });
     g.sound.hear(squeak(s), s, here, false);
     expect(g.plays).toEqual([]);
     g.sound.setChosen({ squeak: { loud: 0.7 } });
     expect(g.sound.chosen()).toEqual({ squeak: { loud: 0.7 } });
     expect(g.sound.effective('squeak')).toEqual({ loud: 0.7 });
-    expect(g.sound.effective('bounce')).toEqual({ loud: 0.5 });
+    // (Not in the player's set: as made, the game's own tweak too. The fold starts a first set from the game's own.)
+    expect(g.sound.effective('bounce')).toEqual({});
     expect(g.sound.effective('drink')).toEqual({});
     g.sound.hear(squeak(s), s, here, false);
     expect(ids(g.plays)).toEqual(['squeak']);
     // What is handed back is a copy.
-    g.sound.chosen().squeak!.loud = 0.25;
+    g.sound.chosen()!.squeak!.loud = 0.25;
     expect(g.sound.effective('squeak')).toEqual({ loud: 0.7 });
+    // Back to never having chosen: the game's own again.
+    g.sound.setChosen(null);
+    expect(g.sound.chosen()).toBeNull();
+    expect(g.sound.effective('bounce')).toEqual({ loud: 0.5 });
   });
 
   it('sounds.json has no tweaks yet: everything as made', () => {
