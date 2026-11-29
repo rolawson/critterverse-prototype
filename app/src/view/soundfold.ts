@@ -114,21 +114,27 @@ export interface SoundRow {
 }
 
 /**
- * The rows: the sounds heard lately, newest first, then any other sound with a tweak in `set` (in the board's order). A sound
- * whose switch is off, or that is held off (the voices, the alert), is not listed: nothing in the row would be heard.
+ * The rows. With no `kept` order (the fold has just opened): the sounds heard lately, newest first, then any other sound with
+ * a tweak in `set`, in the board's order. With one (the fold is open; HQ, 11/29): the rows keep their places, each with what
+ * it has now (a sound that has dropped out of the window stays, heard 0 times), and a sound new since the fold opened joins
+ * at the bottom. A sound whose switch is off, or that is held off (the voices, the alert), is not listed: nothing in the row
+ * would be heard.
  */
-export function soundRows(heard: readonly HeardSound[], set: Tweaks, on: Switches, things: readonly Thing[]): SoundRow[] {
+export function soundRows(heard: readonly HeardSound[], set: Tweaks, on: Switches, things: readonly Thing[], kept: readonly string[] = []): SoundRow[] {
   const out: SoundRow[] = [];
   const seen = new Set<string>();
-  const add = (id: string, count: number, playing: boolean): void => {
+  const now = new Map(heard.map((h) => [h.id, h]));
+  const add = (id: string): void => {
     const def = soundDef(id);
     if (!def || seen.has(id)) return;
     seen.add(id);
     if (heldOff(def.family) || !on[groupOf(def.family)]) return;
-    out.push({ id, label: def.label, loop: def.loop, count, playing, tweak: { ...(set[id] ?? {}) }, pic: soundPic(id, things) });
+    const h = now.get(id);
+    out.push({ id, label: def.label, loop: def.loop, count: h?.count ?? 0, playing: h?.playing ?? false, tweak: { ...(set[id] ?? {}) }, pic: soundPic(id, things) });
   };
-  for (const h of [...heard].sort((a, b) => b.last - a.last)) add(h.id, h.count, h.playing);
-  for (const def of CATALOG) if (set[def.id]) add(def.id, 0, false);
+  for (const id of kept) add(id);
+  for (const h of [...heard].sort((a, b) => b.last - a.last)) add(h.id);
+  for (const def of CATALOG) if (set[def.id]) add(def.id);
   return out;
 }
 
@@ -212,20 +218,43 @@ export function mountSoundTweaks(opts: SoundTweaksOptions): void {
   let shared: SharedTweaks | null = null;
   let drawn = '';
 
+  /** The rows' places while the fold is open (empty: worked out afresh, newest first, at the next drawing). */
+  let order: string[] = [];
+  /** Each row drawn, and what it was drawn from, so a row is made again only when it changes, in its place. */
+  const rowsDrawn = new Map<string, { li: HTMLLIElement; key: string }>();
+
   const render = (): void => {
     if (!fold.open) return;
     const s = state();
     const set = sound.chosen() ?? sound.baked();
-    const rows = soundRows(sound.heard(HEARD_SEC), set, sound.switches(), s?.objects ?? []);
+    const rows = soundRows(sound.heard(HEARD_SEC), set, sound.switches(), s?.objects ?? [], order);
+    for (const r of rows) if (!order.includes(r.id)) order.push(r.id);
     const words = englishOn();
-    const key = JSON.stringify([rows, words, s ? s.objects.map((o) => o.kind).join() : '']);
+    const kinds = s ? s.objects.map((o) => o.kind).join() : '';
+    const key = JSON.stringify([rows, words, kinds]);
     if (key === drawn) return;
     drawn = key;
     // Keep the focus on the button it was on, across the redraw.
     const had = document.activeElement instanceof HTMLElement && list.contains(document.activeElement) ? document.activeElement : null;
     const focusId = had?.closest('li')?.dataset.id;
     const focusAct = had?.dataset.act;
-    list.replaceChildren(...rows.map((r) => rowEl(r, s, words)));
+    const wanted = new Set(rows.map((r) => r.id));
+    for (const [id, d] of rowsDrawn) {
+      if (wanted.has(id)) continue;
+      d.li.remove();
+      rowsDrawn.delete(id);
+    }
+    rows.forEach((r, i) => {
+      const rowKey = JSON.stringify([r, words, kinds]);
+      let d = rowsDrawn.get(r.id);
+      if (!d || d.key !== rowKey) {
+        const li = rowEl(r, s, words);
+        if (d) d.li.replaceWith(li);
+        d = { li, key: rowKey };
+        rowsDrawn.set(r.id, d);
+      }
+      if (list.children[i] !== d.li) list.insertBefore(d.li, list.children[i] ?? null);
+    });
     empty.replaceChildren();
     empty.removeAttribute('aria-label');
     empty.removeAttribute('role');
@@ -238,10 +267,10 @@ export function mountSoundTweaks(opts: SoundTweaksOptions): void {
         empty.setAttribute('aria-label', 'Nothing heard yet');
       }
     }
-    if (focusId && focusAct) {
+    if (focusId && focusAct && !(document.activeElement instanceof HTMLElement && list.contains(document.activeElement))) {
       // (As made takes its own button away: the focus goes to the row's first button instead.)
       const row = list.querySelector<HTMLElement>(`li[data-id="${CSS.escape(focusId)}"]`);
-      // (And a row that is gone, a sound put back that wasn't heard lately: the fold's own heading, not some other row.)
+      // (And a row that is gone, its switch turned off: the fold's own heading, not some other row.)
       (row?.querySelector<HTMLElement>(`button[data-act="${focusAct}"]`) ?? row?.querySelector<HTMLElement>('button') ?? fold.querySelector('summary'))?.focus();
     }
   };
@@ -284,8 +313,10 @@ export function mountSoundTweaks(opts: SoundTweaksOptions): void {
   const watch = (): void => {
     window.clearInterval(timer);
     timer = 0;
-    if (!fold.open) return;
+    // (Closed: the next opening lists them newest first again.)
+    order = [];
     drawn = '';
+    if (!fold.open) return;
     render();
     timer = window.setInterval(render, REFRESH_MS);
   };
@@ -316,10 +347,13 @@ function rowEl(r: SoundRow, s: SimState | null, words: boolean): HTMLLIElement {
   if (words) li.append(el('span', 'sqname', r.label));
 
   const count = el('span', 'sqcount');
-  if (r.loop && r.playing) {
-    count.innerHTML = iconSvg('music', 16);
-    count.setAttribute('aria-label', 'playing now');
-    count.setAttribute('role', 'img');
+  // (A loop has no count: it plays on, so how many times it started says nothing. HQ, 11/29.)
+  if (r.loop) {
+    if (r.playing) {
+      count.innerHTML = iconSvg('music', 16);
+      count.setAttribute('aria-label', 'playing now');
+      count.setAttribute('role', 'img');
+    }
   } else {
     count.textContent = `×${r.count}`;
     count.setAttribute('aria-label', `heard ${r.count} times in five minutes`);

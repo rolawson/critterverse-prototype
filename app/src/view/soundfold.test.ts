@@ -69,6 +69,21 @@ describe('soundRows', () => {
     expect(rows.map((r) => r.id)).toEqual(['squeak']);
   });
 
+  it('keeps the rows in their places while the fold is open: new sounds join at the bottom, gone ones stay', () => {
+    const kept = ['squeak', 'jack-pop', 'fountain'];
+    const rows = soundRows([heard('drink', 1, 900), heard('fountain', 2, 800, true, true), heard('squeak', 5, 700), heard('lamp-switch', 1, 950)], { 'drop-wood': { gap: 3 } }, ALL_ON, room, kept);
+    expect(rows.map((r) => r.id)).toEqual(['squeak', 'jack-pop', 'fountain', 'lamp-switch', 'drink', 'drop-wood']);
+    // (Jack pops has dropped out of the window: it stays, heard 0 times.)
+    expect(rows[0]).toMatchObject({ count: 5 });
+    expect(rows[1]).toMatchObject({ id: 'jack-pop', count: 0, playing: false, tweak: {} });
+    expect(rows[2]).toMatchObject({ count: 2, playing: true });
+  });
+
+  it('still leaves out a kept row whose switch is now off', () => {
+    const rows = soundRows([heard('squeak', 1, 1)], {}, { ...ALL_ON, room: false }, room, ['fountain', 'squeak']);
+    expect(rows.map((r) => r.id)).toEqual(['squeak']);
+  });
+
   it('lists nothing that is not on the board', () => {
     expect(soundRows([heard('nope', 4, 1)], { nope: { off: true } } as Tweaks, ALL_ON, room)).toEqual([]);
   });
