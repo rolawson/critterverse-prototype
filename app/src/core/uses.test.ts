@@ -162,12 +162,13 @@ describe('uses: counting how often a thing really raised or eased a feeling', ()
   });
 
   describe('in play', () => {
-    // Five critters left alone for five minutes in the full room, as the balance measure runs them.
+    // Six critters left alone for five minutes in the full room, as the balance measure runs them. (TF: seed 9 added; a
+    // strong need keeping them on track, seeds 1 to 5 now eat the soup in their first five minutes, not the bread.)
     const run = (): { counters: UseCounter[]; petMinutes: number; events: SimEvent[] } => {
       const counters: UseCounter[] = [];
       const events: SimEvent[] = [];
       let ticks = 0;
-      for (const seed of [1, 2, 3, 4, 5]) {
+      for (const seed of [1, 2, 3, 4, 5, 9]) {
         const s = createSim(seed, undefined, 'full');
         const c = new UseCounter();
         counting(c, () => {

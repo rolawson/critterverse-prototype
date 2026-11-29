@@ -525,6 +525,11 @@ export interface WordEntry {
   pull?: number;
   /** The tick it was last heard as a cry word, while it waits to see whether a pat or scolding backs it. -1 or missing: none. */
   cryHeardAt?: number;
+  /**
+   * TF (11/28): this word was once its name. Kept however far the name wears later, so an old name never becomes its
+   * scold or praise word. Missing for a word that never was its name, and in older saves.
+   */
+  wasName?: boolean;
   /** Link strength to each object class, 0 to 1. Same order as CLASSES. */
   noun: number[];
   /** Link strength to each action, 0 to 1. Same order as VERBS. */
