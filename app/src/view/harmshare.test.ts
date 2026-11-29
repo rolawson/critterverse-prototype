@@ -124,4 +124,18 @@ describe('the shared harm dial (ST)', () => {
     expect(owner.applied).toEqual([]);
     expect(docs.get(HARM_DOC)).toMatchObject({ pct: 30, at: 9900 });
   });
+
+  it('the owner\'s dial from before ST (no time) is shared with a time, so other devices read it', async () => {
+    const docs = new Map<string, Record<string, unknown>>();
+    claude(docs, 'owner');
+    const store = memStore({ [HARM_LOCAL_KEY]: '55' });
+    await open(store);
+    const doc = docs.get(HARM_DOC)!;
+    expect(doc).toMatchObject({ pct: 55 });
+    expect(doc.at as number).toBeGreaterThan(0);
+    expect(store.getItem(HARM_AT_KEY)).toBe(String(doc.at));
+    // Another device, empty, starts at it.
+    claude(docs, 'view');
+    expect((await open(memStore())).applied).toEqual([55]);
+  });
 });

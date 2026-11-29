@@ -163,8 +163,13 @@ export async function startSharedDial(src: SharedDialSource): Promise<SharedDial
   const own = readLocalDial(src.store, src.gamePct);
   const win = newest(own, shared);
   if (win && win === shared) src.apply(shared.pct);
-  // This writer's own dial is newer than the shared one (or there is none yet): it becomes the shared one.
-  else if (win && writer) write(win);
+  // This writer's own dial is newer than the shared one (or there is none yet): it becomes the shared one. A dial kept
+  // before ST has no time, and a shared one with no time is never read back, so it is stamped now, here and in the copy.
+  else if (win && writer) {
+    const c = win.at > 0 ? win : { pct: win.pct, at: Date.now() };
+    if (c !== win) saveLocalDial(src.store, c.pct, src.gamePct, c.at);
+    write(c);
+  }
 
   return { changed: write };
 }
