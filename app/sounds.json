@@ -31,5 +31,7 @@
     "drop-food": { "version": "A", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } },
     "drop-leaf": { "version": "B", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } }
   },
-  "updated": "2026-11-29T01:24:21.009Z"
+  "updated": "2026-11-29T01:24:21.009Z",
+  "tweaks": {},
+  "tweaksUpdated": null
 }

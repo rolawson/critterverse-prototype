@@ -6,10 +6,11 @@ import { createSim } from '../core/sim.ts';
 import { DRIVES, TICK_HZ } from '../core/types.ts';
 import type { SimEvent, SimState } from '../core/types.ts';
 import { CATALOG } from './catalog.ts';
-import { DUCK, GROUPS, MADE_OF, OBJECTS_ONLY, SHOWN_GROUPS, createGameSound, cuesFor, dropOf, heardCues, loopsFor, pickOf } from './game.ts';
+import { DUCK, FLOOR_SEC, GROUPS, MADE_OF, OBJECTS_ONLY, SHOWN_GROUPS, VARY_LOUD, VARY_PITCH, createGameSound, cuesFor, dropOf, heardCues, loopsFor, pickOf } from './game.ts';
+import { loudness } from './kit.ts';
 import { HOT, traitOf } from '../core/heat.ts';
 import { DEFAULT_KNOBS, VERSIONS } from './types.ts';
-import type { Sound } from './types.ts';
+import type { Knobs, Sound } from './types.ts';
 
 function room(): SimState {
   const s = createSim(1);
@@ -275,5 +276,200 @@ describe("Rob's picks (11/29, after he finished picking)", () => {
   });
   it('the critter sounds are left as they were', () => {
     for (const id of ['say', 'ask', 'cry-delighted', 'cry-hurt', 'whimper']) expect(pickOf(saved, id), id).toEqual({ version: 'A', knobs: { ...DEFAULT_KNOBS } });
+  });
+});
+
+/** An engine that records every sound asked for, with its sliders, and every loop with what it was told while playing. */
+function tapeEngine() {
+  const plays: { id: string; knobs: Knobs }[] = [];
+  const loops: { id: string; knobs: Knobs; sets: Knobs[]; stopped: boolean }[] = [];
+  const engine: Sound = {
+    unlock: () => {},
+    ready: () => true,
+    play: (id, _v, knobs) => {
+      plays.push({ id, knobs: { ...knobs! } });
+      return 0.2;
+    },
+    start: (id, _v, knobs) => {
+      const l = { id, knobs: { ...knobs! }, sets: [] as Knobs[], stopped: false };
+      loops.push(l);
+      return { set: (k) => void l.sets.push({ ...k }), stop: () => void (l.stopped = true) };
+    },
+    stopAll: () => {},
+    duck: () => {},
+    level: () => 0,
+  };
+  return { engine, plays, loops };
+}
+
+describe('taming the sounds (SQ; Rob, 11/28: "some of the sounds are annoying already")', () => {
+  const here = () => ({ pan: 0, dist: 0 });
+  /** A game sound on a clock the test moves, with no variation unless asked. */
+  const make = (file: unknown = saved, random: () => number = () => 0.5) => {
+    const tape = tapeEngine();
+    let t = 1_000_000;
+    const sound = createGameSound(file, {}, () => tape.engine, { random, now: () => t });
+    return { ...tape, sound, wait: (sec: number) => void (t += sec * 1000), now: () => t };
+  };
+  const squeak = (s: SimState) => [at(s, { type: 'squeak', by: 'you', fright: 0 })];
+  const ids = (plays: { id: string }[]) => plays.map((p) => p.id);
+
+  it('off: a one-shot never starts', () => {
+    const s = room();
+    const g = make();
+    g.sound.setChosen({ squeak: { off: true } });
+    g.sound.hear(squeak(s), s, here, false);
+    expect(g.plays).toEqual([]);
+    g.sound.setChosen(null);
+    g.wait(1);
+    g.sound.hear(squeak(s), s, here, false);
+    expect(ids(g.plays)).toEqual(['squeak']);
+  });
+
+  it('quieter multiplies the gain exactly, and the sound is otherwise as picked', () => {
+    const s = room();
+    const pick = pickOf(saved, 'squeak');
+    for (const share of [1, 0.7, 0.5, 0.35, 0.25]) {
+      const g = make();
+      g.sound.setChosen({ squeak: { loud: share } });
+      g.sound.hear(squeak(s), s, here, false);
+      const k = g.plays[0].knobs;
+      expect(loudness(k) / loudness(pick.knobs)).toBeCloseTo(share, 12);
+      expect({ ...k, loud: 0 }).toEqual({ ...pick.knobs, loud: 0 });
+    }
+  });
+
+  it('less often: the same sound is skipped within its gap, in real time; another sound is not', () => {
+    const s = room();
+    const g = make();
+    g.sound.setChosen({ squeak: { gap: 10 } });
+    const both = (): SimEvent[] => [...squeak(s), at(s, { type: 'moved', kind: 'ball', x: 3, on: false })];
+    g.sound.hear(both(), s, here, false);
+    g.wait(9.9);
+    g.sound.hear(both(), s, here, false);
+    g.wait(0.2);
+    g.sound.hear(both(), s, here, false);
+    expect(ids(g.plays)).toEqual(['squeak', 'drop-rubber', 'drop-rubber', 'squeak', 'drop-rubber']);
+  });
+
+  it('never the same one-shot twice within 0.15 s, whatever its tweak', () => {
+    const s = room();
+    const g = make();
+    expect(FLOOR_SEC).toBe(0.15);
+    g.sound.hear(squeak(s), s, here, false);
+    g.wait(0.1);
+    g.sound.hear(squeak(s), s, here, false);
+    g.wait(0.06);
+    g.sound.hear(squeak(s), s, here, false);
+    expect(ids(g.plays)).toEqual(['squeak', 'squeak']);
+  });
+
+  it('each start is a little different: pitch up to 0.02 either way, loudness up to a tenth either way', () => {
+    const s = room();
+    const pick = pickOf(saved, 'squeak');
+    for (const [r, sign] of [[1, 1], [0, -1]] as const) {
+      const g = make(saved, () => r);
+      g.sound.setChosen({ squeak: { loud: 0.5 } });
+      g.sound.hear(squeak(s), s, here, false);
+      const k = g.plays[0].knobs;
+      expect(k.pitch).toBeCloseTo(pick.knobs.pitch + sign * VARY_PITCH, 12);
+      expect(loudness(k) / loudness(pick.knobs)).toBeCloseTo(0.5 * (1 + sign * VARY_LOUD), 12);
+    }
+    // A seeded random: the same seed, the same sounds.
+    const seeded = () => {
+      let x = 7;
+      return () => ((x = (x * 16807) % 2147483647) / 2147483647);
+    };
+    const runs = [0, 1].map(() => {
+      const g = make(saved, seeded());
+      for (let i = 0; i < 5; i++) {
+        g.sound.hear(squeak(s), s, here, false);
+        g.wait(1);
+      }
+      return g.plays.map((p) => p.knobs);
+    });
+    expect(runs[0]).toEqual(runs[1]);
+    expect(new Set(runs[0].map((k) => k.pitch)).size).toBe(5);
+  });
+
+  it('a loop: off stops it at once and starts it again when back on; quieter turns it down as it plays; gap is ignored', () => {
+    const s = createSim(1, undefined, 'full');
+    const g = make();
+    g.sound.room(s, here, false);
+    const fountain = () => g.loops.filter((l) => l.id === 'fountain');
+    expect(fountain()).toHaveLength(1);
+    const pick = pickOf(saved, 'fountain');
+    expect(fountain()[0].knobs).toEqual(pick.knobs);
+
+    g.sound.setChosen({ fountain: { loud: 0.35 } });
+    expect(fountain()).toHaveLength(1);
+    expect(loudness(fountain()[0].sets.at(-1)!) / loudness(pick.knobs)).toBeCloseTo(0.35, 12);
+    // (Only once: the next frames leave it be.)
+    g.sound.room(s, here, false);
+    expect(fountain()[0].sets).toHaveLength(1);
+
+    g.sound.setChosen({ fountain: { off: true } });
+    expect(fountain()[0].stopped).toBe(true);
+    g.sound.room(s, here, false);
+    expect(fountain()).toHaveLength(1);
+    g.sound.setChosen({ fountain: { gap: 90 } });
+    expect(fountain()).toHaveLength(2);
+    expect(fountain()[1].knobs).toEqual(pick.knobs);
+  });
+
+  it('the game\'s own (sounds.json) holds where the player has chosen nothing for that sound', () => {
+    const s = room();
+    const file = { ...saved, tweaks: { squeak: { off: true }, bounce: { loud: 0.5 }, 'not-a-sound': { off: true } } };
+    const g = make(file);
+    expect(g.sound.baked()).toEqual({ squeak: { off: true }, bounce: { loud: 0.5 } });
+    expect(g.sound.chosen()).toEqual({});
+    expect(g.sound.effective('squeak')).toEqual({ off: true });
+    g.sound.hear(squeak(s), s, here, false);
+    expect(g.plays).toEqual([]);
+    g.sound.setChosen({ squeak: { loud: 0.7 } });
+    expect(g.sound.chosen()).toEqual({ squeak: { loud: 0.7 } });
+    expect(g.sound.effective('squeak')).toEqual({ loud: 0.7 });
+    expect(g.sound.effective('bounce')).toEqual({ loud: 0.5 });
+    expect(g.sound.effective('drink')).toEqual({});
+    g.sound.hear(squeak(s), s, here, false);
+    expect(ids(g.plays)).toEqual(['squeak']);
+    // What is handed back is a copy.
+    g.sound.chosen().squeak!.loud = 0.25;
+    expect(g.sound.effective('squeak')).toEqual({ loud: 0.7 });
+  });
+
+  it('sounds.json has no tweaks yet: everything as made', () => {
+    expect(saved.tweaks).toEqual({});
+    expect(saved.tweaksUpdated).toBeNull();
+    expect(make().sound.baked()).toEqual({});
+  });
+
+  it('heard: one-shots started in the window, with how many and when, and the loops playing, newest first', () => {
+    const s = createSim(1, undefined, 'full');
+    const g = make();
+    g.sound.room(s, here, false);
+    const fountainAt = g.now();
+    g.wait(1);
+    for (let i = 0; i < 3; i++) {
+      g.sound.hear(squeak(s), s, here, false);
+      g.wait(1);
+    }
+    const lastSqueak = g.now() - 1000;
+    // (Skipped by the floor: not heard.)
+    g.sound.hear([at(s, { type: 'moved', kind: 'ball', x: 3, on: false })], s, here, false);
+    g.sound.hear([at(s, { type: 'moved', kind: 'ball', x: 3, on: false })], s, here, false);
+    const heard = g.sound.heard();
+    expect(heard[0]).toEqual({ id: 'drop-rubber', count: 1, last: g.now(), loop: false, playing: false });
+    expect(heard.find((h) => h.id === 'squeak')).toEqual({ id: 'squeak', count: 3, last: lastSqueak, loop: false, playing: false });
+    expect(heard.find((h) => h.id === 'fountain')).toEqual({ id: 'fountain', count: 1, last: fountainAt, loop: true, playing: true });
+    expect(heard.map((h) => h.last)).toEqual([...heard.map((h) => h.last)].sort((a, b) => b - a));
+
+    // Ten minutes on: the one-shots are gone from the default five minutes, the loop still playing is listed.
+    g.wait(600);
+    expect(g.sound.heard().map((h) => h.id).sort()).toEqual(g.loops.filter((l) => !l.stopped).map((l) => l.id).sort());
+    expect(g.sound.heard(3600).find((h) => h.id === 'squeak')?.count).toBe(3);
+    // A loop stopped and out of the window is not.
+    g.sound.room(null, here, false);
+    expect(g.sound.heard()).toEqual([]);
   });
 });

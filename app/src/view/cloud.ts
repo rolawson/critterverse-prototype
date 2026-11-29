@@ -59,6 +59,8 @@ export const DB_RULES = {
     { path: 'lives/{self}', read: 'view', write: 'interact' },
     // The shared harm dial (pass ST, harmshare.ts): everyone reads it, only the owner and editors set it.
     { path: 'dial', read: 'view', write: 'admin' },
+    // The shared sound tweaks (pass SQ, soundshare.ts): the same, everyone reads them, only the owner and editors set them.
+    { path: 'sound', read: 'view', write: 'admin' },
   ],
 } as const;
 

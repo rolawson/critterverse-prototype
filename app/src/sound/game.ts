@@ -10,6 +10,8 @@ import { fanTurning } from '../core/things/fan.ts';
 import { DRIVES, TICK_HZ } from '../core/types.ts';
 import { soundDef } from './catalog.ts';
 import { createSound } from './engine.ts';
+import type { Tweak, Tweaks } from './tweaks.ts';
+import { layer, sanitizeTweaks } from './tweaks.ts';
 import type { Material } from './things.ts';
 import type { Extras, Knobs, LoopHandle, Mood, Sound, Version, VoiceName, Where } from './types.ts';
 import { DEFAULT_KNOBS, HERE, VERSIONS, knob } from './types.ts';
@@ -235,27 +237,86 @@ export interface GameSound {
   listening(on: boolean): void;
   /** For checking (you can't hear a test): the last sounds started, newest last, and the loops playing now. */
   recent(): { played: string[]; loops: string[]; ducked: boolean; places: Record<string, Where> };
+  /** SQ: the player's own tweaks (null: none). They hold at once, on a loop playing now too. */
+  setChosen(t: Tweaks | null): void;
+  chosen(): Tweaks;
+  /** The game's own tweaks, from sounds.json (`tweaks`). */
+  baked(): Tweaks;
+  /** How a sound plays now: the player's tweak for it, else the game's own, else as made ({}). */
+  effective(id: string): Tweak;
+  /** The sounds heard lately (the last `windowSec` seconds, 300 if left out), newest first: for the Sound fold. */
+  heard(windowSec?: number): HeardSound[];
+}
+
+/** A sound heard lately. */
+export interface HeardSound {
+  id: string;
+  /** How many times it started in the window. */
+  count: number;
+  /** When it last started (performance.now() ms). */
+  last: number;
+  loop: boolean;
+  /** A loop playing now. */
+  playing: boolean;
+}
+
+/** For the tests: a seeded random for the variation, and the clock (ms). A page leaves both out. */
+export interface GameSoundOptions {
+  random?: () => number;
+  now?: () => number;
 }
 
 /** No one mouth speaks more often than this (milliseconds), however much it has to say. */
 const VOICE_GAP_MS = 700;
 /** A loop is moved only when its place has changed by this much, not on every frame. */
 const MOVED = 0.02;
+/** SQ: the same sound never starts twice within this (seconds), whatever its tweak. */
+export const FLOOR_SEC = 0.15;
+/** SQ: each start of a one-shot is a little different, so it isn't the same each time: the pitch slider moves up to this
+ *  either way, and its loudness by up to this share either way. A loop doesn't change. */
+export const VARY_PITCH = 0.02;
+export const VARY_LOUD = 0.1;
+/** The loudness slider as a gain is (2 x loud) ** 1.6 (kit.ts, `loudness`): so a gain times `share` is the slider times this. */
+const LOUD_POWER = 1.6;
+/** Starts kept for `heard`: at most this many, none older than an hour. */
+const HEARD_KEEP = 2000;
+const HEARD_KEEP_MS = 3_600_000;
+
+/** The sliders with the loudness times `share` as a gain (exactly: the slider is scaled through the curve). */
+export function louder(k: Knobs, share: number): Knobs {
+  return share === 1 ? k : { ...k, loud: knob(k.loud * share ** (1 / LOUD_POWER)) };
+}
 
 /** `engine` is for the tests: a page leaves it out and gets the browser's sound. */
-export function createGameSound(saved: unknown, start?: Partial<Switches>, engine: () => Sound = createSound): GameSound {
+export function createGameSound(saved: unknown, start?: Partial<Switches>, engine: () => Sound = createSound, opts: GameSoundOptions = {}): GameSound {
   const sound = engine();
+  const random = opts.random ?? Math.random;
+  const clock = opts.now ?? (() => performance.now());
+  // SQ: the game's own tweaks (sounds.json) and the player's.
+  const bakedTweaks = sanitizeTweaks(saved && typeof saved === 'object' ? (saved as { tweaks?: unknown }).tweaks : null);
+  let chosenTweaks: Tweaks = {};
+  let tweaks: Tweaks = layer(bakedTweaks, null);
+  const tweakOf = (id: string): Tweak => tweaks[id] ?? {};
+  /** When each one-shot last started, and every start (one-shots and loops) for `heard`. */
+  const lastStart = new Map<string, number>();
+  const starts: { id: string; at: number }[] = [];
+  const noteStart = (id: string, at: number): void => {
+    starts.push({ id, at });
+    while (starts.length > HEARD_KEEP || (starts.length > 0 && starts[0].at < at - HEARD_KEEP_MS)) starts.shift();
+  };
+  /** What `room` was last told, so a change of tweak is heard at once. */
+  let lastRoom: { s: SimState | null; ear: Ear; quiet: boolean } | null = null;
   // (Objects only: the voices are off, whatever was saved.)
   const on: Switches = { voices: !OBJECTS_ONLY && start?.voices !== false, things: start?.things !== false, room: start?.room !== false };
   const lastSpoke = new Map<string, number>();
   const played: string[] = [];
   let ducked = false;
-  const loops = new Map<string, { handle: LoopHandle; where: Where }>();
+  const loops = new Map<string, { id: string; handle: LoopHandle; where: Where; knobs: Knobs }>();
   const stopLoop = (id: string): void => {
     loops.get(id)?.handle.stop();
     loops.delete(id);
   };
-  return {
+  const api: GameSound = {
     unlock: () => sound.unlock(),
     hear(events, s, ear, quiet) {
       if (quiet || !sound.ready()) return;
@@ -270,28 +331,48 @@ export function createGameSound(saved: unknown, start?: Partial<Switches>, engin
         const pick = pickOf(saved, cue.id);
         const where = cue.x === null ? HERE : ear(cue.x);
         const go = (): number => {
+          // SQ: off never starts; the same sound not again within its gap (and never within FLOOR_SEC), in real time.
+          const t = tweakOf(cue.id);
+          if (t.off) return 0;
+          const at = clock();
+          const gapMs = Math.max(FLOOR_SEC, t.gap ?? 0) * 1000;
+          if (at - (lastStart.get(cue.id) ?? -Infinity) < gapMs) return 0;
+          lastStart.set(cue.id, at);
+          noteStart(cue.id, at);
+          // A little different each time: the pitch slider, then the loudness.
+          const pitch = knob(pick.knobs.pitch + (random() * 2 - 1) * VARY_PITCH);
+          const vary = 1 + (random() * 2 - 1) * VARY_LOUD;
+          const knobs = louder({ ...pick.knobs, pitch }, (t.loud ?? 1) * vary);
           played.push(cue.id);
           if (played.length > 30) played.shift();
-          return sound.play(cue.id, pick.version, pick.knobs, cue.extras, where);
+          return sound.play(cue.id, pick.version, knobs, cue.extras, where);
         };
         if (cue.delay > 0) window.setTimeout(go, cue.delay * 1000);
         else go();
       }
     },
     room(s, ear, quiet) {
-      const want = s && !quiet && on.room && sound.ready() ? loopsFor(s) : [];
+      lastRoom = { s, ear, quiet };
+      // (SQ: a loop turned off is not wanted.)
+      const want = s && !quiet && on.room && sound.ready() ? loopsFor(s).filter((w) => !tweakOf(w.id).off) : [];
       const keyOf = (w: RoomLoop): string => w.key ?? w.id;
       for (const key of [...loops.keys()]) if (!want.some((w) => keyOf(w) === key)) stopLoop(key);
       for (const w of want) {
         const where = ear(w.x);
         const pick = pickOf(saved, w.id);
+        const knobs = louder(pick.knobs, tweakOf(w.id).loud ?? 1);
         const playing = loops.get(keyOf(w));
         if (!playing) {
-          const handle = sound.start(w.id, pick.version, pick.knobs, {}, where);
-          if (handle) loops.set(keyOf(w), { handle, where });
-        } else if (Math.abs(playing.where.pan - where.pan) > MOVED || Math.abs(playing.where.dist - where.dist) > MOVED) {
-          playing.handle.set(pick.knobs, where);
+          const handle = sound.start(w.id, pick.version, knobs, {}, where);
+          if (handle) {
+            loops.set(keyOf(w), { id: w.id, handle, where, knobs });
+            noteStart(w.id, clock());
+          }
+        } else if (playing.knobs.loud !== knobs.loud || Math.abs(playing.where.pan - where.pan) > MOVED || Math.abs(playing.where.dist - where.dist) > MOVED) {
+          // (Moved, or made quieter or louder while it plays: only its loudness and place change, so it isn't restarted.)
+          playing.handle.set(knobs, where);
           playing.where = where;
+          playing.knobs = knobs;
         }
       }
     },
@@ -306,5 +387,37 @@ export function createGameSound(saved: unknown, start?: Partial<Switches>, engin
       sound.duck(hearing ? DUCK : 1);
     },
     recent: () => ({ played: [...played], loops: [...loops.keys()], ducked, places: Object.fromEntries([...loops].map(([k, l]) => [k, { ...l.where }])) }),
+    setChosen(t) {
+      chosenTweaks = sanitizeTweaks(t);
+      tweaks = layer(bakedTweaks, chosenTweaks);
+      // At once: a loop turned off stops, one turned back on starts, one made quieter is turned down as it plays.
+      if (lastRoom) api.room(lastRoom.s, lastRoom.ear, lastRoom.quiet);
+    },
+    chosen: () => structuredClone(chosenTweaks),
+    baked: () => structuredClone(bakedTweaks),
+    effective: (id) => ({ ...tweakOf(id) }),
+    heard(windowSec = 300) {
+      const since = clock() - windowSec * 1000;
+      const by = new Map<string, HeardSound>();
+      for (const st of starts) {
+        if (st.at < since) continue;
+        const had = by.get(st.id);
+        if (had) {
+          had.count++;
+          had.last = Math.max(had.last, st.at);
+        } else by.set(st.id, { id: st.id, count: 1, last: st.at, loop: soundDef(st.id)?.loop === true, playing: false });
+      }
+      // A loop playing now is listed even if it started before the window.
+      for (const l of loops.values()) {
+        const had = by.get(l.id);
+        if (had) had.playing = true;
+        else {
+          const began = starts.filter((st) => st.id === l.id).at(-1)?.at ?? since;
+          by.set(l.id, { id: l.id, count: 0, last: began, loop: true, playing: true });
+        }
+      }
+      return [...by.values()].sort((a, b) => b.last - a.last);
+    },
   };
+  return api;
 }
