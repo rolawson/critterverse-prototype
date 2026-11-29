@@ -131,12 +131,22 @@ export function gong(): Group {
   return once('gong', buildGong);
 }
 
+/** The gong's frame's top beam, and the height of the disc's middle (room units). */
+export const GONG_BEAM = 13.2;
+export const GONG_DISC_Y = 7.0;
+
 function buildGong(): Group {
+  const g = new Group();
+  g.add(buildGongFrame(), buildGongDisc());
+  return g;
+}
+
+/** The gong's A-frame, its cords and the padded striker leaning on it: what stays still when it is rung. */
+function buildGongFrame(): Group {
   const p = new Parts();
   const wood = mat(WOOD_DARK, 0.92);
-  const bronze = mat(BRONZE, 0.38);
   const cloth = mat(CLOTH, 0.95);
-  const beam = 13.2;
+  const beam = GONG_BEAM;
   // The A-frame: two splayed legs each side, a crossbeam on top, a low brace.
   for (const side of [-1, 1]) {
     const x = side * 6.2;
@@ -144,19 +154,32 @@ function buildGong(): Group {
     p.add(tube([[x + side * 0.3, 3, -1.9], [x + side * 0.3, 2.9, 1.9]], 0.3, 0.3, 5, 2), wood);
   }
   p.add(tube([[-7.2, beam, 0], [0, beam + 0.15, 0], [7.2, beam, 0]], 0.5, 0.5, 6, 4), wood);
-  // Two short cords to the gong.
-  const cy = 7.0;
-  const R = 4.4;
-  for (const side of [-1, 1]) p.add(tube([[side * 1.6, beam - 0.3, 0], [side * 1.9, cy + R * 0.92, 0]], 0.1, 0.1, 4, 2), wood);
-  // The gong: a round dish with a turned-back rim and a raised centre boss, facing +z.
-  const prof: [number, number][] = [[0, -0.15], [3.9, -0.12], [R, 0.0], [R + 0.1, 0.45], [R - 0.3, 0.52], [R - 0.5, 0.24], [1.8, 0.24], [1.35, 0.45], [0.95, 0.85], [0.4, 1.05], [0, 1.08]];
-  p.add(lathe(prof, 22), bronze, mul(tf(0, cy, 0), turnX(Math.PI / 2)));
   // The padded striker, leaning on the gong's lower edge.
   const foot = new Vector3(3.2, 0, 4.2);
   const head = new Vector3(2.5, 3.6, 1.6);
   p.add(tube([[foot.x, foot.y, foot.z], [head.x, head.y, head.z]], 0.25, 0.22, 5, 3), wood);
   p.add(ball(0.85, 10, 7), cloth, along(head.clone().add(new Vector3(-0.15, 0.55, -0.35)), head.clone().sub(foot), [1, 1.2, 1]));
   return p.group();
+}
+
+/** The disc and its two cords, hanging from the beam: what swings when it is rung. */
+function buildGongDisc(): Group {
+  const p = new Parts();
+  const wood = mat(WOOD_DARK, 0.92);
+  const bronze = mat(BRONZE, 0.38);
+  const beam = GONG_BEAM;
+  const cy = GONG_DISC_Y;
+  const R = 4.4;
+  for (const side of [-1, 1]) p.add(tube([[side * 1.6, beam - 0.3, 0], [side * 1.9, cy + R * 0.92, 0]], 0.1, 0.1, 4, 2), wood);
+  // The gong: a round dish with a turned-back rim and a raised centre boss, facing +z.
+  const prof: [number, number][] = [[0, -0.15], [3.9, -0.12], [R, 0.0], [R + 0.1, 0.45], [R - 0.3, 0.52], [R - 0.5, 0.24], [1.8, 0.24], [1.35, 0.45], [0.95, 0.85], [0.4, 1.05], [0, 1.08]];
+  p.add(lathe(prof, 22), bronze, mul(tf(0, cy, 0), turnX(Math.PI / 2)));
+  return p.group();
+}
+
+/** GF step B: the gong for the game's page, in two: the still frame and the disc that swings (both in room units, scaled). */
+export function gongPieces(): { frame: Group; disc: Group } {
+  return { frame: once('gong/frame', buildGongFrame), disc: once('gong/disc', buildGongDisc) };
 }
 
 // ---------- The pulley ----------

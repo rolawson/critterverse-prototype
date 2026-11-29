@@ -71,7 +71,10 @@ export const TREE = { x: 126, z: 12.6, trunk: 7, crownX: 126, crownZ: 42, crownR
  *  animals stay in the Garden and out of the pantry (Rob, 11/28). The gate is shut for now. */
 export const FENCE = { z: 169, x0: 4, x1: 248, high: 8, gate: { x: 126, wide: 16 } } as const;
 
-/** The fishbowl on a stump against a pole in the playroom, off every path (Rob, 11/28: "that fishbowl cant block the path"). */
+/**
+ * The fishbowl on a stump against a pole in the playroom, off every path (Rob, 11/28: "that fishbowl cant block the path").
+ * GF: where it starts; the bowl and its stump move as one with the Move button (`GardenState.bowl.x`, `z`).
+ */
 export const FISHBOWL = { x: 91, z: 23, stand: 6, fish: 2 } as const;
 
 /** The spot at angle `a` (degrees) and radius `r` round the fire (or round another middle). */
@@ -166,8 +169,11 @@ export const WHIMSY = {
     { x: 146, z: 50, y: LEVELS.bed - 3 },
     { x: 67, z: 92, y: 46 },
   ],
-  /** A gong in front of the fire, to its right, out of the way of the walk from the ramp to the pantry. */
-  gong: { x: 157, z: 121 },
+  /**
+   * The gong's first spot, for the mock-up only. GF step B (11/29): the gong is a thing now (world.ts, kind `gong`, at
+   * `GONG_SPOT`), solid by its footprint, moved by the Move button; this stays until the page draws the thing instead.
+   */
+  gong: { x: 210, z: 131 },
   /** A pulley basket from the ground behind the bedroom deck up to it: its post just outside the deck's back edge, by the
    *  back wall, where nobody walks (it stood past the deck's right end, where the slide is now). */
   pulley: { ...polar(300, DECKS.bed.r1 + 4), high: LEVELS.bed + 10 },
@@ -186,12 +192,37 @@ export const WHIMSY_HALF = { stool: 5, gong: 7.2, stump: 4.2, barrel: 4.5, pulle
 /** How much open floor the Hearth leaves between solid things along the paths critters use: two critters' width. */
 export const OPEN_PATH = 24;
 
-/** The whimsy's solid pieces, as round pieces: x, z and how far each reaches. */
+/**
+ * GF (Rob, 11/29: "the fountain should be on the hearth side of the gate", "near the garden", "urn moves to the
+ * fountain"): the Hearth's fountain, out of the pantry, three times as wide (`half` 12 each way, was 4: world.ts
+ * `RoomDef.footprints`), beside the path to the gate, about 48 from it, with `OPEN_PATH` of open floor between it and
+ * every solid piece of the Hearth and the fence (the gong moved to make room). The urn stands beside it, near enough to
+ * fill (`world.fountainFillRange` from its rim), on the side away from the path.
+ */
+export const FOUNTAIN_SPOT = { x: 158, z: 133, half: 12 } as const;
+/**
+ * GF step B: the gong, a thing now, at the courtyard's front right: clear all round (`OPEN_PATH` from every solid piece
+ * and the fence) and in view. Its foot reaches `WHIMSY_HALF.gong` round (its A-frame), its footprint.
+ */
+export const GONG_SPOT = { x: 210, z: 131 } as const;
+export const URN_SPOT = { x: 174, z: 135 } as const;
+/**
+ * GF: the plant (and its fruit, leaves and flower, which start on it), moved off the fountain's spot (it stood at 157,
+ * 137) to the courtyard's front right, under open sky, so it still grows as under a window.
+ */
+export const PLANT_SPOT = { x: 190, z: 150 } as const;
+/** Where they stood in earlier builds (a Hearth saved then has them there: load.ts moves them to the spots above). */
+export const OLD_FOUNTAIN_SPOTS: readonly { x: number; z: number }[] = [{ x: 196, z: 98 }, { x: 210, z: 131 }];
+export const OLD_URN_SPOTS: readonly { x: number; z: number }[] = [{ x: 176, z: 63 }, { x: 194, z: 135 }];
+export const OLD_PLANT_SPOT = { x: 157, z: 137 } as const;
+
+/**
+ * The whimsy's solid pieces, as round pieces: x, z and how far each reaches. (GF: not the fishbowl's stump any more: it
+ * moves with the bowl, so it is solid where the Garden says the bowl is, room.ts `solidsOf`.)
+ */
 export function whimsySolids(): { x: number; z: number; r: number }[] {
   return [
     ...WHIMSY.stools.map((t) => ({ x: t.x, z: t.z, r: WHIMSY_HALF.stool })),
-    { x: WHIMSY.gong.x, z: WHIMSY.gong.z, r: WHIMSY_HALF.gong },
-    { x: FISHBOWL.x, z: FISHBOWL.z, r: WHIMSY_HALF.stump },
     { x: WHIMSY.rainBarrel.x, z: WHIMSY.rainBarrel.z, r: WHIMSY_HALF.barrel },
     { x: WHIMSY.pulley.x, z: WHIMSY.pulley.z, r: WHIMSY_HALF.pulleyPost },
   ];

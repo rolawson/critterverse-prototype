@@ -9,7 +9,7 @@ import { defaultGenome } from './genome.ts';
 import { describeInput, inspect } from './inspect.ts';
 import { asOneCritterSave, boredomPace, canDo, createSim, quietForSleep, visibility, deserialize, deserializeWithNotes, dollBeside, plantGrowRate, restShare, run, serialize, step, thingsInView, upgradeLayout } from './sim.ts';
 import { feelingBalance } from './balance.ts';
-import { appleInstead, noWidening, runUntil, ticks, preH3Layout } from './testkit.ts';
+import { appleInstead, dollBy, noWidening, runUntil, ticks, preH3Layout } from './testkit.ts';
 import type { Critter, Layout, SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, VERBS, currentLayout } from './types.ts';
 import { CLASS_DEFS, PLANT_STAGES, ROOMS, plantFlowerMin, plantStageSec, underWindow } from './world.ts';
@@ -183,6 +183,7 @@ describe('waking up (section 4)', () => {
   it('the doll squeezed wakes it, and the squeak’s fright clears tiredness', () => {
     const s = asleepOnBed(5);
     const t0 = s.critters[0].chem.drives[D('tiredness')];
+    dollBy(s);
     const ev = step(s, [{ type: 'toggle', id: thing(s, 'doll').id }]);
     expect(ev.some((e) => e.type === 'sleep' && !e.asleep)).toBe(true);
     const g = defaultGenome().world;

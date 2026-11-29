@@ -21,6 +21,8 @@ export const CATALOG: SoundDef[] = [
   { id: 'torch-light', family: 'action', pic: 'torch-lit', label: 'Torch lit', loop: false, versions: ['whoomph', 'match', 'puff'], uses: [] },
   { id: 'bounce', family: 'action', pic: 'trampoline', label: 'Trampoline bounce', loop: false, versions: ['boing', 'drum', 'springs'], uses: [] },
   { id: 'slide', family: 'action', pic: 'slide', label: 'Down the slide', loop: false, versions: ['whoosh', 'over the planks', 'soft glide'], uses: [] },
+  // (GF step B, 11/29: the gong, rung by you or a critter.)
+  { id: 'gong', family: 'action', pic: 'gong', label: 'Gong', loop: false, versions: ['warm bong', 'temple gong', 'singing bowl'], uses: [] },
   { id: 'drink', family: 'action', pic: 'urn-full', label: 'Drinks from the urn', loop: false, versions: ['gulps', 'lapping', 'a sip'], uses: [] },
 
   // --- What a thing gives off all the time.

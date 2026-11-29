@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { createSim, step } from './sim.ts';
 import { noDeath } from './testkit.ts';
 import type { SimState, WorldObject } from './types.ts';
-import { CLASS_DEFS, LOW_SHELF, affordanceFor } from './world.ts';
+import { LOW_SHELF, affordanceFor } from './world.ts';
 import { VERBS } from './types.ts';
 import { applyEffect } from './effects.ts';
 import { defaultGenome } from './genome.ts';
@@ -260,7 +260,7 @@ describe('the shuffle bugs', () => {
     expect(eggsOf(s, SHUFFLEBUG).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('a critter jumping on the mound flattens it; a swat hurts a bug and it runs', () => {
+  it('a critter jumping on the mound flattens it; a swat hurts a bug and (GF) it curls up into a rock', () => {
     const s = only(hearth(), 'bugs');
     const m = moundOf(s)!;
     const me = s.critters[0];
@@ -274,7 +274,7 @@ describe('the shuffle bugs', () => {
     const before = b.life!.force!;
     touchedLiving(s, me, b);
     expect(b.life!.force!).toBeCloseTo(before - SHUFFLEBUG.life.hurt, 5);
-    expect(b.life!.act).toBe('flee');
+    expect(b.life!.act).toBe('rock');
   });
 
   it('a critter that eats a bug: a small snack, and the bug dies', () => {
@@ -283,7 +283,8 @@ describe('the shuffle bugs', () => {
     const b = bugs(s)[0];
     me.chem.drives[0] = 0.8;
     const a = affordanceFor(me.genome, 'eat', b)!;
-    expect(a).toBe(CLASS_DEFS['shuffle bug'].affordances.eat);
+    // (GF: the bug's bite is by its state: a running bug is a snack, a rock is hard.)
+    expect(a.note).toBe('ate a shuffle bug');
     applyEffect(s, me, 'eat', b, a, []);
     expect(b.present).toBe(false);
     expect(me.chem.drives[0]).toBeLessThan(0.8);

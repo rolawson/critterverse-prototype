@@ -110,6 +110,9 @@ export const SIM_NOTES: ({ note: string } & SourceWay)[] = [
   { note: 'holding the doll', source: 'Doll', how: 'holding or carrying it' },
   { note: 'holding the ball', source: 'Ball', how: 'holding or carrying it' },
   { note: 'the doll squeaked', source: 'Doll', how: 'a squeak (you press it, or it squeezes the doll)' },
+  // (GF step B, loud.ts: the others hearing the jack pop, and the gong's ring.)
+  { note: 'heard the jack pop', source: 'Jack-in-the-box', how: 'heard it pop' },
+  { note: 'the gong rang', source: 'Gong', how: 'its ring (your button, or a critter hits it)' },
   { note: 'up on the platform', source: 'Floating platform', how: 'being up there' },
   { note: 'fell off the platform (ow!)', source: 'Floating platform', how: 'falling off' },
   // (The high shelf and the ladder, R1, are part of the room, not things: being up there and falling off work as the

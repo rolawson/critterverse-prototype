@@ -20,7 +20,7 @@ import { eachLiving, living, newborn, selectedCritter } from './critters.ts';
 import { decide } from './decide.ts';
 import { tickLow } from './health.ts';
 import { tickFading, tickLearning, tickTraces } from './learning.ts';
-import { tickHolding, tickObjects, tickPerch } from './movement.ts';
+import { keepOutOfThings, tickHolding, tickObjects, tickPerch } from './movement.ts';
 import { buildUpShare, tickSocial } from './pair.ts';
 import { newGlimmer, newObject, newStructure, newStructureZ, newWallSpots } from './room.ts';
 import { tickBareView, tickHand, tickSeen } from './sight.ts';
@@ -161,7 +161,7 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   // (H2b: the fallen fruit going overripe, then gone.)
   tickFruit(s, ev);
   // (GA, GB: the Garden's living things: plants through their phases, animals by their instincts. Only where there is one.)
-  if (s.garden) tickLiving(s);
+  if (s.garden) tickLiving(s, ev);
   // (H2a: the fountain fills the urn by it; the bread box follows whether a loaf is out.)
   tickFountain(s, ev);
   syncBreadBox(s);
@@ -205,6 +205,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   tickTalk(s, commands, ev);
   // (C3a: each learns what the other's face means, from moments they share and what it says.)
   tickFaces(s, ev);
+  // (GF: whatever moved it this tick, never left standing inside a solid thing: the Hearth's big fountain.)
+  eachLiving(s, ev, (me) => keepOutOfThings(s, me));
   s.tick++;
   return ev;
 }

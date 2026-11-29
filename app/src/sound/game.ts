@@ -92,6 +92,7 @@ const THROW_SEC = 0.45;
  * - A feeling at its worst: the alert.
  * - SN part 3: the jack pops (it pushed, hit or picked it up) and is shut; the lamp and the ice box switched; the bread box
  *   gives a loaf; the torch lit, or a flame catching from it; a bounce on the trampoline; a drink from the urn.
+ * - GF step B: the gong rung.
  */
 export function cuesFor(events: SimEvent[], s: SimState): Cue[] {
   const out: Cue[] = [];
@@ -170,6 +171,10 @@ export function cuesFor(events: SimEvent[], s: SimState): Cue[] {
         break;
       case 'fell':
         land('bed', me.pet.x, e.onBed ? 0.35 : 0.75);
+        break;
+      case 'rang':
+        // (GF step B: the gong, rung by you or by a critter hitting it, where it stands.)
+        out.push({ id: 'gong', group: 'things', x: s.objects.find((o) => o.id === e.id)?.x ?? thingX('gong'), extras: {}, delay: 0 });
         break;
     }
   }

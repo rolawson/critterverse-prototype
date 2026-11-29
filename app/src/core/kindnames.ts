@@ -49,4 +49,8 @@ export const KIND_NAMES: Record<KindName, string> = {
   shufflebug: 'Shuffle bug',
   egg: 'Egg',
   mound: 'Mound',
+  // GF: the fence's gate.
+  gate: 'Gate',
+  // GF step B: the gong.
+  gong: 'Gong',
 };

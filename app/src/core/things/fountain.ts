@@ -12,7 +12,7 @@ import { freshness } from '../mind.ts';
 import type { Critter, SimEvent, SimState } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import { secToTicks } from '../base.ts';
-import { setState, worldGenome } from '../room.ts';
+import { fountainRim, setState, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
 import { getUsedTo, usedTo } from '../used.ts';
 
@@ -20,14 +20,14 @@ import { getUsedTo, usedTo } from '../used.ts';
 export const FOUNTAIN_SOUND = 'the fountain\'s sound';
 
 /**
- * The fountain fills the urn standing by it (within `fountainFillRange` steps, on the same level, not in anyone's paws or
+ * The fountain fills the urn standing by it (within `fountainFillRange` steps of its rim, GF: room.ts `fountainRim`, on the same level, not in anyone's paws or
  * your hand): a drink every `fountainFillSec / urnDrinks` seconds until it is full. Full, it catches the eye.
  */
 export function tickFountain(s: SimState, ev: SimEvent[]): void {
   const w = worldGenome(s).world;
   const urn = s.objects.find((o) => o.kind === 'urn');
   if (!urn) return;
-  const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && apart(o, urn) <= w.fountainFillRange);
+  const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && apart(o, urn) - fountainRim(s) <= w.fountainFillRange);
   // (HC, Rob 11/23: in your hand, held by it, it fills sooner, and a full urn gone warm is swapped for fresh.)
   const yours = s.youHold === urn.id;
   const held = s.critters.some((c) => !c.pet.dead && c.pet.holding === urn.id);
@@ -69,7 +69,7 @@ export function tickFountain(s: SimState, ev: SimEvent[]): void {
 export function tickFountainSound(s: SimState, me: Critter): void {
   if (me.pet.asleep || me.pet.dead) return;
   const w = me.genome.world;
-  const near = s.objects.some((o) => o.kind === 'fountain' && o.present && apart(o, me.pet) <= nearRangeOf('fountain', w.fountainSoundRange));
+  const near = s.objects.some((o) => o.kind === 'fountain' && o.present && apart(o, me.pet) - fountainRim(s) <= nearRangeOf('fountain', w.fountainSoundRange));
   if (!near) return;
   const f = freshness(me.genome, usedTo(me, FOUNTAIN_SOUND));
   driftChanges(me, nearbyChanges('fountain', { tiredness: w.fountainDrowsyPerSec }), f / TICK_HZ);

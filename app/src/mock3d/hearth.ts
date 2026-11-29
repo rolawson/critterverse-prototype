@@ -1246,10 +1246,11 @@ export function buildHearth(opts: HearthOptions = {}): Group {
       bins.crown.add(lumpy(new SphereGeometry(1, 16, 10), 0.07, 3.2, k), (p, n, out) => lit(leaf, own + n.y * 0.07 + 0.03 * wave(p.x, p.z), out), tf(l.x, l.y, l.z, 0, hash(k) * 6, 0, [l.r, l.v, l.r]));
     });
 
-    // The fishbowl's stump in the playroom, against a pole: bark round, a pale cut top.
+    // The fishbowl's stump in the playroom, against a pole: bark round, a pale cut top. (GF: on the game's page the bowl
+    // and its stump move together, so the game draws its own: `stump` below.)
     const s = FISHBOWL;
     const cut = new Color(CUT);
-    bins.bark.add(
+    if (!opts.gameDraws) bins.bark.add(
       lathe(smooth([[0, -0.3], [STUMP_R, -0.3], [3.9, 0.7], [3.5, 2], [3.4, s.stand - 0.6], [3.2, s.stand], [0, s.stand]], 12), 16),
       (p, n, out) => (n.y > 0.8 && p.y > s.stand - 0.4 ? lit(cut, -0.12 * smoothstep(2.2, 0.4, Math.hypot(p.x - s.x, p.z - s.z)), out) : barkPaint(p, n, out)),
       tf(s.x, 0, s.z),
@@ -1415,12 +1416,14 @@ function dress(hearth: Group, gameDraws: boolean): Box[] {
       hearth.add(g);
       low.push(g);
     });
-    // The gong, facing the fire.
-    const gg = gong();
-    place(gg, w.gong.x, w.gong.z, FLAG_TOP);
-    gg.rotation.y = Math.atan2(COURT.cx - w.gong.x, COURT.cz - w.gong.z);
-    hearth.add(gg);
-    low.push(gg);
+    // The gong, facing the fire. (GF step B: on the game's page it is a thing the game draws where the rules have it.)
+    if (!gameDraws) {
+      const gg = gong();
+      place(gg, w.gong.x, w.gong.z, FLAG_TOP);
+      gg.rotation.y = Math.atan2(COURT.cx - w.gong.x, COURT.cz - w.gong.z);
+      hearth.add(gg);
+      low.push(gg);
+    }
 
     // The pulley just past the bedroom deck's right end, its arm out over the pantry floor beside the deck's end.
     const pu = pulley(w.pulley.high);
@@ -1504,3 +1507,4 @@ function puppetState(word: string): PuppetState {
   if ((STATES as readonly string[]).includes(word)) return word as PuppetState;
   return 'content';
 }
+

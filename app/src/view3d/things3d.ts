@@ -22,6 +22,7 @@ import { WORKS } from './shapes-works.ts';
 import { GARDEN_SHAPES } from './garden3d.ts';
 
 export type { Thing3D } from './kit3d.ts';
+import { gong } from './gong3d.ts';
 
 // --- The candle: a brass dish, a pale wax stick with a drip down it, a wick, and a flame when it is lit. ----------------
 
@@ -428,4 +429,4 @@ function cauldron(): Thing3D {
 }
 
 /** The things that are shapes, by kind. The rest are still cards. */
-export const SHAPES: Partial<Record<string, () => Thing3D>> = { candle, soup, jambox, plant, cauldron, ...WORKS, ...TOYS, ...FOOD, ...GARDEN_SHAPES };
+export const SHAPES: Partial<Record<string, () => Thing3D>> = { candle, soup, jambox, plant, cauldron, ...WORKS, ...TOYS, ...FOOD, ...GARDEN_SHAPES, gong };

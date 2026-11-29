@@ -13,7 +13,7 @@ import type { Critter, SimEvent, SimState, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import { givesOffPull, sensesOf } from './world.ts';
 import { BOREDOM } from './base.ts';
-import { livedSpan, objectOfClass, rolling, upHigh, worldGenome } from './room.ts';
+import { livedSpan, objectOfClass, rimOf, rolling, upHigh, worldGenome } from './room.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { lightPull, lightWidens } from './things/light.ts';
 import { usedTo } from './used.ts';
@@ -123,13 +123,16 @@ export function visibility(s: SimState, me: Critter, obj: WorldObject): number {
   const senses = sensesOf(obj.cls);
   // (H2a: a thing whose moving and sound carry only so far, the fountain, gives off nothing beyond that. Being moved
   // still catches the eye.)
-  const gives = !senses.within || apart(obj, me.pet) <= senses.within(me.genome);
+  const gives = !senses.within || apart(obj, me.pet) - rimOf(s, obj) <= senses.within(me.genome);
   // (LK: the other critter's moving catches its eye less each time it has seen it set off lately.)
-  const moved = (rolling(obj) || (senses.moves && gives) ? b.movementPull : 0) * (obj.kind === 'critter' ? movingCatch(me) : 1);
+  // (GF: a shuffle bug curled up into a rock moves not at all: it catches no eye by moving.)
+  const moved = (rolling(obj) || (senses.moves && gives && !obj.life?.rock) ? b.movementPull : 0) * (obj.kind === 'critter' ? movingCatch(me) : 1);
   let v = b.proximityPull * near + moved + (gives ? givesOffPull(me.genome, senses) : 0);
   v += lightPull(s, me, obj);
-  if (obj.kind === 'doll' && me.pet.squeakAt >= 0) {
-    v += w.squeakDrawsEye * Math.pow(0.5, (s.tick - me.pet.squeakAt) / TICK_HZ / Math.max(0.1, w.squeakHalfLifeSec));
+  // (GF step B: a loud sound it heard, the doll's squeak among them, catches its eye as much as it was near, fading.)
+  const heard = me.pet.heard;
+  if (heard && heard.id === obj.id && heard.pull > 0) {
+    v += heard.pull * Math.pow(0.5, (s.tick - heard.at) / TICK_HZ / Math.max(0.1, w.squeakHalfLifeSec));
   }
   // Something that just happened to it: dropped, thrown, popped, filled, bounced on, music started (twelfth pass).
   v += catchLeft(s, me.genome, obj);

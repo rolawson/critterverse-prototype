@@ -1,17 +1,32 @@
 // Fences (GA): a low fence across a room at one depth, that a critter can't step over and only goes through by a gap in
-// it (the Hearth's fence between the courtyard and the Garden, its gate open). Room data (`RoomDef.fences`). Animals climb
-// fences, so this is for critters only. A room without the field has none, and nothing here changes anything there.
+// it (the Hearth's fence between the courtyard and the Garden). Room data (`RoomDef.fences`). GF (11/29): a gap can be a
+// gate's, open only while the gate is (`fencesOf`), and the shuffle bugs keep to fences as critters do (Rob: "Gate should
+// block shufflebugs from climbing over"); fliers will fly over. A room without the field has none, and nothing here
+// changes anything there.
 
 import type { Spot } from './place.ts';
 import { depthOf } from './place.ts';
+import type { KindName, SimState } from './types.ts';
 
 export interface Fence {
   /** Its depth, and from where to where along the room it runs. */
   z: number;
   x0: number;
   x1: number;
-  /** The gaps in it (a gate standing open), from where to where along it. */
-  gaps: readonly { x0: number; x1: number }[];
+  /** The gaps in it, from where to where along it. `gate`: the gap is that kind of thing's (the gate), open only while it is. */
+  gaps: readonly { x0: number; x1: number; gate?: KindName }[];
+}
+
+/**
+ * The room's fences as they stand now (GF): a gap whose gate is shut or locked is no gap. With every gate open (or none),
+ * the room's own fences, the very same list.
+ */
+export function fencesOf(s: SimState, fences: readonly Fence[] | undefined): readonly Fence[] | undefined {
+  if (!fences) return undefined;
+  const shut = (g: Fence['gaps'][number]): boolean =>
+    !!g.gate && s.objects.some((o) => o.kind === g.gate && o.state !== 'open' && o.x >= g.x0 && o.x <= g.x1);
+  if (!fences.some((f) => f.gaps.some(shut))) return fences;
+  return fences.map((f) => ({ ...f, gaps: f.gaps.filter((g) => !shut(g)) }));
 }
 
 /** How far into a gap, from each side post, a critter's middle has to be to go through (about a body's half). */

@@ -16,7 +16,7 @@ import { critterById, eachLiving, living, scheduleRedecide, selectedCritter, tag
 import { exert, finishAction } from './effects.ts';
 import type { Spot } from './place.ts';
 import { apart, depthOf, span, spotOf, toward } from './place.ts';
-import { atEdge, clampDepth, clampRoom, footprintOf, groundSolids, insideFootprint, ladderFoot, ladderReaches, ladderTop, ladderTopX, onArea, nearerEnd, offSurface, onMat, onSurfaceX, perchOf, putOnFloor, putOnSurface, rolling, roomDepth, roomWidth, setDepth, settleUp, stopRolling, surfaceOf, worldGenome } from './room.ts';
+import { atEdge, clampDepth, clampRoom, footprintOf, groundSolids, insideFootprint, ladderFoot, ladderReaches, ladderTop, ladderTopX, onArea, nearerEnd, offSurface, onMat, onSurfaceX, perchOf, putOnFloor, putOnSurface, rolling, roomDepth, roomWidth, setDepth, settleUp, solidsOf, stopRolling, surfaceOf, worldGenome } from './room.ts';
 import { blamePlace, cameDownFrom, cautionWalk } from './caution.ts';
 import { COMES, dropGesture } from './gesture.ts';
 import { catchEye, inSight, showThing } from './sight.ts';
@@ -25,7 +25,7 @@ import { affordanceFor } from './things/affordance.ts';
 import { landed, placed } from './things/glimmers.ts';
 import { plantAtWindow } from './things/plant.ts';
 import { rampDistance, rampLength, rampSpot } from './ramp.ts';
-import { fenceVia, keepFenceSide } from './fences.ts';
+import { fenceVia, fencesOf, keepFenceSide } from './fences.ts';
 import { asCircles, clearOf, exitAlong, inAnySolid, insideSolid } from './solids.ts';
 import type { Surface } from './room.ts';
 
@@ -294,7 +294,7 @@ function rollOverFloor(s: SimState, o: WorldObject, friction: number): void {
   }
   // (GA: off a fence, outside its gaps, as off a wall: the ball stays in the courtyard unless it rolls through the gate.)
   if (r.fences) {
-    const kept = keepFenceSide(r.fences, { x: o.x, z: depthOf(o) }, { x: o.x, z });
+    const kept = keepFenceSide(fencesOf(s, r.fences), { x: o.x, z: depthOf(o) }, { x: o.x, z });
     if (kept.z !== z) {
       z = depthOf(kept);
       vz = -vz * BOUNCE_KEEP;
@@ -362,7 +362,7 @@ function rollOverDeck(s: SimState, o: WorldObject, area: NonNullable<Surface['ar
   let vz = o.vz ?? 0;
   const x = o.x + o.vx / TICK_HZ;
   const z = depthOf(o) + vz / TICK_HZ;
-  const p = onArea(area, ROOMS[s.room].solids, x, z);
+  const p = onArea(area, solidsOf(s), x, z);
   const nx0 = p.x - x;
   const nz0 = p.z - z;
   const n = Math.hypot(nx0, nz0);
@@ -415,7 +415,9 @@ export function standSpot(s: SimState, me: Critter, obj: WorldObject, verb: Verb
   const dist = apart(at, here);
   // (Which way the thing is from it: standing off is back along that line.)
   const way = toward(here, at);
-  const off = (by: number): Spot => floorSpot(s, at.x - way.x * by, depthOf(at) - way.z * by);
+  // (GF: and never inside another solid thing's footprint: the urn stood off on the fountain's far side is reached from
+  // its rim.)
+  const off = (by: number): Spot => outOfThings(s, floorSpot(s, at.x - way.x * by, depthOf(at) - way.z * by), obj);
   // The other critter: beside it, never on top of it (C1a), whatever it does to it.
   if (obj.kind === 'critter') return off(me.genome.social.meetApart);
   // (RR: off a solid thing, at least at its edge along the way it comes, but never beyond its reach.)
@@ -424,7 +426,9 @@ export function standSpot(s: SimState, me: Critter, obj: WorldObject, verb: Verb
   // (HH: a thing inside a solid piece of the room, the cauldron in the fire ring, is stood off at the piece's edge.)
   const solids = groundSolids(s);
   const piece = solids.length ? exitAlong(solids, at, { x: -way.x, z: -way.z }) : 0;
-  const clear = (by: number): number => (piece > 0 ? Math.min(reach, Math.max(by, piece)) : f ? Math.min(reach, Math.max(by, 1 / Math.hypot(way.x / f.along, way.z / f.deep) + STAND_GAP)) : by);
+  // (GF: never inside a thing's own footprint, however big it is: the Hearth's fountain is wider than a critter's reach,
+  // so it stands at its rim, and acts on it from there. A footprint inside its reach, as before.)
+  const clear = (by: number): number => (piece > 0 ? Math.min(reach, Math.max(by, piece)) : f ? Math.max(Math.min(reach, by), 1 / Math.hypot(way.x / f.along, way.z / f.deep) + STAND_GAP) : by);
   // "Come" means right up close, even if it was already within reach.
   if (verb === 'come') return off(clear(reach * me.genome.body.comeStandOff));
   if (dist <= reach) return here;
@@ -441,7 +445,7 @@ function standOnArea(s: SimState, me: Critter, area: NonNullable<Surface['area']
   if (needsRampDown(s, me, obj, verb)) return downTop(s, me);
   if (obj.on !== me.pet.perch || obj.id === me.pet.holding) return here;
   const at = { x: obj.x, z: depthOf(obj) };
-  const on = (x: number, z: number): Spot => onArea(area, ROOMS[s.room].solids, x, z);
+  const on = (x: number, z: number): Spot => onArea(area, solidsOf(s), x, z);
   if (verb === 'climb') return here;
   if ((verb === 'rest' || verb === 'sleep') && (CLASSES[obj.cls] === 'bed' || CLASSES[obj.cls] === 'doll')) return on(at.x, at.z);
   if (affordanceFor(s, me, verb, obj)?.onIt) return on(at.x, at.z);
@@ -492,7 +496,7 @@ export function walkToward(s: SimState, me: Critter, x: number, z: number = dept
   const area = perch?.area;
   if (area) {
     // (HH: anywhere on a floor with an area, off what rises through it.)
-    const to = onArea(area, ROOMS[s.room].solids, x, z);
+    const to = onArea(area, solidsOf(s), x, z);
     x = to.x;
     z = to.z;
   } else if (perch) {
@@ -517,20 +521,21 @@ export function walkToward(s: SimState, me: Critter, x: number, z: number = dept
     // (RR: across the floor. It faces the way it goes along the room; straight toward you or away, the way it faced.)
     const d = Math.hypot(dx, dz);
     // (GA: across a fence only by its gap: first to the gap, when the straight way crosses it elsewhere.)
-    const via = perch ? undefined : fenceVia(ROOMS[s.room].fences, pet, { x, z });
+    const via = perch ? undefined : fenceVia(fencesOf(s, ROOMS[s.room].fences), pet, { x, z });
     const go = perch ? { x: dx / d, z: dz / d } : via ? steer(s, me, via.x, depthOf(via)) : steer(s, me, x, z);
     const was = { x: pet.x, z: depthOf(pet) };
     if (Math.abs(go.x) > 1e-9) pet.facing = go.x > 0 ? 1 : -1;
     if (area) {
       // (HH: a step across the area, kept on it.)
-      const p = onArea(area, ROOMS[s.room].solids, pet.x + go.x * stepSize, depthOf(pet) + go.z * stepSize);
+      const p = onArea(area, solidsOf(s), pet.x + go.x * stepSize, depthOf(pet) + go.z * stepSize);
       pet.x = p.x;
       pet.z = p.z;
     } else {
       pet.x = clampRoom(s, pet.x + go.x * stepSize);
       setDepth(s, pet, perch ? z : clampDepth(s, depthOf(pet) + go.z * stepSize));
       if (!perch) keepOffSolids(s, pet, x, z);
-      if (!perch && ROOMS[s.room].fences) setDepth(s, pet, depthOf(keepFenceSide(ROOMS[s.room].fences, was, pet)));
+      if (!perch) keepOffThings(s, me, x, z);
+      if (!perch && ROOMS[s.room].fences) setDepth(s, pet, depthOf(keepFenceSide(fencesOf(s, ROOMS[s.room].fences), was, pet)));
     }
   }
   // (Walking is effort a unit, and carrying something more on top: the body's rows, through its converter.)
@@ -548,6 +553,53 @@ function keepOffSolids(s: SimState, pet: Spot, gx: number, gz: number): void {
   const c = clearOf(solids, pet.x, depthOf(pet), (x, z) => x === clampRoom(s, x) && z === clampDepth(s, z));
   pet.x = clampRoom(s, c.x);
   setDepth(s, pet, clampDepth(s, depthOf(c)));
+}
+
+/**
+ * GF: after everything that moved it this tick (a walk, being jostled by the other), a critter on the ground is never
+ * inside a solid thing's footprint (not one it steps up onto): out to its edge. The Hearth's fountain is wider than a
+ * critter's reach, so nothing else kept it out.
+ */
+export function keepOutOfThings(s: SimState, me: Critter): void {
+  if (!(roomDepth(s) > 0) || me.pet.perch !== FLOOR || me.pet.dead) return;
+  const p = outOfThings(s, { x: me.pet.x, z: depthOf(me.pet) }, undefined);
+  if (p.x === me.pet.x && depthOf(p) === depthOf(me.pet)) return;
+  me.pet.x = p.x;
+  setDepth(s, me.pet, depthOf(p));
+}
+
+/** GF: a spot inside a solid thing's footprint (not `but`, nor one it steps up onto) moved out to its edge, nearest way. */
+function outOfThings(s: SimState, p: Spot, but: WorldObject | undefined): Spot {
+  if (!(roomDepth(s) > 0)) return p;
+  for (const o of s.objects) {
+    const f = o === but ? undefined : footprintOf(s, o);
+    if (!f || f.top !== undefined || !insideFootprint(o, f, p.x, depthOf(p))) continue;
+    const dx = p.x - o.x;
+    const dz = depthOf(p) - depthOf(o);
+    const n = Math.hypot(dx / f.along, dz / f.deep);
+    const [ux, uz] = n > 1e-9 ? [dx / n, dz / n] : [f.along, 0];
+    return floorSpot(s, o.x + ux * (1 + STAND_GAP / Math.max(f.along, f.deep)), depthOf(o) + uz * (1 + STAND_GAP / Math.max(f.along, f.deep)));
+  }
+  return p;
+}
+
+/**
+ * GF: nor inside a solid thing's footprint (the Hearth's big fountain, the gong), unless the goal is inside it (it may
+ * walk in to that) or the thing is one it steps up onto: out to its edge, along the line from its middle.
+ */
+function keepOffThings(s: SimState, me: Critter, gx: number, gz: number): void {
+  const pet = me.pet;
+  for (const o of s.objects) {
+    const f = footprintOf(s, o);
+    if (!f || f.top !== undefined || o.id === pet.holding) continue;
+    if (!insideFootprint(o, f, pet.x, depthOf(pet)) || insideFootprint(o, f, gx, gz)) continue;
+    const dx = pet.x - o.x;
+    const dz = depthOf(pet) - depthOf(o);
+    const n = Math.hypot(dx / f.along, dz / f.deep);
+    const [ux, uz] = n > 1e-9 ? [dx / n, dz / n] : [f.along, 0];
+    pet.x = clampRoom(s, o.x + ux * 1.001);
+    setDepth(s, pet, clampDepth(s, depthOf(o) + uz * 1.001));
+  }
 }
 
 /** Something in the way of a walk (RR): an ellipse round a middle, half its size each way. */
@@ -633,7 +685,7 @@ function steer(s: SimState, me: Critter, gx: number, gz: number): { x: number; z
     return best;
   };
   // (HH: a room's solid pieces come as chains of circles, so round them takes more hops than round a thing or two.)
-  const hops = ROOMS[s.room].solids ? 48 : 6;
+  const hops = solidsOf(s) ? 48 : 6;
   const first = firstIn(0, Infinity);
   if (!first) {
     if (me.pet.round !== undefined) delete me.pet.round;

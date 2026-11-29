@@ -303,6 +303,9 @@ describe('C1a: affinity (MC3)', () => {
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
       const s = pair(seed, swatty);
       for (let t = 0; t < ticks(600) && seen < 3; t++) {
+        // (GF step B: the doll's squeak no longer upsets the whole room, which was what set them swatting; keep them
+        // upset, 0.7, so they do.)
+        if (t % 50 === 0) for (const c of s.critters) c.chem.drives[DRIVES.indexOf('distress')] = Math.max(c.chem.drives[DRIVES.indexOf('distress')], 0.7);
         const before = s.critters.map((c) => ({
           a: c.social.affinity,
           pain: c.chem.drives[DRIVES.indexOf('pain')],

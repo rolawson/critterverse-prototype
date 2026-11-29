@@ -877,3 +877,14 @@ export function asVersion16Save(s: SimState): string {
   (copy as { layout: unknown }).layout = old;
   return JSON.stringify(copy);
 }
+
+/**
+ * GF step B: the doll's squeak is loud (loud.ts), heard to `LOUDS.squeak.reach` and frightening only within its `close`.
+ * For a test about the squeak itself, put the doll right by the critter (on the floor, `by` along x) before squeezing.
+ */
+export function dollBy(s: SimState, me: Critter = s.critters[0], by = 4): WorldObject {
+  const doll = s.objects.find((o) => o.kind === 'doll' && o.present)!;
+  doll.x = me.pet.x + by;
+  if (me.pet.z !== undefined) doll.z = me.pet.z;
+  return doll;
+}

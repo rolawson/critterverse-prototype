@@ -7,7 +7,7 @@ import type { Spot } from './place.ts';
 import { apart, depthOf } from './place.ts';
 import type { Critter, KindName, RoomName, SimState, WorldObject } from './types.ts';
 import type { PieceName, RoomDef, Structure } from './world.ts';
-import { alongArc, arcSpanX, polar, radiusOf } from './hearth.ts';
+import { FISHBOWL, WHIMSY_HALF, alongArc, arcSpanX, polar, radiusOf } from './hearth.ts';
 import { rampLength, rampSpot } from './ramp.ts';
 import type { Solid } from './solids.ts';
 import { clearOf, holderAt, inAnySolid, solidsAt } from './solids.ts';
@@ -47,7 +47,7 @@ export function putOnFloor(s: SimState, o: Spot, x: number, z: number | undefine
   o.x = clampRoom(s, x);
   setDepth(s, o, clampDepth(s, z ?? depthOf(o)));
   // (HH: never inside a solid piece of the room: at the nearest clear floor.)
-  const solids = solidsAt(ROOMS[s.room].solids, 'ground');
+  const solids = solidsAt(solidsOf(s), 'ground');
   if (solids.length && inAnySolid(solids, o.x, depthOf(o))) {
     // (A thing the piece holds, the cauldron in the fire ring, goes to its middle, as at setup.)
     const holder = 'kind' in o && typeof o.kind === 'string' ? holderAt(solids, o.kind, o.x, depthOf(o)) : undefined;
@@ -62,9 +62,46 @@ export function putOnFloor(s: SimState, o: Spot, x: number, z: number | undefine
   }
 }
 
+/** GF: the solid pieces of the room as they stand now: its own, and the fishbowl's stump where the bowl is (it moves). */
+const solidsMemo = new Map<string, readonly Solid[]>();
+export function solidsOf(s: SimState): readonly Solid[] | undefined {
+  const own = ROOMS[s.room].solids;
+  if (!own || !s.garden) return own;
+  const { x, z } = bowlSpot(s);
+  const key = `${s.room}:${x}:${z}`;
+  let out = solidsMemo.get(key);
+  if (!out) {
+    out = [...own, { shape: 'round', x, z, r: WHIMSY_HALF.stump }];
+    if (solidsMemo.size > 64) solidsMemo.clear();
+    solidsMemo.set(key, out);
+  }
+  return out;
+}
+
+/**
+ * GF: how much further the fountain's rim is from its middle in this room than in the Room (the Hearth's is three times as
+ * wide: 8 more). Its reach numbers (sound, lull, filling) are the same everywhere, counted from its rim, so the urn and
+ * the can fill as near its edge as they did; 0 in every room but the Hearth, which runs as it always did.
+ */
+export function fountainRim(s: SimState): number {
+  const base = FOOTPRINTS.fountain?.along ?? 0;
+  return (ROOMS[s.room].footprints?.fountain?.along ?? base) - base;
+}
+
+/** GF: how much further this thing's rim is than its reach numbers count from (the Hearth's big fountain's 8; else 0). */
+export function rimOf(s: SimState, o: { kind?: string }): number {
+  return o.kind === 'fountain' ? fountainRim(s) : 0;
+}
+
+/** GF: where the fishbowl and its stump stand: the Garden's, or the stump's first spot (a save from before GF). */
+export function bowlSpot(s: SimState): { x: number; z: number } {
+  const b = s.garden?.bowl;
+  return { x: b?.x ?? FISHBOWL.x, z: b?.z ?? FISHBOWL.z };
+}
+
 /** The solid pieces of the room on the ground (HH), for walking round and for where a thing comes to rest. None in most rooms. */
 export function groundSolids(s: SimState): readonly Solid[] {
-  return solidsAt(ROOMS[s.room].solids, 'ground');
+  return solidsAt(solidsOf(s), 'ground');
 }
 
 /**
@@ -160,7 +197,7 @@ export function surfaceOf(s: SimState, id: number): Surface | undefined {
 export function putOnSurface(s: SimState, surface: Surface, o: Spot, x: number, z: number = depthOf(o)): void {
   // (HH: on a floor with an area, anywhere on it: at its own depth, inside the area.)
   if (surface.area) {
-    const p = onArea(surface.area, ROOMS[s.room].solids, x, z);
+    const p = onArea(surface.area, solidsOf(s), x, z);
     o.x = p.x;
     o.z = p.z;
     return;
@@ -301,7 +338,8 @@ export function standOnUnder(s: SimState, o: WorldObject): WorldObject | undefin
  * and not in your hand or a critter's paws. Its footprint if it is.
  */
 export function footprintOf(s: SimState, o: WorldObject): Footprint | undefined {
-  const f = FOOTPRINTS[o.kind];
+  // (GF: this room's own size for it, where it has one: the Hearth's big fountain.)
+  const f = ROOMS[s.room].footprints?.[o.kind] ?? FOOTPRINTS[o.kind];
   if (!f || !(roomDepth(s) > 0) || !o.present || o.on !== FLOOR || o.id === s.youHold) return undefined;
   if (s.critters.some((c) => c.pet.holding === o.id)) return undefined;
   return f;

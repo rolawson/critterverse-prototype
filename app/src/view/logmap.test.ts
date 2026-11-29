@@ -78,6 +78,23 @@ const SAMPLES: Record<SimEvent['type'], SimEvent[]> = {
     { type: 'moved', tick: T, kind: 'jack', x: 3, on: false },
   ],
   pieceMoved: [{ type: 'pieceMoved', tick: T, piece: 'ladder', x: 4 }],
+  // (GF.)
+  poured: [
+    { type: 'poured', tick: T, x: 3, z: 4, by: 'you', wet: true, cooled: [], doused: [], puddle: false },
+    { type: 'poured', tick: T, x: 3, z: 4, by: 'you', wet: false, cooled: [0], doused: [], puddle: false },
+    { type: 'poured', tick: T, x: 3, z: 4, by: 'you', wet: false, cooled: [], doused: [7], puddle: false },
+    { type: 'poured', tick: T, x: 3, z: 4, by: 1, wet: false, cooled: [], doused: [], puddle: true },
+  ],
+  gate: [
+    { type: 'gate', tick: T, state: 'open', by: 'you' },
+    { type: 'gate', tick: T, state: 'shut', by: 'you' },
+    { type: 'gate', tick: T, state: 'locked', by: 'you' },
+    { type: 'gate', tick: T, state: 'open', by: 1 },
+  ],
+  bowlMoved: [{ type: 'bowlMoved', tick: T, x: 40, z: 200 }],
+  // (GF step B.)
+  rang: [{ type: 'rang', tick: T, id: 9, by: 'you' }, { type: 'rang', tick: T, id: 9, by: 1, who: 1 }],
+  gongMoved: [{ type: 'gongMoved', tick: T, id: 9, x: 200, z: 130 }],
   unseen: [{ type: 'unseen', tick: T, kind: 'lamp', who: 0 }],
   grew: ['sprout', 'seedling', 'leafy', 'bud', 'flower', 'one fruit', 'two fruit', 'one fruit left', 'spent'].map((stage) => ({ type: 'grew', tick: T, stage }) as SimEvent),
   watered: [{ type: 'watered', tick: T, by: 'you' }, { type: 'watered', tick: T, by: 'it', who: 0 }],

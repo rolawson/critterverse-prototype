@@ -19,7 +19,11 @@
 
 import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import { TICK_HZ, canGoInIcebox, inIcebox, living, meaningOf } from '../core/index.ts';
-import { ROLLS, canGoOnHighFloor, canGoOnWall } from '../core/world.ts';
+import { ROLLS, UNMOVABLE, canGoOnHighFloor, canGoOnWall } from '../core/world.ts';
+import { bowlFits, floorFits } from '../core/living/actions.ts';
+import { WHIMSY_HALF } from '../core/hearth.ts';
+import { solidsOf } from '../core/room.ts';
+import { solidsAt } from '../core/solids.ts';
 import { COURT } from '../core/hearth.ts';
 import { PLACE } from '../mock3d/layout.ts';
 import type { SimState } from '../core/index.ts';
@@ -43,10 +47,10 @@ import { ACTIONS, LOW_STATES, STATES, drawPuppet } from '../view/puppet.ts';
 import type { PuppetAction, PuppetPose, PuppetState } from '../view/puppet.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
-import { makeItemButtons } from './items3d.ts';
+import { lifeBarHtml, makeItemButtons } from './items3d.ts';
 import { BOWL_TARGET, gardenDraws } from './garden3d.ts';
 import { catchUpWhileClosed, gardenView, livingThings } from '../core/living/index.ts';
-import { GARDEN_THINGS, WETNESS } from '../core/living/kinds.ts';
+import { GARDEN_THINGS } from '../core/living/kinds.ts';
 import { apartFrom } from '../core/place.ts';
 import { step as stepSim } from '../core/index.ts';
 import { buildRoom } from './room3d.ts';
@@ -368,6 +372,8 @@ function start(): void {
         // Odd." To come back, in a form that explains itself, when the buttons and bars are redone.)
         if (SHOW_UNSEEN && e.type === 'unseen' && (typeof e.who !== 'number' || e.who === f.state.selected)) unseen = { kind: e.kind, until: performance.now() + 2500 };
       }
+      // (GF: the can's pour, for the room's picture of it.)
+      if (f.events.length) room?.heard(f.events);
       sound.frame(f, camera, target.z, mode !== 'room' || pausedNow);
       // The bars are the selected critter's, as in the flat game.
       if (f.ticked && f.state.critters.length) {
@@ -637,8 +643,23 @@ function start(): void {
   const thingOpen = (): SimState['objects'][number] | undefined => (open?.kind === 'thing' ? latest?.objects.find((o) => o.id === open!.id) : undefined);
   bPat.addEventListener('click', () => {
     if (open?.kind === 'critter') client.send({ type: 'pat', who: open.id });
+    // (GF: a tapped shuffle bug has Pat too, the same drawing: it curls up into a rock.)
+    else if (thingOpen()?.kind === 'shufflebug') client.send({ type: 'patBug', id: open!.id });
     stay();
   });
+  // GF: a tapped fish's or bug's life force (an outline that empties) and its phase (egg, young, adult), under it.
+  const lifeBar = document.createElement('div');
+  lifeBar.className = 'lifebar';
+  lifeBar.hidden = true;
+  taps.append(lifeBar);
+  let lifeKey = '';
+  // GF: on a Mac, a soft light outline round the thing or critter under the pointer (phones have no hover).
+  const hoverMark = document.createElement('div');
+  hoverMark.className = 'hovermark';
+  hoverMark.hidden = true;
+  taps.append(hoverMark);
+  const canHover = window.matchMedia('(hover: hover) and (pointer: fine)');
+  let hoverAt: { x: number; y: number } | null = null;
   bScold.addEventListener('click', () => {
     if (open?.kind === 'critter') client.send({ type: 'scold', who: open.id });
     stay();
@@ -754,6 +775,9 @@ function start(): void {
     // (Squarely on a thing: a press beside it is a tap, or the start of a slide over the floor.)
     if (!pick || pick.hit.kind !== 'thing' || pick.score > 0.8) return null;
     const t = pick.hit;
+    // (GF: the goldfish never leaves its bowl and the gate hangs in the fence: a drag on either turns the view.)
+    const kind = t.id === BOWL_TARGET ? null : latest?.objects.find((o) => o.id === t.id)?.kind;
+    if (!kind || UNMOVABLE.includes(kind)) return null;
     const box = wrap.getBoundingClientRect();
     const foot = onScreen(t.x, t.foot, t.z);
     return { id: t.id, off: t.y - t.foot, dx: foot.x - (clientX - box.left), dy: foot.y - (clientY - box.top), r: clamp(t.r * 0.8, 0.35, 1.2), land: null, sentAt: 0, sentX: NaN, sentZ: NaN, trail: [] };
@@ -957,8 +981,8 @@ function start(): void {
     else if (land.into?.kind === 'bowl') client.send({ type: 'topUp' });
     // (A seed or an egg put down on the ground: planted there, as the rules have it.)
     else if (land.onto === null && (kindNow?.kind === 'seed' || kindNow?.kind === 'egg')) client.send({ type: 'plant', id: g.id, x, z });
-    // (The full can put down in the Garden: poured there, on every planted spot near it.)
-    else if (land.onto === null && kindNow?.kind === 'can' && kindNow.state === 'full' && latest.objects.some((t) => t.present && t.life?.wet !== undefined && apartFrom(t, x, z) <= WETNESS.wetsWithin)) client.send({ type: 'water', x, z });
+    // (GF: the full can let go of anywhere is poured there: on the plants, a critter or a fire, or out onto the ground.)
+    else if (kindNow?.kind === 'can' && kindNow.state === 'full') client.send({ type: 'water', x, z });
     else if (land.onto !== null) client.send({ type: 'move', id: g.id, x, z, onto: land.onto });
     else {
       // (RR: a thing that rolls, let go of while the finger is moving, leaves it at the finger's speed. The rules say
@@ -973,12 +997,17 @@ function start(): void {
   // should have an action button that allows it to be relocated, rather than the immediate drag"). A tap on one opens
   // its Move button; pressing that lifts it, and the next drag anywhere on the picture moves it both ways over the floor,
   // by as much as the finger moves. Lifting the finger sets it down; a tap without a drag lets it be.
-  type PieceKind = Handle['piece'];
+  type PieceKind = Handle['piece'] | 'bowl' | 'gong';
   /** The Move button showing, and for what. */
   let moveOpen: { piece: PieceKind; id: number; until: number } | null = null;
   /** Move mode: what is being moved, where it was and where the finger was when the drag began (units here). */
   let moving: { piece: PieceKind; id: number; from: { x: number; z: number } | null; start: { x: number; z: number } | null; dragged: boolean; sentAt: number; sentX: number; sentZ: number } | null = null;
-  const handleOf = (piece: PieceKind, id: number): Handle | undefined => room?.handles().find((h) => h.piece === piece && h.id === id);
+  const handleOf = (piece: PieceKind, id: number): Pick<Handle, 'a' | 'b' | 'at' | 'half'> | undefined => {
+    if (piece !== 'bowl' && piece !== 'gong') return room?.handles().find((h) => h.piece === piece && h.id === id);
+    // (GF: the fishbowl, and in step B the gong, by its tap round: its middle on the floor and its top's height.)
+    const t = room?.targets().find((x) => x.kind === 'thing' && x.id === id);
+    return t ? { a: { x: t.x, y: t.top, z: t.z }, b: { x: t.x, y: t.top, z: t.z }, at: { x: t.x, z: t.z }, half: t.r } : undefined;
+  };
   function pieceAt(clientX: number, clientY: number): Handle | null {
     if (!room) return null;
     const box = wrap.getBoundingClientRect();
@@ -1003,6 +1032,8 @@ function start(): void {
     open = null;
     const h = handleOf(moving.piece, moving.id);
     if (moving.piece === 'platform') room.carry = h ? { id: moving.id, x: h.at.x, y: LIFT, z: h.at.z } : null;
+    else if (moving.piece === 'bowl') room.bowlMove = h ? { x: h.at.x, z: h.at.z, fits: true } : null;
+    else if (moving.piece === 'gong') room.gongMove = h ? { id: moving.id, x: h.at.x, z: h.at.z, fits: true } : null;
     else room.raised = moving.piece;
   }
   function moveTo(clientX: number, clientY: number, final: boolean): void {
@@ -1015,6 +1046,20 @@ function start(): void {
     if (m.piece === 'platform') room.carry = { id: m.id, x, y: LIFT, z };
     const rx = pxToRoom(x * 50);
     const rz = room.roomZ(z);
+    if (m.piece === 'gong') {
+      // (GF step B: the gong lands only on clear floor: the rules' own test, as `moveGong` makes it.)
+      const fits = !!latest && floorFits(latest, rx, rz, WHIMSY_HALF.gong, solidsAt(solidsOf(latest), 'ground'), (t) => t.id === m.id);
+      room.gongMove = { id: m.id, x, z, fits };
+      if (final && fits) client.send({ type: 'moveGong', x: rx, z: rz });
+      return;
+    }
+    if (m.piece === 'bowl') {
+      // (GF: the bowl lands only on open floor, `bowlFits`, the rules' own test: elsewhere it shows it can't.)
+      const fits = !!latest && bowlFits(latest, rx, rz);
+      room.bowlMove = { x, z, fits };
+      if (final && fits) client.send({ type: 'moveBowl', x: rx, z: rz });
+      return;
+    }
     const now = performance.now();
     if (!final && Math.abs(rx - m.sentX) < 0.5 && Math.abs(rz - m.sentZ) < 0.5 && now - m.sentAt < 250) return;
     m.sentAt = now;
@@ -1030,6 +1075,8 @@ function start(): void {
     if (!room) return;
     room.raised = null;
     room.landing = null;
+    room.bowlMove = null;
+    room.gongMove = null;
     if (m?.piece === 'platform') room.carry = null;
   }
   /** How high a piece in move mode is drawn lifted (room3d's own). */
@@ -1048,7 +1095,9 @@ function start(): void {
       moveOpen = h ? { piece: h.piece, id: h.id, until: performance.now() + BADGE_MS } : null;
       return;
     }
-    moveOpen = null;
+    // (GF: the fishbowl and its stump have a Move button, as the platform has.)
+    const gongHit = hit.kind === 'thing' && latest.objects.find((o) => o.id === hit!.id)?.kind === 'gong';
+    moveOpen = hit.kind === 'thing' && (hit.id === BOWL_TARGET || gongHit) ? { piece: gongHit ? 'gong' : 'bowl', id: hit.id, until: performance.now() + BADGE_MS } : null;
     for (const fn of tapFns) fn({ kind: hit.kind, id: hit.id });
     if (hit.kind === 'critter') {
       client.send({ type: 'select', who: hit.id });
@@ -1094,7 +1143,9 @@ function start(): void {
     movePill.hidden = !moving || mode !== 'room';
     if (moving && room) {
       const h = handleOf(moving.piece, moving.id);
-      room.landing = h ? { x: h.at.x, y: 0, z: h.at.z, r: Math.min(1.4, Math.max(0.5, h.half)) } : null;
+      const bm = moving.piece === 'bowl' ? room.bowlMove : moving.piece === 'gong' ? room.gongMove : null;
+      // (The bowl's mark is where it is drawn now, and none where it can't land.)
+      room.landing = bm ? (bm.fits ? { x: bm.x, y: 0, z: bm.z, r: 1.1 } : null) : h ? { x: h.at.x, y: 0, z: h.at.z, r: Math.min(1.4, Math.max(0.5, h.half)) } : null;
     }
     if (mode !== 'room' || !room || !moveOpen || moving) return;
     const h = now < moveOpen.until ? handleOf(moveOpen.piece, moveOpen.id) : undefined;
@@ -1102,13 +1153,22 @@ function start(): void {
       moveOpen = null;
       return;
     }
-    // (Over the middle of its line, a little above it.)
+    // (Over the middle of its line, a little above it. The bowl's beside it: its own buttons are in a row over it.)
     const at = onScreen((h.a.x + h.b.x) / 2, Math.max(h.a.y, h.b.y), (h.a.z + h.b.z) / 2);
+    if (moveOpen.piece === 'bowl' || moveOpen.piece === 'gong') {
+      // (The gong has Snap and Wag beside its middle too: its Move goes up level with its top, clear of them.)
+      const mid = onScreen(h.at.x, moveOpen.piece === 'gong' ? h.a.y : (h.a.y * 2) / 3, h.at.z);
+      const side = h.half * perUnit() + 34;
+      put(bMove, mid.x + side < wrap.clientWidth - 28 ? mid.x + side : Math.max(28, mid.x - side), moveOpen.piece === 'gong' ? Math.max(30, mid.y - 30) : mid.y);
+      return;
+    }
     put(bMove, clamp(at.x, 28, wrap.clientWidth - 28), Math.max(30, at.y - 40));
   }
   /** Puts the open critter's or thing's buttons by it. Where a thing's middle and top are on the picture, for its item buttons. */
   function placeOpen(now: number): { x: number; y: number; top: number } | null {
     for (const b of [bPat, bScold, bSnap, bWag, bDo]) b.hidden = true;
+    lifeBar.hidden = true;
+    placeHover();
     if (mode !== 'room' || !room || !latest || !open) return null;
     const t = now < open.until ? room.targets().find((x) => x.kind === open!.kind && x.id === open!.id) : undefined;
     if (!t) {
@@ -1129,6 +1189,18 @@ function start(): void {
     if (!o) return null;
     const alive = latest.critters.some((c) => !c.pet.dead);
     if (alive) beside(bSnap, bWag, at.x, at.y + half * 0.5, Math.min(half, 60));
+    // GF: a fish or a bug: its life force and phase under it; a live bug, Pat over it.
+    const life = o.kind === 'goldfish' || o.kind === 'shufflebug' ? livingThings(latest).find((v) => v.id === o.id) : undefined;
+    if (life && life.force !== undefined) {
+      const key = lifeBarKey(o.kind, life.phase, life.force);
+      if (key !== lifeKey) {
+        lifeKey = key;
+        lifeBar.innerHTML = lifeBarHtml(o.kind, life.phase, life.force);
+      }
+      lifeBar.hidden = false;
+      lifeBar.style.transform = `translate(${Math.round(clamp(at.x, 70, wrap.clientWidth - 70))}px, ${Math.round(Math.min(wrap.clientHeight - 24, at.y + Math.max(half, 18) + 30))}px)`;
+    }
+    if (o.kind === 'shufflebug' && o.state !== 'dead') put(bPat, clamp(at.x, 28, wrap.clientWidth - 28), Math.max(30, onScreen(t.x, t.top, t.z).y - 34));
     // Its own button, over it, if it has one right now and no critter is holding it.
     const badge = alive && !latest.critters.some((c) => c.pet.holding === o.id) ? badgeSpot(latest, o, roomToPx(o.x)) : null;
     const top = onScreen(t.x, t.top, t.z);
@@ -1146,6 +1218,32 @@ function start(): void {
     put(bDo, Math.min(wrap.clientWidth - 28, Math.max(28, at.x)), Math.max(30, top.y - 32));
     return where;
   }
+
+  /** The life bar's content changes only when what it shows does (a hundredth of force). */
+  const lifeBarKey = (kind: string, phase: string, force: number): string => `${kind}:${phase}:${Math.round(force * 100)}`;
+  /** GF: the hover mark, round what is under the pointer on a Mac. Not while dragging, moving or off the room. */
+  function placeHover(): void {
+    hoverMark.hidden = true;
+    if (!canHover.matches || !hoverAt || mode !== 'room' || touches.size > 0 || moving || !room) return;
+    const pick = pickAt(hoverAt.x, hoverAt.y);
+    if (!pick || pick.score > 0.8) {
+      canvas.style.cursor = '';
+      return;
+    }
+    const t = pick.hit;
+    const at = onScreen(t.x, t.y, t.z);
+    const r = Math.max(18, Math.min(140, t.r * perUnit() * 1.05));
+    hoverMark.hidden = false;
+    hoverMark.style.width = hoverMark.style.height = `${Math.round(r * 2)}px`;
+    hoverMark.style.transform = `translate(${Math.round(at.x - r)}px, ${Math.round(at.y - r)}px)`;
+    canvas.style.cursor = 'pointer';
+  }
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') hoverAt = { x: e.clientX, y: e.clientY };
+  });
+  canvas.addEventListener('pointerleave', () => {
+    hoverAt = null;
+  });
 
   // Words (the flat game's own way). The box itself, the microphone, the keyboard's dictation and the last six words are
   // talk3d.ts (parity, RR part 4); here, what you said shows for a moment over the picture.

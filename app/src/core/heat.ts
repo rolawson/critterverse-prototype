@@ -178,6 +178,11 @@ export function warmBy(me: Critter, amount: number): void {
   me.pet.temp = clampTemp((me.pet.temp ?? MIDDLE) + amount);
 }
 
+/** GF: how warm the fountain's water is (its own, with Rob's override if he set one). */
+export function fountainWaterTemp(g: Genome): number {
+  return tempOf('fountainWater', g.heat.fountainWater);
+}
+
 /** Eating something this warm moves its body this much (TE6): hot food warms it, cold food cools it, tepid does nothing (HC). */
 export function foodHeat(g: Genome, foodTemp: number): number {
   if (foodTemp >= g.heat.bandLow && foodTemp <= g.heat.bandHigh) return 0;

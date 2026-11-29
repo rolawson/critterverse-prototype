@@ -371,10 +371,64 @@ function gate(): Group {
 
 // ---------- The low fence between the Hearth and the Garden ----------
 
+/** Where the gate's leaf hangs on its hinge, the left gate post (room units, the fence's own frame). */
+const GATE_HINGE = { x: FENCE.gate.x - FENCE.gate.wide / 2 - 0.2, z: FENCE.z + 1.2 } as const;
+
+/** The gate's leaf, shut, in the fence's frame: two rails, a brace and round-topped pickets (dark wood and pale willow). */
+function gateLeafParts(): { leafDark: BufferGeometry[]; leafPale: BufferGeometry[] } {
+  const H = FENCE.high;
+  const z = FENCE.z;
+  const gx0 = FENCE.gate.x - FENCE.gate.wide / 2;
+  const gx1 = FENCE.gate.x + FENCE.gate.wide / 2;
+  const leafDark: BufferGeometry[] = [];
+  const leafPale: BufferGeometry[] = [];
+  const put = (list: BufferGeometry[], geo: BufferGeometry, x: number, y: number, zz: number, rz = 0): void => {
+    geo.rotateZ(rz);
+    geo.translate(x, y, zz);
+    list.push(geo);
+  };
+  const leafW = gx1 - gx0 - 1.0;
+  const lx = FENCE.gate.x;
+  const zl = z + 0.6;
+  for (const y of [1.9, H - 1.8]) put(leafDark, new BoxGeometry(leafW, 0.8, 0.6), lx, y, zl);
+  const dx = leafW - 1.6;
+  const dy = H - 3.7;
+  put(leafDark, new BoxGeometry(Math.hypot(dx, dy), 0.6, 0.5), lx, H / 2, zl, Math.atan2(dy, dx));
+  const PICKETS = 6;
+  for (let i = 0; i < PICKETS; i++) {
+    const x = gx0 + 1.2 + (i * (leafW - 1.4)) / (PICKETS - 1);
+    const h = H - 2.4 + (i % 2 ? 0 : 0.6);
+    put(leafPale, new CapsuleGeometry(0.5, h, 2, 6), x, 0.9 + 0.5 + h / 2, z + 1.0);
+  }
+  put(leafDark, new TorusGeometry(0.45, 0.14, 5, 10), gx1 - 1.2, H * 0.55, z + 1.5);
+  return { leafDark, leafPale };
+}
+
+/**
+ * GF: the gate's leaf as a thing of its own, for the game's page: built shut, its hinge (the left post) at the origin,
+ * in room units (scale by RU), so turning it round y swings it open into the Garden. Its free end is `GATE_LEAF.x` along.
+ */
+export function gateLeaf(): Group {
+  const g = new Group();
+  const { leafDark, leafPale } = gateLeafParts();
+  for (const [list, colour] of [[leafDark, WOOD_DARK], [leafPale, '#bf9663']] as const) {
+    const geo = mergeGeometries(list)!;
+    geo.translate(-GATE_HINGE.x, 0, -GATE_HINGE.z);
+    mesh(geo, mat(colour, 0.9), g);
+    for (const x of list) x.dispose();
+  }
+  return g;
+}
+
+/** GF: the gate's leaf: its hinge from the gap's middle (the gate thing's spot), its free end from the hinge, and the
+ *  height of its top rail (room units). */
+export const GATE_LEAF = { hingeX: GATE_HINGE.x - FENCE.gate.x, hingeZ: GATE_HINGE.z - FENCE.z, wide: FENCE.gate.wide - 0.6, rail: FENCE.high - 1.8 } as const;
+
+
 /** A low woven willow fence across the Garden's back at FENCE.z, from hedge to hedge, with a small shut gate on the
  * path. Round posts every 12 units, thin stakes between, withies woven in and out. All merged into two meshes (dark
  * wood, pale willow): two draw calls. Animals cannot walk through the weave, so they cannot reach the beds. */
-export function fence(opts: { open?: boolean } = {}): Group {
+export function fence(opts: { open?: boolean; leaf?: boolean } = {}): Group {
   const g = new Group();
   g.scale.setScalar(RU);
   g.position.x = (-PLACE.width / 2) * RU;
@@ -430,28 +484,15 @@ export function fence(opts: { open?: boolean } = {}): Group {
     put(dark, new CylinderGeometry(1.0, 1.1, GP, 7), x, GP / 2, z);
     put(dark, new SphereGeometry(1.15, 7, 5), x, GP + 0.1, z);
   }
-  const leafW = gx1 - gx0 - 1.0;
-  const lx = FENCE.gate.x;
-  const zl = z + 0.6;
   // (GA, the game: the gate stands open, swung back into the Garden on its hinge, the left post: the Hearth takes in the
-  // Garden. The leaf's parts are built shut and turned round the hinge.)
-  const leafDark: BufferGeometry[] = [];
-  const leafPale: BufferGeometry[] = [];
-  for (const y of [1.9, H - 1.8]) put(leafDark, new BoxGeometry(leafW, 0.8, 0.6), lx, y, zl);
-  const dx = leafW - 1.6;
-  const dy = H - 3.7;
-  put(leafDark, new BoxGeometry(Math.hypot(dx, dy), 0.6, 0.5), lx, H / 2, zl, Math.atan2(dy, dx));
-  const PICKETS = 6;
-  for (let i = 0; i < PICKETS; i++) {
-    const x = gx0 + 1.2 + (i * (leafW - 1.4)) / (PICKETS - 1);
-    const h = H - 2.4 + (i % 2 ? 0 : 0.6);
-    put(leafPale, new CapsuleGeometry(0.5, h, 2, 6), x, 0.9 + 0.5 + h / 2, z + 1.0);
+  // Garden. GF: on the game's page the leaf is a thing of its own, `gateLeaf`, swung by the rules' state: `leaf: false`.)
+  if (opts.leaf !== false) {
+    const { leafDark, leafPale } = gateLeafParts();
+    const hinge = new Matrix4().makeTranslation(GATE_HINGE.x, 0, GATE_HINGE.z).multiply(new Matrix4().makeRotationY(-Math.PI * 0.47)).multiply(new Matrix4().makeTranslation(-GATE_HINGE.x, 0, -GATE_HINGE.z));
+    for (const geo of [...leafDark, ...leafPale]) if (opts.open) geo.applyMatrix4(hinge);
+    dark.push(...leafDark);
+    pale.push(...leafPale);
   }
-  put(leafDark, new TorusGeometry(0.45, 0.14, 5, 10), gx1 - 1.2, H * 0.55, z + 1.5);
-  const hinge = new Matrix4().makeTranslation(gx0 - 0.2, 0, z + 1.2).multiply(new Matrix4().makeRotationY(-Math.PI * 0.47)).multiply(new Matrix4().makeTranslation(-(gx0 - 0.2), 0, -(z + 1.2)));
-  for (const geo of [...leafDark, ...leafPale]) if (opts.open) geo.applyMatrix4(hinge);
-  dark.push(...leafDark);
-  pale.push(...leafPale);
 
   for (const [list, colour] of [[dark, WOOD_DARK], [pale, '#bf9663']] as const) {
     const m = mesh(mergeGeometries(list)!, mat(colour, 0.9), g);

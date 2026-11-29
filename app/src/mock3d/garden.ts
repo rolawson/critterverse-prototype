@@ -39,7 +39,7 @@ export function buildGarden(opts: GardenOptions = {}): Group {
   const garden = new Group();
   garden.name = 'garden';
   const game = !!opts.game;
-  garden.add(ground(), path(), hedge(), fence({ open: game }), trellis(), bench());
+  garden.add(ground(), path(), hedge(), fence({ open: game, leaf: !game }), trellis(), bench());
   if (!game) garden.add(wateringCan(), basket());
 
   // The game's own fountain, shown once as the game would show it.

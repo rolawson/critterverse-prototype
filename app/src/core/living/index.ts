@@ -2,18 +2,20 @@
 // (and what one gives) with its kind, phase, spot and ripeness, and `gardenView` for the bowl, the mound, the can and the
 // basket; it acts through commands (types.ts `GardenCommand`, applied by core/living/actions.ts).
 
-import type { KindName, SimState, WorldObject } from '../types.ts';
+import type { KindName, SimEvent, SimState, WorldObject } from '../types.ts';
 import { tickAnimals } from './animals.ts';
 import { tickPlants } from './plants.ts';
 import { tickGardenThings } from './things.ts';
 import { BOWL, CLOSED, LIVING_KINDS, type LivingKindId } from './kinds.ts';
+import { bowlSpot } from '../room.ts';
+import { gateOf, type GateState } from './gate.ts';
 
 /** The living things' part of a tick: plants, then animals, then the Garden's things (the can, the pots, the bowl). */
-export function tickLiving(s: SimState): void {
+export function tickLiving(s: SimState, ev: SimEvent[] = []): void {
   if (!s.garden) return;
   tickPlants(s);
   tickAnimals(s);
-  tickGardenThings(s);
+  tickGardenThings(s, ev);
 }
 
 /** One living thing (or what one gives: a fruit, a part, a seed, an egg) as the page sees it. */
@@ -46,6 +48,11 @@ export interface LivingView {
   act?: string;
   carrying?: number;
   dead?: boolean;
+  /**
+   * GF: a shuffle bug playing rock (shell domed and still, head, legs and antennae in): the tick it curled up (for the
+   * hop and puff), the tick it next peeks out, and the tick it gives up and runs. Missing: not a rock.
+   */
+  rock?: { at: number; peek: number; until: number };
 }
 
 /** Every living thing in the room, and what each gives, out or kept (in the basket or the bowl). Empty with no Garden. */
@@ -100,6 +107,7 @@ export function livingThings(s: SimState): LivingView[] {
       ...(l.act !== undefined && k.type === 'animal' && is === 'animal' ? { act: l.act } : {}),
       ...(l.carrying !== undefined && l.carrying >= 0 ? { carrying: l.carrying } : {}),
       ...(l.fadesAt !== undefined ? { dead: true } : {}),
+      ...(l.rock ? { rock: { ...l.rock } } : {}),
     });
   }
   return out;
@@ -114,6 +122,8 @@ export function gardenView(s: SimState):
       basket: { id: number; things: number[] } | undefined;
       /** The ids of the place's pots, and which have a dayflower in them. */
       pots: { id: number; flower: boolean }[];
+      /** GF: the gate in the fence: its id, and open, shut or locked. */
+      gate: { id: number; state: GateState; x: number; z: number } | undefined;
     }
   | undefined {
   const g = s.garden;
@@ -123,12 +133,18 @@ export function gardenView(s: SimState):
   const can = find('can');
   const basket = find('basket');
   return {
-    bowl: { x: BOWL.x, z: BOWL.z, up: BOWL.up, r: BOWL.r, level: g.bowl.level, levels: BOWL.levels, fed: g.bowl.fedUntil > s.tick, food: [...g.bowl.food] },
+    bowl: { ...bowlSpot(s), up: BOWL.up, r: BOWL.r, level: g.bowl.level, levels: BOWL.levels, fed: g.bowl.fedUntil > s.tick, food: [...g.bowl.food] },
     mound: mound ? { id: mound.id, store: g.mound.store, flat: mound.state === 'flat' } : undefined,
     can: can ? { id: can.id, full: can.state === 'full', filling: g.canFill } : undefined,
     basket: basket ? { id: basket.id, things: [...g.basket] } : undefined,
     pots: s.objects.filter((o) => o.kind === 'pot').map((o) => ({ id: o.id, flower: o.state === 'flower' })),
+    gate: gateView(s),
   };
+}
+
+function gateView(s: SimState): { id: number; state: GateState; x: number; z: number } | undefined {
+  const g = gateOf(s);
+  return g ? { id: g.id, state: (g.state === 'shut' || g.state === 'locked' ? g.state : 'open') as GateState, x: g.x, z: g.z ?? 0 } : undefined;
 }
 
 /**

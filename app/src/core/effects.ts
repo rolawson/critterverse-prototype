@@ -2,6 +2,9 @@
 // ball rolling, the jack popping, the flower eaten, a throw). Disappointment is judged here too (the mind's, 11/21).
 
 import { eatenByCritter, touchedLiving } from './living/animals.ts';
+import { pushGate } from './living/gate.ts';
+import { JACK_HEARD, LOUDS, hearLoud } from './loud.ts';
+import { ringGong } from './things/gong.ts';
 import { applyDriveChanges, driftDrive, injectPunishment } from './chemistry.ts';
 import { rememberHurt } from './others.ts';
 import { effortOf, exertion, exertionHeat } from './body.ts';
@@ -11,7 +14,7 @@ import { critterOfBody } from './others.ts';
 import type { Critter, ClassName, DriveName, KindName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ } from './types.ts';
 import type { Affordance } from './world.ts';
-import { FLOOR, HIGH_SHELF, PLANT_STAGES, canGoOnHighFloor, BALL_KICK_SPEED, BALL_ROLL_SPEED, CLASS_DEFS, NO_RELIEF_BELOW, NUDGE_LIMIT, NUDGE_STEP, ROOM_MARGIN, SELF_CARE_RELIEF, TOUCH_VERBS } from './world.ts';
+import { FLOOR, HIGH_SHELF, PLANT_STAGES, canGoOnHighFloor, BALL_KICK_SPEED, BALL_ROLL_SPEED, CLASS_DEFS, NO_RELIEF_BELOW, NUDGE_LIMIT, NUDGE_STEP, ROOM_MARGIN, SELF_CARE_RELIEF, TOUCH_VERBS, JACK_POP } from './world.ts';
 import { FEAR, PAIN, TIREDNESS, USED_MAX, secToTicks, zeros } from './base.ts';
 import { spreadPain } from './cries.ts';
 import { eachLiving, heldByOther } from './critters.ts';
@@ -29,7 +32,7 @@ import { pressJambox } from './things/music.ts';
 import { startPlantCure, useWater } from './things/plant.ts';
 import { biteLoaf, pressBreadBox } from './things/bread.ts';
 import { getUsedTo, usedTo } from './used.ts';
-import { foodHeat, warmBy } from './heat.ts';
+import { foodHeat, fountainWaterTemp, warmBy } from './heat.ts';
 import { eatFruit } from './things/fruit.ts';
 import { usePart } from './things/tea.ts';
 import { catchSickness } from './fever.ts';
@@ -145,6 +148,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   // Food and drink carry their temperature (H1, TE6): eaten, a hot bowl warms it and a cold one cools it.
   // (11/22: and a bite of the loaf, now that it carries one: warm bread warms it.)
   if (verb === 'eat' && obj && typeof obj.temp === 'number' && (aff.physical === 'empty' || aff.physical === 'consume' || aff.physical === 'drink' || aff.physical === 'bite')) warmBy(me, foodHeat(me.genome, obj.temp));
+  // (GF: a drink from the fountain is of its own cold water, and cools it a little, as any cold drink does.)
+  else if (verb === 'eat' && obj?.kind === 'fountain' && aff.physical === 'drink') warmBy(me, foodHeat(me.genome, fountainWaterTemp(me.genome)));
   const fearBefore = me.chem.drives[FEAR];
   const painBefore = me.chem.drives[PAIN];
   const before = me.chem.drives.slice();
@@ -272,6 +277,16 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       setState(obj, 'open');
       catchEye(s, obj, me.genome.world.popCatch);
       // (One more pop it is used to: counted with every action, in applyEffect, since 11/21.)
+      // (GF step B: it is loud. The others hear it, core/loud.ts; the one popping it has the jack's own rows, once.)
+      for (const other of s.critters) {
+        if (other === me || other.pet.dead) continue;
+        const w = other.genome.world;
+        hearLoud(s, other, obj, LOUDS.pop, JACK_POP, { fear: w.jackFright, tiredness: -w.squeakWakes }, w.squeakDrawsEye, JACK_HEARD, ev);
+      }
+      break;
+    // (GF step B: the gong, hit: it rings, a loud sound, and the one hitting it is the one very close.)
+    case 'ring':
+      ringGong(s, obj, me.id, ev);
       break;
     case 'play':
       pressJambox(s, obj, 'it', ev);
@@ -282,7 +297,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
     case 'drink':
       // (TE: tea starts the plant's slow cure.)
       if (obj.state === 'tea') startPlantCure(s, me);
-      useWater(s, obj);
+      // (GF: the fountain never runs dry: Rob, "it always replenishes".)
+      if (obj.kind !== 'fountain') useWater(s, obj);
       break;
     case 'spill':
       // Knocked over: it all spills, with no upset (it's only water).
@@ -310,7 +326,11 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       break;
     // (GA, GB: a living thing that answers by itself: a bug swatted, the mound pushed.)
     case 'living':
-      touchedLiving(s, me, obj);
+      touchedLiving(s, me, obj, verb);
+      break;
+    // (GF: the shut gate pushed open, unless it is locked: core/living/gate.ts.)
+    case 'gate':
+      pushGate(s, me, obj, ev);
       break;
     case 'dispense':
     case 'clunk':

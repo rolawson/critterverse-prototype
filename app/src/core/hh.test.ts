@@ -436,7 +436,8 @@ describe('HH: the working pairs work by distance in the Hearth', () => {
     expect(lulledAt(s, me, bed)).toBe(false);
     expect(quietForSleep(s, me, bed)).toBe(true);
     expect(apart(ladderTop(s), bed)).toBeLessThan(20);
-    expect(zoneAt(ROOMS.hearth.place!, at('fountain').x, at('fountain').z!, 'ground')?.id).toBe('pantry');
+    // (GF: the fountain is out of the pantry, by the gate, in the courtyard, still far from the bed.)
+    expect(zoneAt(ROOMS.hearth.place!, at('fountain').x, at('fountain').z!, 'ground')?.id).toBe('courtyard');
     expect(apart(at('jambox'), bed)).toBeGreaterThan(g.world.jamNearRange);
     expect(apart(at('lamp'), bed)).toBeGreaterThan(g.world.lampLightRange);
     // (The candle's glow reaches the bed without keeping it awake.)

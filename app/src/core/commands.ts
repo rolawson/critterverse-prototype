@@ -14,7 +14,9 @@ import { COME, DELIGHTED, DISTRESS, EAT, FOOD, HURT, LONELINESS, SLEEP, WAIT, WA
 import { backCryWords, correctWord, cryWordsSaid, quietYelps } from './cries.ts';
 import { eachLiving, forCritter, living, say, scheduleRedecide, selectedCritter, targetOf } from './critters.ts';
 import { holdByHand, homeHere, letGo, movePiece, moveThing } from './movement.ts';
-import { LADDER } from './world.ts';
+import { LADDER, UNMOVABLE } from './world.ts';
+import { handledByYou } from './living/animals.ts';
+import { gongOf, moveGong, ringGong } from './things/gong.ts';
 import { addCritter, sawPatted } from './pair.ts';
 import { endCaution, toldOff } from './caution.ts';
 import { clampRoom, objectOfClass, onSurfaceX, perchOf, putOnFloor, putOnSurface, setDepth, setState, worldGenome } from './room.ts';
@@ -97,7 +99,10 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       if (typeof c.on === 'boolean') s.seen = c.on;
       break;
     case 'hold':
+      // (GF: the goldfish and the gate can't be lifted; a shuffle bug lifted curls up into a rock.)
+      if (isUnmovable(s, c.id)) break;
       holdByHand(s, c.id, c.x, ev, c.z);
+      if (s.youHold === c.id) handledByYou(s, s.objects.find((o) => o.id === c.id));
       break;
     case 'hand': {
       // The player's hand comes into the room (the pointer is over it), moves about in it, or leaves.
@@ -115,7 +120,9 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       break;
     }
     case 'move':
+      if (isUnmovable(s, c.id)) break;
       moveThing(s, c.id, c.x, c.onto, ev, c.z, c.vx, c.vz);
+      handledByYou(s, s.objects.find((o) => o.id === c.id), true);
       break;
     case 'piece':
       movePiece(s, c.piece, c.x, ev, c.z);
@@ -151,7 +158,19 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     case 'pushMound':
     case 'basket':
     case 'pot':
+    case 'gate':
+    case 'moveBowl':
+    case 'patBug':
       gardenCommand(s, c, ev);
+      break;
+    // GF step B: the gong (core/things/gong.ts).
+    case 'ring': {
+      const g = gongOf(s, typeof c.id === 'number' ? c.id : undefined);
+      if (g) ringGong(s, g, 'you', ev);
+      break;
+    }
+    case 'moveGong':
+      if (typeof c.x === 'number' && typeof c.z === 'number') moveGong(s, c.x, c.z, ev);
       break;
   }
 }
@@ -573,4 +592,10 @@ function handFeed(s: SimState, me: Critter, ev: SimEvent[]): void {
   me.lang.nounTrace[FOOD] = 1;
   me.lang.verbTrace[EAT] = me.genome.lang.verbSalienceActing;
   ev.push({ type: 'handfed', tick: s.tick });
+}
+
+/** GF: the things you can't pick up or move (world.ts `UNMOVABLE`: the goldfish, the gate). */
+function isUnmovable(s: SimState, id: number): boolean {
+  const o = s.objects.find((t) => t.id === id);
+  return !!o && UNMOVABLE.includes(o.kind);
 }

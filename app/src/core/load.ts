@@ -6,7 +6,7 @@ import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
 import type { Critter, KindName, Layout, LayoutKey, SimState, Tract } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, KINDS, TRAITS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
-import { AIR, FLOOR, GRABBABLE, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, ROOM_MARGIN, SLIDING, canGoOnHighFloor, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
+import { AIR, FLOOR, GRABBABLE, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, NUDGE_LIMIT, ROOM_MARGIN, SLIDING, canGoOnHighFloor, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
 import { JAM_MINUTES, USED_MAX, USED_NAME_MAX } from './base.ts';
 import { newObject, setState, settleUp, surfaceOf } from './room.ts';
 import { noCaution, sourceInRoom } from './caution.ts';
@@ -14,7 +14,7 @@ import type { LoadNotes } from './save.ts';
 import { notASave } from './save.ts';
 import { instinctsNewSince, renameOldNames, retireOldThings, retiredName, upgradeLayout } from './upgrade.ts';
 import { afterNewThings, beforeNewThings } from './things/sources.ts';
-import { slideDistance, slideSpot } from './hearth.ts';
+import { FOUNTAIN_SPOT, OLD_FOUNTAIN_SPOTS, OLD_PLANT_SPOT, OLD_URN_SPOTS, PLANT_SPOT, URN_SPOT, slideDistance, slideSpot } from './hearth.ts';
 import { rampDistance, rampSpot } from './ramp.ts';
 import { depthOf } from './place.ts';
 import { validFaceTable } from './faces.ts';
@@ -371,6 +371,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     int(me.pet.squeaksHeard) &&
     me.pet.squeaksHeard >= 0 &&
     int(me.pet.squeakAt) &&
+    // (GF step B: the last loud sound it heard.)
+    (me.pet.heard === undefined || (!!me.pet.heard && int(me.pet.heard.id) && int(me.pet.heard.at) && whole(me.pet.heard.pull))) &&
     Array.isArray(me.pet.patsAsleep) &&
     me.pet.patsAsleep.length <= 20 &&
     me.pet.patsAsleep.every((t) => Number.isInteger(t)) &&
@@ -443,6 +445,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         // (The other critter is never one of the room's things: C1a.)
         o.kind !== 'critter' &&
         (o.movedBy === undefined || int(o.movedBy)) &&
+        (o.rangAt === undefined || int(o.rangAt)) &&
         // (H1: food's temperature, 0 to 1; a candle by the torch; a bowl waiting at the cauldron.)
         (o.temp === undefined || (whole(o.temp) && o.temp >= 0 && o.temp <= 1)) &&
         // (11/22: the cauldron's own warmth, 0 to 1. Only the cauldron has one.)
@@ -506,8 +509,10 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   for (const me of s.critters) {
     if (me.pet.perch !== LADDER) continue;
     const room = ROOMS[s.room];
-    if (me.pet.ladder === SLIDING && room.slide) me.pet.up = slideSpot(room.slide, slideDistance(room.slide, me.pet.x, depthOf(me.pet))).up;
-    else if (room.ramp) me.pet.up = rampSpot(room.ramp, rampDistance(room.ramp, me.pet.x, depthOf(me.pet))).up;
+    const up = me.pet.ladder === SLIDING && room.slide ? slideSpot(room.slide, slideDistance(room.slide, me.pet.x, depthOf(me.pet))).up : room.ramp ? rampSpot(room.ramp, rampDistance(room.ramp, me.pet.x, depthOf(me.pet))).up : undefined;
+    // (GF: a height it was saved at that is already the ramp's, give or take a rounding, is kept as it was, so a save
+    // loads back exactly.)
+    if (up !== undefined && !(Math.abs(up - me.pet.up) < 1e-9)) me.pet.up = up;
   }
 
   // (H2a, with no new version: the full room's apple becomes the loaf, and the ice box's and the fountain's numbers are
@@ -537,6 +542,25 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   afterNewThings(s, addedThings);
   // (GA, GB: a Hearth saved before the Garden gets its Garden now: its first living things, from the pools just put in.)
   if (!s.garden && roomHasGarden(s.room)) newGarden(s);
+  // (GF: a Hearth saved before GF has its fountain in the pantry, small: out by the gate now, three times as wide, and
+  // the urn beside it if it still stood where it started; the plant, with its fruit, leaves and flower, off the
+  // fountain's new spot. Moved anywhere else, they stay where they were put.)
+  if (s.room === 'hearth') {
+    const at = (o: { x: number; z?: number }, p: { x: number; z: number }): boolean => o.x === p.x && o.z === p.z;
+    for (const o of s.objects) {
+      const to =
+        o.kind === 'fountain' && OLD_FOUNTAIN_SPOTS.some((p) => at(o, p)) ? FOUNTAIN_SPOT
+        : o.kind === 'urn' && OLD_URN_SPOTS.some((p) => at(o, p)) ? URN_SPOT
+        // (The plant within a nudge of where it stood: under the fountain now.)
+        : ['plant', 'fruit', 'leaf', 'flower'].includes(o.kind) && Math.hypot(o.x - OLD_PLANT_SPOT.x, (o.z ?? 0) - OLD_PLANT_SPOT.z) <= NUDGE_LIMIT ? PLANT_SPOT
+        : undefined;
+      if (!to || o.on !== FLOOR) continue;
+      o.x = to.x;
+      o.z = to.z;
+      o.homeX = to.x;
+      o.homeZ = to.z;
+    }
+  }
 
   // A pet born before the 5th pass has no urge to eat when hungry, so it would never feed itself however long it
   // was played with: give it that one instinct, and nothing else, so an old pet otherwise behaves as it did.

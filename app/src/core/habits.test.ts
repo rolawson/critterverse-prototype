@@ -7,7 +7,7 @@ import { bodyCard, thingCard } from './describe.ts';
 import { defaultGenome, type Genome } from './genome.ts';
 import { felt, freshness, sourceOf, wears, wornAtPace } from './mind.ts';
 import { createSim, deserialize, run, serialize, step } from './sim.ts';
-import { ticks } from './testkit.ts';
+import { dollBy, ticks } from './testkit.ts';
 import type { ClassName, DriveName, SimState, VerbName } from './types.ts';
 import { CLASSES, DRIVES, KINDS, VERBS } from './types.ts';
 import { CLASS_DEFS, GRABBABLE, KIND_DEFS, ROOMS, VERB_DEFS, classIndexFor, type Affordance, type AffordanceSource } from './world.ts';
@@ -205,6 +205,7 @@ describe('getting used to things, one rule (Rob, 11/21)', () => {
     const frights: number[] = [];
     for (let i = 0; i < 3; i++) {
       s.critters[0].chem.drives[D('fear')] = 0;
+      dollBy(s);
       const ev = step(s, [{ type: 'toggle', id: doll.id }]);
       const sq = ev.find((e) => e.type === 'squeak');
       frights.push(sq && sq.type === 'squeak' ? sq.fright : -1);

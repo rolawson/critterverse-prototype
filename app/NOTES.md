@@ -3665,3 +3665,160 @@ SQa is the rules and storage; the Sound fold on both pages comes after (SQb). Ro
 - **Where it's kept** (`src/view/soundshare.ts`, the harm dial's code copied): each browser keeps `critters.sound.tweaks.v1` (`{ tweaks, at }`); on the claude.ai link the owner's and editors' set is also the document `sound/tweaks` (`{ tweaks, at, updatedAt }`), and `DB_RULES` gains `{ path: 'sound', read: 'view', write: 'admin' }`. The newest wins; a shared set that wins is also kept in the browser; one write at a time, the latest queued; a refused write leaves the viewer with their own. Read once at start, not live.
 - **Baking it in**: save the `sound/tweaks` document, then `node scripts/apply-sound-tweaks.ts <doc.json>` in `app/`. It writes `tweaks` and `tweaksUpdated` into `sounds.json` (the rest kept, in order and in its layout) and prints each sound that changed ("Fan bot humming: half as loud").
 - **Checked**: tests for the steps, the made-safe tweaks, the layer, off, gap, the floor, the variation (seeded), the exact gain against a stand-in engine (one-shots and a loop turned down live), `heard`, and the shared store against a stand-in database. The script on a scratch copy of `sounds.json`. **Not checked**: by ear; `measure()` (it needs a browser's OfflineAudioContext); the real claude.ai database.
+
+## GF: finish the first Garden, step A, the rules (Rob, 11/29: "Ok, do step A and B")
+
+The rules half of research/gf-garden-finish.md step A (sections 1, 3, 4, 5, 7, 10, and section 8's reach data), built by one Opus critter-builder on `claude/gf-garden-finish`. The page half (src/view3d, src/mock3d, src/view) is another builder's. Tests: `core/gf.test.ts`. The old-save fixture `core/fixtures/hearth-before-gf.json.gz` was made with main at 81a61f1.
+
+### What was built
+
+- **The shuffle bug plays rock** (`living/animals.ts` `tickRock`, `curlUp`, `handledByYou`; numbers `SHUFFLEBUG_ROCK` in `living/kinds.ts`).
+  - A critter coming at it from far off still makes it flee.
+  - It curls up when it's too late to run (a critter coming at it within 10), or when it is poked, swatted, patted (`patBug`), picked up (`hold`), moved (`move`) or carried by a critter. Bugs are in `GRABBABLE` now, but not allowed in the ice box.
+  - As a rock it is still. Its `state` is `'rock'` and `life.rock = {at, peek, until}`. Its moving catches no eye (`sight.ts`). Bitten, it gives upset `world.toyBite` and isn't eaten (classes.ts, by its state).
+  - After 8 s it peeks out. With nothing within 16 it runs; otherwise it peeks again each second, up to 30 s, then runs and can't curl up again for 5 s (`life.again`). Held, it stays a rock; put down, it waits 1.5 s and runs.
+- **Food kinds** (`FOOD_OF`, `eatsThing` in `living/kinds.ts`): fruit, greens, grains, meat, sweets, drinks, as in Rob's table.
+  - Each animal's `eats` is a list of kinds. One rule for every animal: never its own kind.
+  - The shuffle bug eats fruit, greens and grains. New for it: a pulled leaf, the plant's picked flower, a picked dayflower (greens).
+  - The goldfish eats fruit, greens, grains and meat. Nothing new for it: its kinds cover exactly its old list.
+  - Critters' eating is unchanged. A picked dayflower is still no food to them.
+- **The fishbowl moves** (`living/actions.ts` `moveBowl`, `bowlFits`; `room.ts` `bowlSpot`, `solidsOf`).
+  - Its spot is `garden.bowl.x/z`, saved. A save from before GF falls back to `FISHBOWL`.
+  - `{type:'moveBowl', x, z}` moves the bowl, the fish, a fish's egg and what's in the water, onto clear floor only. Clear means 4.2 from every solid piece, solid thing, the fence and a critter.
+  - The stump is solid where the bowl stands. It is no longer in `whimsySolids`.
+  - The goldfish and the gate can't be lifted, moved or put down anywhere (`UNMOVABLE`).
+- **The gate** (`living/gate.ts`): a thing of kind `gate`, its state `open`, `shut` or `locked`, saved, open to start with.
+  - `{type:'gate', act}` opens, shuts, locks or unlocks it.
+  - Fences read their gaps through `fencesOf`: a gap with a shut gate is no gap, for critters, rolling things and, now, shuffle bugs. Bugs no longer climb the fence (GA's rule goes).
+  - A critter pushing the shut gate (class `shut gate`) opens it, with boredom −0.04, so it can learn the push. Locked, it holds.
+- **The watering can** (`living/can.ts` `pourCan`).
+  - It fills by the fountain, shown as the working pair `can and fountain` in `togethers` and `goesWith`.
+  - `{type:'water', x, z}`, let go full anywhere, does all of these at once:
+    - waters plants;
+    - cools each critter within 6 by a cold drink's `foodHeat`;
+    - puts out a lit torch or candle within 6;
+    - puts out the cauldron's fire by putting out its torch.
+  - If none of those apply, it's a puddle. Every pour sends the event `{type:'poured', …, puddle}`. The can is empty after, always.
+- **The fountain.**
+  - It moved out of the pantry to (158, 133), beside the path, about 48 from the gate (`FOUNTAIN_SPOT`).
+  - Its footprint there is 12 by 12 (`RoomDef.footprints`). The Room keeps 4.
+  - To make room:
+    - the gong moved to (13, 121) on the courtyard's left side (`WHIMSY.gong`), the nearest spot with `OPEN_PATH` round it;
+    - the plant and its fruit moved to (190, 150), under open sky (`PLANT_SPOT`);
+    - the urn stands at (174, 135), beside the fountain (`URN_SPOT`).
+  - Its reach numbers are unchanged but counted from its rim (`fountainRim`, 8 in the Hearth, 0 elsewhere): filling the urn and the can, the sound, the lull, its pull on the eye. `givesOffAll` and `goesWith` add the rim.
+  - Critters drink from it in every room. A drink is the urn's numbers for a cold drink (hunger, calm, soothing, tiredness −`waterRefresh`), cooling the critter by a cold drink's `foodHeat`. It never runs dry. Note `FOUNTAIN_DRINK`.
+- **Reach data** (`reach.ts`): a new sense, `calm`.
+  - The flowering dayflower's reaches 60, how far its colour catches the eye.
+  - The goldfish's reaches 30, round the bowl (`at`). Looking itself has no distance in the rules, so these are the eye-catch distances.
+- **Old saves** (`load.ts`):
+  - the gate is added, open;
+  - a fountain or urn at its pantry spot, or at the first GF spot (210, 131) and (194, 135), moves to the new spot;
+  - the plant, within a nudge of (157, 137), moves to `PLANT_SPOT`.
+  - A critter's height on the ramp that already matches the ramp is kept as saved, so a save loads back exactly. A float rounding had shown up in HH6.
+- **Events** for the page: `poured`, `gate`, `bowlMoved`. Each fire put out also sends `fire`, lit false.
+
+### Defaults for Rob to check
+
+- A swat or a poke still hurts a bug (as before), and now curls it up too.
+- The rock starts once a critter coming at the bug is within 10. After the 30 s cap the bug runs and can't curl up again for 5 s. That window is the only time a critter can catch one.
+- Pushing the shut gate open gives boredom −0.04, so it can be learned.
+- The fountain stands at (158, 133), the gong at (13, 121), the plant at (190, 150).
+- The can's pour reaches 6, for critters and fires.
+
+### Measured (`npm run measure -- balance …`, 30 newborns, 20 minutes; main = 81a61f1, its own copy in a scratch folder; the full room's main figure is status/balance-measured.json at edc419b)
+
+| Run | Main, alone | GF, alone | Main, light touch | GF, light touch |
+|---|---|---|---|---|
+| hearth | 15 died (hunger 15) | 1 (hunger) | 0 | 0 |
+| hearth pair | 6 (hunger) | 0 | 0 | 0 |
+| full room (balance) | 1 | 0 | 0 | 0 |
+| full pair | 21 (hunger 19) | 0 | 2 | 0 |
+| roam | 6 (hunger 3, lonely 3) | 0 | 0 | 0 |
+| roam pair | 6 (hunger) | 0 | 0 | 0 |
+
+The fountain's endless cold drink takes away almost all the deaths from hunger, in every room that has a fountain. It is measured, not tuned (the plan says so); it may be easing hunger too much.
+
+**The bugs' meals.** Left alone, 30 Hearths each, the bugs carried nothing in 20 minutes or in 60, before and after. They stay round the mound in the farm corner, and the fallen tomatoes and dropped seeds are beyond their sight of 32. Eating greens costs the dayflowers and tomatoes nothing yet. The fish ate 0.03 meals a place either way.
+
+### Tests changed (on purpose)
+
+- gb: a swat curls the bug instead of making it flee; the bug's bite is by its state.
+- hh: the fountain is in the courtyard, not the pantry.
+- np: the fountain is a drink now, so lapping at it teaches nothing to hold back.
+
+### Not checked
+
+- The page: the poses, the buttons, the puddle and the reach marks are the other builder's.
+- Whether the gate push is learned in long play: the test drives one push.
+
+## GF: step B, the rules (loud, the gong, foraging; Rob, 11/29)
+
+### Loud: one rule for loud things (`core/louds.ts` data, `core/loud.ts` the rule)
+
+- Each loud thing carries `{reach, close, strength}`. Distance is by `apart`, from the thing's rim (`rimOf`).
+- Within `close`: the sound's fright lands, and a sleeper wakes.
+- Within `reach`: the eye-catch (`pet.heard`, fading at the squeak's half-life) and, awake, the perk (tiredness eases), both scaled by nearness, 1 at the thing to 0 at the edge. A sleeper beyond `close` sleeps on.
+- Every hearer gets used to each source (`usedTo` and `getUsedTo`), as the mind's one rule says. TF damps the eye-catch as it damps every look.
+- Nothing makes a critter come.
+
+| Sound | reach | close | Extras |
+|---|---|---|---|
+| The doll's squeak | 80 | 20 | its comfort (loneliness and upset), scaled by nearness |
+| The jack's pop, heard by the others | 60 | 15 | none; the one popping it keeps the jack's own rows, once |
+| The gong | 160 | 15 | fright 0.3, tiredness up to −0.05 |
+
+### The gong
+
+- A thing, kind and class `gong`, in the Hearth only, at `GONG_SPOT` (210, 131). Its footprint is `WHIMSY_HALF.gong` round.
+- It is out of `whimsySolids`. `WHIMSY.gong` is kept only as an alias for the mock-up, and the page should drop it.
+- Heavy: not grabbable. The Move button sends `{type:'moveGong', x, z}`. It lands only where `floorFits` passes: clear floor, no solid and no other floor thing within its radius. Otherwise nothing moves.
+- Ringing it:
+  - `{type:'ring', id?}` rings it, by you;
+  - a critter hitting it rings it too, with boredom −0.1 (`GONG_FUN`) for the one hitting;
+  - a second ring within 3 s (`againSec`) adds nothing (`rangAt` on the object, saved).
+- Events: `{type:'rang', tick, id, by}` (by is `'you'` or the critter's id), and `{type:'gongMoved', tick, id, x, z}`.
+- An old Hearth save gets the gong as an added thing.
+
+### The shuffle bugs forage
+
+- When the mound is whole, the store is under `storeMost` and a bug sees no food, `FORAGE.chance` (0.8) of its wanders head for a random spot over one of the Garden's beds. The spot is clamped to its range of 100 from the mound.
+- `FORAGE.overripeOnPlant`: an overripe tomato still hanging counts as food up high. A bug climbs to it and carries it down, picking it off its plant. Ripe and unripe ones it leaves.
+- This was needed because the mound's beds are 104 or more away and the bugs' sight is 32. Without it they carried nothing, before or after.
+
+Measured (the Hearth left alone, 12 newborns, 60 minutes, per 20 minutes):
+
+| | Before (step A) | After |
+|---|---|---|
+| Meals carried home | 0.03 (a seed head) | 1.39 |
+| Fruit taken | 0 | 1.25 (0.97 overripe, 0.25 ripe fallen, 0.03 unripe fallen) |
+| Seeds and blooms | 0.06 | 0.08 seeds, no blooms |
+| Bread | 0 | 0.06 |
+| Tomatoes that ripened | 5.0 | 4.5 |
+| Eggs | 0 | 0 |
+
+They don't strip the beds, and no eggs come yet (the store rarely reaches `layAt` 4).
+
+### Two step-A fixes
+
+- **Critters inside the fountain.** `standSpot` now keeps a critter its body's gap outside a thing's footprint. Walking keeps off footprints (`keepOffThings`). At the end of every tick `keepOutOfThings` puts back any critter found inside one, so a newborn, a load or a carry can't leave one there.
+- **The fishbowl's stump on the ball.** `bowlFits` (`floorFits`) refuses a spot where a present floor thing without a footprint lies within the stump's radius. It refuses; it doesn't nudge.
+
+### Balance (`npm run measure -- balance …`, 30 newborns, 20 minutes; deaths)
+
+| Run | Step A, alone | Step B, alone | Step A, light touch | Step B, light touch |
+|---|---|---|---|---|
+| hearth | 1 (hunger) | 0 | 0 | 0 |
+| hearth pair | 0 | 0 | 0 | 0 |
+| full room (balance) | 0 | 0 | 0 | 0 |
+| full pair | 0 | 0 | 0 | 0 |
+| roam | 0 | 0 | 0 | 0 |
+| roam pair | 0 | 0 | 0 | 0 |
+
+The flat room's balance holds: no run lost or gained a death, though the squeak no longer reaches across the room. (The script heads the `hearth pair` and `roam pair` runs "full room", as it did in step A.)
+
+### Tests changed (on purpose)
+
+- caution, eleventh, habits, thirteenth: the squeak tests put the doll by the critter (`dollBy` in testkit), since the squeak no longer reaches across the room.
+- twocritters C1a: both critters are kept upset (0.7) so they swat. The room-wide squeak was what used to set them off.
+- New: `gfb.test.ts` (16 tests).

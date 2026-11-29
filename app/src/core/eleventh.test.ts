@@ -6,7 +6,7 @@ import { attentionInputLabels, decisionInputLabels, decisionInputs } from './bra
 import { thingCard } from './describe.ts';
 import { defaultGenome } from './genome.ts';
 import { canDo, createSim, deserialize, deserializeWithNotes, run, serialize, step, visibility, asOneCritterSave } from './sim.ts';
-import { appleInstead, asVersion6Save, asVersion8Save, noWidening, runUntil, teachNoun, teachVerbByPat, ticks, typeAndSay, preH3Layout } from './testkit.ts';
+import { appleInstead, dollBy, asVersion6Save, asVersion8Save, noWidening, runUntil, teachNoun, teachVerbByPat, ticks, typeAndSay, preH3Layout } from './testkit.ts';
 import type { SimEvent, SimState } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ, VERBS } from './types.ts';
 import { ROOMS } from './world.ts';
@@ -386,6 +386,7 @@ describe('the doll', () => {
       s.critters[0].chem.drives[D('fear')] = 0;
       s.critters[0].chem.drives[D('loneliness')] = 0.6;
       s.critters[0].chem.drives[D('tiredness')] = 0.5;
+      dollBy(s);
       const ev = step(s, [{ type: 'toggle', id: doll.id }]);
       const sq = ev.find((e) => e.type === 'squeak');
       expect(sq).toMatchObject({ by: 'you' });
@@ -400,6 +401,7 @@ describe('the doll', () => {
     expect(frights[5]).toBeLessThan(frights[0] * 0.4);
     // It catches the eye, and that fades.
     const t = createSim(1, undefined, 'full');
+    dollBy(t);
     const before = visibility(t, t.critters[0], thing(t, 'doll'));
     step(t, [{ type: 'toggle', id: thing(t, 'doll').id }]);
     const fresh = visibility(t, t.critters[0], thing(t, 'doll'));
@@ -427,6 +429,7 @@ describe('the doll', () => {
       const foodLook = labelsA.indexOf('bias') * CLASSES.length + FOOD;
       const dollLook = labelsA.indexOf('bias') * CLASSES.length + DOLL;
       const before = { eat: s.critters[0].brain.decision.inhFast[eatCell], food: s.critters[0].brain.attention.inhFast[foodLook], doll: s.critters[0].brain.attention.inhFast[dollLook] };
+      dollBy(s, s.critters[0], 12);
       const ev = step(s, [{ type: 'toggle', id: thing(s, 'doll').id }]);
       expect(ev.some((e) => e.type === 'decided' && e.verb === 'look' && e.target === 'doll')).toBe(true);
       expect(s.critters[0].pet.attention).toBe(DOLL);
@@ -440,6 +443,7 @@ describe('the doll', () => {
     a.critters[0].chem.drives[D('tiredness')] = 0.9;
     startDoing(a, 'bed', 'sleep');
     runUntil(a, () => a.critters[0].pet.asleep, ticks(20));
+    dollBy(a);
     const ev = step(a, [{ type: 'toggle', id: thing(a, 'doll').id }]);
     expect(a.critters[0].pet.asleep).toBe(false);
     expect(ev.some((e) => e.type === 'sleep' && !e.asleep)).toBe(true);

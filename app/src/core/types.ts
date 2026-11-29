@@ -62,6 +62,11 @@ export const CLASSES = [
   'watering can', 'garden basket', 'flower pot', 'potted dayflower',
   // GB (11/28): the first animals: the goldfish, the shuffle bug, an egg, and the bugs' mound.
   'goldfish', 'shuffle bug', 'egg', 'mound',
+  // GF (11/29): the fence's gate, standing open, and shut (shut or locked look the same to it: the latch is up out of its
+  // reach and its sight).
+  'gate', 'shut gate',
+  // GF step B (11/29): the gong, a loud thing (core/loud.ts).
+  'gong',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -160,7 +165,11 @@ export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', '
   // them is in the Hearth only, away until it is needed (as the fruit are).
   'tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'can', 'basket', 'pot',
   // GB (11/28): the first animals (living things too), their eggs and the bugs' mound.
-  'goldfish', 'shufflebug', 'egg', 'mound'] as const;
+  'goldfish', 'shufflebug', 'egg', 'mound',
+  // GF (11/29): the gate in the Hearth's fence, open, shut or locked (core/living/gate.ts).
+  'gate',
+  // GF step B (11/29): the gong in the Hearth, a thing now (core/things/gong.ts).
+  'gong'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -250,6 +259,8 @@ export interface WorldObject {
   catchPull: number;
   /** The critter that last set it rolling (a push, a kick, a throw), for when it lands (C1a). Missing if none has. */
   movedBy?: number;
+  /** GF step B: the gong, the tick it last rang (a second ring within `LOUDS.gong.againSec` adds nothing). Missing: never. */
+  rangAt?: number;
   /**
    * How hot it is, 0 (cold) to 1 (hot), 0.5 the middle (H1, TE6): only food and drink carry one (the soup, the urn's
    * water; since 11/22 the loaf). It drifts toward the air where it is. Missing for a thing whose warmth is its own state
@@ -315,6 +326,13 @@ export interface Life {
   fadesAt?: number;
   /** An animal: the weight of what it is doing (so only something stronger breaks the hold: IN2). */
   weight?: number;
+  /**
+   * GF: a shuffle bug playing rock (kinds.ts `SHUFFLEBUG_ROCK`): the tick it curled up (`at`), the tick it next peeks out
+   * (`peek`), and the tick it gives up and runs whatever is close (`until`). Still, head and legs in, drawing no eye.
+   * Missing: not a rock. `again`: after it ran, the tick it can curl up again (missing: any time).
+   */
+  rock?: { at: number; peek: number; until: number };
+  again?: number;
 }
 
 export type ActionPhase = 'approach' | 'act';
@@ -447,6 +465,11 @@ export interface PetState {
   squeaksHeard: number;
   /** The tick the doll last squeaked, or -1. A squeak catches the eye for a little while. */
   squeakAt: number;
+  /**
+   * GF step B: the last loud sound it heard (core/loud.ts): the thing's id, the tick, and how much it caught its eye then
+   * (more the nearer it was), fading with the squeak's half-life. Missing: none yet (and in saves from before).
+   */
+  heard?: { id: number; at: number; pull: number };
   /**
    * The ticks of the pats it has had while asleep, the latest few (thirteenth pass): one pat doesn't wake it, a few in
    * quick succession do (`patsToWake` within `patWakeWindowSec`). Emptied when it wakes.
@@ -815,7 +838,18 @@ export interface GardenState {
    * food in its water (food that fell in is used up as it falls, and waits there as a morsel), and the shuffle bugs that fell
    * in (ids: out of the room, in the water, until a fish eats one or it drowns).
    */
-  bowl: { level: number; fedUntil: number; meals: number; food: number[] };
+  bowl: {
+    level: number;
+    fedUntil: number;
+    meals: number;
+    food: number[];
+    /**
+     * GF: where the bowl and its stump stand (the Move button moves them, with the water and the fish). Missing in saves
+     * from before GF: then the stump's first spot (hearth.ts `FISHBOWL`).
+     */
+    x?: number;
+    z?: number;
+  };
   /** The bugs' mound: its food store (meals), the ticks of the latest pushes, the tick it was flattened (-1 whole), the tick of the colony's last egg. */
   mound: { store: number; pushes: number[]; flatAt: number; lastEgg: number };
   /** For each living kind with none left in the place: the tick one appears again at a spawn point (RP6). Missing: some are left. */
@@ -919,7 +953,20 @@ export type GardenCommand =
   /** Put a picked thing in the basket, or take it out (put false: beside the basket). */
   | { type: 'basket'; id: number; put: boolean }
   /** Put a picked flower in a pot. */
-  | { type: 'pot'; id: number; pot: number };
+  | { type: 'pot'; id: number; pot: number }
+  /**
+   * GF: the gate in the fence (its two picture buttons): open it, shut it, lock it (shut, and the latch up out of a
+   * critter's reach) or unlock it (still shut). Open on a locked gate unlocks it too: you can reach the latch.
+   */
+  | { type: 'gate'; act: 'open' | 'shut' | 'lock' | 'unlock' }
+  /** GF: move the fishbowl and its stump (the Move button), with its water, its fish and what is in it. Only onto clear floor; else nothing moves. */
+  | { type: 'moveBowl'; x: number; z: number }
+  /** GF: pat (tap) a shuffle bug: it curls up into a rock. */
+  | { type: 'patBug'; id: number }
+  /** GF step B: ring the gong (its button). `id` the gong's; missing, the room's one. */
+  | { type: 'ring'; id?: number }
+  /** GF step B: move the gong (the Move button: it's heavy, not dragged). Only onto clear floor; else nothing moves. */
+  | { type: 'moveGong'; x: number; z: number };
 
 export interface HeardWord {
   text: string;
@@ -1030,5 +1077,20 @@ type SimEventOf =
   | { type: 'fruit'; tick: number; what: 'fell' | 'overripe' | 'gone' }
   /** The fan bot blew out a lit candle or the lit torch (H3). */
   | { type: 'blownOut'; tick: number; kind: KindName }
+  /**
+   * GF: the watering can was poured (you let it go full, or it was put down by plants): `wet` the plants near were
+   * watered; `cooled` the critters it was poured on (their ids); `doused` the fires it put out (the torch's, a candle's:
+   * their ids; the cauldron goes out as its torch does); `puddle` none of those, so the water ran out onto the ground at
+   * x, z (the page draws a small puddle that fades). Always empty after.
+   */
+  | { type: 'poured'; tick: number; x: number; z: number; by: 'you' | number; wet: boolean; cooled: number[]; doused: number[]; puddle: boolean }
+  /** GF: the gate opened, shut, was locked or unlocked, by you or a critter pushing it open (`by` its id). */
+  | { type: 'gate'; tick: number; state: 'open' | 'shut' | 'locked'; by: 'you' | number }
+  /** GF step B: the gong rang, rung by you or by a critter hitting it (`by` its id). */
+  | { type: 'rang'; tick: number; id: number; by: 'you' | number }
+  /** GF step B: the gong was moved (the Move button). */
+  | { type: 'gongMoved'; tick: number; id: number; x: number; z: number }
+  /** GF: the fishbowl and its stump were moved (the Move button). */
+  | { type: 'bowlMoved'; tick: number; x: number; z: number }
   /** It fell sick (a fever, H2b), or the sickness ended. */
   | { type: 'sick'; tick: number; sickness: string; on: boolean };

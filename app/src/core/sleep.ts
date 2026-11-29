@@ -15,6 +15,7 @@ import { TIREDNESS, WAKE_UP, secToTicks } from './base.ts';
 import { letGo } from './movement.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { soothedAt, wakesWithin } from './things/light.ts';
+import { rimOf } from './room.ts';
 
 /** A pat while it sleeps: one doesn't wake it, a few in quick succession do (thirteenth pass, Rob). */
 export function patWhileAsleep(s: SimState, me: Critter, ev: SimEvent[]): void {
@@ -62,7 +63,7 @@ export function lulledAt(s: SimState, me: Critter, atSpot: Spot | number): boole
   for (const o of s.objects) {
     if (!o.present) continue;
     const lulls = sensesOf(o.cls).sound?.(me.genome).lulls;
-    if (lulls && lulls > 0 && apart(o, at) <= lulls) return true;
+    if (lulls && lulls > 0 && apart(o, at) - rimOf(s, o) <= lulls) return true;
   }
   return false;
 }

@@ -7,12 +7,15 @@
 
 import type { Critter, SimState, WorldObject } from '../types.ts';
 import { TICK_HZ, VERBS } from '../types.ts';
-import { FLOOR, HIGH_SHELF, LOW_SHELF } from '../world.ts';
+import type { VerbName } from '../types.ts';
+import { FLOOR, HIGH_SHELF, LOW_SHELF, ROOMS } from '../world.ts';
 import { airAt } from '../heat.ts';
-import { clampDepth, clampRoom, setState, worldGenome } from '../room.ts';
+import { bowlSpot, clampDepth, clampRoom, setState, worldGenome } from '../room.ts';
 import { apart, apartFrom } from '../place.ts';
-import { PLACE } from '../garden.ts';
-import { ANIMAL_KINDS, BOWL, MOUND_DEF, ROAMS, SHUFFLEBUG, type Act, type AnimalKind, type Instinct, type Sense } from './kinds.ts';
+import { BEDS, PLACE } from '../garden.ts';
+import { fenceVia, fencesOf, keepFenceSide } from '../fences.ts';
+import { ANIMAL_KINDS, BOWL, FORAGE, MOUND_DEF, ROAMS, SHUFFLEBUG, SHUFFLEBUG_ROCK, eatsThing, type Act, type AnimalKind, type Instinct, type Sense } from './kinds.ts';
+import { pickOff } from './plants.ts';
 import { animalsOf, bringOut, consumeThing, eggsOf, fromPool, gardenRandom, moundOf, noteLiving, retire } from './state.ts';
 
 const DT = 1 / TICK_HZ;
@@ -22,7 +25,7 @@ const living = (s: SimState): Critter[] => s.critters.filter((c) => !c.pet.dead)
 
 /** Where an animal's home is: the bowl's middle, or the mound. */
 export function homeOf(s: SimState, k: AnimalKind): { x: number; z: number } {
-  if (k.home === 'bowl') return { x: BOWL.x, z: BOWL.z };
+  if (k.home === 'bowl') return bowlSpot(s);
   const m = moundOf(s);
   return m ? { x: m.x, z: m.z ?? 0 } : { x: MOUND_DEF.points[0].x, z: MOUND_DEF.points[0].z ?? 0 };
 }
@@ -34,9 +37,14 @@ function foodSeen(s: SimState, k: AnimalKind, o: WorldObject, where: 'ground' | 
   let best: WorldObject | undefined;
   let bestD = Infinity;
   for (const f of s.objects) {
-    if (!f.present || f.id === o.id || !k.eats.includes(f.kind) || f.life?.stem !== undefined || heldByAnyone(s, f)) continue;
+    // (GF: by its food kinds, never its own kind. A live animal is never picked up as food off the ground: the fish eats
+    // a bug only as it falls in its water.)
+    // (GF step B: an overripe tomato still on its plant is up high, for a climbing forager: `FORAGE.overripeOnPlant`.)
+    const hanging = f.life?.stem !== undefined;
+    if (hanging && !(FORAGE.overripeOnPlant && k.home === 'mound' && f.kind === 'tomato' && f.state === 'overripe')) continue;
+    if (!f.present || f.id === o.id || !eatsThing(k, f.kind) || heldByAnyone(s, f)) continue;
     if (f.kind === 'shufflebug' || f.kind === 'goldfish') continue;
-    const up = f.on === LOW_SHELF || f.on === HIGH_SHELF || f.on >= 0;
+    const up = hanging || f.on === LOW_SHELF || f.on === HIGH_SHELF || f.on >= 0;
     if ((where === 'up high') !== up || (f.on !== FLOOR && !up)) continue;
     // (Not what another of its kind is carrying.)
     if (s.objects.some((a) => a !== o && a.life?.carrying === f.id)) continue;
@@ -111,7 +119,9 @@ function senses(s: SimState, k: AnimalKind, o: WorldObject, w: Sense): boolean {
 
 /** The warmth where it is: the fish's water is as warm as its spot. */
 function warmthFor(s: SimState, o: WorldObject, k: AnimalKind): number {
-  return k.home === 'bowl' ? airAt(s, worldGenome(s), BOWL.x, BOWL.up, -1, BOWL.z) : airAt(s, worldGenome(s), o.x, 0, -1, o.z ?? 0);
+  if (k.home !== 'bowl') return airAt(s, worldGenome(s), o.x, 0, -1, o.z ?? 0);
+  const b = bowlSpot(s);
+  return airAt(s, worldGenome(s), b.x, BOWL.up, -1, b.z);
 }
 
 /**
@@ -147,6 +157,20 @@ function start(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at h
   l.goal = goalFor(s, k, o, act);
 }
 
+/** GF step B: a spot over one of the Garden's beds, at random, no further than its range from home. */
+function forageSpot(s: SimState, k: AnimalKind, h: { x: number; z: number }): { x: number; z: number } {
+  const bed = BEDS[Math.floor(gardenRandom(s) * BEDS.length)] ?? BEDS[0];
+  const r = bed.rect;
+  let x = r.x0 + gardenRandom(s) * (r.x1 - r.x0);
+  let z = r.z0 + gardenRandom(s) * (r.z1 - r.z0);
+  const d = Math.hypot(x - h.x, z - h.z);
+  if (d > k.range) {
+    x = h.x + ((x - h.x) / d) * k.range;
+    z = h.z + ((z - h.z) / d) * k.range;
+  }
+  return { x, z };
+}
+
 /** A spot near a middle, at most `r` from it, at random. */
 function near(s: SimState, x: number, z: number, r: number): { x: number; z: number } {
   const a = gardenRandom(s) * 2 * Math.PI;
@@ -161,6 +185,8 @@ function goalFor(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at
     case 'wander':
       // (Bugs: now and then one sets off anywhere in the place, over the fence: Rob's fence note.)
       if (k.home === 'mound' && gardenRandom(s) < ROAMS.chance) return { x: gardenRandom(s) * PLACE.width, z: gardenRandom(s) * PLACE.depth };
+      // (GF step B: foraging. The store not full and no food in sight, out over a bed within its range, looking.)
+      if (k.home === 'mound' && moundWhole(s) && (s.garden?.mound.store ?? 0) < MOUND_DEF.storeMost && !foodSeen(s, k, o, 'ground') && !foodSeen(s, k, o, 'up high') && gardenRandom(s) < FORAGE.chance) return forageSpot(s, k, h);
       return near(s, h.x, h.z, k.home === 'bowl' ? BOWL.r * 0.9 : k.range);
     case 'stay near kin': {
       const kin = animalsOf(s, k).filter((a) => a !== o && apart(a, o) <= 40);
@@ -209,28 +235,38 @@ function goalFor(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at
   return { x: o.x, z: o.z ?? 0 };
 }
 
-/** One step toward its goal; true once there. A fish stays in its bowl, everything inside the room. */
+/**
+ * One step toward its goal; true once there. A fish stays in its bowl, everything inside the room. GF: a walking animal
+ * (the bugs) crosses a fence only by an open gate, as a critter does: first to the gap, and never through the fence
+ * elsewhere (Rob, 11/29: "Gate should block shufflebugs from climbing over").
+ */
 function stepToward(s: SimState, k: AnimalKind, o: WorldObject, speed: number): boolean {
   const l = o.life!;
   if (!l.goal) return true;
   // (Never a spot outside the walls: there it could never arrive.)
   if (k.home !== 'bowl') l.goal = { x: clampRoom(s, l.goal.x), z: clampDepth(s, l.goal.z) };
   const goal = l.goal;
-  const dx = goal.x - o.x;
-  const dz = goal.z - (o.z ?? 0);
+  const fences = k.home === 'bowl' ? undefined : fencesOf(s, ROOMS[s.room].fences);
+  const via = fences ? fenceVia(fences, { x: o.x, z: o.z ?? 0 }, goal) : undefined;
+  const to = via ? { x: via.x, z: via.z ?? 0 } : goal;
+  const dx = to.x - o.x;
+  const dz = to.z - (o.z ?? 0);
   const d = Math.hypot(dx, dz);
   const stepLen = speed * DT;
-  let x = d <= stepLen ? goal.x : o.x + (dx / d) * stepLen;
-  let z = d <= stepLen ? goal.z : (o.z ?? 0) + (dz / d) * stepLen;
+  let x = d <= stepLen ? to.x : o.x + (dx / d) * stepLen;
+  let z = d <= stepLen ? to.z : (o.z ?? 0) + (dz / d) * stepLen;
   if (k.home === 'bowl') {
-    const r = Math.hypot(x - BOWL.x, z - BOWL.z);
+    const b = bowlSpot(s);
+    const r = Math.hypot(x - b.x, z - b.z);
     if (r > BOWL.r) {
-      x = BOWL.x + ((x - BOWL.x) / r) * BOWL.r;
-      z = BOWL.z + ((z - BOWL.z) / r) * BOWL.r;
+      x = b.x + ((x - b.x) / r) * BOWL.r;
+      z = b.z + ((z - b.z) / r) * BOWL.r;
     }
   }
+  const was = { x: o.x, z: o.z ?? 0 };
   o.x = clampRoom(s, x);
   o.z = clampDepth(s, z);
+  if (fences) o.z = keepFenceSide(fences, was, { x: o.x, z: o.z }).z ?? o.z;
   // (What it carries goes with it.)
   const carried = (l.carrying ?? -1) >= 0 ? s.objects.find((c) => c.id === l.carrying) : undefined;
   if (carried) {
@@ -238,7 +274,7 @@ function stepToward(s: SimState, k: AnimalKind, o: WorldObject, speed: number): 
     carried.z = o.z;
     carried.on = FLOOR;
   }
-  return d <= Math.max(stepLen, 0.5);
+  return !via && d <= Math.max(stepLen, 0.5);
 }
 
 /** What happens when it gets where it was going, by its act. */
@@ -283,7 +319,8 @@ function arrive(s: SimState, k: AnimalKind, o: WorldObject): void {
         l.actUntil = s.tick;
         break;
       }
-      // (Up high it climbs to it, and carries it down: Rob, "Can crawl up things and carry things down".)
+      // (Up high it climbs to it, and carries it down: Rob, "Can crawl up things and carry things down". Off its plant, too.)
+      if (f.life?.stem !== undefined) pickOff(s, f, o.id, false);
       if (f.on !== FLOOR) f.on = FLOOR;
       l.carrying = f.id;
       l.target = -1;
@@ -361,9 +398,16 @@ function tickAnimal(s: SimState, k: AnimalKind, o: WorldObject): void {
     l.sec = 0;
     noteLiving(s, o, 'grew up');
   }
-  // (Its look: young or grown; a grown fish with another in the bowl is 'pair', what two fish do to a critter.)
-  const state = l.phase === 'young' ? 'young' : k.id === 'goldfish' && animalsOf(s, k).length > 1 ? 'pair' : 'adult';
+  // (GF: the shuffle bug playing rock: held, or curled up, it keeps still and its mind waits.)
+  const rock = k.id === 'shufflebug' && tickRock(s, k, o);
+  // (Its look: young or grown; a grown fish with another in the bowl is 'pair', what two fish do to a critter. GF: a
+  // bug curled up, 'rock'.)
+  const state = l.rock ? 'rock' : l.phase === 'young' ? 'young' : k.id === 'goldfish' && animalsOf(s, k).length > 1 ? 'pair' : 'adult';
   if (o.state !== state) setState(o, state);
+  if (rock) {
+    if (!heldByAnyone(s, o)) fallInBowl(s, o);
+    return;
+  }
   // (What it carried is gone, or someone took it: it lets go.)
   if ((l.carrying ?? -1) >= 0) {
     const c = s.objects.find((t) => t.id === l.carrying);
@@ -374,20 +418,88 @@ function tickAnimal(s: SimState, k: AnimalKind, o: WorldObject): void {
   const slow = (l.force ?? 0) < k.life.slowBelow ? 0.6 : 1;
   const speed = k.speed * slow * (l.act === 'flee' ? k.fleeTimes : 1) * (l.phase === 'young' ? 0.8 : 1);
   if (stepToward(s, k, o, speed)) arrive(s, k, o);
-  // (A bug that wanders up to the fishbowl falls in: the fish's food, IN5.)
-  if (k.id === 'shufflebug' && apartFrom(o, BOWL.x, BOWL.z) <= BOWL.r) {
-    noteLiving(s, o, 'fell in the bowl');
-    if ((l.carrying ?? -1) >= 0) l.carrying = -1;
-    o.present = false;
-    l.act = 'in the water';
-    s.garden!.bowl.food.push(o.id);
+  if (k.id === 'shufflebug') fallInBowl(s, o);
+}
+
+/** A bug that wanders up to the fishbowl (or is put down by it) falls in: the fish's food, IN5. */
+function fallInBowl(s: SimState, o: WorldObject): void {
+  const l = o.life!;
+  const b = bowlSpot(s);
+  if (apartFrom(o, b.x, b.z) > BOWL.r) return;
+  noteLiving(s, o, 'fell in the bowl');
+  if ((l.carrying ?? -1) >= 0) l.carrying = -1;
+  delete l.rock;
+  o.present = false;
+  l.act = 'in the water';
+  s.garden!.bowl.food.push(o.id);
+}
+
+/** GF: it curls up into a rock (`SHUFFLEBUG_ROCK`): still, what it carried let go, its peek and its giving up ahead. */
+export function curlUp(s: SimState, o: WorldObject, by?: 'you' | number): void {
+  const l = o.life;
+  if (!l || o.kind !== 'shufflebug' || l.fadesAt !== undefined || !o.present) return;
+  const R = SHUFFLEBUG_ROCK;
+  if (!l.rock) {
+    l.rock = { at: s.tick, peek: s.tick + sec(R.peekSec), until: s.tick + sec(R.mostSec) };
+    noteLiving(s, o, 'curled up', by);
+  } else l.rock.peek = Math.max(l.rock.peek, s.tick + sec(R.peekSec));
+  l.act = 'rock';
+  l.carrying = -1;
+  l.target = -1;
+  delete l.goal;
+  delete l.again;
+  setState(o, 'rock');
+}
+
+/** It uncurls and runs (GF): scurrying, as from a critter coming at it, and it can't curl up again for a while. */
+function uncurl(s: SimState, k: AnimalKind, o: WorldObject): void {
+  const l = o.life!;
+  delete l.rock;
+  l.again = s.tick + sec(SHUFFLEBUG_ROCK.againSec);
+  noteLiving(s, o, 'ran');
+  start(s, k, o, 'flee', 1);
+}
+
+/**
+ * GF: a shuffle bug's rock, each tick. True while it is a rock (it keeps still and decides nothing). Held, it stays one,
+ * and put down it waits `downSec` and runs. Too late to run (a critter coming at it within `within`), it curls up. After
+ * `peekSec` it peeks: nothing within `closeWithin`, it runs; else it peeks again a second later, up to `mostSec`, then runs.
+ */
+function tickRock(s: SimState, k: AnimalKind, o: WorldObject): boolean {
+  const l = o.life!;
+  const R = SHUFFLEBUG_ROCK;
+  if (heldByAnyone(s, o)) {
+    curlUp(s, o);
+    // (Put down, it runs once it has waited: "put down, it waits a moment, then runs".)
+    const down = s.tick + sec(R.downSec);
+    if (l.rock) l.rock = { ...l.rock, peek: down, until: down };
+    return true;
   }
+  if (!l.rock) {
+    const n = critterNear(s, o, R.within);
+    if (n?.coming && (l.again === undefined || s.tick >= l.again)) curlUp(s, o, n.c.id);
+    else return false;
+  }
+  const r = l.rock!;
+  if (s.tick >= r.until) {
+    uncurl(s, k, o);
+    return false;
+  }
+  if (s.tick >= r.peek) {
+    if (!critterNear(s, o, R.closeWithin)) {
+      uncurl(s, k, o);
+      return false;
+    }
+    r.peek = s.tick + sec(1);
+  }
+  return true;
 }
 
 /** It died (LF5): it lies still, then fades. */
 function die(s: SimState, o: WorldObject, k: AnimalKind): void {
   const l = o.life!;
   l.force = 0;
+  delete l.rock;
   l.fadesAt = s.tick + sec(k.life.deadSec);
   l.act = 'still';
   l.carrying = -1;
@@ -403,7 +515,8 @@ function tickEgg(s: SimState, k: AnimalKind, o: WorldObject): void {
   const t = airAt(s, worldGenome(s), o.x, k.home === 'bowl' ? BOWL.up : 0, -1, o.z ?? 0);
   const e = k.egging;
   const rate = t >= e.warm[0] && t <= e.warm[1] ? e.warmTimes : t < e.tough[0] || t > e.tough[1] ? e.outsideTimes : 1;
-  const inBowl = apartFrom(o, BOWL.x, BOWL.z) <= BOWL.r + 1;
+  const bw = bowlSpot(s);
+  const inBowl = apartFrom(o, bw.x, bw.z) <= BOWL.r + 1;
   if (k.home === 'bowl' && !inBowl) return;
   l.sec += DT * rate;
   if (l.sec < egg.sec || heldByAnyone(s, o)) return;
@@ -471,7 +584,7 @@ function tickBirths(s: SimState, k: AnimalKind): void {
     return;
   }
   if (s.tick < g.respawn[k.id]) return;
-  const at = k.home === 'bowl' ? { x: BOWL.x, z: BOWL.z } : homeOf(s, k);
+  const at = homeOf(s, k);
   if (layEgg(s, k, at.x + (k.home === 'bowl' ? 0.5 : 3), at.z, 'egg appeared')) delete g.respawn[k.id];
 }
 
@@ -506,15 +619,33 @@ export function pushMound(s: SimState, by: 'you' | number): void {
 
 const JUMP = VERBS.indexOf('jump');
 
-/** A critter touched a living thing that answers by itself (physical 'living'): a bug swatted or poked is hurt and runs; the mound pushed. */
-export function touchedLiving(s: SimState, me: Critter, o: WorldObject): void {
+/**
+ * A critter touched a living thing that answers by itself (physical 'living'): the mound pushed; a bug swatted or poked
+ * is hurt, and (GF) curls up into a rock rather than running; a bug curled up and bitten (`eat`) is only hard to bite.
+ */
+export function touchedLiving(s: SimState, me: Critter, o: WorldObject, verb?: VerbName): void {
   if (o.kind === 'mound') return pushMound(s, me.id);
   if (o.kind !== 'shufflebug' || !o.life || o.life.fadesAt !== undefined) return;
   const k = SHUFFLEBUG;
-  o.life.force = Math.max(0, (o.life.force ?? 0) - k.life.hurt);
-  noteLiving(s, o, 'hurt', me.id);
-  if (o.life.force <= 0) return die(s, o, k);
-  start(s, k, o, 'flee', 1);
+  if (verb !== 'eat') {
+    o.life.force = Math.max(0, (o.life.force ?? 0) - k.life.hurt);
+    noteLiving(s, o, 'hurt', me.id);
+    if (o.life.force <= 0) return die(s, o, k);
+  }
+  curlUp(s, o, me.id);
+}
+
+/**
+ * GF: you touched a shuffle bug (patted it, picked it up, moved it): it curls up into a rock. `putDown`: you moved it in
+ * one go (picked up and put down), so it waits `downSec` and runs, as one put down after holding it does.
+ */
+export function handledByYou(s: SimState, o: WorldObject | undefined, putDown = false): void {
+  if (o?.kind !== 'shufflebug' || !o.life) return;
+  curlUp(s, o, 'you');
+  if (putDown && o.life.rock) {
+    const down = s.tick + sec(SHUFFLEBUG_ROCK.downSec);
+    o.life.rock = { ...o.life.rock, peek: down, until: down };
+  }
 }
 
 /** A critter ate a living thing up (physical 'finish'): it is gone (a bug dies: a critter learns this, never by instinct). */

@@ -43,7 +43,7 @@ interface GardenItem {
   label: string;
   icon: GardenIcon;
 }
-type GardenIcon = 'unripe' | 'ripe' | 'overripe' | 'bloom' | 'seedbag' | 'seed' | 'egg' | 'food' | 'topup' | 'push';
+type GardenIcon = 'unripe' | 'ripe' | 'overripe' | 'bloom' | 'seedbag' | 'seed' | 'egg' | 'food' | 'topup' | 'push' | 'gateAjar' | 'gateShut' | 'lockShut' | 'lockOpen' | 'ring';
 
 /** The Garden's buttons for the open thing (GA, GB): pick what hangs on a plant, take a thing out of the basket, feed the
  *  fish or top up its bowl, push the mound. Empty for anything else. */
@@ -78,6 +78,15 @@ function gardenItems(state: SimState, openId: number): GardenItem[] {
     const can = g.can;
     if (can && can.full && g.bowl.level < g.bowl.levels) out.push({ key: 'topUp', cmd: { type: 'topUp' }, label: 'Top up the bowl from the watering can', icon: 'topup' });
   }
+  // GF: the gate: open it or shut it (a gate ajar, a gate closed: what the tap does), and lock it or unlock it (a padlock
+  // shut, a padlock open). Opening a locked gate unlocks it too (you can reach the latch); locking an open one shuts it.
+  if (o && o.kind === 'gate') {
+    const isOpen = o.state === 'open';
+    out.push(isOpen ? { key: 'gate:shut', cmd: { type: 'gate', act: 'shut' }, label: 'Shut the gate', icon: 'gateShut' } : { key: 'gate:open', cmd: { type: 'gate', act: 'open' }, label: 'Open the gate', icon: 'gateAjar' });
+    out.push(o.state === 'locked' ? { key: 'gate:unlock', cmd: { type: 'gate', act: 'unlock' }, label: 'Unlock the gate', icon: 'lockOpen' } : { key: 'gate:lock', cmd: { type: 'gate', act: 'lock' }, label: 'Lock the gate', icon: 'lockShut' });
+  }
+  // GF step B: the gong: ring it (its disc with sound lines).
+  if (o && o.kind === 'gong') out.push({ key: 'ring', cmd: { type: 'ring', id: o.id }, label: 'Ring the gong', icon: 'ring' });
   // The mound, while it stands: push it.
   if (o && g.mound && o.id === g.mound.id && !g.mound.flat) out.push({ key: 'push', cmd: { type: 'pushMound' }, label: 'Push the mound', icon: 'push' });
   return out;
@@ -217,6 +226,83 @@ function drawGardenIcon(ctx: CanvasRenderingContext2D, x: number, y: number, ico
       ctx.fillStyle = '#6fa9c2';
       for (const [dx, dy] of [[11, -1], [13, 3]] as const) blob(x + dx, y + dy, 1.6, 2.2, '#6fa9c2');
       shine(x - 8, y - 12, 4, 0.5);
+      break;
+    }
+    case 'gateShut':
+    case 'gateAjar': {
+      // Two posts with round caps; between them the leaf: shut, square across the gap; ajar, swung back on the left post,
+      // narrow and leaning, the gap open beside it.
+      const DARK = '#7a5a3c';
+      const PALE = '#c9a271';
+      ctx.fillStyle = DARK;
+      for (const px of [x - 15, x + 13]) {
+        ctx.fillRect(px, y - 10, 3.4, 24);
+        blob(px + 1.7, y - 10.5, 2.4, 2.4, DARK);
+      }
+      ctx.save();
+      if (icon === 'gateAjar') {
+        // (Swung back: drawn narrower, its far end higher, as a leaf turned toward you looks.)
+        ctx.translate(x - 11.6, y);
+        ctx.transform(0.42, -0.2, 0, 1, 0, 0);
+        ctx.translate(-(x - 11.6), -y);
+      }
+      ctx.fillStyle = PALE;
+      for (let i = 0; i < 5; i++) {
+        const px = x - 11 + i * 5.2;
+        ctx.beginPath();
+        ctx.roundRect(px, y - 6 + (i % 2 ? 1.5 : 0), 3, 18 - (i % 2 ? 1.5 : 0), 1.5);
+        ctx.fill();
+      }
+      ctx.fillStyle = DARK;
+      ctx.fillRect(x - 11.6, y - 2.5, 24.6, 2.6);
+      ctx.fillRect(x - 11.6, y + 6.5, 24.6, 2.6);
+      ctx.restore();
+      break;
+    }
+    case 'lockShut':
+    case 'lockOpen': {
+      // A brass padlock: shut, its shackle down into the body; open, lifted and swung aside, one leg out.
+      const BRASS = '#c9a24a';
+      ctx.strokeStyle = '#4a433d';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (icon === 'lockShut') {
+        ctx.moveTo(x - 6, y + 1);
+        ctx.lineTo(x - 6, y - 5);
+        ctx.arc(x, y - 5, 6, Math.PI, 0);
+        ctx.lineTo(x + 6, y + 1);
+      } else {
+        ctx.moveTo(x - 6, y + 1);
+        ctx.lineTo(x - 6, y - 10);
+        ctx.arc(x, y - 10, 6, Math.PI, 0);
+        ctx.lineTo(x + 6, y - 6);
+      }
+      ctx.stroke();
+      ctx.fillStyle = BRASS;
+      ctx.beginPath();
+      ctx.roundRect(x - 10, y, 20, 15, 3.5);
+      ctx.fill();
+      shine(x - 5, y + 4, 6, 0.55);
+      ctx.fillStyle = '#4a433d';
+      blob(x, y + 6.5, 2, 2, '#4a433d');
+      ctx.fillRect(x - 0.9, y + 6.5, 1.8, 4.5);
+      break;
+    }
+    case 'ring': {
+      // The gong's bronze disc, lit from the upper left, its raised boss in the middle, and three sound lines
+      // spreading out to its right (the shape says "it sounds"; no words).
+      blob(x - 4, y, 11, 11, '#c4924a');
+      blob(x - 4, y, 4, 4, '#a8783a');
+      shine(x - 8, y - 4, 6, 0.6);
+      ctx.strokeStyle = '#4a433d';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      for (const r of [15, 19.5, 24]) {
+        ctx.beginPath();
+        ctx.arc(x - 4, y, r, -0.55, 0.55);
+        ctx.stroke();
+      }
       break;
     }
     case 'push': {
@@ -389,4 +475,27 @@ export function makeItemButtons(taps: HTMLElement, send: (c: Command) => void, s
       hideFrom(n);
     },
   };
+}
+
+/**
+ * GF: a fish's or a bug's life force for its card: a small picture of its phase (an egg; young, small; adult, full size,
+ * with its fins or its legs and feelers), then a bar that is an outline emptying from the right, never a grey fill, its
+ * filled length exactly the force. Told by length and shape, never by colour alone.
+ */
+export function lifeBarHtml(kind: string, phase: string, force: number): string {
+  const f = Math.max(0, Math.min(1, force));
+  const fish = kind === 'goldfish';
+  const body = fish ? '#f39a3a' : '#3d78c6';
+  let pic: string;
+  if (phase === 'egg') {
+    pic = `<ellipse cx="14" cy="11" rx="5.5" ry="7" fill="${fish ? '#f6d9b8' : '#e2efe6'}"/><ellipse cx="12" cy="8" rx="2" ry="2.6" fill="#fff" opacity=".7"/>` + (fish ? '' : '<circle cx="16" cy="12" r="1.1" fill="#3fb2a6"/><circle cx="12.5" cy="14" r="1" fill="#3fb2a6"/>');
+  } else {
+    const k = phase === 'young' ? 0.62 : 1;
+    const t = `translate(14 12) scale(${k})`;
+    pic = fish
+      ? `<g transform="${t}"><path d="M-9 0 L-13 -5 L-13 5 Z" fill="#f8c47e"/><ellipse cx="0" cy="0" rx="9" ry="6" fill="${body}"/><circle cx="5" cy="-1.5" r="1.3" fill="#2a2320"/></g>`
+      : `<g transform="${t}"><g stroke="#3fb2a6" stroke-width="1.8" stroke-linecap="round"><path d="M-6 3 L-9 7 M0 4 L0 8 M6 3 L9 7"/></g><path d="M-10 4 A10 9 0 0 1 10 4 Z" fill="${body}"/><circle cx="9" cy="1" r="3" fill="#24467e"/><path d="M10 -1 L13 -6 M8 -1.5 L9.5 -7" stroke="#e2b23c" stroke-width="1.4" stroke-linecap="round"/></g>`;
+  }
+  const label = `${fish ? 'Goldfish' : 'Shuffle bug'}, ${phase}: life force ${Math.round(f * 100)} of 100`;
+  return `<svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true">${pic}</svg><span class="track" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(f * 100)}"><span class="fill" style="width:${(f * 100).toFixed(1)}%"></span></span>`;
 }

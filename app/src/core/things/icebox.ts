@@ -37,7 +37,8 @@ export function iceboxOn(s: SimState): boolean {
 
 /** Can this kind of thing go in the ice box? Anything small enough to pick up, and the soup bowl (H3: soup turns cold). */
 export function canGoInIcebox(kind: KindName): boolean {
-  return GRABBABLE.includes(kind) || kind === 'soup';
+  // (GF: a shuffle bug can be carried, but not kept: it is alive.)
+  return (GRABBABLE.includes(kind) && kind !== 'shufflebug') || kind === 'soup';
 }
 
 /**

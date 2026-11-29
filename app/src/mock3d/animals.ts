@@ -35,6 +35,17 @@ function goldfish(p: Parts, at: Matrix4): void {
   }
 }
 
+/**
+ * GF: the fishbowl's stump on its own, for the game's page (it moves with the bowl): bark round, a pale cut top, its foot
+ * at the origin, `stand` high (the Hearth scenery's own stump, hearth.ts, with its colours).
+ */
+export function bowlStump(stand: number): Group {
+  const p = new Parts();
+  p.add(lathe(smooth([[0, -0.3], [4.2, -0.3], [3.9, 0.7], [3.5, 2], [3.4, stand - 0.6], [3.2, stand], [0, stand]], 12), 16), mat('#7a5a40', 0.95));
+  p.add(lathe([[0, stand + 0.02], [3.1, stand + 0.02]], 20), mat('#d9b17c', 0.9, { two: true }));
+  return wrap(p.group());
+}
+
 /** A glass bowl about 10 across: water, pebbles, and up to two goldfish. */
 function fishbowl(n: number, water = true): Group {
   const p = new Parts();
@@ -61,34 +72,45 @@ function fishbowl(n: number, water = true): Group {
 
 // ---------- Shuffle bug ----------
 
-const TEAL = '#2f9c97';
-const TEAL_DEEP = '#1f5f5e';
+// GF (Rob, 11/29): a clear mid blue body, gold antennae and teal legs. The shell is darker than the antennae and the
+// legs lighter than it, so the three read apart in grey and under red-green too (lightness, not hue alone).
+const SHELL = '#3d78c6';
+const SHELL_DEEP = '#24467e';
+const LEGS = '#3fb2a6';
+const FEELERS = '#e2b23c';
 
-/** A fat round teal beetle about 4 long: a domed shell, six stubby legs, two short feelers. */
-function shufflebug(carrying: boolean): Group {
-  const p = new Parts();
-  const shell = mat(TEAL, 0.35);
-  const deep = mat(TEAL_DEEP, 0.6);
-  p.add(new SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), shell, tf(0, 0.6, -0.1, 0, 0, 0, [1.6, 1.65, 1.8]));
-  // The shell's two halves meet in a soft raised ridge down its back (a shape, seen by its light).
+/** The shell: a dome with a soft raised ridge down its back, and the deep blue rim of its underside (both looks share it). */
+function bugShell(p: Parts, y: number, squat = 1): void {
+  const shell = mat(SHELL, 0.35);
+  const deep = mat(SHELL_DEEP, 0.6);
+  p.add(new SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), shell, tf(0, y, -0.1, 0, 0, 0, [1.6, 1.65 * squat, 1.8]));
   const ridge: [number, number, number][] = [];
   for (let i = 0; i <= 8; i++) {
     const t = -Math.PI / 2 + (i / 8) * Math.PI * 0.92;
-    ridge.push([0, 0.6 + Math.cos(t) * 1.65, -0.1 - Math.sin(t) * 1.8]);
+    ridge.push([0, y + Math.cos(t) * 1.65 * squat, -0.1 - Math.sin(t) * 1.8]);
   }
   p.add(tube(ridge, 0.1, 0.1, 5, 16), shell);
-  p.add(ball(1, 12, 6), deep, tf(0, 0.62, -0.1, 0, 0, 0, [1.5, 0.45, 1.7]));
+  p.add(ball(1, 12, 6), deep, tf(0, y + 0.02, -0.1, 0, 0, 0, [1.5, 0.45, 1.7]));
+}
+
+/** A fat round blue beetle about 4 long: a domed shell, six stubby teal legs, two short gold feelers. */
+function shufflebug(carrying: boolean): Group {
+  const p = new Parts();
+  const deep = mat(SHELL_DEEP, 0.6);
+  const legs = mat(LEGS, 0.55);
+  const feelers = mat(FEELERS, 0.4);
+  bugShell(p, 0.6);
   // Head, with big pale eyes and dark pupils; two short feelers with round tips.
   p.add(ball(0.75, 10, 8), deep, tf(0, 0.95, 1.7));
   for (const s of [-1, 1]) {
     p.add(ball(0.24, 8, 6), mat('#f2efe6', 0.4), tf(s * 0.36, 1.18, 2.25));
     p.add(ball(0.13, 6, 4), mat('#1c1a18', 0.3), tf(s * 0.38, 1.2, 2.43));
-    p.add(tube([[s * 0.25, 1.55, 1.9], [s * 0.55, 2.2, 2.3], [s * 0.75, 2.5, 2.8]], 0.07, 0.06, 4), deep);
-    p.add(ball(0.15, 6, 4), deep, tf(s * 0.75, 2.5, 2.8));
+    p.add(tube([[s * 0.25, 1.55, 1.9], [s * 0.55, 2.2, 2.3], [s * 0.75, 2.5, 2.8]], 0.07, 0.06, 4), feelers);
+    p.add(ball(0.15, 6, 4), feelers, tf(s * 0.75, 2.5, 2.8));
     // Six stubby legs.
     for (const z of [-1.0, 0.1, 1.1]) {
-      p.add(tube([[s * 1.15, 0.65, z], [s * 1.6, 0.45, z * 1.1], [s * 1.8, 0.18, z * 1.15]], 0.2, 0.18, 5), deep);
-      p.add(ball(0.24, 6, 4), deep, tf(s * 1.8, 0.18, z * 1.15));
+      p.add(tube([[s * 1.15, 0.65, z], [s * 1.6, 0.45, z * 1.1], [s * 1.8, 0.18, z * 1.15]], 0.2, 0.18, 5), legs);
+      p.add(ball(0.24, 6, 4), legs, tf(s * 1.8, 0.18, z * 1.15));
     }
   }
   if (carrying) {
@@ -97,6 +119,28 @@ function shufflebug(carrying: boolean): Group {
     p.add(lathe([[0.3, 0], [0.15, 0.15], [0, 0.18]], 6), mat('#477236', 0.8), tf(0, 3.8, 0.2));
   }
   return p.group();
+}
+
+/**
+ * GF: the shuffle bug playing rock: only its shell, domed a little higher and sat right down on the ground, its rim
+ * tucked under. Head, legs and feelers drawn in, so nothing shows but a smooth blue stone.
+ */
+export function bugRock(): Group {
+  const p = new Parts();
+  bugShell(p, 0.25, 1.12);
+  return wrap(p.group());
+}
+
+/** GF: the head peeking out from under the rock's front rim: the deep blue head, its eyes, the gold feelers' tips. */
+export function bugPeek(): Group {
+  const p = new Parts();
+  p.add(ball(0.6, 10, 8), mat(SHELL_DEEP, 0.6), tf(0, 0.45, 0));
+  for (const s of [-1, 1]) {
+    p.add(ball(0.2, 8, 6), mat('#f2efe6', 0.4), tf(s * 0.3, 0.62, 0.42));
+    p.add(ball(0.11, 6, 4), mat('#1c1a18', 0.3), tf(s * 0.32, 0.64, 0.58));
+    p.add(ball(0.13, 6, 4), mat(FEELERS, 0.4), tf(s * 0.3, 1.0, 0.25));
+  }
+  return wrap(p.group());
 }
 
 /** An earth mound about 14 across and 6 high, a hole in its front slope. */

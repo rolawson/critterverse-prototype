@@ -24,6 +24,8 @@ import {
 import type { Material, Mesh, Object3D } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { wallSpotIndex } from '../core/index.ts';
+import { fountainRim } from '../core/room.ts';
+import { FOOTPRINTS } from '../core/world.ts';
 import { TORCH_HANG } from '../view/render/things.ts';
 import { Kit, flame, glow, shade } from './kit3d.ts';
 import type { Thing3D } from './kit3d.ts';
@@ -178,11 +180,18 @@ function fountain(): Thing3D {
     mesh.position.y = WATER_Y + 0.005;
     return { mesh, mat };
   });
-  return {
+  const self: Thing3D = {
     group: kit.group,
     top: 1.42,
     half: 0.68,
-    update(_s, _o, time): void {
+    update(s, _o, time): void {
+      // GF: the Hearth's is three times as wide and tall (its footprint, the rules' `RoomDef.footprints`, against the
+      // Room's): the same stone, scaled to it. The Room's stays as it was.
+      const base = FOOTPRINTS.fountain?.along ?? 4;
+      const k = (base + fountainRim(s)) / base;
+      if (kit.group.scale.x !== k) kit.group.scale.setScalar(k);
+      self.top = 1.42 * k;
+      self.half = 0.68 * k;
       // The water's push comes and goes a little, so each arc swells and settles, and shimmers as it does.
       sheet.opacity = 0.72 + 0.06 * Math.sin(time * 9);
       jets.forEach((j, i) => {
@@ -198,6 +207,7 @@ function fountain(): Thing3D {
     },
     dispose: () => kit.dispose(),
   };
+  return self;
 }
 
 // --- The ice box: a chest with a lid and a handle on top, and how many things are in it on a printed tag (0 when empty).

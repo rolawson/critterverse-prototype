@@ -8,7 +8,7 @@ import { knock, walkToward } from './movement.ts';
 import { deserialize, serialize } from './save.ts';
 import { addCritter, createSim, run, step } from './sim.ts';
 import { BODY_ID } from './others.ts';
-import { noDeath, ticks } from './testkit.ts';
+import { dollBy, noDeath, ticks } from './testkit.ts';
 import { squeak } from './things/doll.ts';
 import type { Critter, SimState, WorldObject } from './types.ts';
 import { DRIVES, TICK_HZ, VERBS } from './types.ts';
@@ -115,6 +115,7 @@ describe('CN: what it came from', () => {
     const { s, me } = room(3);
     actingOn(s, me, 'ball');
     me.genome.world.squeakFright = 0.3;
+    dollBy(s, me);
     squeak(s, me, [], 'it');
     tickCaution(s, me, []);
     expect(me.pet.caution.thing).toBe(thing(s, 'doll').id);

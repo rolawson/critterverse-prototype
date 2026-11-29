@@ -33,6 +33,8 @@ export interface Thing3D {
   half: number;
   /** GA: how far over where it stands it is drawn (a fruit up on its plant, a fish in its bowl): where its tap is. */
   lift?: number;
+  /** GF: how far aside from where the rules have it it is drawn (units; a flower drawn on its plant's stalk): its tap and its rings go there. */
+  aside?: { x: number; z: number };
   /** Show it as it is now. `yaw` is which way round the camera stands, for the little cards that face it. */
   update(s: SimState, o: Thing, time: number, yaw: number): void;
   dispose(): void;

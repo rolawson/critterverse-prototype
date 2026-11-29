@@ -391,6 +391,26 @@ function mapInner(e: SimEvent, ctx: LogCtx): LogRow | null {
       });
     case 'blownOut':
       return row('blownOut', { icons: ['hit', 'gone'], pics: [thing('fan', 'on'), thing(e.kind === 'torch' ? 'torch' : 'candle', 'out')], english: `The fan bot blew out the ${e.kind === 'torch' ? 'torch' : 'candle'}.` });
+    // (GF: the Garden's can, gate and bowl are the Hearth's only, with no flat picture: the row is icons alone.)
+    case 'poured': {
+      const mine = e.by === 'you';
+      const what = e.doused.length ? 'and put out a fire' : e.cooled.length ? 'over a critter: it cooled a little' : e.wet ? 'over the plants' : 'onto the ground: a puddle';
+      return row('poured', { tone: mine ? 'you' : '', actor: mine ? null : ctx.two ? e.by as number : null, icons: mine ? ['hand', 'drop'] : ['drop'], english: `${mine ? 'You' : 'It'} poured the watering can ${what}.` });
+    }
+    case 'gate': {
+      const mine = e.by === 'you';
+      const said = e.state === 'open' ? 'opened' : e.state === 'shut' ? 'shut' : 'locked';
+      return row('gate', { tone: mine ? 'you' : 'learned', actor: mine ? null : ctx.two ? e.by as number : null, icons: mine ? ['hand', 'push'] : ['push'], english: mine ? `You ${said} the garden gate.` : 'It pushed the garden gate open.', notable: !mine });
+    }
+    // (GF step B: the gong, the Hearth's only, with no flat picture: icons alone, the sound icon for its bong.)
+    case 'rang': {
+      const mine = e.by === 'you';
+      return row('rang', { tone: mine ? 'you' : 'learned', actor: mine ? null : ctx.two ? (e.by as number) : null, icons: mine ? ['hand', 'sound'] : ['hit', 'sound'], english: mine ? 'You rang the gong: bong.' : 'It hit the gong: bong!', notable: !mine });
+    }
+    case 'gongMoved':
+      return row('gongMoved', { tone: 'you', icons: ['hand', 'carry'], english: 'You moved the gong.' });
+    case 'bowlMoved':
+      return row('bowlMoved', { tone: 'you', icons: ['hand', 'carry'], english: 'You moved the fishbowl and its stump.' });
     case 'pulled':
       return row('pulled', { tone: 'you', icons: ['hand', 'grab'], pics: [thing(e.kind), thing('plant', 'leafy')], english: `You pulled ${e.kind === 'leaf' ? 'a leaf' : 'the flower'} off the plant.` });
     case 'tea':

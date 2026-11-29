@@ -141,7 +141,7 @@ export function moundOf(s: SimState): WorldObject | undefined {
 export function newGarden(s: SimState): void {
   const g: GardenState = {
     rng: (s.rng ^ 0x5eed6a2d) | 0,
-    bowl: { level: 1, fedUntil: -1, meals: 0, food: [] },
+    bowl: { level: 1, fedUntil: -1, meals: 0, food: [], x: BOWL.x, z: BOWL.z },
     mound: { store: 2, pushes: [], flatAt: -1, lastEgg: s.tick },
     respawn: {},
     basket: [],
@@ -161,7 +161,7 @@ export function newGarden(s: SimState): void {
   // (The first animals: one grown fish in the bowl, three grown bugs round the mound.)
   const start: Record<string, number> = { goldfish: 1, shufflebug: 3 };
   for (const k of ANIMAL_KINDS) {
-    const home = k.home === 'bowl' ? { x: BOWL.x, z: BOWL.z } : MOUND_DEF.points[0];
+    const home = k.home === 'bowl' ? { x: g.bowl.x ?? BOWL.x, z: g.bowl.z ?? BOWL.z } : MOUND_DEF.points[0];
     for (let i = 0; i < (start[k.id] ?? 0); i++) {
       const o = fromPool(s, k.thing);
       if (!o) continue;
@@ -204,7 +204,10 @@ export function lifeOk(o: WorldObject, ids: Set<number>): boolean {
     (l.target === undefined || (int(l.target) && (l.target === -1 || ids.has(l.target)))) &&
     (l.carrying === undefined || (int(l.carrying) && (l.carrying === -1 || ids.has(l.carrying)))) &&
     (l.fadesAt === undefined || int(l.fadesAt)) &&
-    (l.weight === undefined || fin(l.weight))
+    (l.weight === undefined || fin(l.weight)) &&
+    // (GF: playing rock, a shuffle bug only; and when it can curl up again.)
+    (l.rock === undefined || (o.kind === 'shufflebug' && !!l.rock && int(l.rock.at) && int(l.rock.peek) && int(l.rock.until))) &&
+    (l.again === undefined || int(l.again))
   );
 }
 
@@ -227,6 +230,9 @@ export function gardenOk(s: SimState): boolean {
     g.bowl.meals >= 0 &&
     g.bowl.meals <= 50 &&
     idList(g.bowl.food, 50) &&
+    // (GF: where the bowl stands; missing in a save from before GF: its first spot.)
+    (g.bowl.x === undefined || fin(g.bowl.x)) &&
+    (g.bowl.z === undefined || fin(g.bowl.z)) &&
     !!g.mound &&
     fin(g.mound.store) &&
     g.mound.store >= 0 &&

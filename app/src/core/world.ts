@@ -9,7 +9,7 @@ import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, Y
 import type { Arc } from './hearth.ts';
 import type { SlideDef } from './hearth.ts';
 import { GARDEN_CLASS_DEFS } from './living/classes.ts';
-import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, slideSolids, stoneSpot, torchPostSpot, whimsySolids } from './hearth.ts';
+import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, slideSolids, stoneSpot, torchPostSpot, whimsySolids, FOUNTAIN_SPOT, GONG_SPOT, PLANT_SPOT, URN_SPOT, WHIMSY_HALF } from './hearth.ts';
 import type { RampDef } from './ramp.ts';
 import type { Solid } from './solids.ts';
 import type { Fence } from './fences.ts';
@@ -18,6 +18,7 @@ import { MOUND_DEF } from './living/kinds.ts';
 import type { PlaceDef } from './zones.ts';
 import { underOpenSky } from './zones.ts';
 import { CLASSES } from './types.ts';
+import { GONG_FUN, GONG_LOUD } from './louds.ts';
 import { COMPANY_GIVEN, anyOverrides, companyOf, overridesVersion, rangeOf, senseOverride } from './overrides.ts';
 
 /** Negative numbers reduce a drive, positive numbers raise it. */
@@ -45,7 +46,11 @@ export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'p
   // H2b: 'finish', eaten up and gone, with nothing coming back by itself (the fruit: things/fruit.ts).
   | 'finish'
   // GA, GB: 'living', it touched a living thing that answers by itself (a bug swatted, the mound pushed: core/living/).
-  | 'living';
+  | 'living'
+  // GF: 'gate', it pushed the shut gate open (core/living/gate.ts).
+  | 'gate'
+  // GF step B: 'ring', it hit the gong and it rang (core/things/gong.ts).
+  | 'ring';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -699,13 +704,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   water: {
     returnsAfterSec: 0,
     affordances: {
-      eat: (g) => ({
-        drives: { hunger: -g.world.waterFill, distress: -g.world.waterCalm, fear: -g.world.waterSoothe },
-        ifNoRelief: { distress: g.world.soupAche },
-        worthwhileAbove: g.world.soupWorthAbove,
-        physical: 'drink',
-        note: 'drank the water',
-      }),
+      eat: (g) => waterDrink(g),
       push: { physical: 'nudge', note: 'nudged the urn' },
       // Knocked over, it spills it all, with no upset: it's only water.
       hit: { physical: 'spill', note: 'knocked the urn over (water everywhere)' },
@@ -836,7 +835,13 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       look: (g) => ({ drivesPerSec: { boredom: -g.world.fountainLookPerSec }, note: 'watched the fountain' }),
       push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the fountain (it did not move)' }),
       hit: { physical: 'none', note: 'splashed the fountain' },
-      eat: { note: 'lapped at the fountain (too splashy to drink)' },
+      // (GF, Rob 11/29: "critter can drink from it"; "the fountain never loses liquid"; "drinking from the fountain cools
+      // the critter down a little". A drink of its own cold water, always: the urn's numbers for a cold drink of water
+      // (things/affordance.ts `waterByWarmth`: tiredness down too), and its cold cools it, effects.ts. It never runs dry.)
+      eat: (g) => {
+        const d = waterDrink(g);
+        return { ...d, drives: { ...d.drives, tiredness: -g.world.waterRefresh }, note: FOUNTAIN_DRINK };
+      },
     },
     senses: {
       moves: 'its water spills and splashes',
@@ -851,6 +856,20 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       `put the water urn within ${g.world.fountainFillRange} steps of it (you, or it puts it down there): it fills with cold water, from empty to full in about ${g.world.fountainFillSec} s; the water is tepid about 2 minutes later`,
       `within ${g.world.fountainSoundRange} steps, awake, its sound makes it a little sleepy: tiredness +${g.world.fountainDrowsyPerSec} a second (not unpleasant), less as it gets used to it (one more go every ${g.world.fountainUsedEverySec} s it hears it)`,
       'it can\'t be switched off (for now)',
+    ],
+  },
+  // GF step B (Rob, 11/28: "a loud thing that draws critters' attention, like any other loud thing"). Hit, it rings: a
+  // loud sound (core/loud.ts) every critter in reach hears, the one hitting it very close; a little fun for it, worn thin
+  // like any toy's. Heavy: a push does nothing. Nothing makes a critter come to it.
+  gong: {
+    returnsAfterSec: 0,
+    affordances: {
+      hit: { drives: { boredom: -GONG_FUN }, physical: 'ring', note: 'banged the gong (bong!)' },
+      push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the gong (it did not move)' }),
+    },
+    extras: () => [
+      `hit (by it) or rung (its button), it rings: heard ${GONG_LOUD.reach} steps off; within ${GONG_LOUD.close} scared +${GONG_LOUD.fright} and a sleeper wakes; nearer, tiredness eases up to ${GONG_LOUD.perk} and it catches the eye; less each time, as it gets used to it`,
+      `a second ring within ${GONG_LOUD.againSec} s adds nothing`,
     ],
   },
   // The ice box (H3, Rob 11/22: the basket of H2a and the ice box are one thing). A box that keeps things, switched on
@@ -1127,9 +1146,14 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   // GB: the goldfish and the shuffle bug, young or grown ('pair': a grown fish with another in the bowl; 'dead': lying still
   // before it fades, LF5); an egg (a fish's or a bug's); the mound, whole or flattened (RP8).
   goldfish: { states: ['young', 'adult', 'pair', 'dead'], classFor: () => 'goldfish', away: true },
-  shufflebug: { states: ['young', 'adult', 'dead'], classFor: () => 'shuffle bug', away: true },
+  // (GF: 'rock', playing rock: curled up, still, hard to bite. Its phase, young or grown, is its life's.)
+  shufflebug: { states: ['young', 'adult', 'dead', 'rock'], classFor: () => 'shuffle bug', away: true },
   egg: { states: [], classFor: () => 'egg', away: true },
   mound: { states: ['whole', 'flat'], classFor: () => 'mound' },
+  // GF: the fence's gate, open, shut or locked (a locked gate looks shut to it: the latch is up out of sight).
+  gate: { states: ['open', 'shut', 'locked'], classFor: (state) => (state === 'open' ? 'gate' : 'shut gate') },
+  // GF step B: the gong, one look (it rings, but doesn't look different to it: the ring is a sound, core/loud.ts).
+  gong: { states: [], classFor: () => 'gong' },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -1209,9 +1233,15 @@ export interface RoomDef {
   slide?: SlideDef;
   /**
    * GA: low fences a critter can't step over, only go through by a gap in them (the Hearth's fence, its gate open since the
-   * Garden: core/fences.ts). Animals climb them. Missing, there are none.
+   * Garden: core/fences.ts). GF: a gap with a gate (`gate` the thing's kind) is open only while the gate is: fences.ts
+   * `fencesOf`. Shuffle bugs keep to them too since GF (no more climbing); fliers will fly over. Missing, there are none.
    */
   fences?: readonly Fence[];
+  /**
+   * GF: this room's own size for a kind's footprint, where it differs from `FOOTPRINTS` (the Hearth's fountain is three
+   * times as wide as the Room's). Missing: `FOOTPRINTS` for every kind.
+   */
+  footprints?: Partial<Record<KindName, { along: number; deep: number; top?: number; box?: boolean }>>;
 }
 
 /**
@@ -1523,7 +1553,9 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       // of Hearthstead, is shut.)
       exits: [{ to: 'hearthstead', at: { x: FENCE.gate.x, z: PLACE.depth }, open: false }],
     },
-    fences: [{ z: FENCE.z, x0: FENCE.x0, x1: FENCE.x1, gaps: [{ x0: FENCE.gate.x - FENCE.gate.wide / 2, x1: FENCE.gate.x + FENCE.gate.wide / 2 }] }],
+    // (GF: the gap is the gate's: open, shut or locked, `fencesOf`.)
+    fences: [{ z: FENCE.z, x0: FENCE.x0, x1: FENCE.x1, gaps: [{ x0: FENCE.gate.x - FENCE.gate.wide / 2, x1: FENCE.gate.x + FENCE.gate.wide / 2, gate: 'gate' }] }],
+    footprints: { fountain: { along: FOUNTAIN_SPOT.half, deep: FOUNTAIN_SPOT.half } },
     things: [
       { kind: 'bread', x: 176, z: 112 },
       { kind: 'ball', x: 106, z: 45 },
@@ -1537,22 +1569,24 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'platform', x: 70, z: 90 },
       { kind: 'soup', x: COURT.cx + 13, z: COURT.cz },
       { kind: 'jambox', x: 165, z: 31 },
-      { kind: 'plant', x: 157, z: 137 },
-      { kind: 'urn', x: 176, z: 63 },
+      { kind: 'plant', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
+      // (GF: the urn stands beside the fountain, by the gate: their working pair.)
+      { kind: 'urn', x: URN_SPOT.x, z: URN_SPOT.z },
       { kind: 'torch', ...torchPostSpot(), on: WALL_SPOT },
       { kind: 'cauldron', x: COURT.cx, z: COURT.cz },
       { kind: 'breadbox', x: 189, z: 113 },
-      { kind: 'fountain', x: 196, z: 98 },
+      // (GF: out of the pantry, three times as wide: `footprints` below, hearth.ts `FOUNTAIN_SPOT`.)
+      { kind: 'fountain', x: FOUNTAIN_SPOT.x, z: FOUNTAIN_SPOT.z },
       { kind: 'icebox', x: 199, z: 80, on: LOW_SHELF },
-      { kind: 'fruit', x: 157, z: 137 },
-      { kind: 'fruit', x: 157, z: 137 },
-      { kind: 'fruit', x: 157, z: 137 },
-      { kind: 'fruit', x: 157, z: 137 },
-      { kind: 'fruit', x: 157, z: 137 },
-      { kind: 'leaf', x: 157, z: 137 },
-      { kind: 'leaf', x: 157, z: 137 },
-      { kind: 'leaf', x: 157, z: 137 },
-      { kind: 'flower', x: 157, z: 137 },
+      { kind: 'fruit', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
+      { kind: 'fruit', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
+      { kind: 'fruit', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
+      { kind: 'fruit', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
+      { kind: 'fruit', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
+      { kind: 'leaf', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
+      { kind: 'leaf', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
+      { kind: 'leaf', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
+      { kind: 'flower', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
       { kind: 'bread', x: 189, z: 113, away: true },
       { kind: 'bread', x: 189, z: 113, away: true },
       { kind: 'bread', x: 189, z: 113, away: true },
@@ -1571,6 +1605,10 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       ...gardenPool('goldfish', 2),
       ...gardenPool('shufflebug', 5),
       ...gardenPool('egg', 6),
+      // GF: the gate in the fence, on the path, open to start with.
+      { kind: 'gate', x: FENCE.gate.x, z: FENCE.z },
+      // GF step B: the gong, a thing now, at the courtyard's front right.
+      { kind: 'gong', x: GONG_SPOT.x, z: GONG_SPOT.z },
     ],
   },
 };
@@ -1657,7 +1695,28 @@ export function canGoOnPlatform(kind: KindName): boolean {
 /** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */
 export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn', 'bread', 'fruit', 'leaf', 'flower',
   // (GA, GB: what a living thing gives, and the Garden's small things: L3, "the small ones (seeds, eggs, picked fruit)".)
-  'tomato', 'bloom', 'seedhead', 'seed', 'egg', 'can', 'basket', 'pot'];
+  'tomato', 'bloom', 'seedhead', 'seed', 'egg', 'can', 'basket', 'pot',
+  // (GF: a shuffle bug too, which curls up into a rock while it is carried.)
+  'shufflebug'];
+
+/** GF: things you can't pick up or move: the goldfish (it never leaves its bowl, Rob 11/29) and the gate (it hangs in the fence). */
+export const UNMOVABLE: readonly KindName[] = ['goldfish', 'gate',
+  // (GF step B: the gong is heavy: the Move button moves it, `moveGong`, not your hand.)
+  'gong'];
+
+/** GF: what a critter's drink from the fountain says (its own note, so getting used to it is counted apart from the urn's). */
+export const FOUNTAIN_DRINK = 'drank from the fountain (cold and refreshing)';
+
+/** A drink of water (the urn's, and since GF the fountain's): its fill, calm and soothing, before its warmth (things/affordance.ts `waterByWarmth`). */
+function waterDrink(g: Genome): Affordance {
+  return {
+    drives: { hunger: -g.world.waterFill, distress: -g.world.waterCalm, fear: -g.world.waterSoothe },
+    ifNoRelief: { distress: g.world.soupAche },
+    worthwhileAbove: g.world.soupWorthAbove,
+    physical: 'drink',
+    note: 'drank the water',
+  };
+}
 
 /** How far a window's light falls into a room with depth (RR): from its wall, in room units. */
 export const WINDOW_REACH = 30;
@@ -1710,6 +1769,8 @@ export const FOOTPRINTS: Partial<Record<KindName, { along: number; deep: number;
   bed: { along: 7.6, deep: 4.4, top: 4.3, box: true },
   trampoline: { along: 6.4, deep: 6.4, top: 4.4 },
   cauldron: { along: 4.7, deep: 4.7 },
+  // (GF step B: the gong's A-frame, solid as the whimsy gong was.)
+  gong: { along: WHIMSY_HALF.gong, deep: WHIMSY_HALF.gong },
   fountain: { along: 4, deep: 4 },
   jambox: { along: 3.3, deep: 2.4 },
   plant: { along: 2.6, deep: 2.6 },

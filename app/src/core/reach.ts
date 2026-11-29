@@ -3,7 +3,8 @@
 // itself uses (named beside each), so a drawing ends where the game's effect does.
 
 import { apart } from './place.ts';
-import { livedSpan, presentKind, roomWidth, worldGenome } from './room.ts';
+import { bowlSpot, fountainRim, livedSpan, presentKind, roomWidth, worldGenome } from './room.ts';
+import { CRITTER_EFFECTS, GARDEN_THINGS } from './living/kinds.ts';
 import { heatOf, potHeat } from './heat.ts';
 import { fanTurning } from './things/fan.ts';
 import { torchNear } from './things/fire.ts';
@@ -16,7 +17,8 @@ import { sensesOf } from './world.ts';
 /** How far a bowl of soup smells, for the drawing (RS). The sim has no smell range (a full bowl catches the eye from anywhere), so this is only the picture's. */
 export const SOUP_SMELL_REACH = 25;
 
-export type GiveSense = 'sound' | 'smell' | 'light' | 'warmth' | 'cold' | 'wind';
+/** GF: 'calm', where looking at it comforts (the dayflower in flower, the goldfish in its bowl). */
+export type GiveSense = 'sound' | 'smell' | 'light' | 'warmth' | 'cold' | 'wind' | 'calm';
 
 /** What a thing gives off right now, and how far (steps along the room, each way). */
 export interface Gives {
@@ -31,6 +33,8 @@ export interface Gives {
   share?: number;
   /** (AV) The squeak only: seconds since it squeaked, for the burst. */
   age?: number;
+  /** (GF) Where the reach is round, when that isn't the thing's own middle: the goldfish's calm is round its bowl. */
+  at?: { x: number; z: number };
 }
 
 /** How long the doll's squeak shows, as one burst (AV). The picture's only: the sim's squeak is one moment. */
@@ -77,7 +81,8 @@ export function givesOffAll(s: SimState, o: WorldObject): Gives[] {
     const share = Math.max(0, ...s.critters.filter((c) => !c.pet.dead).map((c) => c.genome.brain.sightShare));
     out.push({ sense: 'sound', range: share * livedSpan(s), full: nearRangeOf('jambox', g.world.jamNearRange), tone: 'music' });
   } else if (o.kind === 'fountain' && senses.sound) {
-    out.push({ sense: 'sound', range: nearRangeOf('fountain', g.world.fountainSoundRange), full: 0, tone: 'water' });
+    // (GF: counted from its rim, so the Hearth's big fountain reaches as far past its edge as the Room's does.)
+    out.push({ sense: 'sound', range: nearRangeOf('fountain', g.world.fountainSoundRange) + fountainRim(s), full: 0, tone: 'water' });
   } else if (o.kind === 'doll') {
     const at = lastSqueak(s);
     const age = at < 0 ? -1 : (s.tick - at) / TICK_HZ;
@@ -92,11 +97,15 @@ export function givesOffAll(s: SimState, o: WorldObject): Gives[] {
   }
   if (fanTurning(o) && rangeOf('fan', 'wind', g.world.fanBlowRange) > 0) out.push({ sense: 'wind', range: rangeOf('fan', 'wind', g.world.fanBlowRange), full: 0 });
   if (senses.smell) out.push({ sense: 'smell', range: rangeOf(o.kind, 'smell', SOUP_SMELL_REACH), full: 0 });
+  // (GF: the dayflower in flower's calm, and the goldfish's (watching it: round its bowl). Looking at either comforts; the
+  // reach is how far its sight catches a critter's eye (`CRITTER_EFFECTS.colourSeenWithin`, `fishSeenWithin`).)
+  if (o.kind === 'dayflower' && o.state === 'flower') out.push({ sense: 'calm', range: CRITTER_EFFECTS.colourSeenWithin, full: 0 });
+  if (o.kind === 'goldfish' && o.state !== 'dead' && o.life) out.push({ sense: 'calm', range: CRITTER_EFFECTS.fishSeenWithin, full: 0, at: bowlSpot(s) });
   return out;
 }
 
 /** Two things close enough that the game does something with them (a hint on the screen, nothing more). */
-export type TogetherKind = 'urn and fountain' | 'bowl and cauldron' | 'torch and candle' | 'torch and cauldron';
+export type TogetherKind = 'urn and fountain' | 'bowl and cauldron' | 'torch and candle' | 'torch and cauldron' | 'can and fountain';
 
 export interface Together {
   kind: TogetherKind;
@@ -120,8 +129,14 @@ export function togethers(s: SimState): Together[] {
   const h = worldGenome(s).heat;
   const urn = s.objects.find((o) => o.kind === 'urn' && o.present);
   if (urn && !heldBy(s, urn) && urn.vx === 0 && urn.state !== 'tea' && s.urn.drinks < w.urnDrinks) {
-    const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && apart(o, urn) <= w.fountainFillRange);
+    const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && apart(o, urn) - fountainRim(s) <= w.fountainFillRange);
     if (fountain) out.push({ kind: 'urn and fountain', a: urn.id, b: fountain.id });
+  }
+  // (GF: the watering can filling by the fountain, as the urn does: living/things.ts, within `can.fillWithin` of its rim.)
+  const can = s.garden ? s.objects.find((o) => o.kind === 'can' && o.present && o.state !== 'full') : undefined;
+  if (can) {
+    const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && apart(o, can) - fountainRim(s) <= GARDEN_THINGS.can.fillWithin);
+    if (fountain) out.push({ kind: 'can and fountain', a: can.id, b: fountain.id });
   }
   const pot = presentKind(s, 'cauldron');
   for (const bowl of s.objects) {
@@ -173,11 +188,14 @@ export function goesWith(s: SimState, o: WorldObject): GoesWith[] {
   const list = (t: WorldObject, range: number, does: GoesWith['does']): void => void out.push({ id: t.id, range, does });
   for (const t of others) {
     if (o.kind === 'urn') {
-      if (t.kind === 'fountain' && fillable(o)) list(t, w.fountainFillRange, 'fills');
+      if (t.kind === 'fountain' && fillable(o)) list(t, w.fountainFillRange + fountainRim(s), 'fills');
       else if (t.kind === 'plant' && o.state !== 'tea' && s.urn.drinks > 0) list(t, g.body.reach, 'waters');
       else if (isPart(t) && brewable(s, o)) list(t, w.teaRange, 'brews');
     } else if (o.kind === 'fountain') {
-      if (t.kind === 'urn' && !inPaws(t) && t.vx === 0 && fillable(t)) list(t, w.fountainFillRange, 'fills');
+      if (t.kind === 'urn' && !inPaws(t) && t.vx === 0 && fillable(t)) list(t, w.fountainFillRange + fountainRim(s), 'fills');
+      else if (t.kind === 'can' && s.garden && t.state !== 'full') list(t, GARDEN_THINGS.can.fillWithin + fountainRim(s), 'fills');
+    } else if (o.kind === 'can') {
+      if (t.kind === 'fountain' && s.garden && o.state !== 'full') list(t, GARDEN_THINGS.can.fillWithin + fountainRim(s), 'fills');
     } else if (o.kind === 'plant') {
       if (t.kind === 'urn' && !inPaws(t) && t.state !== 'tea' && s.urn.drinks > 0) list(t, g.body.reach, 'waters');
     } else if (o.kind === 'soup') {

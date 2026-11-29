@@ -120,7 +120,7 @@ describe('NP 1: what didn\'t work drops', () => {
     expect(s.critters[0].pet.unpaid[unpaidKey('eat', C('critter'))]).toBeUndefined();
   });
 
-  it('the empty bowl and the fountain, licked or lapped while hungry, teach it too; soup that fed it does not', () => {
+  it('the empty bowl, licked while hungry, teaches it too; soup that fed it does not, nor (GF) a drink from the fountain', () => {
     const s = room(2, stillGenome());
     s.critters[0].chem.drives[D('hunger')] = 0.7;
     oneGo(s, 'soup', 'eat');
@@ -132,7 +132,8 @@ describe('NP 1: what didn\'t work drops', () => {
     expect(holdBack(s, 'hunger', 'empty bowl', 'eat')).toBeGreaterThan(0.2);
     s.critters[0].chem.drives[D('hunger')] = 0.7;
     oneGo(s, 'fountain', 'eat');
-    expect(holdBack(s, 'hunger', 'fountain', 'eat')).toBeGreaterThan(0.2);
+    // (GF: the fountain is a drink now, Rob 11/29: it eased hunger, so nothing is held back.)
+    expect(holdBack(s, 'hunger', 'fountain', 'eat')).toBeLessThan(0.05);
   });
 
   it('a press of the bread box that gives a loaf is not a try that failed; a clunk is', () => {

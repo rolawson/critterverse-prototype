@@ -6,7 +6,7 @@
 // instinct (Rob, 11/28): nothing here, and nothing in the genome, gives it an urge to.
 
 import type { ClassDef } from '../world.ts';
-import { CRITTER_EFFECTS as E, DAYFLOWER, GARDEN_THINGS, GOLDFISH, SHUFFLEBUG, TOMATO } from './kinds.ts';
+import { CRITTER_EFFECTS as E, DAYFLOWER, GARDEN_THINGS, GOLDFISH, SHUFFLEBUG, SHUFFLEBUG_ROCK as ROCK, TOMATO } from './kinds.ts';
 
 const nudge = (what: string) => ({ push: { physical: 'nudge' as const, note: `nudged the ${what}` }, hit: { physical: 'nudge' as const, note: `knocked the ${what}` } });
 const throwIt = (what: string) => ({ throw: { physical: 'throw' as const, note: `threw the ${what}` } });
@@ -16,7 +16,7 @@ const mins = (sec: number): string => `${Math.round((sec / 60) * 10) / 10} minut
 const flowerLook = (what: string) => ({ look: { drives: { ...E.dayflowerLook }, note: `gazed at the ${what}` } });
 
 export const GARDEN_CLASS_DEFS: Record<
-  'tomato plant' | 'unripe tomato' | 'tomato' | 'overripe tomato' | 'dayflower' | 'dayflower in flower' | 'dayflower bloom' | 'seed head' | 'seed' | 'watering can' | 'garden basket' | 'flower pot' | 'potted dayflower' | 'goldfish' | 'shuffle bug' | 'egg' | 'mound',
+  'tomato plant' | 'unripe tomato' | 'tomato' | 'overripe tomato' | 'dayflower' | 'dayflower in flower' | 'dayflower bloom' | 'seed head' | 'seed' | 'watering can' | 'garden basket' | 'flower pot' | 'potted dayflower' | 'goldfish' | 'shuffle bug' | 'egg' | 'mound' | 'gate' | 'shut gate',
   ClassDef
 > = {
   // GA. The tomato plant: rooted in its bed, it can't be moved. Its tomatoes hang on it, each a thing of its own.
@@ -114,17 +114,39 @@ export const GARDEN_CLASS_DEFS: Record<
   'shuffle bug': {
     returnsAfterSec: 0,
     affordances: {
-      eat: { drives: { ...E.bugEat }, physical: 'finish', note: 'ate a shuffle bug' },
+      // (GF: curled up into a rock, it is hard: upset, as chewing a toy, and it isn't eaten.)
+      eat: (g, state) =>
+        state === 'rock'
+          ? { drives: { distress: g.world.toyBite }, yuck: true, physical: 'living', note: 'bit the shuffle bug (hard as a rock)' }
+          : { drives: { ...E.bugEat }, physical: 'finish', note: 'ate a shuffle bug' },
       hit: { physical: 'living', note: 'swatted the shuffle bug' },
       push: { physical: 'living', note: 'poked the shuffle bug' },
     },
     senses: { moves: 'it scuttles', within: () => E.bugSeenWithin },
-    extras: () => [`a small teal beetle: it works in a group, carries food to its mound, flees a critter coming at it; full to empty in about ${mins(1 / SHUFFLEBUG.life.upkeepPerSec)}`, 'eaten, a small snack (a critter has to learn that)'],
+    extras: () => [`a small teal beetle: it works in a group, carries food to its mound, flees a critter coming at it; full to empty in about ${mins(1 / SHUFFLEBUG.life.upkeepPerSec)}`, 'eaten, a small snack (a critter has to learn that)', `too late to run (a critter coming within ${ROCK.within} steps), or poked, swatted, patted, picked up or carried, it curls up into a rock: still, catching no eye, hard to bite (upset, as chewing a toy); it peeks out after ${ROCK.peekSec} s and runs once nothing is within ${ROCK.closeWithin} steps (after ${ROCK.mostSec} s, whatever is close)`],
   },
   egg: { returnsAfterSec: 0, affordances: { ...nudge('egg') }, extras: () => ['an egg hatches after a while, sooner where it is warm; it can be carried'] },
   mound: {
     returnsAfterSec: 0,
     affordances: { push: { physical: 'living', note: 'pushed the mound' }, hit: { physical: 'living', note: 'thumped the mound' } },
     extras: () => ['the shuffle bugs\' home and their food store; pushed a few times, or jumped on, it is flattened and the bugs scatter'],
+  },
+  // GF. The gate in the fence: open, critters and bugs go through; shut, nobody does, but a critter can push it open
+  // (a little fun, so it can learn to); locked, the latch is up out of its reach, so only you open it.
+  gate: {
+    returnsAfterSec: 0,
+    affordances: { push: { physical: 'none', note: 'pushed the open gate' }, hit: { physical: 'none', note: 'rattled the open gate' } },
+    extras: () => ['the gate in the fence, standing open: critters and shuffle bugs go through it (bugs no longer climb the fence)'],
+  },
+  'shut gate': {
+    returnsAfterSec: 0,
+    affordances: {
+      push: (_g, state) =>
+        state === 'locked'
+          ? { physical: 'none', note: 'pushed the gate (locked: it held)' }
+          : { drives: { boredom: -GARDEN_THINGS.gate.pushFun }, physical: 'gate', note: 'pushed the gate open' },
+      hit: { physical: 'none', note: 'rattled the shut gate' },
+    },
+    extras: () => [`shut, nobody crosses the fence; pushed, it swings open (boredom -${GARDEN_THINGS.gate.pushFun}); locked, the latch is up out of reach, so only you can open it`],
   },
 };

@@ -38,6 +38,7 @@
 import { defaultGenome, type Genome } from './genome.ts';
 import { harmDial } from './harm.ts';
 import { KIND_NAMES } from './kindnames.ts';
+import { LOUDS } from './louds.ts';
 import { deathOf, driftOf, effectKey, howOf, isNearby, isYouAction, rangeOf, type EffectField } from './overrides.ts';
 import { DRIVES, FEELINGS, KINDS, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
 import { CLASS_DEFS, GRABBABLE, KIND_DEFS, ROOMS, VERB_DEFS, fruitCycleMin, plantFlowerMin, type Affordance, type DriveChanges } from './world.ts';
@@ -206,6 +207,18 @@ const EXTRAS: Extra[] = [
     who: 'thing', kind: 'doll', how: 'a squeak (you press it, or it squeezes the doll)', per: 'go',
     changes: (g) => ({ fear: g.world.squeakFright, loneliness: -g.world.squeakComfort, distress: -g.world.squeakCalm, tiredness: -g.world.squeakWakes }),
     when: () => 'the fright is less each time it hears it', worn: true,
+  },
+  // GF step B: loud (loud.ts). The jack's pop heard by the others (the popper has the jack's own rows), and the gong's
+  // ring. The fright only very close; the perk, and the doll's comfort, scale by nearness; both wear thin.
+  {
+    who: 'thing', kind: 'jack', how: 'heard it pop', per: 'go',
+    changes: (g) => ({ fear: g.world.jackFright, tiredness: -g.world.squeakWakes }),
+    when: () => `another critter popped it: scared only within ${LOUDS.pop.close}, the perk less farther off, heard to ${LOUDS.pop.reach}`, worn: true,
+  },
+  {
+    who: 'thing', kind: 'gong', how: 'its ring (your button, or a critter hits it)', per: 'go',
+    changes: () => ({ fear: LOUDS.gong.fright, tiredness: -LOUDS.gong.perk }),
+    when: () => `scared only within ${LOUDS.gong.close}, the perk less farther off, heard to ${LOUDS.gong.reach}; a ring within ${LOUDS.gong.againSec} s adds nothing`, worn: true,
   },
   { who: 'thing', kind: 'ball', how: 'holding or carrying it', per: 'second', changes: (g) => ({ boredom: -g.world.ballHoldFunPerSec }) },
   // H1, TE17: the soup by how hot it is. The hot bowl is the soup's own row in world.ts; these are the other two.

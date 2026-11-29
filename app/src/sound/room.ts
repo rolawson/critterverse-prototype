@@ -429,3 +429,36 @@ export function iceboxHum(c: Ctx, clock: Clock): void {
   const g = bed(c, 0.01, (n) => n.connect(filter(c, 'lowpass', 400 * c.k.pitch, 0.4, out)));
   wobble(c, { rate: 0.09, depth: 0.006, t: c.t, until: c.t + FOREVER, to: g.gain });
 }
+
+// --- The gong (GF step B) ------------------------------------------------------------------------------------------
+
+/**
+ * The gong rung: a soft, low, warm bong. A padded mallet (a dull thump of air), a low round note that sinks a hair as it
+ * rings, and a few quiet partials above it, a gong's uneven ones, dying away first so the warm low note is left.
+ */
+export function gong(c: Ctx): number {
+  const { t } = c;
+  const L = c.k.length;
+  const P = c.k.pitch;
+  const out = top(c, 1400);
+  burst(c, { t, dur: 0.06, peak: 0.03, type: 'lowpass', f: 380 * P, q: 0.5, to: out });
+  if (c.version === 'A') {
+    // A warm bong: 98 Hz, its partials at a gong's ratios.
+    ping(c, { f: 98 * P, f1: 94 * P, t, peak: 0.16, ring: 3.2 * L, to: out });
+    ping(c, { f: 196.5 * P, f1: 191 * P, t, peak: 0.05, ring: 2.0 * L, to: out });
+    ping(c, { f: 270 * P, t, peak: 0.03 * c.k.bright, ring: 1.3 * L, to: out });
+    ping(c, { f: 529 * P, t, peak: 0.012 * c.k.bright, ring: 0.7 * L, to: out });
+    return 3.2 * L;
+  }
+  if (c.version === 'B') {
+    // Deeper and slower, with two notes a hair apart that beat as it rings (a big temple gong, far off).
+    ping(c, { f: 73 * P, f1: 70 * P, t, peak: 0.15, ring: 4.2 * L, to: out });
+    ping(c, { f: 73.8 * P, f1: 70.6 * P, t, peak: 0.08, ring: 4.0 * L, to: out });
+    ping(c, { f: 160 * P, t, peak: 0.03 * c.k.bright, ring: 1.8 * L, to: out });
+    return 4.2 * L;
+  }
+  // A bowl: rounder and a little higher, its overtone singing on softly.
+  ping(c, { f: 131 * P, t, peak: 0.13, ring: 2.6 * L, to: out });
+  tone(c, { type: 'sine', f0: 393 * P, t: t + 0.05, dur: 2.2 * L, peak: 0.02 * c.k.bright, attack: 0.3, to: out });
+  return 2.6 * L;
+}

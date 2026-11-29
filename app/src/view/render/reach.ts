@@ -98,6 +98,17 @@ const FLAKE = shape('flake', () => {
 });
 /** The fan's wind (AV): a long streak blowing right, curling up at its end. The left side mirrors it. */
 const STREAK = shape('streak', () => 'M0 0h20q6 0 6 -4.5q0 -4 -4 -4q-3 0 -3 3');
+/** Calm (GF): a small open blossom, five round petals about a middle, radius 5. */
+const BLOSSOM = shape('blossom', () => {
+  let d = '';
+  for (let k = 0; k < 5; k++) {
+    const a = (k * Math.PI * 2) / 5 - Math.PI / 2;
+    const cx = (Math.cos(a) * 2.9).toFixed(2);
+    const cy = (Math.sin(a) * 2.9).toFixed(2);
+    d += `M${(+cx + 2.1).toFixed(2)} ${cy}a2.1 2.1 0 1 0 -4.2 0a2.1 2.1 0 1 0 4.2 0`;
+  }
+  return d;
+});
 
 // --- What each thing draws ----------------------------------------------------------------------------------------
 
@@ -110,6 +121,8 @@ const WARM = '#c46a1c';
 const COLD = '#3a76b8';
 const WIND = '#5d7387';
 const WATER = '#3f6f8a';
+/** (GF) Calm: a soft violet, lighter than the ink; the blossom's shape says it. */
+const CALM = '#7a62a8';
 
 /** The room's x (steps) as a stage pixel, and whether a mark at this pixel is on the screen at all. */
 let roomRight = 1e9;
@@ -188,6 +201,34 @@ function drawAroma(ctx: CanvasRenderingContext2D, g: Gives, x: number, y: number
       ctx.translate(px, y + 6 - t * 14);
       ctx.scale(side, 1);
       ctx.stroke(curl(i < 2 ? 30 : 22));
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+/** Calm (GF: the dayflower in flower, the goldfish at its bowl): open blossoms drifting slowly out and up, swaying. */
+function drawCalm(ctx: CanvasRenderingContext2D, g: Gives, x: number, y: number, strength: number, time: number): void {
+  const reach = g.range * PX_PER_UNIT;
+  ctx.save();
+  ctx.strokeStyle = CALM;
+  ctx.lineWidth = 1.4;
+  const N = 4;
+  for (let i = 0; i < N; i++) {
+    const t = along(N, time, 0.05, i);
+    const d = 12 + t * (reach - 12);
+    const a = strength * fade(t, 0.2) * 0.75;
+    if (a < 0.02) continue;
+    for (const side of [-1, 1]) {
+      const px = x + side * d;
+      if (!onScreen(px)) continue;
+      ctx.globalAlpha = a;
+      ctx.save();
+      ctx.translate(px, y - 4 - t * 18 + Math.sin(time * 0.9 + i) * 2);
+      ctx.rotate(Math.sin(time * 0.6 + i * 1.3) * 0.5);
+      const k = 1.1 - 0.35 * t;
+      ctx.scale(k, k);
+      ctx.stroke(BLOSSOM);
       ctx.restore();
     }
   }
@@ -452,6 +493,7 @@ export function drawReach(ctx: CanvasRenderingContext2D, s: SimState, objPx: num
       else if (giving.sense === 'warmth') drawWarmth(ctx, giving, x, y, strength, now);
       else if (giving.sense === 'cold') drawCold(ctx, giving, x, y, strength, now);
       else if (giving.sense === 'wind') drawWind(ctx, giving, x, y, strength, now);
+      else if (giving.sense === 'calm') drawCalm(ctx, giving, giving.at ? roomToPx(giving.at.x) : x, y, strength, now);
       else drawLightSparkles(ctx, giving, x, y - 12, strength, now);
     }
   });

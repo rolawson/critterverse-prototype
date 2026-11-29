@@ -2,7 +2,7 @@
 
 import type { Recipe } from './kit.ts';
 import { alertWorst, drop, fountain, squeak, tune } from './things.ts';
-import { bounce, breadGive, cauldron, drink, fanHum, fire, iceboxHum, iceboxSwitch, jackPop, jackShut, lampSwitch, slide, torchLight } from './room.ts';
+import { bounce, breadGive, cauldron, drink, fanHum, fire, gong, iceboxHum, iceboxSwitch, jackPop, jackShut, lampSwitch, slide, torchLight } from './room.ts';
 import { CRIES, speak, wordNotes } from './voice.ts';
 
 /** The word a critter says on the board when none is given: a made-up one. */
@@ -24,6 +24,7 @@ export const RECIPES: Record<string, Recipe> = {
   bounce: { once: bounce },
   slide: { once: slide },
   drink: { once: drink },
+  gong: { once: gong },
   fire: { loop: fire },
   cauldron: { loop: cauldron },
   'fan-hum': { loop: fanHum },

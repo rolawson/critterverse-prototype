@@ -2,14 +2,15 @@
 // planted spots watering them (PL3), a picked flower put down by an empty pot standing in it, and food (or a shuffle bug)
 // falling into the fishbowl (GB, Rob: "any food dropped on the fish tank").
 
-import type { SimState, WorldObject } from '../types.ts';
+import type { SimEvent, SimState, WorldObject } from '../types.ts';
 import { FLOOR } from '../world.ts';
-import { setState } from '../room.ts';
+import { bowlSpot, fountainRim, setState } from '../room.ts';
 import { apart, apartFrom } from '../place.ts';
 import { useWater } from '../things/plant.ts';
-import { BOWL, GARDEN_THINGS, GOLDFISH, WETNESS } from './kinds.ts';
+import { BOWL, GARDEN_THINGS, GOLDFISH, WETNESS, eatsThing } from './kinds.ts';
 import { consumeThing, noteLiving } from './state.ts';
-import { pour, wetAround } from './plants.ts';
+import { wetAround } from './plants.ts';
+import { pourCan } from './can.ts';
 import { potFlower } from './actions.ts';
 
 const heldBy = (s: SimState, o: WorldObject): 'you' | number | undefined => (s.youHold === o.id ? 'you' : s.critters.find((c) => c.pet.holding === o.id)?.id);
@@ -35,7 +36,7 @@ function putDown(s: SimState, o: WorldObject): { by: 'you' | number } | undefine
   return { by: was.held && was.by !== undefined ? was.by : 'you' };
 }
 
-export function tickGardenThings(s: SimState): void {
+export function tickGardenThings(s: SimState, ev: SimEvent[] = []): void {
   const g = s.garden;
   if (!g) return;
   const can = s.objects.find((o) => o.kind === 'can');
@@ -43,7 +44,8 @@ export function tickGardenThings(s: SimState): void {
   // The can fills standing by the fountain or the rain barrel, as the urn does (`fillSec`).
   if (can && can.present && can.state !== 'full') {
     const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present);
-    const near = (fountain && apart(can, fountain) <= GARDEN_THINGS.can.fillWithin) || GARDEN_THINGS.can.fillFrom.some((p) => apart(can, p) <= GARDEN_THINGS.can.fillWithin);
+    // (GF: from the fountain's rim, so the Hearth's big one fills it as near its edge as the Room's does.)
+    const near = (fountain && apart(can, fountain) - fountainRim(s) <= GARDEN_THINGS.can.fillWithin) || GARDEN_THINGS.can.fillFrom.some((p) => apart(can, p) <= GARDEN_THINGS.can.fillWithin);
     if (near) {
       g.canFill += 0.1;
       if (g.canFill >= GARDEN_THINGS.can.fillSec) {
@@ -57,7 +59,7 @@ export function tickGardenThings(s: SimState): void {
     if (!o) continue;
     const down = putDown(s, o);
     if (!down || !plantedNear(s, o.x, o.z ?? 0)) continue;
-    if (o.kind === 'can' && o.state === 'full') pour(s, o, o.x, o.z ?? 0, down.by);
+    if (o.kind === 'can' && o.state === 'full') pourCan(s, o, o.x, o.z ?? 0, down.by, ev);
     else if (o.kind === 'urn' && s.urn.drinks > 0 && o.state !== 'tea') {
       wetAround(s, o.x, o.z ?? 0);
       useWater(s, o);
@@ -75,8 +77,10 @@ export function tickGardenThings(s: SimState): void {
   // Food put down by the fishbowl falls in: it is used up as it falls, and waits in the water as a morsel for the fish.
   for (const o of s.objects) {
     if (!o.present || o.on !== FLOOR || heldBy(s, o) !== undefined || o.life?.stem !== undefined) continue;
-    if (o.kind === 'shufflebug' || !GOLDFISH.eats.includes(o.kind)) continue;
-    if (apartFrom(o, BOWL.x, BOWL.z) > BOWL.catchWithin) continue;
+    // (GF: by the fish's food kinds. A bug falls in by itself, as it walks: animals.ts.)
+    if (o.kind === 'shufflebug' || !eatsThing(GOLDFISH, o.kind)) continue;
+    const bw = bowlSpot(s);
+    if (apartFrom(o, bw.x, bw.z) > BOWL.catchWithin) continue;
     noteLiving(s, o, 'fell in the bowl');
     consumeThing(s, o);
     g.bowl.meals = Math.min(50, g.bowl.meals + 1);

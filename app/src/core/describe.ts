@@ -80,6 +80,10 @@ export const THING_NAMES: Record<KindName, string> = {
   shufflebug: 'Shuffle bug',
   egg: 'Egg',
   mound: 'Mound',
+  // GF: the fence's gate.
+  gate: 'Gate',
+  // GF step B: the gong.
+  gong: 'Gong',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -104,6 +108,9 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'lit torch': 'lit',
   cauldron: 'unlit (its soup as warm as the pot: tepid left alone, hot a while after the torch, cold under the fan)',
   'lit cauldron': 'lit (heating: hot soup in it once hot)',
+  // (GF.)
+  gate: 'open',
+  'shut gate': 'shut (or locked)',
   // (H2b.)
   fruit: 'ripe',
   'overripe fruit': 'overripe (wrinkled, with flies over it)',

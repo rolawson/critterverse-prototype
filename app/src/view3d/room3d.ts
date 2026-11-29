@@ -16,9 +16,9 @@ import type { BufferGeometry, Camera, Material, Texture } from 'three';
 import { CLASSES, FLOOR, living, HIGH_SHELF, LADDER, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, TICK_HZ, VERBS, WALL_SPOT_HEIGHT, ladderReaches } from '../core/index.ts';
 import { SLIDING } from '../core/world.ts';
 import { apart } from '../core/place.ts';
-import { standOnUnder } from '../core/room.ts';
+import { bowlSpot, standOnUnder } from '../core/room.ts';
 import { STOOP_DEPTH_HALF, wallSpotIndex } from '../core/world.ts';
-import type { Critter, SimState } from '../core/index.ts';
+import type { Critter, SimEvent, SimState } from '../core/index.ts';
 import { givesOffAll, goesWith, togethers } from '../core/reach.ts';
 import { poseFor, selectedOf } from '../view/render/critter.ts';
 import { drawReach, noteTap } from '../view/render/reach.ts';
@@ -26,7 +26,10 @@ import { BED_TOP, FLOOR_Y, PX_PER_UNIT, TRAMPOLINE_TOP, pxToRoom, roomToPx, view
 import { COURT, DECKS, FENCE, inArc, slideDistance } from '../core/hearth.ts';
 import { chuteY, DECK_SURF } from '../mock3d/hearth.ts';
 import { buildHearthScenery } from './hearth3d.ts';
-import { BOWL_AT, BOWL_TARGET, LIVING_SHAPES, beginGarden, buildBowl, endGarden } from './garden3d.ts';
+import { BOWL_AT, BOWL_TARGET, LIVING_SHAPES, beginGarden, buildBowl, endGarden, notePour } from './garden3d.ts';
+import { makeSplashes } from './pour3d.ts';
+import { gongLook, noteRang } from './gong3d.ts';
+import { LOUDS } from '../core/louds.ts';
 import { HEDGE, PLACE } from '../core/garden.ts';
 import { drawThing, heldLift } from '../view/render/things.ts';
 import { buildCritter } from './critter3d.ts';
@@ -83,6 +86,8 @@ export interface Target {
   top: number;
   /** How high its foot is. */
   foot: number;
+  /** GF: it hangs up off what it stands on (a fruit on its plant, a flower on its stalk): rings go round its middle. */
+  hangs?: boolean;
 }
 
 /** A piece of the room's structure, or the floating platform, for its Move button: a line from `a` to `b`, and how near it (units) counts as on it. */
@@ -156,6 +161,15 @@ export interface Room3D {
   listening: boolean;
   /** Where the thing in the player's hand, or the piece being moved, will come down: a mark is drawn there. */
   landing: Landing | null;
+  /**
+   * GF: the fishbowl being moved (its Move button): drawn lifted a little at (x, z), units here, and pale where it can't
+   * land (`fits` false). None: it stands where the rules have it.
+   */
+  bowlMove: { x: number; z: number; fits: boolean } | null;
+  /** GF step B: the gong being moved (its Move button), as the bowl: lifted at (x, z), pale where it can't land. */
+  gongMove: { id: number; x: number; z: number; fits: boolean } | null;
+  /** GF: what the rules just said (the can poured: the can tips, a puddle, a cool puff, steam off a fire put out). */
+  heard(events: readonly SimEvent[]): void;
   /** A piece in move mode: it is drawn lifted a little, and what is on a shelf with it. */
   raised: 'stoop' | 'ladder' | 'lowShelf' | 'highShelf' | null;
   /** The pieces of the room (and the floating platform) that have a Move button, each as the line a finger has to be near. */
@@ -263,6 +277,10 @@ export function buildRoom(s: SimState): Room3D {
   // GB: the fishbowl on its stump, its water at the rules' level (the Hearth's scenery leaves it to the game).
   const bowl = hearthy && s.garden ? buildBowl(X(BOWL_AT.x), Z(BOWL_AT.z)) : null;
   if (bowl) group.add(bowl.group);
+  // GF: the can's pour: a puddle, a cool puff, steam (pour3d.ts). Heard between pictures, shown at the next.
+  const splashes = makeSplashes();
+  group.add(splashes.group);
+  let news: SimEvent[] = [];
 
   if (!hearthy) {
   // The base: a thick slab the room stands on, with a pale lip that shows as a border round the tiles.
@@ -869,6 +887,8 @@ export function buildRoom(s: SimState): Room3D {
   group.add(chosen);
   /** How far above what it lies on a ring is drawn, so it doesn't flicker with the floor. */
   const OVER = 0.035;
+  /** GF step B: how long a critter standing still turns toward a loud sound it just heard (seconds). */
+  const HEARD_TURN_SEC = 2.5;
 
   // Where a carried thing will come down (Rob, 11/27: "needs a UI element on the landing point to make clear where the
   // object will drop"): a soft dark disc the size of its foot, with a clear pale rim and a thin dark edge round that, so
@@ -967,6 +987,18 @@ export function buildRoom(s: SimState): Room3D {
       const a = linkEnd(s, p.a);
       const b = linkEnd(s, p.b);
       if (!a || !b) continue;
+      // (GF: each end at its thing's foot's edge, not its middle: the Hearth's big fountain hid the link under its basin,
+      // and the can by it stands so near that a link from middle to middle lay under the can.)
+      const d0 = Math.hypot(b.x - a.x, b.z - a.z);
+      for (const [end, other, id] of [[a, b, p.a], [b, a, p.b]] as const) {
+        const t = spots.get(id);
+        const d = Math.hypot(other.x - end.x, other.z - end.z);
+        const pull = Math.min(d0 * 0.4, (t?.r ?? 0) * 0.6);
+        if (d > 0.01) {
+          end.x += ((other.x - end.x) / d) * pull;
+          end.z += ((other.z - end.z) / d) * pull;
+        }
+      }
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const len = Math.hypot(dx, dz);
@@ -987,7 +1019,7 @@ export function buildRoom(s: SimState): Room3D {
         used++;
         const u = (i + 0.5) / n;
         const side = bow * Math.sin(Math.PI * u);
-        d.position.set(a.x + dx * u + sx * side, a.y + (b.y - a.y) * u + OVER, a.z + dz * u + sz * side);
+        d.position.set(a.x + dx * u + sx * side, a.y + (b.y - a.y) * u + OVER * 3, a.z + dz * u + sz * side);
         d.scale.setScalar(1 + 1.3 * Math.max(0, 1 - Math.abs(u - run) / 0.12));
         d.visible = true;
       }
@@ -1015,7 +1047,7 @@ export function buildRoom(s: SimState): Room3D {
     for (const o of s.objects) {
       if (!o.present || o.on !== -1 || o.kind === 'platform' || o.kind === 'hand' || o.kind === 'fan') continue;
       // (GA: living things stand where the rules have them: a fruit by its plant, a row of seedlings, bugs together.)
-      if (LIVING_SHAPES.has(o.kind)) continue;
+      if (LIVING_SHAPES.has(o.kind) || o.kind === 'gate' || o.kind === 'gong') continue;
       // (A thing on the bed or the trampoline is on it, where the rules have it: neither it nor what it stands on steps aside.)
       if (standOnUnder(s, o)) continue;
       if (s.critters.some((c) => c.pet.holding === o.id)) continue;
@@ -1060,6 +1092,11 @@ export function buildRoom(s: SimState): Room3D {
     listening: false,
     landing: null,
     raised: null,
+    bowlMove: null,
+    gongMove: null,
+    heard(events) {
+      for (const e of events) if (e.type === 'poured' || e.type === 'rang') news.push(e);
+    },
     update(s: SimState, time: number, dt: number, yaw: number): void {
       const ease = Math.min(1, dt * 10);
       // The walls nearest the camera hide. (The camera stands toward +z at yaw 0, toward +x at a quarter turn.)
@@ -1098,7 +1135,13 @@ export function buildRoom(s: SimState): Room3D {
       spread(s);
       // (GA: the Garden's looks start the picture empty; each living thing shown adds its instance.)
       beginGarden(time);
-      bowl?.update(s, time);
+      if (bowl) {
+        // GF: where the rules have it, or where it is being moved to (lifted, pale if it can't land there).
+        const bm = self.bowlMove;
+        const at = bowlSpot(s);
+        bowl.moveTo(bm ? bm.x : X(at.x), bm ? bm.z : Z(at.z), bm ? LIFT : 0, !!bm && !bm.fits);
+        bowl.update(s, time);
+      }
       const seen = new Set<number>();
       slab.visible = false;
       for (const o of s.objects) {
@@ -1111,7 +1154,9 @@ export function buildRoom(s: SimState): Room3D {
         }
         if (!o.present) continue;
         seen.add(o.id);
-        const inHand = self.carry && self.carry.id === o.id ? self.carry : null;
+        const gm = self.gongMove && self.gongMove.id === o.id ? self.gongMove : null;
+        const inHand = self.carry && self.carry.id === o.id ? self.carry : gm ? { id: o.id, x: gm.x, y: LIFT, z: gm.z } : null;
+        if (o.kind === 'gong') gongLook.refused = !!gm && !gm.fits;
         // (On a shelf in move mode, it lifts with the shelf.)
         const raisedShelf = self.raised === 'highShelf' ? HIGH_SHELF : self.raised === 'lowShelf' ? LOW_SHELF : null;
         // (A thing on the bed stands on the mattress; a critter sinks into it a little, which is where the rules' top is.)
@@ -1134,7 +1179,9 @@ export function buildRoom(s: SimState): Room3D {
           const top = sh.body.top;
           // (GA: a thing drawn up off where it stands, a fruit on its plant or a fish in its bowl, is tapped up there.)
           const lifted = inHand ? 0 : (sh.body.lift ?? 0);
-          spots.set(o.id, { kind: 'thing', id: o.id, x: sh.x, y: up + lifted + top / 2, z: sh.z, r: Math.max(sh.body.half, top / 2), top: up + lifted + top, foot: up + lifted });
+          // (GF: drawn aside from its rules spot, a flower on its plant's stalk, it is tapped and ringed where it is drawn.)
+          const aside = inHand ? undefined : sh.body.aside;
+          spots.set(o.id, { kind: 'thing', id: o.id, x: sh.x + (aside?.x ?? 0), y: up + lifted + top / 2, z: sh.z + (aside?.z ?? 0), r: Math.max(sh.body.half, top / 2), top: up + lifted + top, foot: up + lifted, hangs: lifted > 0.05 && LIVING_SHAPES.has(o.kind) });
           reachOf(s, o, sh.x, up, sh.z, time, !!inHand, yaw);
           continue;
         }
@@ -1260,7 +1307,9 @@ export function buildRoom(s: SimState): Room3D {
         else if (pose.puppet.action === 'climbing') want = Math.PI;
         else if (walking) want = live.way;
         else {
-          const toIt = eyed && Math.hypot(eyed.x - x, eyed.z - z) > 0.3 ? Math.atan2(eyed.x - x, eyed.z - z) : cz >= 0 ? along * 0.7 : Math.PI - along * 0.7;
+          // (GF step B: a loud sound it heard just now, the gong, turns it toward the sound for a moment.)
+          const heard = me.pet.heard && !me.pet.asleep && s.tick - me.pet.heard.at < HEARD_TURN_SEC * TICK_HZ ? spots.get(me.pet.heard.id) : undefined;
+          const toIt = heard && Math.hypot(heard.x - x, heard.z - z) > 0.3 ? Math.atan2(heard.x - x, heard.z - z) : eyed && Math.hypot(eyed.x - x, eyed.z - z) > 0.3 ? Math.atan2(eyed.x - x, eyed.z - z) : cz >= 0 ? along * 0.7 : Math.PI - along * 0.7;
           // (No more than a bit past side-on to the camera.)
           const off = Math.atan2(Math.sin(toIt - yaw), Math.cos(toIt - yaw));
           want = yaw + Math.max(-1.95, Math.min(1.95, off));
@@ -1294,19 +1343,23 @@ export function buildRoom(s: SimState): Room3D {
         }
       }
       // What the selected critter is looking at: the dashed ring under that thing, going round.
-      const eyedThing = sel && !sel.pet.dead && sel.pet.attention >= 0 ? s.objects.find((o) => o.cls === sel.pet.attention) : undefined;
+      // (GF: of the things of that class, one that is shown: the Garden keeps a pool of tomatoes away, of one class.)
+      const eyedThing = sel && !sel.pet.dead && sel.pet.attention >= 0 ? s.objects.find((o) => o.cls === sel.pet.attention && spots.has(o.id)) : undefined;
       const under = eyedThing ? spots.get(eyedThing.id) : undefined;
       attend.visible = !!under;
       pointRing.visible = false;
       if (under && sel) {
-        const r = Math.min(1.25, Math.max(0.62, under.r * 0.95));
-        attend.position.set(under.x, under.foot + OVER, under.z);
+        // (GF, Rob 11/23: "should be around the object". A thing hanging up on a plant is ringed round its middle, at its
+        // own size; the rest on what they stand on: the floor, a shelf, the deck, the torch's post.)
+        const r = under.hangs ? Math.min(0.9, Math.max(0.32, under.r * 1.15)) : Math.min(1.25, Math.max(0.62, under.r * 0.95));
+        const ringY = under.hangs ? under.y : under.foot + OVER;
+        attend.position.set(under.x, ringY, under.z);
         attend.scale.setScalar(r);
         attend.rotation.y = -time * 0.5;
         const pointed = sel.brain.pointed[sel.pet.attention] ?? 0;
         if (pointed > 0.05) {
           pointRing.visible = true;
-          pointRing.position.set(under.x, under.foot + OVER, under.z);
+          pointRing.position.set(under.x, ringY, under.z);
           pointRing.scale.setScalar(r * (1 + (1 - pointed) * 0.7));
           pointMat.opacity = Math.min(0.6, pointed);
         }
@@ -1320,6 +1373,29 @@ export function buildRoom(s: SimState): Room3D {
         landing.scale.setScalar(Math.max(0.3, land.r));
       }
       showTogether(s, time);
+      // GF: the can's pour, heard since the last picture: it tips (garden3d.ts), and what the water did.
+      for (const e of news) {
+        if (e.type === 'rang') {
+          // GF step B: the gong's disc swings, and one very faint ring spreads to its reach (counted from its rim).
+          noteRang(e.id, time);
+          const t = spots.get(e.id);
+          if (t) splashes.ring(t.x, 0, t.z, t.r, t.r + LOUDS.gong.reach * RU, time);
+          continue;
+        }
+        if (e.type !== 'poured') continue;
+        notePour(time);
+        if (e.puddle) splashes.puddle(X(e.x), 0, Z(e.z), time);
+        for (const id of e.cooled) {
+          const live = lives.get(id);
+          if (live) splashes.puff(live.at.x, live.at.y, live.at.z, time);
+        }
+        for (const id of e.doused) {
+          const t = spots.get(id);
+          if (t) splashes.puff(t.x, t.top, t.z, time, true);
+        }
+      }
+      news = [];
+      splashes.update(time);
       for (const [id, live] of lives) {
         if (here.has(id)) continue;
         group.remove(live.called);
@@ -1434,6 +1510,7 @@ export function buildRoom(s: SimState): Room3D {
     dispose(): void {
       scenery?.dispose();
       bowl?.dispose();
+      splashes.dispose();
       endGarden();
       for (const live of lives.values()) live.body.dispose();
       for (const sh of shapes.values()) sh.body.dispose();

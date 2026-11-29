@@ -10,8 +10,42 @@
 
 import type { Spot } from '../place.ts';
 import type { DriveName, KindName } from '../types.ts';
-import { FISHBOWL, WHIMSY } from '../hearth.ts';
+import { FISHBOWL, WHIMSY, WHIMSY_HALF } from '../hearth.ts';
 import { FARM, MOUND, TRELLIS, gx, gz } from '../garden.ts';
+
+/**
+ * GF: food kinds (Rob, 11/29: "mayb ewe do broad food categories instead"; "make sure the food kinds are one word"). Every
+ * food belongs to one, and each animal eats the kinds that suit it (`AnimalKind.eats`), never its own kind. Critters' own
+ * eating doesn't read these: they learn by trying, as before.
+ */
+export type FoodKind = 'fruit' | 'greens' | 'grains' | 'meat' | 'sweets' | 'drinks';
+export const FOOD_KINDS: readonly FoodKind[] = ['fruit', 'greens', 'grains', 'meat', 'sweets', 'drinks'];
+
+/**
+ * Which food kind each thing is (Rob's table, 11/29). The apple (`food`) is fruit, as the plant's fruit is. A picked
+ * dayflower (`bloom`) is greens to an animal and still no food to a critter (GA). Sweets: none yet (nectar, honey later).
+ */
+export const FOOD_OF: Partial<Record<KindName, FoodKind>> = {
+  fruit: 'fruit',
+  tomato: 'fruit',
+  food: 'fruit',
+  leaf: 'greens',
+  flower: 'greens',
+  bloom: 'greens',
+  seed: 'grains',
+  seedhead: 'grains',
+  bread: 'grains',
+  shufflebug: 'meat',
+  urn: 'drinks',
+  fountain: 'drinks',
+  soup: 'drinks',
+};
+
+/** Does this animal eat this kind of thing (IN5)? Its food kinds, and never its own kind (GF, one rule for every animal). */
+export function eatsThing(k: AnimalKind, kind: KindName): boolean {
+  const f = FOOD_OF[kind];
+  return !!f && k.eats.includes(f) && kind !== k.thing;
+}
 
 /** The living kinds there are (L1). */
 export type LivingKindId = 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug';
@@ -193,8 +227,11 @@ export interface AnimalKind {
   fleeTimes: number;
   /** How far it sees food and critters. */
   sees: number;
-  /** What it eats, by instinct (IN5): things, and other animals among them. And from where: food in its water, or its home's store. */
-  eats: readonly KindName[];
+  /**
+   * What it eats, by instinct (IN5): food kinds (GF, `FOOD_OF`), other animals among them (meat), never its own kind
+   * (`eatsThing`). And from where: food in its water, or its home's store.
+   */
+  eats: readonly FoodKind[];
   eatsFrom: 'water' | 'store';
   /** The most alive in the place at once, eggs included (MP1). */
   maxPop: number;
@@ -345,8 +382,8 @@ export const GOLDFISH: AnimalKind = {
   speed: 3,
   fleeTimes: 1,
   sees: BOWL.r * 2,
-  // (Any food dropped in, and a shuffle bug that falls in: IN5.)
-  eats: ['food', 'bread', 'fruit', 'tomato', 'seed', 'seedhead', 'bloom', 'leaf', 'flower', 'shufflebug'],
+  // (Any food dropped in, and a shuffle bug that falls in: IN5. GF: fruit, greens, grains and meat, by its food kinds.)
+  eats: ['fruit', 'greens', 'grains', 'meat'],
   eatsFrom: 'water',
   maxPop: 2,
   spawnWaitSec: 300,
@@ -421,8 +458,9 @@ export const SHUFFLEBUG: AnimalKind = {
   speed: 5,
   fleeTimes: 5.2,
   sees: 32,
-  // (Fallen fruit, seeds and dropped bread all count; picked things in the basket don't: Rob, "Eats plants from the ground".)
-  eats: ['tomato', 'fruit', 'seed', 'seedhead', 'bread', 'food'],
+  // (Fallen fruit, seeds and dropped bread all count; picked things in the basket don't: Rob, "Eats plants from the ground".
+  // GF: fruit, greens and grains, by its food kinds: so a pulled leaf, the plant's picked flower and a picked dayflower too.)
+  eats: ['fruit', 'greens', 'grains'],
   eatsFrom: 'store',
   maxPop: 5,
   spawnWaitSec: 300,
@@ -440,6 +478,23 @@ export const SHUFFLEBUG: AnimalKind = {
   holdSec: 3,
 };
 
+/**
+ * GF: the shuffle bug plays rock (Rob, 11/29 defaults). Far off, a critter coming at it still makes it flee; once it is
+ * too late to run (a critter coming at it within `within`), or it is pushed, hit, patted, picked up or carried, it curls
+ * up: still, head and legs in, catching no critter's eye. Bitten, it is hard: upset as chewing a toy (`world.toyBite`),
+ * and not eaten. After `peekSec` it peeks out: nothing within `closeWithin`, it runs; something there, it stays a rock,
+ * up to `mostSec` in all, then runs whatever is close, and can't curl up again for `againSec`. Held, it stays a rock;
+ * put down, it waits `downSec`, then peeks.
+ */
+export const SHUFFLEBUG_ROCK = {
+  within: 10,
+  closeWithin: 16,
+  peekSec: 8,
+  mostSec: 30,
+  downSec: 1.5,
+  againSec: 5,
+} as const;
+
 /** Every living kind, by id. */
 export const LIVING_KINDS: Record<LivingKindId, PlantKind | AnimalKind> = {
   tomato: TOMATO,
@@ -453,6 +508,15 @@ export const ANIMAL_KINDS: readonly AnimalKind[] = [GOLDFISH, SHUFFLEBUG];
 /** Bugs wandering: now and then one sets off anywhere in the place, over the fence (Rob's fence note): this often a wander. */
 export const ROAMS = { chance: 0.02 } as const;
 
+/**
+ * GF step B: the shuffle bugs forage (Rob, 11/29: they felt half-done; left alone they carried nothing in 20 or 60
+ * minutes, staying by the mound). While the colony's store isn't full and a bug sees no food, this share of its wanders
+ * go out over the Garden's beds, within its range of the mound, looking; once there, food in sight draws it as before.
+ * `overripeOnPlant`: an overripe tomato still hanging (about to fall) is food up high it climbs to and carries down
+ * (Rob: "Can crawl up things and carry things down"); ripe and unripe ones it leaves, so it doesn't strip the plants.
+ */
+export const FORAGE = { chance: 0.8, overripeOnPlant: true } as const;
+
 // ---------- The Garden's things (GA) ----------
 
 /**
@@ -460,7 +524,19 @@ export const ROAMS = { chance: 0.02 } as const;
  * poured on a spot (`WETNESS.wetsWithin`). The basket holds `basketHolds` picked things. A picked flower in a pot keeps.
  */
 export const GARDEN_THINGS = {
-  can: { fillSec: 10, fillWithin: 10, fillFrom: [{ x: WHIMSY.rainBarrel.x, z: WHIMSY.rainBarrel.z }] as readonly Spot[] },
+  /**
+   * GF: poured (let go full), it waters the plants within `WETNESS.wetsWithin`, cools a critter within `pourWithin` (by as
+   * much as a cold drink of the fountain's water does: heat.ts `foodHeat`), and puts out a lit torch, a lit candle or the
+   * cauldron's fire (its torch) within `pourWithin`; none of those, it runs out onto the ground. Always empty after.
+   */
+  can: { fillSec: 10, fillWithin: 10, fillFrom: [{ x: WHIMSY.rainBarrel.x, z: WHIMSY.rainBarrel.z }] as readonly Spot[], pourWithin: 6 },
+  /**
+   * GF: the gate in the fence. A critter pushing it while it is shut (not locked) pushes it open, and that is a little fun
+   * (`pushFun`, boredom down: so it can learn the push, as it learns any push). Locked, the latch is up out of its reach.
+   */
+  gate: { pushFun: 0.04 },
+  /** GF: the fishbowl's stump is this far round (hearth.ts `WHIMSY_HALF.stump`): moved, it lands only where that much floor is clear. */
+  bowlClear: WHIMSY_HALF.stump,
   basketHolds: 4,
   /** How near a pot a picked flower put down goes into it. */
   potWithin: 4,

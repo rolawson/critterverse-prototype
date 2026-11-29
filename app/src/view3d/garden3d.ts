@@ -12,17 +12,18 @@
 // splits pale. An animal low on life force moves slower and goes paler; a dead fish floats upside down and fades away in
 // a few sparkles.
 
-import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, Quaternion, Vector2, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 import type { Material } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SimState } from '../core/index.ts';
-import { BOWL, GOLDFISH, LIVING_KINDS, SHUFFLEBUG, TOMATO } from '../core/living/kinds.ts';
+import { BOWL, GARDEN_THINGS, GOLDFISH, LIVING_KINDS, SHUFFLEBUG, SHUFFLEBUG_ROCK, TOMATO } from '../core/living/kinds.ts';
 import { FISHBOWL } from '../core/hearth.ts';
 import { BENCH, inRect } from '../core/garden.ts';
 import { PX_PER_UNIT } from '../view/render/stage.ts';
-import { BOWL_INSIDE, animal, carried, emptyBowl, fishEgg, flatMound } from '../mock3d/animals.ts';
+import { BOWL_INSIDE, animal, bowlStump, bugPeek, bugRock, carried, emptyBowl, fishEgg, flatMound } from '../mock3d/animals.ts';
 import { HEAD_UP, livePlant, produce } from '../mock3d/plants.ts';
-import { BASKET_FLOOR, POT_SOIL, basket as basketShape, groundY, pot as potShape, wateringCan } from '../mock3d/garden-things.ts';
+import { BASKET_FLOOR, GATE_LEAF, POT_SOIL, basket as basketShape, gateLeaf, groundY, pot as potShape, wateringCan } from '../mock3d/garden-things.ts';
+import { FENCE } from '../core/hearth.ts';
 import type { Thing, Thing3D } from './kit3d.ts';
 
 /** A room unit in units here (room3d.ts's own). */
@@ -318,12 +319,14 @@ const bloom = instanced((self, s, o) => {
     const dz = ((stem.plant.z ?? 0) - (o.z ?? 0)) * RU;
     const y = ground(stem.plant);
     put(g.parent, 'part/bloom', () => livePlant('part', 'bloom'), at(g.position.x + dx, g.position.y + y, g.position.z + dz, 0, stem.size));
+    self.aside = { x: dx, z: dz };
     self.lift = y + (HEAD_UP.flower - 3) * RU * stem.size;
     self.top = 6 * RU * stem.size;
     self.half = 0.75;
     return;
   }
   self.lift = 0;
+  self.aside = undefined;
   const l = put(g.parent, 'picked/bloom', () => produce('dayflower', 'picked'), at(g.position.x, g.position.y + ground(o), g.position.z, turnOf(o.id) * 0.2, 1));
   self.top = l.top;
   self.half = Math.max(0.35, l.half);
@@ -338,12 +341,14 @@ const seedhead = instanced((self, s, o) => {
     const dz = ((stem.plant.z ?? 0) - (o.z ?? 0)) * RU;
     const y = ground(stem.plant);
     put(g.parent, 'part/seedhead', () => livePlant('part', 'seedhead'), at(g.position.x + dx, g.position.y + y, g.position.z + dz, 0, stem.size));
+    self.aside = { x: dx, z: dz };
     self.lift = y + (HEAD_UP.seedhead - 4) * RU * stem.size;
     self.top = 6 * RU * stem.size;
     self.half = 0.7;
     return;
   }
   self.lift = 0;
+  self.aside = undefined;
   const l = put(g.parent, 'picked/seedbag', () => produce('seedbag', 'full'), at(g.position.x, g.position.y + ground(o), g.position.z, turnOf(o.id), 0.8));
   self.top = l.top * 0.8;
   self.half = Math.max(0.3, l.half * 0.8);
@@ -510,13 +515,61 @@ const goldfish = (): Thing3D => {
   return self;
 };
 
-/** The shuffle bug: walking with a waddle, carrying a find over its back, digging nose down, asleep in its hole. */
+/** How long the bug's hop and puff take as it curls up into a rock (seconds), and how high it hops (units, at size 1). */
+const ROCK_HOP_SEC = 0.4;
+const ROCK_HOP = 0.32;
+/** How long before each look round a curled-up bug's head shows (ticks): the rules look at `rock.peek`, then a second on. */
+const PEEK_TICKS = 6;
+
+/** A little puff of dust kicked up round the bug as it drops into its rock: pale balls spreading and fading. */
+function puffOf(parent: Group): { show(k: number, size: number): void; dispose(): void } {
+  const geo = new SphereGeometry(0.11, 8, 6);
+  const material = new MeshStandardMaterial({ color: '#d9c8a8', roughness: 1, transparent: true, depthWrite: false });
+  const bits: Mesh[] = [];
+  for (let i = 0; i < 7; i++) {
+    const b = new Mesh(geo, material);
+    b.visible = false;
+    parent.add(b);
+    bits.push(b);
+  }
+  return {
+    show(k, size) {
+      // k: 0 at the drop, 1 when gone.
+      bits.forEach((b, i) => {
+        b.visible = k > 0 && k < 1;
+        if (!b.visible) return;
+        const a = (i / bits.length) * Math.PI * 2 + 0.4;
+        const r = (0.35 + 0.55 * k) * size;
+        b.position.set(Math.cos(a) * r, (0.08 + 0.22 * k) * size, Math.sin(a) * r);
+        b.scale.setScalar((0.8 + 1.4 * k) * size);
+      });
+      material.opacity = 0.75 * (1 - k);
+    },
+    dispose() {
+      geo.dispose();
+      material.dispose();
+    },
+  };
+}
+
+/**
+ * The shuffle bug: walking with a waddle, carrying a find over its back, digging nose down, asleep in its hole. GF:
+ * playing rock (`life.rock`): a quick hop and a puff of dust, then only its shell, domed and still, head, legs and
+ * feelers tucked in; its head peeks out from under the front rim when it looks round (`rock.peek`). Still blue.
+ */
 const shufflebug = (): Thing3D => {
   const group = new Group();
   const body = new Group();
   group.add(body);
   const { mesh, material, look: l } = ownMesh('shufflebug', () => animal('shufflebug'), 0.4);
   body.add(mesh);
+  const rock = ownMesh('shufflebug/rock', () => bugRock(), 0.3);
+  rock.mesh.visible = false;
+  body.add(rock.mesh);
+  const peek = ownMesh('shufflebug/peek', () => bugPeek(), 0.4);
+  peek.mesh.visible = false;
+  body.add(peek.mesh);
+  const puff = puffOf(group);
   const loads: Partial<Record<'tomato' | 'seed', Mesh>> = {};
   const holeMat = new MeshStandardMaterial({ color: '#2f2118', roughness: 1 });
   const hole = new Mesh(new LatheGeometry([new Vector2(0, 0.01), new Vector2(0.32, 0.01), new Vector2(0.42, 0.05), new Vector2(0.5, 0)], 14), holeMat);
@@ -528,6 +581,10 @@ const shufflebug = (): Thing3D => {
   let lastX = NaN;
   let lastZ = NaN;
   let step = 0;
+  /** When (page seconds) it curled up, for the hop and the puff; NaN while it isn't a rock. */
+  let curledAt = NaN;
+  let peekOut = 0;
+  let lastTime = NaN;
   const self: Thing3D & { lift: number } = {
     group,
     top: l.top,
@@ -536,6 +593,8 @@ const shufflebug = (): Thing3D => {
     update(s, o, time) {
       const vt = vitals(s, o);
       const size = SHUFFLEBUG.phases.find((p) => p.id === (o.life?.phase ?? 'adult'))?.size ?? 1;
+      const dt = Number.isFinite(lastTime) ? Math.min(0.1, Math.max(0, time - lastTime)) : 0;
+      lastTime = time;
       const x = group.position.x;
       const z = group.position.z;
       let moving = false;
@@ -547,22 +606,42 @@ const shufflebug = (): Thing3D => {
           const want = Math.atan2(dx, dz);
           let d = want - heading;
           d = ((d + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          heading += d * 0.25;
+          // (Carried as a rock, it doesn't turn to face the way it goes: it is a stone in a hand.)
+          if (!o.life?.rock) heading += d * 0.25;
         }
       }
       lastX = x;
       lastZ = z;
       const act = o.life?.act ?? '';
-      const asleep = act === 'rest at home' || act === 'sleep';
-      const digging = act === 'dig';
-      if (moving) step += 0.016 * 14 * vt.pace;
+      const r = !vt.dead ? o.life?.rock : undefined;
+      // (Curled up just now, it hops and puffs; found already curled up, as on a page just opened, it is simply a rock.)
+      if (r && Number.isNaN(curledAt)) curledAt = (s.tick - r.at) / TICK_HZ < 0.5 ? time : -1e9;
+      if (!r) curledAt = NaN;
+      const asleep = !r && (act === 'rest at home' || act === 'sleep');
+      const digging = !r && act === 'dig';
+      if (moving && !r) step += 0.016 * 14 * vt.pace;
       const y0 = ground(o);
       hole.visible = (asleep || digging) && !vt.dead;
       hole.position.y = y0 + 0.01;
       hole.scale.setScalar(digging ? 0.7 + 0.3 * Math.abs(Math.sin(time * 0.5)) : 1);
+      mesh.visible = !r;
+      rock.mesh.visible = !!r;
+      const since = r ? time - curledAt : Infinity;
+      puff.show(r && since < ROCK_HOP_SEC * 1.6 ? Math.max(0.001, (since - ROCK_HOP_SEC * 0.5) / (ROCK_HOP_SEC * 1.1)) : 0, size);
+      // Its head shows round the rim while it looks about: just before each look the rules take.
+      const peeking = !!r && s.tick >= r.peek - PEEK_TICKS && s.tick - r.at >= SHUFFLEBUG_ROCK.peekSec * TICK_HZ - PEEK_TICKS;
+      peekOut += ((peeking ? 1 : 0) - peekOut) * Math.min(1, dt * 8);
+      peek.mesh.visible = !!r && peekOut > 0.04;
       if (vt.dead) {
         body.rotation.set(0, heading, Math.PI);
         body.position.y = y0 + 0.25 * size;
+      } else if (r) {
+        // A rock: still. A quick hop as it curls up, then sat right down.
+        const hop = since < ROCK_HOP_SEC ? Math.sin((Math.PI * since) / ROCK_HOP_SEC) * ROCK_HOP * size : 0;
+        body.rotation.set(0, heading, 0);
+        body.position.y = y0 + hop;
+        peek.mesh.position.set(0, 0, (1.05 + 0.75 * peekOut) * RU);
+        peek.mesh.scale.setScalar(0.6 + 0.4 * peekOut);
       } else if (asleep) {
         // Asleep in its hole: sunk to its shell, still but for its breathing.
         body.rotation.set(0, heading, 0);
@@ -581,7 +660,7 @@ const shufflebug = (): Thing3D => {
       // What it carries, held up over its back (the thing itself is the rules' to keep).
       const holdId = o.life?.carrying;
       const holding = holdId !== undefined && holdId >= 0 ? s.objects.find((t) => t.id === holdId) : undefined;
-      const want: 'tomato' | 'seed' | null = holding ? (holding.kind === 'tomato' || holding.kind === 'fruit' ? 'tomato' : 'seed') : null;
+      const want: 'tomato' | 'seed' | null = holding && !r ? (holding.kind === 'tomato' || holding.kind === 'fruit' ? 'tomato' : 'seed') : null;
       for (const k of ['tomato', 'seed'] as const) {
         if (k === want && !loads[k]) {
           const c = ownMesh(`carried/${k}`, () => carried(k), 0.35);
@@ -594,11 +673,15 @@ const shufflebug = (): Thing3D => {
       }
       self.lift = 0;
       paleTo(material, vt.pale, vt.whole);
+      paleTo(rock.material, vt.pale, vt.whole);
       glint.show(vt.dead ? 1 - vt.whole * 0.6 : 0, time, size * 2);
-      self.top = l.top * size + y0;
+      self.top = (r ? rock.look.top : l.top) * size + y0;
     },
     dispose() {
       material.dispose();
+      rock.material.dispose();
+      peek.material.dispose();
+      puff.dispose();
       holeMat.dispose();
       hole.geometry.dispose();
       for (const m of Object.values(loads)) (m!.material as Material).dispose();
@@ -642,38 +725,160 @@ const mound = (): Thing3D => {
   return self;
 };
 
-/** The watering can: full, water shows at its mouth (a pale round of it, lightness); filling, it rises inside. */
+/** GF: when the can was last poured (page seconds, `notePour`), and how long a pour shows: tipped, drops falling. */
+let pouredAt = -1e9;
+const POUR_SEC = 1.5;
+/** The can was just poured (room3d.ts hears the rules' `poured`): it tips and the drops fall, for `POUR_SEC`. */
+export function notePour(time: number): void {
+  pouredAt = time;
+}
+/** Where the can's water comes out (room units, the can's own frame before it turns): the rose's face. */
+const ROSE = new Vector3(7.1, 6.9, 0);
+/** The can's foot at its spout's side, which it tips over (room units). */
+const TIP_FOOT = 2.4;
+/** How far it tips while pouring. */
+const TIP = 0.55;
+
+/**
+ * The watering can: full, water shows at its mouth (a pale round of it, lightness); filling, it rises inside. GF: a level
+ * line round its side, high when full, low when empty (the rules know only those two), climbing as it fills; poured, it
+ * tips over its spout's foot and drops fall from its rose for 1.5 s, then it rights itself.
+ */
 const can = (): Thing3D => {
   const group = new Group();
+  // (Tipped over its front foot: a pivot there, with the can drawn back from it.)
+  const pivot = new Group();
+  group.add(pivot);
+  const tilt = new Group();
+  pivot.add(tilt);
+  tilt.position.x = -TIP_FOOT * RU;
+  pivot.position.x = TIP_FOOT * RU;
   const body = ownMesh('can', () => {
     const g = atOrigin(wateringCan());
     g.rotation.y = 0;
     return g;
   }, 0.45);
-  group.add(body.mesh);
+  tilt.add(body.mesh);
   const waterMat = new MeshStandardMaterial({ color: '#cfe6ef', roughness: 0.1, emissive: new Color('#9fc4d4'), emissiveIntensity: 0.25 });
   const water = new Mesh(new LatheGeometry([new Vector2(0, 0), new Vector2(0.66, 0)].map((p) => p.multiplyScalar(RU)), 16), waterMat);
-  group.add(water);
+  tilt.add(water);
+  // The level line: a pale band right round the body (whole all the way round), told by its height.
+  const lineMat = new MeshStandardMaterial({ color: '#eef6fa', roughness: 0.3, emissive: new Color('#bcd8e4'), emissiveIntensity: 0.35 });
+  const line = new Mesh(new TorusGeometry(2.47 * RU, 0.13 * RU, 6, 32), lineMat);
+  line.rotation.x = Math.PI / 2;
+  tilt.add(line);
+  // The drops, while it pours.
+  const dropGeo = new SphereGeometry(0.2 * RU, 8, 6);
+  dropGeo.scale(0.8, 1.3, 0.8);
+  const dropMat = new MeshStandardMaterial({ color: '#7fb3cc', roughness: 0.15 });
+  const drops = [0, 1, 2, 3, 4, 5].map(() => {
+    const d = new Mesh(dropGeo, dropMat);
+    d.visible = false;
+    group.add(d);
+    return d;
+  });
+  const rose = new Vector3();
   const self: Thing3D = {
     group,
     top: body.look.top,
     half: body.look.half * 0.7,
-    update(s, o) {
+    update(s, o, time) {
       const y = ground(o);
-      body.mesh.position.y = y;
+      pivot.position.y = y;
       const full = o.state === 'full';
       const filling = s.garden?.canFill ?? 0;
       water.visible = full || filling > 0;
       // (The filler mouth is 5 up; filling, the water climbs to it over the rules' fill time.)
-      const k = full ? 1 : Math.min(1, filling / 10);
-      water.position.set(0, y + (2 + 3.1 * k) * RU, 0);
+      const k = full ? 1 : Math.min(1, filling / GARDEN_THINGS.can.fillSec);
+      water.position.set(0, (2 + 3.1 * k) * RU, 0);
       water.scale.setScalar(full ? 1 : 0.6 + 0.4 * k);
+      line.position.y = (0.75 + 2.75 * k) * RU;
+      // Pouring: tipped forward, then righted, the drops falling from the rose to the ground under it.
+      const since = time - pouredAt;
+      const pouring = since >= 0 && since < POUR_SEC;
+      const lean = pouring ? TIP * Math.min(1, since / 0.25, (POUR_SEC - since) / 0.3) : 0;
+      pivot.rotation.z = -lean;
+      pivot.updateMatrixWorld(true);
+      rose.copy(ROSE).multiplyScalar(RU).applyMatrix4(tilt.matrix).applyMatrix4(pivot.matrix);
+      drops.forEach((d, i) => {
+        const t = ((since * 1.6 + i / drops.length) % 1 + 1) % 1;
+        d.visible = pouring && since > 0.2 && since < POUR_SEC - 0.15;
+        if (!d.visible) return;
+        d.position.set(rose.x + 0.25 * RU * Math.sin(i * 2.3), rose.y + (y - rose.y) * t * t, rose.z + 0.25 * RU * Math.cos(i * 2.3));
+      });
       self.top = body.look.top + y;
     },
     dispose() {
       body.material.dispose();
       waterMat.dispose();
+      lineMat.dispose();
+      line.geometry.dispose();
       water.geometry.dispose();
+      dropGeo.dispose();
+      dropMat.dispose();
+    },
+  };
+  return self;
+};
+
+/** GF: how far the gate's leaf swings open (into the Garden, as the scenery's gate stood). */
+const GATE_SWING = -Math.PI * 0.47;
+
+/**
+ * GF: the gate in the fence's gap: its leaf on its hinge post, open (swung back into the Garden), shut, or locked (shut,
+ * with a brass padlock on a latch up high, above the leaf's top rail, out of a critter's reach). It swings to its state.
+ */
+const gate = (): Thing3D => {
+  const group = new Group();
+  const hinge = new Group();
+  hinge.position.set(GATE_LEAF.hingeX * RU, 0, GATE_LEAF.hingeZ * RU);
+  group.add(hinge);
+  const leaf = gateLeaf();
+  leaf.scale.setScalar(RU);
+  hinge.add(leaf);
+  // The latch: an iron staple rising from the leaf's free end above its top, and the padlock hung on it.
+  const iron = new MeshStandardMaterial({ color: '#4a433d', roughness: 0.55, metalness: 0.3 });
+  const brass = new MeshStandardMaterial({ color: '#d6b35a', roughness: 0.35, metalness: 0.4 });
+  const latchX = (GATE_LEAF.wide - 0.9) * RU;
+  const latchTop = (FENCE.high + 1.8) * RU;
+  const latch = new Mesh(new BoxGeometry(0.4 * RU, latchTop - GATE_LEAF.rail * RU, 0.4 * RU), iron);
+  latch.position.set(latchX, (GATE_LEAF.rail * RU + latchTop) / 2, 1.0 * RU);
+  latch.castShadow = true;
+  hinge.add(latch);
+  const lock = new Group();
+  lock.position.set(latchX, latchTop - 1.2 * RU, 1.6 * RU);
+  const lockBody = new Mesh(new BoxGeometry(2.0 * RU, 1.7 * RU, 0.8 * RU), brass);
+  lockBody.position.y = -0.7 * RU;
+  const shackle = new Mesh(new TorusGeometry(0.62 * RU, 0.17 * RU, 6, 14, Math.PI), iron);
+  shackle.position.y = 0.1 * RU;
+  const keyhole = new Mesh(new SphereGeometry(0.2 * RU, 6, 4), iron);
+  keyhole.position.set(0, -0.8 * RU, 0.41 * RU);
+  for (const m of [lockBody, shackle, keyhole]) {
+    m.castShadow = true;
+    lock.add(m);
+  }
+  hinge.add(lock);
+  let swing = NaN;
+  let last = NaN;
+  const self: Thing3D = {
+    group,
+    top: (FENCE.high + 2.2) * RU,
+    half: (FENCE.gate.wide / 2) * RU,
+    update(_s, o, time) {
+      const want = o.state === 'open' ? GATE_SWING : 0;
+      const dt = Number.isFinite(last) ? Math.min(0.1, Math.max(0, time - last)) : 0;
+      last = time;
+      swing = Number.isNaN(swing) ? want : swing + (want - swing) * Math.min(1, dt * 5);
+      hinge.rotation.y = swing;
+      lock.visible = o.state === 'locked';
+    },
+    dispose() {
+      iron.dispose();
+      brass.dispose();
+      latch.geometry.dispose();
+      lockBody.geometry.dispose();
+      shackle.geometry.dispose();
+      keyhole.geometry.dispose();
     },
   };
   return self;
@@ -768,6 +973,7 @@ export const GARDEN_SHAPES: Record<string, () => Thing3D> = {
   can,
   basket,
   pot,
+  gate,
 };
 
 /** The kinds that are living things or what they give: they stand where the rules put them, never stepped aside. */
@@ -777,6 +983,8 @@ export const LIVING_SHAPES = new Set(['tomatoplant', 'tomato', 'dayflower', 'blo
 
 export interface Bowl3D {
   group: Group;
+  /** GF: stand it (and its stump) here, units in the room's space; `refused`: a spot it can't land on, drawn sunk and pale. */
+  moveTo(x: number, z: number, lifted: number, refused: boolean): void;
   /** Where its middle is, how high its rim, and how big a tap it takes (units here, in the room's space). */
   spot: { x: number; y: number; z: number; r: number; top: number; foot: number };
   update(s: SimState, time: number): void;
@@ -785,8 +993,14 @@ export interface Bowl3D {
 
 /** The fishbowl on its stump, at `x`, `z` (units here): its glass, its pebbles, its water at the rules' level, food in it. */
 export function buildBowl(x: number, z: number): Bowl3D {
+  const whole = new Group();
+  whole.position.set(x, 0, z);
   const group = new Group();
-  group.position.set(x, FISHBOWL.stand * RU, z);
+  group.position.set(0, FISHBOWL.stand * RU, 0);
+  whole.add(group);
+  // GF: its stump goes with it (the scenery leaves it out on the game's page).
+  const stump = bowlStump(FISHBOWL.stand);
+  whole.add(stump);
   const built = emptyBowl();
   group.add(built);
   const waterMat = new MeshStandardMaterial({ color: '#8fc6dc', roughness: 0.1, transparent: true, opacity: 0.34, depthWrite: false });
@@ -805,9 +1019,29 @@ export function buildBowl(x: number, z: number): Bowl3D {
   flakes.frustumCulled = false;
   group.add(flakes);
   const spot = { x, y: (FISHBOWL.stand + 4) * RU, z, r: 5.2 * RU, top: (FISHBOWL.stand + 8.6) * RU, foot: FISHBOWL.stand * RU };
+  const stumpMats: MeshStandardMaterial[] = [];
+  stump.traverse((m) => {
+    const mm = (m as Mesh).material as MeshStandardMaterial | undefined;
+    if (mm && !stumpMats.includes(mm)) stumpMats.push(mm);
+  });
   return {
-    group,
+    group: whole,
     spot,
+    moveTo(nx, nz, lifted, refused) {
+      whole.position.set(nx, lifted, nz);
+      spot.x = nx;
+      spot.z = nz;
+      spot.y = lifted + (FISHBOWL.stand + 4) * RU;
+      spot.foot = lifted + FISHBOWL.stand * RU;
+      // (Refused, it shows it can't land there, as a piece does: it goes paler and see-through.)
+      for (const m of stumpMats) {
+        if (m.transparent !== refused) {
+          m.transparent = refused;
+          m.needsUpdate = true;
+        }
+        m.opacity = refused ? 0.45 : 1;
+      }
+    },
     update(s, time) {
       const g = s.garden;
       const level = g?.bowl.level ?? 1;
@@ -826,13 +1060,15 @@ export function buildBowl(x: number, z: number): Bowl3D {
         flakes.setMatrixAt(i, m4);
       }
       flakes.instanceMatrix.needsUpdate = true;
-      spot.top = (FISHBOWL.stand + 8.6) * RU;
+      spot.top = whole.position.y + (FISHBOWL.stand + 8.6) * RU;
     },
     dispose() {
       waterMat.dispose();
       flakeMat.dispose();
       flakeGeo.dispose();
       for (const w of waters) w.geometry.dispose();
+      for (const m of stumpMats) m.dispose();
+      stump.traverse((m) => (m as Mesh).geometry?.dispose());
     },
   };
 }
