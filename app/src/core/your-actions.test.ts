@@ -35,17 +35,17 @@ describe('YA: every player action has the critter\'s way', () => {
 
   // When pass CA gives the critter one of these, move it to `critter` in your-actions.ts and drop it here.
   it('says what the critter cannot do yet', () => {
-    expect(notYet().map((n) => n.action)).toEqual([
-      'torch (push or hit)',
-      'candle (push or hit)',
-      'jack (push or hit)',
-      'icebox (push or hit)',
-      'icebox (command)',
-      'basket (command)',
-      'plant (command)',
-      'topUp (command)',
-      'feedFish (command)',
-      'pull (command)',
+    expect(notYet().map((n) => n.key)).toEqual([
+      'toggle:torch',
+      'toggle:candle',
+      'toggle:jack',
+      'toggle:icebox',
+      'icebox',
+      'basket',
+      'plant',
+      'topUp',
+      'feedFish',
+      'pull',
     ]);
   });
 });
