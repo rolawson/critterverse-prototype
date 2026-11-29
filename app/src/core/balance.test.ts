@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { A_LITTLE_FROM, effectGrid, EVEN_FROM, eyeEffects, feelingBalance, feelingEffects, KIND_NAMES, sleepCycleMin } from './balance.ts';
 import { defaultGenome, type Genome } from './genome.ts';
 import { DRIVES, KINDS } from './types.ts';
+import { ROOMS } from './world.ts';
 
 /**
  * Genome numbers that change no feeling and don't make anything catch its eye: how far, how long, how likely. Every other
@@ -188,7 +189,8 @@ describe('balance: how each feeling is raised and eased', () => {
     const grid = effectGrid(feelingEffects(g), eyes);
     // (Not the other critter, C1a: the score is of one critter's room, SCORED_KINDS in balance.ts.)
     // (H2a: nor the apple, which the loaf replaced in the full room.)
-    for (const k of KINDS) if (k !== 'hand' && k !== 'critter' && k !== 'food') expect(grid.some((r) => r.source === KIND_NAMES[k])).toBe(true);
+    // (GA, GB: nor the Garden's things, which are in the Hearth only: the score is the full room's.)
+    for (const k of KINDS) if (k !== 'hand' && k !== 'critter' && k !== 'food' && ROOMS.full.things.some((t) => t.kind === k)) expect(grid.some((r) => r.source === KIND_NAMES[k])).toBe(true);
     expect(grid.some((r) => r.source === KIND_NAMES.critter)).toBe(false);
     expect(grid.some((r) => r.source === KIND_NAMES.food)).toBe(false);
     const apple = grid.find((r) => r.source === 'Bread');

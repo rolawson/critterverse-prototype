@@ -10,7 +10,7 @@ import { createSim, deserialize, run, serialize, step } from './sim.ts';
 import { ticks } from './testkit.ts';
 import type { ClassName, DriveName, SimState, VerbName } from './types.ts';
 import { CLASSES, DRIVES, KINDS, VERBS } from './types.ts';
-import { CLASS_DEFS, GRABBABLE, KIND_DEFS, VERB_DEFS, classIndexFor, type Affordance, type AffordanceSource } from './world.ts';
+import { CLASS_DEFS, GRABBABLE, KIND_DEFS, ROOMS, VERB_DEFS, classIndexFor, type Affordance, type AffordanceSource } from './world.ts';
 
 const D = (n: string) => DRIVES.indexOf(n as DriveName);
 
@@ -97,6 +97,7 @@ function cases(g: Genome, which: (d: DriveName, v: number) => boolean): { kind: 
   const out: { kind: string; state: string; cls: ClassName; verb: VerbName; drives: DriveName[]; wears: number }[] = [];
   for (const kind of KINDS) {
     if (kind === 'hand' || kind === 'jambox') continue; // (Your hand isn't in the room by itself; the jambox's fun is its music's.)
+    if (!ROOMS.full.things.some((t) => t.kind === kind)) continue; // (GA, GB: the Garden's things are in the Hearth only; this is the full room.)
     for (const state of KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : ['']) {
       const cls = KIND_DEFS[kind].classFor(state);
       for (const verb of VERBS) {

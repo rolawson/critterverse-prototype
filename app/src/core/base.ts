@@ -12,6 +12,8 @@ export const DISTRESS = DRIVES.indexOf('distress');
 
 export const TIREDNESS = DRIVES.indexOf('tiredness');
 
+export const HUNGER = DRIVES.indexOf('hunger');
+
 export const BOREDOM = DRIVES.indexOf('boredom');
 
 export const FEAR = DRIVES.indexOf('fear');

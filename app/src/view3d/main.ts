@@ -44,6 +44,11 @@ import type { PuppetAction, PuppetPose, PuppetState } from '../view/puppet.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
 import { makeItemButtons } from './items3d.ts';
+import { BOWL_TARGET, gardenDraws } from './garden3d.ts';
+import { catchUpWhileClosed, gardenView, livingThings } from '../core/living/index.ts';
+import { GARDEN_THINGS, WETNESS } from '../core/living/kinds.ts';
+import { apartFrom } from '../core/place.ts';
+import { step as stepSim } from '../core/index.ts';
 import { buildRoom } from './room3d.ts';
 import { makeSound } from './sound3d.ts';
 import type { Shell } from './shell3d.ts';
@@ -122,8 +127,10 @@ function start(): void {
   // Soft light (DESIGN.md, "The room's things"): smooth light and shade from the upper left, nothing harsh.
   // (Warm, like a room with the sun in it: a golden sun, and the shade filled from a peach floor, not a grey one.)
   // (HH: outdoors, the mock-up's day: a pale sky, the shade filled from warm earth, a high sun from the upper left.)
-  scene.add(hearthRoom ? new HemisphereLight('#eaf4ff', '#d6c08e', 1.45) : new HemisphereLight('#fff4e2', '#e8b890', 1.5));
-  scene.add(new AmbientLight('#fff3e6', hearthRoom ? 0.12 : 0.32));
+  // (HH, Rob 11/28: "the world is a bit dark, esp in the hearth area": more sky light, and the shade under the tree's
+  // crown and the deck lighter, so the courtyard under them reads in the open; the sun's own strength and way are kept.)
+  scene.add(hearthRoom ? new HemisphereLight('#eaf4ff', '#d6c08e', 1.75) : new HemisphereLight('#fff4e2', '#e8b890', 1.6));
+  scene.add(new AmbientLight('#fff3e6', hearthRoom ? 0.2 : 0.34));
   const sun = new DirectionalLight(hearthRoom ? '#fff0d4' : '#ffe9c8', hearthRoom ? 2.5 : 2.35);
   /** Where the sun is from what the camera looks at; how far its shadows reach round that (the Hearth is bigger). */
   const SUN_FROM = hearthRoom ? new Vector3(-18, 34, 14).multiplyScalar(0.62) : new Vector3(-7, 12, 6);
@@ -140,6 +147,8 @@ function start(): void {
   sun.shadow.radius = 5;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
+  /** How dark a shadow is (1 is none of the sun at all): lighter outdoors, where the crown and the deck shade so much. */
+  sun.shadow.intensity = hearthRoom ? 0.68 : 0.85;
   scene.add(sun, sun.target);
 
   // The lab's own floor and critters hang off one group, the room off another: only one shows at a time.
@@ -227,6 +236,10 @@ function start(): void {
       return null;
     }
   };
+  /** GA (section 9): the save's own clock, when it was written, so the plants can catch up on the time it was shut. */
+  const SAVED_AT = `${ROOM_SAVE}.at`;
+  /** How long the save was shut (seconds), until the first picture of it catches the Garden up. */
+  let closedFor = 0;
   const startGame = (): LocalSimClient => {
     // Its own save; else newborns, in the roaming room.
     // (`?new=1` starts from newborns and keeps nothing, for checking: the saved game is left as it was.)
@@ -234,7 +247,10 @@ function start(): void {
       const save = read(key);
       if (!save) continue;
       try {
-        return new LocalSimClient(save, ROOM_NAME);
+        const loaded = new LocalSimClient(save, ROOM_NAME);
+        const at = Number(read(SAVED_AT));
+        if (Number.isFinite(at) && at > 0) closedFor = Math.max(0, (Date.now() - at) / 1000);
+        return loaded;
       } catch {
         /* a save this build can't read: try the next */
       }
@@ -274,7 +290,26 @@ function start(): void {
       return { x: box.left + p.x, y: box.top + p.y };
     };
     // (`info`: what the last picture cost, draw calls and triangles; `merged`: the Hearth's scenery meshes, before and after merging.)
-    (window as unknown as { critters3d?: unknown }).critters3d = { sent, state: () => latest, at, send: client.send, scene, info: () => ({ ...renderer.info.render }), merged: () => room?.merged, zoom: (z?: number) => (z === undefined ? zoom : (zoom = z)), view: (y?: number, t?: number) => { if (y !== undefined) yaw = yawGoal = y; if (t !== undefined) tilt = t; return { yaw, tilt }; }, platforms: () => (room?.platforms ? { meshes: room.platforms.meshes, shown: room.platforms.shown() } : null), target: () => ({ ...target, yaw, zoom, following: !keyPanned }) };
+    (window as unknown as { critters3d?: unknown }).critters3d = { sent, state: () => latest, at, send: client.send, scene, info: () => ({ ...renderer.info.render }), merged: () => room?.merged, zoom: (z?: number) => (z === undefined ? zoom : (zoom = z)), view: (y?: number, t?: number) => { if (y !== undefined) yaw = yawGoal = y; if (t !== undefined) tilt = t; return { yaw, tilt }; }, platforms: () => (room?.platforms ? { meshes: room.platforms.meshes, shown: room.platforms.shown() } : null), target: () => ({ ...target, yaw, zoom, following: !keyPanned }),
+      // (GA, GB: every living thing as the rules have it, the Garden's shared things, and the game run on by `sec`
+      // seconds at once; `look` holds the camera over a spot in room units.)
+      living: () => (latest ? livingThings(latest) : []),
+      garden: () => (latest ? gardenView(latest) : undefined),
+      run: (sec: number) => {
+        if (!latest) return 0;
+        const n = Math.round(sec * TICK_HZ);
+        for (let i = 0; i < n; i++) stepSim(latest, []);
+        return latest.tick;
+      },
+      look: (x: number, z: number) => {
+        if (!room) return;
+        pan.x = roomToPx(x) / 50;
+        pan.z = room.floorZ(z);
+        draggedAt = Infinity;
+        held = true;
+      },
+      garden3d: gardenDraws,
+    };
   }
 
   // Sound (SN): the flat game's own, from the one engine, placed by the camera; unlocked by a touch (sound3d.ts).
@@ -311,6 +346,7 @@ function start(): void {
     savedAt = performance.now();
     try {
       localStorage.setItem(ROOM_SAVE, client.save());
+      localStorage.setItem(SAVED_AT, String(Date.now()));
     } catch {
       /* no storage here: it lives until the page closes */
     }
@@ -318,6 +354,11 @@ function start(): void {
   client.start(
     (f) => {
       latest = f.state;
+      // GA (section 9): the Garden's plants carry on for the time the save was shut (up to the rules' cap), once.
+      if (closedFor > 0) {
+        catchUpWhileClosed(f.state, closedFor);
+        closedFor = 0;
+      }
       if (f.ticked) began = true;
       for (const e of f.events) {
         // (The bread box pressed with a loaf already out: it clunks, and its shape jolts.)
@@ -412,7 +453,7 @@ function start(): void {
   aim();
   new ResizeObserver(frame).observe(wrap);
 
-  // Turning and zooming: one finger turns, two pinch. The arrows turn a quarter.
+  // Turning and zooming: one finger turns, two pinch. (The keys and the trackpad: further down, by the wheel.)
   const touches = new Map<number, { x: number; y: number }>();
   let pinch = 0;
   // A press that lifts where it landed, soon, is a tap (E1); one that moves is a slide or a turn.
@@ -667,6 +708,9 @@ function start(): void {
     /** Held to a critter's mouth (food), or to the ice box: what letting go does instead. */
     fed: number | null;
     inBox: boolean;
+    /** GA, GB: held over the basket (it goes in), over an empty pot (a flower stands in it), or, the full can, over the
+     *  fishbowl (it tops it up): the target it goes to, else null. */
+    into?: { kind: 'basket' | 'pot' | 'bowl'; id: number } | null;
   }
   interface Grab {
     id: number;
@@ -727,6 +771,8 @@ function start(): void {
     const k = (y - ray.from.y) / ray.way.y;
     return { x: ray.from.x + ray.way.x * k, z: ray.from.z + ray.way.z * k };
   }
+  /** How far beyond the fire ring's edge a held cauldron still goes back on the fire (room units). */
+  const CAULDRON_SNAP = 6;
   /** Where a thing held with this grab would come down, with the finger here. */
   function landFor(g: Grab, clientX: number, clientY: number): Land | null {
     if (!room || !latest) return null;
@@ -797,6 +843,13 @@ function start(): void {
       // (HH: inside the fence and off the ramp.)
       const { x, z } = room.floorSpot(fx, fz);
       land = { x, z, onto: null, y: 0, wall: false, draw: { x, y: HOVER, z }, fed: null, inBox: false };
+      // (HH, Rob 11/28: "when I take the cauldron off the fire, I can't put it back on". Held over the fire ring or near
+      // it, the cauldron goes back on the fire, in its middle. The rules have to let it stand inside the ring: see
+      // putOnFloor in core/room.ts.)
+      if (room.hearth && o.kind === 'cauldron' && apartFrom({ x: COURT.cx, z: COURT.cz }, pxToRoom(fx * 50), room.roomZ(fz)) <= COURT.fire + CAULDRON_SNAP) {
+        const fire = { x: roomToPx(COURT.cx) / 50, z: room.floorZ(COURT.cz) };
+        land = { ...land, ...fire, draw: { ...fire, y: HOVER } };
+      }
       // With the finger past a wall, it lands at the foot of that wall, and is drawn up the wall at the finger's height:
       // where the line, coming back toward you from the floor, crosses into the room. (The Hearth has no walls.)
       if (!room.hearth && (x !== fx || z !== fz)) {
@@ -830,8 +883,20 @@ function start(): void {
     const fits = canGoInIcebox(o.kind) && !(o.kind === 'candle' && o.state === 'lit') && !inIcebox(latest, o.id) && (latest.icebox?.length ?? 0) < holds;
     const icebox = fits ? latest.objects.find((t) => t.kind === 'icebox' && t.present) : undefined;
     if (land.fed === null && icebox) land.inBox = spots.some((t) => t.kind === 'thing' && t.id === icebox.id && on(t));
+    // GA, GB: the Garden's own places to put things: the basket, a pot, the fishbowl (the rules say what each takes).
+    if (land.fed === null && !land.inBox && latest.garden) {
+      const g = gardenView(latest);
+      const over = (id: number): boolean => spots.some((t) => t.kind === 'thing' && t.id === id && on(t));
+      if (g?.basket && BASKET_TAKES.includes(o.kind) && g.basket.things.length < GARDEN_THINGS.basketHolds && over(g.basket.id)) land.into = { kind: 'basket', id: g.basket.id };
+      else if (o.kind === 'bloom') {
+        const pot = g?.pots.find((p) => !p.flower && over(p.id));
+        if (pot) land.into = { kind: 'pot', id: pot.id };
+      } else if (o.kind === 'can' && o.state === 'full' && g && g.bowl.level < g.bowl.levels && over(BOWL_TARGET)) land.into = { kind: 'bowl', id: BOWL_TARGET };
+    }
     return land;
   }
+  /** What the basket takes (core/living/actions.ts: picked things, seeds, eggs and food). */
+  const BASKET_TAKES = ['tomato', 'bloom', 'seedhead', 'seed', 'egg', 'fruit', 'bread', 'food', 'leaf', 'flower'];
   function carryTo(g: Grab, clientX: number, clientY: number): void {
     if (!room || !latest) return;
     const land = landFor(g, clientX, clientY);
@@ -841,7 +906,8 @@ function start(): void {
     moveOpen = null;
     room.carry = { id: g.id, ...land.draw };
     // The mark: where it lands; round the critter's feet, or round the ice box, when that is where it goes.
-    const to = land.fed !== null || land.inBox ? room.targets().find((t) => (land.fed !== null ? t.kind === 'critter' && t.id === land.fed : t.kind === 'thing' && latest!.objects.find((o) => o.id === t.id)?.kind === 'icebox')) : undefined;
+    const into = land.into ?? null;
+    const to = land.fed !== null || land.inBox || into ? room.targets().find((t) => (land.fed !== null ? t.kind === 'critter' && t.id === land.fed : into ? t.kind === 'thing' && t.id === into.id : t.kind === 'thing' && latest!.objects.find((o) => o.id === t.id)?.kind === 'icebox')) : undefined;
     room.landing = to ? { x: to.x, y: to.foot, z: to.z, r: Math.max(0.5, to.r * 0.9) } : land.wall ? { x: land.x, y: land.y, z: 0.04, r: 0.75, wall: true, on: land.onto ?? -1 } : { x: land.x, y: land.y, z: land.z, r: g.r, on: land.onto ?? -1 };
     draggedAt = performance.now();
     // Only news is sent: a hand at rest needs none.
@@ -849,7 +915,7 @@ function start(): void {
     const z = room.roomZ(land.z);
     const now = performance.now();
     // (For a flick: where it would land on the floor, lately. Anywhere else, the trail starts again.)
-    if (land.onto === null && land.fed === null && !land.inBox) {
+    if (land.onto === null && land.fed === null && !land.inBox && !into) {
       g.trail.push({ t: now, x, z });
       while (g.trail.length > 2 && now - g.trail[1]!.t > FLICK_WINDOW_MS * 2) g.trail.shift();
     } else g.trail.length = 0;
@@ -882,8 +948,17 @@ function start(): void {
     }
     const x = pxToRoom(land.x * 50);
     const z = held.roomZ(land.z);
+    const kindNow = latest.objects.find((t) => t.id === g.id);
     if (land.fed !== null) client.send({ type: 'feed', who: land.fed });
     else if (land.inBox) client.send({ type: 'icebox', id: g.id, put: true });
+    // GA, GB: into the basket, a flower into a pot, the full can over the bowl to top it up.
+    else if (land.into?.kind === 'basket') client.send({ type: 'basket', id: g.id, put: true });
+    else if (land.into?.kind === 'pot') client.send({ type: 'pot', id: g.id, pot: land.into.id });
+    else if (land.into?.kind === 'bowl') client.send({ type: 'topUp' });
+    // (A seed or an egg put down on the ground: planted there, as the rules have it.)
+    else if (land.onto === null && (kindNow?.kind === 'seed' || kindNow?.kind === 'egg')) client.send({ type: 'plant', id: g.id, x, z });
+    // (The full can put down in the Garden: poured there, on every planted spot near it.)
+    else if (land.onto === null && kindNow?.kind === 'can' && kindNow.state === 'full' && latest.objects.some((t) => t.present && t.life?.wet !== undefined && apartFrom(t, x, z) <= WETNESS.wetsWithin)) client.send({ type: 'water', x, z });
     else if (land.onto !== null) client.send({ type: 'move', id: g.id, x, z, onto: land.onto });
     else {
       // (RR: a thing that rolls, let go of while the finger is moving, leaves it at the finger's speed. The rules say
@@ -981,8 +1056,11 @@ function start(): void {
     } else {
       const o = latest.objects.find((t) => t.id === hit!.id);
       if (o) client.send({ type: 'point', cls: o.cls });
+      // GA: a ripe (or overripe) fruit, or a flower or a seed head, still on its plant comes off at a tap (PL6), into
+      // your hand to carry. An unripe one stays: it is only pointed at.
+      if (o && o.life?.stem !== undefined && (o.kind === 'bloom' || o.kind === 'seedhead' || (o.kind === 'tomato' && o.life.phase !== 'unripe'))) client.send({ type: 'pick', id: o.id });
       // (What it gives off shows stronger for a moment, as in the flat game.)
-      noteTap(hit.id);
+      if (o) noteTap(hit.id);
     }
     open = { kind: hit.kind, id: hit.id, until: performance.now() + BADGE_MS };
   }
@@ -1039,6 +1117,8 @@ function start(): void {
     }
     const at = onScreen(t.x, t.y, t.z);
     const half = t.r * perUnit();
+    // GB: the fishbowl (the Hearth's own, not a thing): just its buttons, over it.
+    if (t.kind === 'thing' && t.id === BOWL_TARGET) return { x: at.x, y: at.y, top: onScreen(t.x, t.top, t.z).y };
     if (t.kind === 'critter') {
       const me = latest.critters.find((c) => c.id === t.id);
       if (!me || me.pet.dead) return null;
@@ -1170,6 +1250,14 @@ function start(): void {
   };
   const SCRIBBLE = '<svg viewBox="0 -18 64 38" width="64" height="38" aria-hidden="true"><path d="M3 16l6-16M19 16l6-22M35 16l6-16M51 16l6-22" fill="none" stroke="#fffdf8" stroke-width="7" stroke-linecap="round"/><path d="M3 16l6-16M19 16l6-22M35 16l6-16M51 16l6-22" fill="none" stroke="#3a2a22" stroke-width="3.4" stroke-linecap="round"/></svg>';
   const blind = piece('mark unseen', iconSvg('unseen', 30));
+  // A second critter (HH, Rob 11/28: "my second critter disapepared from 3D hearth test. need a second"): the flat game's
+  // "+ Critter" (view/main.ts), here a picture. A newborn that knows no words takes the dead one's place (core/pair.ts).
+  const addCritter = el<HTMLButtonElement>('addcritter');
+  addCritter.addEventListener('click', () => {
+    if (!latest || living(latest).length !== 1) return;
+    client.send({ type: 'add' });
+    addCritter.hidden = true;
+  });
   function placeSays(now: number): void {
     if (!youSaid.hidden && now - youSaidAt > 2500) youSaid.hidden = true;
     showGone();
@@ -1240,23 +1328,32 @@ function start(): void {
       o.scribble.remove();
       overs.delete(id);
     }
+    // (A second critter: its button only while exactly one is alive, in the Room or the Hearth. With none alive, the
+    // gone notice's new pair covers it.)
+    const one = mode === 'room' && !!s && living(s).length === 1;
+    if (addCritter.hidden === one) addCritter.hidden = !one;
     // (No one left to pat or scold.)
     const none = !s || living(s).length === 0;
     if (rowPat.disabled !== none) rowPat.disabled = rowScold.disabled = none;
   }
 
+  // The wheel (HH, Rob 11/28): a pinch on a trackpad (a wheel with ctrlKey) zooms; a two-finger swipe slides the view over
+  // the ground the way the picture moves under the fingers, as in a map; a plain mouse wheel (whole lines, or big whole
+  // steps straight up and down) zooms. Once a sideways swipe is seen, it is a trackpad for a second after.
+  let trackpadAt = -Infinity;
   canvas.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
-      zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, zoom * Math.exp(-e.deltaY * 0.0015)));
+      const now = performance.now();
+      if (e.deltaMode === 0 && e.deltaX !== 0) trackpadAt = now;
+      const wheel = e.deltaMode !== 0 || (now - trackpadAt > 1000 && e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50);
+      if (e.ctrlKey) zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, zoom * Math.exp(-e.deltaY * 0.01)));
+      else if (wheel) zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, zoom * Math.exp(-(e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * 0.0015)));
+      else if (mode === 'room') slideBy(-e.deltaX, -e.deltaY);
     },
     { passive: false },
   );
-  // (HH: an eighth at a time over the Hearth, eased; a quarter in the roaming room and the lab.)
-  const turnStep = (): number => (mode === 'room' && room?.hearth ? Math.PI / 4 : Math.PI / 2);
-  el('turnleft').addEventListener('click', () => (yawGoal -= turnStep()));
-  el('turnright').addEventListener('click', () => (yawGoal += turnStep()));
 
   // The Room or the Hearth (HH): the one shown is pressed. A switch saves this world's game first, remembers the other as
   // the one to open, and opens the page again on it, with its own save (the two set up their light and camera at load).
@@ -1281,50 +1378,91 @@ function start(): void {
   el('worldroom').addEventListener('click', () => goTo(false));
   el('worldhearth').addEventListener('click', () => goTo(true));
 
-  // The keys (HH, Rob 11/28: "I can't track the camera forward/backwards/left/right. can the keyboard arrows do
-  // that?"): the arrows and W A S D slide the view over the ground, the way the camera faces (forward is away from it),
-  // gliding while held, eased in and out, at a speed that is the same share of the picture however far in it is
-  // zoomed. Q and E turn as the buttons do. Not while typing in the word box, nor with Cmd, Ctrl or Alt held.
-  // After a key slide the camera stays where it was put until a critter is tapped or picked.
-  const KEY_WAY: Record<string, readonly [number, number]> = {
-    ArrowUp: [0, 1],
-    KeyW: [0, 1],
-    ArrowDown: [0, -1],
-    KeyS: [0, -1],
-    ArrowLeft: [-1, 0],
-    KeyA: [-1, 0],
-    ArrowRight: [1, 0],
-    KeyD: [1, 0],
-  };
-  /** How much of the picture's width a held key slides in a second. */
+  // The keys (HH, Rob 11/28: "perhaps I wanted the arrows to move forward, back, left, and right, like a vehicle"): ↑
+  // goes forward over the ground the way the camera faces, ↓ back; ← → turn the view round the point it looks at, about
+  // a quarter turn a second while held; with Shift they slide sideways instead. Each eases in and out. Moving is the same
+  // share of the picture a second however far in it is zoomed.
+  // W A S D are a pad of their own for what the arrows don't do (HH, Rob 11/28: "can you also make WASD a separate
+  // arrowpad for rotating etc? that would help a lot", then "the WASD pad should handle whatever the regular arrow pad
+  // does not already handle"): A and D slide the view sideways across the screen, as Shift with ← → does; W tilts it
+  // toward looking straight down, S toward level (the Hearth's one-finger drag tilt, as far as TILT_LOW and TILT_HIGH;
+  // low enough, the decks fade). Shift does nothing special with them. Every key starts at speed, so a tap moves a little. Not while typing in the word box, nor
+  // with Cmd, Ctrl or Alt held. After a key move the camera stays where it was put until a critter is tapped or picked.
+  const AHEAD: Record<string, number> = { ArrowUp: 1, ArrowDown: -1 };
+  const SIDE: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
+  const PAD_SLIDE: Record<string, number> = { KeyA: -1, KeyD: 1 };
+  const PAD_TILT: Record<string, number> = { KeyW: 1, KeyS: -1 };
+  /** How much of the picture's width a held key moves in a second. */
   const GLIDE = 0.55;
+  /** How fast a held key turns the view, in radians a second: a quarter turn. */
+  const SPIN = Math.PI / 2;
+  /** How fast W or S tilts the view, in radians a second: from level to straight down in about two seconds. */
+  const TIP = 0.6;
+  /** Driving forward closes in by e^DOLLY a second, up to DRIVE_ZOOM; backing up widens out at the same rate. */
+  const DOLLY = 0.9;
+  const DRIVE_ZOOM = hearthRoom ? 3 : 2;
   const keysDown = new Set<string>();
-  /** The glide now, across and forward, in shares of the picture's width a second: eased toward what the keys ask. */
-  const gliding = { across: 0, ahead: 0 };
+  let shiftDown = false;
+  /** The glide now, across and forward, in shares of the picture's width a second, the turn and the tilt: eased toward the keys. */
+  const gliding = { across: 0, ahead: 0, turn: 0, tip: 0 };
   const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || !!t.closest('input, textarea, select, [contenteditable]'));
   window.addEventListener('keydown', (e) => {
+    shiftDown = e.shiftKey;
     if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
-    if (KEY_WAY[e.code] && mode === 'room') {
+    // (Moving, sliding and tilting are the room's; turning works in the lab too.)
+    if (((AHEAD[e.code] || PAD_SLIDE[e.code] || PAD_TILT[e.code]) && mode === 'room') || SIDE[e.code]) {
       keysDown.add(e.code);
       e.preventDefault();
-    } else if (e.code === 'KeyQ' || e.code === 'KeyE') {
-      if (!e.repeat) yawGoal += e.code === 'KeyQ' ? -turnStep() : turnStep();
-      e.preventDefault();
+      // (Rob, 11/28: "up and down buttons still dont propel forward/back like driving". A press starts at full speed, so a
+      // quick tap moves a little instead of nothing; held, it keeps going.)
+      if (!e.repeat) {
+        if (AHEAD[e.code]) gliding.ahead = AHEAD[e.code];
+        else if (PAD_SLIDE[e.code]) gliding.across = PAD_SLIDE[e.code];
+        else if (PAD_TILT[e.code]) gliding.tip = PAD_TILT[e.code];
+        else if (shiftDown && mode === 'room') gliding.across = SIDE[e.code];
+        else gliding.turn = SIDE[e.code];
+      }
     }
   });
-  window.addEventListener('keyup', (e) => void keysDown.delete(e.code));
+  window.addEventListener('keyup', (e) => {
+    shiftDown = e.shiftKey;
+    keysDown.delete(e.code);
+  });
   // (A key let go while the page wasn't looking would glide on for ever.)
-  window.addEventListener('blur', () => keysDown.clear());
-  document.addEventListener('visibilitychange', () => keysDown.clear());
+  const letKeysGo = (): void => {
+    keysDown.clear();
+    shiftDown = false;
+  };
+  window.addEventListener('blur', letKeysGo);
+  document.addEventListener('visibilitychange', letKeysGo);
+  /** ← → without Shift: turn the view; W S: tilt it. Every picture; turning in the lab as in the room. */
+  function turnByKeys(dt: number): void {
+    let turn = 0;
+    let tip = 0;
+    for (const k of keysDown) {
+      if (!(shiftDown && mode === 'room')) turn += SIDE[k] ?? 0;
+      tip += PAD_TILT[k] ?? 0;
+    }
+    turn = Math.sign(turn);
+    tip = Math.sign(tip);
+    gliding.turn += (turn - gliding.turn) * Math.min(1, dt * 5);
+    if (turn === 0 && Math.abs(gliding.turn) < 0.01) gliding.turn = 0;
+    // (Left turns the view left, as the old ↺ button did.)
+    if (gliding.turn !== 0) yawGoal += gliding.turn * SPIN * dt;
+    gliding.tip += (tip - gliding.tip) * Math.min(1, dt * 5);
+    if (tip === 0 && Math.abs(gliding.tip) < 0.01) gliding.tip = 0;
+    if (gliding.tip !== 0) tilt = Math.min(TILT_HIGH, Math.max(TILT_LOW, tilt + gliding.tip * TIP * dt));
+  }
   function glide(dt: number): void {
     let across = 0;
     let ahead = 0;
     for (const k of keysDown) {
-      const w = KEY_WAY[k];
-      if (!w) continue;
-      across += w[0];
-      ahead += w[1];
+      ahead += AHEAD[k] ?? 0;
+      if (shiftDown) across += SIDE[k] ?? 0;
+      across += PAD_SLIDE[k] ?? 0;
     }
+    across = Math.sign(across);
+    ahead = Math.sign(ahead);
     const n = Math.hypot(across, ahead);
     if (n > 0) {
       across /= n;
@@ -1337,6 +1475,10 @@ function start(): void {
       gliding.across = gliding.ahead = 0;
       return;
     }
+    // (Driving in: going forward also closes in, so what is ahead comes toward you, up to `DRIVE_ZOOM`, and from there it
+    // only moves on; backing up widens out again, as far as the whole place. Rob, 11/28: "propel forward/back like driving".)
+    if (gliding.ahead > 0 && zoom < DRIVE_ZOOM) zoom = Math.min(DRIVE_ZOOM, zoom * Math.exp(DOLLY * gliding.ahead * dt));
+    else if (gliding.ahead < 0 && zoom > ZOOM_OUT) zoom = Math.max(ZOOM_OUT, zoom * Math.exp(DOLLY * gliding.ahead * dt));
     const step = GLIDE * (camera.right - camera.left) * dt;
     // (Across the screen is (cos yaw, -sin yaw) on the ground; away from the camera is (-sin yaw, -cos yaw).)
     pan.x += step * (gliding.across * Math.cos(yaw) - gliding.ahead * Math.sin(yaw));
@@ -1487,6 +1629,23 @@ function start(): void {
     el('genesbtn').textContent = genes.hidden ? 'Genes ▾' : 'Genes ▴';
   });
 
+  // GA (the phone budget): a tap on the read-out shows what a picture costs, draws and triangles; another hides it. This
+  // browser remembers which.
+  const COST_KEY = 'critters.3d.cost';
+  const costBox = el('cost');
+  try {
+    costBox.hidden = localStorage.getItem(COST_KEY) !== '1';
+  } catch {
+    /* no storage: hidden */
+  }
+  el('readout').addEventListener('click', () => {
+    costBox.hidden = !costBox.hidden;
+    try {
+      localStorage.setItem(COST_KEY, costBox.hidden ? '0' : '1');
+    } catch {
+      /* no storage: for this page only */
+    }
+  });
   // The read-out. "Lowest" is the slowest half-second since the page settled, so a hiccup while things load doesn't count.
   let frames = 0;
   let since = performance.now();
@@ -1499,7 +1658,8 @@ function start(): void {
     last = now;
     const t = now / 1000;
 
-    // A smooth swing toward the quarter asked for, and toward the close-up or the wide view.
+    // A smooth swing toward the turn asked for, and toward the close-up or the wide view.
+    turnByKeys(dt);
     const ease = Math.min(1, dt * 6);
     yaw += (yawGoal - yaw) * ease;
     shown.w += (span.w - shown.w) * ease;
@@ -1575,6 +1735,10 @@ function start(): void {
       frames = 0;
       since = now;
       el('fps').textContent = String(Math.round(fps));
+      if (!costBox.hidden) {
+        el('calls').textContent = String(renderer.info.render.calls);
+        el('tris').textContent = `${Math.round(renderer.info.render.triangles / 1000)}k`;
+      }
       if (now > settledAt) {
         lowest = Math.min(lowest, fps);
         el('low').textContent = String(Math.round(lowest));

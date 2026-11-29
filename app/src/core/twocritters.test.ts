@@ -299,7 +299,8 @@ describe('C1a: affinity (MC3)', () => {
     // (LK: calm critters no longer swat or nip by themselves, only very upset ones; here that line is 0, so they do.)
     const swatty = noDeath();
     swatty.social.swatUpsetAbove = 0;
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
+    // (TF: a strong need keeps its eye off the other critter, so fewer meetings: twelve seeds, not six.)
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
       const s = pair(seed, swatty);
       for (let t = 0; t < ticks(600) && seen < 3; t++) {
         const before = s.critters.map((c) => ({

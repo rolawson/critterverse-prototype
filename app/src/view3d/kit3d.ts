@@ -31,6 +31,8 @@ export interface Thing3D {
   /** How tall it stands and half how wide (units): where its button goes, and how big a tap it takes. */
   top: number;
   half: number;
+  /** GA: how far over where it stands it is drawn (a fruit up on its plant, a fish in its bowl): where its tap is. */
+  lift?: number;
   /** Show it as it is now. `yaw` is which way round the camera stands, for the little cards that face it. */
   update(s: SimState, o: Thing, time: number, yaw: number): void;
   dispose(): void;

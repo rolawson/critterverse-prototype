@@ -716,6 +716,7 @@ function confirmLinks(s: SimState, me: Critter, w: WordEntry, share: number, kin
   if (pat && rise > 0 && (selectedNow(me) > 0 || me.brain.called > 0) && g.nameTakesOver > 0) {
     for (const o of me.lang.words) {
       if (o === w || !(o.who[SELF] > 0)) continue;
+      markName(o);
       o.who[SELF] = Math.max(0, o.who[SELF] - g.nameTakesOver * rise);
       if (o.known) o.known = (meaningOf(o)?.strength ?? 0) >= g.knownThreshold - g.knownSlack;
     }
@@ -726,6 +727,11 @@ function confirmLinks(s: SimState, me: Critter, w: WordEntry, share: number, kin
 function isItsName(w: WordEntry): boolean {
   const m = w.known ? meaningOf(w) : null;
   return !!m && m.kind === 'who' && m.index === SELF;
+}
+
+/** TF: a word that is its name now is remembered as having been its name (`wasName`), however far the name wears later. */
+function markName(w: WordEntry): void {
+  if (isItsName(w)) w.wasName = true;
 }
 
 /** Once a name has landed, the pointing or calling that went with it has done its job. */
@@ -793,6 +799,7 @@ function afterChange(s: SimState, me: Critter, w: WordEntry, ev: SimEvent[]): He
   const strength = after?.strength ?? 0;
   // A little slack below the threshold so a word doesn't flicker in and out of being known.
   w.known = wasKnown ? strength >= g.knownThreshold - g.knownSlack : strength >= g.knownThreshold;
+  markName(w);
   const justLearned = !wasKnown && w.known;
   if (justLearned && after) {
     noteLearned(s, w, false);
@@ -1253,8 +1260,10 @@ function countGo(s: SimState, me: Critter, w: WordEntry, cry: number): number {
  * Pat never a word for an action (that is the command) or a word in doubt (the scold-then-pat lesson).
  */
 function pairsWithCry(s: SimState, me: Critter, w: WordEntry, cry: number, alone: boolean): boolean {
-  // (Nor a name a scolding has just worn below known: scolded, its name becomes no word, not the scold word.)
-  if (isItsName(w) || w.who[SELF] > me.genome.lang.quietBelow) return false;
+  // (Nor a name a scolding has worn below known, however far: scolded, its name becomes no word, not the scold word. TF:
+  // `wasName` remembers it was its name, so this holds after the name has worn below `quietBelow` too.)
+  markName(w);
+  if (w.wasName || w.who[SELF] > me.genome.lang.quietBelow) return false;
   const c = cryOf(w);
   if (c === cry) return true;
   if (c >= 0) return false;
@@ -1372,6 +1381,7 @@ export function doubtWord(s: SimState, me: Critter, text: string, action: number
   // (BT: scolded straight after it answered to its name, the name weakens as a wrong word does. Not put in doubt: a name
   // in doubt would be relearned as a thing or an action.)
   if (m.kind === 'who' && m.index === SELF) {
+    w.wasName = true;
     w.who[SELF] *= 1 - g.wrongWordDown;
     w.known = (meaningOf(w)?.strength ?? 0) >= g.knownThreshold - g.knownSlack;
     ev.push({ type: 'doubt', tick: s.tick, word: w.text, shown: shownOf(w), kind: m.kind, name: meaningName(m), known: w.known });
