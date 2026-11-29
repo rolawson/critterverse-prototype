@@ -23,6 +23,7 @@ import { fallAsleep, lullCalm, lulled, lullTimes, quietForSleep, sleepLine, tooH
 import { affordanceFor } from './things/affordance.ts';
 import { spoiled } from './things/light.ts';
 import { usedTo } from './used.ts';
+import { tasteOf } from './brain.ts';
 
 /** Actions that need the thing it holds back on the floor first. */
 const PUT_DOWN_FIRST: readonly VerbName[] = ['come', 'leave', 'push', 'hit', 'rest', 'sleep'];
@@ -252,6 +253,8 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
     walkToward(s, me, clampRoom(s, pet.x + pet.facing * 100));
   }
 
+  // (GF step C: once a bite of a kind has landed, that kind is no longer new to its mouth: `pet.tasted`.)
+  if (verb === 'eat' && obj && pet.phaseTicks >= Math.ceil(actTicks / 2)) tasteOf(me, obj.kind);
   const aff = affordanceFor(s, me, verb, obj);
   if (aff) {
     // Slow, steady effects (resting) trickle in every tick for as long as the action lasts. (A rest in a light is spoiled.)

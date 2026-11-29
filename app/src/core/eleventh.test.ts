@@ -435,6 +435,7 @@ describe('the doll', () => {
       expect(s.critters[0].pet.attention).toBe(DOLL);
       run(s, ticks(3));
       expect(s.critters[0].brain.decision.inhFast[eatCell], 'eating the apple').toBeLessThanOrEqual(before.eat + 1e-9);
+      // (GF step C: a fright still with it holds back food's pull and the lean to try it, `brain.frightHolds`.)
       expect(s.critters[0].brain.attention.inhFast[foodLook], 'looking at the apple').toBeLessThanOrEqual(before.food + 1e-9);
       expect(s.critters[0].brain.attention.inhFast[dollLook], 'looking at the doll').toBeGreaterThan(before.doll + 0.005);
     }

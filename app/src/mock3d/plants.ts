@@ -264,6 +264,8 @@ const TIRED_LEAF = '#8a8a4c';
 const UNRIPE = '#4c6a2a';
 const RIPE_TOMATO = '#f56f48';
 const OVER_TOMATO = '#8c4434';
+/** GF step C: rotten, darker again (lightness, not a new hue). */
+const ROTTEN_TOMATO = '#4a2b24';
 const UNRIPE_APPLE = '#526e2c';
 const RIPE_APPLE = '#f27a56';
 const OVER_APPLE = '#83503a';
@@ -277,7 +279,7 @@ function soil(p: Parts, r = 2.4): void {
 // ---------- Fruit ----------
 
 /** A tomato, its foot at the origin. Unripe: small, faceted, matte, dark. Ripe: full, smooth, glossy, lighter. Overripe: slumped and split. */
-function tomatoFruit(p: Parts, at: Matrix4, state: 'green' | 'ripe' | 'overripe'): void {
+function tomatoFruit(p: Parts, at: Matrix4, state: 'green' | 'ripe' | 'overripe' | 'rotten'): void {
   const calyx = mat(LEAF_DEEP, 0.8);
   if (state === 'green') {
     const r = 1.0;
@@ -296,6 +298,20 @@ function tomatoFruit(p: Parts, at: Matrix4, state: 'green' | 'ripe' | 'overripe'
   if (state === 'ripe') {
     p.add(ribbed(0), mat(RIPE_TOMATO, 0.22), mul(at, tf(0, r * 0.84, 0, 0, 0, 0, [r, r * 0.84, r])));
     for (let i = 0; i < 5; i++) p.add(leaf(0.9, 0.35, { lift: 0.2 }), calyx, mul(at, tf(0, r * 1.66, 0, 0, (i / 5) * Math.PI * 2, 0.15)));
+    return;
+  }
+  if (state === 'rotten') {
+    // GF step C (note 12): rotten: shrivelled, deeply puckered all round, sunk nearly flat, its skin matte and darkest; no
+    // split flesh (it has dried), its calyx a few shrunken brown wisps lying flat. Told from overripe by shape first.
+    const shrivel = bend(ball(1, 14, 9), (q) => {
+      const a = Math.atan2(q.z, q.x);
+      const k = 1 + (0.13 * Math.cos(9 * a) + 0.06 * Math.cos(4 * a + 1)) * (1 - q.y * q.y);
+      const sag = q.y < 0 ? 1 + 0.25 * -q.y : 1;
+      q.set(q.x * k * sag, q.y * 0.32 - (q.y > 0.6 ? 0.12 * (q.y - 0.6) : 0), q.z * k * sag);
+    });
+    const rh = r * 0.84 * 0.32;
+    p.add(shrivel, mat(ROTTEN_TOMATO, 0.95), mul(at, tf(0, rh, 0, 0, 0, 0, [r * 1.05, r * 0.84, r * 1.05])));
+    for (let i = 0; i < 3; i++) p.add(leaf(0.5, 0.18, { lift: -0.3 }), mat(TIRED_LEAF, 0.95), mul(at, tf(0, rh * 1.9, 0, 0, (i / 3) * Math.PI * 2 + 0.4, -0.05)));
     return;
   }
   // Overripe: low and wide, its skin dull and dark, split open on top to pale flesh.
@@ -876,8 +892,8 @@ function buildProduce(kind: ProduceKind, stage: string): Group {
       appleFruit(p, at, stage === 'unripe' || stage === 'overripe' ? stage : 'ripe');
       break;
     case 'tomato':
-      tomatoFruit(p, at, stage === 'green' || stage === 'unripe' ? 'green' : stage === 'overripe' ? 'overripe' : 'ripe');
-      if (stage === 'overripe') flies(p, 0, 1.6, 0, 1.2);
+      tomatoFruit(p, at, stage === 'green' || stage === 'unripe' ? 'green' : stage === 'overripe' ? 'overripe' : stage === 'rotten' ? 'rotten' : 'ripe');
+      if (stage === 'overripe' || stage === 'rotten') flies(p, 0, stage === 'rotten' ? 1.1 : 1.6, 0, 1.2);
       break;
     case 'cob': {
       // A cob lying on its side, its husk peeled back from the kernels.
@@ -965,4 +981,4 @@ export function livePlant(kind: 'tomato' | 'dayflower' | 'part', look: string): 
 }
 
 /** The tomato's and the dayflower's own colours, for the game page's small pictures of them (view3d/items3d.ts). */
-export const LIVE_COLOURS = { unripe: UNRIPE, ripe: RIPE_TOMATO, overripe: OVER_TOMATO, flesh: FLESH, calyx: LEAF_DEEP, petal: PETAL_GOLD, face: SEED_FACE, sack: '#c7a46e' } as const;
+export const LIVE_COLOURS = { unripe: UNRIPE, ripe: RIPE_TOMATO, overripe: OVER_TOMATO, rotten: ROTTEN_TOMATO, flesh: FLESH, calyx: LEAF_DEEP, petal: PETAL_GOLD, face: SEED_FACE, sack: '#c7a46e' } as const;

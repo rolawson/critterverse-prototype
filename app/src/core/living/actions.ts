@@ -3,7 +3,7 @@
 // basket and the pots. GF: the gate's buttons, moving the fishbowl, patting a shuffle bug, and the can poured anywhere.
 
 import type { GardenCommand, SimEvent, SimState, WorldObject } from '../types.ts';
-import { BODY_HALF, FLOOR, ROOMS, UNMOVABLE } from '../world.ts';
+import { BODY_HALF, FLOOR, MOVE_BUTTON, ROOMS, UNMOVABLE } from '../world.ts';
 import { bowlSpot, clampDepth, clampRoom, footprintOf, insideFootprint, setState } from '../room.ts';
 import { moveThing } from '../movement.ts';
 import { apartFrom, depthOf } from '../place.ts';
@@ -11,8 +11,8 @@ import { insideSolid, solidsAt, type Solid } from '../solids.ts';
 import { BOWL, GARDEN_THINGS } from './kinds.ts';
 import { noteLiving, retire } from './state.ts';
 import { pickOff } from './plants.ts';
-import { handledByYou, pushMound } from './animals.ts';
-import { pourCan } from './can.ts';
+import { curlUp, handledByYou, letOut, pushMound } from './animals.ts';
+import { pourCan, usePour } from './can.ts';
 import { gateCommand } from './gate.ts';
 
 const thing = (s: SimState, id: number): WorldObject | undefined => (Number.isInteger(id) ? s.objects.find((o) => o.id === id) : undefined);
@@ -33,8 +33,9 @@ export function gardenCommand(s: SimState, c: GardenCommand, ev: SimEvent[] = []
     case 'water': {
       const can = canOf(s);
       if (!can || can.state !== 'full' || !Number.isFinite(c.x) || !Number.isFinite(c.z) || heldByCritter(s, can)) break;
-      moveThing(s, can.id, c.x, undefined, ev, c.z);
-      // (GF: on the plants there, a critter, a fire; or, none of those, out onto the ground. Empty after, always.)
+      // (GF step C: held in your hand over the spot, it stays in your hand as it pours; not held, it goes there first.)
+      if (s.youHold !== can.id) moveThing(s, can.id, c.x, undefined, ev, c.z);
+      // (GF: on the plants there, a critter, a fire, the fishbowl; or, none of those, out onto the ground. One pour of three.)
       pourCan(s, can, c.x, c.z, 'you', ev);
       break;
     }
@@ -54,15 +55,15 @@ export function gardenCommand(s: SimState, c: GardenCommand, ev: SimEvent[] = []
       const can = canOf(s);
       if (!can || can.state !== 'full' || g.bowl.level >= BOWL.levels || heldByCritter(s, can)) break;
       g.bowl.level += 1;
-      setState(can, 'empty');
-      g.canFill = 0;
+      // (GF step C: one pour of the can's three.)
+      usePour(s, can);
       noteLiving(s, can, 'topped up the bowl', 'you');
       break;
     }
     case 'plant': {
       const o = thing(s, c.id);
-      // (GF: never the goldfish, out of its bowl, nor the gate.)
-      if (!o || UNMOVABLE.includes(o.kind) || !Number.isFinite(c.x) || !Number.isFinite(c.z)) break;
+      // (GF: never the goldfish, out of its bowl, nor the gate. GF step C: nor the pot, the plant or the mound.)
+      if (!o || UNMOVABLE.includes(o.kind) || MOVE_BUTTON[o.kind] !== undefined || !Number.isFinite(c.x) || !Number.isFinite(c.z)) break;
       // (Out of the bowl's water or the basket first, if it was in one.)
       if (g.basket.includes(o.id) || g.bowl.food.includes(o.id)) {
         g.basket = g.basket.filter((id) => id !== o.id);
@@ -84,18 +85,25 @@ export function gardenCommand(s: SimState, c: GardenCommand, ev: SimEvent[] = []
       const basket = basketOf(s);
       if (!o || !basket || o.kind === 'basket') break;
       if (c.put) {
-        if (!o.present || heldByCritter(s, o) || g.basket.length >= GARDEN_THINGS.basketHolds || !['tomato', 'bloom', 'seedhead', 'seed', 'egg', 'fruit', 'bread', 'food', 'leaf', 'flower'].includes(o.kind)) break;
+        // (GF step C, note 15: a live shuffle bug goes in too, and stays a rock in it.)
+        const bug = o.kind === 'shufflebug' && !!o.life && o.life.fadesAt === undefined;
+        if (!o.present || heldByCritter(s, o) || g.basket.length >= GARDEN_THINGS.basketHolds || !(bug || BASKET_TAKES.includes(o.kind))) break;
         if (o.life?.stem !== undefined) pickOff(s, o, 'you');
         if (s.youHold === o.id) s.youHold = -1;
-        o.present = false;
+        // (GF step C, notes 9 and 11: an open top. What is in it stays in the room, in the basket, where you and the
+        // critters can see it and a critter can reach in and take it: `keepInBasket` each tick.)
         g.basket.push(o.id);
+        if (bug) curlUp(s, o, 'you');
+        keepInBasket(basket, o);
         noteLiving(s, o, 'into the basket', 'you');
       } else if (g.basket.includes(o.id)) {
         g.basket = g.basket.filter((id) => id !== o.id);
         o.present = true;
-        o.on = FLOOR;
-        moveThing(s, o.id, basket.x + 3, undefined, ev, basket.z ?? 0);
+        // (GF step C, note 9: beside the basket on the basket's own level, not dropped to the ground below the deck; 6 out, clear of its rim.)
+        moveThing(s, o.id, basket.x + 6, basket.on, ev, basket.z ?? 0);
         noteLiving(s, o, 'out of the basket', 'you');
+        // (A bug taken out runs.)
+        letOut(s, o, true);
       }
       break;
     }
@@ -106,6 +114,46 @@ export function gardenCommand(s: SimState, c: GardenCommand, ev: SimEvent[] = []
       if (o && pot) potFlower(s, o, pot, 'you');
       break;
     }
+  }
+}
+
+/** What the Garden basket takes (GA; GF step C: and a live shuffle bug, by `basket` above). */
+export const BASKET_TAKES: readonly string[] = ['tomato', 'bloom', 'seedhead', 'seed', 'egg', 'fruit', 'bread', 'food', 'leaf', 'flower'];
+
+/**
+ * GF step C (notes 9 and 11, the open top): a thing in the basket sits in it, at the basket's spot and on its level, still
+ * in the room (present), so it shows over the rim and is in a critter's sight like any thing. Called as it goes in and
+ * every tick after (living/things.ts), so it goes where the basket goes when you or a critter carry it about.
+ */
+export function keepInBasket(basket: WorldObject, o: WorldObject): void {
+  o.present = true;
+  o.x = basket.x;
+  o.z = basket.z ?? 0;
+  o.on = basket.on;
+  o.vx = 0;
+  if (o.vz !== undefined) o.vz = 0;
+  o.homeX = o.x;
+  o.homeZ = o.z;
+}
+
+/**
+ * GF step C (note 11): the open basket each tick. Something taken out of it by a paw (or your hand, by dragging it out) is
+ * out of it: a critter grabbing or carrying one is carrying it, as with any grab, and learns it as it learns any; eating
+ * one, it is gone. Anything else in it sits in it (`keepInBasket`).
+ */
+export function tickBasket(s: SimState): void {
+  const g = s.garden;
+  const basket = basketOf(s);
+  if (!g || !g.basket.length) return;
+  for (const id of [...g.basket]) {
+    const o = thing(s, id);
+    const holder = o ? (s.youHold === o.id ? 'you' : s.critters.find((c) => c.pet.holding === o.id)?.id) : undefined;
+    if (!o || !o.present || !basket || holder !== undefined) {
+      g.basket = g.basket.filter((x) => x !== id);
+      if (o && o.present && holder !== undefined) noteLiving(s, o, 'out of the basket', holder);
+      continue;
+    }
+    keepInBasket(basket, o);
   }
 }
 
@@ -153,9 +201,19 @@ export function floorFits(s: SimState, x: number, z: number, r: number, solids: 
 
 /** Move the fishbowl and its stump (GF: the Move button), with its water, its fish, a fish's egg in it and what is in it. */
 export function moveBowl(s: SimState, x: number, z: number, ev: SimEvent[]): boolean {
+  if (!s.garden || !bowlFits(s, x, z)) return false;
+  placeBowl(s, bowlSpot(s), x, z);
+  ev.push({ type: 'bowlMoved', tick: s.tick, x, z });
+  return true;
+}
+
+/**
+ * The fishbowl and its stump set down at a spot from `was`, with its fish and what is in its water, whether or not the
+ * floor there is clear (moveBowl checks; load.ts uses it to move an old save's bowl to its GF step C spot).
+ */
+export function placeBowl(s: SimState, was: { x: number; z: number }, x: number, z: number): void {
   const g = s.garden;
-  if (!g || !bowlFits(s, x, z)) return false;
-  const was = bowlSpot(s);
+  if (!g) return;
   const dx = x - was.x;
   const dz = z - was.z;
   for (const o of s.objects) {
@@ -169,6 +227,4 @@ export function moveBowl(s: SimState, x: number, z: number, ev: SimEvent[]): boo
   }
   g.bowl.x = x;
   g.bowl.z = z;
-  ev.push({ type: 'bowlMoved', tick: s.tick, x, z });
-  return true;
 }

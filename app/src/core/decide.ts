@@ -5,12 +5,12 @@ import { ATT, attentionInputs, decisionInputs, tractScore } from './brain.ts';
 import { inLow, lowMods } from './low.ts';
 import { isGuessing, missPending, recallPending, shownOf, shownText, wordFor } from './language.ts';
 import { nextNoise, nextRandom } from './rng.ts';
-import type { Critter, SimEvent, SimState } from './types.ts';
+import type { ClassName, Critter, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, DRIVES, TICK_HZ, VERBS } from './types.ts';
 import { beginAction, canDo } from './action.ts';
 import { BOREDOM, COME, DISTRESS, FEAR, HIDDEN_SCORE, HUNGER, LEAVE, LONELINESS, LOOK, PAIN, SELF, TIREDNESS, WAIT } from './base.ts';
 import { CRITTER } from './others.ts';
-import { VERB_DEFS } from './world.ts';
+import { CLASS_DEFS, VERB_DEFS } from './world.ts';
 import { leavesTaken } from './crowd.ts';
 import { waryDo, waryLook } from './caution.ts';
 import { drawnEye, justLooking, spokenTo, unnoticedInHand } from './gesture.ts';
@@ -94,6 +94,50 @@ export function needCalm(me: Critter): number {
   return Math.max(0, 1 - g.needFocus * strong);
 }
 
+/**
+ * The needs a thing can ease that draw the eye to it (GF step C, Rob 11/29: "'A strong need makes critters notice things
+ * less' doesn't make any sense to me if the critter is hungry and not noticing food"). Hungry, what it can eat that
+ * fills it; tired, what it can sleep or lie down on that rests it (a bed, not a refreshing drink). Each need with the
+ * actions that serve it. (Not fear, pain or loneliness: what eases those it keeps to by what it learned, as before.)
+ */
+export const PULL_NEEDS: ReadonlyMap<number, readonly VerbName[]> = new Map([
+  [HUNGER, ['eat']],
+  [TIREDNESS, ['sleep', 'rest']],
+]);
+
+/**
+ * Does doing what serves this need (`PULL_NEEDS`) to this thing, as it is now, ease it by itself (GF step C)? Read off
+ * the thing's own affordances (world.ts `CLASS_DEFS`), never what an action does anywhere (lying on the floor eases
+ * tiredness, but the floor isn't a thing): a food's `eat`, a bed's `sleep`. What it does for this critter alone (warm or
+ * cold) doesn't count.
+ */
+export function easesNeed(me: Critter, obj: WorldObject, need: number): boolean {
+  const own = CLASS_DEFS[CLASSES[obj.cls] as ClassName]?.affordances;
+  const verbs = PULL_NEEDS.get(need);
+  if (!own || !verbs) return false;
+  const name = DRIVES[need];
+  for (const verb of verbs) {
+    const src = own[verb];
+    const a = typeof src === 'function' ? src(me.genome, obj.state) : src;
+    if (a && ((a.drives?.[name] ?? 0) < 0 || (a.drivesPerSec?.[name] ?? 0) < 0)) return true;
+  }
+  return false;
+}
+
+/**
+ * How much what catches its eye about this thing counts (GF step C, Rob 11/29, changing TF): a strong need damps only
+ * what doesn't ease it (`needCalm`); a thing that eases its strongest need (`PULL_NEEDS`, `easesNeed`) pulls harder, its
+ * eye-catches (smell, colour, near, moving) times 1 + `brain.needPull` × how strong the need is: up to twice at its
+ * fullest. `eye` is for the eye-catches, `noise` for where its eye wanders by chance (undamped on such a thing).
+ */
+export function needCalmFor(me: Critter, obj: WorldObject, calm: number): { eye: number; noise: number } {
+  // (Startled, it holds back: `brain.frightHolds`.)
+  if (calm >= 1 || me.pet.asleep || me.chem.punishment > me.genome.brain.frightHolds) return { eye: calm, noise: calm };
+  const f = strongestFeeling(me);
+  if (f.bored || f.need < 0 || !easesNeed(me, obj, f.need)) return { eye: calm, noise: calm };
+  return { eye: 1 + Math.max(0, me.genome.brain.needPull) * strength(me, f.level), noise: 1 };
+}
+
 /** How strong a feeling is for keeping on track (TF): 0 up to `brain.strongFrom`, 1 at its fullest, a straight line between. */
 export function strength(me: Critter, level: number): number {
   const from = me.genome.brain.strongFrom;
@@ -155,16 +199,18 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
       me.brain.attentionScores[c] = HIDDEN_SCORE;
       continue;
     }
+    // (GF step C: what eases its strongest need isn't damped by it, but pulls harder: needCalmFor.)
+    const eye = needCalmFor(me, obj, calm);
     const score =
       tractScore(me.brain.attention, xf, c) +
-      visibility(s, me, obj) * calm +
-      ((c === CRITTER ? 0 : g.pointPull * drawnEye(s, me, c) * calm) + (me.brain.shown[c] > 0 && spokenTo(s, me, c) ? g.showPull * me.brain.shown[c] : 0)) * mods.answers -
+      visibility(s, me, obj) * eye.eye +
+      ((c === CRITTER ? 0 : g.pointPull * drawnEye(s, me, c) * eye.eye) + (me.brain.shown[c] > 0 && spokenTo(s, me, c) ? g.showPull * me.brain.shown[c] : 0)) * mods.answers -
       leavesTaken(s, me, obj) * me.genome.social.takenEye -
       // (CN: wary of it, it looks at it less.)
       waryLook(s, me, obj) +
       (c === pet.attention ? g.attentionStickiness : 0) -
       me.brain.attentionFatigue[c] +
-      g.attentionNoise * mods.attentionNoise * calm * nextNoise(s);
+      g.attentionNoise * mods.attentionNoise * eye.noise * nextNoise(s);
     me.brain.attentionScores[c] = score;
     if (score > seenScore) {
       seenScore = score;

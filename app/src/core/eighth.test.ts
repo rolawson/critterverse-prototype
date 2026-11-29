@@ -51,7 +51,8 @@ function plainlyFeeling(seed: number, drive: number): SimState {
 /** A pet with a genome from before the 5th pass: no urge to eat when hungry. */
 function bornWithoutTheUrge(seed: number): SimState {
   const g = defaultGenome();
-  g.brain.instincts = g.brain.instincts.filter((i) => !(i.input === 'feel:hunger' && i.output === 'eat'));
+  // (GF step C: nor the lean to try what is new to its mouth, which came long after.)
+  g.brain.instincts = g.brain.instincts.filter((i) => !(i.input === 'feel:hunger' && i.output === 'eat') && i.input !== 'is:hungry by a new thing');
   return createSim(seed, g);
 }
 

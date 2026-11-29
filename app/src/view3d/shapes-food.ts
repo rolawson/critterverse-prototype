@@ -464,6 +464,19 @@ function slumped(p: Vector3): Vector3 {
   return new Vector3(p.x * SLUMP.wide * wob * sag, SLUMP.high * (1 + p.y * wob), p.z * SLUMP.wide * wob * sag);
 }
 
+/** GF step C (note 12): the rotten plum, shrivelled: smaller and flatter again, deeply puckered (half each way). */
+const SHRIVEL = { wide: 0.3, high: 0.11 };
+function shrivelled(p: Vector3): Vector3 {
+  const round = Math.hypot(p.x, p.z);
+  const a = Math.atan2(p.z, p.x);
+  // (Creases from its top down its sides, as a prune's: soft folds, not points.)
+  const wob = 1 + (0.06 * Math.sin(a * 7) + 0.04 * Math.sin(a * 3 + 2) + 0.05 * Math.sin(a * 5 + p.y * 3)) * round;
+  const sag = p.y < 0 ? 1 - 0.2 * p.y : 1;
+  // (Its top sunk in a little, as a dried fruit's is.)
+  const dip = p.y > 0.7 ? -0.35 * (p.y - 0.7) : 0;
+  return new Vector3(p.x * SHRIVEL.wide * wob * sag, SHRIVEL.high * (1 + p.y + dip), p.z * SHRIVEL.wide * wob * sag);
+}
+
 function fruit(): Thing3D {
   const kit = new Kit();
   const stalk = kit.mat(STALK, 0.9);
@@ -518,7 +531,23 @@ function fruit(): Thing3D {
   dead.rotation.set(0, -0.5, -0.75);
   rotten.add(dead);
   blade(kit, 0.17, 0.09, kit.mat(DEAD_LEAF, 0.95), dead, { bend: -0.05, cup: 0.03 });
-  // A few tiny flies circle it: dark bodies, pale wings that beat.
+  // GF step C: rotten: shrivelled small and flat, puckered all round, matte and darkest (by lightness), no split (dried),
+  // its stalk a short bent stub, no leaf. Told from overripe by its shape: smaller, flatter and more wrinkled.
+  const dried = new Group();
+  dried.visible = false;
+  kit.group.add(dried);
+  const dgeo = new SphereGeometry(1, 44, 26);
+  const dat = dgeo.getAttribute('position');
+  for (let i = 0; i < dat.count; i++) {
+    const q = shrivelled(p.fromBufferAttribute(dat, i));
+    dat.setXYZ(i, q.x, q.y, q.z);
+  }
+  kit.mesh(smoothed(dgeo), kit.mat(shade(OVERRIPE, -0.45), 0.97), dried);
+  tube(kit, [new Vector3(0, 2 * SHRIVEL.high - 0.01, 0), new Vector3(0.03, 2 * SHRIVEL.high + 0.04, 0), new Vector3(0.08, 2 * SHRIVEL.high + 0.03, 0)], 0.018, stalk, dried, true);
+  // A few tiny flies circle it: dark bodies, pale wings that beat. (GF step C: over the overripe one and the rotten one.)
+  const swarm = new Group();
+  swarm.visible = false;
+  kit.group.add(swarm);
   const flyMat = kit.mat('#231d1a', 0.6);
   const wingMat = kit.mat('#e1e8f0', 0.3);
   wingMat.transparent = true;
@@ -526,7 +555,7 @@ function fruit(): Thing3D {
   wingMat.depthWrite = false;
   const flies = [0, 1, 2].map(() => {
     const fly = new Group();
-    rotten.add(fly);
+    swarm.add(fly);
     kit.mesh(new SphereGeometry(0.045, 10, 8), flyMat, fly, false).scale.set(1.25, 0.8, 0.8);
     const wings = [-1, 1].map((side) => {
       const hinge = new Group();
@@ -546,11 +575,14 @@ function fruit(): Thing3D {
     half: 0.34,
     update(_s, o, time): void {
       const over = o.state === 'overripe';
-      ripe.visible = !over;
+      const rot = o.state === 'rotten';
+      ripe.visible = !over && !rot;
       rotten.visible = over;
-      self.top = over ? 0.53 : 0.84;
-      self.half = over ? 0.43 : 0.34;
-      if (!over) return;
+      dried.visible = rot;
+      swarm.visible = over || rot;
+      self.top = over ? 0.53 : rot ? 0.32 : 0.84;
+      self.half = over ? 0.43 : rot ? 0.34 : 0.34;
+      if (!over && !rot) return;
       flies.forEach(({ fly, wings }, i) => {
         const a = time * (2.2 + i * 0.4) + i * 2.1;
         const far = 0.26 + i * 0.06;

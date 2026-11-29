@@ -10,8 +10,8 @@ import { useWater } from '../things/plant.ts';
 import { BOWL, GARDEN_THINGS, GOLDFISH, WETNESS, eatsThing } from './kinds.ts';
 import { consumeThing, noteLiving } from './state.ts';
 import { wetAround } from './plants.ts';
-import { pourCan } from './can.ts';
-import { potFlower } from './actions.ts';
+import { potFlower, tickBasket } from './actions.ts';
+import { canPours } from './can.ts';
 
 const heldBy = (s: SimState, o: WorldObject): 'you' | number | undefined => (s.youHold === o.id ? 'you' : s.critters.find((c) => c.pet.holding === o.id)?.id);
 
@@ -36,13 +36,17 @@ function putDown(s: SimState, o: WorldObject): { by: 'you' | number } | undefine
   return { by: was.held && was.by !== undefined ? was.by : 'you' };
 }
 
-export function tickGardenThings(s: SimState, ev: SimEvent[] = []): void {
+export function tickGardenThings(s: SimState, _ev: SimEvent[] = []): void {
   const g = s.garden;
   if (!g) return;
+  // (GF step C: the open basket first, so what sits in it is where the basket is before anything below looks.)
+  tickBasket(s);
+  const inBasket = (o: WorldObject): boolean => g.basket.includes(o.id);
   const can = s.objects.find((o) => o.kind === 'can');
   const urn = s.objects.find((o) => o.kind === 'urn');
-  // The can fills standing by the fountain or the rain barrel, as the urn does (`fillSec`).
-  if (can && can.present && can.state !== 'full') {
+  // The can fills standing by the fountain or the rain barrel, as the urn does (`fillSec`). (GF step C: a full can with
+  // pours used fills up to all of them again.)
+  if (can && can.present && (can.state !== 'full' || canPours(s, can) < GARDEN_THINGS.can.pours)) {
     const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present);
     // (GF: from the fountain's rim, so the Hearth's big one fills it as near its edge as the Room's does.)
     const near = (fountain && apart(can, fountain) - fountainRim(s) <= GARDEN_THINGS.can.fillWithin) || GARDEN_THINGS.can.fillFrom.some((p) => apart(can, p) <= GARDEN_THINGS.can.fillWithin);
@@ -50,6 +54,8 @@ export function tickGardenThings(s: SimState, ev: SimEvent[] = []): void {
       g.canFill += 0.1;
       if (g.canFill >= GARDEN_THINGS.can.fillSec) {
         setState(can, 'full');
+        // (GF step C: filled, it holds all its pours.)
+        delete g.canPours;
         noteLiving(s, can, 'filled');
       }
     } else g.canFill = 0;
@@ -59,8 +65,9 @@ export function tickGardenThings(s: SimState, ev: SimEvent[] = []): void {
     if (!o) continue;
     const down = putDown(s, o);
     if (!down || !plantedNear(s, o.x, o.z ?? 0)) continue;
-    if (o.kind === 'can' && o.state === 'full') pourCan(s, o, o.x, o.z ?? 0, down.by, ev);
-    else if (o.kind === 'urn' && s.urn.drinks > 0 && o.state !== 'tea') {
+    // (GF step C, note 4: let go, the can just sets down; it pours only by `water`, the page's hold to pour.)
+    if (o.kind === 'can') continue;
+    if (o.kind === 'urn' && s.urn.drinks > 0 && o.state !== 'tea') {
       wetAround(s, o.x, o.z ?? 0);
       useWater(s, o);
       noteLiving(s, o, 'watered', down.by);
@@ -68,7 +75,7 @@ export function tickGardenThings(s: SimState, ev: SimEvent[] = []): void {
   }
   // A picked flower put down by an empty pot stands in it.
   for (const b of s.objects) {
-    if (b.kind !== 'bloom' || !b.present || b.life?.stem !== undefined) continue;
+    if (b.kind !== 'bloom' || !b.present || b.life?.stem !== undefined || inBasket(b)) continue;
     const down = putDown(s, b);
     if (!down) continue;
     const pot = s.objects.find((p) => p.kind === 'pot' && p.state === 'empty' && p.present && apart(p, b) <= GARDEN_THINGS.potWithin);
@@ -76,7 +83,7 @@ export function tickGardenThings(s: SimState, ev: SimEvent[] = []): void {
   }
   // Food put down by the fishbowl falls in: it is used up as it falls, and waits in the water as a morsel for the fish.
   for (const o of s.objects) {
-    if (!o.present || o.on !== FLOOR || heldBy(s, o) !== undefined || o.life?.stem !== undefined) continue;
+    if (!o.present || o.on !== FLOOR || heldBy(s, o) !== undefined || o.life?.stem !== undefined || inBasket(o)) continue;
     // (GF: by the fish's food kinds. A bug falls in by itself, as it walks: animals.ts.)
     if (o.kind === 'shufflebug' || !eatsThing(GOLDFISH, o.kind)) continue;
     const bw = bowlSpot(s);

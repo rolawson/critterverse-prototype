@@ -122,10 +122,12 @@ describe('H2b: the fruit, ripe and overripe', () => {
     expect(f.state).toBe('overripe');
     expect(CLASSES[f.cls]).toBe('overripe fruit');
     expect((s.tick - f.fellAt!) / 10).toBeCloseTo(w.fruitRipeSec, 0);
-    runUntil(s, () => f.fellAt === undefined, ticks(w.fruitRotSec + 2), ev);
+    // (GF step C: then rotten, then gone.)
+    runUntil(s, () => f.fellAt === undefined, ticks(w.fruitRotSec + w.fruitRottenSec + 2), ev);
     expect(f.present).toBe(false);
     expect(s.icebox).toEqual([]);
-    expect(ev.filter((e) => e.type === 'fruit').map((e) => (e as { what: string }).what)).toEqual(['overripe', 'gone']);
+    // (The plant drops its next fruit meanwhile: 'fell'.)
+    expect(ev.filter((e) => e.type === 'fruit' && e.what !== 'fell').map((e) => (e as { what: string }).what)).toEqual(['overripe', 'rotten', 'gone']);
     run(s, ticks(30));
     expect(f.present).toBe(false);
   });
@@ -147,7 +149,8 @@ describe('H2b: the fruit, ripe and overripe', () => {
   });
 
   it('eaten, ripe: it fills and is gone, with no fever; overripe: a fever comes on (the sickness event)', () => {
-    for (const ago of [0, 200]) {
+    // (GF step C: ripe 20 minutes now, so 1300 s ago it is overripe.)
+    for (const ago of [0, 1300]) {
       const s = full();
       const me = s.critters[0];
       const f = fruitAt(s, me.pet.x + 3, ago);
@@ -168,7 +171,7 @@ describe('H2b: the fruit, ripe and overripe', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const s = full(seed);
       const me = s.critters[0];
-      const f = fruitAt(s, me.pet.x + 4, 200);
+      const f = fruitAt(s, me.pet.x + 4, 1300);
       for (const o of s.objects) if (o !== f && o.kind !== 'hand') o.present = o.present && Math.abs(o.x - f.x) > 60;
       me.chem.drives[D('hunger')] = 0.9;
       const ev: SimEvent[] = [];
@@ -403,7 +406,7 @@ describe('H2b: saves (version 17)', () => {
       const plant = inFlower(s);
       setState(plant, 'one fruit left');
       s.plant.grownSec = 20;
-      fruitAt(s, plant.x + 6, 150);
+      fruitAt(s, plant.x + 6, 1250);
       const me = s.critters[0];
       catchFever(s, me, []);
       run(s, ticks(20));

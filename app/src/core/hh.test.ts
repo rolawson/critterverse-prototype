@@ -436,14 +436,14 @@ describe('HH: the working pairs work by distance in the Hearth', () => {
     expect(lulledAt(s, me, bed)).toBe(false);
     expect(quietForSleep(s, me, bed)).toBe(true);
     expect(apart(ladderTop(s), bed)).toBeLessThan(20);
-    // (GF: the fountain is out of the pantry, by the gate, in the courtyard, still far from the bed.)
-    expect(zoneAt(ROOMS.hearth.place!, at('fountain').x, at('fountain').z!, 'ground')?.id).toBe('courtyard');
+    // (GF: the fountain is out of the pantry, far from the bed. GF step C: out in the Garden's west field.)
+    expect(at('fountain').z!).toBeGreaterThan(FENCE.z);
     expect(apart(at('jambox'), bed)).toBeGreaterThan(g.world.jamNearRange);
     expect(apart(at('lamp'), bed)).toBeGreaterThan(g.world.lampLightRange);
-    // (The candle's glow reaches the bed without keeping it awake.)
+    // (GF step C, Rob 11/29: the candle "upstairs, not near the bed": at the deck's far end, its glow off the bed.)
     const candle = apart(at('candle'), bed);
     expect(candle).toBeGreaterThan(g.world.candleWakesWithin);
-    expect(candle).toBeLessThanOrEqual(g.world.candleLightRange);
+    expect(candle).toBeGreaterThan(g.world.candleLightRange);
   });
   it('the doll far from the candle; the fan bot clear of the flames', () => {
     expect(apart(at('doll'), at('candle'))).toBeGreaterThan(g.world.candleLightRange);
@@ -778,7 +778,8 @@ describe('HH, second play (Rob, 11/28: "the upper level is a bit low ... raise i
     // (A critter is about 12 high, and stands on the trampoline's top.)
     expect(groundAt(s, tr.x, tr.z!)).toBe(FOOTPRINTS.trampoline!.top);
     expect(FOOTPRINTS.trampoline!.top! + 12).toBeLessThan(LEVELS.bed - 12);
-    for (const k of ['ball', 'trampoline', 'jack', 'doll', 'lamp', 'jambox'] as const) expect(heightOf(s, thing(s, k)) + 12, k).toBeLessThan(LEVELS.bed);
+    // (GF step C: the doll is up on the deck now, and the lamp and the jambox on the platform out in the courtyard.)
+    for (const k of ['ball', 'trampoline', 'jack'] as const) expect(heightOf(s, thing(s, k)) + 12, k).toBeLessThan(LEVELS.bed);
   });
 
   it('has no play mat: the ball rolls free under the deck and stops at a wall or a solid thing', () => {

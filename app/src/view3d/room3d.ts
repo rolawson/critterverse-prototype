@@ -26,7 +26,7 @@ import { BED_TOP, FLOOR_Y, PX_PER_UNIT, TRAMPOLINE_TOP, pxToRoom, roomToPx, view
 import { COURT, DECKS, FENCE, inArc, slideDistance } from '../core/hearth.ts';
 import { chuteY, DECK_SURF } from '../mock3d/hearth.ts';
 import { buildHearthScenery } from './hearth3d.ts';
-import { BOWL_AT, BOWL_TARGET, LIVING_SHAPES, beginGarden, buildBowl, endGarden, notePour } from './garden3d.ts';
+import { BASKET_DRAWS, BOWL_AT, BOWL_TARGET, LIVING_SHAPES, basketNest, beginGarden, buildBowl, endGarden, groundUnder, notePour } from './garden3d.ts';
 import { makeSplashes } from './pour3d.ts';
 import { gongLook, noteRang } from './gong3d.ts';
 import { LOUDS } from '../core/louds.ts';
@@ -1144,6 +1144,9 @@ export function buildRoom(s: SimState): Room3D {
       }
       const seen = new Set<number>();
       slab.visible = false;
+      // GF step C (notes 9, 11): what is in the open basket is drawn by it, small, nestled in over its rim; not loose.
+      const inBasket = s.garden?.basket ?? [];
+      const nested: (typeof s.objects)[number][] = [];
       for (const o of s.objects) {
         if (o.kind === 'hand') continue;
         if (o.kind === 'platform') {
@@ -1153,6 +1156,10 @@ export function buildRoom(s: SimState): Room3D {
           continue;
         }
         if (!o.present) continue;
+        if (inBasket.includes(o.id) && !(self.carry && self.carry.id === o.id)) {
+          nested.push(o);
+          continue;
+        }
         seen.add(o.id);
         const gm = self.gongMove && self.gongMove.id === o.id ? self.gongMove : null;
         const inHand = self.carry && self.carry.id === o.id ? self.carry : gm ? { id: o.id, x: gm.x, y: LIFT, z: gm.z } : null;
@@ -1175,6 +1182,7 @@ export function buildRoom(s: SimState): Room3D {
           sh.x = inHand ? inHand.x : sh.x + (at.x - sh.x) * ease;
           sh.z = inHand ? inHand.z : sh.z + (at.z - sh.z) * ease;
           sh.body.group.position.set(sh.x, up, sh.z);
+          if (sh.body.group.scale.x !== 1) sh.body.group.scale.setScalar(1);
           sh.body.update(s, o, time, yaw);
           const top = sh.body.top;
           // (GA: a thing drawn up off where it stands, a fruit on its plant or a fish in its bowl, is tapped up there.)
@@ -1205,6 +1213,30 @@ export function buildRoom(s: SimState): Room3D {
           drawThing(c.ctx, s, o, px, time);
           c.tex.needsUpdate = true;
         }
+      }
+      // (The basket's things: the ones the basket draws itself are left to it; the others stand on its floor, small.)
+      const bk = s.objects.find((t) => t.kind === 'basket' && t.present);
+      const bsh = bk ? shapes.get(bk.id) : undefined;
+      for (const o of nested) {
+        if (!bk || !bsh || BASKET_DRAWS.has(o.kind)) continue;
+        const make = SHAPES[o.kind];
+        if (!make) continue;
+        let sh = shapes.get(o.id);
+        if (!sh) {
+          sh = { body: make(), x: 0, z: 0 };
+          group.add(sh.body.group);
+          shapes.set(o.id, sh);
+        }
+        const nest = basketNest(bk, inBasket.indexOf(o.id));
+        const bp = bsh.body.group.position;
+        // (A bug curled into its rock a little bigger than food, so it reads as the stone it is.)
+        const k = o.kind === 'shufflebug' ? 0.7 : 0.5;
+        sh.x = bp.x + nest.dx;
+        sh.z = bp.z + nest.dz;
+        sh.body.group.position.set(sh.x, bp.y + nest.y - (LIVING_SHAPES.has(o.kind) ? groundUnder(o) * k : 0), sh.z);
+        sh.body.group.scale.setScalar(k);
+        sh.body.update(s, o, time, yaw);
+        seen.add(o.id);
       }
       for (const [id, c] of cards) c.mesh.visible = seen.has(id);
       for (const [id, sh] of shapes) sh.body.group.visible = seen.has(id);

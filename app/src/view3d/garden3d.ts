@@ -18,9 +18,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SimState } from '../core/index.ts';
 import { BOWL, GARDEN_THINGS, GOLDFISH, LIVING_KINDS, SHUFFLEBUG, SHUFFLEBUG_ROCK, TOMATO } from '../core/living/kinds.ts';
 import { FISHBOWL } from '../core/hearth.ts';
+import { canPours } from '../core/living/can.ts';
 import { BENCH, inRect } from '../core/garden.ts';
 import { PX_PER_UNIT } from '../view/render/stage.ts';
-import { BOWL_INSIDE, animal, bowlStump, bugPeek, bugRock, carried, emptyBowl, fishEgg, flatMound } from '../mock3d/animals.ts';
+import { BOWL_INSIDE, animal, bowlStump, bugPeek, bugRock, carried, droopyBug, emptyBowl, fishEgg, flatMound } from '../mock3d/animals.ts';
 import { HEAD_UP, livePlant, produce } from '../mock3d/plants.ts';
 import { BASKET_FLOOR, GATE_LEAF, POT_SOIL, basket as basketShape, gateLeaf, groundY, pot as potShape, wateringCan } from '../mock3d/garden-things.ts';
 import { FENCE } from '../core/hearth.ts';
@@ -223,10 +224,12 @@ function plantLook(s: SimState, o: Thing): { kind: 'tomato' | 'dayflower'; look:
 }
 
 /** A tomato's ripeness as a look: 'unripe', 'ripe', 'overripe'. */
-function ripeness(o: Thing): 'unripe' | 'ripe' | 'overripe' {
+function ripeness(o: Thing): 'unripe' | 'ripe' | 'overripe' | 'rotten' {
   const p = o.life?.phase ?? o.state;
-  return p === 'ripe' ? 'ripe' : p === 'overripe' ? 'overripe' : 'unripe';
+  return p === 'ripe' ? 'ripe' : p === 'overripe' ? 'overripe' : p === 'rotten' ? 'rotten' : 'unripe';
 }
+/** GF step C: a rotten tomato is drawn this much smaller (the rules' own living view gives it 0.75 of a ripe one). */
+const ROTTEN_SIZE = 0.75;
 
 /** How high a thing on the Garden's ground stands: on its bed's soil, its ridge, or the lawn (units). */
 const ground = (o: Thing): number => groundY(o.x, o.z ?? 0) * RU;
@@ -300,7 +303,7 @@ const tomatoFruit = instanced((self, s, o) => {
   const stem = stemOf(s, o);
   const through = o.life && o.life.phase === 'unripe' ? Math.min(1, o.life.sec / (TOMATO.fruit?.phases[0]?.sec ?? 1)) : 1;
   // Unripe swells as it goes; ripe is full; overripe slumps (its own shape).
-  const size = ripe === 'unripe' ? 0.75 + 0.35 * through : 1;
+  const size = ripe === 'unripe' ? 0.75 + 0.35 * through : ripe === 'rotten' ? ROTTEN_SIZE : 1;
   // On its plant: up among the leaves (the rules' own height), ripe ones a little lower on their stalks.
   const hang = stem ? ((TOMATO.fruit?.hangUp ?? 6) + (o.id % 3) * 1.6 - (ripe === 'unripe' ? 0 : 1.2)) * RU * stem.size + ground(stem.plant) : ground(o);
   self.lift = hang;
@@ -421,20 +424,33 @@ function sparkles(parent: Group): { show(k: number, time: number, size: number):
   };
 }
 
-/** An animal's life as the picture shows it: how fast it moves (1 full), how pale (0 not), and how far it is faded (1 whole). */
-function vitals(s: SimState, o: Thing): { pace: number; pale: number; whole: number; dead: boolean } {
+/**
+ * An animal's life as the picture shows it: how fast it moves (1 full), how pale (0 not), how far it is faded (1 whole),
+ * and whether it is low (GF step C: under the rules' own `slowBelow`, where the rules slow it too): then it moves at half
+ * pace, and each animal shows it by its shape and how it moves (the bug's feelers droop and its shell goes dull; the fish
+ * hangs lower, tilted), never by a colour.
+ */
+function vitals(s: SimState, o: Thing): { pace: number; pale: number; whole: number; dead: boolean; low: boolean } {
   const l = o.life;
   const kind = l ? LIVING_KINDS[l.of] : null;
   const life = kind && kind.type === 'animal' ? kind.life : null;
   const force = l?.force ?? 1;
-  const low = life?.low ?? 0.3;
+  const slowBelow = life?.slowBelow ?? 0.3;
   const dead = l?.fadesAt !== undefined;
-  // (Low, it slows and pales by how low; the rules' own line for low.)
-  const lowBy = force < low ? 1 - force / low : 0;
+  // (Low, it pales by how low; the rules' own line for slower and paler.)
+  const lowBy = force < slowBelow ? 1 - force / slowBelow : 0;
   const deadSec = life?.deadSec ?? 6;
   const whole = dead ? Math.min(1, Math.max(0, (l!.fadesAt! - s.tick) / TICK_HZ / deadSec)) : 1;
-  return { pace: dead ? 0 : 1 - 0.6 * lowBy, pale: dead ? 0.35 : 0.45 * lowBy, whole, dead };
+  const low = !dead && force < slowBelow;
+  return { pace: dead ? 0 : low ? LOW_PACE : 1, pale: dead ? 0.35 : 0.45 * lowBy, whole, dead, low };
 }
+
+/** GF step C: how fast a low animal moves, of its full pace (the picture's; the rules slow its walk by their own number). */
+const LOW_PACE = 0.5;
+/** GF step C: a low bug's short pauses: every `every` seconds it stops for `stop` seconds, then shuffles on. */
+const LOW_PAUSE = { every: 1.7, stop: 0.45 };
+/** GF step C: how dull a low bug's shell goes (its material's roughness, from its own 0.4): its shine fades, by lightness. */
+const LOW_ROUGH = 0.85;
 
 /** Paler: more of its own light, so its shading flattens and it lightens (never a colour of its own). */
 function paleTo(material: MeshStandardMaterial, pale: number, whole: number): void {
@@ -463,6 +479,9 @@ const goldfish = (): Thing3D => {
   let lastX = NaN;
   let lastZ = NaN;
   let swim = 0;
+  let sink = 0;
+  let lastTime = NaN;
+  body.rotation.order = 'YXZ';
   const self: Thing3D & { lift: number } = {
     group,
     top: l.top,
@@ -487,6 +506,10 @@ const goldfish = (): Thing3D => {
       lastX = x;
       lastZ = z;
       swim += 0.016 * 4 * vt.pace;
+      // (GF step C: low, it eases down and over: lower in the water, listing a little, its nose dipped.)
+      const dt = Number.isFinite(lastTime) ? Math.min(0.1, Math.max(0, time - lastTime)) : 0;
+      lastTime = time;
+      sink += ((vt.low ? 1 : 0) - sink) * Math.min(1, dt * 1.2);
       let y: number;
       if (vt.dead) {
         // Dead: upside down at the top of the water, then gone in a few sparkles.
@@ -494,10 +517,12 @@ const goldfish = (): Thing3D => {
         body.rotation.set(0, heading, Math.PI);
       } else {
         // Low, it hangs still near the bottom (the rules' own act); else it swims about the water's middle.
-        const still = o.life?.act === 'freeze' || vt.pace < 0.6;
-        const mid = still ? 1.3 : 1.2 + (top - 2.6) * (0.5 + 0.35 * Math.sin(swim * 0.4 + o.id));
+        const still = o.life?.act === 'freeze';
+        const swimMid = 1.2 + (top - 2.6) * (0.5 + 0.35 * Math.sin(swim * 0.4 + o.id));
+        const lowMid = 1.05 + (top - 2.6) * (0.12 + 0.06 * Math.sin(swim * 0.4 + o.id));
+        const mid = still ? 1.3 : swimMid + (lowMid - swimMid) * sink;
         y = (FISHBOWL.stand + mid) * RU;
-        body.rotation.set(0, heading, Math.sin(swim * 2.2) * 0.12 * vt.pace);
+        body.rotation.set(0.14 * sink, heading, Math.sin(swim * 2.2) * 0.12 * vt.pace + 0.3 * sink);
       }
       self.lift = y;
       body.position.y = y;
@@ -563,6 +588,10 @@ const shufflebug = (): Thing3D => {
   group.add(body);
   const { mesh, material, look: l } = ownMesh('shufflebug', () => animal('shufflebug'), 0.4);
   body.add(mesh);
+  // (GF step C: low on life force, the same bug with its feelers drooping, swapped in for the upright one.)
+  const droop = ownMesh('shufflebug/low', () => droopyBug(), 0.4);
+  droop.mesh.visible = false;
+  body.add(droop.mesh);
   const rock = ownMesh('shufflebug/rock', () => bugRock(), 0.3);
   rock.mesh.visible = false;
   body.add(rock.mesh);
@@ -585,6 +614,10 @@ const shufflebug = (): Thing3D => {
   let curledAt = NaN;
   let peekOut = 0;
   let lastTime = NaN;
+  /** GF step C: where the bug is drawn, which trails where the rules have it while a low bug pauses (room-picture units). */
+  let shownX = NaN;
+  let shownZ = NaN;
+  let dull = 0;
   const self: Thing3D & { lift: number } = {
     group,
     top: l.top,
@@ -595,8 +628,31 @@ const shufflebug = (): Thing3D => {
       const size = SHUFFLEBUG.phases.find((p) => p.id === (o.life?.phase ?? 'adult'))?.size ?? 1;
       const dt = Number.isFinite(lastTime) ? Math.min(0.1, Math.max(0, time - lastTime)) : 0;
       lastTime = time;
-      const x = group.position.x;
-      const z = group.position.z;
+      const act0 = o.life?.act ?? '';
+      const walking = !vt.dead && !o.life?.rock && act0 !== 'rest at home' && act0 !== 'sleep' && act0 !== 'dig';
+      // GF step C: low, it shuffles and stops: the picture holds still a moment every so often, then catches up to where
+      // the rules have it. It never trails far (a body length at most), and it isn't held while it is anything but walking.
+      const pausing = vt.low && walking && ((time + o.id * 0.61) % LOW_PAUSE.every) < LOW_PAUSE.stop;
+      if (!Number.isFinite(shownX) || !walking) {
+        shownX = group.position.x;
+        shownZ = group.position.z;
+      } else if (!pausing) {
+        const k = Math.min(1, dt * 5);
+        shownX += (group.position.x - shownX) * k;
+        shownZ += (group.position.z - shownZ) * k;
+      }
+      const lagX = shownX - group.position.x;
+      const lagZ = shownZ - group.position.z;
+      const lag = Math.hypot(lagX, lagZ);
+      const most = 3.5 * RU * size;
+      if (lag > most) {
+        shownX = group.position.x + (lagX * most) / lag;
+        shownZ = group.position.z + (lagZ * most) / lag;
+      }
+      body.position.x = shownX - group.position.x;
+      body.position.z = shownZ - group.position.z;
+      const x = shownX;
+      const z = shownZ;
       let moving = false;
       if (Number.isFinite(lastX)) {
         const dx = x - lastX;
@@ -624,7 +680,10 @@ const shufflebug = (): Thing3D => {
       hole.visible = (asleep || digging) && !vt.dead;
       hole.position.y = y0 + 0.01;
       hole.scale.setScalar(digging ? 0.7 + 0.3 * Math.abs(Math.sin(time * 0.5)) : 1);
-      mesh.visible = !r;
+      // (Low and up and about, its feelers droop; asleep, digging or dead it is the bug as it always is.)
+      const drooping = vt.low && !r && !vt.dead;
+      mesh.visible = !r && !drooping;
+      droop.mesh.visible = drooping;
       rock.mesh.visible = !!r;
       const since = r ? time - curledAt : Infinity;
       puff.show(r && since < ROCK_HOP_SEC * 1.6 ? Math.max(0.001, (since - ROCK_HOP_SEC * 0.5) / (ROCK_HOP_SEC * 1.1)) : 0, size);
@@ -673,12 +732,18 @@ const shufflebug = (): Thing3D => {
       }
       self.lift = 0;
       paleTo(material, vt.pale, vt.whole);
+      paleTo(droop.material, vt.pale, vt.whole);
       paleTo(rock.material, vt.pale, vt.whole);
+      // GF step C: low, its shell loses its shine (rougher, so the highlight spreads and fades: lightness, not hue).
+      dull += ((vt.low ? 1 : 0) - dull) * Math.min(1, dt * 2);
+      material.roughness = droop.material.roughness = 0.4 + (LOW_ROUGH - 0.4) * dull;
+      rock.material.roughness = 0.3 + (LOW_ROUGH - 0.3) * dull;
       glint.show(vt.dead ? 1 - vt.whole * 0.6 : 0, time, size * 2);
       self.top = (r ? rock.look.top : l.top) * size + y0;
     },
     dispose() {
       material.dispose();
+      droop.material.dispose();
       rock.material.dispose();
       peek.material.dispose();
       puff.dispose();
@@ -767,6 +832,27 @@ const can = (): Thing3D => {
   const line = new Mesh(new TorusGeometry(2.47 * RU, 0.13 * RU, 6, 32), lineMat);
   line.rotation.x = Math.PI / 2;
   tilt.add(line);
+  // GF step C (note 4): its pours left, as three small marks up each side, one over another (bottom first): a pour left is
+  // a dark filled dot in its pale ring, a pour used is the ring alone, empty. Read by how many are filled, not by colour.
+  const markRing = new TorusGeometry(0.34 * RU, 0.07 * RU, 6, 18);
+  const markDot = new SphereGeometry(0.28 * RU, 10, 6);
+  markDot.scale(1, 1, 0.45);
+  const markRingMat = new MeshStandardMaterial({ color: '#eef6fa', roughness: 0.35, emissive: new Color('#bcd8e4'), emissiveIntensity: 0.3 });
+  const markDotMat = new MeshStandardMaterial({ color: '#2f4f63', roughness: 0.5 });
+  const dots: Mesh[] = [];
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < GARDEN_THINGS.can.pours; i++) {
+      const y = (1.35 + i * 0.95) * RU;
+      const z = side * 2.43 * RU;
+      const ring = new Mesh(markRing, markRingMat);
+      ring.position.set(0, y, z);
+      tilt.add(ring);
+      const dot = new Mesh(markDot, markDotMat);
+      dot.position.set(0, y, z);
+      tilt.add(dot);
+      dots.push(dot);
+    }
+  }
   // The drops, while it pours.
   const dropGeo = new SphereGeometry(0.2 * RU, 8, 6);
   dropGeo.scale(0.8, 1.3, 0.8);
@@ -792,7 +878,13 @@ const can = (): Thing3D => {
       const k = full ? 1 : Math.min(1, filling / GARDEN_THINGS.can.fillSec);
       water.position.set(0, (2 + 3.1 * k) * RU, 0);
       water.scale.setScalar(full ? 1 : 0.6 + 0.4 * k);
-      line.position.y = (0.75 + 2.75 * k) * RU;
+      // (GF step C: full, the level line stands at the pours left, a third of the way up for each.)
+      const most = GARDEN_THINGS.can.pours;
+      const left = full ? canPours(s, o) : 0;
+      line.position.y = (0.75 + 2.75 * (full ? left / most : k)) * RU;
+      dots.forEach((d, i) => {
+        d.visible = i % most < left;
+      });
       // Pouring: tipped forward, then righted, the drops falling from the rose to the ground under it.
       const since = time - pouredAt;
       const pouring = since >= 0 && since < POUR_SEC;
@@ -813,6 +905,10 @@ const can = (): Thing3D => {
       waterMat.dispose();
       lineMat.dispose();
       line.geometry.dispose();
+      markRing.dispose();
+      markDot.dispose();
+      markRingMat.dispose();
+      markDotMat.dispose();
       water.geometry.dispose();
       dropGeo.dispose();
       dropMat.dispose();
@@ -887,6 +983,19 @@ const gate = (): Thing3D => {
 /** Where in the basket the things in it lie (room units round its middle), and how they lie. */
 const IN_BASKET: readonly [number, number][] = [[-1.1, -0.6], [1.0, -0.4], [-0.2, 1.1], [0.6, 0.3]];
 
+/** GF step C: the kinds the basket draws in itself (as instances); anything else in it room3d.ts draws small, nestled in. */
+export const BASKET_DRAWS: ReadonlySet<string> = new Set(['tomato', 'bloom', 'seedhead', 'seed', 'egg']);
+/**
+ * GF step C (notes 9, 11): where the `i`th thing in the open basket lies, from the basket's drawn foot (units): a little
+ * aside on its raised floor, so it shows over the rim.
+ */
+export function basketNest(basketThing: Thing, i: number): { dx: number; dz: number; y: number } {
+  const spot = IN_BASKET[Math.max(0, i) % IN_BASKET.length]!;
+  return { dx: spot[0] * RU, dz: spot[1] * RU, y: ground(basketThing) + (BASKET_FLOOR + 0.1) * RU };
+}
+/** The ground's height under a thing (units), as the Garden's shapes stand on it. */
+export const groundUnder = (o: Thing): number => ground(o);
+
 /** The basket, with what is in it lying on its floor (instances of their own looks). */
 const basket = (): Thing3D => {
   const group = new Group();
@@ -914,7 +1023,7 @@ const basket = (): Thing3D => {
         const fy = p.y + y + (BASKET_FLOOR + 0.1) * RU;
         if (t.kind === 'tomato') {
           const r = ripeness(t);
-          put(group.parent, `tomato/${r}`, () => produce('tomato', r === 'unripe' ? 'green' : r), at(fx, fy, fz, turnOf(id), 0.9));
+          put(group.parent, `tomato/${r}`, () => produce('tomato', r === 'unripe' ? 'green' : r), at(fx, fy, fz, turnOf(id), r === 'rotten' ? 0.9 * ROTTEN_SIZE : 0.9));
         } else if (t.kind === 'bloom') put(group.parent, 'picked/bloom', () => produce('dayflower', 'picked'), at(fx, fy, fz, turnOf(id) * 0.2, 0.8));
         else if (t.kind === 'seedhead') put(group.parent, 'picked/seedbag', () => produce('seedbag', 'full'), at(fx, fy, fz, turnOf(id), 0.6));
         else if (t.kind === 'seed') put(group.parent, `seed/${t.life?.of ?? 'dayflower'}`, () => carried('seed'), at(fx, fy + 0.2 * RU, fz, turnOf(id), 1.2));

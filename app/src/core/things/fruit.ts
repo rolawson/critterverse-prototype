@@ -97,16 +97,22 @@ export function eatFruit(s: SimState, me: Critter, o: WorldObject): void {
 
 /**
  * One tick of the fallen fruit, wherever it is (on the floor, held, or in the ice box, which keeps it out of sight but not
- * from ripening): ripe for `fruitRipeSec`, then overripe for `fruitRotSec`, then gone.
+ * from ripening): ripe for `fruitRipeSec`, then overripe for `fruitRotSec`, then rotten for `fruitRottenSec` (GF step C),
+ * then gone.
  */
 export function tickFruit(s: SimState, ev: SimEvent[]): void {
   const w = worldGenome(s).world;
   for (const o of s.objects) {
     if (o.kind !== 'fruit' || !fallen(o)) continue;
     const age = (s.tick - o.fellAt!) / TICK_HZ;
-    if (age >= w.fruitRipeSec + w.fruitRotSec) {
+    if (age >= w.fruitRipeSec + w.fruitRotSec + w.fruitRottenSec) {
       putAway(s, o);
       ev.push({ type: 'fruit', tick: s.tick, what: 'gone' });
+    } else if (age >= w.fruitRipeSec + w.fruitRotSec) {
+      if (o.state !== 'rotten') {
+        setState(o, 'rotten');
+        ev.push({ type: 'fruit', tick: s.tick, what: 'rotten' });
+      }
     } else if (age >= w.fruitRipeSec && o.state !== 'overripe') {
       setState(o, 'overripe');
       ev.push({ type: 'fruit', tick: s.tick, what: 'overripe' });

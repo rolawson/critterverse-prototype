@@ -14,7 +14,8 @@ import type { LoadNotes } from './save.ts';
 import { notASave } from './save.ts';
 import { instinctsNewSince, renameOldNames, retireOldThings, retiredName, upgradeLayout } from './upgrade.ts';
 import { afterNewThings, beforeNewThings } from './things/sources.ts';
-import { FOUNTAIN_SPOT, OLD_FOUNTAIN_SPOTS, OLD_PLANT_SPOT, OLD_URN_SPOTS, PLANT_SPOT, URN_SPOT, slideDistance, slideSpot } from './hearth.ts';
+import { BALL_SPOT, CANDLE_SPOT, DOLL_SPOT, FISHBOWL, FOUNTAIN_SPOT, GONG_SPOT, JACK_SPOT, OLD_FISHBOWL, OLD_FOUNTAIN_SPOTS, OLD_PLANT_SPOT, OLD_STEP_B_SPOTS, OLD_TORCH_POST_AT, OLD_URN_SPOTS, ON_PLATFORM, PLANT_SPOT, PLATFORM_SPOT, TORCH_POST, TRAMPOLINE_SPOT, URN_SPOT, polar, slideDistance, slideSpot, torchPostSpot } from './hearth.ts';
+import { placeBowl } from './living/actions.ts';
 import { rampDistance, rampSpot } from './ramp.ts';
 import { depthOf } from './place.ts';
 import { validFaceTable } from './faces.ts';
@@ -376,6 +377,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     Array.isArray(me.pet.patsAsleep) &&
     me.pet.patsAsleep.length <= 20 &&
     me.pet.patsAsleep.every((t) => Number.isInteger(t)) &&
+    (me.pet.tasted === undefined || (Array.isArray(me.pet.tasted) && me.pet.tasted.length <= KINDS.length && me.pet.tasted.every((k) => (KINDS as readonly string[]).includes(k)))) &&
     (me.pet.wordsAsleep === undefined || (Array.isArray(me.pet.wordsAsleep) && me.pet.wordsAsleep.length <= 20 && me.pet.wordsAsleep.every((t) => Number.isInteger(t)))) &&
     int(me.pet.cureUntil) &&
     numbers(me.pet.cureDrives, D) &&
@@ -560,6 +562,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
       o.homeX = to.x;
       o.homeZ = to.z;
     }
+    stepCSpots(s);
   }
 
   // A pet born before the 5th pass has no urge to eat when hungry, so it would never feed itself however long it
@@ -595,6 +598,47 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     breadForApple,
   };
   return { state: s, notes };
+}
+
+/**
+ * GF step C (Rob, 11/29: "a thing still where the last build put it moves to its new spot; a thing Rob moved himself
+ * stays where he put it"): in a Hearth, each of the things that moved in step C, still at its step B spot (hearth.ts
+ * `OLD_STEP_B_SPOTS`, on its level), goes to its new one: the gong, the platform, the trampoline, the doll and the candle
+ * up on the deck, the jack and the ball by the tree; the lamp and the jambox onto the platform, if it is at its new spot.
+ * The torch and its wall spot, still at the old post, go round to the new one; the fishbowl, still at its first spot,
+ * moves with its fish (`placeBowl`). (The fountain and the urn: `OLD_FOUNTAIN_SPOTS`, above.)
+ */
+function stepCSpots(s: SimState): void {
+  const at = (o: { x: number; z?: number }, p: { x: number; z: number }): boolean => o.x === p.x && o.z === p.z;
+  const place = (o: { x: number; z?: number; homeX: number; homeZ?: number; on: number }, to: { x: number; z: number }, on: number): void => {
+    o.x = to.x;
+    o.z = to.z;
+    o.homeX = to.x;
+    o.homeZ = to.z;
+    o.on = on;
+  };
+  const NEW: Partial<Record<KindName, { x: number; z: number }>> = { gong: GONG_SPOT, platform: PLATFORM_SPOT, trampoline: TRAMPOLINE_SPOT, doll: DOLL_SPOT, candle: CANDLE_SPOT, jack: JACK_SPOT, ball: BALL_SPOT };
+  const OLD = OLD_STEP_B_SPOTS as Partial<Record<KindName, { x: number; z: number }>>;
+  for (const o of s.objects) {
+    const old = OLD[o.kind];
+    const to = NEW[o.kind];
+    const wasOn = o.kind === 'candle' ? HIGH_SHELF : FLOOR;
+    if (!old || !to || !at(o, old) || o.on !== wasOn) continue;
+    place(o, to, o.kind === 'candle' || o.kind === 'doll' ? HIGH_SHELF : FLOOR);
+  }
+  const platform = s.objects.find((o) => o.kind === 'platform' && o.present && at(o, PLATFORM_SPOT));
+  for (const o of s.objects) {
+    if ((o.kind !== 'lamp' && o.kind !== 'jambox') || !platform) continue;
+    const old = OLD_STEP_B_SPOTS[o.kind];
+    if (at(o, old) && o.on === FLOOR) place(o, { x: platform.x + ON_PLATFORM[o.kind], z: platform.z ?? 0 }, platform.id);
+  }
+  const oldPost = polar(OLD_TORCH_POST_AT, TORCH_POST.r);
+  const near = (a: number | undefined, b: number): boolean => typeof a === 'number' && Math.abs(a - b) < 1e-6;
+  const post = torchPostSpot();
+  if (s.wallSpots && near(s.wallSpots[0], oldPost.x)) s.wallSpots[0] = post.x;
+  for (const o of s.objects) if (o.kind === 'torch' && near(o.x, oldPost.x) && near(o.z, oldPost.z)) place(o, post, o.on);
+  const g = s.garden;
+  if (g && (g.bowl.x === undefined || (g.bowl.x === OLD_FISHBOWL.x && g.bowl.z === OLD_FISHBOWL.z))) placeBowl(s, OLD_FISHBOWL, FISHBOWL.x, FISHBOWL.z);
 }
 
 /** A save's expectations: by name, a number a feeling, finite and not negative, and not too many. */

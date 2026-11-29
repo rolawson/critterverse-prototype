@@ -168,6 +168,25 @@ export interface Genome {
      */
     boredWiden: number;
     /**
+     * GF step C (Rob, 11/29): a thing that eases its strongest need (hungry, food; tired, a bed) isn't damped by
+     * `needFocus` but pulls harder: what catches its eye about it counts for 1 + `needPull` × how strong the need is
+     * (up to twice at the fullest). 0: it counts as it is, undamped. See decide.ts `needCalmFor`.
+     */
+    needPull: number;
+    /**
+     * GF step C (Rob, 11/29: "hungry critters should obviously try eating when presented with an unfamiliar object"):
+     * hungrier than this, with the thing it looks at within `tryNewWithin` and new to its mouth (it has never tried
+     * eating that kind: `pet.tasted`), the input "is: hungry by a new thing" is on, and its instinct leans to eat.
+     */
+    tryNewAbove: number;
+    tryNewWithin: number;
+    /**
+     * GF step C: startled, it holds back. While a fright or a hurt is still with it (`chem.punishment` above this), what
+     * eases its need doesn't pull harder (`needPull`) and it doesn't lean to try what's new: so the fright of a squeeze
+     * lands on the doll, not on the food it turns back to.
+     */
+    frightHolds: number;
+    /**
      * A feeling is strong (TF) from here up: below it, nothing changes (a newborn's everyday hunger and boredom leave its
      * eye as it was); from here to 1 the focus or the widening grows in a straight line to `needFocus` or `boredWiden`.
      */
@@ -925,7 +944,9 @@ export interface Genome {
      * second, `[2]` later one falls, `[3]` later the other falls and the flower goes, and `[4]` later it is a bud again
      * (HQ's default for "after stage 9": it starts again from the bud). Each step goes faster under a window or watered,
      * as its growing does. A fruit falls `fruitFallSide` steps from the pot. On the floor it is ripe for `fruitRipeSec`,
-     * then overripe for `fruitRotSec`, then gone. Ripe, eating it fills `fruitFill` (more than a whole loaf) and calms
+     * then overripe for `fruitRotSec`, then rotten for `fruitRottenSec` (GF step C, Rob 11/29: "should take a pretty long
+     * time": a day ripe, half a day overripe, half a day rotten, at a 20-minute day), then gone. Rotten is overripe to a
+     * critter (the same sight and the same fever), and a bigger meal for a bug. Ripe, eating it fills `fruitFill` (more than a whole loaf) and calms
      * `fruitCalm`, and its colour catches the eye `fruitDrawsEye`. Overripe, it fills `overripeFill`, it smells (catching
      * the eye `overripeSmell`), and eating it brings on a fever (`sick.fever`). The plant only grows by day; until day and
      * night (D1) it is always day.
@@ -934,6 +955,7 @@ export interface Genome {
     fruitFallSide: number;
     fruitRipeSec: number;
     fruitRotSec: number;
+    fruitRottenSec: number;
     fruitFill: number;
     fruitCalm: number;
     fruitDrawsEye: number;
@@ -1636,6 +1658,10 @@ export function defaultGenome(): Genome {
       // (NP, TF: HQ's defaults for Rob to check.)
       needFocus: 0.6,
       boredWiden: 0.5,
+      needPull: 1,
+      tryNewAbove: 0.5,
+      tryNewWithin: 20,
+      frightHolds: 0.05,
       strongFrom: 0.4,
       biasActivity: 0.25,
       seeActivity: 0.5,
@@ -1719,6 +1745,10 @@ export function defaultGenome(): Genome {
         // Hungry: try eating whatever it is looking at. Not hungry: leave things out of its mouth.
         { tract: 'decision', input: 'feel:hunger', output: 'eat', weight: 0.35 },
         { tract: 'decision', input: 'bias', output: 'eat', weight: -0.5 },
+        // GF step C (Rob, 11/29: "hungry critters should obviously try eating when presented with an unfamiliar object"):
+        // hungry, with a thing new to its mouth in front of it, it leans hard to try it. A food, it learns it; not a food,
+        // it learns that, and once tried the kind isn't new any more (brain.ts `hungryByNew`).
+        { tract: 'decision', input: 'is:hungry by a new thing', output: 'eat', weight: 1.2 },
         // Tired: it lies down, and once it is tired enough (see `sleepAbove`) it goes to sleep. Asleep, it tends to
         // sleep on when something stirs it, and to wake up when it isn't tired any more.
         { tract: 'decision', input: 'feel:tiredness', output: 'rest', weight: 0.1 },
@@ -2111,8 +2141,11 @@ export function defaultGenome(): Genome {
       // minutes on the floor, overripe 3, then gone. After the flower, about 3.5 minutes to the first fallen fruit.)
       fruitStageSec: [90, 60, 60, 60, 120],
       fruitFallSide: 6,
-      fruitRipeSec: 120,
-      fruitRotSec: 180,
+      // (GF step C, Rob 11/29: "hopefully fruits/veggies dont rot/overripen too quickly": ripe a day, overripe half a day,
+      // rotten half a day, at a 20-minute day. Were 120 and 180, and no rotten.)
+      fruitRipeSec: 1200,
+      fruitRotSec: 600,
+      fruitRottenSec: 600,
       fruitFill: 0.55,
       fruitCalm: 0.04,
       fruitDrawsEye: 0.08,
@@ -2318,7 +2351,8 @@ export function defaultGenome(): Genome {
       torchSleepShare: 0.4,
       torchSight: 0.3,
       lightsWithin: 12,
-      fillRange: 14,
+      // (GF step C, Rob 11/29: "cauldron soup refill area can be wider so I dont have to put the bowl nearly in the fire". Was 14.)
+      fillRange: 24,
       fillSec: 8,
       feelRamp: 0.1,
       // (H2b: warm water tires it a little, as hot soup's sleepiness does. H3, Rob 11/22: the fountain's water is cold, as

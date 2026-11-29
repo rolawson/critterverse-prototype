@@ -72,6 +72,8 @@ export function retire(s: SimState, o: WorldObject): void {
   setState(o, KIND_DEFS[o.kind].states[0] ?? '');
   if (s.youHold === o.id) s.youHold = -1;
   for (const c of s.critters) if (c.pet.holding === o.id) c.pet.holding = -1;
+  // (GF step C: out of the ice box too, gone in it: a bug faded there, a tomato rotted away.)
+  if (s.icebox?.includes(o.id)) s.icebox = s.icebox.filter((id) => id !== o.id);
   if (s.garden) {
     s.garden.basket = s.garden.basket.filter((id) => id !== o.id);
     s.garden.bowl.food = s.garden.bowl.food.filter((id) => id !== o.id);
@@ -184,7 +186,7 @@ export function lifeOk(o: WorldObject, ids: Set<number>): boolean {
   if (!k) return false;
   const phases: readonly string[] =
     o.kind === 'tomato' && k.type === 'plant'
-      ? (k.fruit?.phases.map((p) => p.id) ?? [])
+      ? [...(k.fruit?.phases.map((p) => p.id) ?? []), 'rotten']
       : k.type === 'plant'
         ? [...k.phases.map((p) => p.id), 'part']
         : k.phases.map((p) => p.id);
@@ -207,7 +209,10 @@ export function lifeOk(o: WorldObject, ids: Set<number>): boolean {
     (l.weight === undefined || fin(l.weight)) &&
     // (GF: playing rock, a shuffle bug only; and when it can curl up again.)
     (l.rock === undefined || (o.kind === 'shufflebug' && !!l.rock && int(l.rock.at) && int(l.rock.peek) && int(l.rock.until))) &&
-    (l.again === undefined || int(l.again))
+    (l.again === undefined || int(l.again)) &&
+    // (GF step C: a separated bug's patch, and whether you hold it now.)
+    (l.patch === undefined || (o.kind === 'shufflebug' && !!l.patch && fin(l.patch.x) && fin(l.patch.z))) &&
+    (l.inYourHand === undefined || typeof l.inYourHand === 'boolean')
   );
 }
 
@@ -248,6 +253,7 @@ export function gardenOk(s: SimState): boolean {
     idList(g.basket, 20) &&
     fin(g.canFill) &&
     g.canFill >= 0 &&
+    (g.canPours === undefined || (int(g.canPours) && g.canPours >= 0 && g.canPours <= 10)) &&
     !!g.last &&
     typeof g.last === 'object' &&
     Object.values(g.last).every((p) => !!p && fin(p.x) && fin(p.z) && typeof p.held === 'boolean' && (p.by === undefined || int(p.by))) &&

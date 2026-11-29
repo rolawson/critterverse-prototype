@@ -19,10 +19,10 @@
 
 import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import { TICK_HZ, canGoInIcebox, inIcebox, living, meaningOf } from '../core/index.ts';
-import { ROLLS, UNMOVABLE, canGoOnHighFloor, canGoOnWall } from '../core/world.ts';
-import { bowlFits, floorFits } from '../core/living/actions.ts';
+import { MOVE_BUTTON, ROLLS, UNMOVABLE, canGoOnHighFloor, canGoOnWall } from '../core/world.ts';
+import { BASKET_TAKES as RULES_BASKET_TAKES, bowlFits, floorFits } from '../core/living/actions.ts';
 import { WHIMSY_HALF } from '../core/hearth.ts';
-import { solidsOf } from '../core/room.ts';
+import { bowlSpot, solidsOf } from '../core/room.ts';
 import { solidsAt } from '../core/solids.ts';
 import { COURT } from '../core/hearth.ts';
 import { PLACE } from '../mock3d/layout.ts';
@@ -778,6 +778,8 @@ function start(): void {
     // (GF: the goldfish never leaves its bowl and the gate hangs in the fence: a drag on either turns the view.)
     const kind = t.id === BOWL_TARGET ? null : latest?.objects.find((o) => o.id === t.id)?.kind;
     if (!kind || UNMOVABLE.includes(kind)) return null;
+    // (GF step C, note 13: the pot, the plant and the mound move by their Move button, never by a drag.)
+    if (MOVE_BUTTON[kind] !== undefined) return null;
     const box = wrap.getBoundingClientRect();
     const foot = onScreen(t.x, t.foot, t.z);
     return { id: t.id, off: t.y - t.foot, dx: foot.x - (clientX - box.left), dy: foot.y - (clientY - box.top), r: clamp(t.r * 0.8, 0.35, 1.2), land: null, sentAt: 0, sentX: NaN, sentZ: NaN, trail: [] };
@@ -915,12 +917,13 @@ function start(): void {
       else if (o.kind === 'bloom') {
         const pot = g?.pots.find((p) => !p.flower && over(p.id));
         if (pot) land.into = { kind: 'pot', id: pot.id };
-      } else if (o.kind === 'can' && o.state === 'full' && g && g.bowl.level < g.bowl.levels && over(BOWL_TARGET)) land.into = { kind: 'bowl', id: BOWL_TARGET };
+      }
+      // (GF step C: the can over the bowl no longer tops it up when let go: held still over it, it pours, `pourHold`.)
     }
     return land;
   }
-  /** What the basket takes (core/living/actions.ts: picked things, seeds, eggs and food). */
-  const BASKET_TAKES = ['tomato', 'bloom', 'seedhead', 'seed', 'egg', 'fruit', 'bread', 'food', 'leaf', 'flower'];
+  /** What the basket takes: the rules' own list (picked things, seeds, eggs and food), and since GF step C a live bug. */
+  const BASKET_TAKES: readonly string[] = [...RULES_BASKET_TAKES, 'shufflebug'];
   function carryTo(g: Grab, clientX: number, clientY: number): void {
     if (!room || !latest) return;
     const land = landFor(g, clientX, clientY);
@@ -978,11 +981,9 @@ function start(): void {
     // GA, GB: into the basket, a flower into a pot, the full can over the bowl to top it up.
     else if (land.into?.kind === 'basket') client.send({ type: 'basket', id: g.id, put: true });
     else if (land.into?.kind === 'pot') client.send({ type: 'pot', id: g.id, pot: land.into.id });
-    else if (land.into?.kind === 'bowl') client.send({ type: 'topUp' });
     // (A seed or an egg put down on the ground: planted there, as the rules have it.)
     else if (land.onto === null && (kindNow?.kind === 'seed' || kindNow?.kind === 'egg')) client.send({ type: 'plant', id: g.id, x, z });
-    // (GF: the full can let go of anywhere is poured there: on the plants, a critter or a fire, or out onto the ground.)
-    else if (kindNow?.kind === 'can' && kindNow.state === 'full') client.send({ type: 'water', x, z });
+    // (GF step C, note 4: the can let go of just sets down; it pours only held still over something, `pourHold`.)
     else if (land.onto !== null) client.send({ type: 'move', id: g.id, x, z, onto: land.onto });
     else {
       // (RR: a thing that rolls, let go of while the finger is moving, leaves it at the finger's speed. The rules say
@@ -997,13 +998,14 @@ function start(): void {
   // should have an action button that allows it to be relocated, rather than the immediate drag"). A tap on one opens
   // its Move button; pressing that lifts it, and the next drag anywhere on the picture moves it both ways over the floor,
   // by as much as the finger moves. Lifting the finger sets it down; a tap without a drag lets it be.
-  type PieceKind = Handle['piece'] | 'bowl' | 'gong';
+  // (GF step C, note 13: 'heavy' is a pot, the plant or the mound, `MOVE_BUTTON`: moved in one go onto open floor.)
+  type PieceKind = Handle['piece'] | 'bowl' | 'gong' | 'heavy';
   /** The Move button showing, and for what. */
   let moveOpen: { piece: PieceKind; id: number; until: number } | null = null;
   /** Move mode: what is being moved, where it was and where the finger was when the drag began (units here). */
   let moving: { piece: PieceKind; id: number; from: { x: number; z: number } | null; start: { x: number; z: number } | null; dragged: boolean; sentAt: number; sentX: number; sentZ: number } | null = null;
   const handleOf = (piece: PieceKind, id: number): Pick<Handle, 'a' | 'b' | 'at' | 'half'> | undefined => {
-    if (piece !== 'bowl' && piece !== 'gong') return room?.handles().find((h) => h.piece === piece && h.id === id);
+    if (piece !== 'bowl' && piece !== 'gong' && piece !== 'heavy') return room?.handles().find((h) => h.piece === piece && h.id === id);
     // (GF: the fishbowl, and in step B the gong, by its tap round: its middle on the floor and its top's height.)
     const t = room?.targets().find((x) => x.kind === 'thing' && x.id === id);
     return t ? { a: { x: t.x, y: t.top, z: t.z }, b: { x: t.x, y: t.top, z: t.z }, at: { x: t.x, z: t.z }, half: t.r } : undefined;
@@ -1033,7 +1035,7 @@ function start(): void {
     const h = handleOf(moving.piece, moving.id);
     if (moving.piece === 'platform') room.carry = h ? { id: moving.id, x: h.at.x, y: LIFT, z: h.at.z } : null;
     else if (moving.piece === 'bowl') room.bowlMove = h ? { x: h.at.x, z: h.at.z, fits: true } : null;
-    else if (moving.piece === 'gong') room.gongMove = h ? { id: moving.id, x: h.at.x, z: h.at.z, fits: true } : null;
+    else if (moving.piece === 'gong' || moving.piece === 'heavy') room.gongMove = h ? { id: moving.id, x: h.at.x, z: h.at.z, fits: true } : null;
     else room.raised = moving.piece;
   }
   function moveTo(clientX: number, clientY: number, final: boolean): void {
@@ -1046,11 +1048,14 @@ function start(): void {
     if (m.piece === 'platform') room.carry = { id: m.id, x, y: LIFT, z };
     const rx = pxToRoom(x * 50);
     const rz = room.roomZ(z);
-    if (m.piece === 'gong') {
-      // (GF step B: the gong lands only on clear floor: the rules' own test, as `moveGong` makes it.)
-      const fits = !!latest && floorFits(latest, rx, rz, WHIMSY_HALF.gong, solidsAt(solidsOf(latest), 'ground'), (t) => t.id === m.id);
+    if (m.piece === 'gong' || m.piece === 'heavy') {
+      // (GF step B: the gong lands only on clear floor: the rules' own test, as `moveGong` makes it. GF step C: the pot,
+      // the plant and the mound the same, each by its own clearance, `MOVE_BUTTON`, as `moveHeavy` tests it.)
+      const kind = latest?.objects.find((t) => t.id === m.id)?.kind;
+      const r = m.piece === 'gong' ? WHIMSY_HALF.gong : kind ? MOVE_BUTTON[kind] : undefined;
+      const fits = !!latest && r !== undefined && floorFits(latest, rx, rz, r, solidsAt(solidsOf(latest), 'ground'), (t) => t.id === m.id);
       room.gongMove = { id: m.id, x, z, fits };
-      if (final && fits) client.send({ type: 'moveGong', x: rx, z: rz });
+      if (final && fits) client.send(m.piece === 'gong' ? { type: 'moveGong', x: rx, z: rz } : { type: 'move', id: m.id, x: rx, z: rz });
       return;
     }
     if (m.piece === 'bowl') {
@@ -1096,8 +1101,11 @@ function start(): void {
       return;
     }
     // (GF: the fishbowl and its stump have a Move button, as the platform has.)
-    const gongHit = hit.kind === 'thing' && latest.objects.find((o) => o.id === hit!.id)?.kind === 'gong';
-    moveOpen = hit.kind === 'thing' && (hit.id === BOWL_TARGET || gongHit) ? { piece: gongHit ? 'gong' : 'bowl', id: hit.id, until: performance.now() + BADGE_MS } : null;
+    const hitKind = hit.kind === 'thing' ? latest.objects.find((o) => o.id === hit!.id)?.kind : undefined;
+    const gongHit = hitKind === 'gong';
+    // (GF step C, note 13: the pot, the plant and the mound have one too.)
+    const heavyHit = hitKind !== undefined && MOVE_BUTTON[hitKind] !== undefined;
+    moveOpen = hit.kind === 'thing' && (hit.id === BOWL_TARGET || gongHit || heavyHit) ? { piece: gongHit ? 'gong' : heavyHit ? 'heavy' : 'bowl', id: hit.id, until: performance.now() + BADGE_MS } : null;
     for (const fn of tapFns) fn({ kind: hit.kind, id: hit.id });
     if (hit.kind === 'critter') {
       client.send({ type: 'select', who: hit.id });
@@ -1132,7 +1140,61 @@ function start(): void {
       put(right, r, y);
     }
   };
+  // GF step C (Rob 11/29, note 4: "my instinct is to hover over things while holding it"): the can, with pours left, held
+  // still over a plant, a critter, a fire or the fishbowl for `POUR_HOLD_MS`, tips and pours there: one `water` each
+  // stop. Moved on more than `STILL_PX` and stopped again, it can pour again. Let go, it just sets down.
+  const POUR_HOLD_MS = 500;
+  const STILL_PX = 6;
+  /** What a pour is aimed at: plants (the Garden's, the houseplant, a pot), a fire, and critters and the fishbowl. */
+  const POUR_ON = ['tomatoplant', 'dayflower', 'plant', 'pot', 'torch', 'candle', 'cauldron'];
+  let still: { x: number; y: number; at: number; poured: boolean } | null = null;
+  /** Where the held can would pour, by where it is drawn on the picture: the nearest thing it is over, in the rules' units. */
+  function pourAim(g: Grab): { x: number; z: number } | null {
+    if (!room || !latest || !g.land) return null;
+    const d = g.land.draw;
+    const mid = onScreen(d.x, d.y + g.off, d.z);
+    let best: { x: number; z: number } | null = null;
+    let bestD = Infinity;
+    for (const t of room.targets()) {
+      let spot: { x: number; z: number } | null = null;
+      if (t.kind === 'critter') {
+        if (!latest.critters.find((c) => c.id === t.id)?.pet.dead) spot = { x: pxToRoom(t.x * 50), z: room.roomZ(t.z) };
+      } else if (t.id === BOWL_TARGET) spot = bowlSpot(latest);
+      else {
+        const o = latest.objects.find((x) => x.id === t.id);
+        if (o && POUR_ON.includes(o.kind)) spot = { x: pxToRoom(t.x * 50), z: room.roomZ(t.z) };
+      }
+      if (!spot) continue;
+      const at = onScreen(t.x, t.y, t.z);
+      const dist = Math.hypot(mid.x - at.x, mid.y - at.y);
+      if (dist <= Math.max(30, t.r * perUnit()) && dist < bestD) {
+        bestD = dist;
+        best = spot;
+      }
+    }
+    return best;
+  }
+  function pourHold(now: number): void {
+    const g = press?.grab;
+    const can = g && press?.slid && touches.size === 1 && latest ? latest.objects.find((o) => o.id === g.id) : undefined;
+    const pours = can?.kind === 'can' && latest ? (gardenView(latest)?.can?.pours ?? 0) : 0;
+    const f = [...touches.values()][0];
+    if (!g || !can || pours <= 0 || !f) {
+      still = null;
+      return;
+    }
+    if (!still || Math.hypot(f.x - still.x, f.y - still.y) > STILL_PX) {
+      still = { x: f.x, y: f.y, at: now, poured: false };
+      return;
+    }
+    if (still.poured || now - still.at < POUR_HOLD_MS) return;
+    const aim = pourAim(g);
+    if (!aim) return;
+    still.poured = true;
+    client.send({ type: 'water', x: aim.x, z: aim.z });
+  }
   function placeTaps(now: number): void {
+    pourHold(now);
     placeMove(now);
     const at = placeOpen(now);
     if (latest) items.place(latest, at && open ? { kind: open.kind, id: open.id } : null, at, wrap.clientWidth, now / 1000);
@@ -1143,7 +1205,7 @@ function start(): void {
     movePill.hidden = !moving || mode !== 'room';
     if (moving && room) {
       const h = handleOf(moving.piece, moving.id);
-      const bm = moving.piece === 'bowl' ? room.bowlMove : moving.piece === 'gong' ? room.gongMove : null;
+      const bm = moving.piece === 'bowl' ? room.bowlMove : moving.piece === 'gong' || moving.piece === 'heavy' ? room.gongMove : null;
       // (The bowl's mark is where it is drawn now, and none where it can't land.)
       room.landing = bm ? (bm.fits ? { x: bm.x, y: 0, z: bm.z, r: 1.1 } : null) : h ? { x: h.at.x, y: 0, z: h.at.z, r: Math.min(1.4, Math.max(0.5, h.half)) } : null;
     }
@@ -1155,11 +1217,13 @@ function start(): void {
     }
     // (Over the middle of its line, a little above it. The bowl's beside it: its own buttons are in a row over it.)
     const at = onScreen((h.a.x + h.b.x) / 2, Math.max(h.a.y, h.b.y), (h.a.z + h.b.z) / 2);
-    if (moveOpen.piece === 'bowl' || moveOpen.piece === 'gong') {
-      // (The gong has Snap and Wag beside its middle too: its Move goes up level with its top, clear of them.)
-      const mid = onScreen(h.at.x, moveOpen.piece === 'gong' ? h.a.y : (h.a.y * 2) / 3, h.at.z);
+    if (moveOpen.piece === 'bowl' || moveOpen.piece === 'gong' || moveOpen.piece === 'heavy') {
+      // (The gong, a pot, the plant and the mound have Snap and Wag beside their middle too: Move goes up level with the
+      // top, clear of them.)
+      const high = moveOpen.piece !== 'bowl';
+      const mid = onScreen(h.at.x, high ? h.a.y : (h.a.y * 2) / 3, h.at.z);
       const side = h.half * perUnit() + 34;
-      put(bMove, mid.x + side < wrap.clientWidth - 28 ? mid.x + side : Math.max(28, mid.x - side), moveOpen.piece === 'gong' ? Math.max(30, mid.y - 30) : mid.y);
+      put(bMove, mid.x + side < wrap.clientWidth - 28 ? mid.x + side : Math.max(28, mid.x - side), high ? Math.max(30, mid.y - 30) : mid.y);
       return;
     }
     put(bMove, clamp(at.x, 28, wrap.clientWidth - 28), Math.max(30, at.y - 40));

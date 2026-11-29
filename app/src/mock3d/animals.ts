@@ -94,7 +94,7 @@ function bugShell(p: Parts, y: number, squat = 1): void {
 }
 
 /** A fat round blue beetle about 4 long: a domed shell, six stubby teal legs, two short gold feelers. */
-function shufflebug(carrying: boolean): Group {
+function shufflebug(carrying: boolean, droop = false): Group {
   const p = new Parts();
   const deep = mat(SHELL_DEEP, 0.6);
   const legs = mat(LEGS, 0.55);
@@ -105,8 +105,10 @@ function shufflebug(carrying: boolean): Group {
   for (const s of [-1, 1]) {
     p.add(ball(0.24, 8, 6), mat('#f2efe6', 0.4), tf(s * 0.36, 1.18, 2.25));
     p.add(ball(0.13, 6, 4), mat('#1c1a18', 0.3), tf(s * 0.38, 1.2, 2.43));
-    p.add(tube([[s * 0.25, 1.55, 1.9], [s * 0.55, 2.2, 2.3], [s * 0.75, 2.5, 2.8]], 0.07, 0.06, 4), feelers);
-    p.add(ball(0.15, 6, 4), feelers, tf(s * 0.75, 2.5, 2.8));
+    // (GF step C: low on life force, they droop: out over its face and hanging down, tips below its eyes.)
+    const tip: [number, number, number] = droop ? [s * 0.85, 0.95, 2.75] : [s * 0.75, 2.5, 2.8];
+    p.add(tube(droop ? [[s * 0.25, 1.55, 1.9], [s * 0.6, 1.75, 2.35], tip] : [[s * 0.25, 1.55, 1.9], [s * 0.55, 2.2, 2.3], tip], 0.07, 0.06, 4), feelers);
+    p.add(ball(0.15, 6, 4), feelers, tf(...tip));
     // Six stubby legs.
     for (const z of [-1.0, 0.1, 1.1]) {
       p.add(tube([[s * 1.15, 0.65, z], [s * 1.6, 0.45, z * 1.1], [s * 1.8, 0.18, z * 1.15]], 0.2, 0.18, 5), legs);
@@ -119,6 +121,11 @@ function shufflebug(carrying: boolean): Group {
     p.add(lathe([[0.3, 0], [0.15, 0.15], [0, 0.18]], 6), mat('#477236', 0.8), tf(0, 3.8, 0.2));
   }
   return p.group();
+}
+
+/** GF step C: the shuffle bug low on life force: the same bug, its feelers drooping (shape, not colour). */
+export function droopyBug(): Group {
+  return wrap(shufflebug(false, true));
 }
 
 /**

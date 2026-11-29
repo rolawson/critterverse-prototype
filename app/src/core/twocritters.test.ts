@@ -299,8 +299,9 @@ describe('C1a: affinity (MC3)', () => {
     // (LK: calm critters no longer swat or nip by themselves, only very upset ones; here that line is 0, so they do.)
     const swatty = noDeath();
     swatty.social.swatUpsetAbove = 0;
-    // (TF: a strong need keeps its eye off the other critter, so fewer meetings: twelve seeds, not six.)
-    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+    // (TF: a strong need keeps its eye off the other critter, so fewer meetings: twelve seeds, not six. GF step C: and
+    // hungry, food pulls its eye harder: eighteen.)
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]) {
       const s = pair(seed, swatty);
       for (let t = 0; t < ticks(600) && seen < 3; t++) {
         // (GF step B: the doll's squeak no longer upsets the whole room, which was what set them swatting; keep them
@@ -325,7 +326,7 @@ describe('C1a: affinity (MC3)', () => {
       }
     }
     expect(seen).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   it('at first a stranger close by frightens it a little; later, one it likes close by does not frighten it (and its loneliness does not build up close by, EM)', () => {
     const s = pair(14);

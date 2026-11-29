@@ -14,7 +14,8 @@ import { bowlSpot, clampDepth, clampRoom, setState, worldGenome } from '../room.
 import { apart, apartFrom } from '../place.ts';
 import { BEDS, PLACE } from '../garden.ts';
 import { fenceVia, fencesOf, keepFenceSide } from '../fences.ts';
-import { ANIMAL_KINDS, BOWL, FORAGE, MOUND_DEF, ROAMS, SHUFFLEBUG, SHUFFLEBUG_ROCK, eatsThing, type Act, type AnimalKind, type Instinct, type Sense } from './kinds.ts';
+import { ANIMAL_KINDS, BOWL, BUG_KEEP, FORAGE, MOUND_DEF, ROAMS, SHUFFLEBUG, SHUFFLEBUG_ROCK, eatsThing, spoiled, type Act, type AnimalKind, type Instinct, type Sense } from './kinds.ts';
+import { iceboxOn, inIcebox } from '../things/icebox.ts';
 import { pickOff } from './plants.ts';
 import { animalsOf, bringOut, consumeThing, eggsOf, fromPool, gardenRandom, moundOf, noteLiving, retire } from './state.ts';
 
@@ -32,6 +33,24 @@ export function homeOf(s: SimState, k: AnimalKind): { x: number; z: number } {
 
 const moundWhole = (s: SimState): boolean => moundOf(s)?.state === 'whole';
 
+/**
+ * Where a bug's own ground is (GF step C): its patch, if you carried it away from the mound (`Life.patch`), else home.
+ * It forages, wanders, rests and flees round here; only food carried home (and the colony's store) is at the mound.
+ */
+function baseOf(s: SimState, k: AnimalKind, o: WorldObject): { x: number; z: number } {
+  return k.home === 'mound' && o.life?.patch ? o.life.patch : homeOf(s, k);
+}
+
+/** Is this bug separated from its mound (GF step C: it has a patch)? Then the store is nothing to it till it carries food home. */
+const patched = (k: AnimalKind, o: WorldObject): boolean => k.home === 'mound' && !!o.life?.patch;
+
+/** GF step C: where a shuffle bug is kept, if it is: in the Garden basket, or in the ice box. */
+export function keptIn(s: SimState, o: WorldObject): 'basket' | 'icebox' | null {
+  if (s.garden?.basket.includes(o.id)) return 'basket';
+  if (inIcebox(s, o.id)) return 'icebox';
+  return null;
+}
+
 /** Food on the ground or up high that this kind eats, that it can see from here (IN3), nearest first. */
 function foodSeen(s: SimState, k: AnimalKind, o: WorldObject, where: 'ground' | 'up high'): WorldObject | undefined {
   let best: WorldObject | undefined;
@@ -44,14 +63,19 @@ function foodSeen(s: SimState, k: AnimalKind, o: WorldObject, where: 'ground' | 
     if (hanging && !(FORAGE.overripeOnPlant && k.home === 'mound' && f.kind === 'tomato' && f.state === 'overripe')) continue;
     if (!f.present || f.id === o.id || !eatsThing(k, f.kind) || heldByAnyone(s, f)) continue;
     if (f.kind === 'shufflebug' || f.kind === 'goldfish') continue;
+    // (GF step C: what is in the open basket is kept, not dropped: Rob's "picked things in the basket don't" still holds.)
+    if (s.garden?.basket.includes(f.id)) continue;
     const up = hanging || f.on === LOW_SHELF || f.on === HIGH_SHELF || f.on >= 0;
     if ((where === 'up high') !== up || (f.on !== FLOOR && !up)) continue;
     // (Not what another of its kind is carrying.)
     if (s.objects.some((a) => a !== o && a.life?.carrying === f.id)) continue;
     const d = apart(o, f);
-    if (d <= k.sees && d < bestD) {
+    // (GF step C, Rob 11/29: "I love the idea of bugs preferring overripe/rotten food": in sight, a spoiled one comes
+    // first, however far; then the nearest.)
+    const rank = (spoiled(f) ? 0 : k.sees + 1) + d;
+    if (d <= k.sees && rank < bestD) {
       best = f;
-      bestD = d;
+      bestD = rank;
     }
   }
   return best;
@@ -84,7 +108,7 @@ function senses(s: SimState, k: AnimalKind, o: WorldObject, w: Sense): boolean {
     case 'life force':
       return w.is === 'low' ? force < k.life.low : w.is === 'high' ? force > k.life.high : force >= k.life.low && force <= k.life.high;
     case 'food':
-      if (w.none) return !foodSeen(s, k, o, 'ground') && !foodSeen(s, k, o, 'up high') && !(k.eatsFrom === 'store' && moundWhole(s) && (s.garden?.mound.store ?? 0) > 0) && !(k.eatsFrom === 'water' && foodInWater(s));
+      if (w.none) return !foodSeen(s, k, o, 'ground') && !foodSeen(s, k, o, 'up high') && !(k.eatsFrom === 'store' && !patched(k, o) && moundWhole(s) && (s.garden?.mound.store ?? 0) > 0) && !(k.eatsFrom === 'water' && foodInWater(s));
       if (w.where === 'water') return foodInWater(s);
       return !!foodSeen(s, k, o, w.where === 'up high' ? 'up high' : 'ground');
     case 'critter': {
@@ -96,12 +120,15 @@ function senses(s: SimState, k: AnimalKind, o: WorldObject, w: Sense): boolean {
       return living(s).some((c) => apartFrom(c.pet, h.x, h.z) <= w.within);
     }
     case 'home': {
-      const h = homeOf(s, k);
+      const h = baseOf(s, k, o);
       const d = apartFrom(o, h.x, h.z);
       return (w.farther === undefined || d > w.farther) && (w.within === undefined || d <= w.within);
     }
     case 'kin': {
-      const any = animalsOf(s, k).some((a) => a !== o && apart(a, o) <= w.within);
+      // (GF step C: a bug with a patch keeps only to kin on its own ground, so the colony at home doesn't hold it there.)
+      const base = baseOf(s, k, o);
+      const own = (a: WorldObject): boolean => !patched(k, o) || apartFrom(a, base.x, base.z) <= k.range;
+      const any = animalsOf(s, k).some((a) => a !== o && apart(a, o) <= w.within && own(a));
       return w.none ? !any : any;
     }
     case 'carrying':
@@ -113,7 +140,8 @@ function senses(s: SimState, k: AnimalKind, o: WorldObject, w: Sense): boolean {
       return (t < k.life.warmth[0] || t > k.life.warmth[1]) === w.outside;
     }
     case 'store':
-      return (moundWhole(s) && (s.garden?.mound.store ?? 0) > 0) === w.has;
+      // (GF step C: a bug on its own patch doesn't go home to eat: home is only where it carries food.)
+      return (!patched(k, o) && moundWhole(s) && (s.garden?.mound.store ?? 0) > 0) === w.has;
   }
 }
 
@@ -179,7 +207,9 @@ function near(s: SimState, x: number, z: number, r: number): { x: number; z: num
 }
 
 function goalFor(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at home'): { x: number; z: number } {
-  const h = homeOf(s, k);
+  // (GF step C: its own ground, its patch or home; the mound itself only for the store and food carried home.)
+  const h = baseOf(s, k, o);
+  const mound = homeOf(s, k);
   const l = o.life!;
   switch (act) {
     case 'wander':
@@ -189,7 +219,7 @@ function goalFor(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at
       if (k.home === 'mound' && moundWhole(s) && (s.garden?.mound.store ?? 0) < MOUND_DEF.storeMost && !foodSeen(s, k, o, 'ground') && !foodSeen(s, k, o, 'up high') && gardenRandom(s) < FORAGE.chance) return forageSpot(s, k, h);
       return near(s, h.x, h.z, k.home === 'bowl' ? BOWL.r * 0.9 : k.range);
     case 'stay near kin': {
-      const kin = animalsOf(s, k).filter((a) => a !== o && apart(a, o) <= 40);
+      const kin = animalsOf(s, k).filter((a) => a !== o && apart(a, o) <= 40 && (!patched(k, o) || apartFrom(a, h.x, h.z) <= k.range));
       if (!kin.length) return near(s, h.x, h.z, k.range);
       const cx = kin.reduce((t, a) => t + a.x, 0) / kin.length;
       const cz = kin.reduce((t, a) => t + (a.z ?? 0), 0) / kin.length;
@@ -205,7 +235,7 @@ function goalFor(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at
     case 'freeze':
       return k.home === 'bowl' ? { x: h.x, z: h.z } : { x: o.x, z: o.z ?? 0 };
     case 'eat':
-      return k.home === 'bowl' ? near(s, h.x, h.z, BOWL.r * 0.5) : { x: h.x, z: h.z };
+      return k.home === 'bowl' ? near(s, h.x, h.z, BOWL.r * 0.5) : { x: mound.x, z: mound.z };
     case 'pick up':
     case 'climb': {
       const f = foodSeen(s, k, o, act === 'climb' ? 'up high' : 'ground');
@@ -213,12 +243,13 @@ function goalFor(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at
       return f ? { x: f.x, z: f.z ?? 0 } : { x: o.x, z: o.z ?? 0 };
     }
     case 'carry home':
+      return { x: mound.x, z: mound.z };
     case 'rest at home':
       return { x: h.x, z: h.z };
     case 'flee': {
       // (Home, scurrying; at home already, or with no mound to go to, straight away from the critter.)
       if (k.home === 'bowl') return { x: h.x, z: h.z };
-      if (moundWhole(s) && apartFrom(o, h.x, h.z) > MOUND_DEF.holeWithin + 4) return { x: h.x, z: h.z };
+      if ((patched(k, o) || moundWhole(s)) && apartFrom(o, h.x, h.z) > MOUND_DEF.holeWithin + 4) return { x: h.x, z: h.z };
       const n = critterNear(s, o, 60);
       if (!n) return { x: h.x, z: h.z };
       const d = Math.max(1e-6, apart(n.c.pet, o));
@@ -332,9 +363,15 @@ function arrive(s: SimState, k: AnimalKind, o: WorldObject): void {
       const f = (l.carrying ?? -1) >= 0 ? s.objects.find((t) => t.id === l.carrying) : undefined;
       l.carrying = -1;
       if (!f) break;
+      // (GF step C, Rob 11/29: "shuffle bug took bread to its mound but that didn't seem to restore their life force":
+      // home with it, it eats a bite first, its life force filling by `BUG_KEEP.biteMeals`; the rest goes in the store,
+      // as before. A rotten one is `rottenMeals` to the store. Then, if it has a patch, it goes back out to it.)
+      const meals = f.state === 'rotten' && spoiled(f) ? BUG_KEEP.rottenMeals : 1;
+      l.force = Math.min(1, (l.force ?? 0) + k.life.foodGives * BUG_KEEP.biteMeals);
+      noteLiving(s, o, 'ate');
+      consumeThing(s, f);
       if (moundWhole(s) && g.mound.store < MOUND_DEF.storeMost) {
-        consumeThing(s, f);
-        g.mound.store += 1;
+        g.mound.store = Math.min(MOUND_DEF.storeMost, g.mound.store + meals);
         noteLiving(s, o, 'stored food');
       }
       l.actUntil = s.tick;
@@ -385,6 +422,9 @@ function tickAnimal(s: SimState, k: AnimalKind, o: WorldObject): void {
     }
     return;
   }
+  // (GF step C: kept in the basket or the ice box, it stays a rock, and drains.)
+  const kept = k.id === 'shufflebug' ? keptIn(s, o) : null;
+  if (kept) return tickKept(s, k, o, kept);
   tickForce(s, k, o);
   if ((l.force ?? 0) <= 0) {
     die(s, o, k);
@@ -416,7 +456,9 @@ function tickAnimal(s: SimState, k: AnimalKind, o: WorldObject): void {
   decide(s, k, o);
   if (l.act === 'freeze' || (l.act === 'rest at home' && l.goal && apartFrom(o, l.goal.x, l.goal.z) < 0.5)) return;
   const slow = (l.force ?? 0) < k.life.slowBelow ? 0.6 : 1;
-  const speed = k.speed * slow * (l.act === 'flee' ? k.fleeTimes : 1) * (l.phase === 'young' ? 0.8 : 1);
+  // (GF step C: separated, it carries food home slowly, the way ants do.)
+  const laden = l.act === 'carry home' && patched(k, o) ? BUG_KEEP.carrySlow : 1;
+  const speed = k.speed * slow * laden * (l.act === 'flee' ? k.fleeTimes : 1) * (l.phase === 'young' ? 0.8 : 1);
   if (stepToward(s, k, o, speed)) arrive(s, k, o);
   if (k.id === 'shufflebug') fallInBowl(s, o);
 }
@@ -469,11 +511,17 @@ function tickRock(s: SimState, k: AnimalKind, o: WorldObject): boolean {
   const l = o.life!;
   const R = SHUFFLEBUG_ROCK;
   if (heldByAnyone(s, o)) {
+    l.inYourHand = s.youHold === o.id;
     curlUp(s, o);
     // (Put down, it runs once it has waited: "put down, it waits a moment, then runs".)
     const down = s.tick + sec(R.downSec);
     if (l.rock) l.rock = { ...l.rock, peek: down, until: down };
     return true;
+  }
+  // (GF step C: you carried it and put it down: where it landed may be its patch.)
+  if (l.inYourHand) {
+    delete l.inYourHand;
+    takePatch(s, k, o);
   }
   if (!l.rock) {
     const n = critterNear(s, o, R.within);
@@ -493,6 +541,50 @@ function tickRock(s: SimState, k: AnimalKind, o: WorldObject): boolean {
     r.peek = s.tick + sec(1);
   }
   return true;
+}
+
+/**
+ * GF step C: put down by you, a bug far from its mound (`BUG_KEEP.patchFrom` or more) takes where it landed as its patch;
+ * nearer, its patch clears and the mound is home again.
+ */
+export function takePatch(s: SimState, k: AnimalKind, o: WorldObject): void {
+  const l = o.life;
+  if (!l || k.home !== 'mound') return;
+  const m = homeOf(s, k);
+  if (apartFrom(o, m.x, m.z) >= BUG_KEEP.patchFrom) l.patch = { x: o.x, z: o.z ?? 0 };
+  else delete l.patch;
+}
+
+/**
+ * GF step C: a bug kept in the basket or the ice box. It stays a rock (no mind, no moving), with no food and no rest: its
+ * life force drains `BUG_KEEP.basketDrainPerSec`, `iceboxTimes` as fast in the ice box switched on, and it dies there (it
+ * fades by the usual death, LF5; its place in the five is free once it has).
+ */
+function tickKept(s: SimState, k: AnimalKind, o: WorldObject, where: 'basket' | 'icebox'): void {
+  const l = o.life!;
+  const times = where === 'icebox' && iceboxOn(s) ? BUG_KEEP.iceboxTimes : 1;
+  l.force = Math.max(0, (l.force ?? 0) - BUG_KEEP.basketDrainPerSec * times * DT);
+  if (l.force <= 0) {
+    die(s, o, k);
+    return;
+  }
+  const R = SHUFFLEBUG_ROCK;
+  l.rock = { at: l.rock?.at ?? s.tick, peek: s.tick + sec(R.downSec), until: s.tick + sec(R.downSec) };
+  l.act = 'rock';
+  l.carrying = -1;
+  l.target = -1;
+  delete l.goal;
+  if (o.state !== 'rock') setState(o, 'rock');
+}
+
+/**
+ * GF step C: a bug taken out of the basket or the ice box (by you, or a critter's paw putting it down): it runs. By you,
+ * where it lands may be its patch (`takePatch`).
+ */
+export function letOut(s: SimState, o: WorldObject | undefined, byYou: boolean): void {
+  if (o?.kind !== 'shufflebug' || !o.life || o.life.fadesAt !== undefined) return;
+  if (byYou) takePatch(s, SHUFFLEBUG, o);
+  uncurl(s, SHUFFLEBUG, o);
 }
 
 /** It died (LF5): it lies still, then fades. */
@@ -538,7 +630,11 @@ function layEgg(s: SimState, k: AnimalKind, x: number, z: number, what: string):
 }
 
 /** How many of a kind are alive in the place (MP1): live ones and eggs. */
-const popOf = (s: SimState, k: AnimalKind): number => animalsOf(s, k).length + eggsOf(s, k).length;
+const popOf = (s: SimState, k: AnimalKind): number => animalsOf(s, k).length + eggsOf(s, k).length + keptAway(s, k).length;
+
+/** GF step C: a kind's live ones in the ice box (out of the room, but still one of its most, till it fades). */
+const keptAway = (s: SimState, k: AnimalKind): WorldObject[] =>
+  s.objects.filter((o) => o.kind === k.thing && !o.present && o.life?.of === k.id && o.life.fadesAt === undefined && inIcebox(s, o.id));
 
 /** The fish's most: one, or two once the bowl is topped up (MP3). */
 const maxPopOf = (s: SimState, k: AnimalKind): number => (k.id === 'goldfish' ? Math.min(k.maxPop, s.garden?.bowl.level ?? 1) : k.maxPop);
@@ -642,6 +738,8 @@ export function touchedLiving(s: SimState, me: Critter, o: WorldObject, verb?: V
 export function handledByYou(s: SimState, o: WorldObject | undefined, putDown = false): void {
   if (o?.kind !== 'shufflebug' || !o.life) return;
   curlUp(s, o, 'you');
+  // (GF step C: moved in one go, where it landed may be its patch.)
+  if (putDown) takePatch(s, SHUFFLEBUG, o);
   if (putDown && o.life.rock) {
     const down = s.tick + sec(SHUFFLEBUG_ROCK.downSec);
     o.life.rock = { ...o.life.rock, peek: down, until: down };
@@ -662,7 +760,8 @@ export function tickAnimals(s: SimState): void {
     for (const o of s.objects) {
       if (o.life?.of !== k.id) continue;
       if (o.kind === k.egg) tickEgg(s, k, o);
-      else if (o.kind === k.thing && o.present) tickAnimal(s, k, o);
+      // (GF step C: and a bug in the ice box, out of the room, still drains and fades.)
+      else if (o.kind === k.thing && (o.present || inIcebox(s, o.id))) tickAnimal(s, k, o);
     }
     tickBirths(s, k);
   }

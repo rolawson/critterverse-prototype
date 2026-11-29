@@ -135,8 +135,10 @@ function row(kind: PlantKind, x: number, z0: number, z1: number, stages: readonl
 export const PLANTS: readonly PlantSpot[] = [
   ...row('dayflower', 10, 150, 214, PLANT_STAGES.dayflower),
   ...PLANT_STAGES.datulip.map((stage, i) => ({ kind: 'datulip' as const, stage, x: gx(34 + i * 13), z: gz(161) })),
-  { kind: 'rosebush', stage: 'bloom', x: gx(66), z: gz(202) },
-  { kind: 'rosebush', stage: 'buds', x: gx(50), z: gz(210) },
+  // (GF step C: moved aside for the game's fountain and urn, out on this grass now (core/hearth.ts FOUNTAIN_SPOT,
+  // URN_SPOT): one to the fountain's right toward the path, one in front of the urn. Were gx(66), gz(202) and gx(50), gz(210).)
+  { kind: 'rosebush', stage: 'bloom', x: gx(74), z: gz(187) },
+  { kind: 'rosebush', stage: 'buds', x: gx(34), z: gz(213) },
   ...PLANT_STAGES.tomato.map((stage, i) => ({ kind: 'tomato' as const, stage, x: gx(116 + i * 18), z: gz(152) })),
   ...PLANT_STAGES.melon.map((stage, i) => ({ kind: 'melon' as const, stage, x: gx(114 + i * 18), z: gz(182) })),
   ...row('corn', 168, 212, 262, PLANT_STAGES.corn),

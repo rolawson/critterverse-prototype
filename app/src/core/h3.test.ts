@@ -22,7 +22,8 @@ function still(s: SimState): void {
   for (const c of s.critters) {
     c.pet.x = 335;
     c.chem.drives.fill(0.1);
-    c.brain.redecideAt = s.tick + ticks(600);
+    // (GF step C: long enough for the fruit's longer ripening.)
+    c.brain.redecideAt = s.tick + ticks(3000);
   }
 }
 

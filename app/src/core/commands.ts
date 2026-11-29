@@ -2,7 +2,8 @@
 // pressing things. `applyCommand` is the one door; the rest are what each command does to a critter or a thing.
 // (Moving a thing, and holding one up, are in movement.ts.)
 
-import { gardenCommand } from './living/actions.ts';
+import { floorFits, gardenCommand } from './living/actions.ts';
+import { solidsAt } from './solids.ts';
 import { driftDrive, injectPunishment, injectReward, raiseDrive, reduceDrive } from './chemistry.ts';
 import { lowMods } from './low.ts';
 import { CRITTER, otherOf } from './others.ts';
@@ -13,13 +14,13 @@ import { beginAction } from './action.ts';
 import { COME, DELIGHTED, DISTRESS, EAT, FOOD, HURT, LONELINESS, SLEEP, WAIT, WAKE_UP, secToTicks } from './base.ts';
 import { backCryWords, correctWord, cryWordsSaid, quietYelps } from './cries.ts';
 import { eachLiving, forCritter, living, say, scheduleRedecide, selectedCritter, targetOf } from './critters.ts';
-import { holdByHand, homeHere, letGo, movePiece, moveThing } from './movement.ts';
-import { LADDER, UNMOVABLE } from './world.ts';
-import { handledByYou } from './living/animals.ts';
+import { holdByHand, homeHere, letGo, movePiece, moveThing, takenFrom } from './movement.ts';
+import { FLOOR, LADDER, MOVE_BUTTON, UNMOVABLE } from './world.ts';
+import { handledByYou, letOut } from './living/animals.ts';
 import { gongOf, moveGong, ringGong } from './things/gong.ts';
 import { addCritter, sawPatted } from './pair.ts';
 import { endCaution, toldOff } from './caution.ts';
-import { clampRoom, objectOfClass, onSurfaceX, perchOf, putOnFloor, putOnSurface, setDepth, setState, worldGenome } from './room.ts';
+import { clampRoom, objectOfClass, onSurfaceX, perchOf, putOnFloor, putOnSurface, roomDepth, setDepth, setState, solidsOf, worldGenome } from './room.ts';
 import { COMES, dropGesture, noticed, rollGesture, wasSnap } from './gesture.ts';
 import { catchEye, inSight } from './sight.ts';
 import { patWhileAsleep, wordWhileAsleep } from './sleep.ts';
@@ -99,8 +100,9 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       if (typeof c.on === 'boolean') s.seen = c.on;
       break;
     case 'hold':
-      // (GF: the goldfish and the gate can't be lifted; a shuffle bug lifted curls up into a rock.)
-      if (isUnmovable(s, c.id)) break;
+      // (GF: the goldfish and the gate can't be lifted; a shuffle bug lifted curls up into a rock. GF step C: nor the pot,
+      // the plant or the mound: they move by the Move button, `move`.)
+      if (isUnmovable(s, c.id) || byMoveButton(s, c.id)) break;
       holdByHand(s, c.id, c.x, ev, c.z);
       if (s.youHold === c.id) handledByYou(s, s.objects.find((o) => o.id === c.id));
       break;
@@ -121,6 +123,11 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     }
     case 'move':
       if (isUnmovable(s, c.id)) break;
+      // (GF step C: the pot, the plant and the mound, only onto open floor, in one go.)
+      if (byMoveButton(s, c.id)) {
+        if (typeof c.z === 'number') moveHeavy(s, c.id, c.x, c.z, ev);
+        break;
+      }
       moveThing(s, c.id, c.x, c.onto, ev, c.z, c.vx, c.vz);
       handledByYou(s, s.objects.find((o) => o.id === c.id), true);
       break;
@@ -142,7 +149,8 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       // (H2a: you put a thing in the basket, or take one out. H3: the ice box, and each thing's own button takes it out.)
       if (Number.isInteger(c.id)) {
         if (c.put) putInIcebox(s, c.id, ev);
-        else takeFromIcebox(s, c.id, ev);
+        // (GF step C: a shuffle bug taken out runs, and where it lands may be its patch.)
+        else if (takeFromIcebox(s, c.id, ev)) letOut(s, s.objects.find((o) => o.id === c.id), true);
       }
       break;
     case 'pull':
@@ -592,6 +600,33 @@ function handFeed(s: SimState, me: Critter, ev: SimEvent[]): void {
   me.lang.nounTrace[FOOD] = 1;
   me.lang.verbTrace[EAT] = me.genome.lang.verbSalienceActing;
   ev.push({ type: 'handfed', tick: s.tick });
+}
+
+/**
+ * GF step C: does this thing move only by the Move button (world.ts `MOVE_BUTTON`: the pot, the plant, the mound)? In a
+ * room with depth (the 3D page's); in a flat room the plant is dragged along it as before.
+ */
+function byMoveButton(s: SimState, id: number): boolean {
+  const o = s.objects.find((t) => t.id === id);
+  return !!o && MOVE_BUTTON[o.kind] !== undefined && roomDepth(s) > 0;
+}
+
+/**
+ * GF step C: move the pot, the Hearth's plant or the mound (the Move button), onto open floor (`floorFits`, its
+ * `MOVE_BUTTON` round clear of every solid piece, solid thing, fence and critter); else nothing moves. On the floor where
+ * it lands. The mound's bugs' home is the mound, so it moves with it.
+ */
+export function moveHeavy(s: SimState, id: number, x: number, z: number, ev: SimEvent[]): boolean {
+  const o = s.objects.find((t) => t.id === id);
+  const r = o ? MOVE_BUTTON[o.kind] : undefined;
+  if (!o || !o.present || r === undefined || !floorFits(s, x, z, r, solidsAt(solidsOf(s), 'ground'), (t) => t === o)) return false;
+  eachLiving(s, ev, (me) => takenFrom(s, me, o, ev));
+  if (s.youHold === o.id) s.youHold = -1;
+  o.on = FLOOR;
+  o.x = x;
+  o.z = z;
+  homeHere(o);
+  return true;
 }
 
 /** GF: the things you can't pick up or move (world.ts `UNMOVABLE`: the goldfish, the gate). */

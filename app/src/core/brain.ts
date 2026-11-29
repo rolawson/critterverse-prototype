@@ -22,7 +22,9 @@
 //      repeated ones become the pet's lasting opinion.
 
 import type { Genome, InstinctGene } from './genome.ts';
-import type { Critter, Layout, SimState, Tract } from './types.ts';
+import type { Critter, KindName, Layout, SimState, Tract } from './types.ts';
+import { apart } from './place.ts';
+import { objectOfClass } from './room.ts';
 import { CLASSES, DRIVES, STATES, TICK_HZ, VERBS, currentLayout } from './types.ts';
 import { lowMods } from './low.ts';
 import { atEdge } from './room.ts';
@@ -32,6 +34,7 @@ const C = CLASSES.length;
 const D = DRIVES.length;
 const V = VERBS.length;
 const S = STATES.length;
+const HUNGER_D = DRIVES.indexOf('hunger');
 
 /**
  * Where each kind of input cell starts in the attention layer's input list. The last ones (thirteenth pass) say what it
@@ -152,7 +155,39 @@ export function petStateActive(s: SimState, me: Critter, state: string): boolean
   if (state === 'at edge') return atEdge(s, me);
   if (state === 'on floating platform') return me.pet.perch >= 0;
   if (state === 'on high shelf') return me.pet.perch === HIGH_SHELF || me.pet.perch === LADDER;
+  // (GF step C, Rob 11/29: "hungry critters should obviously try eating when presented with an unfamiliar object".)
+  if (state === 'hungry by a new thing') return hungryByNew(s, me);
   return false;
+}
+
+/**
+ * Has it never tried eating this kind (GF step C)? Tried: a bite of it landed (`pet.tasted`), or (a save from before the
+ * list) it learned to expect something of eating it.
+ */
+export function newToMouth(me: Critter, kind: KindName): boolean {
+  return !me.pet.tasted?.includes(kind) && !me.pet.expects[`eat ${kind}`];
+}
+
+/** It tried eating this kind (a bite landed, GF step C): it is no longer new to its mouth. */
+export function tasteOf(me: Critter, kind: KindName): void {
+  const t = me.pet.tasted ?? [];
+  if (!t.includes(kind)) me.pet.tasted = [...t, kind];
+}
+
+/**
+ * GF step C: hungrier than `brain.tryNewAbove`, awake, looking at a thing (not the other critter, not your hand) within
+ * `brain.tryNewWithin` that is new to its mouth. Then the input "is: hungry by a new thing" is on, and its instinct leans
+ * it to try eating it (genome.ts). A food, it eats it and learns it as ever; not a food, it learns that, and once tried
+ * the kind is no longer new, so the lean is gone.
+ */
+export function hungryByNew(s: SimState, me: Critter): boolean {
+  const pet = me.pet;
+  const g = me.genome.brain;
+  // (Startled, a fright or a hurt still with it, it doesn't: `brain.frightHolds`.)
+  if (pet.asleep || pet.attention < 0 || !(me.chem.drives[HUNGER_D] > g.tryNewAbove) || me.chem.punishment > g.frightHolds) return false;
+  const obj = objectOfClass(s, me, pet.attention);
+  if (!obj || obj.kind === 'hand' || obj.kind === 'critter' || !obj.present) return false;
+  return apart(obj, pet) <= g.tryNewWithin && newToMouth(me, obj.kind);
 }
 
 /** How strongly the inputs call for output cell `o`: pushes minus hold-backs. */

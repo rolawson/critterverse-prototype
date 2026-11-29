@@ -110,7 +110,7 @@ describe('PL: growth phases', () => {
     expect(seeds.length).toBeLessThanOrEqual(5);
   });
 
-  it('PL5: tomatoes hang unripe, then ripe, then overripe, then fall and rot; ripeness is a phase of its own', () => {
+  it('PL5: tomatoes hang unripe, then ripe, then overripe, then fall rotten and rot away; ripeness is a phase of its own', () => {
     const s = bare();
     const p = plant(s, TOMATO, vine.x, vine.z!, 'fruiting');
     grow(s, 41);
@@ -119,17 +119,19 @@ describe('PL: growth phases', () => {
     expect(fruit.every((f) => f.life!.stem === p.id && f.state === 'unripe')).toBe(true);
     grow(s, 240);
     expect(fruit[0].state).toBe('ripe');
-    grow(s, 360);
+    // (GF step C: ripe 20 minutes, overripe 10; then it falls, rotten, and is gone 10 minutes later.)
+    grow(s, 1200);
     expect(fruit[0].state).toBe('overripe');
-    grow(s, 240);
+    grow(s, 600);
     expect(fruit[0].life!.stem).toBeUndefined();
-    grow(s, TOMATO.fruit!.rotSec + 1);
-    expect(fruit[0].present).toBe(false);
-    // (All three off it, it flowers again, and fruits again: again and again.)
-    grow(s, 20);
+    expect(fruit[0].state).toBe('rotten');
+    // (All three off it, it flowers again, and fruits again: again and again. GF step C: while the first lies rotten.)
+    grow(s, 45);
     expect(p.life!.phase).toBe('flowering');
     grow(s, 180);
     expect(p.life!.phase).toBe('fruiting');
+    grow(s, TOMATO.fruit!.rotSec + 1 - 225);
+    expect(fruit[0].present).toBe(false);
   });
 
   it('PL6: a ripe tomato picked by tap comes off beside the plant; a critter can take one off by grabbing it', () => {
@@ -223,20 +225,25 @@ describe('the Garden things', () => {
     expect(can.state).toBe('full');
     step(s, [{ type: 'water', x: p.x, z: p.z! }]);
     expect(p.life!.wet).toBeCloseTo(1, 3);
+    // (GF step C: one pour of three.)
+    expect(gardenView(s)?.can?.pours).toBe(2);
+    step(s, [{ type: 'water', x: p.x, z: p.z! }]);
+    step(s, [{ type: 'water', x: p.x, z: p.z! }]);
     expect(can.state).toBe('empty');
     expect(gardenView(s)?.can?.full).toBe(false);
   });
 
-  it('the full can or the urn put down by a plant waters it (PL3: "critters can water plants too")', () => {
+  it('the urn put down by a plant waters it (PL3: "critters can water plants too"); the full can only sets down (GF step C)', () => {
     const s = bare();
     const p = plant(s, TOMATO, vine.x, vine.z!, 'sprout');
     const can = s.objects.find((o) => o.kind === 'can')!;
     can.state = 'full';
     run(s, 2);
+    const wet = p.life!.wet!;
     step(s, [{ type: 'move', id: can.id, x: p.x + 4, z: p.z! }]);
     run(s, 2);
-    expect(p.life!.wet!).toBeGreaterThan(0.99);
-    expect(can.state).toBe('empty');
+    expect(p.life!.wet!).toBeLessThanOrEqual(wet);
+    expect(can.state).toBe('full');
     p.life!.wet = 0;
     const urn = s.objects.find((o) => o.kind === 'urn')!;
     const drinks = s.urn.drinks;
@@ -246,7 +253,7 @@ describe('the Garden things', () => {
     expect(s.urn.drinks).toBe(drinks - 1);
   });
 
-  it('the basket holds 4 picked things, out of sight; a picked flower in a pot keeps and comforts', () => {
+  it('the basket holds 4 picked things, in it (GF step C: an open top, in sight); a picked flower in a pot keeps and comforts', () => {
     const s = bare();
     plant(s, TOMATO, vine.x, vine.z!, 'fruiting');
     grow(s, 50);
@@ -254,7 +261,7 @@ describe('the Garden things', () => {
     const ts = s.objects.filter((o) => o.kind === 'tomato' && o.present);
     for (const t of ts) step(s, [{ type: 'basket', id: t.id, put: true }]);
     expect(gardenView(s)!.basket!.things).toHaveLength(3);
-    expect(ts.every((t) => !t.present)).toBe(true);
+    expect(ts.every((t) => t.present && t.x === basket.x && t.z === basket.z)).toBe(true);
     step(s, [{ type: 'basket', id: ts[0].id, put: false }]);
     expect(ts[0].present).toBe(true);
     expect(Math.abs(ts[0].x - basket.x)).toBeLessThan(6);

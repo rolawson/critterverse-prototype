@@ -9,6 +9,8 @@ import { tickGardenThings } from './things.ts';
 import { BOWL, CLOSED, LIVING_KINDS, type LivingKindId } from './kinds.ts';
 import { bowlSpot } from '../room.ts';
 import { gateOf, type GateState } from './gate.ts';
+import { canPours } from './can.ts';
+import { keptIn } from './animals.ts';
 
 /** The living things' part of a tick: plants, then animals, then the Garden's things (the can, the pots, the bowl). */
 export function tickLiving(s: SimState, ev: SimEvent[] = []): void {
@@ -26,7 +28,10 @@ export interface LivingView {
   of: LivingKindId;
   /** 'plant' (rooted), 'animal', 'fruit', 'part' (a flower or seed head), 'seed' or 'egg'. */
   is: 'plant' | 'animal' | 'fruit' | 'part' | 'seed' | 'egg';
-  /** Its phase: a plant's or a seed's, a fruit's ripeness ('unripe', 'ripe', 'overripe'), an animal's ('egg', 'young', 'adult'). */
+  /**
+   * Its phase: a plant's or a seed's, a fruit's ripeness ('unripe', 'ripe', 'overripe', and GF step C 'rotten':
+   * shrivelled, flatter and darker, for `TOMATO.fruit.rotSec`, then gone), an animal's ('egg', 'young', 'adult').
+   */
   phase: string;
   /** How far through the phase, 0 to 1 (a phase that lasts until something happens: 0). */
   through: number;
@@ -38,7 +43,10 @@ export interface LivingView {
   shape?: string;
   /** Hanging on a plant (its id), not yet picked. */
   stem?: number;
-  /** In the basket, or in the fishbowl's water. Neither: out in the room (or held). */
+  /**
+   * In the basket, or in the fishbowl's water. Neither: out in the room (or held). GF step C: a thing in the basket is in
+   * the room now (the open top), at the basket's spot and level, seen and taken by critters; draw it in the basket.
+   */
   inBasket: boolean;
   inBowl: boolean;
   /** A plant or a seed: how wet its soil is, 0 to 1. */
@@ -75,8 +83,10 @@ export function livingThings(s: SimState): LivingView[] {
     if (k.type === 'plant') {
       if (is === 'fruit') {
         const ph = k.fruit?.phases.find((p) => p.id === l.phase);
-        through = ph && ph.sec > 0 ? Math.min(1, l.sec / ph.sec) : 0;
-        size = l.phase === 'unripe' ? 0.6 : l.phase === 'ripe' ? 1 : 0.9;
+        // (GF step C: rotten lasts `rotSec`, and is smaller, shrivelled.)
+        const phSec = l.phase === 'rotten' ? (k.fruit?.rotSec ?? 0) : (ph?.sec ?? 0);
+        through = phSec > 0 ? Math.min(1, l.sec / phSec) : 0;
+        size = l.phase === 'unripe' ? 0.6 : l.phase === 'ripe' ? 1 : l.phase === 'rotten' ? 0.75 : 0.9;
       } else if (is !== 'part') {
         const ph = k.phases.find((p) => p.id === l.phase);
         through = ph && ph.sec > 0 ? Math.min(1, l.sec / ph.sec) : 0;
@@ -118,8 +128,14 @@ export function gardenView(s: SimState):
   | {
       bowl: { x: number; z: number; up: number; r: number; level: number; levels: number; fed: boolean; food: number[] };
       mound: { id: number; store: number; flat: boolean } | undefined;
-      can: { id: number; full: boolean; filling: number } | undefined;
+      /** GF step C: `pours`, how many pours a full can has left (`GARDEN_THINGS.can.pours` when just filled, 0 empty). */
+      can: { id: number; full: boolean; filling: number; pours: number } | undefined;
       basket: { id: number; things: number[] } | undefined;
+      /**
+       * GF step C: shuffle bugs kept in the basket or the ice box: each a rock, draining (`force`, 0 to 1), `dead` once it
+       * has died (it fades soon after). One in the ice box is out of the room and in no other list.
+       */
+      keptBugs: { id: number; where: 'basket' | 'icebox'; force: number; dead: boolean }[];
       /** The ids of the place's pots, and which have a dayflower in them. */
       pots: { id: number; flower: boolean }[];
       /** GF: the gate in the fence: its id, and open, shut or locked. */
@@ -135,8 +151,12 @@ export function gardenView(s: SimState):
   return {
     bowl: { ...bowlSpot(s), up: BOWL.up, r: BOWL.r, level: g.bowl.level, levels: BOWL.levels, fed: g.bowl.fedUntil > s.tick, food: [...g.bowl.food] },
     mound: mound ? { id: mound.id, store: g.mound.store, flat: mound.state === 'flat' } : undefined,
-    can: can ? { id: can.id, full: can.state === 'full', filling: g.canFill } : undefined,
+    can: can ? { id: can.id, full: can.state === 'full', filling: g.canFill, pours: can.state === 'full' ? canPours(s, can) : 0 } : undefined,
     basket: basket ? { id: basket.id, things: [...g.basket] } : undefined,
+    keptBugs: s.objects.flatMap((o) => {
+      const where = o.kind === 'shufflebug' && o.life ? keptIn(s, o) : null;
+      return where ? [{ id: o.id, where, force: o.life!.force ?? 0, dead: o.life!.fadesAt !== undefined }] : [];
+    }),
     pots: s.objects.filter((o) => o.kind === 'pot').map((o) => ({ id: o.id, flower: o.state === 'flower' })),
     gate: gateView(s),
   };

@@ -97,11 +97,14 @@ export interface PlantPhase {
   picked?: string;
 }
 
-/** A fruit's ripeness, a phase of its own (PL5): unripe, ripe, overripe, then it falls, or rots away once off the plant. */
+/**
+ * A fruit's ripeness, a phase of its own (PL5): unripe, ripe, overripe, then it falls, or rots once off the plant. GF step
+ * C: rotten is a phase you can see ('rotten', `rotSec` long: shrivelled and dark), then it is gone.
+ */
 export interface FruitDef {
   thing: KindName;
   phases: readonly { id: 'unripe' | 'ripe' | 'overripe'; sec: number }[];
-  /** Fallen from the plant (overripe), or picked and gone past overripe, it rots away after this. */
+  /** Past overripe (fallen from the plant, or off it already), it is rotten this long (GF step C), then rots away. */
   rotSec: number;
   /** A fallen fruit that rots on bed soil leaves a seed this often (RP2). */
   seedChance: number;
@@ -288,10 +291,12 @@ export const TOMATO: PlantKind = {
     thing: 'tomato',
     phases: [
       { id: 'unripe', sec: 240 },
-      { id: 'ripe', sec: 360 },
-      { id: 'overripe', sec: 240 },
+      // (GF step C, Rob 11/29: "should take a pretty long time": ripe a day, overripe half a day, rotten half a day, at a
+      // 20-minute day. Were 360, 240 and 120.)
+      { id: 'ripe', sec: 1200 },
+      { id: 'overripe', sec: 600 },
     ],
-    rotSec: 120,
+    rotSec: 600,
     seedChance: 0.3,
     hangR: 3,
     hangUp: 6,
@@ -495,6 +500,29 @@ export const SHUFFLEBUG_ROCK = {
   againSec: 5,
 } as const;
 
+/**
+ * GF step C (Rob, 11/29, note 15: "I should be able to easily separate them like ants. Id also like to be able to basket
+ * them ... Ice boxing--another way to reduce population"; and note 3, the bite at home; and note 12, rotten food).
+ * - `patchFrom`: a bug you carry this far or more from its mound and put down takes where it landed as its patch; put
+ *   down nearer, its patch clears. `carrySlow`: patched, it carries food home at this share of its pace, ant-like.
+ * - `basketDrainPerSec`: kept in the Garden basket it stays a rock, with no food and no rest: its life force drains this
+ *   much a second instead of its upkeep (full to fading in about 10 minutes). `iceboxTimes`: in the ice box switched on,
+ *   this many times as fast (about 3 minutes); switched off, as in the basket.
+ * - `rottenMeals`: a rotten food is this many meals to a bug (the store gets them all); `biteMeals`: what a bug bringing
+ *   food home eats of it on arrival (its life force fills by this many meals), on top of what goes in the store.
+ */
+export const BUG_KEEP = {
+  patchFrom: 40,
+  carrySlow: 0.5,
+  basketDrainPerSec: 1 / 600,
+  iceboxTimes: 3,
+  rottenMeals: 2,
+  biteMeals: 1,
+} as const;
+
+/** GF step C (note 12): overripe or rotten food, a bug's first pick when it forages. */
+export const spoiled = (o: { kind: string; state: string }): boolean => (o.kind === 'tomato' || o.kind === 'fruit') && (o.state === 'overripe' || o.state === 'rotten');
+
 /** Every living kind, by id. */
 export const LIVING_KINDS: Record<LivingKindId, PlantKind | AnimalKind> = {
   tomato: TOMATO,
@@ -527,9 +555,12 @@ export const GARDEN_THINGS = {
   /**
    * GF: poured (let go full), it waters the plants within `WETNESS.wetsWithin`, cools a critter within `pourWithin` (by as
    * much as a cold drink of the fountain's water does: heat.ts `foodHeat`), and puts out a lit torch, a lit candle or the
-   * cauldron's fire (its torch) within `pourWithin`; none of those, it runs out onto the ground. Always empty after.
+   * cauldron's fire (its torch) within `pourWithin`; none of those, it runs out onto the ground. GF step C (Rob 11/29,
+   * note 4): a full can holds `pours` pours, one each time it is poured (the page's hold to pour sends `water`); filled at
+   * the fountain or the barrel, it has all of them again. Poured within `BOWL.catchWithin` of the fishbowl, it tops the
+   * bowl up, as its button does. Let go, it just sets down.
    */
-  can: { fillSec: 10, fillWithin: 10, fillFrom: [{ x: WHIMSY.rainBarrel.x, z: WHIMSY.rainBarrel.z }] as readonly Spot[], pourWithin: 6 },
+  can: { fillSec: 10, fillWithin: 10, fillFrom: [{ x: WHIMSY.rainBarrel.x, z: WHIMSY.rainBarrel.z }] as readonly Spot[], pourWithin: 6, pours: 3 },
   /**
    * GF: the gate in the fence. A critter pushing it while it is shut (not locked) pushes it open, and that is a little fun
    * (`pushFun`, boredom down: so it can learn the push, as it learns any push). Locked, the latch is up out of its reach.

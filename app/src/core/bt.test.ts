@@ -241,7 +241,10 @@ describe('"sleep" taught while it sleeps (the 11/22 plan, change 1)', () => {
   it('asleep, its eyes are shut: what it lay down on fades from its mind', () => {
     const s = asleep(1);
     const at = s.critters[0].pet.attention;
-    run(s, ticks(20));
+    // (GF step C: tired, the things it can sleep on draw its eye harder, so it may lie down with the doll, a shorter sleep:
+    // 12 s, still asleep.)
+    run(s, ticks(12));
+    expect(s.critters[0].pet.asleep).toBe(true);
     expect(s.critters[0].lang.nounTrace[at]).toBeLessThan(0.5);
   });
 });

@@ -7,10 +7,11 @@ import type { SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import { ROOMS } from '../world.ts';
 import { airAt } from '../heat.ts';
-import { setState, worldGenome } from '../room.ts';
+import { footprintOf, insideFootprint, setState, worldGenome } from '../room.ts';
 import { apart } from '../place.ts';
 import { underOpenSky } from '../zones.ts';
 import { growsNow } from '../things/fruit.ts';
+import { iceboxOn, inIcebox } from '../things/icebox.ts';
 import { bedAt } from '../garden.ts';
 import { LIGHTS, PLANT_KINDS, WETNESS, type PhaseNeeds, type PlantKind, type PlantPhase } from './kinds.ts';
 import { bringOut, fromPool, gardenRandom, noteLiving, plantsOf, retire, seedsOf } from './state.ts';
@@ -76,6 +77,8 @@ function spacingOf(a: PlantKind, b: PlantKind | undefined): number {
 export function canRoot(s: SimState, k: PlantKind, x: number, z: number, self?: WorldObject): boolean {
   if (k.soil === 'bed' && !bedAt(x, z)) return false;
   if (k.soil === 'pot') return false;
+  // (GF step C: never under a solid thing standing on the bed's soil, the fountain or the urn out in the flower garden.)
+  if (s.objects.some((o) => { const f = o.present ? footprintOf(s, o) : undefined; return !!f && insideFootprint(o, f, x, z, 0); })) return false;
   const here = { x, z };
   for (const other of PLANT_KINDS) {
     for (const p of plantsOf(s, other)) if (apart(p, here) < spacingOf(k, other)) return false;
@@ -184,8 +187,17 @@ function tickFruit(s: SimState, k: PlantKind, o: WorldObject, dt: number, rates:
   if (l.stem !== undefined && !plant) l.stem = undefined;
   // (Taken off it, by a critter's paw or your hand, or moved: picked, PL6.)
   if (l.stem !== undefined && (heldByAnyone(s, o) || (plant && apart(o, plant) > f.hangR + 3))) pickOff(s, o, s.youHold === o.id ? 'you' : (s.critters.find((c) => c.pet.holding === o.id)?.id ?? 'you'), false);
+  // (GF step C, Rob 11/29: "putting in ice box and taking out should dramatically extend shelf life": in the ice box,
+  // switched on, its clock stands still; taken out, it carries on from where it was.)
+  if (inIcebox(s, o.id) && iceboxOn(s)) return;
   const onPlant = l.stem !== undefined;
   l.sec += dt * (onPlant ? (rates.get(l.stem!) ?? 0) : 1);
+  // (GF step C: rotten, `rotSec`, then it rots away.)
+  if (l.phase === 'rotten') {
+    if (l.sec < f.rotSec || heldByAnyone(s, o)) return;
+    rotAway(s, k, o);
+    return;
+  }
   const i = f.phases.findIndex((p) => p.id === l.phase);
   const ph = f.phases[i];
   if (!ph) return;
@@ -197,14 +209,21 @@ function tickFruit(s: SimState, k: PlantKind, o: WorldObject, dt: number, rates:
     noteLiving(s, o, l.phase);
     return;
   }
-  // (Overripe to its end: on the plant, it falls beside it; off it, it rots away a while later.)
+  // (Overripe to its end: on the plant, it falls beside it; either way it is rotten now, GF step C.)
   if (onPlant) {
     l.stem = undefined;
     o.z = Math.min((o.z ?? 0) + 2, ROOMS[s.room].depth ?? 0);
     noteLiving(s, o, 'fell');
-    return;
   }
-  if (l.sec < ph.sec + f.rotSec || heldByAnyone(s, o)) return;
+  l.phase = 'rotten';
+  l.sec = 0;
+  setState(o, 'rotten');
+  noteLiving(s, o, 'rotten');
+}
+
+/** A rotten fruit's end (GF step C): it rots away; rotting on bed soil, it sometimes leaves a seed (RP2). */
+function rotAway(s: SimState, k: PlantKind, o: WorldObject): void {
+  const f = k.fruit!;
   // (Rotting on bed soil, it sometimes leaves a seed: RP2.)
   const at = { x: o.x, z: o.z ?? 0 };
   const loose = o.present && !heldByAnyone(s, o);
@@ -293,7 +312,8 @@ export function tickPlants(s: SimState, ticks = 1): void {
     if (!l) continue;
     const k = PLANT_KINDS.find((p) => p.id === l.of);
     if (!k) continue;
-    const kept = s.garden.basket.includes(o.id);
+    // (GF step C: a tomato in the ice box ticks too, so switched off it ripens on; switched on, its clock stands still.)
+    const kept = s.garden.basket.includes(o.id) || (o.kind === 'tomato' && inIcebox(s, o.id));
     if (!o.present && !kept) continue;
     if (k.fruit && o.kind === k.fruit.thing) tickFruit(s, k, o, dt, rates);
     else if (o.kind === k.seed) tickSeed(s, k, o, dt);

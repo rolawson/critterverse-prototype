@@ -17,8 +17,8 @@ import { foodHeat, fountainWaterTemp } from './heat.ts';
 import { bowlSpot, fountainRim, solidsOf } from './room.ts';
 import { inAnySolid } from './solids.ts';
 import { apart } from './place.ts';
-import { FENCE, FOUNTAIN_SPOT, OPEN_PATH, PLANT_SPOT, URN_SPOT } from './hearth.ts';
-import { zoneAt, underOpenSky } from './zones.ts';
+import { FENCE, FISHBOWL, FOUNTAIN_SPOT, OPEN_PATH, PLANT_SPOT, URN_SPOT } from './hearth.ts';
+import { underOpenSky } from './zones.ts';
 import { givesOffAll, goesWith, togethers } from './reach.ts';
 import { DAYFLOWER, FOOD_OF, GOLDFISH, SHUFFLEBUG, SHUFFLEBUG_ROCK as ROCK, eatsThing } from './living/kinds.ts';
 import { tickAnimals } from './living/animals.ts';
@@ -393,12 +393,14 @@ describe('GF 5: the watering can', () => {
     expect((ev2.find((e) => e.type === 'poured') as { doused: number[] }).doused).toContain(candle.id);
   });
 
-  it('let go anywhere else, a full can empties onto the ground: a puddle', () => {
+  it('poured anywhere else, a full can runs out onto the ground: a puddle (GF step C: three pours, then empty)', () => {
     const s = hearth();
     const can = full(s);
     away(s);
     const ev = cmd(s, { type: 'water', x: 120, z: 150 });
     expect(ev.find((e) => e.type === 'poured')).toMatchObject({ x: 120, z: 150, puddle: true, wet: false, cooled: [], doused: [] });
+    cmd(s, { type: 'water', x: 120, z: 150 });
+    cmd(s, { type: 'water', x: 120, z: 150 });
     expect(can.state).toBe('empty');
     // (Empty, nothing more happens.)
     expect(cmd(s, { type: 'water', x: 120, z: 150 }).some((e) => e.type === 'poured')).toBe(false);
@@ -406,18 +408,19 @@ describe('GF 5: the watering can', () => {
 });
 
 describe('GF 6: the fountain', () => {
-  it('stands on the courtyard side of the gate, beside the path, three times as wide, with open floor round it', () => {
+  it('stands out in the Garden\'s west field (GF step C), three times as wide, with open floor round it', () => {
     const s = hearth();
     const f = thing(s, 'fountain');
     expect({ x: f.x, z: f.z }).toEqual({ x: FOUNTAIN_SPOT.x, z: FOUNTAIN_SPOT.z });
-    expect(zoneAt(ROOMS.hearth.place!, f.x, f.z!, 'ground')?.id).toBe('courtyard');
-    expect(f.z!).toBeLessThan(FENCE.z);
-    expect(apart(f, { x: FENCE.gate.x, z: FENCE.z })).toBeLessThan(60);
+    // (GF step C, Rob 11/29: "in the open field outside of the garden on the west side": behind the fence, left of the path.)
+    expect(underOpenSky(ROOMS.hearth.place!, f.x, f.z!)).toBe(true);
+    expect(f.z!).toBeGreaterThan(FENCE.z);
+    expect(f.x).toBeLessThan(FENCE.gate.x - 30);
     expect(ROOMS.hearth.footprints?.fountain).toMatchObject({ along: 12, deep: 12 });
     expect(ROOMS.full.footprints).toBeUndefined();
     expect(fountainRim(s)).toBe(8);
     expect(fountainRim(createSim(1, noDeath(), 'full'))).toBe(0);
-    expect(FENCE.z - f.z! - FOUNTAIN_SPOT.half).toBeGreaterThanOrEqual(OPEN_PATH);
+    expect(f.z! - FOUNTAIN_SPOT.half - FENCE.z).toBeGreaterThanOrEqual(OPEN_PATH);
     for (const p of ROOMS.hearth.solids!) {
       for (let a = 0; a < 360; a += 10) {
         const r = FOUNTAIN_SPOT.half + OPEN_PATH - 1;
@@ -484,8 +487,9 @@ describe('GF: old saves', () => {
     const { state, notes } = deserializeWithNotes(json);
     expect(notes.addedThings).toContain('gate');
     expect(gardenView(state)!.gate!.state).toBe('open');
-    expect(state.garden!.bowl.x).toBeUndefined();
-    expect(bowlSpot(state)).toEqual({ x: 91, z: 23 });
+    // (GF step C: the bowl, still at its first spot, goes to its new one, its fish with it.)
+    expect(bowlSpot(state)).toEqual({ x: FISHBOWL.x, z: FISHBOWL.z });
+    expect(animalsOf(state, GOLDFISH).every((o) => apart(o, bowlSpot(state)) <= 4)).toBe(true);
     const f = thing(state, 'fountain');
     expect({ x: f.x, z: f.z }).toEqual({ x: FOUNTAIN_SPOT.x, z: FOUNTAIN_SPOT.z });
     const plant = thing(state, 'plant');

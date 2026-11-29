@@ -72,10 +72,14 @@ export const TREE = { x: 126, z: 12.6, trunk: 7, crownX: 126, crownZ: 42, crownR
 export const FENCE = { z: 169, x0: 4, x1: 248, high: 8, gate: { x: 126, wide: 16 } } as const;
 
 /**
- * The fishbowl on a stump against a pole in the playroom, off every path (Rob, 11/28: "that fishbowl cant block the path").
- * GF: where it starts; the bowl and its stump move as one with the Move button (`GardenState.bowl.x`, `z`).
+ * The fishbowl on a stump (Rob, 11/28: "that fishbowl cant block the path"). GF: where it starts; the bowl and its stump
+ * move as one with the Move button (`GardenState.bowl.x`, `z`). GF step C (Rob, 11/29: "forward, to the right of the
+ * onramp, but still out of the way"): out of the playroom's back, inside the ramp's curve to the right of its band
+ * (polar 135, 50 from the fire), off the walking floor round the fire, the ramp's way on and the path to the gate.
  */
-export const FISHBOWL = { x: 91, z: 23, stand: 6, fish: 2 } as const;
+export const FISHBOWL = { x: 91, z: 119, stand: 6, fish: 2 } as const;
+/** Where the fishbowl started before GF step C (a Hearth saved then with it still there moves it: load.ts). */
+export const OLD_FISHBOWL = { x: 91, z: 23 } as const;
 
 /** The spot at angle `a` (degrees) and radius `r` round the fire (or round another middle). */
 export function polar(a: number, r: number, cx: number = COURT.cx, cz: number = COURT.cz): { x: number; z: number } {
@@ -146,7 +150,14 @@ export function stoneSpot(st: { at: number; r?: number }): { x: number; z: numbe
  * The torch's post (HH, HQ 11/28): an iron post at the fire ring's edge, its bracket `high` up, within the torch's
  * `lightsWithin` of the cauldron in the middle, so a lit torch keeps the fire going. Part of the fire ring's solid shape.
  */
-export const TORCH_POST = { at: 45, r: 11, high: 16, half: 2 } as const;
+export const TORCH_POST = { at: 115, r: 11, high: 16, half: 2 } as const;
+/**
+ * (GF step C, Rob 11/29: "forward, it's too hidden": round to the very front of the fire ring, at 90, between the
+ * cauldron and the gate, nearest the front view; it was at 45, front right, half behind the cauldron's tripod. It stays
+ * at the ring's edge: further out, the torch would be beyond `heat.lightsWithin` of the cauldron and no longer keep it
+ * lit. `OLD_TORCH_POST_AT`: where a Hearth saved before has it, load.ts.)
+ */
+export const OLD_TORCH_POST_AT = 45;
 
 /** The torch post's spot. */
 export function torchPostSpot(): { x: number; z: number } {
@@ -193,27 +204,59 @@ export const WHIMSY_HALF = { stool: 5, gong: 7.2, stump: 4.2, barrel: 4.5, pulle
 export const OPEN_PATH = 24;
 
 /**
- * GF (Rob, 11/29: "the fountain should be on the hearth side of the gate", "near the garden", "urn moves to the
- * fountain"): the Hearth's fountain, out of the pantry, three times as wide (`half` 12 each way, was 4: world.ts
- * `RoomDef.footprints`), beside the path to the gate, about 48 from it, with `OPEN_PATH` of open floor between it and
- * every solid piece of the Hearth and the fence (the gong moved to make room). The urn stands beside it, near enough to
- * fill (`world.fountainFillRange` from its rim), on the side away from the path.
+ * GF step C (Rob, 11/29: "fountain should be in the open field outside of the garden on the west side"): the fountain,
+ * three times as wide (`half` 12 each way: world.ts `RoomDef.footprints`), out on the open grass on the Garden's left
+ * (seen from the front), west of the stepping-stone path, between the flower beds and the apple tree. Critters go through
+ * the gate to drink. The urn stands beside it, near enough to fill (`world.fountainFillRange` from its rim), at its front
+ * right corner: out from behind the apple tree's crown in the front view (on the far side it was hidden), and still off the
+ * stepping stones. No plant takes root under either (living/plants.ts `canRoot`). (GF had it at 158, 133 in the
+ * courtyard beside the path to the gate; before that, in the pantry.)
  */
-export const FOUNTAIN_SPOT = { x: 158, z: 133, half: 12 } as const;
+export const FOUNTAIN_SPOT = { x: 80, z: 248, half: 12 } as const;
+export const URN_SPOT = { x: 92, z: 262 } as const;
 /**
- * GF step B: the gong, a thing now, at the courtyard's front right: clear all round (`OPEN_PATH` from every solid piece
- * and the fence) and in view. Its foot reaches `WHIMSY_HALF.gong` round (its A-frame), its footprint.
+ * GF step B: the gong, a thing now. Its foot reaches `WHIMSY_HALF.gong` round (its A-frame), its footprint. GF step C
+ * (Rob, 11/29: "close to the campfire"): front right of the fire, just off the open floor round it, `OPEN_PATH` clear of
+ * every solid piece, the fence and the path to the gate. (Was 210, 131.)
  */
-export const GONG_SPOT = { x: 210, z: 131 } as const;
-export const URN_SPOT = { x: 174, z: 135 } as const;
+export const GONG_SPOT = { x: 166, z: 122 } as const;
+/**
+ * GF step C (Rob, 11/29, note 16): the platform "outside, between the slide and the garden", at the courtyard's front
+ * right under open sky; the trampoline "near the platform"; the jambox and the lamp "on the platform" (its top holds
+ * things: they stand on it, `along` from its middle). The doll "near the bed", up on the deck; the candle "upstairs, not
+ * near the bed", at the deck's far end short of the slide's mouth; the jack and the ball "near the tree trunk", in the
+ * playroom, the jack (solid) `OPEN_PATH` clear of the trunk.
+ */
+export const PLATFORM_SPOT = { x: 212, z: 128 } as const;
+export const TRAMPOLINE_SPOT = { x: 230, z: 100 } as const;
+export const ON_PLATFORM = { jambox: -8, lamp: 8 } as const;
+export const DOLL_SPOT = { x: 94, z: 42 } as const;
+export const CANDLE_SPOT = { x: 158.7, z: 37.3 } as const;
+export const JACK_SPOT = { x: 91, z: 20 } as const;
+export const BALL_SPOT = { x: 112, z: 28 } as const;
+/**
+ * Where GF step C's things started in the build before it (a Hearth saved then, with a thing still there, moves it to its
+ * new spot: load.ts; a thing the player moved elsewhere stays put). On the floor, but the candle on the deck.
+ */
+export const OLD_STEP_B_SPOTS = {
+  gong: { x: 210, z: 131 },
+  platform: { x: 70, z: 90 },
+  trampoline: { x: 88, z: 56 },
+  jambox: { x: 165, z: 31 },
+  lamp: { x: 175, z: 42 },
+  doll: { x: 98, z: 70 },
+  candle: { x: 92, z: 24 },
+  jack: { x: 154, z: 36 },
+  ball: { x: 106, z: 45 },
+} as const;
 /**
  * GF: the plant (and its fruit, leaves and flower, which start on it), moved off the fountain's spot (it stood at 157,
  * 137) to the courtyard's front right, under open sky, so it still grows as under a window.
  */
 export const PLANT_SPOT = { x: 190, z: 150 } as const;
 /** Where they stood in earlier builds (a Hearth saved then has them there: load.ts moves them to the spots above). */
-export const OLD_FOUNTAIN_SPOTS: readonly { x: number; z: number }[] = [{ x: 196, z: 98 }, { x: 210, z: 131 }];
-export const OLD_URN_SPOTS: readonly { x: number; z: number }[] = [{ x: 176, z: 63 }, { x: 194, z: 135 }];
+export const OLD_FOUNTAIN_SPOTS: readonly { x: number; z: number }[] = [{ x: 196, z: 98 }, { x: 210, z: 131 }, { x: 158, z: 133 }];
+export const OLD_URN_SPOTS: readonly { x: number; z: number }[] = [{ x: 176, z: 63 }, { x: 194, z: 135 }, { x: 174, z: 135 }];
 export const OLD_PLANT_SPOT = { x: 157, z: 137 } as const;
 
 /**

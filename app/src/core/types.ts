@@ -102,7 +102,11 @@ export const FEELINGS: Record<DriveName, string> = {
  * one taken out is listed in RETIRED. FL added being by an edge up there, and which high place it is up on, so that a
  * fall's lesson sticks to that one.
  */
-export const STATES = ['holding', 'asleep', 'on platform', 'at edge', 'on floating platform', 'on high shelf'] as const;
+/**
+ * (GF step C: 'hungry by a new thing': hungrier than `brain.tryNewAbove`, and the thing it looks at is within
+ * `brain.tryNewWithin` and new to its mouth, brain.ts `newToMouth`. Its instinct leans to eat it: a weight, never a push.)
+ */
+export const STATES = ['holding', 'asleep', 'on platform', 'at edge', 'on floating platform', 'on high shelf', 'hungry by a new thing'] as const;
 export type StateName = (typeof STATES)[number];
 
 /** The names every array in a save is laid out by. A save carries its own, so an older one can be upgraded by name. */
@@ -333,6 +337,14 @@ export interface Life {
    */
   rock?: { at: number; peek: number; until: number };
   again?: number;
+  /**
+   * GF step C (Rob, 11/29: "I should be able to easily separate them like ants"): a shuffle bug you carried
+   * `BUG_KEEP.patchFrom` or more from its mound and put down takes where it landed as its patch. It forages, rests and
+   * flees round there, and goes home (slowly) only to carry food back. Missing: its home is the mound (and in old saves).
+   */
+  patch?: { x: number; z: number };
+  /** GF step C: a shuffle bug in your hand last tick (so it knows, put down, that you carried it). Missing: not. */
+  inYourHand?: boolean;
 }
 
 export type ActionPhase = 'approach' | 'act';
@@ -461,6 +473,12 @@ export interface PetState {
    * end, and is given back once the fever ends ("the fever breaks"). 0 when none.
    */
   feverWarmth: number;
+  /**
+   * GF step C (Rob, 11/29: "hungry critters should obviously try eating when presented with an unfamiliar object"): the
+   * kinds it has tried eating, a bite landed, food or not. A kind not here is new to its mouth (brain.ts `newToMouth`).
+   * Missing: none yet (and in saves from before, where what it learned to expect of eating a kind counts too).
+   */
+  tasted?: KindName[];
   /** How many times it has heard the doll squeak. Each squeak frightens it less, and the first makes the doll a comfort. */
   squeaksHeard: number;
   /** The tick the doll last squeaked, or -1. A squeak catches the eye for a little while. */
@@ -858,6 +876,11 @@ export interface GardenState {
   basket: number[];
   /** The watering can: seconds it has stood by the fountain or the barrel toward full. */
   canFill: number;
+  /**
+   * GF step C: pours a full can has left (`GARDEN_THINGS.can.pours` when filled). Missing: a full can has all of them
+   * (and in saves from before).
+   */
+  canPours?: number;
   /** Where the can and the urn last stood, and whether someone held them: put down by a plant, they water it. */
   last: Record<string, { x: number; z: number; held: boolean; /** The critter holding it (its id); missing: you, or nobody. */ by?: number }>;
   /**
@@ -1074,7 +1097,7 @@ type SimEventOf =
   /** A loaf went stale (FD). */
   | { type: 'stale'; tick: number }
   /** The plant dropped a fruit, a fruit went overripe, or an overripe one was gone (H2b, TE14). */
-  | { type: 'fruit'; tick: number; what: 'fell' | 'overripe' | 'gone' }
+  | { type: 'fruit'; tick: number; what: 'fell' | 'overripe' | 'rotten' | 'gone' }
   /** The fan bot blew out a lit candle or the lit torch (H3). */
   | { type: 'blownOut'; tick: number; kind: KindName }
   /**

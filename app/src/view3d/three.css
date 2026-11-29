@@ -491,20 +491,21 @@ body {
 }
 
 /* GF: a tapped fish's or bug's life force: its phase's picture, then a bar that is an outline emptying (no grey fill), on
-   a pale card. Centred under the thing. */
+   a pale card. Centred under the thing. GF step C (Rob, 11/29: "very in-your-face"): thin, a 4 px track with a 1 px
+   border and an 18 x 14 picture, on a smaller card. */
 .lifebar {
   position: absolute;
   left: 0;
   top: 0;
-  width: 128px;
-  height: 30px;
-  margin: -15px 0 0 -64px;
-  padding: 0 8px 0 4px;
+  width: 96px;
+  height: 20px;
+  margin: -10px 0 0 -48px;
+  padding: 0 7px 0 3px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   background: rgba(255, 253, 248, 0.94);
-  border-radius: 15px;
+  border-radius: 10px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
   pointer-events: none;
 }
@@ -515,10 +516,10 @@ body {
 
 .lifebar .track {
   flex: 1;
-  height: 12px;
+  height: 4px;
   box-sizing: border-box;
-  border: 2px solid #2c2320;
-  border-radius: 6px;
+  border: 1px solid #2c2320;
+  border-radius: 2px;
   background: transparent;
   overflow: hidden;
 }
@@ -529,15 +530,16 @@ body {
   background: var(--blue2);
 }
 
-/* GF: on a Mac, a soft light outline round what the pointer is over (no ink, no fill). */
+/* GF: on a Mac, a soft light outline round what the pointer is over (no ink, no fill). GF step C (Rob, 11/29: "too
+   bright"): a 1 px ring at about 35%, with a faint 3 px glow. */
 .hovermark {
   position: absolute;
   left: 0;
   top: 0;
   box-sizing: border-box;
-  border: 2px solid rgba(255, 252, 240, 0.9);
+  border: 1px solid rgba(255, 252, 240, 0.35);
   border-radius: 50%;
-  box-shadow: 0 0 8px 2px rgba(255, 248, 225, 0.55), inset 0 0 8px rgba(255, 248, 225, 0.35);
+  box-shadow: 0 0 3px rgba(255, 248, 225, 0.22);
   pointer-events: none;
 }
 

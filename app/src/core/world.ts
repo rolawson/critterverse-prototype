@@ -9,7 +9,7 @@ import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, Y
 import type { Arc } from './hearth.ts';
 import type { SlideDef } from './hearth.ts';
 import { GARDEN_CLASS_DEFS } from './living/classes.ts';
-import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, slideSolids, stoneSpot, torchPostSpot, whimsySolids, FOUNTAIN_SPOT, GONG_SPOT, PLANT_SPOT, URN_SPOT, WHIMSY_HALF } from './hearth.ts';
+import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, slideSolids, stoneSpot, torchPostSpot, whimsySolids, FOUNTAIN_SPOT, GONG_SPOT, PLANT_SPOT, URN_SPOT, WHIMSY_HALF, BALL_SPOT, CANDLE_SPOT, DOLL_SPOT, JACK_SPOT, ON_PLATFORM, PLATFORM_SPOT, TRAMPOLINE_SPOT } from './hearth.ts';
 import type { RampDef } from './ramp.ts';
 import type { Solid } from './solids.ts';
 import type { Fence } from './fences.ts';
@@ -936,7 +936,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     extras: (g) => [
       slowCureLine(g),
       `it grows on the plant after the flower and falls beside the pot (${g.world.fruitFallSide} steps); there are two, one after the other`,
-      `on the floor it is ripe for ${g.world.fruitRipeSec / 60} minutes, then overripe for ${g.world.fruitRotSec / 60} minutes, then gone; nothing brings it back but the plant`,
+      `on the floor it is ripe for ${g.world.fruitRipeSec / 60} minutes, then overripe for ${g.world.fruitRotSec / 60} minutes, then rotten for ${g.world.fruitRottenSec / 60}, then gone; nothing brings it back but the plant`,
     ],
   },
   // A leaf pulled off the plant (TE): for tea. Raw it is a nibble.
@@ -1010,7 +1010,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     senses: { smell: (g) => g.world.overripeSmell },
     extras: (g) => [
       `eaten, it brings on a fever: for about ${Math.round(g.sick.fever.lastsSec / 60)} minutes its body warms, sore and tired climb ${g.sick.fever.climbs.pain} times as fast and it aches a little; rest helps, a fire makes it last longer`,
-      `left alone, it is gone after ${g.world.fruitRotSec / 60} minutes`,
+      `left alone, it rots after ${g.world.fruitRotSec / 60} minutes and is gone ${g.world.fruitRottenSec / 60} minutes later`,
     ],
   },
   ...GARDEN_CLASS_DEFS,
@@ -1131,11 +1131,12 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   // (H3: the fan bot, off, on where it hangs, or flying.)
   fan: { states: ['off', 'on', 'flying'], classFor: (state) => (state === 'off' ? 'fan bot' : 'turning fan bot') },
   // H2b: the plant's fruit, away until the plant drops it; ripe, then overripe (a different sight to it).
-  fruit: { states: ['ripe', 'overripe'], classFor: (state) => (state === 'overripe' ? 'overripe fruit' : 'fruit'), away: true },
+  // (GF step C: rotten is overripe to a critter: the same sight, the same fever.)
+  fruit: { states: ['ripe', 'overripe', 'rotten'], classFor: (state) => (state === 'overripe' || state === 'rotten' ? 'overripe fruit' : 'fruit'), away: true },
   // GA (core/living/): the plants, by their phases (the tomato plant looks one way to it; the dayflower in flower another);
   // a tomato by its ripeness; the dayflower's picked flower and seed head; a seed. Each pool starts away, in the Hearth only.
   tomatoplant: { states: ['sprout', 'bush', 'flowering', 'fruiting'], classFor: () => 'tomato plant', away: true },
-  tomato: { states: ['unripe', 'ripe', 'overripe'], classFor: (state) => (state === 'ripe' ? 'tomato' : state === 'overripe' ? 'overripe tomato' : 'unripe tomato'), away: true },
+  tomato: { states: ['unripe', 'ripe', 'overripe', 'rotten'], classFor: (state) => (state === 'ripe' ? 'tomato' : state === 'overripe' || state === 'rotten' ? 'overripe tomato' : 'unripe tomato'), away: true },
   dayflower: { states: ['sprout', 'stalk', 'bud', 'flower', 'seed head', 'withers', 'spent'], classFor: (state) => (state === 'flower' ? 'dayflower in flower' : 'dayflower'), away: true },
   bloom: { states: [], classFor: () => 'dayflower bloom', away: true },
   seedhead: { states: [], classFor: () => 'seed head', away: true },
@@ -1336,6 +1337,12 @@ export const RAMP_FOOT_CLEAR = 4;
 
 /** A room's `mat` when it has none (HH, the Hearth since Rob's second play): ends the wrong way round, so no spot is on it. */
 export const NO_MAT: [number, number] = [0, -1];
+
+/**
+ * GF step C: the Hearth's platform is the 10th thing in its list, so its id is 9 (ids are places in the list, sim.ts
+ * `createSim`): the lamp and the jambox stand on it (`on`, a platform's surface id is its own). gfc.test.ts checks it.
+ */
+export const HEARTH_PLATFORM = 9;
 
 export const ROOMS: Record<RoomName, RoomDef> = {
   classic: {
@@ -1559,17 +1566,19 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     footprints: { fountain: { along: FOUNTAIN_SPOT.half, deep: FOUNTAIN_SPOT.half } },
     things: [
       { kind: 'bread', x: 176, z: 112 },
-      { kind: 'ball', x: 106, z: 45 },
+      // (GF step C, Rob 11/29, note 16: new spots, hearth.ts `PLATFORM_SPOT` and the rest. The lamp and the jambox stand on
+      // the platform, the thing at `HEARTH_PLATFORM` in this list: its id.)
+      { kind: 'ball', x: BALL_SPOT.x, z: BALL_SPOT.z },
       { kind: 'bed', x: 76, z: 36, on: HIGH_SHELF },
-      { kind: 'candle', x: 92, z: 24, on: HIGH_SHELF },
-      { kind: 'jack', x: 154, z: 36 },
-      { kind: 'doll', x: 98, z: 70 },
-      { kind: 'lamp', x: 175, z: 42 },
-      { kind: 'trampoline', x: 88, z: 56 },
+      { kind: 'candle', x: CANDLE_SPOT.x, z: CANDLE_SPOT.z, on: HIGH_SHELF },
+      { kind: 'jack', x: JACK_SPOT.x, z: JACK_SPOT.z },
+      { kind: 'doll', x: DOLL_SPOT.x, z: DOLL_SPOT.z, on: HIGH_SHELF },
+      { kind: 'lamp', x: PLATFORM_SPOT.x + ON_PLATFORM.lamp, z: PLATFORM_SPOT.z, on: HEARTH_PLATFORM },
+      { kind: 'trampoline', x: TRAMPOLINE_SPOT.x, z: TRAMPOLINE_SPOT.z },
       { kind: 'hand', x: COURT.cx, z: COURT.cz + 20 },
-      { kind: 'platform', x: 70, z: 90 },
+      { kind: 'platform', x: PLATFORM_SPOT.x, z: PLATFORM_SPOT.z },
       { kind: 'soup', x: COURT.cx + 13, z: COURT.cz },
-      { kind: 'jambox', x: 165, z: 31 },
+      { kind: 'jambox', x: PLATFORM_SPOT.x + ON_PLATFORM.jambox, z: PLATFORM_SPOT.z, on: HEARTH_PLATFORM },
       { kind: 'plant', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
       // (GF: the urn stands beside the fountain, by the gate: their working pair.)
       { kind: 'urn', x: URN_SPOT.x, z: URN_SPOT.z },
@@ -1696,7 +1705,8 @@ export function canGoOnPlatform(kind: KindName): boolean {
 /** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */
 export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack', 'doll', 'urn', 'bread', 'fruit', 'leaf', 'flower',
   // (GA, GB: what a living thing gives, and the Garden's small things: L3, "the small ones (seeds, eggs, picked fruit)".)
-  'tomato', 'bloom', 'seedhead', 'seed', 'egg', 'can', 'basket', 'pot',
+  // (GF step C, note 13: no longer the pot: it moves by the Move button, `MOVE_BUTTON`.)
+  'tomato', 'bloom', 'seedhead', 'seed', 'egg', 'can', 'basket',
   // (GF: a shuffle bug too, which curls up into a rock while it is carried.)
   'shufflebug'];
 
@@ -1704,6 +1714,15 @@ export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack',
 export const UNMOVABLE: readonly KindName[] = ['goldfish', 'gate',
   // (GF step B: the gong is heavy: the Move button moves it, `moveGong`, not your hand.)
   'gong'];
+
+/**
+ * GF step C (Rob, 11/29, note 13: "moving a plant or bug mound should require the move button, like moving furniture"):
+ * the things that move only by the `move` command (the page's Move button), onto open floor this far round, never picked
+ * up by your hand (`hold`) or carried by a critter: the flower pot, the Hearth's fruit plant and the mound (its bugs' home
+ * goes with it). The tomato plants and the dayflowers in the beds stay rooted. (In a room with depth: in a flat room the
+ * plant is still dragged along it, commands.ts `byMoveButton`.)
+ */
+export const MOVE_BUTTON: Partial<Record<KindName, number>> = { pot: 3, plant: 3, mound: 6 };
 
 /** GF: what a critter's drink from the fountain says (its own note, so getting used to it is counted apart from the urn's). */
 export const FOUNTAIN_DRINK = 'drank from the fountain (cold and refreshing)';

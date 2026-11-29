@@ -43,7 +43,63 @@ interface GardenItem {
   label: string;
   icon: GardenIcon;
 }
-type GardenIcon = 'unripe' | 'ripe' | 'overripe' | 'bloom' | 'seedbag' | 'seed' | 'egg' | 'food' | 'topup' | 'push' | 'gateAjar' | 'gateShut' | 'lockShut' | 'lockOpen' | 'ring';
+type GardenIcon = 'unripe' | 'ripe' | 'overripe' | 'rotten' | 'bloom' | 'seedbag' | 'seed' | 'egg' | 'bread' | 'fruit' | 'fruitOver' | 'fruitRotten' | 'rock' | 'leaf' | 'flower' | 'food' | 'topup' | 'push' | 'gateAjar' | 'gateShut' | 'lockShut' | 'lockOpen' | 'ring';
+
+/**
+ * A food's or a Garden thing's own small picture (GF step C, Rob's note 14), the same in the Garden basket and the ice box:
+ * each told from the others by its shape. Null for a thing with none (the ice box draws those from the flat page).
+ */
+function thingIcon(t: SimState['objects'][number]): GardenIcon | null {
+  switch (t.kind) {
+    case 'tomato':
+      return t.life?.phase === 'ripe' ? 'ripe' : t.life?.phase === 'overripe' ? 'overripe' : t.life?.phase === 'rotten' || t.state === 'rotten' ? 'rotten' : 'unripe';
+    case 'bloom':
+      return 'bloom';
+    case 'seedhead':
+      return 'seedbag';
+    case 'egg':
+      return 'egg';
+    case 'seed':
+      return 'seed';
+    case 'bread':
+      return 'bread';
+    case 'fruit':
+      return t.state === 'overripe' ? 'fruitOver' : t.state === 'rotten' ? 'fruitRotten' : 'fruit';
+    case 'shufflebug':
+      // (GF step C, note 15: a bug kept in the basket or the ice box is curled up into its rock.)
+      return 'rock';
+    case 'leaf':
+      return 'leaf';
+    case 'flower':
+      return 'flower';
+    default:
+      return null;
+  }
+}
+
+// The flat page's own colours for these (view/render/sources.ts, fruit.ts, garden.ts keep theirs to themselves).
+const CRUST = '#bb7a3e';
+const CRUMB = '#efdcb8';
+const PLUM = '#5b5fa6';
+const PLUM_OVER = '#3a3042';
+const PLUM_FLESH = '#c99a52';
+const STALK = '#5e4630';
+const LEAF_GREEN = '#62905a';
+const FLOWER_PETAL = '#e7b25a';
+// (The bug's shell and its rim, mock3d/animals.ts.)
+const SHELL = '#3d78c6';
+const SHELL_DEEP = '#24467e';
+
+/** A puckered outline: an ellipse whose edge goes in and out `folds` times by `deep` (a shrivelled thing's). */
+function puckered(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, folds: number, deep: number): void {
+  ctx.beginPath();
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    const k = 1 + deep * Math.sin(a * folds);
+    ctx[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k);
+  }
+  ctx.closePath();
+}
 
 /** The Garden's buttons for the open thing (GA, GB): pick what hangs on a plant, take a thing out of the basket, feed the
  *  fish or top up its bowl, push the mound. Empty for anything else. */
@@ -52,7 +108,7 @@ function gardenItems(state: SimState, openId: number): GardenItem[] {
   if (!g) return [];
   const o = state.objects.find((t) => t.id === openId);
   const out: GardenItem[] = [];
-  const iconOf = (t: SimState['objects'][number]): GardenIcon => (t.kind === 'tomato' ? (t.life?.phase === 'ripe' ? 'ripe' : t.life?.phase === 'overripe' ? 'overripe' : 'unripe') : t.kind === 'bloom' ? 'bloom' : t.kind === 'seedhead' ? 'seedbag' : t.kind === 'egg' ? 'egg' : 'seed');
+  const iconOf = (t: SimState['objects'][number]): GardenIcon => thingIcon(t) ?? 'seed';
   // A plant: what can be picked off it now (ripe or overripe fruit, its flower, its seed head).
   if (o && (o.kind === 'tomatoplant' || o.kind === 'dayflower')) {
     for (const t of state.objects) {
@@ -149,6 +205,70 @@ function drawGardenIcon(ctx: CanvasRenderingContext2D, x: number, y: number, ico
       blob(x + 2, y + 1, 6, 2.2, C.flesh);
       calyx(x - 4, y - 1, 6, true);
       break;
+    case 'rotten': {
+      // GF step C (note 12): shrivelled flat, smaller than the overripe one, its edge puckered all round, darkest, creased;
+      // no split; its calyx three shrunken wisps lying flat.
+      ctx.fillStyle = C.rotten;
+      puckered(ctx, x, y + 6, 11, 5.5, 8, 0.07);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 1;
+      for (const dx of [-5, 0, 5]) {
+        ctx.beginPath();
+        ctx.moveTo(x + dx - 1.5, y + 2.5);
+        ctx.quadraticCurveTo(x + dx + 1, y + 6, x + dx - 0.5, y + 9.5);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#8a8a4c';
+      for (const a of [-2.6, -1.6, -0.5]) {
+        ctx.beginPath();
+        ctx.ellipse(x + Math.cos(a) * 4, y + 1 + Math.sin(a) * 1.5, 3.2, 1, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'fruitRotten': {
+      // GF step C (note 12): the plum shrivelled like a prune: small, round-ish, deeply wrinkled, darkest, a short stub
+      // of stalk and no leaf. (The rotten tomato beside it is a flat pancake with wisps.)
+      ctx.fillStyle = '#211b26';
+      puckered(ctx, x, y + 4, 8.5, 7.5, 6, 0.06);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 1;
+      for (const [dx, dy, a] of [[-3, 1, 0.6], [2.5, 5, -0.4], [-1, 8, 0.2]] as const) {
+        ctx.beginPath();
+        ctx.ellipse(x + dx, y + dy, 3.5, 1.2, a, Math.PI, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = STALK;
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 2.5);
+      ctx.lineTo(x + 2.5, y - 5.5);
+      ctx.stroke();
+      break;
+    }
+    case 'rock': {
+      // GF step C (note 15): a shuffle bug curled into its rock: a smooth wide dome sat flat on its deep rim, a soft ridge
+      // down its back, a shine at the upper left. No head, legs or feelers.
+      ctx.fillStyle = SHELL_DEEP;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 8, 13.5, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = SHELL;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 8, 13, 15, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 6.5);
+      ctx.quadraticCurveTo(x + 1.5, y + 1, x, y + 7.5);
+      ctx.stroke();
+      shine(x - 5, y - 2, 6, 0.55);
+      break;
+    }
     case 'bloom': {
       ctx.fillStyle = C.petal;
       for (let i = 0; i < 12; i++) {
@@ -180,6 +300,138 @@ function drawGardenIcon(ctx: CanvasRenderingContext2D, x: number, y: number, ico
       blob(x, y + 1, 8, 10, '#e2efe6');
       shine(x - 3, y - 4, 5, 0.7);
       break;
+    case 'bread': {
+      // A loaf: long and low, flat underneath, its top domed, three pale scores across the crust.
+      ctx.fillStyle = CRUST;
+      ctx.beginPath();
+      ctx.moveTo(x - 15, y + 8);
+      ctx.lineTo(x - 15, y + 1);
+      ctx.bezierCurveTo(x - 15, y - 10, x + 15, y - 10, x + 15, y + 1);
+      ctx.lineTo(x + 15, y + 8);
+      ctx.quadraticCurveTo(x + 15, y + 10, x + 13, y + 10);
+      ctx.lineTo(x - 13, y + 10);
+      ctx.quadraticCurveTo(x - 15, y + 10, x - 15, y + 8);
+      ctx.fill();
+      ctx.strokeStyle = CRUMB;
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      for (const dx of [-7, 0, 7]) {
+        ctx.beginPath();
+        ctx.moveTo(x + dx - 2.5, y - 1);
+        ctx.lineTo(x + dx + 2.5, y - 5.5);
+        ctx.stroke();
+      }
+      shine(x - 7, y - 5, 6, 0.4);
+      break;
+    }
+    case 'fruit':
+    case 'fruitOver': {
+      // The plant's plum: round and a little tall, a seam down it, a straight stalk and one leaf to the side. Overripe it
+      // slumps low and wide, splits on top, its stalk bends over and its leaf hangs (as on the flat page).
+      const over = icon === 'fruitOver';
+      if (over) {
+        // (Sagging but still round, not flat like the overripe tomato: its edge wrinkled in and out, a crease across it.)
+        ctx.fillStyle = PLUM_OVER;
+        ctx.beginPath();
+        for (let i = 0; i <= 40; i++) {
+          const a = (i / 40) * Math.PI * 2;
+          const wob = 1 + 0.08 * Math.sin(a * 9);
+          const sag = Math.sin(a) > 0 ? 1 + 0.15 * Math.sin(a) : 1;
+          ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * 11 * wob * sag, y + 5 + Math.sin(a) * 8.5 * wob);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x - 8, y + 7);
+        ctx.quadraticCurveTo(x, y + 10, x + 8, y + 6);
+        ctx.stroke();
+        blob(x + 1, y - 1.5, 4.5, 1.6, PLUM_FLESH);
+      } else {
+        blob(x, y + 3, 10.5, 11, PLUM);
+        ctx.strokeStyle = 'rgba(20,18,40,0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x + 1, y - 7);
+        ctx.quadraticCurveTo(x + 4, y + 3, x + 1, y + 13);
+        ctx.stroke();
+        shine(x - 4, y - 2, 5, 0.6);
+      }
+      ctx.strokeStyle = STALK;
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (over) {
+        ctx.moveTo(x - 1, y - 3);
+        ctx.quadraticCurveTo(x - 2, y - 9, x - 8, y - 7);
+      } else {
+        ctx.moveTo(x, y - 7);
+        ctx.lineTo(x + 1, y - 13);
+      }
+      ctx.stroke();
+      ctx.fillStyle = over ? '#8a6c46' : LEAF_GREEN;
+      ctx.beginPath();
+      if (over) ctx.ellipse(x - 10, y - 4, 4, 1.8, 1.1, 0, Math.PI * 2);
+      else ctx.ellipse(x + 6, y - 12, 5.5, 2.4, -0.45, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'leaf': {
+      // One leaf, pointed at both ends, lying across from lower left to upper right, its stalk and a paler midrib.
+      ctx.save();
+      ctx.translate(x + 1, y);
+      ctx.rotate(-0.6);
+      ctx.fillStyle = LEAF_GREEN;
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.quadraticCurveTo(0, -11, 14, 0);
+      ctx.quadraticCurveTo(0, 11, -12, 0);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,240,0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-11, 0);
+      ctx.lineTo(12, 0);
+      ctx.stroke();
+      ctx.strokeStyle = STALK;
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(-17, 1.5);
+      ctx.stroke();
+      ctx.restore();
+      shine(x - 3, y - 3, 5, 0.25);
+      break;
+    }
+    case 'flower': {
+      // A picked flower: a long stem slanting down to the lower left with one small leaf on it, a small five-petal head
+      // at its top right (smaller and fewer-petalled than the dayflower's bloom, and on its stem).
+      const hx = x + 6;
+      const hy = y - 6;
+      ctx.strokeStyle = LEAF_GREEN;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x - 14, y + 14);
+      ctx.quadraticCurveTo(x - 4, y + 6, hx, hy);
+      ctx.stroke();
+      ctx.fillStyle = LEAF_GREEN;
+      ctx.beginPath();
+      ctx.ellipse(x - 9, y + 6, 4.5, 2, -1.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = FLOWER_PETAL;
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+        ctx.beginPath();
+        ctx.ellipse(hx + Math.cos(a) * 5, hy + Math.sin(a) * 5, 4, 3, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      blob(hx, hy, 3, 3, '#6f4a2c');
+      shine(hx - 2, hy - 2, 3, 0.3);
+      break;
+    }
     case 'food': {
       // The fish food: flakes falling onto the water's top (a soft wave), a little fish under it.
       ctx.fillStyle = '#8fc6dc';
@@ -459,13 +711,15 @@ export function makeItemButtons(taps: HTMLElement, send: (c: Command) => void, s
       const y = Math.max(half, at.top - UP);
       things.forEach((o, i) => {
         const s = slot(i);
-        const key = `${o.id}:${o.kind}:${o.state}`;
+        const key = `${o.id}:${o.kind}:${o.state}:${thingIcon(o) ?? ''}`;
         if (s.key !== key) {
           s.key = key;
           s.id = o.id;
           const name = (THING_NAMES[o.kind] ?? o.kind).replace(/^(Bowl of |Glass urn of |Loaf of )/, (m) => m.toLowerCase());
           s.button.setAttribute('aria-label', pull ? (o.kind === 'flower' ? 'Pull off the flower' : 'Pull off a leaf') : `Take out the ${name.charAt(0).toLowerCase()}${name.slice(1)}`);
-          draw(s, state, o, time);
+          const icon = thingIcon(o);
+          if (icon) drawGarden(s, icon);
+          else draw(s, state, o, time);
         }
         s.id = o.id;
         s.cmd = null;
@@ -497,5 +751,5 @@ export function lifeBarHtml(kind: string, phase: string, force: number): string 
       : `<g transform="${t}"><g stroke="#3fb2a6" stroke-width="1.8" stroke-linecap="round"><path d="M-6 3 L-9 7 M0 4 L0 8 M6 3 L9 7"/></g><path d="M-10 4 A10 9 0 0 1 10 4 Z" fill="${body}"/><circle cx="9" cy="1" r="3" fill="#24467e"/><path d="M10 -1 L13 -6 M8 -1.5 L9.5 -7" stroke="#e2b23c" stroke-width="1.4" stroke-linecap="round"/></g>`;
   }
   const label = `${fish ? 'Goldfish' : 'Shuffle bug'}, ${phase}: life force ${Math.round(f * 100)} of 100`;
-  return `<svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true">${pic}</svg><span class="track" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(f * 100)}"><span class="fill" style="width:${(f * 100).toFixed(1)}%"></span></span>`;
+  return `<svg viewBox="0 0 28 22" width="18" height="14" aria-hidden="true">${pic}</svg><span class="track" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(f * 100)}"><span class="fill" style="width:${(f * 100).toFixed(1)}%"></span></span>`;
 }

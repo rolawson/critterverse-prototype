@@ -40,6 +40,8 @@ const NOT_FEELINGS = [
   // (H2b: where and when the fruit falls, ripens and goes; the fountain's water's warmth; how a fever's clock runs, how
   // warm it makes it, how it walks and how much less it does. A fever changes feelings by its ache and its climbs.)
   'world.fruitFallSide', 'world.fruitRipeSec', 'world.fruitRotSec', 'heat.fountainWater',
+  // (GF step C: how long a fallen fruit is rotten before it is gone.)
+  'world.fruitRottenSec',
   // (11/22: how fast a warm thing or the bed warms a cold body and how far, how the cauldron heats and cools, and how far
   // each light widens its sight: temperature and sight, not a feeling. Warm bread's comfort is read: balance.ts.)
   'heat.warmPerSec', 'heat.warmFull', 'heat.warmUpTo', 'heat.bedBlanket', 'heat.cauldronHeatSec', 'heat.cauldronCoolHalfSec',
