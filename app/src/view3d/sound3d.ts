@@ -1,117 +1,121 @@
-// Sound for the 3D room (pass 3D, slice 7; Rob, 11/27: "yes build sound").
-//
-// The flat game's own two sounds, made on the spot with no sound files: the jambox's tune, over and over while it plays,
-// and the doll's squeak. The notes and the shapes of the sounds are the flat game's (view/main.ts), copied here so the
-// flat page is left as it is while the 3D page is a test beside it. When 3D is merged, both pages should play from one
-// file.
+// Sound for the 3D page (SN, objects only: Rob, 11/28). The flat game's own sounds, from the one engine (sound/game.ts):
+// the same cues for what just happened, the same loops for the room (the jambox, the fountain, fire, the cauldron, the
+// hums), in the versions and with the sliders Rob kept on the sound board (sounds.json). This page only says where a
+// place in the room is for the player (its `Ear`), from the camera: left or right of the middle of the picture, and
+// farther the more it is off to a side, as the flat game's middle of the window. The Room and the Hearth both.
 //
 // Browsers (Safari on a phone most of all) only let a page make sound once the player has touched it, from inside that
-// touch. So `unlock` is called at the first press anywhere on the page, and anything before that is silent.
+// touch. So `unlock` is called at every press anywhere on the page, and anything before the first is silent.
+//
+// Also here, so main.ts only makes the sound and hands it each frame: the Sound fold's switches (shared with the flat
+// game, in this browser), quiet while the page is put away, and turned down while the microphone listens.
 
-/** The tune: each note's pitch (Hz) and length (seconds). */
-const TUNE: [number, number][] = [
-  [523.25, 0.3], [659.25, 0.3], [783.99, 0.3], [659.25, 0.3], [698.46, 0.45], [587.33, 0.3], [523.25, 0.6],
-  [392.0, 0.3], [440.0, 0.3], [523.25, 0.3], [587.33, 0.3], [659.25, 0.6], [523.25, 0.6],
-];
-const PHRASE_MS = TUNE.reduce((a, [, len]) => a + len, 0) * 1000;
+import { Vector3 } from 'three';
+import type { Camera } from 'three';
+import soundPicks from '../../sounds.json';
+import { GROUPS, SHOWN_GROUPS, createGameSound } from '../sound/game.ts';
+import type { Ear, Group, Switches } from '../sound/game.ts';
+import type { Frame } from '../view/client.ts';
+import { roomToPx } from '../view/render/stage.ts';
+import { onMicChange } from '../view/voice.ts';
+
+/** The flat game's own key: one set of switches for both pages in a browser. */
+const SOUND_KEY = 'critters.sound.v1';
+/** The 3D page's units: 50 of the flat game's pixels each (room3d.ts and main.ts). */
+const PX = 50;
+
+function savedSwitches(): Partial<Switches> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(SOUND_KEY) ?? '{}');
+    return raw && typeof raw === 'object' ? (raw as Partial<Switches>) : {};
+  } catch {
+    return {};
+  }
+}
+
+const LABELS: Record<Group, string> = {
+  voices: 'Critter voices',
+  things: 'Things: what they do, and how they land',
+  room: 'The room: the fountain, the jambox, fire and hums',
+};
 
 export interface Sound3D {
-  /** Call from inside a press: switches sound on where the browser was holding it back. */
-  unlock(): void;
-  /** Keep the tune in step with the game: playing while `want`, silent otherwise. Call often; it only acts on a change. */
-  tune(want: boolean): void;
-  squeak(): void;
-  /** Whether the browser is letting sound out yet. */
-  ready(): boolean;
+  /**
+   * Every frame: play what just happened and keep the loops in step, placed by where the camera stands. `depth` is how
+   * far from the back the camera looks (units), where a sound is taken to be; `quiet` plays nothing (paused, the lab).
+   */
+  frame(f: Frame, camera: Camera, depth: number, quiet: boolean): void;
 }
 
 export function makeSound(): Sound3D {
-  let audio: AudioContext | null = null;
-  let timer = 0;
-  /** The notes of the phrase now scheduled, and when (audio time) it ends. A new phrase never starts before that. */
-  let notes: OscillatorNode[] = [];
-  let phraseEnd = 0;
-  const ready = (): boolean => !!audio && audio.state === 'running';
+  const sound = createGameSound(soundPicks, savedSwitches());
+  // (Rob, 11/27: heard on the Mac and not on his iPhone. iPhones count the end of a touch, not its start, as the
+  // player's own act, so it is switched on there too: a guess, not checked on a phone. The ring switch also silences it.)
+  for (const on of ['pointerdown', 'touchend', 'click'] as const) document.addEventListener(on, () => sound.unlock(), { capture: true });
+  onMicChange((on) => sound.listening(on));
+  // (For checking, as on the flat page: `critterSound.recent()`.)
+  (window as unknown as { critterSound?: unknown }).critterSound = sound;
+  // Put away, the page draws no frames: the loops stop now, and start again with the next frame.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) sound.room(null, () => ({ pan: 0, dist: 0 }), true);
+  });
 
-  function phrase(): void {
-    if (!audio || !ready()) return;
-    try {
-      let t = Math.max(audio.currentTime + 0.05, phraseEnd);
-      notes = notes.filter((o) => o.context.currentTime < phraseEnd);
-      for (const [freq, len] of TUNE) {
-        const osc = audio.createOscillator();
-        const gain = audio.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.0001, t);
-        gain.gain.exponentialRampToValueAtTime(0.035, t + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + len * 0.9);
-        osc.connect(gain).connect(audio.destination);
-        osc.start(t);
-        osc.stop(t + len);
-        notes.push(osc);
-        t += len;
-      }
-      phraseEnd = t;
-    } catch {
-      // No sound here: the notes over the jambox still show it playing.
-    }
-  }
-  function stop(): void {
-    window.clearInterval(timer);
-    timer = 0;
-    // Silence what is already scheduled too (turned off, or the page put away, mid-phrase).
-    for (const osc of notes) {
-      try {
-        osc.stop();
-      } catch {
-        // Already over.
-      }
-    }
-    notes = [];
-    phraseEnd = 0;
-  }
+  const spot = new Vector3();
+  let view: Camera | null = null;
+  let deep = 0;
+  const ear: Ear = (x) => {
+    if (!view) return { pan: 0, dist: 0.12 };
+    const off = spot.set(roomToPx(x) / PX, 0, deep).project(view).x;
+    return { pan: Math.min(1, Math.max(-1, off * 0.8)), dist: Math.min(1, 0.12 + Math.abs(off) * 0.3) };
+  };
+  let last: Frame['state'] | null = null;
+  let lastQuiet = true;
+
+  mountFold(sound, () => sound.room(last, ear, lastQuiet));
 
   return {
-    ready,
-    unlock(): void {
-      try {
-        audio ??= new AudioContext();
-        if (audio.state === 'suspended') void audio.resume();
-      } catch {
-        // No sound in this browser.
-      }
-    },
-    tune(want: boolean): void {
-      if (!want) {
-        if (timer) stop();
-        return;
-      }
-      // (Already playing; or not yet allowed to: it starts at the first tick after the first touch.)
-      if (timer || !ready()) return;
-      phrase();
-      timer = window.setInterval(phrase, PHRASE_MS);
-    },
-    squeak(): void {
-      if (!audio || !ready()) return;
-      try {
-        // A short rising chirp.
-        const t = audio.currentTime;
-        const osc = audio.createOscillator();
-        const gain = audio.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(900, t);
-        osc.frequency.exponentialRampToValueAtTime(1700, t + 0.08);
-        osc.frequency.exponentialRampToValueAtTime(1200, t + 0.16);
-        gain.gain.setValueAtTime(0.0001, t);
-        gain.gain.exponentialRampToValueAtTime(0.12, t + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-        osc.connect(gain).connect(audio.destination);
-        osc.start(t);
-        osc.stop(t + 0.22);
-      } catch {
-        // No sound here: the picture still shows it squeezed.
-      }
+    frame(f, camera, depth, quiet) {
+      view = camera;
+      deep = depth;
+      last = f.state;
+      lastQuiet = quiet || document.hidden;
+      if (f.events.length) sound.hear(f.events, f.state, ear, lastQuiet);
+      sound.room(f.state, ear, lastQuiet);
     },
   };
+}
+
+/** The Sound fold, in the side panel's settings beside the harm dial: the switches the flat game shows. */
+function mountFold(sound: ReturnType<typeof createGameSound>, sync: () => void): void {
+  const lane = document.getElementById('lane-records');
+  if (!lane) return;
+  const fold = document.createElement('details');
+  fold.className = 'fold';
+  fold.id = 'recsoundfold';
+  fold.innerHTML = '<summary class="foldhead"><b>Sound</b><span class="chev" aria-hidden="true"></span></summary><div class="foldbody"><p class="taught-note">What the game plays, in this browser only (the flat game’s switches are the same ones). A phone’s ring switch may silence all of it.</p></div>';
+  const body = fold.querySelector('.foldbody')!;
+  for (const group of GROUPS) {
+    if (!SHOWN_GROUPS.includes(group)) continue;
+    const row = document.createElement('label');
+    row.className = 'switch small';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.id = `recsound-${group}`;
+    box.checked = sound.switches()[group];
+    row.append(box, ` ${LABELS[group]}`);
+    body.append(row);
+    box.addEventListener('change', () => {
+      sound.set(group, box.checked);
+      // (Only the switches shown are saved: a "voices" saved before is kept as it was.)
+      const keep = savedSwitches();
+      for (const g of SHOWN_GROUPS) keep[g] = sound.switches()[g];
+      try {
+        localStorage.setItem(SOUND_KEY, JSON.stringify(keep));
+      } catch {
+        // Storage is unavailable: the switch holds until the page closes.
+      }
+      sync();
+    });
+  }
+  lane.insertBefore(fold, document.getElementById('recharmfold'));
 }

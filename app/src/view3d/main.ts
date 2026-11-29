@@ -312,13 +312,8 @@ function start(): void {
     };
   }
 
-  // Sound (the flat game's own: the jambox's tune and the doll's squeak). Browsers only let it out after a touch, so
-  // it is switched on at the first press anywhere on the page.
+  // Sound (SN): the flat game's own, from the one engine, placed by the camera; unlocked by a touch (sound3d.ts).
   const sound = makeSound();
-  // (Rob, 11/27: he hears it on the Mac and not on his iPhone. Not found yet. iPhones count the end of a touch, not its
-  // start, as the player's own act, so it is switched on there too: a guess, not checked on a phone. The phone's ring
-  // switch also silences a page's sound.)
-  for (const on of ['pointerdown', 'touchend', 'click'] as const) document.addEventListener(on, () => sound.unlock(), { capture: true });
 
   // The feelings (the flat game's own bars, for the selected critter), and whose they are when there are two.
   const feelings = new Feelings(el('feelings'));
@@ -365,13 +360,7 @@ function start(): void {
         closedFor = 0;
       }
       if (f.ticked) began = true;
-      let squeaked = false;
       for (const e of f.events) {
-        // (Every critter hears a squeak: once is enough.)
-        if (e.type === 'squeak' && !squeaked) {
-          squeaked = true;
-          sound.squeak();
-        }
         // (The bread box pressed with a loaf already out: it clunks, and its shape jolts.)
         if (e.type === 'pressed' && !e.gave) clunk.at = performance.now() / 1000;
         // (A tap on a thing the selected critter can't see from where it is does no pointing. A crossed-out eye over the
@@ -379,8 +368,7 @@ function start(): void {
         // Odd." To come back, in a form that explains itself, when the buttons and bars are redone.)
         if (SHOW_UNSEEN && e.type === 'unseen' && (typeof e.who !== 'number' || e.who === f.state.selected)) unseen = { kind: e.kind, until: performance.now() + 2500 };
       }
-      // The jambox's tune: while it plays, someone is alive to hear it, the room is the page showing, and it is in view.
-      sound.tune(mode === 'room' && !pausedNow && !document.hidden && living(f.state).length > 0 && f.state.objects.some((o) => o.kind === 'jambox' && o.state === 'playing'));
+      sound.frame(f, camera, target.z, mode !== 'room' || pausedNow);
       // The bars are the selected critter's, as in the flat game.
       if (f.ticked && f.state.critters.length) {
         feelings.track(f.state);
@@ -402,10 +390,7 @@ function start(): void {
   // Its life only counts while the page is showing, as in the flat game.
   document.addEventListener('visibilitychange', () => {
     client.send({ type: 'seen', on: !document.hidden });
-    if (document.hidden) {
-      sound.tune(false);
-      saveGame();
-    }
+    if (document.hidden) saveGame();
   });
   window.addEventListener('pagehide', saveGame);
 
@@ -1800,7 +1785,6 @@ function start(): void {
     setPaused: (on) => {
       pausedNow = on;
       client.setPaused(on);
-      if (on) sound.tune(false);
     },
     saveKey: ROOM_SAVE,
     keepsNothing: asked.has('new'),

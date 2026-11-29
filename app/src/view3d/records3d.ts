@@ -13,7 +13,9 @@ import type { SimState } from '../core/index.ts';
 import { harmDial, harmFrom, setHarmDial } from '../core/harm.ts';
 import { startCloud } from '../view/cloud.ts';
 import type { Cloud, CloudStatus, KeptCopy } from '../view/cloud.ts';
-import { HARM_LOCAL_KEY, harmAtMax, harmAtMin, stepHarmPct } from '../view/harmlocal.ts';
+import { harmAtMax, harmAtMin, stepHarmPct } from '../view/harmlocal.ts';
+import { HARM_WHERE, saveLocalDial, startSharedDial } from '../view/harmshare.ts';
+import type { SharedDial } from '../view/harmshare.ts';
 import { Lives, hashText, whereFrom } from '../view/lives.ts';
 import { SPEEDS, START_SPEED_INDEX, nextSpeedIndex, speedLabel, speedSpoken } from '../view/speeds.ts';
 import type { Shell } from './shell3d.ts';
@@ -188,14 +190,30 @@ export function mountRecords(shell: Shell): void {
   }
   function setHarm(pct: number): void {
     setHarmDial(pct / 100);
+    const at = Date.now();
     try {
-      if (pct === sharedHarmPct) localStorage.removeItem(HARM_LOCAL_KEY);
-      else localStorage.setItem(HARM_LOCAL_KEY, String(pct));
+      saveLocalDial(localStorage, pct, sharedHarmPct, at);
     } catch {
       // Not remembered: it holds until the page reloads.
     }
+    sharedDial?.changed({ pct, at });
     showHarm();
   }
+  // The shared dial on the claude.ai copy (pass ST, view/harmshare.ts): newest wins.
+  let sharedDial: SharedDial | null = null;
+  void startSharedDial({
+    gamePct: sharedHarmPct,
+    store: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) },
+    apply: (pct) => {
+      setHarmDial(pct / 100);
+      showHarm();
+    },
+    onKind: (kind) => {
+      el('recharmwhere').textContent = HARM_WHERE[kind];
+    },
+  }).then((d) => {
+    sharedDial = d;
+  });
   el('recharmdown').addEventListener('click', () => setHarm(stepHarmPct(Math.round(harmDial() * 100), -1)));
   el('recharmup').addEventListener('click', () => setHarm(stepHarmPct(Math.round(harmDial() * 100), 1)));
   el('recharmreset').addEventListener('click', () => setHarm(sharedHarmPct));

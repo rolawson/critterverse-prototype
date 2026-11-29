@@ -198,10 +198,20 @@
           </div>
         </details>
 
+        <details id="soundfold" class="fold soundfold">
+          <summary class="foldhead"><b>Sound</b><span class="chev" aria-hidden="true"></span></summary>
+          <div class="foldbody">
+            <p class="taught-note">What the game plays, in this browser only. A phone's ring switch may silence all of it.</p>
+            <label class="soundrow"><input id="sound-voices" type="checkbox" checked /> Critter voices</label>
+            <label class="soundrow"><input id="sound-things" type="checkbox" checked /> Things: what they do, and how they land</label>
+            <label class="soundrow"><input id="sound-room" type="checkbox" checked /> The room: the fountain, the jambox, fire and hums</label>
+          </div>
+        </details>
+
         <details id="harmfold" class="fold harmfold">
           <summary class="foldhead"><b>Harm dial</b><span id="harmcount" class="count"></span><span class="chev" aria-hidden="true"></span></summary>
           <div class="foldbody">
-            <p class="taught-note">How much of every rise of a feeling lands: hunger building, a fall, a fright. Lower is kinder; easing is always in full. It changes the game at once, in this browser only. The game's own is <b id="harmgame"></b>%.</p>
+            <p class="taught-note">How much of every rise of a feeling lands: hunger building, a fall, a fright. Lower is kinder; easing is always in full. It changes the game at once, <span id="harmwhere">in this browser only</span>. The game's own is <b id="harmgame"></b>%.</p>
             <div class="harmrow" role="group" aria-label="Harm dial">
               <button id="harmdown" type="button" class="harmstep" aria-label="5% lower">−</button>
               <output id="harmval" class="harmval" aria-live="polite"></output>

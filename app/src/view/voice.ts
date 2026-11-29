@@ -52,6 +52,25 @@ export interface Voice {
   toggle(): void;
 }
 
+/**
+ * Whatever else wants to know when a microphone starts or stops listening, on any page (SN: the game's sounds are turned
+ * down meanwhile, so the mic doesn't take a landing or the jambox for words). Returns how to stop being told.
+ */
+const micWatchers = new Set<(on: boolean) => void>();
+export function onMicChange(fn: (on: boolean) => void): () => void {
+  micWatchers.add(fn);
+  return () => void micWatchers.delete(fn);
+}
+function tellMic(on: boolean): void {
+  for (const fn of micWatchers) {
+    try {
+      fn(on);
+    } catch {
+      // One watcher failing doesn't stop the mic.
+    }
+  }
+}
+
 /** Stop restarting if the browser ends the session this many times in quick succession. */
 const MAX_QUICK_RESTARTS = 5;
 const QUICK_MS = 1000;
@@ -91,6 +110,7 @@ export function createVoice(handlers: VoiceHandlers): Voice {
       }
     }
     handlers.onState(false, problem);
+    tellMic(false);
   }
 
   function begin(): void {
@@ -162,6 +182,7 @@ export function createVoice(handlers: VoiceHandlers): Voice {
       wanted = true;
       quickRestarts = 0;
       handlers.onState(true, null);
+      tellMic(true);
       begin();
     },
   };
