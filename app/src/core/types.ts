@@ -4,6 +4,7 @@
 
 import type { Genome } from './genome.ts';
 import type { PieceName, Structure } from './world.ts';
+import type { FaceTable } from './faces.ts';
 
 /**
  * The rooms a pet can be born into. "classic" is the first three things; "full" is the room the page uses; "roam" is the
@@ -661,6 +662,8 @@ export interface Social {
   company?: number;
   /** LK: was the other walking last tick, as it saw it (so it counts each time it sets off)? Missing: no. */
   sawMoving?: boolean;
+  /** C3a: what each face of the other's it has seen means to it (faces.ts). Missing: none yet, as at birth. */
+  faces?: FaceTable;
 }
 
 export interface SimState {

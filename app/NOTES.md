@@ -3244,3 +3244,46 @@ Taught nonstop with care (`node scripts/fl.ts taught 120`, 40 minutes): unchange
 - `bt.test.ts`: 12 new (scold word firms past 0.85; 3 s window and the retune; "no" learned for jumping moves over in at most 6 goes after one correction; a feeling word moves over, a name never; goes too far apart start over; Pat-then-"good" at 2 to 4 s is the praise word within 4 rounds and nothing else; the paired word isn't on its mind; "jump" by Pat still learned and a word after that Pat is the next lesson; Pat then a known command is the command; a known thing word moves over with repeats, a name never; "no eat" makes no call; saves). No existing test changed.
 
 Full `npm test`: 1101 of 1109 with the machine heavily loaded (load average over 80); the 8 that failed were timeouts (`eighth`, `health`, `habits`, `tenth`, `twocritters`, `ninth`'s jack) and all pass alone. **Not checked:** a real phone; the 3D page (it runs the same rules); the mic; a pair taught; the left-alone balance (`npm run measure -- balance`, not rerun: nothing here runs without you teaching). On screen (flat page, dev server): Pat, "good", four rounds 2 to 3 s apart: the Words list shows "good" with the Pat drawing and "its praise word (like Pat)", also in grayscale and under a red-green filter (one dark drawing and printed words; nothing told apart by colour).
+
+## C3a: reading the other (11/28)
+
+Rob's design (research/c3-others.md, "Rob's answers" and "C3a"; MC7, MC10, MC11). Branch `claude/c3-others`. Reading changes nothing yet: catching and comforting are C3b.
+
+**What shows is a rule now.** `faceOf(s, me)` in `src/core/faces.ts` picks the face a critter shows: asleep, then the deepest low state, then a fever, then hot or cold, then the feeling it plainly has (`SHOW_FEELING_ABOVE`, 0.5), else content. It is the page's old `stateOf`, moved unchanged. The flat page's `stateOf` (`view/render/critter.ts`) now just calls it, and `poseFor` uses that, so the flat stage, its cards and the 3D page (`room3d.ts` poses its critters with `poseFor`) all draw what the rules pick. `faces.test.ts` checks 4000 random mixes (feelings, low states, sleep, fever, heat, selected, acting) against a copy of the old function: every face comes up, all the same.
+
+**Learning a face** (`tickFaces`, once a tick after the talk, only with two critters alive). While a critter is awake and the other is in sight (`inSight`) and within `social.hearRange`:
+- a shared moment: one of its own feelings at `faces.strongAbove` or more (content counts as 1 minus its strongest feeling) while it sees the other's face moves that face's link to that feeling `faces.step` of the way to 1;
+- a cry from the other (hurt is sore, delighted is content), or a word the watcher itself knows as a feeling said by the other, while it shows the face: the same step;
+- each face-and-feeling link moves at most once every `faces.everySec` (the "once per moment" rule);
+- every link halves every `faces.fadeHalfLifeSec` (faded once a second);
+- it reads a face as a feeling once that link is past `faces.readAbove` and is the strongest for that face (a tie reads as nothing).
+
+| Number (`genome.ts`, `faces`) | Default |
+|---|---|
+| `strongAbove`: its own feeling this strong teaches | 0.6 (Rob) |
+| `step`: share of the way to 1 a moment moves a link; 0 switches learning off | 0.25 (Rob) |
+| `readAbove`: a link past this is read | 0.5 (Rob) |
+| `everySec`: a link moves at most this often | 3 s (HQ) |
+| `fadeHalfLifeSec`: links halve this often | 900 s (HQ) |
+
+**Saved:** `social.faces` (face to `{ links[8], at[8] }`: the seven feelings, then content), checked on load; a save from before has none and loads with an empty table. Still version 20.
+
+**On the card:** the critter section's panel (`view/critterline.ts`, which both pages use) has a row under the liking bars: each face of the other's it has a link for, drawn by the game's puppet in the other's look. Not read yet: faint (30% opacity), no ring. Read: full strength in a dark ring, with the mark of the feeling it reads it as at the top right. Lightness and an outline, not colour. With Aa on, the feeling's word shows under it. The row is made under `#affinity` at run time, so neither page's HTML or the 3D files changed.
+
+**Changes nothing:** a two-critter run (seed 11, 5 minutes, a pat every 30 s) is the same tick by tick, feelings, actions, place and the random stream, with learning on and with `step` 0. One critter: no table is ever made.
+
+#### Measured (`npm run measure -- faces`: 30 pairs, full room, 20 minutes, Rob's effect numbers, 75% dial)
+
+"Wrong" means the feeling it reads isn't the other's strongest feeling (content when none shows) most of the times it saw that face.
+
+| | left alone | a light touch |
+|---|---|---|
+| deaths (60 critters) | 4 | 0 |
+| faces read per critter: mean, median, max | 3.10, 3, 5 | 2.70, 3, 5 |
+| critters reading none | 0 | 0 |
+| faces read wrong | 51 of 186 (27%) | 32 of 162 (20%) |
+| critters with any wrong | 31 of 60 | 26 of 60 |
+
+What goes wrong: content wins. A watcher is calm most of the time, so content is its strongest "feeling" in most moments, and a face it sees often (hungry, tired, scared) leans content: hungry was read as content by 21 of 33 alone and 22 of 22 with the light touch. Content and asleep are read right nearly always (asleep, as the other's strongest when asleep is usually none). Stupor was read as hungry by 8 of 16. Faces seen at all: 4.2 a critter alone, 3.7 with care. For C3b, HQ may want content to count only when the watcher's own face is content, or a stronger feeling to win over content in the same moment.
+
+**Not checked:** a real phone; the faces row on a phone-width 3D page; how it reads at 20 minutes in the Hearth or the Garden (only the full room measured). Pair deaths are the same as without C3a by the identical-run test, not by a separate measure.

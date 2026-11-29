@@ -43,6 +43,7 @@ import { airAt, climbTimes } from '../src/core/heat.ts';
 import { lightEverything, meaningNow, sayAt } from '../src/core/testkit.ts';
 // (Warmth, light and teaching, 11/22.)
 import { wlPass } from './wl.ts';
+import { facesPass } from './faces.ts';
 // (Rob's own effect numbers from the dashboard's edit mode: measure uses them, the tests never do.)
 import { companyOf, deathOf, setEffectOverrides, strangerFearPerSec } from '../src/core/overrides.ts';
 import { HARM_KEY, harmDial, harmFrom, setHarmDial } from '../src/core/harm.ts';
@@ -2402,7 +2403,7 @@ function h1Pass(): void {
   }
 }
 
-/** `npm run measure -- ninth` (or `-- comfort`, `-- teach`, `-- tenth`, `-- hand`, `-- balance`, `-- c1`, `-- r1`) runs only that section. */
+/** `npm run measure -- ninth` (or `-- comfort`, `-- teach`, `-- tenth`, `-- hand`, `-- balance`, `-- c1`, `-- r1`, `-- faces`) runs only that section. */
 const onlySection = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 if (onlySection === 'comfort') comfort();
 else if (onlySection === 'teach') teachingInFullRoom();
@@ -2421,6 +2422,7 @@ else if (onlySection === 'h2') h2Pass();
 else if (onlySection === 'h2b') h2bPass();
 else if (onlySection === 'h3') h3Pass();
 else if (onlySection === 'wl') await wlPass();
+else if (onlySection === 'faces') facesPass();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();

@@ -1337,6 +1337,22 @@ export interface Genome {
     toldSec: number;
   };
 
+  /**
+   * C3a (MC11, Rob 11/28: "faces are learned, not known"): reading the other's face (faces.ts). While awake, with the
+   * other in sight and within `social.hearRange`: when one of its own feelings is at `strongAbove` or more (content: none
+   * past 1 − that) as it sees the other's face, that face's link to that feeling moves `step` of the way to 1; a cry or a
+   * feeling word from the other while it shows the face does the same. Each face-and-feeling link moves at most once
+   * every `everySec`, and every link halves every `fadeHalfLifeSec`. It reads a face as a feeling once that link is past
+   * `readAbove` and the strongest for that face. `step` 0 switches learning off. Reading changes nothing yet (C3b will).
+   */
+  faces: {
+    strongAbove: number;
+    step: number;
+    readAbove: number;
+    everySec: number;
+    fadeHalfLifeSec: number;
+  };
+
   /** Appearance (C1b: the colours, size, roundness, ear count and eye size, and the lab's six shape genes). Only the view reads these. */
   look: LookGenes;
 }
@@ -2108,6 +2124,15 @@ export function defaultGenome(): Genome {
       least: 0.25,
       // (WG, 11/24: HQ's default, not Rob's number.)
       toldSec: 40,
+    },
+
+    // (C3a, 11/28: Rob's 0.6, a quarter and a half; once every 3 s and a 15-minute half-life are HQ's, not tuned.)
+    faces: {
+      strongAbove: 0.6,
+      step: 0.25,
+      readAbove: 0.5,
+      everySec: 3,
+      fadeHalfLifeSec: 900,
     },
 
     social: {

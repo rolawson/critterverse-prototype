@@ -1,9 +1,10 @@
 // The critter section (SC): folded, it is one line, the name, the action as an icon and a picture of what it is looking at;
 // a notable moment (a word learned, a cry, a fall, a death) takes the line for a few seconds and then it goes back. Open, it
 // has the critter's own age, what moved it, the Aa switch, the recent log as picture rows, how much the two like each other,
-// and how it chose. English shows only while Aa is on.
+// the other's faces it can read (C3a), and how it chose. English shows only while Aa is on.
 
-import type { ClassName, Critter, SimState, Thinking } from '../core/index.ts';
+import type { ClassName, Critter, Face, SimState, Thinking } from '../core/index.ts';
+import { CONTENT, DRIVES, FEELINGS, FEELING_FACE, facesKnown } from '../core/index.ts';
 import { fmtLevel } from './feelmath.ts';
 import type { HintItem } from './hints.ts';
 import { DOING } from './hints.ts';
@@ -14,6 +15,8 @@ import { make, picEl, putIcons, putItems } from './parts.ts';
 import { classRef, critterRef } from './picref.ts';
 import { critterSig } from './pictures.ts';
 import { englishOn } from './aa.ts';
+import { drawPuppet, drawStateMark } from './puppet.ts';
+import type { PuppetState } from './puppet.ts';
 
 export const LOG_ROWS = 7;
 /** How long a notable moment holds the closed line. */
@@ -42,6 +45,12 @@ interface Stored {
   at: number;
 }
 
+/** The face of the feeling it reads a face as: its mark in the corner (C3a). */
+function readAs(reading: number): PuppetState {
+  const face: Face = reading === CONTENT ? 'content' : FEELING_FACE[DRIVES[reading]];
+  return face;
+}
+
 export class CritterUI {
   private readonly rows: Stored[] = [];
   private logKey = '';
@@ -49,6 +58,7 @@ export class CritterUI {
   private taken: LogRow | null = null;
   private lineKey = '';
   private bodyKey = '';
+  private facesKey = '';
   private showAll = false;
 
   constructor() {
@@ -84,6 +94,7 @@ export class CritterUI {
     this.logKey = '';
     this.lineKey = '';
     this.bodyKey = '';
+    this.facesKey = '';
   }
 
   update(s: SimState, t: Thinking, me: Critter, name: string, now: number, pairs: { a: Critter; b: Critter; value: number }[]): void {
@@ -95,6 +106,62 @@ export class CritterUI {
     this.drawLine(s, t, me, name, other);
     this.drawLog(s);
     this.drawBody(s, t, other, pairs);
+    this.drawFaces(me, other);
+  }
+
+  /**
+   * C3a: the other's faces it has seen, in a row under the liking, drawn by the game's own puppet in the other's look.
+   * One it can't read yet is faint, with no ring; one it reads is full strength in a dark ring, with the mark of the
+   * feeling it reads it as at its corner (lightness and an outline, never colour). Hidden until it has seen one.
+   */
+  private drawFaces(me: Critter, other: Critter | undefined): void {
+    const known = facesKnown(me);
+    const key = `${me.id}|${other?.id}|${known.map((k) => `${k.face}${k.reads}`).join()}|${englishOn()}`;
+    if (key === this.facesKey) return;
+    this.facesKey = key;
+    let row = document.getElementById('faces');
+    if (!row) {
+      const aff = document.getElementById('affinity');
+      if (!aff) return;
+      row = make('div', 'facesrow');
+      row.id = 'faces';
+      row.setAttribute('aria-label', 'The faces it can read');
+      row.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-top:1.5px solid var(--soft, #e6dccd);padding:6px 0 4px';
+      aff.after(row);
+    }
+    row.hidden = known.length === 0;
+    row.textContent = '';
+    const look = (other ?? me).genome.look;
+    const ratio = Math.min(2, globalThis.devicePixelRatio || 1);
+    for (const { face, reads } of known) {
+      const box = make('span', 'face');
+      const read = reads >= 0;
+      const feeling = read ? (reads === CONTENT ? 'content' : FEELINGS[DRIVES[reads]]) : '';
+      box.style.cssText = `display:inline-flex;flex-direction:column;align-items:center;font-size:11px;line-height:1.1`;
+      const c = document.createElement('canvas');
+      const size = 40;
+      c.width = size * ratio;
+      c.height = size * ratio;
+      c.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;box-sizing:border-box;${read ? 'opacity:1;border:2.5px solid var(--ink, #2f2a25)' : 'opacity:0.3;border:2.5px solid transparent'}`;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.scale(ratio, ratio);
+        drawPuppet(ctx, look, { state: face, time: 0.4, facing: 1 }, size / 2, size - 5, 0.27);
+        if (read) {
+          ctx.beginPath();
+          ctx.arc(size - 9, 9, 8, 0, Math.PI * 2);
+          ctx.fillStyle = '#fffaf0';
+          ctx.fill();
+          drawStateMark(ctx, readAs(reads), size - 9, 9, 13, 0);
+        }
+      }
+      c.setAttribute('role', 'img');
+      c.setAttribute('aria-label', read ? `${face}: it reads this as ${feeling}` : `${face}: not read yet`);
+      c.title = c.getAttribute('aria-label')!;
+      box.append(c);
+      if (englishOn()) box.append(make('span', 'en', read ? feeling : '?'));
+      row.append(box);
+    }
   }
 
   private drawLine(s: SimState, t: Thinking, me: Critter, name: string, other: Critter | undefined): void {

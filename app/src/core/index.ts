@@ -65,3 +65,5 @@ export { pullable, leavesOff, brewable, TEA_PARTS } from './things/tea.ts';
 // (FD: stale bread.)
 export { staleLoaf } from './things/bread.ts';
 export { cautionNow } from './caution.ts';
+export { FACES, CONTENT, READINGS, SHOW_FEELING_ABOVE, FEELING_FACE, LOW_FACE, faceOf, facesKnown, readFace, seesFace } from './faces.ts';
+export type { Face, FaceTable } from './faces.ts';

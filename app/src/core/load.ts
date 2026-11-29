@@ -17,6 +17,7 @@ import { afterNewThings, beforeNewThings } from './things/sources.ts';
 import { slideDistance, slideSpot } from './hearth.ts';
 import { rampDistance, rampSpot } from './ramp.ts';
 import { depthOf } from './place.ts';
+import { validFaceTable } from './faces.ts';
 
 function sameLayout(a: Layout, b: Layout): boolean {
   const same = (x: string[], y: string[]): boolean => x.length === y.length && x.every((n, i) => n === y[i]);
@@ -394,7 +395,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     me.social.affinity <= 1 &&
     // (LK: company added up, and whether the other was walking: optional.)
     (me.social.company === undefined || (whole(me.social.company) && me.social.company >= 0)) &&
-    (me.social.sawMoving === undefined || typeof me.social.sawMoving === 'boolean');
+    (me.social.sawMoving === undefined || typeof me.social.sawMoving === 'boolean') &&
+    // (C3a: what the other's faces mean to it. A save from before has none: an empty table.)
+    validFaceTable(me.social.faces);
   const ok =
     whole(s.tick) &&
     whole(s.rng) &&

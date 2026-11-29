@@ -39,6 +39,7 @@ import { tickFan } from './things/fan.ts';
 import { tickIcebox } from './things/icebox.ts';
 import { tickFever } from './fever.ts';
 import { tickTalk } from './talk.ts';
+import { tickFaces } from './faces.ts';
 
 // The sim's public API stays here: everything that used to be exported from this file still is, from the file it now lives in.
 export { canDo } from './action.ts';
@@ -195,6 +196,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   });
   // (C2: with two critters, each may tell the other something, and each hears what the other said.)
   tickTalk(s, commands, ev);
+  // (C3a: each learns what the other's face means, from moments they share and what it says.)
+  tickFaces(s, ev);
   s.tick++;
   return ev;
 }
