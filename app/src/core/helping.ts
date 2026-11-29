@@ -152,7 +152,10 @@ export function helpLands(s: SimState, me: Critter, obj: WorldObject | null, aff
     if (!food) return { relief: 0 };
     putDownFor(s, me, other, food, ev);
     me.social.gave = { id: food.id, at: s.tick };
-    return { relief: easeCaught(s, me, EASED_BY_GIVING, ev), helped: 'give', kind: food.kind };
+    // (HQ, 11/28: a gift pays only for a face it reads as hungry, so food is learned as the answer to hunger, not to any
+    // feeling it caught. Given to a face it doesn't read as hungry, it is still put down for the other, with no relief.)
+    const forHunger = readFace(me, faceOf(s, other)) === HUNGER;
+    return { relief: forHunger ? easeCaught(s, me, EASED_BY_GIVING, ev) : 0, helped: 'give', kind: food.kind };
   }
   return { relief: 0 };
 }

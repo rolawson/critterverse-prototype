@@ -6,7 +6,7 @@ import { applyEffect } from './effects.ts';
 import { faceOf } from './faces.ts';
 import { defaultGenome } from './genome.ts';
 import type { Genome } from './genome.ts';
-import { CAUGHT_FRIGHT, CAUGHT_UPSET, COMFORTED_BY_OTHER, EASED_BY_COMFORTING, EASED_BY_CONTENT, EASED_BY_GIVING, canGive, readMoment } from './helping.ts';
+import { CAUGHT_FRIGHT, CAUGHT_UPSET, COMFORTED_BY_OTHER, EASED_BY_COMFORTING, EASED_BY_CONTENT, EASED_BY_GIVING, GIVE, canGive, helpLands, readMoment } from './helping.ts';
 import { CRITTER, bodyOf } from './others.ts';
 import { apart } from './place.ts';
 import { addCritter, createSim, run, step } from './sim.ts';
@@ -215,6 +215,30 @@ describe('C3b: bringing food', () => {
     expect(fed).toMatchObject({ type: 'fed', who: other.id, by: me.id, kind: 'bread' });
     expect(other.social.affinity).toBeGreaterThan(liked);
     expect(other.chem.drives[HUNGER]).toBeLessThan(0.9);
+  });
+
+  it('a gift pays only for a face it reads as hungry (HQ, 11/28)', () => {
+    for (const readsHungry of [false, true]) {
+      const g = noDeath(defaultGenome());
+      if (readsHungry) g.faces.innate = [...g.faces.innate, 'hungry'];
+      const s = pair(1, g);
+      const [me, other] = face2face(s);
+      holding(s, me, other);
+      expect(faceOf(s, other)).toBe('hungry');
+      me.chem.drives[UPSET] = 0.3;
+      me.social.caught = DRIVES.map(() => 0);
+      me.social.caught[UPSET] = 0.1;
+      const r = helpLands(s, me, bodyOf(other, me), GIVE, []);
+      expect(r.helped).toBe('give');
+      expect(me.pet.holding).toBe(-1);
+      if (readsHungry) {
+        expect(r.relief).toBeGreaterThan(0);
+        expect(me.social.caught[UPSET]).toBe(0);
+      } else {
+        expect(r.relief).toBe(0);
+        expect(me.social.caught[UPSET]).toBe(0.1);
+      }
+    }
   });
 
   it('a very hungry critter doesn’t give: its put-down is a plain one, where it is', () => {
