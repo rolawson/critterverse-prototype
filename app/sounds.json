@@ -32,6 +32,9 @@
     "drop-leaf": { "version": "B", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } }
   },
   "updated": "2026-11-29T01:24:21.009Z",
-  "tweaks": {},
-  "tweaksUpdated": null
+  "tweaks": {
+    "fan-hum": { "loud": 0.5 },
+    "fountain": { "loud": 0.25 }
+  },
+  "tweaksUpdated": "2026-11-29T06:40:43.007Z"
 }
