@@ -7,17 +7,20 @@
 //
 // Reading the other. "Critters should not read other critters' minds" (MC7): a critter knows how the other feels only
 // from its face and what it says, and it learns what a face means from its own feelings (MC11, Rob 11/28: "faces are
-// learned, not known"). Each critter keeps a table from each face it has seen to the seven feelings and content, empty at
-// birth. While it is awake and the other is in sight and within hearing (`social.hearRange`):
+// learned, not known"). It learns by lift (HQ, 11/28), so the feeling it has most often doesn't swamp every face. While it
+// is awake and the other is in sight and within hearing (`social.hearRange`):
 //
-// - A shared moment: one of its own seven feelings is at `faces.strongAbove` or more while the other shows a face. That
-//   face's link to that feeling moves `faces.step` of the way to 1. Its own calm teaches nothing (HQ, 11/28): content is
-//   learned only from what the other says.
-// - What the other says while it shows a face: a cry (hurt is sore, delighted is content), or a word the watcher itself
-//   knows as a feeling ("hungry") or as the delighted cry (content), as the watcher hears them. The same step.
-// - At most once a moment: each face-and-feeling link moves at most once every `faces.everySec`.
-// - Every link fades toward 0, halving every `faces.fadeHalfLifeSec`, so one that isn't repeated goes.
-// - It reads a face as a feeling once that link is past `faces.readAbove` and the strongest for that face.
+// - A moment: each time it sees the other show face F (at most once per face every `faces.everySec`) it counts n(F) += 1,
+//   and for each feeling X strong in itself right then (`faces.strongAbove` or more; content when none is) n(F,X) += 1.
+//   It keeps the same counts over all faces, n(*) and n(*,X).
+// - A shared cause counts more: if its own X rose by `faces.riseBy` or more within the last `faces.riseSec` (the jack pops
+//   and both are frightened), that moment adds 2 to n(F,X) and n(*,X) instead of 1.
+// - What the other says while it shows F: a cry (hurt is sore, delighted is content), or a word the watcher knows as a
+//   feeling or as the delighted cry, adds `faces.cryWeight` to n(F,X), and as many moments to n(F) (and to n(*,X), n(*)),
+//   so the counts stay consistent with the totals.
+// - Every count halves every `faces.fadeHalfLifeSec`.
+// - It reads F as X when n(F) ≥ `faces.minSeen`, n(F,X) ≥ `faces.minBoth`, and the lift, (n(F,X)/n(F)) / (n(*,X)/n(*)),
+//   is `faces.liftAbove` or more and the highest for F (a tie reads as nothing).
 //
 // Reading changes nothing yet (C3a): no feeling, choice or random draw reads the table. Catching and comforting are
 // C3b. No random numbers are drawn here, and with one critter nothing here runs.
@@ -110,43 +113,66 @@ export function faceOf(s: SimState, me: Critter): Face {
 export const CONTENT = DRIVES.length;
 export const READINGS = DRIVES.length + 1;
 
-/** One face in a critter's table: its link to each reading (0 to 1), and the tick each last moved (-1 never). */
-export interface FaceLinks {
-  links: number[];
-  at: number[];
+/** Counts for one face, or over all faces: moments seen (n), and moments with each reading felt (x). */
+export interface FaceCount {
+  n: number;
+  x: number[];
 }
 
-/** A critter's table from face to feeling. Missing: empty, as at birth (and in a save from before C3a). */
-export type FaceTable = Partial<Record<Face, FaceLinks>>;
+/**
+ * A critter's table (C3a): the counts for each face it has seen, the counts over all faces, the tick each face was last
+ * counted, and its own feelings' levels over the last few seconds (for a rise). Missing: empty, as at birth.
+ */
+export interface FaceTable {
+  seen: Partial<Record<Face, FaceCount>>;
+  all: FaceCount;
+  at: Partial<Record<Face, number>>;
+  /** Its feelings' levels, one row a second, the newest last (`riseSec` + 1 rows at most). */
+  past: number[][];
+}
 
-/** How strongly it feels each reading now: its seven feelings, and content (none of them past the middle of the way). */
-export function readingsNow(s: SimState, me: Critter): number[] {
-  const out = DRIVES.map((_, d) => feelStrength(s, me, d));
-  out.push(1 - Math.max(0, ...out));
-  return out;
+const emptyCount = (): FaceCount => ({ n: 0, x: new Array<number>(READINGS).fill(0) });
+
+/** Which readings it feels strongly now: each of the seven at `strongAbove` or more, else content alone. */
+export function strongNow(s: SimState, me: Critter): number[] {
+  const out: number[] = [];
+  for (let d = 0; d < DRIVES.length; d++) if (feelStrength(s, me, d) >= me.genome.faces.strongAbove) out.push(d);
+  return out.length > 0 ? out : [CONTENT];
+}
+
+/** The lift of a face for a reading: how much more often it felt that with this face than with any face. */
+export function liftOf(t: FaceTable, face: Face, r: number): number {
+  const c = t.seen[face];
+  if (!c || !(c.n > 0) || !(t.all.n > 0) || !(t.all.x[r] > 0)) return 0;
+  return c.x[r] / c.n / (t.all.x[r] / t.all.n);
 }
 
 /** The feeling it reads this face as (index into the seven, or `CONTENT`), or -1 if it can't read it yet. */
 export function readFace(me: Critter, face: Face): number {
-  const row = me.social.faces?.[face];
-  if (!row) return -1;
+  const t = me.social.faces;
+  const c = t?.seen[face];
+  const g = me.genome.faces;
+  if (!t || !c || c.n < g.minSeen) return -1;
   let best = -1;
+  let bestLift = 0;
   let tie = false;
   for (let r = 0; r < READINGS; r++) {
-    const v = row.links[r] ?? 0;
-    if (best < 0 || v > row.links[best]) {
+    if (c.x[r] < g.minBoth) continue;
+    const lift = liftOf(t, face, r);
+    if (lift > bestLift) {
       best = r;
+      bestLift = lift;
       tie = false;
-    } else if (v === row.links[best]) tie = true;
+    } else if (best >= 0 && lift === bestLift) tie = true;
   }
-  return best >= 0 && !tie && row.links[best] > me.genome.faces.readAbove ? best : -1;
+  return best >= 0 && !tie && bestLift >= g.liftAbove ? best : -1;
 }
 
-/** The faces it has a link for (in `FACES` order), with what it reads each as (-1: not yet). For the card. */
+/** The faces it has counted (in `FACES` order), with what it reads each as (-1: not yet). For the card. */
 export function facesKnown(me: Critter): { face: Face; reads: number }[] {
   const t = me.social.faces;
   if (!t) return [];
-  return FACES.filter((f) => t[f]).map((face) => ({ face, reads: readFace(me, face) }));
+  return FACES.filter((f) => t.seen[f]).map((face) => ({ face, reads: readFace(me, face) }));
 }
 
 /** Can it see the other's face now? Awake, the other alive, in sight and within hearing. */
@@ -154,15 +180,26 @@ export function seesFace(s: SimState, me: Critter, other: Critter): boolean {
   return !me.pet.asleep && !me.pet.dead && !other.pet.dead && inSight(s, me, other.pet) && apart(me.pet, other.pet) <= me.genome.social.hearRange;
 }
 
-/** The face's link to a reading moves a step of the way to 1, at most once every `everySec`. */
-function lean(s: SimState, me: Critter, face: Face, reading: number): void {
-  const g = me.genome.faces;
-  if (!(g.step > 0)) return;
-  const table = (me.social.faces ??= {});
-  const row = (table[face] ??= { links: new Array<number>(READINGS).fill(0), at: new Array<number>(READINGS).fill(-1) });
-  if (row.at[reading] >= 0 && s.tick - row.at[reading] < secToTicks(g.everySec)) return;
-  row.links[reading] += g.step * (1 - row.links[reading]);
-  row.at[reading] = s.tick;
+function tableOf(me: Critter): FaceTable {
+  return (me.social.faces ??= { seen: {}, all: emptyCount(), at: {}, past: [] });
+}
+
+/** Add `w` moments of seeing this face with these readings felt, to the face and to the totals. */
+function count(t: FaceTable, face: Face, felt: { r: number; w: number }[], moments: number): void {
+  const c = (t.seen[face] ??= emptyCount());
+  c.n += moments;
+  t.all.n += moments;
+  for (const { r, w } of felt) {
+    c.x[r] += w;
+    t.all.x[r] += w;
+  }
+}
+
+/** Did its own feeling rise by `riseBy` or more within the last `riseSec`? (Content never rises.) */
+function rose(t: FaceTable, me: Critter, r: number): boolean {
+  if (r === CONTENT) return false;
+  const now = me.chem.drives[r];
+  return t.past.some((row) => now - row[r] >= me.genome.faces.riseBy);
 }
 
 /** What the other said this tick, as feelings the watcher hears in it: its cries, and words it knows as feelings. */
@@ -186,53 +223,66 @@ function heardFeelings(me: Critter, other: Critter, ev: readonly SimEvent[], tic
   return out;
 }
 
-/** Links fade toward 0, once a second: halving every `fadeHalfLifeSec`. */
-function fade(me: Critter): void {
+/** Once a second: every count fades (halving every `fadeHalfLifeSec`), and its feelings' levels are kept for a rise. */
+function eachSecond(me: Critter): void {
   const t = me.social.faces;
-  const half = me.genome.faces.fadeHalfLifeSec;
-  if (!t || !(half > 0)) return;
-  const keep = Math.pow(0.5, 1 / half);
-  for (const f of FACES) {
-    const row = t[f];
-    if (row) for (let r = 0; r < READINGS; r++) row.links[r] *= keep;
+  if (!t) return;
+  const g = me.genome.faces;
+  if (g.fadeHalfLifeSec > 0) {
+    const keep = Math.pow(0.5, 1 / g.fadeHalfLifeSec);
+    const fade = (c: FaceCount): void => {
+      c.n *= keep;
+      for (let r = 0; r < READINGS; r++) c.x[r] *= keep;
+    };
+    fade(t.all);
+    for (const f of FACES) if (t.seen[f]) fade(t.seen[f]!);
   }
+  t.past.push([...me.chem.drives]);
+  while (t.past.length > Math.max(1, Math.round(g.riseSec)) + 1) t.past.shift();
 }
 
 /**
- * The end of a tick, with two critters (C3a): each that sees the other's face learns from the moment, and from what the
- * other cried or said this tick. After the talk, so this tick's words are in `ev`.
+ * The end of a tick, with two critters (C3a): each that sees the other's face counts the moment, and what the other
+ * cried or said this tick. After the talk, so this tick's words are in `ev`. (`faces.learn` 0: nothing is counted.)
  */
 export function tickFaces(s: SimState, ev: readonly SimEvent[]): void {
   const alive = living(s);
   if (alive.length < 2) return;
   const second = s.tick % TICK_HZ === 0;
   for (const me of alive) {
-    if (second) fade(me);
-    const other = otherOf(s, me);
-    if (!other || !seesFace(s, me, other)) continue;
     const g = me.genome.faces;
+    if (!(g.learn > 0)) continue;
+    const other = otherOf(s, me);
+    const sees = !!other && seesFace(s, me, other);
+    // (Its levels are kept from the first moment it could see the other: a table starts then.)
+    if (second && (sees || me.social.faces)) { tableOf(me); eachSecond(me); }
+    if (!other || !sees) continue;
+    const t = tableOf(me);
     const face = faceOf(s, other);
-    const feel = readingsNow(s, me);
-    // (Its own calm teaches nothing: content is learned only from what the other says. HQ, 11/28.)
-    for (let r = 0; r < CONTENT; r++) if (feel[r] >= g.strongAbove) lean(s, me, face, r);
-    for (const r of heardFeelings(me, other, ev, s.tick)) lean(s, me, face, r);
+    const last = t.at[face] ?? -1;
+    if (last < 0 || s.tick - last >= secToTicks(g.everySec)) {
+      t.at[face] = s.tick;
+      count(t, face, strongNow(s, me).map((r) => ({ r, w: rose(t, me, r) ? 2 : 1 })), 1);
+    }
+    for (const r of heardFeelings(me, other, ev, s.tick)) count(t, face, [{ r, w: g.cryWeight }], g.cryWeight);
   }
 }
 
-/** A saved table is sound: known faces, each with a link (0 to 1) and a tick for every reading. */
+/** A saved table is sound: known faces, counts that are finite and not below 0, and rows of levels. */
 export function validFaceTable(t: unknown): boolean {
   if (t === undefined) return true;
   if (!t || typeof t !== 'object' || Array.isArray(t)) return false;
-  return Object.entries(t as Record<string, unknown>).every(([face, row]) => {
-    if (!(FACES as readonly string[]).includes(face) || !row || typeof row !== 'object') return false;
-    const { links, at } = row as FaceLinks;
-    return (
-      Array.isArray(links) &&
-      Array.isArray(at) &&
-      links.length === READINGS &&
-      at.length === READINGS &&
-      links.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1) &&
-      at.every((v) => Number.isInteger(v) && v >= -1)
-    );
-  });
+  const { seen, all, at, past } = t as FaceTable;
+  const num = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  const countOk = (c: unknown): boolean => !!c && typeof c === 'object' && num((c as FaceCount).n) && Array.isArray((c as FaceCount).x) && (c as FaceCount).x.length === READINGS && (c as FaceCount).x.every(num);
+  const faceKeys = (o: unknown): boolean => !!o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).every((k) => (FACES as readonly string[]).includes(k));
+  return (
+    faceKeys(seen) &&
+    Object.values(seen).every(countOk) &&
+    countOk(all) &&
+    faceKeys(at) &&
+    Object.values(at).every((v) => Number.isInteger(v) && (v as number) >= -1) &&
+    Array.isArray(past) &&
+    past.every((row) => Array.isArray(row) && row.length === DRIVES.length && row.every(num))
+  );
 }

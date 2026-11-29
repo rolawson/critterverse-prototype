@@ -1338,19 +1338,28 @@ export interface Genome {
   };
 
   /**
-   * C3a (MC11, Rob 11/28: "faces are learned, not known"): reading the other's face (faces.ts). While awake, with the
-   * other in sight and within `social.hearRange`: when one of its own seven feelings is at `strongAbove` or more as it sees the other's face, that face's link to that feeling moves `step` of the way to 1; a cry or a
-   * feeling word from the other while it shows the face does the same (content only this way: its own calm teaches nothing). Each face-and-feeling link moves at most once
-   * every `everySec`, and every link halves every `fadeHalfLifeSec`. It reads a face as a feeling once that link is past
-   * `readAbove` and the strongest for that face. `step` 0 switches learning off. Reading changes nothing yet (C3b will).
+   * C3a (MC11, Rob 11/28: "faces are learned, not known"): reading the other's face by lift (HQ, 11/28; faces.ts). While
+   * awake, with the other in sight and within `social.hearRange`, each time it sees the other show a face (at most once
+   * per face every `everySec`) it counts the moment, and each of its own feelings at `strongAbove` or more (content: none
+   * is), for that face and over all faces. A feeling that rose by `riseBy` or more within `riseSec` counts 2. A cry or a
+   * feeling word from the other while it shows the face counts `cryWeight` moments with that feeling. Counts halve every
+   * `fadeHalfLifeSec`. It reads a face as a feeling once it has seen it `minSeen` times, with that feeling `minBoth` times,
+   * and the feeling's lift for that face (how much more often it felt it with that face than with any) is `liftAbove` or
+   * more and the highest. `learn` 0 switches it off. Reading changes nothing yet (C3b will).
    */
   faces: {
+    learn: number;
     strongAbove: number;
-    step: number;
-    readAbove: number;
     everySec: number;
+    riseBy: number;
+    riseSec: number;
+    cryWeight: number;
     fadeHalfLifeSec: number;
+    minSeen: number;
+    minBoth: number;
+    liftAbove: number;
   };
+
 
   /** Appearance (C1b: the colours, size, roundness, ear count and eye size, and the lab's six shape genes). Only the view reads these. */
   look: LookGenes;
@@ -2125,13 +2134,18 @@ export function defaultGenome(): Genome {
       toldSec: 40,
     },
 
-    // (C3a, 11/28: Rob's 0.6, a quarter and a half; once every 3 s and a 15-minute half-life are HQ's, not tuned.)
+    // (C3a, 11/28: Rob's 0.6; the lift rule and its numbers are HQ's, not tuned.)
     faces: {
+      learn: 1,
       strongAbove: 0.6,
-      step: 0.25,
-      readAbove: 0.5,
       everySec: 3,
+      riseBy: 0.15,
+      riseSec: 5,
+      cryWeight: 3,
       fadeHalfLifeSec: 900,
+      minSeen: 6,
+      minBoth: 2,
+      liftAbove: 1.5,
     },
 
     social: {

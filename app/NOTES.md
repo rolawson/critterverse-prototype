@@ -3251,41 +3251,48 @@ Rob's design (research/c3-others.md, "Rob's answers" and "C3a"; MC7, MC10, MC11)
 
 **What shows is a rule now.** `faceOf(s, me)` in `src/core/faces.ts` picks the face a critter shows: asleep, then the deepest low state, then a fever, then hot or cold, then the feeling it plainly has (`SHOW_FEELING_ABOVE`, 0.5), else content. It is the page's old `stateOf`, moved unchanged. The flat page's `stateOf` (`view/render/critter.ts`) now just calls it, and `poseFor` uses that, so the flat stage, its cards and the 3D page (`room3d.ts` poses its critters with `poseFor`) all draw what the rules pick. `faces.test.ts` checks 4000 random mixes (feelings, low states, sleep, fever, heat, selected, acting) against a copy of the old function: every face comes up, all the same.
 
-**Learning a face** (`tickFaces`, once a tick after the talk, only with two critters alive). While a critter is awake and the other is in sight (`inSight`) and within `social.hearRange`:
-- a shared moment: one of its own seven feelings at `faces.strongAbove` or more while it sees the other's face moves that face's link to that feeling `faces.step` of the way to 1. Its own calm teaches nothing (HQ, 11/28): content is learned only from what the other says;
-- a cry from the other (hurt is sore, delighted is content), or a word the watcher itself knows as a feeling or as the delighted cry (content), said by the other while it shows the face: the same step;
-- each face-and-feeling link moves at most once every `faces.everySec` (the "once per moment" rule);
-- every link halves every `faces.fadeHalfLifeSec` (faded once a second);
-- it reads a face as a feeling once that link is past `faces.readAbove` and is the strongest for that face (a tie reads as nothing).
+**Learning a face, by lift** (HQ, 11/28, after two co-occurrence rules let the watcher's commonest feeling swamp every face; `tickFaces`, once a tick after the talk, only with two critters alive). While a critter is awake and the other is in sight (`inSight`) and within `social.hearRange`:
+- a moment: each time it sees the other show face F (at most once per face every `everySec`) it counts n(F) += 1, and n(F,X) += 1 for each feeling X strong in itself then (`strongAbove`; content when none is), with the same totals over all faces, n(*) and n(*,X);
+- a shared cause: if its own X rose by `riseBy` or more within `riseSec` (its levels are kept once a second), that moment adds 2 to n(F,X) and n(*,X);
+- a cry from the other (hurt is sore, delighted is content), or a word the watcher knows as a feeling or the delighted cry, while F shows: `cryWeight` to n(F,X) and n(*,X), and as many moments to n(F) and n(*), so the counts stay consistent;
+- every count halves every `fadeHalfLifeSec`;
+- it reads F as X when n(F) ≥ `minSeen`, n(F,X) ≥ `minBoth` and the lift (n(F,X)/n(F)) / (n(*,X)/n(*)) is `liftAbove` or more and the highest for F (a tie reads as nothing).
 
 | Number (`genome.ts`, `faces`) | Default |
 |---|---|
-| `strongAbove`: its own feeling this strong teaches | 0.6 (Rob) |
-| `step`: share of the way to 1 a moment moves a link; 0 switches learning off | 0.25 (Rob) |
-| `readAbove`: a link past this is read | 0.5 (Rob) |
-| `everySec`: a link moves at most this often | 3 s (HQ) |
-| `fadeHalfLifeSec`: links halve this often | 900 s (HQ) |
+| `learn`: 0 switches it off | 1 |
+| `strongAbove`: its own feeling this strong counts | 0.6 (Rob) |
+| `everySec`: a face is counted at most this often | 3 s |
+| `riseBy`, `riseSec`: a rise this big this recently counts 2 | 0.15, 5 s |
+| `cryWeight`: a cry or feeling word counts as this many moments | 3 |
+| `fadeHalfLifeSec`: counts halve this often | 900 s |
+| `minSeen`, `minBoth`: seen this often, with the feeling this often | 6, 2 |
+| `liftAbove`: lift needed to read | 1.5 |
 
-**Saved:** `social.faces` (face to `{ links[8], at[8] }`: the seven feelings, then content), checked on load; a save from before has none and loads with an empty table. Still version 20.
+**Saved:** `social.faces` (`seen` counts per face, `all` totals, `at` last counted per face, `past` levels for a rise), checked on load; a save from before has none and loads with an empty table. Still version 20.
 
 **On the card:** the critter section's panel (`view/critterline.ts`, which both pages use) has a row under the liking bars: each face of the other's it has a link for, drawn by the game's puppet in the other's look. Not read yet: faint (30% opacity), no ring. Read: full strength in a dark ring, with the mark of the feeling it reads it as at the top right. Lightness and an outline, not colour. With Aa on, the feeling's word shows under it. The row is made under `#affinity` at run time, so neither page's HTML or the 3D files changed.
 
-**Changes nothing:** a two-critter run (seed 11, 5 minutes, a pat every 30 s) is the same tick by tick, feelings, actions, place and the random stream, with learning on and with `step` 0. One critter: no table is ever made.
+**Changes nothing:** a two-critter run (seed 11, 5 minutes, a pat every 30 s) is the same tick by tick, feelings, actions, place and the random stream, with learning on and with `learn` 0. One critter: no table is ever made.
 
-#### Measured (`npm run measure -- faces`: 30 pairs, full room, 20 minutes, Rob's effect numbers, 75% dial)
+#### Measured (`npm run measure -- faces`: 30 pairs, full room, 20 minutes, Rob's effect numbers, 75% dial; `FACES_SET="liftAbove=2,minSeen=10"` tries other numbers)
 
-"Wrong" means the feeling it reads isn't the other's strongest feeling (content when none shows) most of the times it saw that face. "First" is the first rule (content = 1 minus its strongest feeling, eb10881); "now" is content only from what the other says (HQ, 11/28).
+"Wrong" means the feeling it reads isn't the other's strongest feeling (content when none shows) most of the times it saw that face. Rules: **A**, content = 1 minus its strongest feeling (eb10881); **B**, content only from the other's words (ef0a843); **C**, lift at 1.5 and 6; **D**, lift at 2 and 10.
 
-| | alone, first | alone, now | light touch, first | light touch, now |
+| left alone | A | B | C | D |
 |---|---|---|---|---|
-| deaths (60 critters) | 4 | 4 | 0 | 0 |
-| faces read per critter: mean, median, max | 3.10, 3, 5 | 1.17, 1, 4 | 2.70, 3, 5 | 0.40, 0, 2 |
-| critters reading none | 0 | 25 | 0 | 38 |
-| faces read wrong | 51 of 186 (27%) | 40 of 70 (57%) | 32 of 162 (20%) | 24 of 24 (100%) |
-| the other's hungry face read as hunger | 12 | 15 | 0 | 0 |
-| ... read as something else | 21 (content) | 0 | 22 (content) | 0 |
-| ... seen, unread | (not counted) | 34 | (not counted) | 37 |
+| faces read per critter (mean) | 3.10 | 1.17 | 0.77 | 0.37 |
+| critters reading none (of 60) | 0 | 25 | 30 | 42 |
+| read wrong | 27% (51/186) | 57% (40/70) | 50% (23/46) | 50% (11/22) |
+| hungry face: as hunger / as else / seen unread | 12 / 21 / n.c. | 15 / 0 / 34 | 9 / 5 / 35 | 8 / 1 / 40 |
 
-What goes wrong now: hunger wins instead of content. The watcher's own hunger is its most common strong feeling, so the faces it sees most (content, asleep) lean hungry: content was read as hungry by 26 of 27 that read it alone, and 20 of 21 with the light touch. Delighted cries are too rare to teach content. Hungry itself is read right whenever it is read (15 alone), but most never get there. For C3b, a call for HQ: a moment might teach only when the other's face differs from the usual (a change), or only a feeling that just rose.
+| a light touch | A | B | C | D |
+|---|---|---|---|---|
+| faces read per critter (mean) | 2.70 | 0.40 | 0.20 | 0.07 |
+| critters reading none (of 60) | 0 | 38 | 48 | 56 |
+| read wrong | 20% (32/162) | 100% (24/24) | 42% (5/12) | 50% (2/4) |
+| hungry face: as hunger / as else / seen unread | 0 / 22 / n.c. | 0 / 0 / 37 | 0 / 0 / 37 | 0 / 0 / 37 |
+
+Deaths are 4 alone and 0 with the touch in every run (reading changes nothing). Under C, the scared face is read right most often (4 of 5 alone, 7 of 8 with the touch), and hungry right 9 of 14. Much of what is left "wrong" is the asleep face read as hungry (6 alone): by the measure's yardstick a sleeper's strongest feeling is usually none (sleeping eases its tiredness from showing), so the yardstick, not only the reader, may be off there. Few faces are read at all in 20 minutes: most faces are seen too seldom to pass `minSeen` with a clear lift.
 
 **Not checked:** a real phone; the faces row on a phone-width 3D page; how it reads at 20 minutes in the Hearth or the Garden (only the full room measured). Pair deaths are the same as without C3a by the identical-run test, not by a separate measure.

@@ -10,6 +10,7 @@ import type { Face } from '../src/core/faces.ts';
 import { strongestFeeling } from '../src/core/inspect.ts';
 import { otherOf } from '../src/core/others.ts';
 import { createSim, step } from '../src/core/sim.ts';
+import { defaultGenome } from '../src/core/genome.ts';
 import { feedOrPress, ticks } from '../src/core/testkit.ts';
 import type { Command } from '../src/core/types.ts';
 import { DRIVES, FEELINGS, VERBS } from '../src/core/types.ts';
@@ -32,10 +33,21 @@ interface PairRun {
   died: number;
 }
 
+/** FACES_SET="liftAbove=2,minSeen=10" tries other numbers in the genome's `faces` block. */
+const SET = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.FACES_SET ?? '';
+function genome() {
+  const g = defaultGenome();
+  for (const pair of SET ? SET.split(',') : []) {
+    const [k, v] = pair.split('=');
+    (g.faces as unknown as Record<string, number>)[k] = Number(v);
+  }
+  return g;
+}
+
 const name = (r: number): string => (r === CONTENT ? 'content' : FEELINGS[DRIVES[r]]);
 
 function onePair(seed: number, touch: boolean): PairRun {
-  const s = createSim(seed, undefined, 'full');
+  const s = createSim(seed, genome(), 'full');
   step(s, [{ type: 'add' }]);
   // What each saw: counts[watcher][face][the other's strongest feeling].
   const counts = s.critters.map(() => new Map<Face, number[]>());
@@ -88,7 +100,7 @@ function onePair(seed: number, touch: boolean): PairRun {
 }
 
 export function facesPass(): void {
-  console.log(`\n== C3a: reading the other's face (${SEEDS.length} pairs, ${MINUTES} minutes, full room) ==`);
+  console.log(`\n== C3a: reading the other's face (${SEEDS.length} pairs, ${MINUTES} minutes, full room${SET ? `; ${SET}` : ''}) ==`);
   for (const [touch, title] of [[false, 'left alone'], [true, 'a light touch']] as const) {
     const runs = SEEDS.map((seed) => onePair(seed, touch));
     const all = runs.flatMap((r) => r.critters);

@@ -57,6 +57,8 @@ function face2face(s: SimState): [Critter, Critter] {
     c.pet.temp = 0.5;
     c.chem.drives.fill(0.1);
   }
+  // (Off a whole second, so the once-a-second fading doesn't land on the moments a test counts.)
+  if (s.tick % TICK_HZ === 0) s.tick += 1;
   return [a, b];
 }
 
@@ -67,7 +69,17 @@ function give(me: Critter, text: string, kind: MeaningKind, index: number): void
   me.lang.words.push(w as unknown as Critter['lang']['words'][number]);
 }
 
-const link = (me: Critter, face: Face, r: number): number => me.social.faces?.[face]?.links[r] ?? 0;
+/** How many moments it has counted this face with this reading felt. */
+const both = (me: Critter, face: Face, r: number): number => me.social.faces?.seen[face]?.x[r] ?? 0;
+const seen = (me: Critter, face: Face): number => me.social.faces?.seen[face]?.n ?? 0;
+
+/** `k` moments, each a counting interval apart (never on a whole second, so nothing fades between them). */
+function moments(s: SimState, k: number, ev: (s: SimState) => SimEvent[] = () => []): void {
+  for (let i = 0; i < k; i++) {
+    tickFaces(s, ev(s));
+    s.tick += ticks(s.critters[0].genome.faces.everySec);
+  }
+}
 
 describe('C3a: the face a critter shows is the rules\' choice, and the same as before', () => {
   it('a wide range of feeling mixes gives the face the page chose before', () => {
@@ -112,8 +124,8 @@ describe('C3a: seeing the other\'s face', () => {
   });
 });
 
-describe('C3a: learning a face (MC11)', () => {
-  it('a shared fright: its own fear at 0.6 or more while the other looks scared moves scared toward fear, a step at a time', () => {
+describe('C3a: learning a face by lift (MC11; HQ 11/28)', () => {
+  it('counts a moment and the feelings strong in itself, at most once per face every everySec', () => {
     const s = pair();
     const [a, b] = face2face(s);
     expect(a.social.faces).toBeUndefined();
@@ -121,100 +133,122 @@ describe('C3a: learning a face (MC11)', () => {
     b.chem.drives[FEAR] = 0.99;
     expect(faceOf(s, b)).toBe('scared');
     tickFaces(s, []);
-    expect(link(a, 'scared', FEAR)).toBeCloseTo(0.25, 6);
+    expect(seen(a, 'scared')).toBe(1);
+    expect(both(a, 'scared', FEAR)).toBe(1);
+    expect(a.social.faces!.all.n).toBe(1);
     // (b was as frightened, and saw a scared face too.)
-    expect(link(b, 'scared', FEAR)).toBeCloseTo(0.25, 6);
-    // At most once a moment.
+    expect(both(b, 'scared', FEAR)).toBe(1);
     s.tick += 1;
     tickFaces(s, []);
-    expect(link(a, 'scared', FEAR)).toBeCloseTo(0.25, 6);
-    expect(readFace(a, 'scared')).toBe(-1);
+    expect(seen(a, 'scared')).toBe(1);
+    // Calm: the moment counts as content (no feeling at 0.6 or more).
+    a.chem.drives[FEAR] = 0.1;
     s.tick += ticks(a.genome.faces.everySec);
     tickFaces(s, []);
-    expect(link(a, 'scared', FEAR)).toBeCloseTo(0.4375, 3);
-    s.tick += ticks(a.genome.faces.everySec);
-    tickFaces(s, []);
-    expect(link(a, 'scared', FEAR)).toBeGreaterThan(0.5);
-    expect(readFace(a, 'scared')).toBe(FEAR);
-    expect(facesKnown(a)).toEqual([{ face: 'scared', reads: FEAR }]);
+    expect(seen(a, 'scared')).toBe(2);
+    expect(both(a, 'scared', CONTENT)).toBe(1);
   });
 
-  it('a weak feeling teaches nothing, and its own calm teaches nothing (content comes only from what the other says)', () => {
+  it('the feeling it has all the time cancels out: a face reads as the feeling that comes with it more than usual', () => {
     const s = pair();
     const [a, b] = face2face(s);
-    a.chem.drives[FEAR] = 0.4;
+    // Always hungry itself. Ten moments of the other content, then six of the other scared while it is frightened too.
+    a.chem.drives[HUNGER] = 0.99;
+    moments(s, 10);
+    expect(readFace(a, 'content')).toBe(-1);
     b.chem.drives[FEAR] = 0.99;
-    tickFaces(s, []);
-    expect(link(a, 'scared', FEAR)).toBe(0);
-    // All quiet: calm, it learns nothing from the face it sees.
-    a.chem.drives.fill(0.1);
-    s.tick += ticks(4);
-    tickFaces(s, []);
-    expect(a.social.faces).toBeUndefined();
-    // A word it knows for the delighted cry, from the other: content.
-    give(a, 'yay', 'yelp', YELPS.indexOf('delighted'));
-    s.tick += ticks(4);
-    tickFaces(s, [{ type: 'said', tick: s.tick, text: 'yay', who: b.id }]);
-    expect(link(a, 'scared', CONTENT)).toBeCloseTo(0.25, 6);
+    a.chem.drives[FEAR] = 0.99;
+    moments(s, 5);
+    // (Five times seen: not yet, `minSeen` is 6.)
+    expect(readFace(a, 'scared')).toBe(-1);
+    moments(s, 1);
+    expect(readFace(a, 'scared')).toBe(FEAR);
+    expect(readFace(a, 'content')).toBe(-1);
+    expect(facesKnown(a)).toEqual([
+      { face: 'content', reads: -1 },
+      { face: 'scared', reads: FEAR },
+    ]);
   });
 
-  it('a cry from the other while it shows a face counts the same: hurt is sore, delighted is content', () => {
-    const s = pair();
-    const [a, b] = face2face(s);
-    a.chem.drives[HUNGER] = 0.5;
-    a.chem.drives[FEAR] = 0.5;
-    b.chem.drives[PAIN] = 0.99;
-    const face = faceOf(s, b);
-    expect(face).toBe('sore');
-    const ev: SimEvent[] = [{ type: 'yelped', tick: s.tick, kind: 'hurt', word: null, who: b.id }];
-    tickFaces(s, ev);
-    expect(link(a, 'sore', PAIN)).toBeCloseTo(0.25, 6);
-    s.tick += ticks(4);
-    tickFaces(s, [{ type: 'yelped', tick: s.tick, kind: 'delighted', word: null, who: b.id }]);
-    expect(link(a, 'sore', CONTENT)).toBeGreaterThan(0);
-    // (Its own cry, or another tick's, is not the other's.)
-    const before = link(a, 'sore', PAIN);
-    s.tick += ticks(4);
-    tickFaces(s, [{ type: 'yelped', tick: s.tick - 1, kind: 'hurt', word: null, who: b.id }, { type: 'yelped', tick: s.tick, kind: 'hurt', word: null, who: a.id }]);
-    expect(link(a, 'sore', PAIN)).toBeLessThanOrEqual(before);
-  });
-
-  it('a feeling word from the other counts too, as the watcher knows the word', () => {
-    const s = pair();
-    const [a, b] = face2face(s);
-    a.chem.drives[FEAR] = 0.5;
-    a.chem.drives[HUNGER] = 0.5;
-    b.chem.drives[HUNGER] = 0.99;
-    give(a, 'nomnom', 'feel', HUNGER);
-    tickFaces(s, [{ type: 'said', tick: s.tick, text: 'nomnom', who: b.id }]);
-    expect(link(a, 'hungry', HUNGER)).toBeCloseTo(0.25, 6);
-    // A word it doesn't know teaches nothing.
-    s.tick += ticks(4);
-    tickFaces(s, [{ type: 'said', tick: s.tick, text: 'blarg', who: b.id }]);
-    expect(link(a, 'hungry', HUNGER)).toBeLessThanOrEqual(0.25);
-  });
-
-  it('nothing is learned while the other is out of sight, or far off', () => {
+  it('a shared cause counts 2: its own feeling rose by riseBy within riseSec', () => {
     const s = pair();
     const [a, b] = face2face(s);
     a.chem.drives[FEAR] = 0.99;
     b.chem.drives[FEAR] = 0.99;
-    b.pet.x = a.pet.x + a.genome.social.hearRange + 5;
     tickFaces(s, []);
-    expect(link(a, 'scared', FEAR)).toBe(0);
+    // (Its fear a few seconds ago, lower by more than 0.15.)
+    a.social.faces!.past = [[...a.chem.drives].map((v, d) => (d === FEAR ? 0.5 : v))];
+    s.tick += ticks(a.genome.faces.everySec);
+    tickFaces(s, []);
+    expect(seen(a, 'scared')).toBe(2);
+    expect(both(a, 'scared', FEAR)).toBe(3);
+    expect(a.social.faces!.all.x[FEAR]).toBe(3);
   });
 
-  it('links fade slowly toward 0, halving every fadeHalfLifeSec', () => {
+  it('a cry from the other while it shows a face counts cryWeight: hurt is sore, delighted is content', () => {
     const s = pair();
-    const [a] = face2face(s);
-    a.social.faces = { scared: { links: [0, 0, 0, 0, 0, 0, 0.8, 0], at: new Array(8).fill(-1) } };
-    s.critters[1].pet.x = 2000;
+    const [a, b] = face2face(s);
+    b.chem.drives[PAIN] = 0.99;
+    expect(faceOf(s, b)).toBe('sore');
+    const w = a.genome.faces.cryWeight;
+    tickFaces(s, [{ type: 'yelped', tick: s.tick, kind: 'hurt', word: null, who: b.id }]);
+    expect(both(a, 'sore', PAIN)).toBe(w);
+    expect(seen(a, 'sore')).toBe(1 + w);
+    expect(a.social.faces!.all.n).toBe(1 + w);
+    expect(a.social.faces!.all.x[PAIN]).toBe(w);
+    s.tick += 1;
+    tickFaces(s, [{ type: 'yelped', tick: s.tick, kind: 'delighted', word: null, who: b.id }]);
+    expect(both(a, 'sore', CONTENT)).toBe(1 + w);
+    // (Its own cry, or another tick's, is not the other's.)
+    s.tick += 1;
+    tickFaces(s, [{ type: 'yelped', tick: s.tick - 1, kind: 'hurt', word: null, who: b.id }, { type: 'yelped', tick: s.tick, kind: 'hurt', word: null, who: a.id }]);
+    expect(both(a, 'sore', PAIN)).toBe(w);
+  });
+
+  it('a feeling word from the other counts too, as the watcher knows the word; a word for the delighted cry is content', () => {
+    const s = pair();
+    const [a, b] = face2face(s);
+    b.chem.drives[HUNGER] = 0.99;
+    const w = a.genome.faces.cryWeight;
+    give(a, 'nomnom', 'feel', HUNGER);
+    give(a, 'yay', 'yelp', YELPS.indexOf('delighted'));
+    tickFaces(s, [{ type: 'said', tick: s.tick, text: 'nomnom', who: b.id }]);
+    expect(both(a, 'hungry', HUNGER)).toBe(w);
+    s.tick += 1;
+    tickFaces(s, [{ type: 'said', tick: s.tick, text: 'blarg', who: b.id }]);
+    expect(both(a, 'hungry', HUNGER)).toBe(w);
+    s.tick += 1;
+    tickFaces(s, [{ type: 'said', tick: s.tick, text: 'yay', who: b.id }]);
+    expect(both(a, 'hungry', CONTENT)).toBe(1 + w);
+  });
+
+  it('nothing is counted while the other is out of sight, or far off, or with learning off', () => {
+    const s = pair();
+    const [a, b] = face2face(s);
+    b.pet.x = a.pet.x + a.genome.social.hearRange + 5;
+    tickFaces(s, []);
+    expect(a.social.faces).toBeUndefined();
+    b.pet.x = a.pet.x + 12;
+    a.genome.faces.learn = 0;
+    tickFaces(s, []);
+    expect(a.social.faces).toBeUndefined();
+  });
+
+  it('counts fade, halving every fadeHalfLifeSec', () => {
+    const s = pair();
+    const [a, b] = face2face(s);
+    moments(s, 8);
+    const before = seen(a, 'content');
+    expect(before).toBe(8);
+    b.pet.x = 2000;
     const half = a.genome.faces.fadeHalfLifeSec;
     for (let t = 0; t < half * TICK_HZ; t++) {
       tickFaces(s, []);
       s.tick++;
     }
-    expect(link(a, 'scared', FEAR)).toBeCloseTo(0.4, 2);
+    expect(seen(a, 'content')).toBeCloseTo(before / 2, 1);
+    expect(a.social.faces!.all.n).toBeCloseTo(before / 2, 1);
+    expect(a.social.faces!.past.length).toBeLessThanOrEqual(a.genome.faces.riseSec + 1);
   });
 });
 
@@ -231,7 +265,7 @@ describe('C3a: saved and loaded', () => {
     for (const c of old.critters) delete c.social.faces;
     expect(deserialize(JSON.stringify(old)).critters[0].social.faces).toBeUndefined();
     const broken = JSON.parse(serialize(s));
-    broken.critters[0].social.faces = { scared: { links: [2], at: [] } };
+    broken.critters[0].social.faces = { seen: { scared: { n: -1, x: [] } }, all: { n: 0, x: [] }, at: {}, past: [] };
     expect(() => deserialize(JSON.stringify(broken))).toThrow();
   });
 });
@@ -239,7 +273,7 @@ describe('C3a: saved and loaded', () => {
 describe('C3a: reading changes nothing yet', () => {
   it('a two-critter run from a fixed seed is the same, tick by tick, with learning on and switched off', { timeout: 120_000 }, () => {
     const off = noDeath(defaultGenome());
-    off.faces.step = 0;
+    off.faces.learn = 0;
     const runOf = (g: Genome): { trace: string[]; s: SimState } => {
       const s = createSim(11, g, 'full');
       step(s, [{ type: 'add' }]);
