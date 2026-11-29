@@ -35,6 +35,8 @@ export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'p
   | 'flower' | 'drink' | 'spill' | 'switch'
   // C1a: 'meet', it came to the other critter; 'nuzzle', it nuzzled it; 'swat', it swatted or nipped it (see sim.ts).
   | 'meet' | 'nuzzle' | 'swat'
+  // C3b: 'give', it puts the food it holds down within the other critter's reach (helping.ts).
+  | 'give'
   // LK: 'shove', it pushed away the other critter, one it doesn't like.
   | 'shove'
   // H2a: 'bite', a bite of the loaf (the last one finishes it); 'dispense', the bread box gives a loaf; 'clunk', it gives

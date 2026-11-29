@@ -195,8 +195,14 @@ function mapInner(e: SimEvent, ctx: LogCtx): LogRow | null {
       return row('yelped', { tone: e.kind === 'hurt' ? 'bad' : 'learned', actor, icons: ['cry'], english: about(ctx, who, e.kind === 'hurt' ? 'It yelped: that hurt.' : 'It squealed with delight.'), notable: true });
     case 'effect': {
       const p = classPic(e.target);
+      // (C3b: a nuzzle that comforted the other, marked with the heart; food put down for it, the food and then the other.)
+      if (e.helped === 'comfort') return row('comforted', { tone: 'learned', actor, icons: [e.verb, 'heart'], word: ctx.wordForVerb(who, e.verb), pics: p ? [p] : [], english: about(ctx, who, 'It nuzzled the other critter and comforted it.'), notable: true });
+      if (e.helped === 'give' && e.kind) return row('gave', { tone: 'learned', actor, icons: [e.verb], word: ctx.wordForVerb(who, e.verb), pics: [thing(e.kind), ...(p ? [p] : [])], english: about(ctx, who, `It brought the other critter the ${thingName(e.kind)}.`), notable: true });
       return row('effect', { actor, icons: [e.verb], word: ctx.wordForVerb(who, e.verb), pics: p ? [p] : [], english: about(ctx, who, `It ${e.note}.`) });
     }
+    case 'fed':
+      // (C3b: it ate what the other brought it.)
+      return row('fed', { tone: 'learned', actor, icons: ['eat', 'heart'], pics: [thing(e.kind), critterRef(e.by, ctx.sigOf(e.by))], english: about(ctx, who, `It ate the ${thingName(e.kind)} the other critter brought.`), notable: true });
     case 'health':
       if (e.ill) return null;
       return row('health', { tone: 'learned', actor, icons: ['heart'], english: about(ctx, who, 'It is well again.') });
@@ -248,7 +254,8 @@ function mapInner(e: SimEvent, ctx: LogCtx): LogRow | null {
       });
     case 'holding':
       // (Not when it is you who took it: the moved line says so.)
-      if (e.held || ctx.youActed) return null;
+      // (C3b: nor food put down for the other critter: the gift's row says so.)
+      if (e.held || ctx.youActed || e.given) return null;
       return row('holding', { actor, icons: ['drop'], word: ctx.wordForVerb(who, 'drop'), pics: [thing(e.kind)], english: about(ctx, who, `It let go of the ${e.kind === 'jack' ? 'jack-in-the-box' : e.kind}.`) });
     case 'toggled': {
       const pic = [thing(e.kind, e.state)];

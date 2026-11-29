@@ -26,8 +26,8 @@
 // - It reads F as X when n(F) ≥ `faces.minSeen`, n(F,X) ≥ `faces.minBoth`, and the lift, (n(F,X)/n(F)) / (n(*,X)/n(*)),
 //   is `faces.liftAbove` or more and the highest for F (a tie reads as nothing).
 //
-// Reading changes nothing yet (C3a): no feeling, choice or random draw reads the table. Catching and comforting are
-// C3b. No random numbers are drawn here, and with one critter nothing here runs.
+// What reading does (C3b) is in helping.ts: `readMoment` is called at each moment. No random numbers are drawn here, and
+// with one critter nothing here runs.
 
 import { DRIVES, TICK_HZ, VERBS, YELPS } from './types.ts';
 import type { Critter, DriveName, SimEvent, SimState } from './types.ts';
@@ -40,6 +40,7 @@ import { strongestFeeling } from './inspect.ts';
 import { feelStrength, meaningOf, unitsOfCased } from './language.ts';
 import { otherOf } from './others.ts';
 import { inSight } from './sight.ts';
+import { readMoment } from './helping.ts';
 
 /** Every face a critter can show (MC10): the thirteen felt states and the five low states, as the puppet draws them. */
 export const FACES = [
@@ -272,7 +273,7 @@ function eachSecond(me: Critter): void {
  * The end of a tick, with two critters (C3a): each that sees the other's face counts the moment, and what the other
  * cried or said this tick. After the talk, so this tick's words are in `ev`. (`faces.learn` 0: nothing is counted.)
  */
-export function tickFaces(s: SimState, ev: readonly SimEvent[]): void {
+export function tickFaces(s: SimState, ev: SimEvent[]): void {
   const alive = living(s);
   if (alive.length < 2) return;
   const second = s.tick % TICK_HZ === 0;
@@ -286,14 +287,20 @@ export function tickFaces(s: SimState, ev: readonly SimEvent[]): void {
     if (!other || !sees) continue;
     const face = faceOf(s, other);
     // (Only a face that shows a feeling is learned: asleep, hot, cold and feverish are seen as what they are.)
-    if (!showsFeeling(face) || innateReading(me, face) >= 0) continue;
+    if (!showsFeeling(face)) continue;
     const t = tableOf(me);
     const last = t.at[face] ?? -1;
-    if (last < 0 || s.tick - last >= secToTicks(g.everySec)) {
-      t.at[face] = s.tick;
-      count(t, face, strongNow(s, me).map((r) => ({ r, w: rose(t, me, r) ? 2 : 1 })), 1);
+    const moment = last < 0 || s.tick - last >= secToTicks(g.everySec);
+    // (The innate faces are never counted: C3b's moments still come at them.)
+    const innate = innateReading(me, face) >= 0;
+    if (moment) t.at[face] = s.tick;
+    if (!innate) {
+      if (moment) count(t, face, strongNow(s, me).map((r) => ({ r, w: rose(t, me, r) ? 2 : 1 })), 1);
+      for (const r of heardFeelings(me, other, ev, s.tick)) count(t, face, [{ r, w: g.cryWeight }], g.cryWeight);
     }
-    for (const r of heardFeelings(me, other, ev, s.tick)) count(t, face, [{ r, w: g.cryWeight }], g.cryWeight);
+    // (C3b: at the moment it reads it, it catches a little of it, and a face that needs it catches its eye: helping.ts.
+    // After the counting, so the moment counts what it felt before it caught anything.)
+    if (moment) readMoment(s, me, other, face, ev);
   }
 }
 

@@ -162,6 +162,13 @@ export const SIM_NOTES: ({ note: string } & SourceWay)[] = [
   // FD: stale bread, and the plant's slow cure is quiet (a drift), so it has no note.
   { note: 'ate a bite of the stale bread', source: 'Bread', how: 'ate a bite of the stale bread' },
   { note: 'ate a bite of the stale bread, for nothing', source: 'Bread', how: 'ate a bite of the bread, when it eases nothing' },
+  // C3b (helping.ts): catching from the other's face, comforting and giving.
+  { note: "caught the other critter's fright", source: 'The other critter', how: 'its scared face, read: catching the fright' },
+  { note: "caught the other critter's upset", source: 'The other critter', how: 'its upset, sore, lonely or hungry face, read: catching the upset' },
+  { note: "eased by the other critter's content face", source: 'The other critter', how: 'its content face, read' },
+  { note: 'comforted by the other critter', source: 'The other critter', how: 'comforted by it (a nuzzle while its face showed it needed one)' },
+  { note: 'comforting the other critter eased what it caught', source: 'The other critter', how: 'comforting it: what it caught eases' },
+  { note: 'giving the other critter food eased what it caught', source: 'The other critter', how: 'bringing it food: what it caught eases' },
   // (C1a: 'nuzzled by the other critter' and 'swatted by the other critter' happen only with two critters in the room,
   // which the score doesn't count yet: SCORED_KINDS in balance.ts. LK's 'the other critter took it' too.)
 ];

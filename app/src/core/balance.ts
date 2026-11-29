@@ -405,6 +405,9 @@ const EXTRAS: Extra[] = [
     changes: (g) => ({ loneliness: -g.chem.patLonelinessRelief, tiredness: -g.chem.patTirednessRelief, fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief, pain: -g.chem.patSoreRelief, boredom: -g.chem.patBoredomRelief }),
     quiet: ['tiredness', 'fear', 'distress', 'pain', 'boredom'], floors: (g) => soothedFloors(g),
   },
+  // (C3b, Rob 11/28: catching a feeling from the other's face, comforting and giving. Only with two critters in the room,
+  // which the score doesn't count yet, so these are listed, not counted.)
+  ...c3bExtras(),
   { who: 'you', how: 'a scolding', per: 'go', changes: (g) => ({ distress: g.chem.scoldDistress, tiredness: -g.chem.scoldTirednessRelief }), quiet: ['tiredness'], floors: (g) => soothedFloors(g) },
   {
     who: 'you', how: 'your voice (anything you say)', per: 'go',
@@ -757,6 +760,24 @@ interface EyeExtra {
   type: EyeEffect['kind'];
   sense: EyeSense;
   when?: (g: Genome) => string;
+}
+
+/** C3b's rows (helping.ts): each comes round only with two critters, so none is counted. */
+function c3bExtras(): Extra[] {
+  const twoOnly = { every: () => ({ min: 0, why: 'only with two critters in the room' }) };
+  const share = (g: Genome): string => `${g.faces.catchShare} of the other's, never past ${g.faces.catchCap}`;
+  return [
+    { who: 'thing', kind: 'critter', how: 'its scared face, read: catching the fright', per: 'go', changes: (g) => ({ fear: g.faces.catchCap * g.faces.catchShare }), when: share, ...twoOnly },
+    { who: 'thing', kind: 'critter', how: 'its upset, sore, lonely or hungry face, read: catching the upset', per: 'go', changes: (g) => ({ distress: g.faces.catchCap * g.faces.catchShare }), when: share, ...twoOnly },
+    { who: 'thing', kind: 'critter', how: 'its content face, read', per: 'go', changes: (g) => ({ distress: -g.faces.contentEase }), ...twoOnly },
+    {
+      who: 'thing', kind: 'critter', how: 'comforted by it (a nuzzle while its face showed it needed one)', per: 'go',
+      changes: (g) => ({ loneliness: -g.chem.patLonelinessRelief * g.faces.comfortShare, fear: -g.chem.patFearRelief * g.faces.comfortShare, distress: -g.chem.patUpsetRelief * g.faces.comfortShare, pain: -g.chem.patSoreRelief * g.faces.comfortShare, boredom: -g.chem.patBoredomRelief * g.faces.comfortShare }),
+      quiet: ['fear', 'distress', 'pain', 'boredom'], floors: (g) => soothedFloors(g), when: (g) => `${g.faces.comfortShare} of a pat`, ...twoOnly,
+    },
+    { who: 'thing', kind: 'critter', how: 'comforting it: what it caught eases', per: 'go', changes: (g) => ({ fear: -g.faces.catchCap, distress: -g.faces.catchCap }), when: () => 'by what it caught, at most the middle', ...twoOnly },
+    { who: 'thing', kind: 'critter', how: 'bringing it food: what it caught eases', per: 'go', changes: (g) => ({ fear: -g.faces.catchCap, distress: -g.faces.catchCap }), when: (g) => `by what it caught, at most the middle; only while its own hunger is under ${g.faces.giveBelow}`, ...twoOnly },
+  ];
 }
 
 /** The eye-catches sim.ts applies itself. Like EXTRAS: add one here when a pass adds one there. */

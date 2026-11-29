@@ -1356,7 +1356,7 @@ export interface Genome {
    * feeling word from the other while it shows the face counts `cryWeight` moments with that feeling. Counts halve every
    * `fadeHalfLifeSec`. It reads a face as a feeling once it has seen it `minSeen` times, with that feeling `minBoth` times,
    * and the feeling's lift for that face (how much more often it felt it with that face than with any) is `liftAbove` or
-   * more and the highest. `learn` 0 switches it off. Reading changes nothing yet (C3b will).
+   * more and the highest. `learn` 0 switches it off (and C3b with it).
    * Born reading (Rob, 11/28): the faces in `innate` (and their low states) it reads from birth as their own feeling; those
    * are never counted, never fade and are never learned over.
    */
@@ -1372,6 +1372,24 @@ export interface Genome {
     minSeen: number;
     minBoth: number;
     liftAbove: number;
+    /**
+     * C3b (Rob, 11/28; helping.ts). `help` 0 switches all of C3b off. At a moment it reads the other's face (as above):
+     * read as scared, its fear rises `catchShare` times the other's fear; read as upset, angry, sore, lonely or hungry (or
+     * their low states), its upset rises `catchShare` times the other's strongest feeling; never past `catchCap`. Read as
+     * content, its upset eases `contentEase`. A face it reads as sore, scared, upset, lonely or hungry catches its eye
+     * `helpCatch` on the other's body, as a cry does (`social.voiceCatch`). A nuzzle of one it reads as sore, scared, upset
+     * or lonely soothes it as `comfortShare` of a pat (down to `chem.soothedFloor`). Holding food, with its own hunger under
+     * `giveBelow`, it can carry the food to the other and put it down within its reach; eaten by the other within
+     * `giftSec`, that is a gift eaten. Comforting and giving ease what it caught.
+     */
+    help: number;
+    catchShare: number;
+    catchCap: number;
+    contentEase: number;
+    helpCatch: number;
+    comfortShare: number;
+    giveBelow: number;
+    giftSec: number;
   };
 
 
@@ -2166,6 +2184,16 @@ export function defaultGenome(): Genome {
       minSeen: 6,
       minBoth: 2,
       liftAbove: 1.5,
+      // (C3b, 11/28: Rob's a tenth, the middle and half a pat; HQ's 0.6 for "very hungry". The content ease, the eye-catch
+      // (a cry's) and the minute a gift waits are HQ's defaults, not tuned.)
+      help: 1,
+      catchShare: 0.1,
+      catchCap: 0.5,
+      contentEase: 0.02,
+      helpCatch: 0.5,
+      comfortShare: 0.5,
+      giveBelow: 0.6,
+      giftSec: 60,
     },
 
     social: {

@@ -303,8 +303,11 @@ export function beginAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   pet.phase = 'act';
   // (Sleeping on after being stirred: it stays where it is, curled up.)
   if (obj && !pet.asleep) {
-    const goesOnto = affordanceFor(s, me, verb, obj)?.onIt === true;
-    if ((VERB_DEFS[verb].needsContact || goesOnto) && (apart(standSpot(s, me, obj, verb), pet) > 0.5 || needsLadder(s, me, obj, verb))) pet.phase = 'approach';
+    const here = affordanceFor(s, me, verb, obj);
+    const goesOnto = here?.onIt === true;
+    // (C3b: a gift is taken over to the other critter first.)
+    const gives = here?.physical === 'give';
+    if ((VERB_DEFS[verb].needsContact || goesOnto || gives) && (apart(standSpot(s, me, obj, verb), pet) > 0.5 || needsLadder(s, me, obj, verb))) pet.phase = 'approach';
     else if (verb !== 'leave' && obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
   }
   // (TP: the other, walking to the same thing from further off, thinks again.)

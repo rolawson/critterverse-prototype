@@ -11,6 +11,7 @@
 import { apart } from './place.ts';
 import type { Critter, SimState, WorldObject } from './types.ts';
 import { CLASSES, VERBS } from './types.ts';
+import { faceCatch } from './helping.ts';
 
 /** The class the other critter is seen as. */
 export const CRITTER = CLASSES.indexOf('critter');
@@ -34,10 +35,15 @@ export function critterOfBody(s: SimState, o: WorldObject | null): Critter | nul
 
 /**
  * The other critter's body as a thing: where it is, up on the platform if it is (so it is out of reach from the floor),
- * moving while it walks, and catching the eye for a moment each time it speaks or cries (`voiceCatch`).
+ * moving while it walks, and catching the eye for a moment each time it speaks or cries (`voiceCatch`), or, to `seenBy`,
+ * each time it reads a face of the other's that needs it (C3b, `faces.helpCatch`).
  */
-export function bodyOf(other: Critter): WorldObject {
+export function bodyOf(other: Critter, seenBy?: Critter): WorldObject {
   const p = other.pet;
+  // (C3b: to a critter that read a face of the other's that needs it, the face catches its eye as a cry does, whichever
+  // came last.)
+  const face = faceCatch(seenBy);
+  const byFace = !!face && face.at > p.lastSpokeAt;
   const walking = p.phase === 'approach' || (p.phase === 'act' && WALKING.includes(p.action));
   return {
     id: BODY_ID + other.id,
@@ -53,8 +59,8 @@ export function bodyOf(other: Critter): WorldObject {
     returnsAt: -1,
     // (Its level: on the ladder it is on no surface, out of reach of a touch.)
     on: p.perch,
-    catchAt: p.lastSpokeAt,
-    catchPull: p.lastSpokeAt >= 0 ? other.genome.social.voiceCatch : 0,
+    catchAt: byFace ? face.at : p.lastSpokeAt,
+    catchPull: byFace ? face.pull : p.lastSpokeAt >= 0 ? other.genome.social.voiceCatch : 0,
   };
 }
 
@@ -62,7 +68,7 @@ export function bodyOf(other: Critter): WorldObject {
 export function thingOfClass(s: SimState, me: Critter, cls: number): WorldObject | null {
   if (cls === CRITTER) {
     const other = otherOf(s, me);
-    return other ? bodyOf(other) : null;
+    return other ? bodyOf(other, me) : null;
   }
   // (Two of a class since H2b, the plant's fruit: the one it holds, else the nearest, else the first. With one of a class,
   // as every other thing is, that one. H2b review, 11/21.)

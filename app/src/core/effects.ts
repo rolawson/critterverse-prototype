@@ -34,6 +34,7 @@ import { eatFruit } from './things/fruit.ts';
 import { usePart } from './things/tea.ts';
 import { catchSickness } from './fever.ts';
 import { judgeTry } from './unpaid.ts';
+import { ateGift, helpLands } from './helping.ts';
 
 /**
  * What let it down just now, if anything, while its frown shows (Rob, 11/21: the let-down is a disappointment now). The
@@ -150,7 +151,11 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   // Fun and frights wear thin with repeats of the same thing done to the same thing (Rob, 11/21: mind.ts).
   const source = sourceOf(verb, obj ? CLASSES[obj.cls] : null, aff);
   const count = usedTo(me, source);
-  const relief = applyDriveChanges(s, me, felt(me.genome, aff.drives, count), scaleBy, aff.note, ev, aff.floors);
+  let relief = applyDriveChanges(s, me, felt(me.genome, aff.drives, count), scaleBy, aff.note, ev, aff.floors);
+  // (C3b: a nuzzle that comforts the other, or food put down for it, eases what it caught from the other's face. Here,
+  // before what it got is worked out, so the go is credited with it as with any thing's effect: helping.ts.)
+  const help = helpLands(s, me, obj, aff, ev);
+  relief += help.relief;
   // (What each feeling eased by, and whether anything changed at all, for what it comes to expect: see expectAndJudge.)
   const got = DRIVES.map((_, d) => Math.max(0, before[d] - me.chem.drives[d]));
   const moved = DRIVES.some((_, d) => Math.abs(before[d] - me.chem.drives[d]) > 1e-9);
@@ -182,7 +187,9 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   // (NP: a try that paid nothing while it needed something is a lesson against it, for that feeling: unpaid.ts.)
   judgeTry(s, me, verb, obj, aff, before, got);
   const target = CLASSES[me.pet.attention] as ClassName;
-  ev.push({ type: 'effect', tick: s.tick, verb, target, note: aff.note });
+  ev.push({ type: 'effect', tick: s.tick, verb, target, note: aff.note, ...(help.helped ? { helped: help.helped } : {}), ...(help.kind ? { kind: help.kind } : {}) });
+  // (C3b: food the other put down for it.)
+  if (verb === 'eat') ateGift(s, me, obj, ev);
   // It met a real need and nobody had just told it to: it is looking after itself.
   if (relief >= SELF_CARE_RELIEF && !me.pet.prompted) {
     ev.push({ type: 'selfcare', tick: s.tick, verb, target });
@@ -244,6 +251,9 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       else if (up) obj.x = onSurfaceX(s, up, obj.x);
       break;
     }
+    case 'give':
+      // (C3b: put down for the other already, in helpLands.)
+      break;
     case 'grab':
       // (Not what the other critter took a moment ago: two never hold the same thing. Nor what is in your hand: H2b review.)
       if (me.pet.holding < 0 && !heldByOther(s, me, obj) && obj.id !== s.youHold) {

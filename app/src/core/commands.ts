@@ -262,6 +262,15 @@ export function patChanges(g: Critter['genome']): DriveChanges {
   return youChanges('pat', { loneliness: -c.patLonelinessRelief, tiredness: -c.patTirednessRelief, fear: -c.patFearRelief, distress: -c.patUpsetRelief, pain: -c.patSoreRelief, boredom: -c.patBoredomRelief });
 }
 
+/**
+ * C3b: the other critter comforted it with a nuzzle: soothed like `share` of a pat (`faces.comfortShare`, half), the
+ * feelings a pat soothes, down to `chem.soothedFloor` (BT). Returns the reward its eased loneliness released.
+ */
+export function soothedByOther(s: SimState, me: Critter, share: number): number {
+  return applyYou(s, me, patChanges(me.genome), share, COMFORTED_BY_OTHER);
+}
+export const COMFORTED_BY_OTHER = 'comforted by the other critter';
+
 /** The player pats it. */
 function patted(s: SimState, me: Critter, ev: SimEvent[]): void {
   const g = me.genome;

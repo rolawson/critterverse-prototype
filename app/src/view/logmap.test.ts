@@ -43,9 +43,16 @@ const SAMPLES: Record<SimEvent['type'], SimEvent[]> = {
   ],
   said: [{ type: 'said', tick: T, text: 'boba', who: 0 }, { type: 'said', tick: T, text: 'mimi', to: 1, who: 0 }],
   followed: [{ type: 'followed', tick: T, by: 1, how: 'warn', who: 0 }, { type: 'followed', tick: T, by: 1, how: 'call', who: 0 }],
+  // (C3b.)
+  fed: [{ type: 'fed', tick: T, by: 1, kind: 'bread', who: 0 }],
   yelped: [{ type: 'yelped', tick: T, kind: 'hurt', word: null, who: 0 }, { type: 'yelped', tick: T, kind: 'delighted', word: null, who: 0 }],
   decided: [{ type: 'decided', tick: T, verb: 'eat', target: 'food' }],
-  effect: VERBS.map((verb) => ({ type: 'effect', tick: T, verb, target: 'lit candle', note: `${verb}s the lit candle`, who: 0 }) as SimEvent),
+  effect: [
+    ...VERBS.map((verb) => ({ type: 'effect', tick: T, verb, target: 'lit candle', note: `${verb}s the lit candle`, who: 0 }) as SimEvent),
+    // (C3b: a comfort and a gift.)
+    { type: 'effect', tick: T, verb: 'push', target: 'critter', note: 'nuzzled the other critter', helped: 'comfort', who: 0 },
+    { type: 'effect', tick: T, verb: 'drop', target: 'critter', note: 'brought the other critter food', helped: 'give', kind: 'bread', who: 0 },
+  ],
   health: [{ type: 'health', tick: T, ill: false, who: 0 }],
   low: [{ type: 'low', tick: T, drive: 'hunger', state: 'stupor', on: true, who: 0 }, { type: 'low', tick: T, drive: 'hunger', state: 'stupor', on: false, who: 0 }],
   dying: [{ type: 'dying', tick: T, drive: 'hunger', who: 0 }],

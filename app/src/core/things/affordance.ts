@@ -7,6 +7,8 @@ import { affordanceFor as affordanceFrom } from '../world.ts';
 import { dollBeside } from './doll.ts';
 import { staleLoaf } from './bread.ts';
 import { withOverrides, tempOf } from '../overrides.ts';
+import { GIVE, canGive } from '../helping.ts';
+import { critterOfBody } from '../others.ts';
 
 /** What the verb does to the thing for this critter, with Rob's own numbers from the dashboard's edit mode swapped in last (overrides.ts). */
 export function affordanceFor(s: SimState, me: Critter, verb: VerbName, obj: WorldObject | null): Affordance | null {
@@ -15,6 +17,8 @@ export function affordanceFor(s: SimState, me: Critter, verb: VerbName, obj: Wor
 
 function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldObject | null): Affordance | null {
   const a = affordanceFrom(me.genome, verb, obj, me.pet.squeaksHeard > 0);
+  // (C3b: holding food, not very hungry, a put-down while it looks at the other critter is a gift: it takes it over.)
+  if (verb === 'drop' && obj?.kind === 'critter' && canGive(s, me, critterOfBody(s, obj))) return GIVE;
   // Asleep on the bed with the doll beside it (within its reach), it sleeps best of all (thirteenth pass, Rob). The doll
   // just has to be there: you can drag it over.
   if (a && verb === 'sleep' && obj?.kind === 'bed' && a.drivesPerSec && dollBeside(s, me)) {

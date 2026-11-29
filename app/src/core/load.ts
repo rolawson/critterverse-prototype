@@ -400,7 +400,11 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (me.social.company === undefined || (whole(me.social.company) && me.social.company >= 0)) &&
     (me.social.sawMoving === undefined || typeof me.social.sawMoving === 'boolean') &&
     // (C3a: what the other's faces mean to it. A save from before has none: an empty table.)
-    validFaceTable(me.social.faces);
+    validFaceTable(me.social.faces) &&
+    // (C3b: what it caught of each feeling, when a face last caught its eye, its last gift. Optional.)
+    (me.social.caught === undefined || (Array.isArray(me.social.caught) && me.social.caught.length === DRIVES.length && me.social.caught.every((v) => whole(v) && v >= 0 && v <= 1))) &&
+    (me.social.faceCaughtAt === undefined || int(me.social.faceCaughtAt)) &&
+    (me.social.gave === undefined || (!!me.social.gave && int(me.social.gave.id) && int(me.social.gave.at)));
   const objectIds = new Set(Array.isArray(s.objects) ? s.objects.map((o) => o?.id) : []);
   const ok =
     whole(s.tick) &&

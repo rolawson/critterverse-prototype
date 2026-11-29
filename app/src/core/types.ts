@@ -720,6 +720,12 @@ export interface Social {
   sawMoving?: boolean;
   /** C3a: what each face of the other's it has seen means to it (faces.ts). Missing: none yet, as at birth. */
   faces?: FaceTable;
+  /** C3b: how much of each feeling it has caught from the other's face, never more than it feels (helping.ts). Missing: none. */
+  caught?: number[];
+  /** C3b: the tick it last read a face of the other's that needs it (sore, scared, upset, lonely, hungry): it catches its eye. */
+  faceCaughtAt?: number;
+  /** C3b: the food it last put down for the other, and when (to count a gift eaten). */
+  gave?: { id: number; at: number };
 }
 
 export interface SimState {
@@ -935,7 +941,9 @@ type SimEventOf =
   /** It cried out. `word` is the word it used instead, if it has been taught one for that cry. */
   | { type: 'yelped'; tick: number; kind: YelpName; word: string | null }
   | { type: 'decided'; tick: number; verb: VerbName; target: ClassName }
-  | { type: 'effect'; tick: number; verb: VerbName; target: ClassName; note: string }
+  | { type: 'effect'; tick: number; verb: VerbName; target: ClassName; note: string; /** C3b: a nuzzle that comforted the other, or food put down for it (`kind`). */ helped?: 'comfort' | 'give'; kind?: KindName }
+  /** C3b: it ate the food the other critter (`by`) put down for it. */
+  | { type: 'fed'; tick: number; by: number; kind: KindName }
   /** It went into its first low state (ill), or came out of the last one. */
   | { type: 'health'; tick: number; ill: boolean }
   /** It went into a feeling's low state, or came out of it. `state` is its name ("stupor"). */
@@ -971,7 +979,7 @@ type SimEventOf =
   /** It heard one of its cry words ("good", "no"): a little of the feeling comes back (pass 15). `pull` 0 to 1. */
   | { type: 'cryword'; tick: number; word: string; shown: string; kind: YelpName; pull: number; answered: boolean }
   /** It picked a thing up, or let go of it. */
-  | { type: 'holding'; tick: number; kind: KindName; held: boolean }
+  | { type: 'holding'; tick: number; kind: KindName; held: boolean; /** C3b: put down for the other critter (the effect row says so). */ given?: boolean }
   /** The player lit or blew out the candle, or shut the jack-in-the-box. */
   | { type: 'toggled'; tick: number; kind: KindName; state: string; /** Who: you, unless it says (the lamp, thirteenth pass). */ by?: 'you' | 'it' }
   /** The player held the food up to it and it took it. */

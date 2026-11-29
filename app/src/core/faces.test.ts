@@ -317,9 +317,14 @@ describe('C3a: saved and loaded', () => {
   });
 });
 
-describe('C3a: reading changes nothing yet', () => {
+describe('C3a: reading by itself changes nothing (C3b, which acts on it, switched off)', () => {
   it('a two-critter run from a fixed seed is the same, tick by tick, with learning on and switched off', { timeout: 120_000 }, () => {
-    const off = noDeath(defaultGenome());
+    const noHelp = (): Genome => {
+      const g = noDeath(defaultGenome());
+      g.faces.help = 0;
+      return g;
+    };
+    const off = noHelp();
     off.faces.learn = 0;
     const runOf = (g: Genome): { trace: string[]; s: SimState } => {
       const s = createSim(11, g, 'full');
@@ -332,7 +337,7 @@ describe('C3a: reading changes nothing yet', () => {
       }
       return { trace, s };
     };
-    const on = runOf(noDeath(defaultGenome()));
+    const on = runOf(noHelp());
     const none = runOf(off);
     // (Learning did happen with it on, so the comparison means something.)
     expect(on.s.critters.some((c) => (c.social.faces?.all.n ?? 0) > 0)).toBe(true);
