@@ -279,7 +279,7 @@ function buildRow(def: SoundDef): HTMLElement {
       s.knobs[k] = knob(Number(inp.value));
       out.textContent = String(Math.round(s.knobs[k] * 100));
       loops.get(id)?.set({ ...s.knobs });
-      if (id === 'fountain' || id === 'tune') roomRefresh();
+      if (inRoom(id)) roomRefresh();
       afterChange(false);
     });
     inp.addEventListener('change', () => {
@@ -293,7 +293,7 @@ function buildRow(def: SoundDef): HTMLElement {
     s.knobs = { ...DEFAULT_KNOBS };
     afterChange();
     loops.get(id)?.set({ ...s.knobs });
-    if (id === 'fountain' || id === 'tune') roomRefresh();
+    if (inRoom(id)) roomRefresh();
     if (!def.loop) playOnce(def);
   });
   const noteIn = el('input', { type: 'text', id: `note-${id}`, class: 'text-in', maxlength: '200', placeholder: 'A note', 'aria-label': `Note on ${def.label}` });
@@ -457,11 +457,20 @@ function buildApp(): void {
 
 // ---------- the room together ----------
 
+// (SN part 3: the fire, the cauldron, the fan bot and the ice box too. Every other one sits lower, so seven fit a phone.)
 const ROOM_THINGS: [string, string, number, string][] = [
   ['fountain', 'fountain', 0.1, 'Fountain'],
+  ['fire', 'torch-lit', 0.233, 'Fire'],
+  ['cauldron', 'cauldron-lit', 0.367, 'Cauldron'],
   ['say', 'critter-content', 0.5, 'Critter'],
+  ['fan-hum', 'fan-on', 0.633, 'Fan bot'],
+  ['icebox-hum', 'icebox-on', 0.767, 'Ice box'],
   ['tune', 'jambox-playing', 0.9, 'Jambox'],
 ];
+/** A loop the room together plays. */
+function inRoom(id: string): boolean {
+  return id !== 'say' && ROOM_THINGS.some((r) => r[0] === id);
+}
 const roomLoops = new Map<string, LoopHandle>();
 let roomOn = false;
 let roomTimer = 0;
@@ -523,11 +532,11 @@ function paintRoomBtn(): void {
 }
 
 function buildRoom(): HTMLElement {
-  const strip = el('div', { class: 'strip', role: 'img', 'aria-label': 'A room: the fountain at the left, the critter in the middle, the jambox at the right' });
-  for (const [, pic, x, name] of ROOM_THINGS) {
-    const t = el('div', { class: 'thing', style: `left:${x * 100}%` }, el('img', { alt: '', src: pics[pic] ?? '' }), el('span', { class: 'cap' }, name));
+  const strip = el('div', { class: 'strip', role: 'img', 'aria-label': `A room, left to right: ${ROOM_THINGS.map((r) => r[3].toLowerCase()).join(', ')}` });
+  ROOM_THINGS.forEach(([, pic, x, name], i) => {
+    const t = el('div', { class: `thing${i % 2 ? ' low' : ''}`, style: `left:calc(14px + (100% - 28px) * ${x})` }, el('img', { alt: '', src: pics[pic] ?? '' }), el('span', { class: 'cap' }, name));
     strip.append(t);
-  }
+  });
   earMark = el('div', { class: 'ear', 'aria-hidden': 'true' });
   strip.append(earMark);
 
@@ -548,7 +557,7 @@ function buildRoom(): HTMLElement {
   paintRoomBtn();
 
   const sec = el('section', { class: 'fam', 'aria-labelledby': 'fam-room' }, el('h2', { id: 'fam-room' }, 'The room together'));
-  const box = el('div', { class: 'room' }, strip, el('div', { class: 'earslider' }, ear), el('div', { class: 'room-row' }, roomBtn, el('p', { class: 'hint grow' }, 'Drag the You marker along the room. The fountain and jambox keep going; the critter speaks every 4 seconds.')));
+  const box = el('div', { class: 'room' }, strip, el('div', { class: 'earslider' }, ear), el('div', { class: 'room-row' }, roomBtn, el('p', { class: 'hint grow' }, 'Drag the You marker along the room. The things keep going; the critter speaks every 4 seconds.')));
   sec.append(box);
   return sec;
 }
@@ -642,6 +651,6 @@ showSave('Kept on this device only');
 void connectDb();
 
 // A version change on the room's own sounds restarts them in the room.
-for (const id of ['fountain', 'tune']) {
+for (const id of ROOM_THINGS.map((r) => r[0]).filter(inRoom)) {
   document.querySelectorAll(`[id^="ver-${id}-"]`).forEach((b) => b.addEventListener('click', () => roomRestart(id)));
 }

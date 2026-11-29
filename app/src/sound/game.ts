@@ -5,6 +5,8 @@
 // things and the room's own sounds each have a switch.
 
 import type { Critter, DriveName, SimEvent, SimState } from '../core/types.ts';
+import { HOT, traitOf } from '../core/heat.ts';
+import { fanTurning } from '../core/things/fan.ts';
 import { DRIVES, TICK_HZ } from '../core/types.ts';
 import { soundDef } from './catalog.ts';
 import { createSound } from './engine.ts';
@@ -31,13 +33,21 @@ export interface Cue {
   delay: number;
 }
 
-/** What each thing is made of. A thing not here is wood. */
-const MADE_OF: Record<string, Material> = {
+/**
+ * What each thing is made of. A thing not here is wood (the jack-in-the-box, the bread box, the torch's handle, the jambox,
+ * the platform). SN part 3: metal is what the game draws as metal through and through: the iron cauldron, the fan bot's
+ * orb and the ice box's chest (the lamp is mostly glass, so it stays with pottery). The loaf, the apple and the fruit are
+ * food, a soft squash; the leaf and the picked flower rustle.
+ */
+export const MADE_OF: Record<string, Material> = {
   ball: 'rubber', trampoline: 'rubber',
-  doll: 'cloth', bed: 'cloth', food: 'cloth', bread: 'cloth', fruit: 'cloth', leaf: 'cloth', flower: 'cloth',
-  soup: 'ceramic', urn: 'ceramic', cauldron: 'ceramic', plant: 'ceramic', lamp: 'ceramic',
+  doll: 'cloth', bed: 'cloth',
+  food: 'food', bread: 'food', fruit: 'food',
+  leaf: 'leaf', flower: 'leaf',
+  soup: 'ceramic', urn: 'ceramic', plant: 'ceramic', lamp: 'ceramic',
+  cauldron: 'metal', fan: 'metal', icebox: 'metal',
 };
-function dropOf(kind: string): string {
+export function dropOf(kind: string): string {
   return `drop-${MADE_OF[kind] ?? 'wood'}`;
 }
 
@@ -63,6 +73,8 @@ const THROW_SEC = 0.45;
  * - The doll's squeak, once however many heard it.
  * - A thing put down, let go of or thrown lands, by what it is made of and how hard; a critter that falls thuds.
  * - A feeling at its worst: the alert.
+ * - SN part 3: the jack pops (it pushed, hit or picked it up) and is shut; the lamp and the ice box switched; the bread box
+ *   gives a loaf; the torch lit, or a flame catching from it; a bounce on the trampoline; a drink from the urn.
  */
 export function cuesFor(events: SimEvent[], s: SimState): Cue[] {
   const out: Cue[] = [];
@@ -82,6 +94,9 @@ export function cuesFor(events: SimEvent[], s: SimState): Cue[] {
     };
     const land = (kind: string, x: number | null, force: number, delay = 0): void => {
       out.push({ id: dropOf(kind), group: 'things', x, extras: { force }, delay });
+    };
+    const does = (id: string, kind: string): void => {
+      out.push({ id, group: 'things', x: thingX(kind) ?? me.pet.x, extras: {}, delay: 0 });
     };
     switch (e.type) {
       case 'said':
@@ -115,7 +130,24 @@ export function cuesFor(events: SimEvent[], s: SimState): Cue[] {
         break;
       case 'pressed':
         // The bread box: a loaf comes out, or it clunks.
-        land('breadbox', thingX('breadbox'), e.gave ? 0.4 : 0.7);
+        if (e.gave) does('bread-give', 'breadbox');
+        else land('breadbox', thingX('breadbox'), 0.7);
+        break;
+      case 'effect':
+        // (What it did to what it was looking at: `target` is the thing as it saw it.)
+        if (e.target === 'jack' && e.verb !== 'eat') does('jack-pop', 'jack');
+        else if (e.target === 'trampoline' && e.verb === 'jump') does('bounce', 'trampoline');
+        else if ((e.target === 'water' || e.target === 'tea') && e.verb === 'eat') does('drink', 'urn');
+        break;
+      case 'toggled':
+        if (e.kind === 'jack' && e.state === 'shut') does('jack-shut', 'jack');
+        else if (e.kind === 'lamp') does('lamp-switch', 'lamp');
+        else if (e.kind === 'icebox') does('icebox-switch', 'icebox');
+        else if (e.kind === 'torch' && e.state === 'lit') does('torch-light', 'torch');
+        break;
+      case 'fire':
+        // The lit torch lit a candle or the cauldron: a flame catching.
+        if (e.lit) does('torch-light', e.kind);
         break;
       case 'fell':
         land('bed', me.pet.x, e.onBed ? 0.35 : 0.75);
@@ -125,14 +157,31 @@ export function cuesFor(events: SimEvent[], s: SimState): Cue[] {
   return out;
 }
 
-/** The loops the room should be playing now: the jambox's tune while it plays, the fountain while there is one. */
-export function loopsFor(s: SimState): { id: string; x: number }[] {
-  const out: { id: string; x: number }[] = [];
+/**
+ * The loops the room should be playing now: the jambox's tune while it plays, the fountain while there is one; and (SN part
+ * 3) fire at each lit torch and under a lit cauldron (the Hearth's fire ring), the cauldron bubbling while it is hot (by the
+ * rules' own steam: `traitOf`), the fan bot humming while its propellers turn, the ice box humming while it is on. A sound
+ * that can play in two places at once has a `key` for each.
+ */
+export interface RoomLoop {
+  id: string;
+  x: number;
+  key?: string;
+}
+export function loopsFor(s: SimState): RoomLoop[] {
+  const out: RoomLoop[] = [];
   if (!s.critters.some((c) => !c.pet.dead)) return out;
   const jam = s.objects.find((o) => o.kind === 'jambox');
   if (jam && jam.state === 'playing') out.push({ id: 'tune', x: jam.x });
   const fountain = s.objects.find((o) => o.kind === 'fountain');
   if (fountain) out.push({ id: 'fountain', x: fountain.x });
+  for (const o of s.objects) {
+    if (!o.present) continue;
+    if ((o.kind === 'torch' || o.kind === 'cauldron') && o.state === 'lit') out.push({ id: 'fire', x: o.x, key: `fire:${o.id}` });
+    if (o.kind === 'cauldron' && traitOf(s, o) === HOT) out.push({ id: 'cauldron', x: o.x, key: `cauldron:${o.id}` });
+    if (fanTurning(o)) out.push({ id: 'fan-hum', x: o.x, key: `fan-hum:${o.id}` });
+    if (o.kind === 'icebox' && o.state === 'on') out.push({ id: 'icebox-hum', x: o.x, key: `icebox-hum:${o.id}` });
+  }
   return out;
 }
 
@@ -195,14 +244,15 @@ export function createGameSound(saved: unknown, start?: Partial<Switches>): Game
     },
     room(s, ear, quiet) {
       const want = s && !quiet && on.room && sound.ready() ? loopsFor(s) : [];
-      for (const id of [...loops.keys()]) if (!want.some((w) => w.id === id)) stopLoop(id);
+      const keyOf = (w: RoomLoop): string => w.key ?? w.id;
+      for (const key of [...loops.keys()]) if (!want.some((w) => keyOf(w) === key)) stopLoop(key);
       for (const w of want) {
         const where = ear(w.x);
         const pick = pickOf(saved, w.id);
-        const playing = loops.get(w.id);
+        const playing = loops.get(keyOf(w));
         if (!playing) {
           const handle = sound.start(w.id, pick.version, pick.knobs, {}, where);
-          if (handle) loops.set(w.id, { handle, where });
+          if (handle) loops.set(keyOf(w), { handle, where });
         } else if (Math.abs(playing.where.pan - where.pan) > MOVED || Math.abs(playing.where.dist - where.dist) > MOVED) {
           playing.handle.set(pick.knobs, where);
           playing.where = where;

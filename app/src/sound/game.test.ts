@@ -6,7 +6,8 @@ import { createSim } from '../core/sim.ts';
 import { DRIVES, TICK_HZ } from '../core/types.ts';
 import type { SimEvent, SimState } from '../core/types.ts';
 import { CATALOG } from './catalog.ts';
-import { cuesFor, loopsFor, pickOf } from './game.ts';
+import { MADE_OF, cuesFor, dropOf, loopsFor, pickOf } from './game.ts';
+import { HOT, traitOf } from '../core/heat.ts';
 import { DEFAULT_KNOBS, VERSIONS } from './types.ts';
 
 function room(): SimState {
@@ -51,6 +52,7 @@ describe('what the game plays for what happened', () => {
     const s = room();
     expect(cuesFor([at(s, { type: 'moved', kind: 'ball', x: 3, on: false })], s)[0]).toMatchObject({ id: 'drop-rubber', group: 'things', x: 3, extras: { force: 0.35 }, delay: 0 });
     expect(cuesFor([at(s, { type: 'moved', kind: 'doll', x: 3, on: false })], s)[0].id).toBe('drop-cloth');
+    expect(cuesFor([at(s, { type: 'moved', kind: 'bread', x: 3, on: false })], s)[0].id).toBe('drop-food');
     expect(cuesFor([at(s, { type: 'moved', kind: 'soup', x: 3, on: false })], s)[0].id).toBe('drop-ceramic');
     expect(cuesFor([at(s, { type: 'moved', kind: 'candle', x: 3, on: false })], s)[0].id).toBe('drop-wood');
     const thrown = cuesFor([at(s, { type: 'holding', kind: 'ball', held: false }), at(s, { type: 'thrown', kind: 'ball' })], s);
@@ -72,7 +74,90 @@ describe('what the game plays for what happened', () => {
   });
 });
 
+describe('what things do (SN part 3)', () => {
+  const full = (): SimState => {
+    const s = createSim(1, undefined, 'full');
+    s.tick = 100;
+    return s;
+  };
+  const xOf = (s: SimState, kind: string): number => s.objects.find((o) => o.kind === kind)!.x;
+  const one = (s: SimState, e: Record<string, unknown>) => cuesFor([at(s, e)], s);
+  it('the jack pops when it pushes, hits or picks it up, not when it bites it; shut, its lid', () => {
+    const s = full();
+    for (const verb of ['push', 'hit', 'grab', 'carry', 'throw']) expect(one(s, { type: 'effect', verb, target: 'jack', note: '' })[0]).toMatchObject({ id: 'jack-pop', group: 'things', x: xOf(s, 'jack') });
+    expect(one(s, { type: 'effect', verb: 'eat', target: 'jack', note: '' })).toEqual([]);
+    expect(one(s, { type: 'toggled', kind: 'jack', state: 'shut' })[0]).toMatchObject({ id: 'jack-shut', x: xOf(s, 'jack') });
+  });
+  it('the lamp and the ice box click either way; the torch only when lit, and a flame catching from it', () => {
+    const s = full();
+    for (const state of ['on', 'off']) {
+      expect(one(s, { type: 'toggled', kind: 'lamp', state, by: 'it' })[0].id).toBe('lamp-switch');
+      expect(one(s, { type: 'toggled', kind: 'icebox', state })[0].id).toBe('icebox-switch');
+    }
+    expect(one(s, { type: 'toggled', kind: 'torch', state: 'lit' })[0]).toMatchObject({ id: 'torch-light', x: xOf(s, 'torch') });
+    expect(one(s, { type: 'toggled', kind: 'torch', state: 'out' })).toEqual([]);
+    expect(one(s, { type: 'fire', kind: 'cauldron', lit: true })[0]).toMatchObject({ id: 'torch-light', x: xOf(s, 'cauldron') });
+    expect(one(s, { type: 'fire', kind: 'cauldron', lit: false })).toEqual([]);
+  });
+  it('the bread box gives a loaf, or clunks as wood; a bounce on the trampoline; a drink of water or tea', () => {
+    const s = full();
+    expect(one(s, { type: 'pressed', by: 'you', gave: true })[0]).toMatchObject({ id: 'bread-give', x: xOf(s, 'breadbox') });
+    expect(one(s, { type: 'pressed', by: 'it', gave: false })[0]).toMatchObject({ id: 'drop-wood', extras: { force: 0.7 } });
+    expect(one(s, { type: 'effect', verb: 'jump', target: 'trampoline', note: '' })[0]).toMatchObject({ id: 'bounce', x: xOf(s, 'trampoline') });
+    expect(one(s, { type: 'effect', verb: 'push', target: 'trampoline', note: '' })).toEqual([]);
+    for (const target of ['water', 'tea']) expect(one(s, { type: 'effect', verb: 'eat', target, note: '' })[0]).toMatchObject({ id: 'drink', x: xOf(s, 'urn') });
+  });
+  it('metal, food and leaf land as themselves', () => {
+    expect(['cauldron', 'fan', 'icebox'].map(dropOf)).toEqual(['drop-metal', 'drop-metal', 'drop-metal']);
+    expect(['food', 'bread', 'fruit'].map(dropOf)).toEqual(['drop-food', 'drop-food', 'drop-food']);
+    expect(['leaf', 'flower'].map(dropOf)).toEqual(['drop-leaf', 'drop-leaf']);
+    const ids = new Set(CATALOG.map((d) => d.id));
+    for (const kind of [...Object.keys(MADE_OF), 'jack', 'torch']) expect(ids.has(dropOf(kind)), kind).toBe(true);
+  });
+  it('every sound it asks for is on the board', () => {
+    const s = full();
+    const events = [
+      { type: 'effect', verb: 'push', target: 'jack', note: '' }, { type: 'effect', verb: 'jump', target: 'trampoline', note: '' }, { type: 'effect', verb: 'eat', target: 'water', note: '' },
+      { type: 'toggled', kind: 'jack', state: 'shut' }, { type: 'toggled', kind: 'lamp', state: 'on' }, { type: 'toggled', kind: 'icebox', state: 'on' }, { type: 'toggled', kind: 'torch', state: 'lit' },
+      { type: 'pressed', by: 'you', gave: true }, { type: 'fire', kind: 'candle', lit: true },
+    ];
+    const ids = new Set(CATALOG.map((d) => d.id));
+    for (const e of events) for (const cue of one(s, e)) expect(ids.has(cue.id), cue.id).toBe(true);
+  });
+});
+
 describe("the room's own sounds", () => {
+  it('fire at each lit torch and lit cauldron, the cauldron bubbling while hot, the fan bot and ice box humming while on', () => {
+    const s = createSim(1, undefined, 'full');
+    const kinds = (id: string): number => loopsFor(s).filter((l) => l.id === id).length;
+    const torch = s.objects.find((o) => o.kind === 'torch')!;
+    const pot = s.objects.find((o) => o.kind === 'cauldron')!;
+    const fan = s.objects.find((o) => o.kind === 'fan')!;
+    const box = s.objects.find((o) => o.kind === 'icebox')!;
+    torch.state = 'out';
+    pot.state = 'out';
+    pot.warmth = 0.5;
+    fan.state = 'off';
+    box.state = 'off';
+    expect(['fire', 'cauldron', 'fan-hum', 'icebox-hum'].map(kinds)).toEqual([0, 0, 0, 0]);
+    torch.state = 'lit';
+    pot.state = 'lit';
+    expect(kinds('fire')).toBe(2);
+    expect(new Set(loopsFor(s).filter((l) => l.id === 'fire').map((l) => l.key)).size).toBe(2);
+    // (Lit is not yet hot: it bubbles by the rules' own steam.)
+    pot.warmth = 1;
+    expect(traitOf(s, pot)).toBe(HOT);
+    expect(kinds('cauldron')).toBe(1);
+    pot.state = 'out';
+    expect(kinds('cauldron')).toBe(1);
+    expect(kinds('fire')).toBe(1);
+    fan.state = 'flying';
+    box.state = 'on';
+    expect(loopsFor(s)).toContainEqual({ id: 'fan-hum', x: fan.x, key: `fan-hum:${fan.id}` });
+    expect(loopsFor(s)).toContainEqual({ id: 'icebox-hum', x: box.x, key: `icebox-hum:${box.id}` });
+    const ids = new Set(CATALOG.map((d) => d.id));
+    for (const l of loopsFor(s)) expect(ids.has(l.id), l.id).toBe(true);
+  });
   it('the tune plays while the jambox plays, and nothing once every critter has died', () => {
     const s = createSim(1, undefined, 'full');
     const jam = s.objects.find((o) => o.kind === 'jambox')!;

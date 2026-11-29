@@ -138,7 +138,7 @@ export function fountain(c: Ctx, clock: Clock): void {
 
 // --- A thing landing ------------------------------------------------------------------------------------------
 
-export type Material = 'wood' | 'cloth' | 'ceramic' | 'rubber';
+export type Material = 'wood' | 'cloth' | 'ceramic' | 'rubber' | 'metal' | 'food' | 'leaf';
 
 /**
  * What a material sounds like, struck. A new thing only has to say what it is made of.
@@ -150,15 +150,27 @@ export type Material = 'wood' | 'cloth' | 'ceramic' | 'rubber';
 interface Struck {
   f: number;
   rings: [number, number, number][];
-  slap: { type: BiquadFilterType; f: number; q: number; dur: number; level: number };
+  /** (`attack`: how long the hiss takes to come up, for a rustle; a knock's is at once.) */
+  slap: { type: BiquadFilterType; f: number; q: number; dur: number; level: number; attack?: number };
   thump?: { f0: number; f1: number; dur: number; level: number };
   taps: [number, number][];
+  /** A thing with nothing ringing in it: the soft note it gives in the tuned version, as a toy would (Hz). */
+  tunedNote?: number;
+  /** How much the felted version keeps of its hiss (0.4 when it doesn't say): a rustle has nothing else, so keeps it all. */
+  felt?: number;
 }
 export const MATERIALS: Record<Material, Struck> = {
   wood: { f: 430, rings: [[1, 1, 0.085], [2.6, 0.5, 0.05], [4.3, 0.25, 0.03]], slap: { type: 'bandpass', f: 2600, q: 1.2, dur: 0.012, level: 0.5 }, taps: [[0.1, 0.3]] },
   cloth: { f: 180, rings: [], slap: { type: 'lowpass', f: 650, q: 0.5, dur: 0.08, level: 1.3 }, thump: { f0: 160, f1: 90, dur: 0.11, level: 1 }, taps: [] },
   ceramic: { f: 1180, rings: [[1, 1, 0.32], [2.32, 0.55, 0.2], [3.9, 0.3, 0.11], [5.45, 0.15, 0.06]], slap: { type: 'bandpass', f: 5200, q: 1, dur: 0.006, level: 0.35 }, taps: [[0.12, 0.4], [0.2, 0.2]] },
   rubber: { f: 300, rings: [[1, 0.25, 0.06]], slap: { type: 'bandpass', f: 1300, q: 0.9, dur: 0.02, level: 0.45 }, thump: { f0: 220, f1: 100, dur: 0.13, level: 1 }, taps: [[0.36, 0.6], [0.63, 0.36], [0.83, 0.2], [0.97, 0.1]] },
+  // (SN part 3.) Metal: the iron cauldron, the fan bot, the ice box. A low, rounded clang that rings a while, quietly, and
+  // a little settle; its rings are not whole multiples, as a pot's are not.
+  metal: { f: 330, rings: [[1, 0.55, 0.45], [2.71, 0.3, 0.26], [5.15, 0.12, 0.12]], slap: { type: 'bandpass', f: 2200, q: 1, dur: 0.008, level: 0.25 }, thump: { f0: 140, f1: 95, dur: 0.07, level: 0.45 }, taps: [[0.09, 0.25]] },
+  // Food (the loaf, the apple, the fruit): a soft squash, a low thud with a muffled push of air and nothing ringing.
+  food: { f: 120, rings: [], slap: { type: 'lowpass', f: 480, q: 0.4, dur: 0.07, level: 1.1, attack: 0.008 }, thump: { f0: 125, f1: 72, dur: 0.09, level: 0.85 }, taps: [] },
+  // A leaf, the picked flower: a light rustle, the air through it, settling twice; no knock at all.
+  leaf: { f: 1, rings: [], slap: { type: 'bandpass', f: 1200, q: 0.7, dur: 0.11, level: 0.7, attack: 0.03 }, taps: [[0.12, 0.5], [0.22, 0.25]], tunedNote: 660, felt: 1 },
 };
 
 /** The notes the "tuned" version snaps a thing to: five to the octave, so a room of falling things never clashes. */
@@ -178,7 +190,9 @@ export function drop(c: Ctx, material: Material): number {
   const out = felted ? filter(c, 'lowpass', 2400 * c.k.bright, 0.3, c.out) : c.out;
   // Harder is louder, and brighter: the upper rings and the slap grow faster than the rest.
   const hard = 0.25 + 0.75 * force ** 1.3;
-  const edge = (0.4 + 0.9 * force) * c.k.bright * (felted ? 0.4 : 1);
+  // (A rustle is all hiss: dulled by its filters, never turned down to nothing by the brightness slider as well.)
+  const allHiss = !m.rings.length && !m.thump;
+  const edge = (0.4 + 0.9 * force) * (allHiss ? 1 : c.k.bright) * (felted ? (m.felt ?? 0.4) : 1);
   const hit = (t: number, level: number): void => {
     m.rings.forEach(([times, lvl, ring], i) => {
       // (Tuned: its rings are whole multiples, like a bar of a toy xylophone, and the lowest rings longer.)
@@ -191,7 +205,8 @@ export function drop(c: Ctx, material: Material): number {
       const f0 = tuned ? nearestTuned(th.f0 * P) : th.f0 * P;
       ping(c, { f: f0, f1: f0 * (th.f1 / th.f0), t, peak: 0.34 * level * th.level, ring: th.dur * (felted ? 0.8 : 1), to: out, type: 'triangle' });
     }
-    burst(c, { t, dur: m.slap.dur, peak: 0.22 * level * m.slap.level * edge, type: m.slap.type, f: m.slap.f * P, q: m.slap.q, to: out });
+    if (tuned && m.tunedNote) ping(c, { f: nearestTuned(m.tunedNote * P), t, peak: 0.12 * level, ring: 0.18 * (0.6 + 0.4 * c.k.length), to: out });
+    burst(c, { t, dur: m.slap.dur, peak: 0.22 * level * m.slap.level * edge, type: m.slap.type, f: m.slap.f * P, q: m.slap.q, attack: m.slap.attack, to: out });
   };
   hit(c.t, hard);
   const tail = Math.max(m.thump?.dur ?? 0, m.slap.dur, ...m.rings.map((r) => r[2] * 1.6)) + 0.05;

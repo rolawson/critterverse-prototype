@@ -131,9 +131,17 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius
 
 /* The room together */
 .room { background: var(--surface); border: 2px solid var(--line-soft); border-radius: 12px; padding: 12px; }
-.strip { position: relative; height: 176px; border: 2px solid var(--line); border-radius: 8px; margin-bottom: 4px; overflow: hidden; }
-.thing { position: absolute; top: 8px; transform: translateX(-50%); text-align: center; width: 96px; }
-.thing img { width: 84px; height: 84px; object-fit: contain; display: block; margin: 0 auto; }
+.strip { position: relative; height: 196px; border: 2px solid var(--line); border-radius: 8px; margin-bottom: 4px; overflow: hidden; }
+/* Seven things: every other one sits lower, so they fit a phone's width without overlapping. */
+.thing { position: absolute; top: 6px; transform: translateX(-50%); text-align: center; width: 76px; }
+.thing.low { top: 76px; }
+.thing img { width: 58px; height: 58px; object-fit: contain; display: block; margin: 0 auto; }
+.thing .cap { font-size: 0.8rem; white-space: nowrap; }
+@media (min-width: 720px) {
+  .thing img { width: 76px; height: 76px; }
+  .thing.low { top: 84px; }
+  .strip { height: 212px; }
+}
 .ear { position: absolute; top: auto; bottom: 0; height: 30px; width: 0; border-left: 4px solid var(--warm); pointer-events: none; }
 .ear::after { content: "You"; position: absolute; bottom: 4px; left: 6px; font-weight: 700; font-size: 0.85rem; background: var(--warm); color: var(--on-warm); border-radius: 4px; padding: 0 6px; }
 .earslider { padding: 0 0; }
