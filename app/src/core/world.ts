@@ -1485,7 +1485,7 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     slide: SLIDE,
     solids: [
       // The fire ring round the cauldron (the cauldron's own footprint is inside it), with the torch's post at its edge.
-      { shape: 'round', x: COURT.cx, z: COURT.cz, r: COURT.fire },
+      { shape: 'round', x: COURT.cx, z: COURT.cz, r: COURT.fire, holds: ['cauldron'] },
       { shape: 'round', ...torchPostSpot(), r: TORCH_POST.half },
       // The tree's trunk, on the ground and up through the deck.
       { shape: 'round', x: TREE.x, z: TREE.z, r: TREE.trunk, high: true },

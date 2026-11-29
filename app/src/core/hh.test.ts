@@ -402,6 +402,31 @@ describe('HH: the working pairs work by distance in the Hearth', () => {
     expect(torch.state).toBe('lit');
     expect(torchNear(s, thing(s, 'cauldron'))).toBe(true);
   });
+  it('the cauldron, lifted off the fire and put back on the ring, stands on the fire again and heats as before (Rob, 11/28)', () => {
+    const s = hearth(16);
+    const pot = thing(s, 'cauldron');
+    step(s, [{ type: 'toggle', id: thing(s, 'torch').id }]);
+    // (Lifted off and set down on the open floor, it is clear of the ring and goes out.)
+    step(s, [{ type: 'hold', id: pot.id, x: COURT.cx + 30, z: COURT.cz + 10 }]);
+    step(s, [{ type: 'move', id: pot.id, x: COURT.cx + 30, z: COURT.cz + 10 }]);
+    expect(inAnySolid(solids, pot.x, pot.z!)).toBe(false);
+    for (let i = 0; i < ticks(5); i++) step(s, []);
+    expect(pot.state).toBe('out');
+    const cold = pot.warmth ?? 0;
+    // (Held over the ring and let go on its edge: it goes to the fire's middle, as at setup, and lights again.)
+    step(s, [{ type: 'hold', id: pot.id, x: COURT.cx + COURT.fire - 2, z: COURT.cz - 3 }]);
+    expect([pot.x, pot.z]).toEqual([COURT.cx, COURT.cz]);
+    step(s, [{ type: 'move', id: pot.id, x: COURT.cx + COURT.fire - 2, z: COURT.cz - 3 }]);
+    expect([pot.x, pot.z]).toEqual([COURT.cx, COURT.cz]);
+    expect(torchNear(s, pot)).toBe(true);
+    for (let i = 0; i < ticks(30); i++) step(s, []);
+    expect(pot.state).toBe('lit');
+    expect(pot.warmth ?? 0).toBeGreaterThan(cold);
+    // (Anything else put down on the ring is still pushed out to its edge.)
+    const soup = thing(s, 'soup');
+    step(s, [{ type: 'move', id: soup.id, x: COURT.cx + 2, z: COURT.cz }]);
+    expect(insideSolid(solids[0], soup.x, soup.z!)).toBe(false);
+  });
   it('nothing by the bed keeps it awake; the jambox and lamp are far enough; the bed is by the top of the ramp', () => {
     const s = hearth(17);
     const me = s.critters[0];

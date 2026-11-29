@@ -8,7 +8,11 @@ import { depthOf } from './place.ts';
 
 /** A round piece (a stone, the trunk, the fire ring, a post), or a band round a middle (a ramp on poles, too low to walk under). */
 export type Solid =
-  | { shape: 'round'; x: number; z: number; r: number; /** Also solid up on the room's high floor (the trunk, through the deck). */ high?: boolean }
+  | {
+      shape: 'round'; x: number; z: number; r: number; /** Also solid up on the room's high floor (the trunk, through the deck). */ high?: boolean;
+      /** Kinds of thing that stand inside it, at its middle (the fire ring holds the cauldron): put down inside, one goes there. */
+      holds?: readonly string[];
+    }
   | { shape: 'band'; cx: number; cz: number; /** Degrees, as core/hearth.ts. */ from: number; to: number; r0: number; r1: number; high?: boolean }
   /** GA: a rectangle seen from above, x0 to x1 and z0 to z1 (a Garden bed, as a zone's area). */
   | { shape: 'rect'; x0: number; x1: number; z0: number; z1: number; high?: boolean };
@@ -79,6 +83,12 @@ export function clearOf(solids: readonly Solid[], x: number, z: number, within: 
     here = ways.find((w) => clear(w) && within(w.x, depthOf(w))) ?? ways.find(clear) ?? ways[0];
   }
   return here;
+}
+
+/** The round piece, if any, that holds this kind of thing and has the spot inside it: put down there, it stands at the middle. */
+export function holderAt(solids: readonly Solid[], kind: string, x: number, z: number): Extract<Solid, { shape: 'round' }> | undefined {
+  for (const p of solids) if (p.shape === 'round' && p.holds?.includes(kind) && insideSolid(p, x, z)) return p;
+  return undefined;
 }
 
 /** Is the spot inside any of these pieces? */
