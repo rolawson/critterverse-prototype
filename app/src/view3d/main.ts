@@ -1393,36 +1393,47 @@ function start(): void {
   el('worldroom').addEventListener('click', () => goTo(false));
   el('worldhearth').addEventListener('click', () => goTo(true));
 
-  // The keys (HH, Rob 11/28: "perhaps I wanted the arrows to move forward, back, left, and right, like a vehicle"): ↑ or
-  // W goes forward over the ground the way the camera faces, ↓ or S back; ← → or A D turn the view round the point it
-  // looks at, about a quarter turn a second while held; with Shift they slide sideways instead. Each eases in and out.
-  // Moving is the same share of the picture a second however far in it is zoomed. Not while typing in the word box, nor
+  // The keys (HH, Rob 11/28: "perhaps I wanted the arrows to move forward, back, left, and right, like a vehicle"): ↑
+  // goes forward over the ground the way the camera faces, ↓ back; ← → turn the view round the point it looks at, about
+  // a quarter turn a second while held; with Shift they slide sideways instead. Each eases in and out. Moving is the same
+  // share of the picture a second however far in it is zoomed.
+  // W A S D are a pad of their own for what the arrows don't do (HH, Rob 11/28: "can you also make WASD a separate
+  // arrowpad for rotating etc? that would help a lot", then "the WASD pad should handle whatever the regular arrow pad
+  // does not already handle"): A and D slide the view sideways across the screen, as Shift with ← → does; W tilts it
+  // toward looking straight down, S toward level (the Hearth's one-finger drag tilt, as far as TILT_LOW and TILT_HIGH;
+  // low enough, the decks fade). Shift does nothing special with them. Every key starts at speed, so a tap moves a little. Not while typing in the word box, nor
   // with Cmd, Ctrl or Alt held. After a key move the camera stays where it was put until a critter is tapped or picked.
-  const AHEAD: Record<string, number> = { ArrowUp: 1, KeyW: 1, ArrowDown: -1, KeyS: -1 };
-  const SIDE: Record<string, number> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
+  const AHEAD: Record<string, number> = { ArrowUp: 1, ArrowDown: -1 };
+  const SIDE: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
+  const PAD_SLIDE: Record<string, number> = { KeyA: -1, KeyD: 1 };
+  const PAD_TILT: Record<string, number> = { KeyW: 1, KeyS: -1 };
   /** How much of the picture's width a held key moves in a second. */
   const GLIDE = 0.55;
   /** How fast a held key turns the view, in radians a second: a quarter turn. */
   const SPIN = Math.PI / 2;
+  /** How fast W or S tilts the view, in radians a second: from level to straight down in about two seconds. */
+  const TIP = 0.6;
   /** Driving forward closes in by e^DOLLY a second, up to DRIVE_ZOOM; backing up widens out at the same rate. */
   const DOLLY = 0.9;
   const DRIVE_ZOOM = hearthRoom ? 3 : 2;
   const keysDown = new Set<string>();
   let shiftDown = false;
-  /** The glide now, across and forward, in shares of the picture's width a second, and the turn: eased toward the keys. */
-  const gliding = { across: 0, ahead: 0, turn: 0 };
+  /** The glide now, across and forward, in shares of the picture's width a second, the turn and the tilt: eased toward the keys. */
+  const gliding = { across: 0, ahead: 0, turn: 0, tip: 0 };
   const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || !!t.closest('input, textarea, select, [contenteditable]'));
   window.addEventListener('keydown', (e) => {
     shiftDown = e.shiftKey;
     if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
-    // (Moving and sliding are the room's; turning works in the lab too.)
-    if ((AHEAD[e.code] && mode === 'room') || SIDE[e.code]) {
+    // (Moving, sliding and tilting are the room's; turning works in the lab too.)
+    if (((AHEAD[e.code] || PAD_SLIDE[e.code] || PAD_TILT[e.code]) && mode === 'room') || SIDE[e.code]) {
       keysDown.add(e.code);
       e.preventDefault();
       // (Rob, 11/28: "up and down buttons still dont propel forward/back like driving". A press starts at full speed, so a
       // quick tap moves a little instead of nothing; held, it keeps going.)
       if (!e.repeat) {
         if (AHEAD[e.code]) gliding.ahead = AHEAD[e.code];
+        else if (PAD_SLIDE[e.code]) gliding.across = PAD_SLIDE[e.code];
+        else if (PAD_TILT[e.code]) gliding.tip = PAD_TILT[e.code];
         else if (shiftDown && mode === 'room') gliding.across = SIDE[e.code];
         else gliding.turn = SIDE[e.code];
       }
@@ -1439,15 +1450,23 @@ function start(): void {
   };
   window.addEventListener('blur', letKeysGo);
   document.addEventListener('visibilitychange', letKeysGo);
-  /** ← → (or A D) without Shift: turn the view, every picture, in the lab as in the room. */
+  /** ← → without Shift: turn the view; W S: tilt it. Every picture; turning in the lab as in the room. */
   function turnByKeys(dt: number): void {
     let turn = 0;
-    if (!(shiftDown && mode === 'room')) for (const k of keysDown) turn += SIDE[k] ?? 0;
+    let tip = 0;
+    for (const k of keysDown) {
+      if (!(shiftDown && mode === 'room')) turn += SIDE[k] ?? 0;
+      tip += PAD_TILT[k] ?? 0;
+    }
     turn = Math.sign(turn);
+    tip = Math.sign(tip);
     gliding.turn += (turn - gliding.turn) * Math.min(1, dt * 5);
     if (turn === 0 && Math.abs(gliding.turn) < 0.01) gliding.turn = 0;
     // (Left turns the view left, as the old ↺ button did.)
     if (gliding.turn !== 0) yawGoal += gliding.turn * SPIN * dt;
+    gliding.tip += (tip - gliding.tip) * Math.min(1, dt * 5);
+    if (tip === 0 && Math.abs(gliding.tip) < 0.01) gliding.tip = 0;
+    if (gliding.tip !== 0) tilt = Math.min(TILT_HIGH, Math.max(TILT_LOW, tilt + gliding.tip * TIP * dt));
   }
   function glide(dt: number): void {
     let across = 0;
@@ -1455,6 +1474,7 @@ function start(): void {
     for (const k of keysDown) {
       ahead += AHEAD[k] ?? 0;
       if (shiftDown) across += SIDE[k] ?? 0;
+      across += PAD_SLIDE[k] ?? 0;
     }
     across = Math.sign(across);
     ahead = Math.sign(ahead);
