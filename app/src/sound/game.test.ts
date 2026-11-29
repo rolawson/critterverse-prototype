@@ -394,7 +394,8 @@ describe('taming the sounds (SQ; Rob, 11/28: "some of the sounds are annoying al
 
   it('a loop: off stops it at once and starts it again when back on; quieter turns it down as it plays; gap is ignored', () => {
     const s = createSim(1, undefined, 'full');
-    const g = make();
+    // (As made: without the game's own tweaks, which since 11/29 turn the fountain down.)
+    const g = make({ ...saved, tweaks: {} });
     g.sound.room(s, here, false);
     const fountain = () => g.loops.filter((l) => l.id === 'fountain');
     expect(fountain()).toHaveLength(1);
@@ -443,10 +444,10 @@ describe('taming the sounds (SQ; Rob, 11/28: "some of the sounds are annoying al
     expect(g.sound.effective('bounce')).toEqual({ loud: 0.5 });
   });
 
-  it('sounds.json has no tweaks yet: everything as made', () => {
-    expect(saved.tweaks).toEqual({});
-    expect(saved.tweaksUpdated).toBeNull();
-    expect(make().sound.baked()).toEqual({});
+  it("sounds.json's tweaks (Rob's choices, copied in by HQ) are all good ones, with when they were set", () => {
+    // (Anything the rules wouldn't keep would be dropped silently: so the file must hold only what sanitizeTweaks keeps.)
+    expect(make().sound.baked()).toEqual(saved.tweaks);
+    expect(Object.keys(saved.tweaks).length === 0 || typeof saved.tweaksUpdated === 'string').toBe(true);
   });
 
   it('heard: one-shots started in the window, with how many and when, and the loops playing, newest first', () => {
