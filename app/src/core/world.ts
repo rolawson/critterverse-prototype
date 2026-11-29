@@ -838,9 +838,10 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // (GF, Rob 11/29: "critter can drink from it"; "the fountain never loses liquid"; "drinking from the fountain cools
       // the critter down a little". A drink of its own cold water, always: the urn's numbers for a cold drink of water
       // (things/affordance.ts `waterByWarmth`: tiredness down too), and its cold cools it, effects.ts. It never runs dry.)
+      // (Rob, 11/29, after playing GF: "halve the fountain number". Its drink eases hunger half as much as the urn's.)
       eat: (g) => {
         const d = waterDrink(g);
-        return { ...d, drives: { ...d.drives, tiredness: -g.world.waterRefresh }, note: FOUNTAIN_DRINK };
+        return { ...d, drives: { ...d.drives, hunger: -g.world.waterFill * FOUNTAIN_FILL_TIMES, tiredness: -g.world.waterRefresh }, note: FOUNTAIN_DRINK };
       },
     },
     senses: {
@@ -1706,6 +1707,9 @@ export const UNMOVABLE: readonly KindName[] = ['goldfish', 'gate',
 
 /** GF: what a critter's drink from the fountain says (its own note, so getting used to it is counted apart from the urn's). */
 export const FOUNTAIN_DRINK = 'drank from the fountain (cold and refreshing)';
+
+/** GF: how much of a drink of water's fill a drink from the fountain gives (Rob, 11/29: "halve the fountain number"). */
+export const FOUNTAIN_FILL_TIMES = 0.5;
 
 /** A drink of water (the urn's, and since GF the fountain's): its fill, calm and soothing, before its warmth (things/affordance.ts `waterByWarmth`). */
 function waterDrink(g: Genome): Affordance {

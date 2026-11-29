@@ -7,7 +7,7 @@ import { createSim, step } from './sim.ts';
 import { noDeath } from './testkit.ts';
 import type { SimEvent, SimState, WorldObject } from './types.ts';
 import { CLASSES, VERBS } from './types.ts';
-import { CLASS_DEFS, FOUNTAIN_DRINK, GRABBABLE, ROOMS, affordanceFor as baseAffordance } from './world.ts';
+import { CLASS_DEFS, FOUNTAIN_DRINK, FOUNTAIN_FILL_TIMES, GRABBABLE, ROOMS, affordanceFor as baseAffordance } from './world.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { applyEffect } from './effects.ts';
 import { beginAction } from './action.ts';
@@ -444,7 +444,7 @@ describe('GF 6: the fountain', () => {
       const f = thing(s, 'fountain');
       const a = affordanceFor(s, me, 'eat', f)!;
       expect(a.note).toBe(FOUNTAIN_DRINK);
-      expect(a.drives).toEqual({ hunger: -me.genome.world.waterFill, distress: -me.genome.world.waterCalm, fear: -me.genome.world.waterSoothe, tiredness: -me.genome.world.waterRefresh });
+      expect(a.drives).toEqual({ hunger: -me.genome.world.waterFill * FOUNTAIN_FILL_TIMES, distress: -me.genome.world.waterCalm, fear: -me.genome.world.waterSoothe, tiredness: -me.genome.world.waterRefresh });
       me.chem.drives[0] = 0.7;
       me.pet.temp = 0.5;
       for (let i = 0; i < 5; i++) applyEffect(s, me, 'eat', f, affordanceFor(s, me, 'eat', f)!, []);
