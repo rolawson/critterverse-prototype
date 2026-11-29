@@ -3,7 +3,7 @@
 // thing (or the critter) it was done to. The sentence the game used to print is kept on the row as `english`, and the page
 // shows it only while its Aa switch is on. Pure: nothing here touches the page, so every kind of event can be tested.
 
-import { KIND_DEFS } from '../core/index.ts';
+import { CLASSES, KIND_DEFS } from '../core/index.ts';
 import type { ClassName, KindName, MeaningKind, SimEvent, VerbName } from '../core/index.ts';
 import type { IconName } from './icons.ts';
 import { classRef, critterRef, thingRef } from './picref.ts';
@@ -125,7 +125,36 @@ function mapInner(e: SimEvent, ctx: LogCtx): LogRow | null {
           : who !== undefined && (ctx.two || mine !== 'It')
             ? `${mine}: ${e.text}`
             : `It said: ${e.text}`;
+      // (C3c: a word taught to the other: the speech mark and the learn mark, the word, the thing it names, then the other.)
+      if (typeof e.taught === 'number' && to !== undefined) {
+        const cls = CLASSES[e.taught] as ClassName;
+        const p = classPic(cls);
+        return row('taught', {
+          tone: 'learned',
+          actor,
+          icons: ['say', 'learn'],
+          word: e.text,
+          pics: [...(p ? [p] : []), critterRef(to, ctx.sigOf(to))],
+          english: who !== undefined ? `${mine} taught ${ctx.nameOf(to)} "${e.text}": the ${cls}.` : `It taught the other critter "${e.text}": the ${cls}.`,
+          notable: true,
+        });
+      }
       return row('said', { tone: 'pet', actor, icons: ['say'], word: e.text, pics: to !== undefined ? [critterRef(to, ctx.sigOf(to))] : [], english, notable: true });
+    }
+    case 'yes': {
+      // (C3c: the other followed a word it taught it. Close, a nuzzle with the heart, as a comfort is drawn; apart, the
+      // learn mark alone. The word, the thing, then the other.)
+      const cls = CLASSES[e.cls] as ClassName;
+      const p = classPic(cls);
+      return row('yes', {
+        tone: 'learned',
+        actor,
+        icons: e.nuzzled ? ['push', 'heart'] : ['learn', 'heart'],
+        word: e.word,
+        pics: [...(p ? [p] : []), critterRef(e.to, ctx.sigOf(e.to))],
+        english: about(ctx, who, e.nuzzled ? `It nuzzled the other critter: yes, "${e.word}" is the ${cls}.` : `It saw the other critter follow "${e.word}" (the ${cls}).`),
+        notable: true,
+      });
     }
     case 'followed': {
       const by = e.by;

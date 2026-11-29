@@ -15,13 +15,23 @@
 // Following what it was told within `social.followSec` raises its affinity for the teller (MC3, `followedOther`); a "no"
 // from the other lowers it, as a swat does (`scoldedByOther`).
 //
+// Teaching (C3c, MC6; Rob, 11/28): the urge to teach is a number of its own (`social.urge`), 0 to `social.urgeCap` (the
+// middle), not one of the seven feelings: it never kills, has no low state and moves no feeling. It builds while both are
+// awake and close, and when it is up and the other is looking at a thing it has a word for, it says that word to the other
+// (a third kind of telling, after the two above). The other learns it as above. If the other then says the word, or heads
+// for or touches the thing, within `followSec`, that is the teacher's "yes" (DESIGN.md: "something from the teacher has to
+// say yes, that"): close, it nuzzles the other, which counts as `social.yesShare` of a pat for that word in the other's
+// learning (`yesFromOther`); either way its urge eases and each likes the other more. It can't see what the other knows
+// (MC7): it names whatever the other looks at, words the other already has too.
+//
 // No random numbers are drawn here, and with one critter nothing here runs, so a one-critter run is what it was.
 
 import { apart } from './place.ts';
 import { cryWordsSaid } from './cries.ts';
 import { critterById, forCritter, living, say, scheduleRedecide } from './critters.ts';
-import { feelStrength, hear, meaningOf, pendingLive, shownOf, unitsOfCased, wordFor } from './language.ts';
+import { feelStrength, hear, meaningOf, pendingLive, shownOf, unitsOfCased, wordFor, yesFromOther } from './language.ts';
 import { CRITTER, closeTo, followedOther, otherOf, scoldedByOther, thingOfClass } from './others.ts';
+import { touchOther } from './pair.ts';
 import { inSight } from './sight.ts';
 import type { Command, Critter, MeaningKind, SimEvent, SimState, VerbName } from './types.ts';
 import { TICK_HZ, VERBS } from './types.ts';
@@ -126,8 +136,73 @@ function tellOther(s: SimState, me: Critter, other: Critter, ev: SimEvent[]): vo
     if ((last < 0 || s.tick - last >= secToTicks(g.callEverySec)) && feelStrength(s, me, LONELINESS) >= g.callAbove) {
       say(s, me, shownOf(otherName), ev, other.id);
       me.social.calledOtherAt = s.tick;
+      return;
     }
   }
+  teachOther(s, me, other, ev);
+}
+
+/**
+ * C3c: the urge up, and the other awake, in sight, within hearing and looking at a thing (not at it, not at nothing) it has
+ * a word for: it says that word to the other, at most every `teachEverySec`, and remembers what it taught.
+ */
+function teachOther(s: SimState, me: Critter, other: Critter, ev: SimEvent[]): void {
+  const g = me.genome.social;
+  if (!(g.teachEverySec > 0) || (me.social.urge ?? 0) < g.teachAbove) return;
+  const last = me.social.taughtAt ?? -1;
+  if (last >= 0 && s.tick - last < secToTicks(g.teachEverySec)) return;
+  const cls = other.pet.attention;
+  if (cls < 0 || cls === CRITTER) return;
+  if (apart(me.pet, other.pet) > g.hearRange || !inSight(s, me, other.pet)) return;
+  const word = wordFor(me, 'noun', cls);
+  if (!word) return;
+  say(s, me, shownOf(word), ev, other.id);
+  const said = ev[ev.length - 1];
+  if (said.type === 'said') said.taught = cls;
+  me.social.taughtAt = s.tick;
+  me.social.taught = { cls, text: word.text, at: s.tick };
+}
+
+/** C3c: one tick of the urge to teach: it builds while both are awake and close, never past `urgeCap`. */
+function tickUrge(me: Critter, other: Critter): void {
+  const g = me.genome.social;
+  if (me.pet.asleep || other.pet.asleep || !closeTo(me, other)) return;
+  me.social.urge = Math.min(g.urgeCap, (me.social.urge ?? 0) + g.urgePerSec / TICK_HZ);
+}
+
+/**
+ * C3c: did the other follow the word it taught, within `followSec`? It said the word, or it is heading for or touching the
+ * thing, in the teacher's sight. Then the teacher's "yes": close, a nuzzle (company, as any nuzzle, and `yesShare` of a pat
+ * for that word in the other's learning); either way, its urge eases `urgeEase` and each likes the other more.
+ */
+function checkTaught(s: SimState, me: Critter, ev: SimEvent[]): void {
+  const t = me.social.taught;
+  if (!t || t.at === s.tick) return;
+  const pupil = otherOf(s, me);
+  const g = me.genome.social;
+  if (!pupil || s.tick - t.at > secToTicks(g.followSec)) {
+    me.social.taught = undefined;
+    return;
+  }
+  // (Asleep, it sees and hears nothing to answer.)
+  if (me.pet.asleep) return;
+  const saidIt = ev.some((e) => e.type === 'said' && e.who === pupil.id && e.tick === s.tick && unitsOfCased(me, e.text).some((u) => u.unit === t.text));
+  const wentTo = headingFor(pupil, t.cls) && inSight(s, me, pupil.pet);
+  if (!saidIt && !wentTo) return;
+  me.social.taught = undefined;
+  me.social.urge = Math.max(0, (me.social.urge ?? 0) - g.urgeEase);
+  followedOther(me);
+  followedOther(pupil);
+  const nuzzled = closeTo(me, pupil) && !pupil.pet.asleep;
+  const shown = shownOf(me.lang.words.find((w) => w.text === t.text) ?? { text: t.text });
+  if (nuzzled) {
+    touchOther(s, me, pupil, 'nuzzle', 0, ev);
+    // (Half a pat for the word as the pupil hears it: its own word for what the teacher said.)
+    forCritter(pupil, ev, () => {
+      for (const { unit } of unitsOfCased(pupil, shown)) yesFromOther(s, pupil, unit, t.cls, g.yesShare, ev);
+    });
+  }
+  ev.push({ type: 'yes', tick: s.tick, to: pupil.id, word: shown, cls: t.cls, nuzzled });
 }
 
 /** Did it do what the other told it? Left the thing alone, or came over, within `followSec`. */
@@ -162,6 +237,10 @@ export function tickTalk(s: SimState, commands: readonly Command[], ev: SimEvent
   if (alive.length < 2) return;
   for (const me of alive) {
     const other = otherOf(s, me);
+    if (other) tickUrge(me, other);
+  }
+  for (const me of alive) {
+    const other = otherOf(s, me);
     if (other) forCritter(me, ev, () => tellOther(s, me, other, ev));
   }
   const youSpoke = commands.some((c) => c.type === 'say');
@@ -181,4 +260,10 @@ export function tickTalk(s: SimState, commands: readonly Command[], ev: SimEvent
     });
   }
   for (const me of alive) forCritter(me, ev, () => checkFollowed(s, me, ev));
+  for (const me of alive) forCritter(me, ev, () => checkTaught(s, me, ev));
+}
+
+/** C3c: its urge to teach, 0 to `social.urgeCap` (for the card). */
+export function urgeOf(me: Critter): number {
+  return me.social.urge ?? 0;
 }

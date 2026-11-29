@@ -45,6 +45,7 @@ import { lightEverything, meaningNow, sayAt } from '../src/core/testkit.ts';
 import { wlPass } from './wl.ts';
 import { facesPass } from './faces.ts';
 import { c3bPass } from './c3b.ts';
+import { c3cPass } from './c3c.ts';
 // (Rob's own effect numbers from the dashboard's edit mode: measure uses them, the tests never do.)
 import { companyOf, deathOf, setEffectOverrides, strangerFearPerSec } from '../src/core/overrides.ts';
 import { HARM_KEY, harmDial, harmFrom, setHarmDial } from '../src/core/harm.ts';
@@ -2404,7 +2405,7 @@ function h1Pass(): void {
   }
 }
 
-/** `npm run measure -- ninth` (or `-- comfort`, `-- teach`, `-- tenth`, `-- hand`, `-- balance`, `-- c1`, `-- r1`, `-- faces`, `-- c3b`) runs only that section. */
+/** `npm run measure -- ninth` (or `-- comfort`, `-- teach`, `-- tenth`, `-- hand`, `-- balance`, `-- c1`, `-- r1`, `-- faces`, `-- c3b`, `-- c3c`) runs only that section. */
 const onlySection = (globalThis as { process?: { argv?: string[] } }).process?.argv?.[2];
 if (onlySection === 'comfort') comfort();
 else if (onlySection === 'teach') teachingInFullRoom();
@@ -2425,6 +2426,7 @@ else if (onlySection === 'h3') h3Pass();
 else if (onlySection === 'wl') await wlPass();
 else if (onlySection === 'faces') facesPass();
 else if (onlySection === 'c3b') c3bPass();
+else if (onlySection === 'c3c') c3cPass();
 else if (onlySection === 'ninth') {
   candleAndJack();
   comfort();

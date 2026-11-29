@@ -404,7 +404,11 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     // (C3b: what it caught of each feeling, when a face last caught its eye, its last gift. Optional.)
     (me.social.caught === undefined || (Array.isArray(me.social.caught) && me.social.caught.length === DRIVES.length && me.social.caught.every((v) => whole(v) && v >= 0 && v <= 1))) &&
     (me.social.faceCaughtAt === undefined || int(me.social.faceCaughtAt)) &&
-    (me.social.gave === undefined || (!!me.social.gave && int(me.social.gave.id) && int(me.social.gave.at)));
+    (me.social.gave === undefined || (!!me.social.gave && int(me.social.gave.id) && int(me.social.gave.at))) &&
+    // (C3c: the urge to teach, 0 to 1 here: the cap is the genome's and is kept by the rules; what it last taught, and when.)
+    (me.social.urge === undefined || (whole(me.social.urge) && me.social.urge >= 0 && me.social.urge <= 1)) &&
+    (me.social.taught === undefined || (!!me.social.taught && int(me.social.taught.cls) && me.social.taught.cls >= 0 && me.social.taught.cls < CLASSES.length && typeof me.social.taught.text === 'string' && int(me.social.taught.at))) &&
+    (me.social.taughtAt === undefined || int(me.social.taughtAt));
   const objectIds = new Set(Array.isArray(s.objects) ? s.objects.map((o) => o?.id) : []);
   const ok =
     whole(s.tick) &&

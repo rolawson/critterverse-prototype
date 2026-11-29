@@ -1112,6 +1112,21 @@ export interface Genome {
     callEverySec: number;
     followSec: number;
     /**
+     * C3c (MC6; Rob, 11/28, research/c3-others.md "Rob's answers" 4): the urge to teach. A number of its own, 0 to
+     * `urgeCap` (the middle, never past it), not one of the seven feelings: it never kills, has no low state and moves no
+     * feeling. It builds `urgePerSec` a second while both are awake and close (`closeRange`), and eases `urgeEase` each
+     * time the other follows a word it taught. At `teachAbove` or more, at most every `teachEverySec` (0 switches teaching
+     * off), with the other awake, in sight, within hearing and looking at a thing it has a word for, it says that word to
+     * the other. The other saying the word, or heading for or touching the thing, within `followSec` is followed: the
+     * teacher's "yes". Close, that is a nuzzle, which counts as `yesShare` of a pat for that word in the other's learning.
+     */
+    urgeCap: number;
+    urgePerSec: number;
+    urgeEase: number;
+    teachAbove: number;
+    teachEverySec: number;
+    yesShare: number;
+    /**
      * LK: liking that is earned (Rob, 11/25: they follow each other endlessly whatever their liking). Being close only
      * raises it a little (`closePerSec`, above, was 0.003). Good moments raise it, as a share of what is left to 1: coming to
      * it `comeRise` (a nuzzle, either way, `meetRise`), and playing or resting side by side, `sideBySidePerSec` a second
@@ -2234,6 +2249,14 @@ export function defaultGenome(): Genome {
       callAbove: 0.5,
       callEverySec: 20,
       followSec: 8,
+      // (C3c, 11/28: Rob's middle and half a pat; the rest HQ's defaults, not tuned. About 75 s close before the first
+      // teaching, about 4 minutes to the cap; one followed word takes off what 50 s close puts on.)
+      urgeCap: 0.5,
+      urgePerSec: 0.002,
+      urgeEase: 0.1,
+      teachAbove: 0.15,
+      teachEverySec: 12,
+      yesShare: 0.5,
       // (LK, 11/28: HQ's defaults, for Rob to check. `closePerSec` was 0.003.)
       comeRise: 0.02,
       sideBySidePerSec: 0.01,

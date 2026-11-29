@@ -1,10 +1,10 @@
 // The critter section (SC): folded, it is one line, the name, the action as an icon and a picture of what it is looking at;
 // a notable moment (a word learned, a cry, a fall, a death) takes the line for a few seconds and then it goes back. Open, it
 // has the critter's own age, what moved it, the Aa switch, the recent log as picture rows, how much the two like each other,
-// the other's faces it can read (C3a), and how it chose. English shows only while Aa is on.
+// its urge to teach the other (C3c), the other's faces it can read (C3a), and how it chose. English shows only while Aa is on.
 
 import type { ClassName, Critter, Face, SimState, Thinking } from '../core/index.ts';
-import { CONTENT, DRIVES, FEELINGS, FEELING_FACE, facesKnown } from '../core/index.ts';
+import { CONTENT, DRIVES, FEELINGS, FEELING_FACE, facesKnown, urgeOf } from '../core/index.ts';
 import { fmtLevel } from './feelmath.ts';
 import type { HintItem } from './hints.ts';
 import { DOING } from './hints.ts';
@@ -59,6 +59,7 @@ export class CritterUI {
   private lineKey = '';
   private bodyKey = '';
   private facesKey = '';
+  private urgeKey = '';
   private showAll = false;
 
   constructor() {
@@ -95,6 +96,7 @@ export class CritterUI {
     this.lineKey = '';
     this.bodyKey = '';
     this.facesKey = '';
+    this.urgeKey = '';
   }
 
   update(s: SimState, t: Thinking, me: Critter, name: string, now: number, pairs: { a: Critter; b: Critter; value: number }[]): void {
@@ -106,7 +108,51 @@ export class CritterUI {
     this.drawLine(s, t, me, name, other);
     this.drawLog(s);
     this.drawBody(s, t, other, pairs);
+    this.drawUrge(s, me, other);
     this.drawFaces(me, other);
+  }
+
+  /**
+   * C3c: its urge to teach the other, under the liking: its portrait, the speech mark, the other's portrait, then a track
+   * from 0 to 1 with a mark at the middle, where the urge stops (Rob, 11/28: never past the middle), and the number. It is
+   * no bar among the feelings. Empty, the track is an outline with nothing in it; the fill is as long as the number.
+   * Hidden while there is no other critter.
+   */
+  private drawUrge(s: SimState, me: Critter, other: Critter | undefined): void {
+    const urge = urgeOf(me);
+    const key = `${me.id}|${other?.id}|${urge.toFixed(2)}|${englishOn()}`;
+    if (key === this.urgeKey) return;
+    this.urgeKey = key;
+    let row = document.getElementById('urge');
+    if (!row) {
+      const aff = document.getElementById('affinity');
+      if (!aff) return;
+      row = make('div', 'arow');
+      row.id = 'urge';
+      row.style.cssText = 'border-top:1.5px solid var(--soft, #e6dccd)';
+      aff.after(row);
+    }
+    row.hidden = !other;
+    row.textContent = '';
+    if (!other) return;
+    const a = picEl(s, critterRef(me.id, critterSig(me)));
+    const b = picEl(s, critterRef(other.id, critterSig(other)));
+    const bar = make('b', 'abar');
+    bar.style.position = 'relative';
+    const fill = make('i');
+    fill.style.width = `${Math.max(0, Math.min(1, urge)) * 100}%`;
+    const mid = make('s');
+    mid.style.cssText = 'position:absolute;left:50%;top:0;bottom:0;width:0;border-left:2px solid var(--ink2, #6b6157)';
+    bar.append(fill, mid);
+    const label = `Its urge to teach the other: ${fmtLevel(urge)} of 1 (it stops at ${fmtLevel(me.genome.social.urgeCap)})`;
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', label);
+    row.title = label;
+    if (a) row.append(a);
+    row.append(iconEl('say', 16));
+    if (b) row.append(b);
+    row.append(bar, make('em', '', fmtLevel(urge)));
+    if (englishOn()) row.append(make('span', 'en', 'urge to teach'));
   }
 
   /**
@@ -127,7 +173,7 @@ export class CritterUI {
       row.id = 'faces';
       row.setAttribute('aria-label', 'The faces it can read');
       row.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-top:1.5px solid var(--soft, #e6dccd);padding:6px 0 4px';
-      aff.after(row);
+      (document.getElementById('urge') ?? aff).after(row);
     }
     row.hidden = known.length === 0 || !other;
     row.textContent = '';

@@ -1221,6 +1221,29 @@ export function confirmPending(s: SimState, me: Critter, ev: SimEvent[], from = 
   return out;
 }
 
+/**
+ * C3c: the other critter's "yes, that" (its nuzzle) after it taught this critter a word for a thing of class `cls`: `share`
+ * of what your pat does for a word ("half a pat"), for that word as the name of that thing only. It is the teacher's
+ * answer, not this critter's own mind: the thing is taken as present whatever this critter looks at now, and the word's
+ * other names for things are pressed down as a pat presses down what isn't there. Returns what it now makes of the word,
+ * or null for a word it has never heard.
+ */
+export function yesFromOther(s: SimState, me: Critter, text: string, cls: number, share: number, ev: SimEvent[]): HeardWord | null {
+  const w = findWord(me, text);
+  if (!w || !(share > 0) || cls < 0 || cls >= w.noun.length) return null;
+  const g = me.genome.lang;
+  const exclusive = inDoubt(s, w) ? g.mutualExclusivity : g.mutualExclusivityPat;
+  const links = w.noun;
+  for (let i = 0; i < links.length; i++) {
+    const a = links[i];
+    const here = i === cls ? 1 : 0;
+    const claimed = claimedByOthers(me, w, 'noun', i);
+    const next = a + share * g.confirmUp * here * (1 - exclusive * claimed) * (1 - a) - share * g.confirmDown * (1 - here) * a;
+    links[i] = !(next > 0) ? 0 : next > 1 ? 1 : next;
+  }
+  return afterChange(s, me, w, ev);
+}
+
 /** "No, not that." A scolding while a word is on its mind unpins it from what is present right now. */
 export function denyPending(s: SimState, me: Critter): void {
   const g = me.genome.lang;

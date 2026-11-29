@@ -41,7 +41,12 @@ const SAMPLES: Record<SimEvent['type'], SimEvent[]> = {
     { type: 'learned', tick: T, word: 'tok', shown: 'tok', kind: 'noun', name: 'critter', who: 0 },
     { type: 'learned', tick: T, word: 'zim', shown: 'zim', kind: 'trait', name: 'hot', who: 0 },
   ],
-  said: [{ type: 'said', tick: T, text: 'boba', who: 0 }, { type: 'said', tick: T, text: 'mimi', to: 1, who: 0 }],
+  said: [{ type: 'said', tick: T, text: 'boba', who: 0 }, { type: 'said', tick: T, text: 'mimi', to: 1, who: 0 }, { type: 'said', tick: T, text: 'boba', to: 1, taught: CLASSES.indexOf('ball'), who: 0 }],
+  // (C3c: the teacher's "yes", close and apart.)
+  yes: [
+    { type: 'yes', tick: T, to: 1, word: 'boba', cls: CLASSES.indexOf('ball'), nuzzled: true, who: 0 },
+    { type: 'yes', tick: T, to: 1, word: 'boba', cls: CLASSES.indexOf('ball'), nuzzled: false, who: 0 },
+  ],
   followed: [{ type: 'followed', tick: T, by: 1, how: 'warn', who: 0 }, { type: 'followed', tick: T, by: 1, how: 'call', who: 0 }],
   // (C3b.)
   fed: [{ type: 'fed', tick: T, by: 1, kind: 'bread', who: 0 }],

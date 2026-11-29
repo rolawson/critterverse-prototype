@@ -726,6 +726,12 @@ export interface Social {
   faceCaughtAt?: number;
   /** C3b: the food it last put down for the other, and when (to count a gift eaten). */
   gave?: { id: number; at: number };
+  /** C3c: the urge to teach, 0 to `social.urgeCap` (talk.ts). Missing: none, as at birth. */
+  urge?: number;
+  /** C3c: the word it last taught the other (as it knows it), for what (a class), when (tick), to see whether it is followed. */
+  taught?: { cls: number; text: string; at: number };
+  /** C3c: when it last taught the other a word (tick). */
+  taughtAt?: number;
 }
 
 export interface SimState {
@@ -935,7 +941,12 @@ export type SimEvent = SimEventOf & { who?: number };
 type SimEventOf =
   | { type: 'heard'; tick: number; words: HeardWord[]; /** It only overheard: the words were aimed at the other critter by name (C1a). */ overheard?: boolean; /** The other critter said them (C2). */ from?: number }
   | { type: 'learned'; tick: number; word: string; /** As the player spelled it. */ shown: string; kind: MeaningKind; name: string }
-  | { type: 'said'; tick: number; text: string; /** Said to the other critter (C2): a warning or a call. */ to?: number }
+  | { type: 'said'; tick: number; text: string; /** Said to the other critter (C2): a warning or a call. */ to?: number; /** C3c: a word taught to the other, for this class of thing. */ taught?: number }
+  /**
+   * C3c: the other critter (`to`) followed a word it taught it (`word`, as the teacher spells it, for class `cls`): its
+   * "yes, that". `nuzzled`: they were close and it nuzzled the other, which counts as half a pat for that word.
+   */
+  | { type: 'yes'; tick: number; to: number; word: string; cls: number; nuzzled: boolean }
   /** It did what the other critter told it to (C2): left the thing alone, or came over. `by` is the one that told it. */
   | { type: 'followed'; tick: number; by: number; how: 'warn' | 'call' }
   /** It cried out. `word` is the word it used instead, if it has been taught one for that cry. */

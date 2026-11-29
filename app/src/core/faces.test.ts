@@ -322,6 +322,8 @@ describe('C3a: reading by itself changes nothing (C3b, which acts on it, switche
     const noHelp = (): Genome => {
       const g = noDeath(defaultGenome());
       g.faces.help = 0;
+      // (C3c, teaching, switched off too: Rob's brief, 11/28.)
+      g.social.teachEverySec = 0;
       return g;
     };
     const off = noHelp();
