@@ -23,7 +23,7 @@ const MODE = ARGV[2] ?? 'rates';
 const SEEDS = Number(ARGV[3] ?? 30);
 const MINUTES = Number(ARGV[4] ?? 20);
 const HUNGER = DRIVES.indexOf('hunger');
-/** NP_SET="mind.unpaidLesson=3,brain.tiredFocus=0" tries other numbers (for tuning). */
+/** NP_SET="mind.unpaidLesson=3,brain.needFocus=0" tries other numbers (for tuning). */
 function genome(): Genome {
   const g = defaultGenome();
   const set = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.NP_SET;

@@ -82,7 +82,8 @@ describe('its own name, given anew (Rob, 11/25)', () => {
     const name = word(s, 'mochi')!.who[0];
     tapSayPat(s, 'famished');
     expect(knows(s, 'famished', 'feel', 'hungry')).toBe(true);
-    expect(word(s, 'mochi')!.who[0]).toBeCloseTo(name, 6);
+    // (TF: no lower; it may say its own name in between, which firms it a little.)
+    expect(word(s, 'mochi')!.who[0]).toBeGreaterThanOrEqual(name - 1e-6);
   });
 
   it('a scolding just after it answers to its name weakens the name by wrongWordDown, with no doubt', () => {

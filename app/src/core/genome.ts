@@ -155,12 +155,22 @@ export interface Genome {
     decisionNoise: number;
     attentionNoise: number;
     /**
-     * Tired, it stays on track (NP; Rob, 11/25): awake, what catches its eye (things near, moving, giving off, just
-     * happening, a tap) and the randomness of where it looks count for 1 − `tiredFocus` × its tiredness, so what it has
-     * learned to look at when tired (whatever eased it before) counts for more. Nothing pulls it to the bed itself
-     * (Rob, 11/23). 0 turns it off.
+     * A strong need keeps it on track (TF; NP for tiredness; Rob, 11/25 and 11/28): awake, what catches its eye (things
+     * near, moving, giving off, just happening, a tap), the randomness of where it looks and the learned pulls of its
+     * other feelings count for 1 − `needFocus` × its strongest need (hungry, tired, scared, sore, lonely), so what it
+     * learned to look at for that need counts for more. Nothing pulls it to a thing itself (Rob, 11/23). 0 turns it off.
      */
-    tiredFocus: number;
+    needFocus: number;
+    /**
+     * Boredom the other way (TF): bored more than it needs anything, what catches its eye and where its eye wanders count
+     * for 1 + `boredWiden` × its boredom, so it is drawn to the new. 0 turns it off. (In depression it no longer does.)
+     */
+    boredWiden: number;
+    /**
+     * A feeling is strong (TF) from here up: below it, nothing changes (a newborn's everyday hunger and boredom leave its
+     * eye as it was); from here to 1 the focus or the widening grows in a straight line to `needFocus` or `boredWiden`.
+     */
+    strongFrom: number;
     /** Activity of the always-on input. Lower means learning generalises less across situations. */
     biasActivity: number;
     /** Activity of the "I see a ball" inputs. Lower means habits tied to an object, whatever the mood, stay weaker. */
@@ -1562,8 +1572,10 @@ export function defaultGenome(): Genome {
       slowWeightKeep: 0.25,
       decisionNoise: 0.22,
       attentionNoise: 0.2,
-      // (NP: HQ's default for Rob to check.)
-      tiredFocus: 0.6,
+      // (NP, TF: HQ's defaults for Rob to check.)
+      needFocus: 0.6,
+      boredWiden: 0.5,
+      strongFrom: 0.4,
       biasActivity: 0.25,
       seeActivity: 0.5,
       actionFatigueStep: 0.15,

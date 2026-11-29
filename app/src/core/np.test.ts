@@ -1,18 +1,18 @@
 // NP: learning from what happened (Rob, 11/26: "a habit is learned for the feeling it had at the time"). What didn't work
-// drops (unpaid.ts), what paid well sticks (the trampoline), and tired, it stays on track (decide.ts, `tiredCalm`).
+// drops (unpaid.ts), what paid well sticks (the trampoline), and a strong need keeps it on track (TF: decide.ts, `needCalm`).
 
 import { describe, expect, it } from 'vitest';
-import { DEC, ATT } from './brain.ts';
+import { DEC, ATT, attentionInputs } from './brain.ts';
 import { defaultGenome, type Genome } from './genome.ts';
 import { setHarmDial } from './harm.ts';
-import { tiredCalm } from './decide.ts';
+import { focusedInputs, needCalm, strength, strongestFeeling } from './decide.ts';
 import { deserialize, serialize } from './save.ts';
 import { createSim, step } from './sim.ts';
 import { objectOfClass } from './room.ts';
 import { ticks } from './testkit.ts';
 import { unpaidKey } from './unpaid.ts';
 import { freshness, wornAtPace } from './mind.ts';
-import type { ClassName, DriveName, SimEvent, SimState, VerbName } from './types.ts';
+import type { ClassName, Critter, DriveName, SimEvent, SimState, VerbName } from './types.ts';
 import { CLASSES, DRIVES, VERBS } from './types.ts';
 
 const D = (n: DriveName): number => DRIVES.indexOf(n);
@@ -244,37 +244,98 @@ describe('NP 2: what paid well sticks', () => {
   });
 });
 
-describe('NP 3: tired, it stays on track', () => {
-  it('what catches its eye counts for 1 − tiredFocus × tiredness, awake; asleep, nothing changes', () => {
-    const s = createSim(1, stillGenome(), 'full');
-    const me = s.critters[0];
-    const focus = me.genome.brain.tiredFocus;
-    me.chem.drives[D('hunger')] = 0;
-    me.chem.drives[D('tiredness')] = 0;
-    expect(tiredCalm(me)).toBe(1);
-    me.chem.drives[D('tiredness')] = 0.8;
-    expect(tiredCalm(me)).toBeCloseTo(1 - focus * 0.8, 9);
-    me.pet.asleep = true;
-    expect(tiredCalm(me)).toBe(1);
+describe('NP 3 and TF: a strong need keeps it on track, strong boredom widens its eye', () => {
+  const calm0 = (me: Critter): void => {
+    for (let d = 0; d < me.chem.drives.length; d++) me.chem.drives[d] = 0;
+    me.pet.low = me.chem.drives.map(() => 0);
+  };
+  it('strong from strongFrom: below it nothing changes, at 1 it is full', () => {
+    const me = createSim(1, stillGenome(), 'full').critters[0];
+    const from = me.genome.brain.strongFrom;
+    expect(strength(me, from)).toBe(0);
+    expect(strength(me, from / 2)).toBe(0);
+    expect(strength(me, 1)).toBe(1);
+    expect(strength(me, (1 + from) / 2)).toBeCloseTo(0.5, 9);
+    calm0(me);
+    me.chem.drives[D('hunger')] = from;
+    me.chem.drives[D('boredom')] = from - 0.01;
+    expect(needCalm(me)).toBe(1);
+    expect(focusedInputs(me, attentionInputs(createSim(1, stillGenome(), 'full'), me))).toEqual(attentionInputs(createSim(1, stillGenome(), 'full'), me));
   });
 
-  it('real hunger loosens it (HH, 11/28): untouched up to hunger 0.6, half gone at 0.75, gone from 0.9', () => {
+  it('what catches its eye counts for 1 − needFocus × how strong its strongest need is, awake; asleep, nothing changes', () => {
     const s = createSim(1, stillGenome(), 'full');
     const me = s.critters[0];
-    const focus = me.genome.brain.tiredFocus;
-    me.chem.drives[D('tiredness')] = 0.8;
-    me.chem.drives[D('hunger')] = 0.6;
-    expect(tiredCalm(me)).toBeCloseTo(1 - focus * 0.8, 9);
+    const focus = me.genome.brain.needFocus;
+    calm0(me);
+    expect(needCalm(me)).toBe(1);
+    for (const need of ['tiredness', 'hunger', 'fear', 'pain', 'loneliness'] as const) {
+      calm0(me);
+      me.chem.drives[D(need)] = 0.8;
+      me.chem.drives[D('hunger')] = Math.max(me.chem.drives[D('hunger')], 0.3);
+      expect(needCalm(me), need).toBeCloseTo(1 - focus * strength(me, 0.8), 9);
+    }
+    me.pet.asleep = true;
+    expect(needCalm(me)).toBe(1);
+  });
+
+  it('the strongest need decides; upset counts for neither', () => {
+    const s = createSim(1, stillGenome(), 'full');
+    const me = s.critters[0];
+    calm0(me);
+    me.chem.drives[D('tiredness')] = 0.5;
+    me.chem.drives[D('hunger')] = 0.8;
+    me.chem.drives[D('distress')] = 1;
+    expect(strongestFeeling(me)).toEqual({ need: D('hunger'), bored: false, level: 0.8 });
+    expect(needCalm(me)).toBeCloseTo(1 - me.genome.brain.needFocus * strength(me, 0.8), 9);
+  });
+
+  it('hungrier than tired, it keeps to what it learned for hunger: the tiredness pull counts less, the hunger pull in full', () => {
+    const s = createSim(1, stillGenome(), 'full');
+    const me = s.critters[0];
+    calm0(me);
+    me.chem.drives[D('tiredness')] = 0.5;
+    me.chem.drives[D('hunger')] = 0.8;
+    me.chem.drives[D('distress')] = 0.4;
+    const xa = attentionInputs(s, me);
+    const xf = focusedInputs(me, xa);
+    const keep = 1 - me.genome.brain.needFocus * strength(me, 0.8);
+    expect(xf[ATT.feel + D('hunger')]).toBeCloseTo(xa[ATT.feel + D('hunger')], 9);
+    expect(xf[ATT.feel + D('tiredness')]).toBeCloseTo(xa[ATT.feel + D('tiredness')] * keep, 9);
+    expect(xf[ATT.feel + D('distress')]).toBeCloseTo(xa[ATT.feel + D('distress')], 9);
+    // (What it learns from still sees every feeling as it is.)
+    expect(attentionInputs(s, me)).toEqual(xa);
+  });
+
+  it('bored more than it needs anything, its eye widens: 1 + boredWiden × boredom', () => {
+    const s = createSim(1, stillGenome(), 'full');
+    const me = s.critters[0];
+    calm0(me);
+    me.chem.drives[D('boredom')] = 0.7;
+    me.chem.drives[D('hunger')] = 0.3;
+    expect(needCalm(me)).toBeCloseTo(1 + me.genome.brain.boredWiden * strength(me, 0.7), 9);
     me.chem.drives[D('hunger')] = 0.75;
-    expect(tiredCalm(me)).toBeCloseTo(1 - focus * 0.8 * 0.5, 9);
-    me.chem.drives[D('hunger')] = 0.95;
-    expect(tiredCalm(me)).toBe(1);
+    expect(needCalm(me)).toBeCloseTo(1 - me.genome.brain.needFocus * strength(me, 0.75), 9);
+  });
+
+  it("Rob's Reduced States: in trauma, fear keeps it on track no more; in depression, boredom keeps it on track instead of widening", () => {
+    const s = createSim(1, stillGenome(), 'full');
+    const me = s.critters[0];
+    calm0(me);
+    me.chem.drives[D('fear')] = 0.9;
+    me.chem.drives[D('hunger')] = 0.6;
+    me.pet.low![D('fear')] = 1;
+    expect(needCalm(me)).toBeCloseTo(1 - me.genome.brain.needFocus * strength(me, 0.6), 9);
+    calm0(me);
+    me.chem.drives[D('boredom')] = 0.9;
+    me.pet.low![D('boredom')] = 1;
+    expect(needCalm(me)).toBeCloseTo(1 - me.genome.brain.needFocus * strength(me, 0.9), 9);
   });
 
   it('a tap pulls a tired critter\'s eye less than a rested one\'s; its learned pulls are as they were', () => {
     // (No randomness in where it looks, so the scores can be compared.)
     const boost = (tired: number): { tap: number; learned: number } => {
-      const s = room(1, stillGenome((x) => (x.brain.attentionNoise = 0)));
+      const s = room(1, stillGenome((x) => ((x.brain.attentionNoise = 0), (x.brain.boredWiden = 0))));
       const me = s.critters[0];
       const ball = objectOfClass(s, me, C('ball'))!;
       const scoreNow = (): number => {
@@ -294,10 +355,13 @@ describe('NP 3: tired, it stays on track', () => {
     expect(tired.learned).toBeCloseTo(rested.learned, 9);
   });
 
-  it('tiredFocus 0 switches it off', () => {
-    const s = createSim(1, stillGenome((x) => (x.brain.tiredFocus = 0)), 'full');
+  it('needFocus 0 and boredWiden 0 switch it off', () => {
+    const s = createSim(1, stillGenome((x) => ((x.brain.needFocus = 0), (x.brain.boredWiden = 0))), 'full');
     s.critters[0].chem.drives[D('tiredness')] = 1;
-    expect(tiredCalm(s.critters[0])).toBe(1);
+    expect(needCalm(s.critters[0])).toBe(1);
+    s.critters[0].chem.drives[D('tiredness')] = 0;
+    s.critters[0].chem.drives[D('boredom')] = 1;
+    expect(needCalm(s.critters[0])).toBe(1);
   });
 });
 

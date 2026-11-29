@@ -1,14 +1,14 @@
 // Deciding: what to look at and what to do to it, from what it has learned, what catches its eye and a little chance;
 // and speaking as it starts.
 
-import { attentionInputs, decisionInputs, tractScore } from './brain.ts';
-import { lowMods } from './low.ts';
+import { ATT, attentionInputs, decisionInputs, tractScore } from './brain.ts';
+import { inLow, lowMods } from './low.ts';
 import { isGuessing, missPending, recallPending, shownOf, shownText, wordFor } from './language.ts';
 import { nextNoise, nextRandom } from './rng.ts';
 import type { Critter, SimEvent, SimState } from './types.ts';
-import { CLASSES, TICK_HZ, VERBS } from './types.ts';
+import { CLASSES, DRIVES, TICK_HZ, VERBS } from './types.ts';
 import { beginAction, canDo } from './action.ts';
-import { COME, HIDDEN_SCORE, HUNGER, LEAVE, LOOK, SELF, TIREDNESS, WAIT } from './base.ts';
+import { BOREDOM, COME, DISTRESS, FEAR, HIDDEN_SCORE, HUNGER, LEAVE, LONELINESS, LOOK, PAIN, SELF, TIREDNESS, WAIT } from './base.ts';
 import { CRITTER } from './others.ts';
 import { VERB_DEFS } from './world.ts';
 import { leavesTaken } from './crowd.ts';
@@ -47,24 +47,75 @@ export function maybeSpeak(s: SimState, me: Critter, ev: SimEvent[]): void {
   if (nameWord && byName) nameWord.who[SELF] += g.rehearsal * (1 - nameWord.who[SELF]);
 }
 
+/** The needs that keep a critter on track (TF): strong, each makes it less distractible. Not boredom, not upset. */
+export const FOCUS_NEEDS = [HUNGER, TIREDNESS, FEAR, PAIN, LONELINESS];
+
 /**
- * Tired, it stays on track (NP; Rob, 11/25): how much what catches its eye (near, moving, giving off, just happening, a
- * tap) and where its eye wanders by chance still count, 1 − `brain.tiredFocus` × its tiredness. Your words aren't
- * damped: being asked beats it. Nothing here pulls it to the bed (Rob, 11/23): what it keeps to is what it learned.
- * Real hunger loosens it (HH, 11/28): from hunger `TIRED_FOCUS_HUNGRY_FROM` it fades, and by `TIRED_FOCUS_HUNGRY_GONE`
- * it is gone, so a tired critter that is also very hungry still notices food near it. In the Hearth, where food is far
- * and the bed up a ramp, the focus alone took deaths left alone from 8 to 23 of 90.
+ * What drives its eye right now (TF; Rob, 11/28, widening NP's "tired, it stays on track"): the strongest of its feelings
+ * that bear on attention. `need` is the strongest need (`FOCUS_NEEDS`), or -1 when boredom is stronger than every need
+ * (then `level` is the boredom), or when it feels nothing. Upset is neither (Rob's "Reduced States": anger is reduced
+ * discernment, handled by its low state). Two lines of that note change the rule in a low state: scared that has become
+ * trauma is "reduced habit", so fear no longer keeps it on track; bored that has become depression is "reduced looking,
+ * increased habit", so boredom no longer widens its eye but keeps it on track like a need.
  */
-export function tiredCalm(me: Critter): number {
-  const focus = me.genome.brain.tiredFocus;
-  if (!(focus > 0) || me.pet.asleep) return 1;
-  const hunger = me.chem.drives[HUNGER];
-  const loosened = Math.min(1, Math.max(0, (hunger - TIRED_FOCUS_HUNGRY_FROM) / (TIRED_FOCUS_HUNGRY_GONE - TIRED_FOCUS_HUNGRY_FROM)));
-  return Math.max(0, 1 - focus * me.chem.drives[TIREDNESS] * (1 - loosened));
+export function strongestFeeling(me: Critter): { need: number; bored: boolean; level: number } {
+  const d = me.chem.drives;
+  let need = -1;
+  let level = 0;
+  for (const n of FOCUS_NEEDS) {
+    if (n === FEAR && inLow(me, FEAR)) continue;
+    if (d[n] > level) {
+      level = d[n];
+      need = n;
+    }
+  }
+  if (d[BOREDOM] > level) {
+    if (inLow(me, BOREDOM)) return { need: BOREDOM, bored: false, level: d[BOREDOM] };
+    return { need: -1, bored: true, level: d[BOREDOM] };
+  }
+  return { need, bored: false, level };
 }
-/** Hunger from which a tired critter's focus starts to loosen, and where it is gone (`tiredCalm`). */
-export const TIRED_FOCUS_HUNGRY_FROM = 0.6;
-export const TIRED_FOCUS_HUNGRY_GONE = 0.9;
+
+/**
+ * A strong need keeps it on track (TF; NP for tiredness, Rob 11/25 and 11/28): awake, what catches its eye (near,
+ * moving, giving off, just happening, a tap) and where its eye wanders by chance count for 1 − `brain.needFocus` × how
+ * strong its strongest need is (`strength`: from `brain.strongFrom` up). Bored more than it needs anything, they count for
+ * 1 + `brain.boredWiden` × how strong its boredom is: it looks
+ * about for the new. Your words aren't damped: being asked beats it. Nothing pulls it to a thing (Rob, 11/23): what it
+ * keeps to is what it learned (see `focusedInputs`).
+ */
+export function needCalm(me: Critter): number {
+  if (me.pet.asleep) return 1;
+  const g = me.genome.brain;
+  const f = strongestFeeling(me);
+  const strong = strength(me, f.level);
+  if (f.bored) return g.boredWiden > 0 ? 1 + g.boredWiden * strong : 1;
+  if (f.need < 0 || !(g.needFocus > 0)) return 1;
+  return Math.max(0, 1 - g.needFocus * strong);
+}
+
+/** How strong a feeling is for keeping on track (TF): 0 up to `brain.strongFrom`, 1 at its fullest, a straight line between. */
+export function strength(me: Critter, level: number): number {
+  const from = me.genome.brain.strongFrom;
+  if (!(level > from)) return 0;
+  return from >= 1 ? 0 : Math.min(1, (level - from) / (1 - from));
+}
+
+/**
+ * Keeps to what helped that need (TF): for scoring where it looks, the strongest need's learned pulls count in full and
+ * every other feeling's (but upset's) for the same 1 − `needFocus` × how strong that need is, so a critter hungrier than it is tired
+ * keeps to where it learned food is, not the bed. Learning still sees every feeling as it is (`attentionInputs`).
+ */
+export function focusedInputs(me: Critter, xa: number[]): number[] {
+  if (me.pet.asleep) return xa;
+  const f = strongestFeeling(me);
+  if (f.bored || f.need < 0 || !(me.genome.brain.needFocus > 0)) return xa;
+  const keep = Math.max(0, 1 - me.genome.brain.needFocus * strength(me, f.level));
+  if (keep >= 1) return xa;
+  const x = xa.slice();
+  for (let d = 0; d < DRIVES.length; d++) if (d !== f.need && d !== DISTRESS) x[ATT.feel + d] *= keep;
+  return x;
+}
 
 /** The two questions the brain answers: what am I attending to, and what do I do to it? */
 export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
@@ -92,8 +143,9 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
   // 1. Attention: one cell per class. Learned pulls plus what catches the eye. Strongest wins.
   //    (Asleep, its eyes are shut: stirred, it only decides whether to sleep on or get up.)
   const xa = attentionInputs(s, me);
-  // (NP: tired, what catches its eye counts for less, so where it has learned to look when tired counts for more.)
-  const calm = tiredCalm(me);
+  // (TF: its strongest need keeps it on track, boredom widens its eye; see needCalm and focusedInputs.)
+  const calm = needCalm(me);
+  const xf = focusedInputs(me, xa);
   let seen = -1;
   let seenScore = -Infinity;
   for (let c = 0; c < CLASSES.length && !pet.asleep; c++) {
@@ -104,7 +156,7 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
       continue;
     }
     const score =
-      tractScore(me.brain.attention, xa, c) +
+      tractScore(me.brain.attention, xf, c) +
       visibility(s, me, obj) * calm +
       ((c === CRITTER ? 0 : g.pointPull * drawnEye(s, me, c) * calm) + (me.brain.shown[c] > 0 && spokenTo(s, me, c) ? g.showPull * me.brain.shown[c] : 0)) * mods.answers -
       leavesTaken(s, me, obj) * me.genome.social.takenEye -
