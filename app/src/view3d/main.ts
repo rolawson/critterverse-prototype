@@ -1392,6 +1392,9 @@ function start(): void {
   const GLIDE = 0.55;
   /** How fast a held key turns the view, in radians a second: a quarter turn. */
   const SPIN = Math.PI / 2;
+  /** Driving forward closes in by e^DOLLY a second, up to DRIVE_ZOOM; backing up widens out at the same rate. */
+  const DOLLY = 0.9;
+  const DRIVE_ZOOM = hearthRoom ? 3 : 2;
   const keysDown = new Set<string>();
   let shiftDown = false;
   /** The glide now, across and forward, in shares of the picture's width a second, and the turn: eased toward the keys. */
@@ -1404,6 +1407,13 @@ function start(): void {
     if ((AHEAD[e.code] && mode === 'room') || SIDE[e.code]) {
       keysDown.add(e.code);
       e.preventDefault();
+      // (Rob, 11/28: "up and down buttons still dont propel forward/back like driving". A press starts at full speed, so a
+      // quick tap moves a little instead of nothing; held, it keeps going.)
+      if (!e.repeat) {
+        if (AHEAD[e.code]) gliding.ahead = AHEAD[e.code];
+        else if (shiftDown && mode === 'room') gliding.across = SIDE[e.code];
+        else gliding.turn = SIDE[e.code];
+      }
     }
   });
   window.addEventListener('keyup', (e) => {
@@ -1448,6 +1458,10 @@ function start(): void {
       gliding.across = gliding.ahead = 0;
       return;
     }
+    // (Driving in: going forward also closes in, so what is ahead comes toward you, up to `DRIVE_ZOOM`, and from there it
+    // only moves on; backing up widens out again, as far as the whole place. Rob, 11/28: "propel forward/back like driving".)
+    if (gliding.ahead > 0 && zoom < DRIVE_ZOOM) zoom = Math.min(DRIVE_ZOOM, zoom * Math.exp(DOLLY * gliding.ahead * dt));
+    else if (gliding.ahead < 0 && zoom > ZOOM_OUT) zoom = Math.max(ZOOM_OUT, zoom * Math.exp(DOLLY * gliding.ahead * dt));
     const step = GLIDE * (camera.right - camera.left) * dt;
     // (Across the screen is (cos yaw, -sin yaw) on the ground; away from the camera is (-sin yaw, -cos yaw).)
     pan.x += step * (gliding.across * Math.cos(yaw) - gliding.ahead * Math.sin(yaw));
