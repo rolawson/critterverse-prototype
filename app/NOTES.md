@@ -3822,3 +3822,6 @@ The flat room's balance holds: no run lost or gained a death, though the squeak 
 - caution, eleventh, habits, thirteenth: the squeak tests put the doll by the critter (`dollBy` in testkit), since the squeak no longer reaches across the room.
 - twocritters C1a: both critters are kept upset (0.7) so they swat. The room-wide squeak was what used to set them off.
 - New: `gfb.test.ts` (16 tests).
+
+### The fountain drink at half (Rob, 11/29: "halve the fountain number")
+A drink from the fountain eases hunger `FOUNTAIN_FILL_TIMES` (0.5) of a drink of water's `waterFill`; its calm, soothing, tiredness and cold are as before (`core/world.ts`). At 9d21cda, deaths left alone / with a light touch: Hearth 0 / 1 (tired), Hearth pair 0 / 3 (2 hungry, 1 lonely), full room 0 / 0, full pair 0 / 0, roam 0 / 0, roam pair 0 / 0. It barely moved them: critters drink there about 1.2 times a minute (each easing hunger about 0.07 in play), and eat the tomatoes and bugs they find. The next lever, if Rob wants hunger to bite: no fill at all. His other play notes on v36 are answered in `research/gf-step-c.md` (step C).
