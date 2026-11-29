@@ -127,8 +127,10 @@ function start(): void {
   // Soft light (DESIGN.md, "The room's things"): smooth light and shade from the upper left, nothing harsh.
   // (Warm, like a room with the sun in it: a golden sun, and the shade filled from a peach floor, not a grey one.)
   // (HH: outdoors, the mock-up's day: a pale sky, the shade filled from warm earth, a high sun from the upper left.)
-  scene.add(hearthRoom ? new HemisphereLight('#eaf4ff', '#d6c08e', 1.45) : new HemisphereLight('#fff4e2', '#e8b890', 1.5));
-  scene.add(new AmbientLight('#fff3e6', hearthRoom ? 0.12 : 0.32));
+  // (HH, Rob 11/28: "the world is a bit dark, esp in the hearth area": more sky light, and the shade under the tree's
+  // crown and the deck lighter, so the courtyard under them reads in the open; the sun's own strength and way are kept.)
+  scene.add(hearthRoom ? new HemisphereLight('#eaf4ff', '#d6c08e', 1.75) : new HemisphereLight('#fff4e2', '#e8b890', 1.6));
+  scene.add(new AmbientLight('#fff3e6', hearthRoom ? 0.2 : 0.34));
   const sun = new DirectionalLight(hearthRoom ? '#fff0d4' : '#ffe9c8', hearthRoom ? 2.5 : 2.35);
   /** Where the sun is from what the camera looks at; how far its shadows reach round that (the Hearth is bigger). */
   const SUN_FROM = hearthRoom ? new Vector3(-18, 34, 14).multiplyScalar(0.62) : new Vector3(-7, 12, 6);
@@ -145,6 +147,8 @@ function start(): void {
   sun.shadow.radius = 5;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
+  /** How dark a shadow is (1 is none of the sun at all): lighter outdoors, where the crown and the deck shade so much. */
+  sun.shadow.intensity = hearthRoom ? 0.68 : 0.85;
   scene.add(sun, sun.target);
 
   // The lab's own floor and critters hang off one group, the room off another: only one shows at a time.
@@ -464,7 +468,7 @@ function start(): void {
   aim();
   new ResizeObserver(frame).observe(wrap);
 
-  // Turning and zooming: one finger turns, two pinch. The arrows turn a quarter.
+  // Turning and zooming: one finger turns, two pinch. (The keys and the trackpad: further down, by the wheel.)
   const touches = new Map<number, { x: number; y: number }>();
   let pinch = 0;
   // A press that lifts where it landed, soon, is a tap (E1); one that moves is a slide or a turn.
@@ -782,6 +786,8 @@ function start(): void {
     const k = (y - ray.from.y) / ray.way.y;
     return { x: ray.from.x + ray.way.x * k, z: ray.from.z + ray.way.z * k };
   }
+  /** How far beyond the fire ring's edge a held cauldron still goes back on the fire (room units). */
+  const CAULDRON_SNAP = 6;
   /** Where a thing held with this grab would come down, with the finger here. */
   function landFor(g: Grab, clientX: number, clientY: number): Land | null {
     if (!room || !latest) return null;
@@ -852,6 +858,13 @@ function start(): void {
       // (HH: inside the fence and off the ramp.)
       const { x, z } = room.floorSpot(fx, fz);
       land = { x, z, onto: null, y: 0, wall: false, draw: { x, y: HOVER, z }, fed: null, inBox: false };
+      // (HH, Rob 11/28: "when I take the cauldron off the fire, I can't put it back on". Held over the fire ring or near
+      // it, the cauldron goes back on the fire, in its middle. The rules have to let it stand inside the ring: see
+      // putOnFloor in core/room.ts.)
+      if (room.hearth && o.kind === 'cauldron' && apartFrom({ x: COURT.cx, z: COURT.cz }, pxToRoom(fx * 50), room.roomZ(fz)) <= COURT.fire + CAULDRON_SNAP) {
+        const fire = { x: roomToPx(COURT.cx) / 50, z: room.floorZ(COURT.cz) };
+        land = { ...land, ...fire, draw: { ...fire, y: HOVER } };
+      }
       // With the finger past a wall, it lands at the foot of that wall, and is drawn up the wall at the finger's height:
       // where the line, coming back toward you from the floor, crosses into the room. (The Hearth has no walls.)
       if (!room.hearth && (x !== fx || z !== fz)) {
@@ -1327,18 +1340,23 @@ function start(): void {
     if (rowPat.disabled !== none) rowPat.disabled = rowScold.disabled = none;
   }
 
+  // The wheel (HH, Rob 11/28): a pinch on a trackpad (a wheel with ctrlKey) zooms; a two-finger swipe slides the view over
+  // the ground the way the picture moves under the fingers, as in a map; a plain mouse wheel (whole lines, or big whole
+  // steps straight up and down) zooms. Once a sideways swipe is seen, it is a trackpad for a second after.
+  let trackpadAt = -Infinity;
   canvas.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
-      zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, zoom * Math.exp(-e.deltaY * 0.0015)));
+      const now = performance.now();
+      if (e.deltaMode === 0 && e.deltaX !== 0) trackpadAt = now;
+      const wheel = e.deltaMode !== 0 || (now - trackpadAt > 1000 && e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50);
+      if (e.ctrlKey) zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, zoom * Math.exp(-e.deltaY * 0.01)));
+      else if (wheel) zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, zoom * Math.exp(-(e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * 0.0015)));
+      else if (mode === 'room') slideBy(-e.deltaX, -e.deltaY);
     },
     { passive: false },
   );
-  // (HH: an eighth at a time over the Hearth, eased; a quarter in the roaming room and the lab.)
-  const turnStep = (): number => (mode === 'room' && room?.hearth ? Math.PI / 4 : Math.PI / 2);
-  el('turnleft').addEventListener('click', () => (yawGoal -= turnStep()));
-  el('turnright').addEventListener('click', () => (yawGoal += turnStep()));
 
   // The Room or the Hearth (HH): the one shown is pressed. A switch saves this world's game first, remembers the other as
   // the one to open, and opens the page again on it, with its own save (the two set up their light and camera at load).
@@ -1363,50 +1381,61 @@ function start(): void {
   el('worldroom').addEventListener('click', () => goTo(false));
   el('worldhearth').addEventListener('click', () => goTo(true));
 
-  // The keys (HH, Rob 11/28: "I can't track the camera forward/backwards/left/right. can the keyboard arrows do
-  // that?"): the arrows and W A S D slide the view over the ground, the way the camera faces (forward is away from it),
-  // gliding while held, eased in and out, at a speed that is the same share of the picture however far in it is
-  // zoomed. Q and E turn as the buttons do. Not while typing in the word box, nor with Cmd, Ctrl or Alt held.
-  // After a key slide the camera stays where it was put until a critter is tapped or picked.
-  const KEY_WAY: Record<string, readonly [number, number]> = {
-    ArrowUp: [0, 1],
-    KeyW: [0, 1],
-    ArrowDown: [0, -1],
-    KeyS: [0, -1],
-    ArrowLeft: [-1, 0],
-    KeyA: [-1, 0],
-    ArrowRight: [1, 0],
-    KeyD: [1, 0],
-  };
-  /** How much of the picture's width a held key slides in a second. */
+  // The keys (HH, Rob 11/28: "perhaps I wanted the arrows to move forward, back, left, and right, like a vehicle"): ↑ or
+  // W goes forward over the ground the way the camera faces, ↓ or S back; ← → or A D turn the view round the point it
+  // looks at, about a quarter turn a second while held; with Shift they slide sideways instead. Each eases in and out.
+  // Moving is the same share of the picture a second however far in it is zoomed. Not while typing in the word box, nor
+  // with Cmd, Ctrl or Alt held. After a key move the camera stays where it was put until a critter is tapped or picked.
+  const AHEAD: Record<string, number> = { ArrowUp: 1, KeyW: 1, ArrowDown: -1, KeyS: -1 };
+  const SIDE: Record<string, number> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
+  /** How much of the picture's width a held key moves in a second. */
   const GLIDE = 0.55;
+  /** How fast a held key turns the view, in radians a second: a quarter turn. */
+  const SPIN = Math.PI / 2;
   const keysDown = new Set<string>();
-  /** The glide now, across and forward, in shares of the picture's width a second: eased toward what the keys ask. */
-  const gliding = { across: 0, ahead: 0 };
+  let shiftDown = false;
+  /** The glide now, across and forward, in shares of the picture's width a second, and the turn: eased toward the keys. */
+  const gliding = { across: 0, ahead: 0, turn: 0 };
   const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || !!t.closest('input, textarea, select, [contenteditable]'));
   window.addEventListener('keydown', (e) => {
+    shiftDown = e.shiftKey;
     if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
-    if (KEY_WAY[e.code] && mode === 'room') {
+    // (Moving and sliding are the room's; turning works in the lab too.)
+    if ((AHEAD[e.code] && mode === 'room') || SIDE[e.code]) {
       keysDown.add(e.code);
-      e.preventDefault();
-    } else if (e.code === 'KeyQ' || e.code === 'KeyE') {
-      if (!e.repeat) yawGoal += e.code === 'KeyQ' ? -turnStep() : turnStep();
       e.preventDefault();
     }
   });
-  window.addEventListener('keyup', (e) => void keysDown.delete(e.code));
+  window.addEventListener('keyup', (e) => {
+    shiftDown = e.shiftKey;
+    keysDown.delete(e.code);
+  });
   // (A key let go while the page wasn't looking would glide on for ever.)
-  window.addEventListener('blur', () => keysDown.clear());
-  document.addEventListener('visibilitychange', () => keysDown.clear());
+  const letKeysGo = (): void => {
+    keysDown.clear();
+    shiftDown = false;
+  };
+  window.addEventListener('blur', letKeysGo);
+  document.addEventListener('visibilitychange', letKeysGo);
+  /** ← → (or A D) without Shift: turn the view, every picture, in the lab as in the room. */
+  function turnByKeys(dt: number): void {
+    let turn = 0;
+    if (!(shiftDown && mode === 'room')) for (const k of keysDown) turn += SIDE[k] ?? 0;
+    turn = Math.sign(turn);
+    gliding.turn += (turn - gliding.turn) * Math.min(1, dt * 5);
+    if (turn === 0 && Math.abs(gliding.turn) < 0.01) gliding.turn = 0;
+    // (Left turns the view left, as the old ↺ button did.)
+    if (gliding.turn !== 0) yawGoal += gliding.turn * SPIN * dt;
+  }
   function glide(dt: number): void {
     let across = 0;
     let ahead = 0;
     for (const k of keysDown) {
-      const w = KEY_WAY[k];
-      if (!w) continue;
-      across += w[0];
-      ahead += w[1];
+      ahead += AHEAD[k] ?? 0;
+      if (shiftDown) across += SIDE[k] ?? 0;
     }
+    across = Math.sign(across);
+    ahead = Math.sign(ahead);
     const n = Math.hypot(across, ahead);
     if (n > 0) {
       across /= n;
@@ -1598,7 +1627,8 @@ function start(): void {
     last = now;
     const t = now / 1000;
 
-    // A smooth swing toward the quarter asked for, and toward the close-up or the wide view.
+    // A smooth swing toward the turn asked for, and toward the close-up or the wide view.
+    turnByKeys(dt);
     const ease = Math.min(1, dt * 6);
     yaw += (yawGoal - yaw) * ease;
     shown.w += (span.w - shown.w) * ease;
