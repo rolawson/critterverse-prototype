@@ -10,10 +10,11 @@
 // learned, not known"). Each critter keeps a table from each face it has seen to the seven feelings and content, empty at
 // birth. While it is awake and the other is in sight and within hearing (`social.hearRange`):
 //
-// - A shared moment: one of its own feelings is at `faces.strongAbove` or more (content: none of its feelings past
-//   1 − that) while the other shows a face. That face's link to that feeling moves `faces.step` of the way to 1.
+// - A shared moment: one of its own seven feelings is at `faces.strongAbove` or more while the other shows a face. That
+//   face's link to that feeling moves `faces.step` of the way to 1. Its own calm teaches nothing (HQ, 11/28): content is
+//   learned only from what the other says.
 // - What the other says while it shows a face: a cry (hurt is sore, delighted is content), or a word the watcher itself
-//   knows as a feeling ("hungry"), in the other's words as the watcher hears them. The same step.
+//   knows as a feeling ("hungry") or as the delighted cry (content), as the watcher hears them. The same step.
 // - At most once a moment: each face-and-feeling link moves at most once every `faces.everySec`.
 // - Every link fades toward 0, halving every `faces.fadeHalfLifeSec`, so one that isn't repeated goes.
 // - It reads a face as a feeling once that link is past `faces.readAbove` and the strongest for that face.
@@ -178,6 +179,7 @@ function heardFeelings(me: Critter, other: Critter, ev: readonly SimEvent[], tic
         const w = me.lang.words.find((x) => x.text === unit);
         const m = w && w.known ? meaningOf(w) : null;
         if (m && m.kind === 'feel') out.push(m.index);
+        else if (m && m.kind === 'yelp' && m.index === DELIGHTED) out.push(CONTENT);
       }
     }
   }
@@ -211,7 +213,8 @@ export function tickFaces(s: SimState, ev: readonly SimEvent[]): void {
     const g = me.genome.faces;
     const face = faceOf(s, other);
     const feel = readingsNow(s, me);
-    for (let r = 0; r < READINGS; r++) if (feel[r] >= g.strongAbove) lean(s, me, face, r);
+    // (Its own calm teaches nothing: content is learned only from what the other says. HQ, 11/28.)
+    for (let r = 0; r < CONTENT; r++) if (feel[r] >= g.strongAbove) lean(s, me, face, r);
     for (const r of heardFeelings(me, other, ev, s.tick)) lean(s, me, face, r);
   }
 }

@@ -3252,8 +3252,8 @@ Rob's design (research/c3-others.md, "Rob's answers" and "C3a"; MC7, MC10, MC11)
 **What shows is a rule now.** `faceOf(s, me)` in `src/core/faces.ts` picks the face a critter shows: asleep, then the deepest low state, then a fever, then hot or cold, then the feeling it plainly has (`SHOW_FEELING_ABOVE`, 0.5), else content. It is the page's old `stateOf`, moved unchanged. The flat page's `stateOf` (`view/render/critter.ts`) now just calls it, and `poseFor` uses that, so the flat stage, its cards and the 3D page (`room3d.ts` poses its critters with `poseFor`) all draw what the rules pick. `faces.test.ts` checks 4000 random mixes (feelings, low states, sleep, fever, heat, selected, acting) against a copy of the old function: every face comes up, all the same.
 
 **Learning a face** (`tickFaces`, once a tick after the talk, only with two critters alive). While a critter is awake and the other is in sight (`inSight`) and within `social.hearRange`:
-- a shared moment: one of its own feelings at `faces.strongAbove` or more (content counts as 1 minus its strongest feeling) while it sees the other's face moves that face's link to that feeling `faces.step` of the way to 1;
-- a cry from the other (hurt is sore, delighted is content), or a word the watcher itself knows as a feeling said by the other, while it shows the face: the same step;
+- a shared moment: one of its own seven feelings at `faces.strongAbove` or more while it sees the other's face moves that face's link to that feeling `faces.step` of the way to 1. Its own calm teaches nothing (HQ, 11/28): content is learned only from what the other says;
+- a cry from the other (hurt is sore, delighted is content), or a word the watcher itself knows as a feeling or as the delighted cry (content), said by the other while it shows the face: the same step;
 - each face-and-feeling link moves at most once every `faces.everySec` (the "once per moment" rule);
 - every link halves every `faces.fadeHalfLifeSec` (faded once a second);
 - it reads a face as a feeling once that link is past `faces.readAbove` and is the strongest for that face (a tie reads as nothing).
@@ -3274,16 +3274,18 @@ Rob's design (research/c3-others.md, "Rob's answers" and "C3a"; MC7, MC10, MC11)
 
 #### Measured (`npm run measure -- faces`: 30 pairs, full room, 20 minutes, Rob's effect numbers, 75% dial)
 
-"Wrong" means the feeling it reads isn't the other's strongest feeling (content when none shows) most of the times it saw that face.
+"Wrong" means the feeling it reads isn't the other's strongest feeling (content when none shows) most of the times it saw that face. "First" is the first rule (content = 1 minus its strongest feeling, eb10881); "now" is content only from what the other says (HQ, 11/28).
 
-| | left alone | a light touch |
-|---|---|---|
-| deaths (60 critters) | 4 | 0 |
-| faces read per critter: mean, median, max | 3.10, 3, 5 | 2.70, 3, 5 |
-| critters reading none | 0 | 0 |
-| faces read wrong | 51 of 186 (27%) | 32 of 162 (20%) |
-| critters with any wrong | 31 of 60 | 26 of 60 |
+| | alone, first | alone, now | light touch, first | light touch, now |
+|---|---|---|---|---|
+| deaths (60 critters) | 4 | 4 | 0 | 0 |
+| faces read per critter: mean, median, max | 3.10, 3, 5 | 1.17, 1, 4 | 2.70, 3, 5 | 0.40, 0, 2 |
+| critters reading none | 0 | 25 | 0 | 38 |
+| faces read wrong | 51 of 186 (27%) | 40 of 70 (57%) | 32 of 162 (20%) | 24 of 24 (100%) |
+| the other's hungry face read as hunger | 12 | 15 | 0 | 0 |
+| ... read as something else | 21 (content) | 0 | 22 (content) | 0 |
+| ... seen, unread | (not counted) | 34 | (not counted) | 37 |
 
-What goes wrong: content wins. A watcher is calm most of the time, so content is its strongest "feeling" in most moments, and a face it sees often (hungry, tired, scared) leans content: hungry was read as content by 21 of 33 alone and 22 of 22 with the light touch. Content and asleep are read right nearly always (asleep, as the other's strongest when asleep is usually none). Stupor was read as hungry by 8 of 16. Faces seen at all: 4.2 a critter alone, 3.7 with care. For C3b, HQ may want content to count only when the watcher's own face is content, or a stronger feeling to win over content in the same moment.
+What goes wrong now: hunger wins instead of content. The watcher's own hunger is its most common strong feeling, so the faces it sees most (content, asleep) lean hungry: content was read as hungry by 26 of 27 that read it alone, and 20 of 21 with the light touch. Delighted cries are too rare to teach content. Hungry itself is read right whenever it is read (15 alone), but most never get there. For C3b, a call for HQ: a moment might teach only when the other's face differs from the usual (a change), or only a feeling that just rose.
 
 **Not checked:** a real phone; the faces row on a phone-width 3D page; how it reads at 20 minutes in the Hearth or the Garden (only the full room measured). Pair deaths are the same as without C3a by the identical-run test, not by a separate measure.

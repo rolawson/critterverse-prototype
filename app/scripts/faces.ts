@@ -22,6 +22,8 @@ interface One {
   read: number;
   wrong: number;
   seenFaces: number;
+  /** The other's hungry face: not seen, seen and unread, read as hunger, read as something else. */
+  hungry: 'unseen' | 'unread' | 'hunger' | 'other';
   /** Per face read: [face, read as, the other's strongest most often]. */
   readings: [Face, number, number][];
 }
@@ -78,7 +80,9 @@ function onePair(seed: number, touch: boolean): PairRun {
         if (reads !== most) wrong++;
         readings.push([face, reads, most]);
       }
-      return { read: readings.length, wrong, seenFaces: counts[i].size, readings };
+      const h = facesKnown(me).find((k) => k.face === 'hungry');
+      const hungry = !counts[i].has('hungry') ? 'unseen' : !h || h.reads < 0 ? 'unread' : h.reads === HUNGER ? 'hunger' : 'other';
+      return { read: readings.length, wrong, seenFaces: counts[i].size, readings, hungry } as One;
     }),
   };
 }
@@ -100,6 +104,8 @@ export function facesPass(): void {
     console.log(`  how many read n faces: ${[...dist.entries()].map(([n, k]) => `${n}: ${k}`).join(', ')}`);
     console.log(`faces seen at all per critter: mean ${(sum(all.map((c) => c.seenFaces)) / all.length).toFixed(2)}`);
     console.log(`faces read wrong: ${wrong} of ${read} (${read ? ((100 * wrong) / read).toFixed(0) : 0}%); critters with any wrong: ${all.filter((c) => c.wrong > 0).length}`);
+    const hk = (k: One['hungry']): number => all.filter((c) => c.hungry === k).length;
+    console.log(`the other's hungry face: read as hunger ${hk('hunger')}, as something else ${hk('other')}, seen but unread ${hk('unread')}, never seen ${hk('unseen')}`);
     // Each face: how many read it, and what as.
     for (const face of FACES) {
       const as = all.flatMap((c) => c.readings.filter((r) => r[0] === face));

@@ -139,18 +139,23 @@ describe('C3a: learning a face (MC11)', () => {
     expect(facesKnown(a)).toEqual([{ face: 'scared', reads: FEAR }]);
   });
 
-  it('a weak feeling teaches nothing, and content is none of its feelings past 0.4', () => {
+  it('a weak feeling teaches nothing, and its own calm teaches nothing (content comes only from what the other says)', () => {
     const s = pair();
     const [a, b] = face2face(s);
     a.chem.drives[FEAR] = 0.4;
     b.chem.drives[FEAR] = 0.99;
     tickFaces(s, []);
     expect(link(a, 'scared', FEAR)).toBe(0);
-    // All quiet, it is content, and the face it sees leans content.
+    // All quiet: calm, it learns nothing from the face it sees.
     a.chem.drives.fill(0.1);
     s.tick += ticks(4);
     tickFaces(s, []);
-    expect(link(a, 'scared', CONTENT)).toBeCloseTo(0.25, 2);
+    expect(a.social.faces).toBeUndefined();
+    // A word it knows for the delighted cry, from the other: content.
+    give(a, 'yay', 'yelp', YELPS.indexOf('delighted'));
+    s.tick += ticks(4);
+    tickFaces(s, [{ type: 'said', tick: s.tick, text: 'yay', who: b.id }]);
+    expect(link(a, 'scared', CONTENT)).toBeCloseTo(0.25, 6);
   });
 
   it('a cry from the other while it shows a face counts the same: hurt is sore, delighted is content', () => {

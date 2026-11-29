@@ -1339,9 +1339,8 @@ export interface Genome {
 
   /**
    * C3a (MC11, Rob 11/28: "faces are learned, not known"): reading the other's face (faces.ts). While awake, with the
-   * other in sight and within `social.hearRange`: when one of its own feelings is at `strongAbove` or more (content: none
-   * past 1 − that) as it sees the other's face, that face's link to that feeling moves `step` of the way to 1; a cry or a
-   * feeling word from the other while it shows the face does the same. Each face-and-feeling link moves at most once
+   * other in sight and within `social.hearRange`: when one of its own seven feelings is at `strongAbove` or more as it sees the other's face, that face's link to that feeling moves `step` of the way to 1; a cry or a
+   * feeling word from the other while it shows the face does the same (content only this way: its own calm teaches nothing). Each face-and-feeling link moves at most once
    * every `everySec`, and every link halves every `fadeHalfLifeSec`. It reads a face as a feeling once that link is past
    * `readAbove` and the strongest for that face. `step` 0 switches learning off. Reading changes nothing yet (C3b will).
    */
