@@ -1346,8 +1346,11 @@ export interface Genome {
    * `fadeHalfLifeSec`. It reads a face as a feeling once it has seen it `minSeen` times, with that feeling `minBoth` times,
    * and the feeling's lift for that face (how much more often it felt it with that face than with any) is `liftAbove` or
    * more and the highest. `learn` 0 switches it off. Reading changes nothing yet (C3b will).
+   * Born reading (Rob, 11/28): the faces in `innate` (and their low states) it reads from birth as their own feeling; those
+   * are never counted, never fade and are never learned over.
    */
   faces: {
+    innate: string[];
     learn: number;
     strongAbove: number;
     everySec: number;
@@ -2134,15 +2137,16 @@ export function defaultGenome(): Genome {
       toldSec: 40,
     },
 
-    // (C3a, 11/28: Rob's 0.6; the lift rule and its numbers are HQ's, not tuned.)
+    // (C3a, 11/28: Rob's 0.6, his innate faces and his hour-long half-life; the lift rule and its other numbers are HQ's, not tuned.)
     faces: {
+      innate: ['scared', 'sore'],
       learn: 1,
       strongAbove: 0.6,
       everySec: 3,
       riseBy: 0.15,
       riseSec: 5,
       cryWeight: 3,
-      fadeHalfLifeSec: 900,
+      fadeHalfLifeSec: 3600,
       minSeen: 6,
       minBoth: 2,
       liftAbove: 1.5,

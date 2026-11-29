@@ -112,7 +112,7 @@ export class CritterUI {
   /**
    * C3a: the other's faces it has seen, in a row under the liking, drawn by the game's own puppet in the other's look.
    * One it can't read yet is faint, with no ring; one it reads is full strength in a dark ring, with the mark of the
-   * feeling it reads it as at its corner (lightness and an outline, never colour). Hidden until it has seen one.
+   * feeling it reads it as at its corner (lightness and an outline, never colour). Hidden while there is no other critter.
    */
   private drawFaces(me: Critter, other: Critter | undefined): void {
     const known = facesKnown(me);
@@ -129,7 +129,7 @@ export class CritterUI {
       row.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-top:1.5px solid var(--soft, #e6dccd);padding:6px 0 4px';
       aff.after(row);
     }
-    row.hidden = known.length === 0;
+    row.hidden = known.length === 0 || !other;
     row.textContent = '';
     const look = (other ?? me).genome.look;
     const ratio = Math.min(2, globalThis.devicePixelRatio || 1);

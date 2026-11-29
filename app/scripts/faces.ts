@@ -5,7 +5,7 @@
 // wrong, meaning the feeling it reads isn't the other's strongest feeling (content when none shows) most of the times it
 // saw the other show that face. Reported, not tuned.
 
-import { CONTENT, FACES, LOW_FACE, READINGS, faceOf, facesKnown, seesFace, showsFeeling } from '../src/core/faces.ts';
+import { CONTENT, FACES, LOW_FACE, READINGS, faceOf, facesKnown, innateReading, seesFace, showsFeeling } from '../src/core/faces.ts';
 import type { Face } from '../src/core/faces.ts';
 import { strongestFeeling } from '../src/core/inspect.ts';
 import { otherOf } from '../src/core/others.ts';
@@ -21,6 +21,8 @@ const HUNGER = DRIVES.indexOf('hunger');
 
 interface One {
   read: number;
+  /** Read and seen, besides the innate faces (scared, sore and their low states). */
+  learned: number;
   wrong: number;
   seenFaces: number;
   /** The other's hungry and scared faces: not seen, seen and unread, read right, read as something else. */
@@ -97,9 +99,12 @@ function onePair(seed: number, touch: boolean): PairRun {
     critters: s.critters.map((me, i) => {
       const readings: [Face, number, number][] = [];
       let wrong = 0;
+      let learned = 0;
       for (const { face, reads } of facesKnown(me)) {
-        if (reads < 0) continue;
-        const row = counts[i].get(face) ?? new Array<number>(READINGS).fill(0);
+        // (Scored only if it saw the other show it: an innate face it never saw isn't counted.)
+        if (reads < 0 || !counts[i].has(face)) continue;
+        if (innateReading(me, face) < 0) learned++;
+        const row = counts[i].get(face)!;
         const most = row.indexOf(Math.max(...row));
         if (reads !== most) wrong++;
         readings.push([face, reads, most]);
@@ -108,7 +113,7 @@ function onePair(seed: number, touch: boolean): PairRun {
       const hungry = !counts[i].has('hungry') ? 'unseen' : !h || h.reads < 0 ? 'unread' : h.reads === HUNGER ? 'hunger' : 'other';
       const sc = facesKnown(me).find((k) => k.face === 'scared');
       const scared = !counts[i].has('scared') ? 'unseen' : !sc || sc.reads < 0 ? 'unread' : sc.reads === DRIVES.indexOf('fear') ? 'hunger' : 'other';
-      return { read: readings.length, wrong, seenFaces: counts[i].size, readings, hungry, scared } as One;
+      return { read: readings.length, learned, wrong, seenFaces: counts[i].size, readings, hungry, scared } as One;
     }),
   };
 }
@@ -128,6 +133,8 @@ export function facesPass(): void {
     console.log(`critters: ${all.length}; deaths: ${sum(runs.map((r) => r.died))}`);
     console.log(`faces read per critter: mean ${(read / all.length).toFixed(2)}, median ${reads[Math.floor(reads.length / 2)]}, max ${reads[reads.length - 1]}; reading none: ${reads.filter((n) => n === 0).length}`);
     console.log(`  how many read n faces: ${[...dist.entries()].map(([n, k]) => `${n}: ${k}`).join(', ')}`);
+    const ln = all.map((c) => c.learned);
+    console.log(`faces read besides the innate ones, per critter: mean ${(sum(ln) / all.length).toFixed(2)}, max ${Math.max(...ln)}; reading none besides: ${ln.filter((n) => n === 0).length}`);
     console.log(`faces seen at all per critter: mean ${(sum(all.map((c) => c.seenFaces)) / all.length).toFixed(2)}`);
     console.log(`faces read wrong: ${wrong} of ${read} (${read ? ((100 * wrong) / read).toFixed(0) : 0}%); critters with any wrong: ${all.filter((c) => c.wrong > 0).length}`);
     const hk = (k: One['hungry']): number => all.filter((c) => c.hungry === k).length;

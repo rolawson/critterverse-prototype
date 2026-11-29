@@ -3310,4 +3310,20 @@ Only a face that shows a feeling (`showsFeeling`) is counted or read: content, t
 
 Reading doesn't catch up with time. Over an hour the counts fade (900 s half-life), a fright's scared face is forgotten (7 read at 20 minutes with care, none at 60), and the faces that keep coming back are the low ones: stupor was read by 22 alone at 60 minutes, 14 of them as tired (it shows with hunger's stupor, but the watcher is often tired then too). With a light touch the other is rarely in a strong feeling for long, so almost nothing reaches `minSeen`.
 
+#### Born reading scared and sore (Rob, 11/28)
+
+A critter is born reading the faces in `faces.innate` (`['scared', 'sore']`) and their low states (trauma, handicapped) as their own feeling (`innateReading`). Those are never counted, never fade and are never learned over, and they come from the genome, so an older save reads them too. Every other face is learned by lift as above, and learned counts now halve every `fadeHalfLifeSec` = 3600 s (was 900). The card's face row shows the innate faces read from the start, while there is another critter. The measure scores only faces the critter saw the other show.
+
+| | alone, 20 min | alone, 60 min | light touch, 20 min | light touch, 60 min |
+|---|---|---|---|---|
+| deaths (60 critters) | 4 | 23 | 0 | 10 |
+| faces read per critter (mean; seen faces only) | 1.07 | 1.45 | 0.52 | 0.58 |
+| ... besides the innate ones (mean; critters with none) | 0.58; 34 | 0.97; 26 | 0.02; 59 | 0.07; 57 |
+| critters reading none | 18 | 15 | 33 | 31 |
+| read wrong | 28% (18/64) | 30% (26/87) | 0% (0/31) | 6% (2/35) |
+| scared: right / wrong / seen unread / never seen | 27 / 0 / 0 / 33 | 27 / 0 / 0 / 33 | 26 / 0 / 0 / 34 | 27 / 0 / 0 / 33 |
+| hungry: right / wrong / seen unread / never seen | 12 / 7 / 30 / 11 | 22 / 5 / 26 / 7 | 1 / 0 / 36 / 23 | 0 / 1 / 41 / 18 |
+
+With the hour-long half-life, learned reading now grows with time alone (hungry right 12 at 20 minutes, 22 at 60). What is still read wrong is mostly stupor as tired (16 of 24 at 60 minutes alone) and content as sore (4 to 5). With a light touch the other is rarely strongly anything but scared, so little else is learned.
+
 **Not checked:** a real phone; the faces row on a phone-width 3D page; how it reads at 20 minutes in the Hearth or the Garden (only the full room measured). Pair deaths are the same as without C3a by the identical-run test, not by a separate measure.

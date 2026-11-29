@@ -20,6 +20,8 @@
 //   so the counts stay consistent with the totals.
 // - Only a face that shows a feeling (`showsFeeling`) is counted or read: asleep, hot, cold and feverish are seen as what
 //   they are (HQ, 11/28).
+// - Born reading (Rob, 11/28): the faces in `faces.innate` (scared and sore) and their low states are read as their own
+//   feeling from birth. They are never counted, never fade and are never learned over.
 // - Every count halves every `faces.fadeHalfLifeSec`.
 // - It reads F as X when n(F) ≥ `faces.minSeen`, n(F,X) ≥ `faces.minBoth`, and the lift, (n(F,X)/n(F)) / (n(*,X)/n(*)),
 //   is `faces.liftAbove` or more and the highest for F (a tie reads as nothing).
@@ -119,6 +121,18 @@ export function showsFeeling(face: Face): boolean {
   return face === 'content' || DRIVES.some((d) => FEELING_FACE[d] === face || LOW_FACE[d] === face);
 }
 
+/**
+ * The feeling it is born reading this face as (Rob, 11/28), or -1: a face in `faces.innate` reads as its own feeling, and
+ * that feeling's low state as the same.
+ */
+export function innateReading(me: Critter, face: Face): number {
+  for (let d = 0; d < DRIVES.length; d++) {
+    if (LOW_FACE[DRIVES[d]] === face && me.genome.faces.innate.includes(FEELING_FACE[DRIVES[d]])) return d;
+    if (FEELING_FACE[DRIVES[d]] === face && me.genome.faces.innate.includes(face)) return d;
+  }
+  return -1;
+}
+
 // --- Reading the other's face ---------------------------------------------------------------------------------------
 
 /** The feelings a face can be read as: the seven, then content. */
@@ -161,6 +175,8 @@ export function liftOf(t: FaceTable, face: Face, r: number): number {
 
 /** The feeling it reads this face as (index into the seven, or `CONTENT`), or -1 if it can't read it yet. */
 export function readFace(me: Critter, face: Face): number {
+  const born = innateReading(me, face);
+  if (born >= 0) return born;
   const t = me.social.faces;
   const c = t?.seen[face];
   const g = me.genome.faces;
@@ -180,11 +196,10 @@ export function readFace(me: Critter, face: Face): number {
   return best >= 0 && !tie && bestLift >= g.liftAbove ? best : -1;
 }
 
-/** The faces it has counted (in `FACES` order), with what it reads each as (-1: not yet). For the card. */
+/** The faces it is born reading or has counted (in `FACES` order), with what it reads each as (-1: not yet). For the card. */
 export function facesKnown(me: Critter): { face: Face; reads: number }[] {
   const t = me.social.faces;
-  if (!t) return [];
-  return FACES.filter((f) => t.seen[f]).map((face) => ({ face, reads: readFace(me, face) }));
+  return FACES.filter((f) => innateReading(me, f) >= 0 || t?.seen[f]).map((face) => ({ face, reads: readFace(me, face) }));
 }
 
 /** Can it see the other's face now? Awake, the other alive, in sight and within hearing. */
@@ -271,7 +286,7 @@ export function tickFaces(s: SimState, ev: readonly SimEvent[]): void {
     if (!other || !sees) continue;
     const face = faceOf(s, other);
     // (Only a face that shows a feeling is learned: asleep, hot, cold and feverish are seen as what they are.)
-    if (!showsFeeling(face)) continue;
+    if (!showsFeeling(face) || innateReading(me, face) >= 0) continue;
     const t = tableOf(me);
     const last = t.at[face] ?? -1;
     if (last < 0 || s.tick - last >= secToTicks(g.everySec)) {
