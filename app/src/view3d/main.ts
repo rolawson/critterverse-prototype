@@ -1,20 +1,15 @@
 // The game in 3D (pass 3D; research/3d-prototype.md). Two views on one page:
 //
 // The room (slice 2): the live game, run by the same simulation client the flat game uses, drawn as a 3D room that
-// turns (room3d.ts), seen through a gentle perspective camera (HH). It keeps its own save (it starts from a copy of the
-// flat game's, where this browser has one), so it never writes over the flat game's.
-//
-// The controls (HH, Rob 11/28: "Look-over + perspective", the standard of a map or a city builder). On a phone: one
-// finger slides the Room, or turns and tilts the Hearth; two fingers pinch to zoom, slide, and twist to turn. On a Mac:
-// the arrows or W A S D slide the view over the ground (never zoom), Q and E turn it; a trackpad's two-finger swipe
-// slides, a pinch zooms, and in Safari a twist turns; a mouse wheel zooms. Zooming moves the camera along its line of
-// sight.
+// turns (room3d.ts). Drag slides along the room, pinch zooms, the two arrows turn a quarter. It keeps its own save
+// (it starts from a copy of the flat game's, where this browser has one), so it never writes over the flat game's.
+// Looking only, for now: no taps, no words, no bars.
 //
 // The lab (slices 1a and 1b, C1 and C6): one critter built from its look genes, that turns, with the flat puppet of the
 // same genes beside it to compare.
 //
-// Made-up critters, no simulation, as the flat lab (lab.html) is. Drag the picture to turn it, pinch to zoom, Q and E
-// turn it. "Roll" makes a new critter, "Today's" goes back to today's pet, the two pickers set how it
+// Made-up critters, no simulation, as the flat lab (lab.html) is. Drag the picture to turn it, pinch to zoom, the two
+// arrows turn a quarter. "Roll" makes a new critter, "Today's" goes back to today's pet, the two pickers set how it
 // feels and what it is doing (slice 1b: every feeling and action the flat puppet has), "Five" stands five rolled
 // critters on the floor at about room size (do the genes still show?), "Sight" shows it in grayscale and as a
 // red-green colour-blind eye sees it, and "Genes" opens one control for every gene.
@@ -22,7 +17,7 @@
 // Slice 0 (does 3D run on the phone, in the private link?) was answered on 11/27: yes, with no slowing under load. Its
 // speed read-out stays.
 
-import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import { TICK_HZ, canGoInIcebox, inIcebox, living, meaningOf } from '../core/index.ts';
 import { ROLLS, canGoOnHighFloor, canGoOnWall } from '../core/world.ts';
 import { COURT } from '../core/hearth.ts';
@@ -414,13 +409,8 @@ function start(): void {
   });
   window.addEventListener('pagehide', saveGame);
 
-  // The camera (HH, Rob 11/28: "Look-over + perspective"): a gentle perspective, a narrow field of view, so near things
-  // slide faster than far ones and grow as you come near. Still looking down at 30 degrees over the Room (requirement
-  // B1's angle; its "no perspective" is dropped for the 3D page). `yaw` is which way round it stands.
-  /** The field of view, top to bottom, in degrees: narrow, so the room is hardly bent. */
-  const FOV = 30;
-  const HALF_FOV = Math.tan((FOV * Math.PI) / 360);
-  const camera = new PerspectiveCamera(FOV, 1, 0.1, 400);
+  // The camera: no perspective, looking down at 30 degrees (requirement B1). `yaw` is which way round it stands.
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
   // (HH: a little steeper over the courtyard, as the mock-up's view of it, so the deck shows under the crown.)
   const TILT = hearthRoom ? 0.62 : (30 * Math.PI) / 180;
   // (HH, Rob 11/28: "I'm not sure how to rotate the camera". Over the Hearth a drag on open ground turns the view round
@@ -431,6 +421,7 @@ function start(): void {
   /** Lower than this, the camera looks in under the bedroom deck, and the platforms fade. */
   const UNDER_TILT = 0.36;
   let tilt = Math.min(TILT_HIGH, Math.max(TILT_LOW, Number(asked.get('tilt')) || TILT));
+  const DISTANCE = 80;
   // (`?turn=` opens it that many quarter turns round, for checking.)
   // (HH: straight from the front, as the mock-up's view of the Hearth: the fire in the middle, the deck behind it.)
   let yaw = (hearthRoom ? 0 : Math.PI / 7) + (Number(asked.get('turn')) || 0) * (hearthRoom ? Math.PI / 4 : Math.PI / 2);
@@ -438,8 +429,7 @@ function start(): void {
   // (RR: far enough out to see the whole roaming room on a phone.)
   // (HH: the Hearth opens at 1, the whole courtyard, and zooms out to the Garden beyond the fence, or in to a critter.)
   const ZOOM_OUT = hearthRoom ? 0.5 : 0.32;
-  // (HH, with the perspective: in to 6 over the Hearth, not 8, or the camera stands in among the fire's tripod.)
-  const ZOOM_IN = hearthRoom ? 6 : 3;
+  const ZOOM_IN = hearthRoom ? 8 : 3;
   /** HH: closer than this the crown is faded and the camera follows the first critter. */
   const CLOSE = 1.6;
   /** HH: at this zoom or closer the tree's crown is faded (the opening view is 1). */
@@ -454,13 +444,9 @@ function start(): void {
   /** What the camera looks at, along the room and front to back. The lab's critter stands at the middle of the world. */
   const target = { x: 0, z: 0 };
 
-  /** How wide the picture is at the point the camera looks at, in world units (the zoom sets it), and how far off the
-   *  camera stands to see that much. Everything that measured the old flat picture measures this. */
-  let wide = 1;
-  let distance = 80;
   function aim(): void {
-    const flat = Math.cos(tilt) * distance;
-    camera.position.set(target.x + Math.sin(yaw) * flat, shown.y + Math.sin(tilt) * distance, target.z + Math.cos(yaw) * flat);
+    const flat = Math.cos(tilt) * DISTANCE;
+    camera.position.set(target.x + Math.sin(yaw) * flat, shown.y + Math.sin(tilt) * DISTANCE, target.z + Math.cos(yaw) * flat);
     camera.lookAt(target.x, shown.y, target.z);
     // The light and its shadows go where the camera looks, so a long room is lit wherever you are in it.
     sun.position.set(target.x + SUN_FROM.x, SUN_FROM.y, target.z + SUN_FROM.z);
@@ -471,27 +457,20 @@ function start(): void {
     const h = wrap.clientHeight || window.innerHeight;
     renderer.setSize(w, h, false);
     const aspect = w / h;
-    // (What the old flat picture showed at the middle, the perspective shows at the point it looks at: the whole span
-    // at zoom 1. Zooming in moves the camera nearer along its line of sight; out, farther.)
     const halfW = Math.max(shown.w / 2, (shown.h / 2) * aspect) / zoom;
-    wide = halfW * 2;
-    distance = halfW / aspect / HALF_FOV;
-    camera.aspect = aspect;
-    // (Near and far planes that follow the camera: a little in front of it, and well past the far hedge.)
-    camera.near = Math.max(0.05, distance * 0.04);
-    camera.far = distance + 220;
+    camera.left = -halfW;
+    camera.right = halfW;
+    camera.top = halfW / aspect;
+    camera.bottom = -halfW / aspect;
     camera.updateProjectionMatrix();
   }
   frame();
   aim();
   new ResizeObserver(frame).observe(wrap);
 
-  // Turning and zooming: one finger turns (or slides the Room), two pinch, slide and twist. (The keys and the trackpad:
-  // further down, by the wheel.)
+  // Turning and zooming: one finger turns, two pinch. (The keys and the trackpad: further down, by the wheel.)
   const touches = new Map<number, { x: number; y: number }>();
   let pinch = 0;
-  /** The two fingers' angle, last move (NaN: none yet): a twist turns the view by how much it changes (HH). */
-  let twist = NaN;
   // A press that lifts where it landed, soon, is a tap (E1); one that moves is a slide or a turn.
   let press: { x: number; y: number; at: number; slid: boolean; grab: Grab | null; slide: boolean } | null = null;
   /** The two fingers' middle, last move: a two-finger drag slides the view by how far it moves. */
@@ -499,7 +478,7 @@ function start(): void {
   /** Slide the view over the floor by a drag of (dx, dy) pixels, the way the picture moves under the finger. */
   const slideBy = (dx: number, dy0: number): void => {
     // (Whichever way the camera stands: across the screen is across the view, up and down is nearer and further.)
-    const perPixel = wide / (wrap.clientWidth || 1);
+    const perPixel = (camera.right - camera.left) / (wrap.clientWidth || 1);
     const dy = dy0 / Math.max(0.3, Math.sin(tilt));
     pan.x -= perPixel * (dx * Math.cos(yaw) + dy * Math.sin(yaw));
     pan.z -= perPixel * (dy * Math.cos(yaw) - dx * Math.sin(yaw));
@@ -511,7 +490,6 @@ function start(): void {
     canvas.setPointerCapture(e.pointerId);
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     pinch = 0;
-    twist = NaN;
     if (touches.size !== 1 && press?.grab) letGo(true);
     // (In move mode a press grabs nothing: the drag moves the piece, from wherever it starts.)
     // (A right-press or a shift-press slides the view, and grabs nothing.)
@@ -563,16 +541,6 @@ function start(): void {
       const apart = Math.hypot(a.x - b.x, a.y - b.y);
       if (pinch > 0) zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, (zoom * apart) / pinch));
       pinch = apart;
-      // (HH, Rob 11/28: and a twist turns the view, with the fingers, as a map does.)
-      const angle = Math.atan2(b.y - a.y, b.x - a.x);
-      if (!Number.isNaN(twist) && !moving) {
-        let d = angle - twist;
-        if (d > Math.PI) d -= 2 * Math.PI;
-        if (d < -Math.PI) d += 2 * Math.PI;
-        yawGoal += d;
-        yaw = yawGoal;
-      }
-      twist = angle;
       // (HH: and the two fingers' middle slides the view, as the mock-up's page does.)
       const now = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       if (mid && mode === 'room' && room?.hearth && !moving) slideBy(now.x - mid.x, now.y - mid.y);
@@ -582,7 +550,6 @@ function start(): void {
   const lift = (e: PointerEvent): void => {
     touches.delete(e.pointerId);
     pinch = 0;
-    twist = NaN;
     mid = null;
   };
   canvas.addEventListener('pointerup', (e) => {
@@ -713,18 +680,9 @@ function start(): void {
   /** Where a place in the room is on the picture, in page pixels from its top left. */
   const onScreen = (x: number, y: number, z: number): { x: number; y: number } => {
     spot.set(x, y, z).project(camera);
-    // (Behind the camera: nowhere on the picture.)
-    if (spot.z > 1) return { x: -1e5, y: -1e5 };
     return { x: ((spot.x + 1) / 2) * wrap.clientWidth, y: ((1 - spot.y) / 2) * wrap.clientHeight };
   };
-  const facing = new Vector3();
-  const deep = new Vector3();
-  /** How many page pixels a world unit is, at this point's distance from the camera (the point looked at, if none). */
-  const perUnit = (x = target.x, y = shown.y, z = target.z): number => {
-    camera.getWorldDirection(facing);
-    const depth = Math.max(camera.near, facing.dot(deep.set(x, y, z).sub(camera.position)));
-    return (wrap.clientHeight || 1) / (2 * depth * HALF_FOV);
-  };
+  const perUnit = (): number => wrap.clientWidth / (camera.right - camera.left);
   /** The nearest thing or critter whose round this point is inside, and how near its middle (0) or its edge (1). */
   function pickAt(clientX: number, clientY: number): { hit: Target; score: number } | null {
     if (!room) return null;
@@ -736,7 +694,7 @@ function start(): void {
     let best = 1;
     for (const t of room.targets()) {
       const at = onScreen(t.x, t.y, t.z);
-      const score = Math.hypot(px - at.x, py - at.y) / Math.max(26, t.r * perUnit(t.x, t.y, t.z));
+      const score = Math.hypot(px - at.x, py - at.y) / Math.max(26, t.r * perUnit());
       if (score < best) {
         best = score;
         hit = t;
@@ -818,11 +776,8 @@ function start(): void {
   const ray = { from: new Vector3(), way: new Vector3() };
   /** The line into the room through a point on the picture (page pixels from its top left). */
   function rayAt(px: number, py: number): void {
-    // (In perspective every pixel's line leaves from the camera its own way: from the near plane toward the far one.)
-    const nx = (px / (wrap.clientWidth || 1)) * 2 - 1;
-    const ny = 1 - (py / (wrap.clientHeight || 1)) * 2;
-    ray.from.set(nx, ny, -1).unproject(camera);
-    ray.way.set(nx, ny, 1).unproject(camera).sub(ray.from).normalize();
+    ray.from.set((px / (wrap.clientWidth || 1)) * 2 - 1, 1 - (py / (wrap.clientHeight || 1)) * 2, -1).unproject(camera);
+    camera.getWorldDirection(ray.way);
   }
   /** Where the finger's line meets the level `y` units up: a spot over the floor. */
   function floorAt(clientX: number, clientY: number, y: number): { x: number; z: number } {
@@ -932,7 +887,7 @@ function start(): void {
     const mid = onScreen(land.draw.x, land.draw.y + g.off, land.draw.z);
     const on = (t: Target): boolean => {
       const at = onScreen(t.x, t.y, t.z);
-      return Math.hypot(mid.x - at.x, mid.y - at.y) <= Math.max(26, t.r * perUnit(t.x, t.y, t.z));
+      return Math.hypot(mid.x - at.x, mid.y - at.y) <= Math.max(26, t.r * perUnit());
     };
     const spots = room.targets();
     if (o.kind === 'food' || o.kind === 'bread') {
@@ -1048,7 +1003,7 @@ function start(): void {
     let bestD = 1;
     for (const h of room.handles()) {
       // How far the finger is from the piece's line, on the screen, against how near counts.
-      const d = nearLine(px, py, h.a, h.b) / Math.max(24, h.near * perUnit((h.a.x + h.b.x) / 2, (h.a.y + h.b.y) / 2, (h.a.z + h.b.z) / 2));
+      const d = nearLine(px, py, h.a, h.b) / Math.max(24, h.near * perUnit());
       if (d < bestD) {
         bestD = d;
         best = h;
@@ -1176,7 +1131,7 @@ function start(): void {
       return null;
     }
     const at = onScreen(t.x, t.y, t.z);
-    const half = t.r * perUnit(t.x, t.y, t.z);
+    const half = t.r * perUnit();
     // GB: the fishbowl (the Hearth's own, not a thing): just its buttons, over it.
     if (t.kind === 'thing' && t.id === BOWL_TARGET) return { x: at.x, y: at.y, top: onScreen(t.x, t.top, t.z).y };
     if (t.kind === 'critter') {
@@ -1325,6 +1280,7 @@ function start(): void {
     const s = latest;
     const live = new Set<number>();
     if (mode === 'room' && room && s) {
+      const k = perUnit() / 50;
       for (const t of room.targets()) {
         if (t.kind === 'thing') {
           if (unseen && now < unseen.until && s.objects.find((o) => o.id === t.id)?.kind === unseen.kind && blind.hidden) {
@@ -1344,7 +1300,6 @@ function start(): void {
         }
         // (The top of its head and ears.)
         const head = onScreen(t.x, t.y + t.r * 1.2, t.z);
-        const k = perUnit(t.x, t.y, t.z) / 50;
 
         if (me.pet.lastPattedAt !== o.pat.tick) o.pat = { tick: me.pet.lastPattedAt, at: now };
         const sincePat = (now - o.pat.at) / 1000;
@@ -1401,8 +1356,6 @@ function start(): void {
   // the ground the way the picture moves under the fingers, as in a map; a plain mouse wheel (whole lines, or big whole
   // steps straight up and down) zooms. Once a sideways swipe is seen, it is a trackpad for a second after.
   let trackpadAt = -Infinity;
-  /** When a pinch last came as a ctrl-wheel, so Safari's own pinch gesture doesn't zoom it twice. */
-  let pinchWheelAt = -Infinity;
   canvas.addEventListener(
     'wheel',
     (e) => {
@@ -1410,35 +1363,12 @@ function start(): void {
       const now = performance.now();
       if (e.deltaMode === 0 && e.deltaX !== 0) trackpadAt = now;
       const wheel = e.deltaMode !== 0 || (now - trackpadAt > 1000 && e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50);
-      if (e.ctrlKey) pinchWheelAt = now;
       if (e.ctrlKey) zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, zoom * Math.exp(-e.deltaY * 0.01)));
       else if (wheel) zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, zoom * Math.exp(-(e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * 0.0015)));
       else if (mode === 'room') slideBy(-e.deltaX, -e.deltaY);
     },
     { passive: false },
   );
-  // A twist on a Mac trackpad turns the view (HH, Rob 11/28): Safari tells of it in its own gesture events (WebKit's
-  // GestureEvent: `rotation` in degrees, clockwise, and `scale`), so the picture turns with the fingers as a map does.
-  // A pinch there zooms too, unless the same pinch also came as a ctrl-wheel (then the wheel above has it). Held off
-  // over the picture, so the page itself doesn't zoom instead; on a phone the fingers' own pointers do all this.
-  // (Chrome tells of no twist: Q and E turn the view there.)
-  type Gesture = Event & { rotation: number; scale: number };
-  let gesture = { rotation: 0, scale: 1 };
-  canvas.addEventListener('gesturestart', (e) => {
-    e.preventDefault();
-    gesture = { rotation: 0, scale: 1 };
-  });
-  canvas.addEventListener('gesturechange', (e) => {
-    e.preventDefault();
-    if (touches.size > 0) return;
-    const g = e as Gesture;
-    yawGoal += ((g.rotation - gesture.rotation) * Math.PI) / 180;
-    yaw = yawGoal;
-    if (performance.now() - pinchWheelAt > 300 && gesture.scale > 0 && g.scale > 0) zoom = Math.min(ZOOM_IN, Math.max(ZOOM_OUT, (zoom * g.scale) / gesture.scale));
-    gesture = { rotation: g.rotation, scale: g.scale };
-    draggedAt = performance.now();
-  });
-  canvas.addEventListener('gestureend', (e) => e.preventDefault());
 
   // The Room or the Hearth (HH): the one shown is pressed. A switch saves this world's game first, remembers the other as
   // the one to open, and opens the page again on it, with its own save (the two set up their light and camera at load).
@@ -1463,60 +1393,68 @@ function start(): void {
   el('worldroom').addEventListener('click', () => goTo(false));
   el('worldhearth').addEventListener('click', () => goTo(true));
 
-  // The keys (HH, Rob 11/28, after two tries at driving: "feels like zooming (up/down) and rotating (left/right). Whats
-  // the standard way to do these controls"): the look-over standard, as in a map or a city builder. ↑ or W slides the
-  // view over the ground away from you, ↓ or S toward you, ← → or A D left and right across the screen; they never zoom.
-  // Q and E turn the view round the point it looks at, about a quarter turn a second while held. Each eases in and out,
-  // and a press starts at speed, so a quick tap moves or turns a little. Sliding is the same share of the picture a
-  // second however far in it is zoomed. Not while typing in the word box, nor with Cmd, Ctrl or Alt held. After a key
-  // slide the camera stays where it was put until a critter is tapped or picked.
+  // The keys (HH, Rob 11/28: "perhaps I wanted the arrows to move forward, back, left, and right, like a vehicle"): ↑ or
+  // W goes forward over the ground the way the camera faces, ↓ or S back; ← → or A D turn the view round the point it
+  // looks at, about a quarter turn a second while held; with Shift they slide sideways instead. Each eases in and out.
+  // Moving is the same share of the picture a second however far in it is zoomed. Not while typing in the word box, nor
+  // with Cmd, Ctrl or Alt held. After a key move the camera stays where it was put until a critter is tapped or picked.
   const AHEAD: Record<string, number> = { ArrowUp: 1, KeyW: 1, ArrowDown: -1, KeyS: -1 };
   const SIDE: Record<string, number> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
-  const TURN: Record<string, number> = { KeyQ: -1, KeyE: 1 };
-  /** How much of the picture's width a held key slides in a second. */
+  /** How much of the picture's width a held key moves in a second. */
   const GLIDE = 0.55;
   /** How fast a held key turns the view, in radians a second: a quarter turn. */
   const SPIN = Math.PI / 2;
+  /** Driving forward closes in by e^DOLLY a second, up to DRIVE_ZOOM; backing up widens out at the same rate. */
+  const DOLLY = 0.9;
+  const DRIVE_ZOOM = hearthRoom ? 3 : 2;
   const keysDown = new Set<string>();
-  /** The glide now, across and away, in shares of the picture's width a second, and the turn: eased toward the keys. */
+  let shiftDown = false;
+  /** The glide now, across and forward, in shares of the picture's width a second, and the turn: eased toward the keys. */
   const gliding = { across: 0, ahead: 0, turn: 0 };
   const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || !!t.closest('input, textarea, select, [contenteditable]'));
   window.addEventListener('keydown', (e) => {
+    shiftDown = e.shiftKey;
     if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
-    // (Sliding is the room's, the Room's and the Hearth's; turning works in the lab too.)
-    const slide = (AHEAD[e.code] || SIDE[e.code]) && mode === 'room';
-    if (!slide && !TURN[e.code]) return;
-    keysDown.add(e.code);
-    e.preventDefault();
-    // (A press starts at full speed, so a quick tap moves a little instead of nothing; held, it keeps going.)
-    if (!e.repeat) {
-      if (AHEAD[e.code]) gliding.ahead = AHEAD[e.code];
-      else if (SIDE[e.code]) gliding.across = SIDE[e.code];
-      else gliding.turn = TURN[e.code]!;
+    // (Moving and sliding are the room's; turning works in the lab too.)
+    if ((AHEAD[e.code] && mode === 'room') || SIDE[e.code]) {
+      keysDown.add(e.code);
+      e.preventDefault();
+      // (Rob, 11/28: "up and down buttons still dont propel forward/back like driving". A press starts at full speed, so a
+      // quick tap moves a little instead of nothing; held, it keeps going.)
+      if (!e.repeat) {
+        if (AHEAD[e.code]) gliding.ahead = AHEAD[e.code];
+        else if (shiftDown && mode === 'room') gliding.across = SIDE[e.code];
+        else gliding.turn = SIDE[e.code];
+      }
     }
   });
-  window.addEventListener('keyup', (e) => keysDown.delete(e.code));
+  window.addEventListener('keyup', (e) => {
+    shiftDown = e.shiftKey;
+    keysDown.delete(e.code);
+  });
   // (A key let go while the page wasn't looking would glide on for ever.)
-  const letKeysGo = (): void => keysDown.clear();
+  const letKeysGo = (): void => {
+    keysDown.clear();
+    shiftDown = false;
+  };
   window.addEventListener('blur', letKeysGo);
   document.addEventListener('visibilitychange', letKeysGo);
-  /** Q or E: turn the view, every picture, in the lab as in the room. */
+  /** ← → (or A D) without Shift: turn the view, every picture, in the lab as in the room. */
   function turnByKeys(dt: number): void {
     let turn = 0;
-    for (const k of keysDown) turn += TURN[k] ?? 0;
+    if (!(shiftDown && mode === 'room')) for (const k of keysDown) turn += SIDE[k] ?? 0;
     turn = Math.sign(turn);
     gliding.turn += (turn - gliding.turn) * Math.min(1, dt * 5);
     if (turn === 0 && Math.abs(gliding.turn) < 0.01) gliding.turn = 0;
-    // (Q turns the view left, as the old ↺ button did.)
+    // (Left turns the view left, as the old ↺ button did.)
     if (gliding.turn !== 0) yawGoal += gliding.turn * SPIN * dt;
   }
-  /** The arrows or W A S D: slide the view over the ground, every picture. */
   function glide(dt: number): void {
     let across = 0;
     let ahead = 0;
     for (const k of keysDown) {
       ahead += AHEAD[k] ?? 0;
-      across += SIDE[k] ?? 0;
+      if (shiftDown) across += SIDE[k] ?? 0;
     }
     across = Math.sign(across);
     ahead = Math.sign(ahead);
@@ -1532,7 +1470,11 @@ function start(): void {
       gliding.across = gliding.ahead = 0;
       return;
     }
-    const step = GLIDE * wide * dt;
+    // (Driving in: going forward also closes in, so what is ahead comes toward you, up to `DRIVE_ZOOM`, and from there it
+    // only moves on; backing up widens out again, as far as the whole place. Rob, 11/28: "propel forward/back like driving".)
+    if (gliding.ahead > 0 && zoom < DRIVE_ZOOM) zoom = Math.min(DRIVE_ZOOM, zoom * Math.exp(DOLLY * gliding.ahead * dt));
+    else if (gliding.ahead < 0 && zoom > ZOOM_OUT) zoom = Math.max(ZOOM_OUT, zoom * Math.exp(DOLLY * gliding.ahead * dt));
+    const step = GLIDE * (camera.right - camera.left) * dt;
     // (Across the screen is (cos yaw, -sin yaw) on the ground; away from the camera is (-sin yaw, -cos yaw).)
     pan.x += step * (gliding.across * Math.cos(yaw) - gliding.ahead * Math.sin(yaw));
     pan.z += step * (-gliding.across * Math.sin(yaw) - gliding.ahead * Math.cos(yaw));
