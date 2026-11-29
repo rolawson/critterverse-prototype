@@ -84,7 +84,10 @@ describe('what things do (SN part 3)', () => {
   const one = (s: SimState, e: Record<string, unknown>) => cuesFor([at(s, e)], s);
   it('the jack pops when it pushes, hits or picks it up, not when it bites it; shut, its lid', () => {
     const s = full();
-    for (const verb of ['push', 'hit', 'grab', 'carry', 'throw']) expect(one(s, { type: 'effect', verb, target: 'jack', note: '' })[0]).toMatchObject({ id: 'jack-pop', group: 'things', x: xOf(s, 'jack') });
+    for (const verb of ['push', 'hit', 'grab', 'carry', 'throw']) expect(one(s, { type: 'effect', verb, target: 'jack', note: 'the jack-in-the-box popped out (eek!)' })[0]).toMatchObject({ id: 'jack-pop', group: 'things', x: xOf(s, 'jack') });
+    // The open jack, boinged on its spring: a bounce, not a pop. Anything else done to it: nothing.
+    expect(one(s, { type: 'effect', verb: 'push', target: 'jack', note: 'boinged the open jack-in-the-box' })[0]).toMatchObject({ id: 'bounce', group: 'things' });
+    expect(one(s, { type: 'effect', verb: 'look', target: 'jack', note: 'watched the jack-in-the-box' })).toEqual([]);
     expect(one(s, { type: 'effect', verb: 'eat', target: 'jack', note: '' })).toEqual([]);
     expect(one(s, { type: 'toggled', kind: 'jack', state: 'shut' })[0]).toMatchObject({ id: 'jack-shut', x: xOf(s, 'jack') });
   });

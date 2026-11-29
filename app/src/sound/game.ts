@@ -135,7 +135,9 @@ export function cuesFor(events: SimEvent[], s: SimState): Cue[] {
         break;
       case 'effect':
         // (What it did to what it was looking at: `target` is the thing as it saw it.)
-        if (e.target === 'jack' && e.verb !== 'eat') does('jack-pop', 'jack');
+        // (The jack is 'jack' shut or open: only the note tells a pop from a boing on the open jack's spring.)
+        if (e.target === 'jack' && e.note.includes('popped out')) does('jack-pop', 'jack');
+        else if (e.target === 'jack' && e.note.includes('boinged')) does('bounce', 'jack');
         else if (e.target === 'trampoline' && e.verb === 'jump') does('bounce', 'trampoline');
         else if ((e.target === 'water' || e.target === 'tea') && e.verb === 'eat') does('drink', 'urn');
         break;
