@@ -11,13 +11,28 @@ import { DRIVES, TICK_HZ } from '../core/types.ts';
 import { soundDef } from './catalog.ts';
 import { createSound } from './engine.ts';
 import type { Material } from './things.ts';
-import type { Extras, Knobs, LoopHandle, Mood, Version, VoiceName, Where } from './types.ts';
+import type { Extras, Knobs, LoopHandle, Mood, Sound, Version, VoiceName, Where } from './types.ts';
 import { DEFAULT_KNOBS, HERE, VERSIONS, knob } from './types.ts';
 
 /** The three switches: the critters' voices; what things do and how they land (and the alert); the fountain and the music. */
 export const GROUPS = ['voices', 'things', 'room'] as const;
 export type Group = (typeof GROUPS)[number];
 export type Switches = Record<Group, boolean>;
+
+/**
+ * Objects only (Rob, 11/28: "we are not doing critter sounds right now. just objects."). While this is true the critters'
+ * voices (say, ask, the two cries, the sob) and the alert (a feeling at its worst) never play on any page, whatever a
+ * switch saved in a browser says, and the critter-voices switch is not shown. Their code is all still here: **the pass
+ * that brings them back sets this to false**, and nothing else has to change (the switch shows again, and a saved "off"
+ * is still kept, since a page saves only the switches it shows).
+ */
+export const OBJECTS_ONLY: boolean = true;
+/** Held off while objects only: the alert, though it is in the things group. */
+const HELD_OFF = new Set(['alert-worst']);
+/** The switches a page shows. */
+export const SHOWN_GROUPS: readonly Group[] = OBJECTS_ONLY ? GROUPS.filter((g) => g !== 'voices') : GROUPS;
+/** While the microphone listens, everything the game plays is turned down to this share, so it isn't heard as words. */
+export const DUCK = 0.2;
 
 /** Where a place in the room (its steps along the floor) is for the player: the page knows its own window. */
 export type Ear = (x: number) => Where;
@@ -187,6 +202,13 @@ export function loopsFor(s: SimState): RoomLoop[] {
   return out;
 }
 
+/**
+ * What actually plays of `cuesFor`: the cues whose switch is on, and (objects only) never a critter's voice or the alert.
+ */
+export function heardCues(events: SimEvent[], s: SimState, on: Switches): Cue[] {
+  return cuesFor(events, s).filter((c) => on[c.group] && !(OBJECTS_ONLY && (c.group === 'voices' || HELD_OFF.has(c.id))));
+}
+
 /** Rob's pick for a sound, from the saved file, made safe; a sound he hasn't picked plays version A as designed. */
 export function pickOf(saved: unknown, id: string): { version: Version; knobs: Knobs } {
   const all = saved && typeof saved === 'object' ? (saved as { picks?: unknown }).picks : null;
@@ -209,6 +231,10 @@ export interface GameSound {
   room(s: SimState | null, ear: Ear, quiet: boolean): void;
   switches(): Switches;
   set(group: Group, on: boolean): void;
+  /** The microphone is listening (or has stopped): everything is turned down to `DUCK`, then back up. */
+  listening(on: boolean): void;
+  /** For checking (you can't hear a test): the last sounds started, newest last, and the loops playing now. */
+  recent(): { played: string[]; loops: string[]; ducked: boolean; places: Record<string, Where> };
 }
 
 /** No one mouth speaks more often than this (milliseconds), however much it has to say. */
@@ -216,10 +242,14 @@ const VOICE_GAP_MS = 700;
 /** A loop is moved only when its place has changed by this much, not on every frame. */
 const MOVED = 0.02;
 
-export function createGameSound(saved: unknown, start?: Partial<Switches>): GameSound {
-  const sound = createSound();
-  const on: Switches = { voices: start?.voices !== false, things: start?.things !== false, room: start?.room !== false };
+/** `engine` is for the tests: a page leaves it out and gets the browser's sound. */
+export function createGameSound(saved: unknown, start?: Partial<Switches>, engine: () => Sound = createSound): GameSound {
+  const sound = engine();
+  // (Objects only: the voices are off, whatever was saved.)
+  const on: Switches = { voices: !OBJECTS_ONLY && start?.voices !== false, things: start?.things !== false, room: start?.room !== false };
   const lastSpoke = new Map<string, number>();
+  const played: string[] = [];
+  let ducked = false;
   const loops = new Map<string, { handle: LoopHandle; where: Where }>();
   const stopLoop = (id: string): void => {
     loops.get(id)?.handle.stop();
@@ -230,8 +260,8 @@ export function createGameSound(saved: unknown, start?: Partial<Switches>): Game
     hear(events, s, ear, quiet) {
       if (quiet || !sound.ready()) return;
       const now = performance.now();
-      for (const cue of cuesFor(events, s)) {
-        if (!on[cue.group] || !soundDef(cue.id)) continue;
+      for (const cue of heardCues(events, s, on)) {
+        if (!soundDef(cue.id)) continue;
         if (cue.group === 'voices') {
           const mouth = cue.extras.voice ?? 'mid';
           if (now - (lastSpoke.get(mouth) ?? -Infinity) < VOICE_GAP_MS) continue;
@@ -239,7 +269,11 @@ export function createGameSound(saved: unknown, start?: Partial<Switches>): Game
         }
         const pick = pickOf(saved, cue.id);
         const where = cue.x === null ? HERE : ear(cue.x);
-        const go = (): number => sound.play(cue.id, pick.version, pick.knobs, cue.extras, where);
+        const go = (): number => {
+          played.push(cue.id);
+          if (played.length > 30) played.shift();
+          return sound.play(cue.id, pick.version, pick.knobs, cue.extras, where);
+        };
         if (cue.delay > 0) window.setTimeout(go, cue.delay * 1000);
         else go();
       }
@@ -263,8 +297,14 @@ export function createGameSound(saved: unknown, start?: Partial<Switches>): Game
     },
     switches: () => ({ ...on }),
     set(group, value) {
+      if (OBJECTS_ONLY && group === 'voices') return;
       on[group] = value;
       if (group === 'room' && !value) for (const id of [...loops.keys()]) stopLoop(id);
     },
+    listening: (hearing) => {
+      ducked = hearing;
+      sound.duck(hearing ? DUCK : 1);
+    },
+    recent: () => ({ played: [...played], loops: [...loops.keys()], ducked, places: Object.fromEntries([...loops].map(([k, l]) => [k, { ...l.where }])) }),
   };
 }

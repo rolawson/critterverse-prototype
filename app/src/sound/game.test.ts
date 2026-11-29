@@ -6,9 +6,10 @@ import { createSim } from '../core/sim.ts';
 import { DRIVES, TICK_HZ } from '../core/types.ts';
 import type { SimEvent, SimState } from '../core/types.ts';
 import { CATALOG } from './catalog.ts';
-import { MADE_OF, cuesFor, dropOf, loopsFor, pickOf } from './game.ts';
+import { DUCK, GROUPS, MADE_OF, OBJECTS_ONLY, SHOWN_GROUPS, createGameSound, cuesFor, dropOf, heardCues, loopsFor, pickOf } from './game.ts';
 import { HOT, traitOf } from '../core/heat.ts';
 import { DEFAULT_KNOBS, VERSIONS } from './types.ts';
+import type { Sound } from './types.ts';
 
 function room(): SimState {
   const s = createSim(1);
@@ -190,5 +191,89 @@ describe("Rob's picks", () => {
       expect(ids.has(id), id).toBe(true);
       expect(VERSIONS).toContain(p.version);
     }
+  });
+});
+
+/** An engine that records what it is asked, for the parts of createGameSound that need no browser. */
+function fakeEngine(): Sound & { played: string[]; ducks: number[] } {
+  const played: string[] = [];
+  const ducks: number[] = [];
+  return {
+    played,
+    ducks,
+    unlock: () => {},
+    ready: () => true,
+    play: (id) => {
+      played.push(id);
+      return 0.2;
+    },
+    start: () => null,
+    stopAll: () => {},
+    duck: (to) => void ducks.push(to),
+    level: () => 0,
+  };
+}
+
+describe('objects only (Rob, 11/28: "we are not doing critter sounds right now. just objects")', () => {
+  const voicesAndAlert = (s: SimState): SimEvent[] => [
+    at(s, { type: 'said', text: 'babu' }),
+    at(s, { type: 'tilt', word: 'eat', shown: 'Eat' }),
+    at(s, { type: 'yelped', kind: 'hurt', word: null }),
+    at(s, { type: 'sob' }),
+    at(s, { type: 'dying', drive: 'hunger' }),
+  ];
+  it('is on, and the critter-voices switch is not shown', () => {
+    expect(OBJECTS_ONLY).toBe(true);
+    expect(SHOWN_GROUPS).toEqual(GROUPS.filter((g) => g !== 'voices'));
+  });
+  it('a critter speaking, crying or sobbing, and a feeling at its worst, are never played, even with every switch on', () => {
+    const s = room();
+    expect(cuesFor(voicesAndAlert(s), s).length).toBeGreaterThan(0);
+    expect(heardCues(voicesAndAlert(s), s, { voices: true, things: true, room: true })).toEqual([]);
+  });
+  it('a "voices on" saved in a browser does not bring them back, and the switch cannot be turned on', () => {
+    const s = room();
+    const engine = fakeEngine();
+    const sound = createGameSound(saved, { voices: true, things: true, room: true }, () => engine);
+    expect(sound.switches().voices).toBe(false);
+    sound.set('voices', true);
+    expect(sound.switches().voices).toBe(false);
+    sound.hear(voicesAndAlert(s), s, () => ({ pan: 0, dist: 0 }), false);
+    expect(engine.played).toEqual([]);
+  });
+  it('things still play: the squeak, and a fall thuds as a landing', () => {
+    const s = room();
+    const engine = fakeEngine();
+    const sound = createGameSound(saved, { voices: true }, () => engine);
+    sound.hear([...voicesAndAlert(s), at(s, { type: 'squeak' }), at(s, { type: 'fell', onBed: false })], s, () => ({ pan: 0, dist: 0 }), false);
+    expect(engine.played).toEqual(['squeak', dropOf('bed')]);
+  });
+});
+
+describe('the microphone does not hear the game', () => {
+  it('while it listens everything is turned down to a fifth, and back up when it stops', () => {
+    const engine = fakeEngine();
+    const sound = createGameSound(saved, {}, () => engine);
+    sound.listening(true);
+    sound.listening(false);
+    expect(DUCK).toBeCloseTo(0.2);
+    expect(engine.ducks).toEqual([DUCK, 1]);
+  });
+});
+
+describe("Rob's picks (11/29, after he finished picking)", () => {
+  it('the game plays his object picks from sounds.json', () => {
+    expect(pickOf(saved, 'jack-pop')).toEqual({ version: 'A', knobs: { pitch: 0.68, length: 0.91, bright: 0.88, loud: 0.62 } });
+    expect(pickOf(saved, 'drink')).toEqual({ version: 'B', knobs: { pitch: 0.79, length: 0.08, bright: 0, loud: 0.5 } });
+    expect(pickOf(saved, 'fan-hum')).toMatchObject({ version: 'B', knobs: { pitch: 0.1 } });
+    expect(pickOf(saved, 'bounce').version).toBe('C');
+    expect(pickOf(saved, 'fire').version).toBe('C');
+    expect(pickOf(saved, 'squeak')).toEqual({ version: 'B', knobs: { pitch: 0.45, length: 0.82, bright: 0.75, loud: 0.5 } });
+    expect(pickOf(saved, 'tune').version).toBe('C');
+    expect(pickOf(saved, 'fountain').version).toBe('B');
+    expect(saved.updated).toBe('2026-11-29T01:24:21.009Z');
+  });
+  it('the critter sounds are left as they were', () => {
+    for (const id of ['say', 'ask', 'cry-delighted', 'cry-hurt', 'whimper']) expect(pickOf(saved, id), id).toEqual({ version: 'A', knobs: { ...DEFAULT_KNOBS } });
   });
 });

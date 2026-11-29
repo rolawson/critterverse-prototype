@@ -103,6 +103,9 @@ export function createSound(opts: { asMedia?: boolean } = {}): Sound {
   let meter: AnalyserNode | null = null;
   let noise: AudioBuffer | null = null;
   let scope: Float32Array<ArrayBuffer> | null = null;
+  /** Everything the page plays goes through this, so all of it can be turned down at once (`duck`). */
+  let trim: GainNode | null = null;
+  let trimTo = 1;
   /** Everything sounding now, each with how to silence it. */
   const sounding = new Set<() => void>();
 
@@ -121,7 +124,10 @@ export function createSound(opts: { asMedia?: boolean } = {}): Sound {
         meter.fftSize = 512;
         scope = new Float32Array(meter.fftSize);
         meter.connect(ac.destination);
-        master = ceiling(ac, meter);
+        trim = ac.createGain();
+        trim.gain.value = trimTo;
+        trim.connect(ceiling(ac, meter));
+        master = trim;
         noise = noiseBuffer(ac);
       }
       if (ac.state === 'suspended') void ac.resume();
@@ -250,6 +256,11 @@ export function createSound(opts: { asMedia?: boolean } = {}): Sound {
     start,
     stopAll: () => {
       for (const hush of [...sounding]) hush();
+    },
+    duck: (to) => {
+      trimTo = Math.min(1, Math.max(0, to));
+      // (Down quickly, so the first word isn't heard over the room; back up more gently.)
+      if (ac && trim) trim.gain.setTargetAtTime(trimTo, ac.currentTime, trimTo < 1 ? 0.08 : 0.3);
     },
     level: () => {
       if (!meter || !scope) return 0;

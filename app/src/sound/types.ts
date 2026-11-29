@@ -94,6 +94,9 @@ export interface Sound {
   start(id: string, version: Version, knobs?: Knobs, extras?: Extras, where?: Where): LoopHandle | null;
   /** Silence everything, loops too. */
   stopAll(): void;
+  /** Everything the page plays at this share of its loudness (1 is as made), eased there, loops and all. Before the first
+   *  touch it is kept for when sound starts. */
+  duck(to: number): void;
   /** How loud the output is right now, 0 to 1: for a mark on the page that shows sound even on a muted phone. */
   level(): number;
 }

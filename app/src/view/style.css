@@ -1577,3 +1577,4 @@ a.devlink {
 /* Sound (SN): the three switches. */
 .soundrow { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .soundrow input { width: 22px; height: 22px; flex: none; }
+.soundrow[hidden] { display: none; }

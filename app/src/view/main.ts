@@ -10,7 +10,7 @@ import { HARM_LOCAL_KEY, harmAtMax, harmAtMin, readHarmPct, stepHarmPct } from '
 // Rob's own effect numbers, saved from the dashboard's edit mode (/dashboard/ on the dev server). Vite reloads this tab when the file changes.
 import effectNumbers from '../../effects.json';
 import soundPicks from '../../sounds.json';
-import { GROUPS, createGameSound } from '../sound/game.ts';
+import { GROUPS, SHOWN_GROUPS, createGameSound } from '../sound/game.ts';
 import type { Ear, Switches } from '../sound/game.ts';
 import type { Frame } from './client.ts';
 import { describeMeaning } from './meaning.ts';
@@ -32,7 +32,7 @@ import { SPEEDS, START_SPEED_INDEX, nextSpeedIndex, speedLabel, speedSpoken } fr
 import { Tray } from './tray.ts';
 import { WordsUI } from './wordsui.ts';
 import { critterFor, knownWordForKind, knownWordForVerb } from './wordsfor.ts';
-import { createVoice } from './voice.ts';
+import { createVoice, onMicChange } from './voice.ts';
 import { typedOverHeard } from './heard.ts';
 import { pickHeard } from './soundalike.ts';
 import { startCloud } from './cloud.ts';
@@ -1369,7 +1369,8 @@ const thrownAt = new Map<number, number>();
  * The game's sounds (sound/game.ts): made on the spot, with no sound files, in the versions Rob kept on the sound board
  * (sounds.json). Browsers (Safari on a phone most of all) only let a page make sound once the player has touched it,
  * from inside that touch: so sound is switched on at the first press anywhere on the page, and anything before is silent.
- * The three switches (the critters' voices, the things, the room's own sounds) are kept in this browser.
+ * The switches (the critters' voices, the things, the room's own sounds) are kept in this browser. Objects only for now:
+ * the voices and the alert don't play, and their switch is hidden (OBJECTS_ONLY in sound/game.ts).
  */
 const SOUND_KEY = 'critters.sound.v1';
 function savedSwitches(): Partial<Switches> {
@@ -1399,13 +1400,22 @@ function soundQuiet(): boolean {
 function syncSound(): void {
   gameSound.room(latest, ear, soundQuiet());
 }
+// (While the microphone listens, the game's sounds are turned down, so it doesn't hear them as words.)
+onMicChange((on) => gameSound.listening(on));
+(window as unknown as { critterSound?: unknown }).critterSound = gameSound;
+// (Objects only, sound/game.ts: the critter-voices switch isn't shown. Only the switches shown are saved, so a "voices"
+// already saved, on or off, is kept as it was for when they come back.)
 for (const group of GROUPS) {
   const box = el<HTMLInputElement>(`sound-${group}`);
+  const row = box.closest('label');
+  if (row) row.hidden = !SHOWN_GROUPS.includes(group);
   box.checked = gameSound.switches()[group];
   box.addEventListener('change', () => {
     gameSound.set(group, box.checked);
+    const keep: Partial<Switches> = savedSwitches();
+    for (const g of SHOWN_GROUPS) keep[g] = gameSound.switches()[g];
     try {
-      localStorage.setItem(SOUND_KEY, JSON.stringify(gameSound.switches()));
+      localStorage.setItem(SOUND_KEY, JSON.stringify(keep));
     } catch {
       // Storage is unavailable: the switch holds until the page closes.
     }
