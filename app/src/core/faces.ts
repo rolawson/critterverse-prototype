@@ -18,6 +18,8 @@
 // - What the other says while it shows F: a cry (hurt is sore, delighted is content), or a word the watcher knows as a
 //   feeling or as the delighted cry, adds `faces.cryWeight` to n(F,X), and as many moments to n(F) (and to n(*,X), n(*)),
 //   so the counts stay consistent with the totals.
+// - Only a face that shows a feeling (`showsFeeling`) is counted or read: asleep, hot, cold and feverish are seen as what
+//   they are (HQ, 11/28).
 // - Every count halves every `faces.fadeHalfLifeSec`.
 // - It reads F as X when n(F) ≥ `faces.minSeen`, n(F,X) ≥ `faces.minBoth`, and the lift, (n(F,X)/n(F)) / (n(*,X)/n(*)),
 //   is `faces.liftAbove` or more and the highest for F (a tie reads as nothing).
@@ -107,6 +109,16 @@ export function faceOf(s: SimState, me: Critter): Face {
   return f && f.strength >= SHOW_FEELING_ABOVE ? FEELING_FACE[f.drive] : 'content';
 }
 
+/**
+ * The feeling a face shows, if it shows one (C3a, HQ 11/28): content, a feeling's own face, or a low state's (as the
+ * feeling it is the low state of; depression is boredom's and loneliness's both, so it reads as either). Asleep, hot, cold
+ * and feverish show no feeling: the other is seen sleeping, or hot, as what it is, and those faces are never learned or
+ * read.
+ */
+export function showsFeeling(face: Face): boolean {
+  return face === 'content' || DRIVES.some((d) => FEELING_FACE[d] === face || LOW_FACE[d] === face);
+}
+
 // --- Reading the other's face ---------------------------------------------------------------------------------------
 
 /** The feelings a face can be read as: the seven, then content. */
@@ -152,7 +164,7 @@ export function readFace(me: Critter, face: Face): number {
   const t = me.social.faces;
   const c = t?.seen[face];
   const g = me.genome.faces;
-  if (!t || !c || c.n < g.minSeen) return -1;
+  if (!t || !c || c.n < g.minSeen || !showsFeeling(face)) return -1;
   let best = -1;
   let bestLift = 0;
   let tie = false;
@@ -257,8 +269,10 @@ export function tickFaces(s: SimState, ev: readonly SimEvent[]): void {
     // (Its levels are kept from the first moment it could see the other: a table starts then.)
     if (second && (sees || me.social.faces)) { tableOf(me); eachSecond(me); }
     if (!other || !sees) continue;
-    const t = tableOf(me);
     const face = faceOf(s, other);
+    // (Only a face that shows a feeling is learned: asleep, hot, cold and feverish are seen as what they are.)
+    if (!showsFeeling(face)) continue;
+    const t = tableOf(me);
     const last = t.at[face] ?? -1;
     if (last < 0 || s.tick - last >= secToTicks(g.everySec)) {
       t.at[face] = s.tick;

@@ -3295,4 +3295,19 @@ Rob's design (research/c3-others.md, "Rob's answers" and "C3a"; MC7, MC10, MC11)
 
 Deaths are 4 alone and 0 with the touch in every run (reading changes nothing). Under C, the scared face is read right most often (4 of 5 alone, 7 of 8 with the touch), and hungry right 9 of 14. Much of what is left "wrong" is the asleep face read as hungry (6 alone): by the measure's yardstick a sleeper's strongest feeling is usually none (sleeping eases its tiredness from showing), so the yardstick, not only the reader, may be off there. Few faces are read at all in 20 minutes: most faces are seen too seldom to pass `minSeen` with a clear lift.
 
+#### Final rule: only feelings are read (HQ, 11/28), lift at 1.5 and 6
+
+Only a face that shows a feeling (`showsFeeling`) is counted or read: content, the seven feelings' faces, and the low states' (as the feeling each is the low state of). Asleep, hot, cold and feverish are seen as what they are, never learned. The measure's yardstick follows: those faces aren't scored, and a low state's truth is its own feeling. `FACES_MIN=60` measures an hour.
+
+| | alone, 20 min | alone, 60 min | light touch, 20 min | light touch, 60 min |
+|---|---|---|---|---|
+| deaths (60 critters) | 4 | 23 | 0 | 10 |
+| faces read per critter (mean) | 0.57 | 0.92 | 0.13 | 0.03 |
+| critters reading none | 35 | 32 | 52 | 58 |
+| read wrong | 38% (13/34) | 44% (24/55) | 13% (1/8) | 100% (2/2) |
+| scared: right / wrong / seen unread / never seen | 4 / 1 / 22 / 33 | 0 / 2 / 25 / 33 | 7 / 1 / 18 / 34 | 0 / 0 / 27 / 33 |
+| hungry: right / wrong / seen unread / never seen | 9 / 5 / 35 / 11 | 10 / 5 / 38 / 7 | 0 / 0 / 37 / 23 | 0 / 0 / 42 / 18 |
+
+Reading doesn't catch up with time. Over an hour the counts fade (900 s half-life), a fright's scared face is forgotten (7 read at 20 minutes with care, none at 60), and the faces that keep coming back are the low ones: stupor was read by 22 alone at 60 minutes, 14 of them as tired (it shows with hunger's stupor, but the watcher is often tired then too). With a light touch the other is rarely in a strong feeling for long, so almost nothing reaches `minSeen`.
+
 **Not checked:** a real phone; the faces row on a phone-width 3D page; how it reads at 20 minutes in the Hearth or the Garden (only the full room measured). Pair deaths are the same as without C3a by the identical-run test, not by a separate measure.

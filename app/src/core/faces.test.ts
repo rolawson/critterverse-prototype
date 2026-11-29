@@ -3,7 +3,7 @@
 // saved; and reading changes nothing yet.
 
 import { describe, expect, it } from 'vitest';
-import { CONTENT, FACES, LOW_FACE, faceOf, facesKnown, readFace, seesFace, tickFaces } from './faces.ts';
+import { CONTENT, FACES, LOW_FACE, faceOf, facesKnown, readFace, seesFace, showsFeeling, tickFaces } from './faces.ts';
 import type { Face } from './faces.ts';
 import { defaultGenome } from './genome.ts';
 import type { Genome } from './genome.ts';
@@ -232,6 +232,28 @@ describe('C3a: learning a face by lift (MC11; HQ 11/28)', () => {
     a.genome.faces.learn = 0;
     tickFaces(s, []);
     expect(a.social.faces).toBeUndefined();
+  });
+
+  it('only faces that show a feeling are learned: asleep, hot, cold and feverish never; low states are', () => {
+    expect(FACES.filter((f) => !showsFeeling(f)).sort()).toEqual(['asleep', 'cold', 'feverish', 'hot']);
+    const s = pair();
+    const [a, b] = face2face(s);
+    a.chem.drives[FEAR] = 0.99;
+    b.pet.asleep = true;
+    expect(faceOf(s, b)).toBe('asleep');
+    moments(s, 8, (s) => [{ type: 'yelped', tick: s.tick, kind: 'hurt', word: null, who: b.id }]);
+    expect(a.social.faces?.seen.asleep).toBeUndefined();
+    expect(a.social.faces?.all.n ?? 0).toBe(0);
+    b.pet.asleep = false;
+    b.pet.temp = 0.95;
+    expect(faceOf(s, b)).toBe('hot');
+    moments(s, 2);
+    expect(a.social.faces?.all.n ?? 0).toBe(0);
+    b.pet.temp = 0.5;
+    b.pet.low[FEAR] = 1;
+    expect(faceOf(s, b)).toBe('trauma');
+    moments(s, 1);
+    expect(seen(a, 'trauma')).toBe(1);
   });
 
   it('counts fade, halving every fadeHalfLifeSec', () => {

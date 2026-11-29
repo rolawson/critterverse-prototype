@@ -5,7 +5,7 @@
 // wrong, meaning the feeling it reads isn't the other's strongest feeling (content when none shows) most of the times it
 // saw the other show that face. Reported, not tuned.
 
-import { CONTENT, FACES, READINGS, faceOf, facesKnown, seesFace } from '../src/core/faces.ts';
+import { CONTENT, FACES, LOW_FACE, READINGS, faceOf, facesKnown, seesFace, showsFeeling } from '../src/core/faces.ts';
 import type { Face } from '../src/core/faces.ts';
 import { strongestFeeling } from '../src/core/inspect.ts';
 import { otherOf } from '../src/core/others.ts';
@@ -16,15 +16,16 @@ import type { Command } from '../src/core/types.ts';
 import { DRIVES, FEELINGS, VERBS } from '../src/core/types.ts';
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
-const MINUTES = 20;
+const MINUTES = Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.FACES_MIN ?? 20);
 const HUNGER = DRIVES.indexOf('hunger');
 
 interface One {
   read: number;
   wrong: number;
   seenFaces: number;
-  /** The other's hungry face: not seen, seen and unread, read as hunger, read as something else. */
+  /** The other's hungry and scared faces: not seen, seen and unread, read right, read as something else. */
   hungry: 'unseen' | 'unread' | 'hunger' | 'other';
+  scared: 'unseen' | 'unread' | 'hunger' | 'other';
   /** Per face read: [face, read as, the other's strongest most often]. */
   readings: [Face, number, number][];
 }
@@ -73,8 +74,19 @@ function onePair(seed: number, touch: boolean): PairRun {
       const other = otherOf(s, me);
       if (me.pet.dead || !other || !seesFace(s, me, other)) return;
       const face = faceOf(s, other);
-      const f = strongestFeeling(s, other);
-      const truth = f ? DRIVES.indexOf(f.drive) : CONTENT;
+      // (The yardstick follows the reading rule: only faces that show a feeling; a low state is the feeling it is the low
+      // state of, the deepest one, as it chose the face.)
+      if (!showsFeeling(face)) return;
+      let truth: number;
+      const low = DRIVES.findIndex((d) => LOW_FACE[d] === face);
+      if (low >= 0) {
+        let deepest = -1;
+        for (let d = 0; d < DRIVES.length; d++) if ((other.pet.low?.[d] ?? 0) > 0 && LOW_FACE[DRIVES[d]] === face && (deepest < 0 || other.pet.low[d] > other.pet.low[deepest])) deepest = d;
+        truth = deepest >= 0 ? deepest : low;
+      } else {
+        const f = strongestFeeling(s, other);
+        truth = f ? DRIVES.indexOf(f.drive) : CONTENT;
+      }
       const row = counts[i].get(face) ?? new Array<number>(READINGS).fill(0);
       row[truth]++;
       counts[i].set(face, row);
@@ -94,7 +106,9 @@ function onePair(seed: number, touch: boolean): PairRun {
       }
       const h = facesKnown(me).find((k) => k.face === 'hungry');
       const hungry = !counts[i].has('hungry') ? 'unseen' : !h || h.reads < 0 ? 'unread' : h.reads === HUNGER ? 'hunger' : 'other';
-      return { read: readings.length, wrong, seenFaces: counts[i].size, readings, hungry } as One;
+      const sc = facesKnown(me).find((k) => k.face === 'scared');
+      const scared = !counts[i].has('scared') ? 'unseen' : !sc || sc.reads < 0 ? 'unread' : sc.reads === DRIVES.indexOf('fear') ? 'hunger' : 'other';
+      return { read: readings.length, wrong, seenFaces: counts[i].size, readings, hungry, scared } as One;
     }),
   };
 }
@@ -117,6 +131,8 @@ export function facesPass(): void {
     console.log(`faces seen at all per critter: mean ${(sum(all.map((c) => c.seenFaces)) / all.length).toFixed(2)}`);
     console.log(`faces read wrong: ${wrong} of ${read} (${read ? ((100 * wrong) / read).toFixed(0) : 0}%); critters with any wrong: ${all.filter((c) => c.wrong > 0).length}`);
     const hk = (k: One['hungry']): number => all.filter((c) => c.hungry === k).length;
+    const sk = (k: One['scared']): number => all.filter((c) => c.scared === k).length;
+    console.log(`the other's scared face: read as fear ${sk('hunger')}, as something else ${sk('other')}, seen but unread ${sk('unread')}, never seen ${sk('unseen')}`);
     console.log(`the other's hungry face: read as hunger ${hk('hunger')}, as something else ${hk('other')}, seen but unread ${hk('unread')}, never seen ${hk('unseen')}`);
     // Each face: how many read it, and what as.
     for (const face of FACES) {
