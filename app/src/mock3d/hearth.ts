@@ -41,6 +41,7 @@ import type { PuppetState } from '../view/puppet.ts';
 import { PX_PER_UNIT } from '../view/render/stage.ts';
 import { buildCritter } from '../view3d/critter3d.ts';
 import { SHAPES } from '../view3d/things3d.ts';
+import { TORCH_STONE, torchSpot } from '../core/hearth.ts';
 import { COURT, CRITTERS, DECKS, FISHBOWL, GROUND, HEARTH_THINGS, LEVELS, PLACE, POLES, RAILS, SLIDE, STONES, STONE_R, TREE, WHIMSY } from './layout.ts';
 import { animal } from './animals.ts';
 import { lathe, lumpy, mul, smooth, tf, tube, turnX, turnY, turnZ } from './plants.ts';
@@ -94,6 +95,17 @@ const oz = (z: number): number => COURT.cz + (z - 60) * OLD;
 /** The crown's spread, against the first layout's. */
 const CROWN = TREE.crownR / 50;
 
+/** A geometry with a colour in each vertex, by its height (GF: the fire's own pieces, outside the merged bins). */
+function tinted(g: BufferGeometry, colour: (y: number) => Color): BufferGeometry {
+  const pos = g.getAttribute('position');
+  const cols = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const c = colour(pos.getY(i));
+    cols.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute('color', new Float32BufferAttribute(cols, 3));
+  return g;
+}
 const outward = (a: number): Vector3 => new Vector3(Math.cos(a * D2R), 0, Math.sin(a * D2R));
 /** The way round (toward bigger angles) at an angle. */
 const around = (a: number): Vector3 => new Vector3(-Math.sin(a * D2R), 0, Math.cos(a * D2R));
@@ -836,15 +848,26 @@ export function buildHearth(opts: HearthOptions = {}): Group {
         mul(tf(x, 0.85, z), turnY(-(a * D2R + Math.PI / 2)), turnZ((hash(k) - 0.5) * 0.25), tf(0, 0, 0, 0, 0, 0, [2.6 + hash(k + 3) * 0.5, 1.7 + hash(k + 4) * 0.4, 2.0])),
       );
     }
-    // Embers: dark coals with glowing hearts, and four soft flames round the pot's belly.
+    // Embers: dark coals with glowing hearts, and four soft flames round the pot's belly. GF: the hearts and the flames
+    // are their own pieces in `hearth-fire` (not merged), so the game's page can size them by the fire left and put them
+    // out (view3d/hearth3d.ts `fire`): each flame stands on its own foot, its group at the ring's middle.
+    const fire = new Group();
+    fire.name = 'hearth-fire';
+    fire.position.set(COURT.cx, 0, COURT.cz);
+    frame.add(fire);
+    const hearts: BufferGeometry[] = [];
     const coal = '#2e2624';
     for (let k = 0; k < 14; k++) {
       const a = k * 137.5;
       const r = 1.2 + (k % 5) * 1.15;
       const [x, z] = polar(a, r);
       bins.stone.add(new SphereGeometry(0.75, 7, 5), coal, tf(x, 0.3, z, 0, a, 0, [1.1, 0.55, 0.9]));
-      bins.glow.add(new SphereGeometry(0.42, 6, 4), k % 2 ? '#ff9a4a' : '#ffc46a', tf(x, 0.55, z, 0, 0, 0, [1, 0.6, 1]));
+      hearts.push(tinted(new SphereGeometry(0.42, 6, 4).applyMatrix4(tf(x - COURT.cx, 0.55, z - COURT.cz, 0, 0, 0, [1, 0.6, 1])), () => new Color(k % 2 ? '#ff9a4a' : '#ffc46a')));
     }
+    const glowMat = new MeshBasicMaterial({ color: '#ffffff', vertexColors: true });
+    const embers = new Mesh(mergeGeometries(hearts, false), glowMat);
+    embers.name = 'hearth-fire-embers';
+    fire.add(embers);
     const tongue = lathe(smooth([[0, 0], [1.1, 0.5], [1.4, 1.6], [1.0, 3.2], [0.45, 4.6], [0, 5.8]], 10), 10);
     const hot = new Color('#ffd77a');
     const warm = new Color('#ff9040');
@@ -853,11 +876,11 @@ export function buildHearth(opts: HearthOptions = {}): Group {
       const [x, z] = polar(a, 5.4);
       const s = 0.85 + hash(k + 30) * 0.3;
       const o = outward(a);
-      bins.glow.add(
-        tongue.clone(),
-        (p, _n, out) => out.copy(hot).lerp(warm, smoothstep(1.5, 6.5, p.y)),
-        mul(tf(x, 0.3, z), tf(0, 0, 0, o.z * 0.18, 0, -o.x * 0.18), tf(0, 0, 0, 0, 0, 0, [s, s * (1 + hash(k + 50) * 0.3), s])),
-      );
+      const g = tinted(tongue.clone().applyMatrix4(mul(tf(0, 0, 0, o.z * 0.18, 0, -o.x * 0.18), tf(0, 0, 0, 0, 0, 0, [s, s * (1 + hash(k + 50) * 0.3), s]))), (y) => hot.clone().lerp(warm, smoothstep(1.5, 6.5, y)));
+      const m = new Mesh(g, glowMat);
+      m.name = 'hearth-fire-flame';
+      m.position.set(x - COURT.cx, 0.3, z - COURT.cz);
+      fire.add(m);
     }
   }
 
@@ -1145,32 +1168,39 @@ export function buildHearth(opts: HearthOptions = {}): Group {
 
   // ---------- 5. Standing stones: tall, rounded, leaning a little, each its own lightness ----------
 
-  const standGeo = (high: number, seed: number): BufferGeometry => {
+  const standGeo = (high: number, seed: number, flatTop = false): BufferGeometry => {
     const B = 4;
-    return lumpy(lathe(smooth([[0, -1.5], [B * 0.95, -1.5], [B, high * 0.1], [B * 0.97, high * 0.35], [B * 0.85, high * 0.6], [B * 0.62, high * 0.82], [B * 0.3, high * 0.96], [0, high]], 14), 14), 0.3, 0.35, seed);
+    // (GF: the torch's stone has a broad, level top for its bracket to sit on, a little under its height.)
+    const top: [number, number][] = flatTop ? [[B * 0.7, high * 0.86], [B * 0.55, high * 0.97], [B * 0.3, high], [0, high]] : [[B * 0.62, high * 0.82], [B * 0.3, high * 0.96], [0, high]];
+    return lumpy(lathe(smooth([[0, -1.5], [B * 0.95, -1.5], [B, high * 0.1], [B * 0.97, high * 0.35], [B * 0.85, high * 0.6], ...top], 14), 14), flatTop ? 0.15 : 0.3, 0.35, seed);
   };
   STONES.forEach((s, k) => {
     const [x, z] = stoneSpot(s.at, s.r);
-    const lean = 0.05 + hash(k + 200) * 0.05;
+    // (The torch's stone stands upright, so the torch on it stands straight over its spot.)
+    const holds = s === TORCH_STONE;
+    const lean = holds ? 0 : 0.05 + hash(k + 200) * 0.05;
     const m = mul(tf(x, 0, z), turnY(Math.PI / 2 - s.at * D2R), turnX(lean), turnZ((hash(k + 210) - 0.5) * 0.12), tf(0, 0, 0, 0, 0, 0, [1, 1, 0.72]));
     const own = [0.06, -0.05, 0.1, -0.08, 0.02, -0.11][k % 6]!;
     const base = new Color(STAND);
     const moss = new Color(MOSS);
-    bins.stone.add(standGeo(s.high, k * 5), (p, n, out) => lit(base, own + n.y * 0.04 + 0.035 * wave(p.y * 0.9, p.x + p.z), out).lerp(moss, smoothstep(2.6, 0.2, p.y) * 0.55), m);
+    bins.stone.add(standGeo(s.high, k * 5, holds), (p, n, out) => lit(base, own + n.y * 0.04 + 0.035 * wave(p.y * 0.9, p.x + p.z), out).lerp(moss, smoothstep(2.6, 0.2, p.y) * 0.55), m);
   });
 
-  // The torch on its iron post at the fire ring's edge (core/hearth.ts TORCH_POST): a post up from a stone footing, an
-  // arm out toward the fire, and the ring the torch hangs in.
-  const torch = HEARTH_THINGS.find((t) => t.kind === 'torch');
-  if (torch && !opts.gameDraws) {
-    const ringY = torch.y + 0.2 / RU;
-    const out = new Vector3(torch.x - COURT.cx, 0, torch.z - COURT.cz).normalize();
-    const px = torch.x + out.x * 1.8;
-    const pz = torch.z + out.z * 1.8;
-    bins.stone.add(new SphereGeometry(1.4, 8, 6), FACE, tf(px, 0.4, pz, 0, 0, 0, [1, 0.5, 1]));
-    bins.iron.add(new CylinderGeometry(0.35, 0.45, ringY + 0.6, 8), IRON, tf(px, (ringY + 0.6) / 2, pz));
-    bins.iron.add(new CylinderGeometry(0.25, 0.25, 1.8, 6), IRON, mul(tf((px + torch.x) / 2, ringY, (pz + torch.z) / 2, 0, Math.atan2(out.x, out.z)), turnX(Math.PI / 2)));
-    bins.iron.add(new TorusGeometry(1.5, 0.22, 6, 18), IRON, tf(torch.x, ringY, torch.z, Math.PI / 2));
+  // GF (Rob 11/29): the torch stands in an iron bracket on top of the front-right standing stone (core/hearth.ts
+  // TORCH_STONE, torchSpot): a round iron plate on the stone's level top, held by four straps bent down over its edge, and a
+  // short open socket up from it, banded at its rim, that the torch's handle stands in. Drawn on the game's page too.
+  {
+    const at = torchSpot();
+    const top = TORCH_STONE.high;
+    bins.iron.add(new CylinderGeometry(1.7, 1.8, 0.3, 16), IRON, tf(at.x, top - 0.05, at.z));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const sx = at.x + Math.cos(a) * 1.75;
+      const sz = at.z + Math.sin(a) * 1.75;
+      bins.iron.add(new BoxGeometry(0.7, 1.6, 0.25), IRON, tf(sx, top - 0.75, sz, 0, Math.PI / 2 - a));
+    }
+    bins.iron.add(new CylinderGeometry(0.75, 0.6, 1.6, 12, 1, true), IRON, tf(at.x, top + 0.8, at.z));
+    bins.iron.add(new TorusGeometry(0.78, 0.16, 6, 16), IRON, tf(at.x, top + 1.6, at.z, Math.PI / 2));
   }
 
   // ---------- 6. The tree: a thick living trunk through the bedroom deck, roots over the back corners, a lobed crown ----------
@@ -1306,6 +1336,7 @@ export function buildHearth(opts: HearthOptions = {}): Group {
   {
     // The fire's reaches the poles and the decks' undersides all round, and into the den under the bedroom.
     warm(COURT.cx, COURT.cz, 9, '#ffb26b', 9, 80);
+    const torch = spotOf('torch');
     if (torch) warm(torch.x - 2, torch.z - 2, torch.y + 7, '#ffc07a', 3.5, 40);
     const candle = spotOf('candle');
     if (candle) warm(candle.x, candle.z + 2, candle.y + 8, '#ffd08a', 2.5, 32);

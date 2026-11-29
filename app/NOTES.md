@@ -3840,20 +3840,20 @@ A drink from the fountain eases hunger `FOUNTAIN_FILL_TIMES` (0.5) of a drink of
 - **Separating and keeping bugs** (note 15): put down by you 40 or more from the mound (`BUG_KEEP.patchFrom`), a bug takes the spot as its `life.patch`: it forages, wanders, rests, digs and flees round it, keeps only to kin there, doesn't eat from the store, and goes home only carrying food, at half pace (`carrySlow`); put down nearer, the patch clears. In the basket a bug stays a rock and drains `basketDrainPerSec` (fades in about 10 minutes); in the ice box switched on, 3× (about 3.3 minutes; off, as the basket). Taken out (by you, or put down by a paw) it runs. A kept bug is still one of the mound's five until it fades.
 - **The Move button** (note 13): the pot, the Hearth's plant and the mound (`world.ts` `MOVE_BUTTON`) aren't picked up by `hold`, and `move` sets them down only on open floor (`commands.ts` `moveHeavy`, the gong's `floorFits`). The pot is out of `GRABBABLE`. Rooms with depth only: in the flat rooms the plant is dragged as before.
 - **The can's three pours** (note 4): `GARDEN_THINGS.can.pours` (3); each `water` uses one; filled (or topped up) at the fountain or the barrel it has three again; let go, it only sets down (its let-go pour in `living/things.ts` is gone). `water` with the can in your hand pours there and leaves it in your hand. Poured at the fishbowl it tops it up (new); the bowl's top-up button uses one pour, not the whole can.
-- **New spots** (note 16, and the fountain): `hearth.ts` (`FOUNTAIN_SPOT`, `URN_SPOT`, `GONG_SPOT`, `PLATFORM_SPOT`, `TRAMPOLINE_SPOT`, `ON_PLATFORM`, `DOLL_SPOT`, `CANDLE_SPOT`, `JACK_SPOT`, `BALL_SPOT`, `FISHBOWL`, `TORCH_POST.at`). The fountain and the urn out on the Garden's west grass (80, 248) and (64, 248); nothing roots under a solid thing's footprint (`canRoot`). The lamp and the jambox stand on the platform (`HEARTH_PLATFORM`, its id). The torch's post moved round the fire ring to 135 degrees, still at the ring's edge: further out it would be beyond `heat.lightsWithin` (12) of the cauldron. A Hearth saved with a thing still at its step-B spot moves it (`load.ts` `stepCSpots`, `OLD_STEP_B_SPOTS`, `OLD_FISHBOWL`, `OLD_TORCH_POST_AT`); one moved elsewhere stays.
+- **New spots** (note 16, and the fountain): `hearth.ts` (`FOUNTAIN_SPOT`, `URN_SPOT`, `GONG_SPOT`, `PLATFORM_SPOT`, `TRAMPOLINE_SPOT`, `ON_PLATFORM`, `DOLL_SPOT`, `CANDLE_SPOT`, `JACK_SPOT`, `BALL_SPOT`, `FISHBOWL`, `TORCH_POST.at`). The fountain and the urn out on the Garden's west grass (80, 248) and (92, 262) (the urn at the fountain's front right: on its far side, at 64, 248, the apple tree's crown hid it in the front view); nothing roots under a solid thing's footprint (`canRoot`). The lamp and the jambox stand on the platform (`HEARTH_PLATFORM`, its id). The torch's post moved round the fire ring to 115 degrees (front left; at 90 it stood in line with the tripod from the front), still at the ring's edge: further out it would be beyond `heat.lightsWithin` (12) of the cauldron. Seen from the front it still reads as part of the tripod: Rob's call whether it moves out (and how the fire is kept lit then). A thing taken out of the basket lands 6 out, clear of its rim (was 3). A Hearth saved with a thing still at its step-B spot moves it (`load.ts` `stepCSpots`, `OLD_STEP_B_SPOTS`, `OLD_FISHBOWL`, `OLD_TORCH_POST_AT`); one moved elsewhere stays.
 
 ### Balance (`npm run measure -- balance …`, 30 newborns, 20 minutes; deaths left alone / with a light touch)
 
-| Run | Before (fountain at half, 9d21cda) | Step C |
+| Run | Before (fountain at half, 9d21cda) | Step C (ec4fa61) |
 |---|---|---|
-| hearth | 0 / 1 (tired) | 1 (lonely) / 2 (tired) |
-| hearth pair | 0 / 3 (2 hungry, 1 lonely) | 0 / 1 (tired) |
+| hearth | 0 / 1 (tired) | 1 (lonely) / 0 |
+| hearth pair | 0 / 3 (2 hungry, 1 lonely) | 1 (lonely) / 1 (lonely) |
 | full room (balance) | 0 / 0 | 0 / 0 |
 | full pair | 0 / 0 | 0 / 1 (tired) |
 | roam | 0 / 0 | 0 / 1 (tired) |
 | roam pair | 0 / 0 | 0 / 0 |
 
-No one starves now, in any room: the two hungry deaths of the Hearth pair are gone, and hungry is never low (above 0.7) in any run. The deaths left are single tired ones with a light touch, and one lonely one left alone in the Hearth. In the Hearth left alone, 45 ripe tomatoes were eaten (46 before), with the fountain now out in the Garden. Nothing was tuned to these numbers. `status/balance-measured.json` is the full room's run, rewritten here (at 973d16d with these changes uncommitted).
+No one starves now, in any room: the two hungry deaths of the Hearth pair are gone, and hungry is low (above 0.7) for at most 0.3% of a life in any run. The deaths left are single lonely ones in the Hearth and single tired ones with a light touch. Nothing was tuned to these numbers. `status/balance-measured.json` is the full room's run at ec4fa61. (The rules builder's first run, before the urn, torch and basket touch-ups, had Hearth 1 / 2 and Hearth pair 0 / 1: the same few deaths, moving between seeds.)
 
 ### Tests changed (on purpose)
 - ga-plants, h2b, h3: the longer ripening and the rotten phase; the basket's open top; the can's three pours and no pour on letting go.
@@ -3866,3 +3866,41 @@ No one starves now, in any room: the two hungry deaths of the Hearth pair are go
 ### Not checked
 - In the browser: nothing (the page is the other half of step C).
 - `habits.test.ts`'s "wears thin" (20 s limit) and `ninth.test.ts`'s jack (40 s) take 18 s and 28 s alone at 973d16d too, and time out when the whole suite runs on a busy machine; they pass alone.
+
+## GF: the cauldron's fire burns on its own; water and air douse it; the torch on its stone; the can holds six (Rob, 11/29)
+
+Rob: "torch: ... it should light the fire under the cauldron, and that fire should go out over time. the fire can be doused by water or air. that would be the natural way to do this right? if so, build that." And: "double the water can's capacity."
+
+### What was built (`src/core`; tests in `gfc.test.ts`)
+- **The fire** (`things/fire.ts`): a lit torch coming within `heat.lightsWithin` (12) lights the cauldron's fire, as it lights a candle (once, as it comes close: put out with the torch still there, it stays out until the torch goes and comes back). Lit, it burns `heat.cauldronBurnSec` (new, 600 s, half a 20-minute day) and goes out; a lit torch kept near keeps it full. `fireLeft(s, o)`: 0 out, 1 fresh, falling evenly. Saved as `burnsOutAt` (a tick) on the cauldron; a save with the cauldron lit and no `burnsOutAt` gets a full fire (`load.ts`). A new Hearth starts with the fire lit and full (`lit: true` on its room thing, `sim.ts`). The pot's own warmth is as before: it heats while lit, cools slowly after.
+- **Douse**: a pour on the cauldron puts its own fire out (`living/can.ts`), not the torch. The turning fan within its wind's reach (`world.fanBlowRange`, `fan.ts` `fanBlowsOn`) blows it out, and it can't be lit under the wind. The `fire` event has `why?: 'burnt out' | 'doused' | 'blown out'` for the cauldron going out (no new event type).
+- **The torch** (`hearth.ts` `TORCH_STONE` = `STONES[0]`, `torchSpot()`): on top of the front-right standing stone, about (240, 158), a wall spot 22 high (the stone's height). The iron post is gone from the fire ring's solid shape. `TORCH_POST` stays exported only because `mock3d/layout.ts` and `mock3d/hearth.ts` still draw the post (not this builder's files); `OLD_TORCH_POSTS` (45 and 115 degrees, r 11) is where an old save's torch moves from. `torchPostSpot` and `OLD_TORCH_POST_AT` are gone.
+- **What the lit torch reaches there** (only while Rob has lit it; it starts out): its heat (`torchRange` 55) reached the cauldron, the soup, the fan, the goldfish and the gong at the post; at the stone it reaches the lamp, the platform, the jambox, the houseplant and the Garden basket. Its light (`torchLightRange` 32, the sleep share) and plant light (`LIGHTS.lampWithin` 30) reached the cauldron and soup at the post, and reach nothing at the stone. Neither spot reaches the bed, so its sleep in the dark is unchanged.
+- **The can** holds `GARDEN_THINGS.can.pours` 6 (was 3).
+- **Watering** (the coordinator's add, 11/29): a pour within `WETNESS.wetsWithin` of the Hearth's houseplant waters it as the urn does (`s.plant.wateredUntil`, `world.plantWaterSec`). The `poured` event has `watered` (optional in the type, always sent): the ids of what took water, the beds' planted spots and the houseplant. `wet` is `watered` not being empty. Nothing takes root in a pot yet (`canRoot`); a pour at a pot reaches a planted thing standing there by distance, and a potted dayflower takes no water (it keeps without).
+- **Two step C fixes found on the way**: the urn at (92, 262) stood 10.4 from the fountain's rim, past `fountainFillRange` (10), and never filled: now (90, 260) (and (92, 262) joins `OLD_URN_SPOTS`). The basket's "6 out" tests said under 6: now 6 at most.
+- **NOTES.md itself**: at b1566e2 this file was 459 MB, the step C balance table pasted between every character. Rebuilt: the file before it, with the table once, where it belongs.
+
+### Balance (`npm run measure -- balance …`, 30 newborns, 20 minutes; deaths left alone / with a light touch)
+
+| Run | Step C (ec4fa61) | The fire burning down |
+|---|---|---|
+| hearth | 1 (lonely) / 0 | 0 / 0 |
+| hearth pair | 1 (lonely) / 1 (lonely) | 1 (lonely) / 1 (lonely) |
+| full room (balance) | 0 / 0 | 0 / 0 |
+| full pair | 0 / 1 (tired) | 0 / 1 (tired) |
+| roam | 0 / 1 (tired) | 0 / 1 (tired) |
+| roam pair | 0 / 0 | 0 / 0 |
+
+No hungry deaths anywhere; hungry is never low (above 0.7). Only the Hearth starts with the fire lit, so only its rows could move: the one lonely death left alone in the Hearth is gone, the pair's stay. Nothing was tuned. `status/balance-measured.json` was put back as it was (the full room's run is unchanged, 0 / 0).
+
+### Tests changed (on purpose)
+- gf, heat, hh, wl: the cauldron's fire burns on when the torch goes (it went out with it); a pour douses the cauldron, not the torch; the torch is lit and carried to the cauldron to light it; wl's cooling pot and save tests put the fire out first, as a pour would.
+- gfc, gf, ga-plants: the can's six pours. gfc: the torch on its stone (was the post at 90, already failing at 115). gfc's ball test puts the fire out first: with the pot lit, the hot soup kept the hungry eye from the ball for the whole 90 s.
+- hh: the torch's height and wall spot are the stone's; the cauldron lifted off the ring stays lit, burning down.
+- balance: `heat.cauldronBurnSec` is a time, not a feeling.
+
+### Open for Rob
+- Lifted off the fire ring, the pot keeps its fire (the fire is the cauldron's). Should taking it off the ring put the fire out?
+- A critter never carries the torch (only nudges it), so in practice Rob carries it to the cauldron.
+- The new Hearth's pot starts tepid with its fire lit, and is hot in about 30 s.

@@ -147,22 +147,24 @@ export function stoneSpot(st: { at: number; r?: number }): { x: number; z: numbe
 }
 
 /**
- * The torch's post (HH, HQ 11/28): an iron post at the fire ring's edge, its bracket `high` up, within the torch's
- * `lightsWithin` of the cauldron in the middle, so a lit torch keeps the fire going. Part of the fire ring's solid shape.
+ * The torch's standing stone (GF, Rob 11/29: "torch: ... it should light the fire under the cauldron, and that fire
+ * should go out over time"): the front-right stone, `STONES[0]`, at the courtyard's front corner, in plain view. The
+ * torch stands on its top (a wall spot `high` up, world.ts), out of every critter's reach. It no longer has to keep the
+ * cauldron lit from beside it: carried there lit, it lights the fire, which then burns on its own (things/fire.ts).
  */
-export const TORCH_POST = { at: 115, r: 11, high: 16, half: 2 } as const;
-/**
- * (GF step C, Rob 11/29: "forward, it's too hidden": round to the very front of the fire ring, at 90, between the
- * cauldron and the gate, nearest the front view; it was at 45, front right, half behind the cauldron's tripod. It stays
- * at the ring's edge: further out, the torch would be beyond `heat.lightsWithin` of the cauldron and no longer keep it
- * lit. `OLD_TORCH_POST_AT`: where a Hearth saved before has it, load.ts.)
- */
-export const OLD_TORCH_POST_AT = 45;
+export const TORCH_STONE = STONES[0];
 
-/** The torch post's spot. */
-export function torchPostSpot(): { x: number; z: number } {
-  return polar(TORCH_POST.at, TORCH_POST.r);
+/** The torch's spot, on its standing stone. */
+export function torchSpot(): { x: number; z: number } {
+  return stoneSpot(TORCH_STONE);
 }
+
+/**
+ * Retired (GF): the iron post the torch stood on at the fire ring's edge (HH, HQ 11/28), within `heat.lightsWithin` of
+ * the cauldron so a lit torch kept the fire going. It was at 45 degrees until GF step C, then 115. The post is gone from
+ * the fire ring; these are only where a Hearth saved before has the torch (load.ts, which moves it to its stone).
+ */
+export const OLD_TORCH_POSTS: readonly { x: number; z: number }[] = [polar(45, 11), polar(115, 11)];
 
 /**
  * Whimsy (Rob, 11/28): the mock-up's and the 3D page's look-only pieces, at the spots they are drawn (mock3d/hearth.ts
@@ -213,7 +215,8 @@ export const OPEN_PATH = 24;
  * courtyard beside the path to the gate; before that, in the pantry.)
  */
 export const FOUNTAIN_SPOT = { x: 80, z: 248, half: 12 } as const;
-export const URN_SPOT = { x: 92, z: 262 } as const;
+// (GF: at 92, 262 it stood 10.4 from the fountain's rim, past `fountainFillRange` (10), and never filled; 2 in and 2 back.)
+export const URN_SPOT = { x: 90, z: 260 } as const;
 /**
  * GF step B: the gong, a thing now. Its foot reaches `WHIMSY_HALF.gong` round (its A-frame), its footprint. GF step C
  * (Rob, 11/29: "close to the campfire"): front right of the fire, just off the open floor round it, `OPEN_PATH` clear of
@@ -256,7 +259,7 @@ export const OLD_STEP_B_SPOTS = {
 export const PLANT_SPOT = { x: 190, z: 150 } as const;
 /** Where they stood in earlier builds (a Hearth saved then has them there: load.ts moves them to the spots above). */
 export const OLD_FOUNTAIN_SPOTS: readonly { x: number; z: number }[] = [{ x: 196, z: 98 }, { x: 210, z: 131 }, { x: 158, z: 133 }];
-export const OLD_URN_SPOTS: readonly { x: number; z: number }[] = [{ x: 176, z: 63 }, { x: 194, z: 135 }, { x: 174, z: 135 }];
+export const OLD_URN_SPOTS: readonly { x: number; z: number }[] = [{ x: 176, z: 63 }, { x: 194, z: 135 }, { x: 174, z: 135 }, { x: 92, z: 262 }];
 export const OLD_PLANT_SPOT = { x: 157, z: 137 } as const;
 
 /**

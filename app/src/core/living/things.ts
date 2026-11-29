@@ -11,7 +11,7 @@ import { BOWL, GARDEN_THINGS, GOLDFISH, WETNESS, eatsThing } from './kinds.ts';
 import { consumeThing, noteLiving } from './state.ts';
 import { wetAround } from './plants.ts';
 import { potFlower, tickBasket } from './actions.ts';
-import { canPours } from './can.ts';
+import { canPours, pourCan } from './can.ts';
 
 const heldBy = (s: SimState, o: WorldObject): 'you' | number | undefined => (s.youHold === o.id ? 'you' : s.critters.find((c) => c.pet.holding === o.id)?.id);
 
@@ -36,7 +36,7 @@ function putDown(s: SimState, o: WorldObject): { by: 'you' | number } | undefine
   return { by: was.held && was.by !== undefined ? was.by : 'you' };
 }
 
-export function tickGardenThings(s: SimState, _ev: SimEvent[] = []): void {
+export function tickGardenThings(s: SimState, ev: SimEvent[] = []): void {
   const g = s.garden;
   if (!g) return;
   // (GF step C: the open basket first, so what sits in it is where the basket is before anything below looks.)
@@ -65,8 +65,13 @@ export function tickGardenThings(s: SimState, _ev: SimEvent[] = []): void {
     if (!o) continue;
     const down = putDown(s, o);
     if (!down || !plantedNear(s, o.x, o.z ?? 0)) continue;
-    // (GF step C, note 4: let go, the can just sets down; it pours only by `water`, the page's hold to pour.)
-    if (o.kind === 'can') continue;
+    // (GF step C, note 4: let go by you, the can just sets down; you pour by `water`, the page's hold to pour. A critter
+    // has no hold to pour: put down full by planted spots, it pours one of its pours there, as it watered before (Rob's
+    // rule, 11/28: a critter can do what your buttons do, if it can reach; core/your-actions.ts `water`).)
+    if (o.kind === 'can') {
+      if (typeof down.by === 'number') pourCan(s, o, o.x, o.z ?? 0, down.by, ev);
+      continue;
+    }
     if (o.kind === 'urn' && s.urn.drinks > 0 && o.state !== 'tea') {
       wetAround(s, o.x, o.z ?? 0);
       useWater(s, o);

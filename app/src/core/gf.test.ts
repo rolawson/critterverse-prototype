@@ -20,7 +20,7 @@ import { apart } from './place.ts';
 import { FENCE, FISHBOWL, FOUNTAIN_SPOT, OPEN_PATH, PLANT_SPOT, URN_SPOT } from './hearth.ts';
 import { underOpenSky } from './zones.ts';
 import { givesOffAll, goesWith, togethers } from './reach.ts';
-import { DAYFLOWER, FOOD_OF, GOLDFISH, SHUFFLEBUG, SHUFFLEBUG_ROCK as ROCK, eatsThing } from './living/kinds.ts';
+import { DAYFLOWER, FOOD_OF, GARDEN_THINGS, GOLDFISH, SHUFFLEBUG, SHUFFLEBUG_ROCK as ROCK, eatsThing } from './living/kinds.ts';
 import { tickAnimals } from './living/animals.ts';
 import { animalsOf, retire } from './living/state.ts';
 import { gardenView, livingThings } from './living/index.ts';
@@ -380,11 +380,17 @@ describe('GF 5: the watering can', () => {
     step(s);
     expect(pot.state).toBe('lit');
     full(s);
+    // (GF, Rob 11/29: the pour douses the cauldron's own fire; the lit torch on its stone is left alone.)
     const ev = cmd(s, { type: 'water', x: pot.x, z: pot.z! });
-    expect(torch.state).toBe('out');
-    expect(ev.find((e) => e.type === 'poured')).toMatchObject({ puddle: false });
+    expect(pot.state).toBe('out');
+    expect(torch.state).toBe('lit');
+    expect(ev.find((e) => e.type === 'fire')).toMatchObject({ kind: 'cauldron', lit: false, why: 'doused' });
+    expect(ev.find((e) => e.type === 'poured')).toMatchObject({ puddle: false, doused: [pot.id] });
     step(s);
     expect(pot.state).toBe('out');
+    full(s);
+    cmd(s, { type: 'water', x: torch.x, z: torch.z! });
+    expect(torch.state).toBe('out');
     const candle = s.objects.find((o) => o.kind === 'candle')!;
     candle.state = 'lit';
     full(s);
@@ -393,14 +399,13 @@ describe('GF 5: the watering can', () => {
     expect((ev2.find((e) => e.type === 'poured') as { doused: number[] }).doused).toContain(candle.id);
   });
 
-  it('poured anywhere else, a full can runs out onto the ground: a puddle (GF step C: three pours, then empty)', () => {
+  it('poured anywhere else, a full can runs out onto the ground: a puddle (GF: six pours, then empty)', () => {
     const s = hearth();
     const can = full(s);
     away(s);
     const ev = cmd(s, { type: 'water', x: 120, z: 150 });
     expect(ev.find((e) => e.type === 'poured')).toMatchObject({ x: 120, z: 150, puddle: true, wet: false, cooled: [], doused: [] });
-    cmd(s, { type: 'water', x: 120, z: 150 });
-    cmd(s, { type: 'water', x: 120, z: 150 });
+    for (let i = 1; i < GARDEN_THINGS.can.pours; i++) cmd(s, { type: 'water', x: 120, z: 150 });
     expect(can.state).toBe('empty');
     // (Empty, nothing more happens.)
     expect(cmd(s, { type: 'water', x: 120, z: 150 }).some((e) => e.type === 'poured')).toBe(false);

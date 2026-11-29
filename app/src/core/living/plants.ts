@@ -342,15 +342,15 @@ export function pickOff(s: SimState, o: WorldObject, by: 'you' | number, place =
 }
 
 /** Wet every planted spot (plants and seeds) within reach of where water is poured (PL3). How many it wet. */
-export function wetAround(s: SimState, x: number, z: number): number {
-  let n = 0;
+export function wetAround(s: SimState, x: number, z: number): number[] {
+  const ids: number[] = [];
   for (const o of s.objects) {
     if (!o.present || !o.life || o.life.wet === undefined) continue;
     if (apart(o, { x, z }) > WETNESS.wetsWithin) continue;
     o.life.wet = WETNESS.wetTo;
-    n++;
+    ids.push(o.id);
   }
-  return n;
+  return ids;
 }
 
 /** Pour the full watering can on a spot (PL3, Rob: "watering plants helps them grow faster"): it is empty after. */

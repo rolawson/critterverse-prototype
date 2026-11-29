@@ -1,18 +1,21 @@
 // The watering can poured (GF, research/gf-garden-finish.md section 7): let go full, its water lands on whatever is
-// there. The plants near it are watered (PL3), as before; a critter it is poured on is cooled, by about as much as a
+// there. The plants near it are watered (PL3), as before, and the Hearth's houseplant too (GF: as the urn waters it,
+// `s.plant.wateredUntil`; the `poured` event's `watered` names what took water); a critter it is poured on is cooled, by about as much as a
 // cold drink of the fountain's water cools it (heat.ts `foodHeat`); a lit torch, a lit candle or the cauldron's fire is
-// put out (the cauldron's by putting out the torch that keeps it lit, fire.ts). None of those, it runs out onto the
+// put out (the cauldron's itself since GF, Rob 11/29: "the fire can be doused by water or air"; the torch that lit it is
+// left alone, fire.ts). None of those, it runs out onto the
 // ground: a puddle the page draws. GF step C (Rob 11/29, note 4: "my instinct is to hover over things while holding
-// it"): a full can holds three pours (`GARDEN_THINGS.can.pours`), one each `water`, and is empty after the last; poured at
+// it"): a full can holds six pours (GF, Rob 11/29: "double the water can's capacity"; it was three) (`GARDEN_THINGS.can.pours`), one each `water`, and is empty after the last; poured at
 // the fishbowl it tops it up, as the bowl's button does. Let go, it no longer pours (living/things.ts): the page holds it
 // still over a thing to pour. Numbers: kinds.ts `GARDEN_THINGS.can`, `WETNESS`, `BOWL`.
 
 import type { SimEvent, SimState, WorldObject } from '../types.ts';
 import { apartFrom } from '../place.ts';
-import { setState } from '../room.ts';
+import { setState, worldGenome } from '../room.ts';
+import { secToTicks } from '../base.ts';
 import { foodHeat, fountainWaterTemp, warmBy } from '../heat.ts';
-import { torchNear } from '../things/fire.ts';
-import { BOWL, GARDEN_THINGS } from './kinds.ts';
+import { putOutCauldron } from '../things/fire.ts';
+import { BOWL, GARDEN_THINGS, WETNESS } from './kinds.ts';
 import { bowlSpot } from '../room.ts';
 import { noteLiving } from './state.ts';
 import { wetAround } from './plants.ts';
@@ -42,7 +45,15 @@ export function usePour(s: SimState, can: WorldObject): void {
 export function pourCan(s: SimState, can: WorldObject, x: number, z: number, by: 'you' | number, ev: SimEvent[] = []): void {
   if (can.state !== 'full' || !s.garden) return;
   const within = GARDEN_THINGS.can.pourWithin;
-  const wet = wetAround(s, x, z) > 0;
+  // (What took water (GF, the coordinator 11/29): the planted spots there, and the Hearth's houseplant, watered as the urn
+  // waters it, `world.plantWaterSec`, things/plant.ts.)
+  const watered = wetAround(s, x, z);
+  const houseplant = s.objects.find((o) => o.kind === 'plant' && o.present && apartFrom(o, x, z) <= WETNESS.wetsWithin);
+  if (houseplant) {
+    s.plant.wateredUntil = s.tick + secToTicks(worldGenome(s).world.plantWaterSec);
+    watered.push(houseplant.id);
+  }
+  const wet = watered.length > 0;
   const cooled: number[] = [];
   for (const c of s.critters) {
     if (c.pet.dead || apartFrom(c.pet, x, z) > within) continue;
@@ -59,9 +70,10 @@ export function pourCan(s: SimState, can: WorldObject, x: number, z: number, by:
   for (const o of s.objects) {
     if (!o.present || o.state !== 'lit' || apartFrom(o, x, z) > within) continue;
     if (o.kind === 'torch' || o.kind === 'candle') douse(o);
-    // (The cauldron's fire is the torch's: put that out, and the cauldron goes out with it, fire.ts.)
-    else if (o.kind === 'cauldron') {
-      for (const t of s.objects) if (t.kind === 'torch' && t.state === 'lit' && torchNear(s, o) && t.present) douse(t);
+    // (GF, Rob 11/29: the cauldron's own fire, doused; a lit torch still close doesn't light it again until it goes and
+    // comes back, fire.ts.)
+    else if (o.kind === 'cauldron' && !doused.includes(o.id)) {
+      putOutCauldron(s, o, 'doused', ev);
       doused.push(o.id);
     }
   }
@@ -76,5 +88,5 @@ export function pourCan(s: SimState, can: WorldObject, x: number, z: number, by:
   const puddle = !wet && !topped && cooled.length === 0 && doused.length === 0;
   usePour(s, can);
   noteLiving(s, can, wet ? 'watered' : puddle ? 'emptied' : 'poured', by);
-  ev.push({ type: 'poured', tick: s.tick, x, z, by, wet, cooled, doused, puddle, ...(typeof by === 'number' ? { who: by } : {}) });
+  ev.push({ type: 'poured', tick: s.tick, x, z, by, wet, watered, cooled, doused, puddle, ...(typeof by === 'number' ? { who: by } : {}) });
 }

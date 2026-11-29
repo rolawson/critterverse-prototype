@@ -9,7 +9,7 @@ import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, Y
 import type { Arc } from './hearth.ts';
 import type { SlideDef } from './hearth.ts';
 import { GARDEN_CLASS_DEFS } from './living/classes.ts';
-import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_POST, TREE, polar, rampFoot, slideSolids, stoneSpot, torchPostSpot, whimsySolids, FOUNTAIN_SPOT, GONG_SPOT, PLANT_SPOT, URN_SPOT, WHIMSY_HALF, BALL_SPOT, CANDLE_SPOT, DOLL_SPOT, JACK_SPOT, ON_PLATFORM, PLATFORM_SPOT, TRAMPOLINE_SPOT } from './hearth.ts';
+import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_STONE, TREE, polar, rampFoot, slideSolids, stoneSpot, torchSpot, whimsySolids, FOUNTAIN_SPOT, GONG_SPOT, PLANT_SPOT, URN_SPOT, WHIMSY_HALF, BALL_SPOT, CANDLE_SPOT, DOLL_SPOT, JACK_SPOT, ON_PLATFORM, PLATFORM_SPOT, TRAMPOLINE_SPOT } from './hearth.ts';
 import type { RampDef } from './ramp.ts';
 import type { Solid } from './solids.ts';
 import type { Fence } from './fences.ts';
@@ -765,7 +765,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     extras: (g) => [
       'Rob lights it with its button (and puts it out); it can go on either wall spot, the floor or a shelf: only Rob moves it',
-      `lit, it lights a candle that comes within ${g.heat.lightsWithin} steps of it along the room, and keeps the cauldron lit while it is that close`,
+      `lit, it lights a candle or the cauldron's fire that comes within ${g.heat.lightsWithin} steps of it along the room, and keeps the cauldron's fire at full while it is that close`,
     ],
   },
   // Lit: light and heat in a small area, more than the candle (less light than the lava lamp). It burns more than the
@@ -794,7 +794,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     extras: (g) => [
       `it fills an empty soup bowl within ${g.heat.fillRange} steps of it ${g.heat.fillSec} s after the bowl gets there, and never runs out: the soup is as warm as the pot (hot from a hot pot, tepid from one left alone, cold from one the fan has chilled)`,
       `hold the bowl over it and it fills in ${g.heat.heldFillSec} s; a full bowl is swapped for fresh`,
-      `it is lit while the lit torch is within ${g.heat.lightsWithin} steps of it along the room (on the wall spot above it, say), and goes out when the torch goes`,
+      `its fire is lit by the lit torch coming within ${g.heat.lightsWithin} steps of it along the room, and burns ${g.heat.cauldronBurnSec / 60} minutes on its own, then goes out; the lit torch kept that close keeps it at full`,
+      `a pour from the watering can puts its fire out, and so does the turning fan's wind within ${rangeOf('fan', 'wind', g.world.fanBlowRange)} steps`,
       `the pot heats to full in ${g.heat.cauldronHeatSec} s while lit, and the turning fan within ${g.heat.fanChillsWithin} steps chills it to its coldest as fast; left alone it goes back to tepid, the gap halving every ${g.heat.cauldronCoolHalfSec} s (hot for about ${Math.round(Math.log2((g.heat.hotSoup - g.heat.roomAir) / Math.max(1e-6, g.heat.bandHigh - g.heat.roomAir)) * g.heat.cauldronCoolHalfSec / 60)} minutes, then tepid for good)`,
       `its heat in the air (up to +${g.heat.cauldronHeat} within ${g.heat.cauldronRange} steps) follows its warmth, a chilled pot cooling it as much; a cooling pot shows glowing embers under it and less steam`,
     ],
@@ -901,7 +902,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     extras: () => ['it hangs in the air, out of its reach: you press its button (off, on, flying) and drag it where you like', 'off, its propellers are still, and it does nothing'],
   },
   // The fan bot turning (H3): on where it hangs, or flying slowly to the end of the room and back. It cools the air below
-  // it, and blows out a lit candle or the lit torch it comes over (not the cauldron: its fire is under a pot).
+  // it, and blows out a lit candle, the lit torch or the cauldron's fire it comes over (the cauldron's since GF, Rob 11/29:
+  // "the fire can be doused by water or air").
   'turning fan bot': {
     returnsAfterSec: 0,
     affordances: {},
@@ -911,7 +913,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     extras: (g) => [
       `on, it cools the air below it; flying, it goes ${g.world.fanSpeed} steps a second to the end of the room and back`,
-      `it blows out a lit candle or the lit torch within ${rangeOf('fan', 'wind', g.world.fanBlowRange)} steps along the room (not the cauldron)`,
+      `it blows out a lit candle, the lit torch or the cauldron's fire within ${rangeOf('fan', 'wind', g.world.fanBlowRange)} steps along the room`,
       'a feverish critter under it cools down faster',
     ],
   },
@@ -1177,9 +1179,10 @@ export interface RoomDef {
   /**
    * `on`: the level it starts on, when it isn't the floor (H1: the torch on the first wall spot; H2a: the basket, now the
    * ice box, on the low shelf; H3: the lamp and the jambox on the high shelf, the fan bot in the air). `away`: it starts
-   * out of the room (H3: the spare loaves), as a kind that is always away does (the fruit).
+   * out of the room (H3: the spare loaves), as a kind that is always away does (the fruit). `lit`: it starts lit (GF: the
+   * Hearth's cauldron, its fire full, things/fire.ts).
    */
-  things: { kind: KindName; x: number; z?: number; on?: number; away?: boolean }[];
+  things: { kind: KindName; x: number; z?: number; on?: number; away?: boolean; lit?: boolean }[];
   /**
    * The stretch of the room it lives in: its width before R1. What was reckoned as a share of the room's width still is
    * a share of this, so the full room getting wider changed none of it: how far it sees from the floor (`sightShare` of
@@ -1207,7 +1210,7 @@ export interface RoomDef {
   sideWindows?: { wall: 'left' | 'right'; z: [number, number] }[];
   /**
    * HH: where each wall spot is, in a room that says so: its depth and how high it holds a thing (the Hearth's torch on its
-   * standing stone). Missing, a wall spot is on the back wall, at depth 0 and `WALL_SPOT_HEIGHT`, as before.
+   * standing stone: its iron post at the fire ring from HH to GF step C, on the front-right stone again since GF). Missing, a wall spot is on the back wall, at depth 0 and `WALL_SPOT_HEIGHT`, as before.
    */
   wallSpotsAt?: { z: number; height: number }[];
   /**
@@ -1489,8 +1492,8 @@ export const ROOMS: Record<RoomName, RoomDef> = {
   },
   // HH, the Hearth (Rob, 11/28: the fire-ring courtyard, "the hollow back", "a fence and gate"): the roaming room's
   // successor, 252 along by 168 deep (1.4 times the roaming room each way: Rob, 11/28, "cramped"), laid out round the fire as core/hearth.ts says (the mock-up draws today's
-  // things where this list puts them). The fire ring and the cauldron at the middle, the torch on its post at the ring's
-  // edge (within `lightsWithin` of the cauldron) and the soup beside it (within `fillRange`); the pantry on the ground at
+  // things where this list puts them). The fire ring and the cauldron at the middle, its fire lit (GF), the torch on
+  // the front-right standing stone (GF, Rob 11/29: carried to the cauldron lit, it lights its fire) and the soup beside it (within `fillRange`); the pantry on the ground at
   // the right (the urn, the bread box on the stoop, the ice box on the low shelf, and the fountain, the kitchen's water);
   // the playroom on the ground under the bedroom deck (the ball, the trampoline, the jack-in-the-box, the doll, and the
   // jambox and the lava lamp at its right end, far from the bed so it can sleep); the bedroom deck at 40 (28 until Rob's second play)
@@ -1518,15 +1521,15 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     livedSpan: 320,
     structure: { stoop: 189, lowShelf: 199, ladder: rampFoot(DECKS.ramp1).x, highShelf: COURT.cx },
     structureZ: { stoop: 113, lowShelf: 80, ladder: rampFoot(DECKS.ramp1).z, highShelf: polar(270, (DECKS.bed.r0 + DECKS.bed.r1) / 2).z },
-    wallSpots: [torchPostSpot().x],
-    wallSpotsAt: [{ z: torchPostSpot().z, height: TORCH_POST.high }],
+    // (GF, Rob 11/29: the torch's wall spot is the top of the front-right standing stone, hearth.ts `TORCH_STONE`.)
+    wallSpots: [torchSpot().x],
+    wallSpotsAt: [{ z: torchSpot().z, height: TORCH_STONE.high }],
     highFloor: { cx: COURT.cx, cz: COURT.cz, ...DECKS.bed },
     ramp: { cx: COURT.cx, cz: COURT.cz, arcs: [DECKS.ramp1, DECKS.landing, DECKS.ramp2] },
     slide: SLIDE,
     solids: [
-      // The fire ring round the cauldron (the cauldron's own footprint is inside it), with the torch's post at its edge.
+      // The fire ring round the cauldron (the cauldron's own footprint is inside it). (GF: the torch's iron post is gone.)
       { shape: 'round', x: COURT.cx, z: COURT.cz, r: COURT.fire, holds: ['cauldron'] },
-      { shape: 'round', ...torchPostSpot(), r: TORCH_POST.half },
       // The tree's trunk, on the ground and up through the deck.
       { shape: 'round', x: TREE.x, z: TREE.z, r: TREE.trunk, high: true },
       // The standing stones in the courtyard's corners (the one at the back stands beyond the back wall).
@@ -1582,8 +1585,9 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'plant', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
       // (GF: the urn stands beside the fountain, by the gate: their working pair.)
       { kind: 'urn', x: URN_SPOT.x, z: URN_SPOT.z },
-      { kind: 'torch', ...torchPostSpot(), on: WALL_SPOT },
-      { kind: 'cauldron', x: COURT.cx, z: COURT.cz },
+      // (GF, Rob 11/29: the torch on the front-right standing stone; the cauldron's fire lit and full, burning on its own.)
+      { kind: 'torch', ...torchSpot(), on: WALL_SPOT },
+      { kind: 'cauldron', x: COURT.cx, z: COURT.cz, lit: true },
       { kind: 'breadbox', x: 189, z: 113 },
       // (GF: out of the pantry, three times as wide: `footprints` below, hearth.ts `FOUNTAIN_SPOT`.)
       { kind: 'fountain', x: FOUNTAIN_SPOT.x, z: FOUNTAIN_SPOT.z },

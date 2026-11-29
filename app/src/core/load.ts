@@ -14,7 +14,8 @@ import type { LoadNotes } from './save.ts';
 import { notASave } from './save.ts';
 import { instinctsNewSince, renameOldNames, retireOldThings, retiredName, upgradeLayout } from './upgrade.ts';
 import { afterNewThings, beforeNewThings } from './things/sources.ts';
-import { BALL_SPOT, CANDLE_SPOT, DOLL_SPOT, FISHBOWL, FOUNTAIN_SPOT, GONG_SPOT, JACK_SPOT, OLD_FISHBOWL, OLD_FOUNTAIN_SPOTS, OLD_PLANT_SPOT, OLD_STEP_B_SPOTS, OLD_TORCH_POST_AT, OLD_URN_SPOTS, ON_PLATFORM, PLANT_SPOT, PLATFORM_SPOT, TORCH_POST, TRAMPOLINE_SPOT, URN_SPOT, polar, slideDistance, slideSpot, torchPostSpot } from './hearth.ts';
+import { lightCauldron } from './things/fire.ts';
+import { BALL_SPOT, CANDLE_SPOT, DOLL_SPOT, FISHBOWL, FOUNTAIN_SPOT, GONG_SPOT, JACK_SPOT, OLD_FISHBOWL, OLD_FOUNTAIN_SPOTS, OLD_PLANT_SPOT, OLD_STEP_B_SPOTS, OLD_TORCH_POSTS, OLD_URN_SPOTS, ON_PLATFORM, PLANT_SPOT, PLATFORM_SPOT, TRAMPOLINE_SPOT, URN_SPOT, slideDistance, slideSpot, torchSpot } from './hearth.ts';
 import { placeBowl } from './living/actions.ts';
 import { rampDistance, rampSpot } from './ramp.ts';
 import { depthOf } from './place.ts';
@@ -452,6 +453,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (o.temp === undefined || (whole(o.temp) && o.temp >= 0 && o.temp <= 1)) &&
         // (11/22: the cauldron's own warmth, 0 to 1. Only the cauldron has one.)
         (o.warmth === undefined || (o.kind === 'cauldron' && whole(o.warmth) && o.warmth >= 0 && o.warmth <= 1)) &&
+        // (GF: when the cauldron's fire burns out, while it is lit. Only the cauldron has one.)
+        (o.burnsOutAt === undefined || (o.kind === 'cauldron' && int(o.burnsOutAt))) &&
         // (TE: when a leaf used up has grown back. Only a leaf has one.)
         (o.growsAt === undefined || (o.kind === 'leaf' && int(o.growsAt))) &&
         // (FD: how long a loaf has aged. Only a loaf has one.)
@@ -564,6 +567,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     }
     stepCSpots(s);
   }
+  // (GF, Rob 11/29: a cauldron saved lit, before its fire burnt down by itself, has a full fire.)
+  for (const o of s.objects) if (o.kind === 'cauldron' && o.state === 'lit' && typeof o.burnsOutAt !== 'number') lightCauldron(s, o);
 
   // A pet born before the 5th pass has no urge to eat when hungry, so it would never feed itself however long it
   // was played with: give it that one instinct, and nothing else, so an old pet otherwise behaves as it did.
@@ -605,7 +610,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
  * stays where he put it"): in a Hearth, each of the things that moved in step C, still at its step B spot (hearth.ts
  * `OLD_STEP_B_SPOTS`, on its level), goes to its new one: the gong, the platform, the trampoline, the doll and the candle
  * up on the deck, the jack and the ball by the tree; the lamp and the jambox onto the platform, if it is at its new spot.
- * The torch and its wall spot, still at the old post, go round to the new one; the fishbowl, still at its first spot,
+ * The torch and its wall spot, still at either old post by the fire ring (45 degrees before step C, 115 after), go to
+ * the front-right standing stone (GF, Rob 11/29; hearth.ts `TORCH_STONE`, `OLD_TORCH_POSTS`); a torch carried
+ * elsewhere stays, its wall spot with it. The fishbowl, still at its first spot,
  * moves with its fish (`placeBowl`). (The fountain and the urn: `OLD_FOUNTAIN_SPOTS`, above.)
  */
 function stepCSpots(s: SimState): void {
@@ -632,11 +639,10 @@ function stepCSpots(s: SimState): void {
     const old = OLD_STEP_B_SPOTS[o.kind];
     if (at(o, old) && o.on === FLOOR) place(o, { x: platform.x + ON_PLATFORM[o.kind], z: platform.z ?? 0 }, platform.id);
   }
-  const oldPost = polar(OLD_TORCH_POST_AT, TORCH_POST.r);
   const near = (a: number | undefined, b: number): boolean => typeof a === 'number' && Math.abs(a - b) < 1e-6;
-  const post = torchPostSpot();
-  if (s.wallSpots && near(s.wallSpots[0], oldPost.x)) s.wallSpots[0] = post.x;
-  for (const o of s.objects) if (o.kind === 'torch' && near(o.x, oldPost.x) && near(o.z, oldPost.z)) place(o, post, o.on);
+  const stone = torchSpot();
+  if (s.wallSpots && OLD_TORCH_POSTS.some((p) => near(s.wallSpots![0], p.x))) s.wallSpots[0] = stone.x;
+  for (const o of s.objects) if (o.kind === 'torch' && OLD_TORCH_POSTS.some((p) => near(o.x, p.x) && near(o.z, p.z))) place(o, stone, o.on);
   const g = s.garden;
   if (g && (g.bowl.x === undefined || (g.bowl.x === OLD_FISHBOWL.x && g.bowl.z === OLD_FISHBOWL.z))) placeBowl(s, OLD_FISHBOWL, FISHBOWL.x, FISHBOWL.z);
 }

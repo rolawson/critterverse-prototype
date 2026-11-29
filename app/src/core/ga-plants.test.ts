@@ -225,10 +225,9 @@ describe('the Garden things', () => {
     expect(can.state).toBe('full');
     step(s, [{ type: 'water', x: p.x, z: p.z! }]);
     expect(p.life!.wet).toBeCloseTo(1, 3);
-    // (GF step C: one pour of three.)
-    expect(gardenView(s)?.can?.pours).toBe(2);
-    step(s, [{ type: 'water', x: p.x, z: p.z! }]);
-    step(s, [{ type: 'water', x: p.x, z: p.z! }]);
+    // (GF step C: one pour of all of them, six since GF: "double the water can's capacity".)
+    expect(gardenView(s)?.can?.pours).toBe(GARDEN_THINGS.can.pours - 1);
+    for (let i = 1; i < GARDEN_THINGS.can.pours; i++) step(s, [{ type: 'water', x: p.x, z: p.z! }]);
     expect(can.state).toBe('empty');
     expect(gardenView(s)?.can?.full).toBe(false);
   });
@@ -264,7 +263,8 @@ describe('the Garden things', () => {
     expect(ts.every((t) => t.present && t.x === basket.x && t.z === basket.z)).toBe(true);
     step(s, [{ type: 'basket', id: ts[0].id, put: false }]);
     expect(ts[0].present).toBe(true);
-    expect(Math.abs(ts[0].x - basket.x)).toBeLessThan(6);
+    // (6 out, clear of its rim: the GF step C touch-up, living/actions.ts.)
+    expect(Math.abs(ts[0].x - basket.x)).toBeLessThanOrEqual(6);
     const d = plant(s, DAYFLOWER, 40, 230, 'flower');
     grow(s, 1);
     const bloom = s.objects.find((o) => o.kind === 'bloom' && o.present && o.life?.stem === d.id)!;

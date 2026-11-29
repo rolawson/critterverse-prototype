@@ -35,7 +35,7 @@ export function gardenCommand(s: SimState, c: GardenCommand, ev: SimEvent[] = []
       if (!can || can.state !== 'full' || !Number.isFinite(c.x) || !Number.isFinite(c.z) || heldByCritter(s, can)) break;
       // (GF step C: held in your hand over the spot, it stays in your hand as it pours; not held, it goes there first.)
       if (s.youHold !== can.id) moveThing(s, can.id, c.x, undefined, ev, c.z);
-      // (GF: on the plants there, a critter, a fire, the fishbowl; or, none of those, out onto the ground. One pour of three.)
+      // (GF: on the plants there, a critter, a fire, the fishbowl; or, none of those, out onto the ground. One pour of six, `GARDEN_THINGS.can.pours`.)
       pourCan(s, can, c.x, c.z, 'you', ev);
       break;
     }
@@ -55,7 +55,7 @@ export function gardenCommand(s: SimState, c: GardenCommand, ev: SimEvent[] = []
       const can = canOf(s);
       if (!can || can.state !== 'full' || g.bowl.level >= BOWL.levels || heldByCritter(s, can)) break;
       g.bowl.level += 1;
-      // (GF step C: one pour of the can's three.)
+      // (GF step C: one pour of the can's six.)
       usePour(s, can);
       noteLiving(s, can, 'topped up the bowl', 'you');
       break;

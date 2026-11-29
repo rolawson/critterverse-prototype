@@ -25,6 +25,12 @@ export interface HearthScenery {
    *  The platforms (the decks, the ramps, their rails and the slide) fade the same way when they would hide one of those
    *  points, or when `under` (the camera looks in underneath the bedroom deck). */
   fade(camera: Camera, close: boolean, hidden: Vector3[], dt: number, under?: boolean): void;
+  /**
+   * GF: the fire ring's own flames and glowing coals, by how much fire is left (core `fireLeft`, 0 to 1; 0 is out): full
+   * and tall when fresh, lower and fewer as it burns down, below `EMBERS_BELOW` only glowing coals and two low tongues,
+   * out none at all (the coals stay, dark).
+   */
+  fire(left: number, time: number): void;
   /** How many draws the platforms take, and how faded they are now (1 is whole), for checking. */
   platforms: { meshes: number; shown(): number };
   /** How many meshes went into how many (for the phone's numbers). */
@@ -119,6 +125,9 @@ function mergeStatic(root: Group, keep: Set<Object3D>): { from: number; to: numb
   }
   return { from, to };
 }
+
+/** GF: below this much fire left, the fire ring shows only its coals and two low tongues (as the cauldron's, things3d.ts). */
+const EMBERS_BELOW = 0.15;
 
 export function buildHearthScenery(opts: { merge?: boolean; gardenShadows?: boolean } = {}): HearthScenery {
   // (The mock-up's builders hand their roof, tall things and night lights to its page through these lists: the game's
@@ -245,9 +254,27 @@ export function buildHearthScenery(opts: { merge?: boolean; gardenShadows?: bool
       platforms[i]!.renderOrder = see ? 2 : 0;
     }
   };
+  const fireGroup = group.getObjectByName('hearth-fire');
+  const flames = fireGroup ? fireGroup.children.filter((c) => c.name === 'hearth-fire-flame') : [];
+  const embers = fireGroup?.getObjectByName('hearth-fire-embers') ?? null;
   return {
     group,
     merged,
+    fire(left, time) {
+      const ending = left > 0 && left < EMBERS_BELOW;
+      const k = ending || left <= 0 ? 0 : (left - EMBERS_BELOW) / (1 - EMBERS_BELOW);
+      const burning = left <= 0 ? 0 : ending ? 2 : Math.max(2, Math.ceil(flames.length * (0.4 + 0.6 * k)));
+      if (embers) embers.visible = left > 0;
+      flames.forEach((f, i) => {
+        // (Every other one goes first, so what is left still stands round the pot.)
+        const order = [0, 2, 1, 3][i] ?? i;
+        f.visible = order < burning;
+        if (!f.visible) return;
+        const lick = 1 + 0.12 * Math.sin(time * 9 + i * 1.7);
+        const wide = ending ? 0.6 : 0.7 + 0.3 * k;
+        f.scale.set(wide, (ending ? 0.22 : 0.4 + 0.6 * k) * lick, wide);
+      });
+    },
     platforms: { meshes: platforms.length, shown: () => platShown },
     fade(camera: Camera, close: boolean, hidden: Vector3[], dt: number, under = false): void {
       fadePlatforms(camera, hidden, dt, under);

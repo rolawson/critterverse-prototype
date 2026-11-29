@@ -3,11 +3,12 @@
 // the walked way up to it; solid pieces of the room are walked round; the place seams (zones, sky, exits) are data; and
 // every working pair that works by distance in the roaming room works here.
 
+import { fireLeft, putOutCauldron } from './things/fire.ts';
 import { describe, expect, it } from 'vitest';
 import { beginAction } from './action.ts';
 import { BOREDOM, FEAR, PAIN, TIREDNESS } from './base.ts';
 import { watchDrives } from './chemistry.ts';
-import { COURT, DECKS, FENCE, LEVELS, OLD_LEVELS, OPEN_PATH, SLIDE, TORCH_POST, TREE, WHIMSY, inArc, radiusOf, slideDistance, slideLength, slideSolids, slideSpot, torchPostSpot, whimsySolids } from './hearth.ts';
+import { COURT, DECKS, FENCE, LEVELS, OLD_LEVELS, OPEN_PATH, SLIDE, TORCH_STONE, TREE, WHIMSY, inArc, radiusOf, slideDistance, slideLength, slideSolids, slideSpot, torchSpot, whimsySolids } from './hearth.ts';
 import { HEARTH_THINGS } from '../mock3d/layout.ts';
 import { walkToward } from './movement.ts';
 import { apart } from './place.ts';
@@ -70,11 +71,11 @@ describe('HH: the Hearth loads', () => {
       expect(s.objects[i].z).toBe(t.z);
       expect(s.objects[i].on).toBe(t.on ?? FLOOR);
     }
-    // (The deck's things stand 40 high; the torch on its post at 16; the ice box on the low shelf; the fan in the air.)
+    // (The deck's things stand 40 high; the torch on its standing stone, GF; the ice box on the low shelf; the fan in the air.)
     expect(heightOf(s, thing(s, 'bed'))).toBe(DECKS.bed.y0);
     expect(heightOf(s, thing(s, 'candle'))).toBe(40);
-    expect(heightOf(s, thing(s, 'torch'))).toBe(TORCH_POST.high);
-    expect(surfaceOf(s, WALL_SPOT)?.z).toBe(torchPostSpot().z);
+    expect(heightOf(s, thing(s, 'torch'))).toBe(TORCH_STONE.high);
+    expect(surfaceOf(s, WALL_SPOT)?.z).toBe(torchSpot().z);
     expect(heightOf(s, thing(s, 'icebox'))).toBe(PIECE_DEFS.lowShelf.height);
     expect(heightOf(s, thing(s, 'breadbox'))).toBe(PIECE_DEFS.stoop.height);
     expect(heightOf(s, thing(s, 'fan'))).toBe(AIR_HEIGHT);
@@ -299,7 +300,7 @@ describe('HH: solid ground pieces', () => {
     const s = hearth(11);
     const ball = thing(s, 'ball');
     const doll = thing(s, 'doll');
-    for (const [x, z] of [[COURT.cx + 2, COURT.cz + 1], [rampSpot(ramp, 40).x, rampSpot(ramp, 40).z], [TREE.x, TREE.z + 1], [torchPostSpot().x, torchPostSpot().z]]) {
+    for (const [x, z] of [[COURT.cx + 2, COURT.cz + 1], [rampSpot(ramp, 40).x, rampSpot(ramp, 40).z], [TREE.x, TREE.z + 1], [torchSpot().x, torchSpot().z]]) {
       for (const o of [ball, doll]) {
         step(s, [{ type: 'move', id: o.id, x, z }]);
         expect(o.on).toBe(FLOOR);
@@ -400,18 +401,32 @@ describe('HH: the working pairs work by distance in the Hearth', () => {
     const torch = thing(s, 'torch');
     step(s, [{ type: 'toggle', id: torch.id }]);
     expect(torch.state).toBe('lit');
-    expect(torchNear(s, thing(s, 'cauldron'))).toBe(true);
+    // (GF, Rob 11/29: the torch stands on its stone, far from the cauldron; carried lit to the ring's edge, it lights it.)
+    const pot = thing(s, 'cauldron');
+    expect(torchNear(s, pot)).toBe(false);
+    putOutCauldron(s, pot, 'doused', []);
+    step(s, [{ type: 'move', id: torch.id, x: COURT.cx + COURT.fire + 2, z: COURT.cz, onto: FLOOR }]);
+    expect(torchNear(s, pot)).toBe(true);
+    expect(pot.state).toBe('lit');
   });
   it('the cauldron, lifted off the fire and put back on the ring, stands on the fire again and heats as before (Rob, 11/28)', () => {
     const s = hearth(16);
     const pot = thing(s, 'cauldron');
-    step(s, [{ type: 'toggle', id: thing(s, 'torch').id }]);
-    // (Lifted off and set down on the open floor, it is clear of the ring and goes out.)
+    const torch = thing(s, 'torch');
+    step(s, [{ type: 'toggle', id: torch.id }]);
+    // (GF: the lit torch at the ring's edge, keeping the fire full; and the pot's fire out to start, so it is cold.)
+    step(s, [{ type: 'move', id: torch.id, x: COURT.cx, z: COURT.cz + COURT.fire + 2, onto: FLOOR }]);
+    // (Lifted off and set down on the open floor, it is clear of the ring and of the torch.)
     step(s, [{ type: 'hold', id: pot.id, x: COURT.cx + 30, z: COURT.cz + 10 }]);
     step(s, [{ type: 'move', id: pot.id, x: COURT.cx + 30, z: COURT.cz + 10 }]);
     expect(inAnySolid(solids, pot.x, pot.z!)).toBe(false);
+    expect(torchNear(s, pot)).toBe(false);
+    // (GF, Rob 11/29: its fire burns on its own now, so away from the torch it stays lit, burning down; doused, it is out.)
     for (let i = 0; i < ticks(5); i++) step(s, []);
-    expect(pot.state).toBe('out');
+    expect(pot.state).toBe('lit');
+    expect(fireLeft(s, pot)).toBeLessThan(1);
+    putOutCauldron(s, pot, 'doused', []);
+    pot.warmth = 0.5;
     const cold = pot.warmth ?? 0;
     // (Held over the ring and let go on its edge: it goes to the fire's middle, as at setup, and lights again.)
     step(s, [{ type: 'hold', id: pot.id, x: COURT.cx + COURT.fire - 2, z: COURT.cz - 3 }]);

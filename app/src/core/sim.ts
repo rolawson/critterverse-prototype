@@ -28,7 +28,7 @@ import { tickGlimmer } from './things/glimmers.ts';
 import { tickCandle } from './things/light.ts';
 import { tickMusic } from './things/music.ts';
 import { tickCure, tickPlant, tickPlantCure } from './things/plant.ts';
-import { tickFire } from './things/fire.ts';
+import { lightCauldron, tickFire } from './things/fire.ts';
 import { tickBodyHeat, tickFoodHeat } from './heat.ts';
 import { syncBreadBox, tickBread } from './things/bread.ts';
 import { tickFountain, tickFountainSound } from './things/fountain.ts';
@@ -102,6 +102,10 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
     // (HH6: the save names the place, in a room that is one.)
     ...(ROOMS[room].place ? { place: ROOMS[room].place.id } : {}),
   };
+  // (GF, Rob 11/29: a thing the room starts lit, the Hearth's cauldron, has its fire full.)
+  ROOMS[room].things.forEach((r, i) => {
+    if (r.lit && objects[i].kind === 'cauldron') lightCauldron(state, objects[i]);
+  });
   // (GA, GB: a room with a Garden starts with its first living things.)
   if (roomHasGarden(room)) newGarden(state);
   return state;

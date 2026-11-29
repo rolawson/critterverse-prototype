@@ -81,14 +81,17 @@ function torch(): Thing3D {
   /** Standing, the handle's foot is this high (the legs reach under it); on the wall, this far under the spot. */
   const STAND = 6 / PX;
   const HANG = -TORCH_HANG / PX;
+  /** GF: on the Hearth's standing stone it stands upright in the bracket's socket, its foot this far down into it. */
+  const SOCKETED = -0.12;
   const self: Thing3D = {
     group: kit.group,
     top: STAND + 1,
     half: 0.28,
-    update(_s, o, time): void {
-      // (On the wall it hangs in the ring, lower than it would stand, so its flame stays inside the room.)
+    update(s, o, time): void {
+      // (On the wall it hangs in the ring, lower than it would stand, so its flame stays inside the room. GF: the Hearth's
+      // wall spot is the top of a standing stone: there it stands up in its bracket, the whole handle showing.)
       const onWall = wallSpotIndex(o.on) >= 0;
-      body.position.y = onWall ? HANG : STAND;
+      body.position.y = onWall ? (s.room === 'hearth' ? SOCKETED : HANG) : STAND;
       foot.visible = !onWall;
       // Its button and tap go by the cup's mouth.
       self.top = body.position.y + 1;

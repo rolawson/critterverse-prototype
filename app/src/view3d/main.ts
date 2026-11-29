@@ -1179,7 +1179,8 @@ function start(): void {
     const can = g && press?.slid && touches.size === 1 && latest ? latest.objects.find((o) => o.id === g.id) : undefined;
     const pours = can?.kind === 'can' && latest ? (gardenView(latest)?.can?.pours ?? 0) : 0;
     const f = [...touches.values()][0];
-    if (!g || !can || pours <= 0 || !f) {
+    // (GF step C: an empty can held still over something shows it's empty, `room.dry`, and sends nothing.)
+    if (!g || !can || can.kind !== 'can' || !f) {
       still = null;
       return;
     }
@@ -1191,7 +1192,8 @@ function start(): void {
     const aim = pourAim(g);
     if (!aim) return;
     still.poured = true;
-    client.send({ type: 'water', x: aim.x, z: aim.z });
+    if (pours > 0) client.send({ type: 'water', x: aim.x, z: aim.z });
+    else room?.dry(can.id);
   }
   function placeTaps(now: number): void {
     pourHold(now);

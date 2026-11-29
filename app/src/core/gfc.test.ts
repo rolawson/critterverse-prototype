@@ -1,7 +1,8 @@
 // GF step C (11/29, research/gf-step-c.md, Rob's go: "ok please build this and the rest"): food pulls a hungry critter;
 // a hungry critter tries eating what is new to its mouth; a bug's bite at home; rotten food, which bugs prefer; longer
 // ripening, and the ice box stopping it; the cauldron's reach; the open basket; bugs separated, kept in the basket or the
-// ice box; the Move button for the pot, the plant and the mound; the can's three pours; the new spots; old saves.
+// ice box; the Move button for the pot, the plant and the mound; the can's pours (six since GF); the new spots; old saves.
+// GF (Rob 11/29): the cauldron's fire burns on its own and burns down; water and air douse it; the torch on its stone.
 
 import { describe, expect, it } from 'vitest';
 import { createSim, step } from './sim.ts';
@@ -9,7 +10,7 @@ import { noDeath } from './testkit.ts';
 import type { Command, SimState, WorldObject } from './types.ts';
 import { VERBS } from './types.ts';
 import { CLASS_DEFS, FLOOR, GRABBABLE, HEARTH_PLATFORM, HIGH_SHELF, MOVE_BUTTON, ROOMS, affordanceFor as baseAffordance } from './world.ts';
-import { bringOut, fromPool, animalsOf, moundOf } from './living/state.ts';
+import { bringOut, fromPool, animalsOf, moundOf, retire } from './living/state.ts';
 import { homeOf, keptIn, tickAnimals } from './living/animals.ts';
 import { BUG_KEEP, GARDEN_THINGS, MOUND_DEF, SHUFFLEBUG, TOMATO } from './living/kinds.ts';
 import { tickPlants, canRoot } from './living/plants.ts';
@@ -26,8 +27,12 @@ import { visibility } from './sight.ts';
 import { iceboxOf } from './things/icebox.ts';
 import {
   BALL_SPOT, CANDLE_SPOT, COURT, DECKS, DOLL_SPOT, FENCE, FISHBOWL, FOUNTAIN_SPOT, GONG_SPOT, JACK_SPOT, OLD_FISHBOWL, OLD_STEP_B_SPOTS,
-  OPEN_PATH, PLATFORM_SPOT, TORCH_POST, TRAMPOLINE_SPOT, URN_SPOT, WHIMSY_HALF, rampFoot, torchPostSpot,
+  OLD_TORCH_POSTS, OPEN_PATH, PLATFORM_SPOT, STONES, TORCH_STONE, TRAMPOLINE_SPOT, URN_SPOT, WHIMSY_HALF, rampFoot, stoneSpot, torchSpot,
 } from './hearth.ts';
+import { fireLeft, putOutCauldron } from './things/fire.ts';
+import { defaultGenome } from './genome.ts';
+import { WALL_SPOT } from './world.ts';
+import { heightOf, setState, solidsOf } from './room.ts';
 import { DATULIP_BED, PATH, APPLE_TREE } from './garden.ts';
 
 const T = 10;
@@ -160,6 +165,9 @@ describe('GF step C 2: hungry, it tries what is new to its mouth', () => {
     for (const seed of [1, 2, 3]) {
       const s = hearth(seed);
       const me = hungryAt(s, 170, 70);
+      // (GF: the Hearth starts with the cauldron's fire lit now; out, as when this was written, so the hot pot and its soup
+      // don't draw the hungry eye away from the ball for the whole 90 s.)
+      putOutCauldron(s, thing(s, 'cauldron'), 'doused', []);
       const ball = thing(s, 'ball');
       ball.x = 176;
       ball.z = 70;
@@ -312,7 +320,8 @@ describe('GF step C 7: the Garden basket, with an open top', () => {
     cmd(s, { type: 'basket', id: t.id, put: false });
     expect(s.garden!.basket).not.toContain(t.id);
     expect(t.on).toBe(HIGH_SHELF);
-    expect(apart(t, basket)).toBeLessThan(6);
+    // (6 out, clear of its rim: the step C touch-up, living/actions.ts.)
+    expect(apart(t, basket)).toBeLessThanOrEqual(6);
   });
 
   it('what is in it is in the room at the basket, in sight; carried about, it goes with it; a paw that takes it has it', () => {
@@ -500,15 +509,16 @@ describe('GF step C 9: the Move button for the pot, the plant and the mound', ()
   });
 });
 
-describe('GF step C 10: the can holds three pours', () => {
-  it('each water uses one; filled again it has all three; let go, it only sets down', () => {
+describe('GF step C 10: the can holds six pours (GF, Rob 11/29: "double the water can\'s capacity"; was three)', () => {
+  it('each water uses one; filled again it has all six; let go, it only sets down', () => {
     const s = hearth();
     away(s);
     const can = thing(s, 'can');
     can.state = 'full';
     delete s.garden!.canPours;
+    expect(GARDEN_THINGS.can.pours).toBe(6);
     expect(gardenView(s)!.can!.pours).toBe(GARDEN_THINGS.can.pours);
-    for (const left of [2, 1]) {
+    for (const left of [5, 4, 3, 2, 1]) {
       cmd(s, { type: 'water', x: 40, z: 140 });
       expect(can.state).toBe('full');
       expect(gardenView(s)!.can!.pours).toBe(left);
@@ -524,11 +534,32 @@ describe('GF step C 10: the can holds three pours', () => {
     // (Let go over a bed, it no longer pours.)
     cmd(s, { type: 'move', id: can.id, x: 60, z: 230 });
     step(s, []);
-    expect(gardenView(s)!.can!.pours).toBe(2);
-    // (By the fountain it fills to all three again.)
+    expect(gardenView(s)!.can!.pours).toBe(5);
+    // (By the fountain it fills to all six again.)
     cmd(s, { type: 'move', id: can.id, x: FOUNTAIN_SPOT.x + FOUNTAIN_SPOT.half + 4, z: FOUNTAIN_SPOT.z });
     for (let i = 0; i < (GARDEN_THINGS.can.fillSec + 2) * T; i++) step(s, []);
-    expect(gardenView(s)!.can!.pours).toBe(3);
+    expect(gardenView(s)!.can!.pours).toBe(6);
+  });
+
+  it('a critter that puts the full can down by planted spots pours one of its pours there (Rob\'s rule, 11/28)', () => {
+    const s = hearth();
+    away(s);
+    const me = s.critters[0];
+    const can = thing(s, 'can');
+    can.state = 'full';
+    delete s.garden!.canPours;
+    const p = s.objects.find((o) => o.present && o.life?.wet !== undefined)!;
+    me.pet.x = p.x;
+    me.pet.z = p.z ?? 0;
+    can.x = p.x;
+    can.z = p.z ?? 0;
+    me.pet.holding = can.id;
+    step(s, []);
+    me.pet.holding = -1;
+    can.x = p.x;
+    can.z = p.z ?? 0;
+    step(s, []);
+    expect(gardenView(s)!.can!.pours).toBe(GARDEN_THINGS.can.pours - 1);
   });
 
   it('poured at the fishbowl, it tops it up', () => {
@@ -602,14 +633,20 @@ describe('GF step C 11: the new spots', () => {
     expect(clear(tr.x, tr.z!, 6.4)).toBe(true);
   });
 
-  it('the torch\'s post round to the front of the fire ring, still close enough to keep the cauldron lit', () => {
+  it('the torch starts on the front-right standing stone, out of the fire ring (GF, Rob 11/29)', () => {
     const s = hearth();
     const torch = thing(s, 'torch');
-    const post = torchPostSpot();
-    expect(TORCH_POST.at).toBe(90);
-    expect({ x: torch.x, z: torch.z }).toEqual(post);
-    expect(post.z).toBeGreaterThan(COURT.cz);
-    expect(apart(torch, thing(s, 'cauldron'))).toBeLessThanOrEqual(s.critters[0].genome.heat.lightsWithin);
+    expect(TORCH_STONE).toBe(STONES[0]);
+    expect(torchSpot()).toEqual(stoneSpot(STONES[0]));
+    expect({ x: torch.x, z: torch.z }).toEqual(torchSpot());
+    expect(torch.on).toBe(WALL_SPOT);
+    expect(heightOf(s, torch)).toBe(STONES[0].high);
+    // (Front right, at the courtyard's front corner, nowhere near the cauldron.)
+    expect(torch.x).toBeGreaterThan(COURT.cx + 100);
+    expect(torch.z!).toBeGreaterThan(COURT.cz + 60);
+    expect(apart(torch, thing(s, 'cauldron'))).toBeGreaterThan(s.critters[0].genome.heat.lightsWithin);
+    // (The iron post is gone from the fire ring: its spots are open floor.)
+    for (const q of OLD_TORCH_POSTS) expect(solidsOf(s)!.some((p) => insideSolid(p, q.x, q.z))).toBe(false);
   });
 
   it('the fishbowl forward, right of the ramp\'s band, off its way on, the floor round the fire and the gate path', () => {
@@ -680,5 +717,170 @@ describe('GF step C 11: the new spots', () => {
     expect(at('ball')).toEqual({ x: 50, z: 120, on: FLOOR });
     expect(bowlSpot(back)).toEqual({ x: FISHBOWL.x, z: FISHBOWL.z });
     void CLASS_DEFS;
+  });
+});
+
+describe('GF: the cauldron\'s fire burns on its own (Rob 11/29: "it should light the fire under the cauldron, and that fire should go out over time")', () => {
+  /** A Hearth whose cauldron's fire burns `burn` seconds, the critters out of the way. */
+  const quick = (burn = 20): SimState => {
+    const g = noDeath();
+    g.heat.cauldronBurnSec = burn;
+    const s = createSim(1, g, 'hearth');
+    away(s);
+    return s;
+  };
+  const run = (s: SimState, sec: number): ReturnType<typeof step> => {
+    const ev: ReturnType<typeof step> = [];
+    for (let i = 0; i < sec * T; i++) {
+      away(s);
+      ev.push(...step(s, []));
+    }
+    return ev;
+  };
+  const fires = (ev: ReturnType<typeof step>) => ev.filter((e) => e.type === 'fire' && e.kind === 'cauldron');
+
+  it('a new Hearth starts with it lit and full; it burns 600 s (half a 20-minute day) and goes out by itself', () => {
+    expect(defaultGenome().heat.cauldronBurnSec).toBe(600);
+    const pot = thing(hearth(), 'cauldron');
+    expect(pot.state).toBe('lit');
+    const s = quick(20);
+    const p = thing(s, 'cauldron');
+    expect(fireLeft(s, p)).toBe(1);
+    run(s, 10);
+    expect(fireLeft(s, p)).toBeCloseTo(0.5, 1);
+    expect(p.state).toBe('lit');
+    const ev = run(s, 11);
+    expect(p.state).toBe('out');
+    expect(fireLeft(s, p)).toBe(0);
+    expect(fires(ev)).toEqual([expect.objectContaining({ lit: false, why: 'burnt out' })]);
+    // (Its pot still cools slowly after: warm, not cold at once.)
+    expect(p.warmth!).toBeGreaterThan(0.6);
+  });
+
+  it('a lit torch brought near lights it, and near keeps it full; taken away, it burns down; back, full again', () => {
+    const s = quick(20);
+    const pot = thing(s, 'cauldron');
+    const torch = thing(s, 'torch');
+    run(s, 21);
+    expect(pot.state).toBe('out');
+    setState(torch, 'lit');
+    const ev = cmd(s, { type: 'move', id: torch.id, x: pot.x + 11, z: pot.z!, onto: FLOOR });
+    expect(apart(torch, pot)).toBeLessThanOrEqual(s.critters[0].genome.heat.lightsWithin);
+    ev.push(...run(s, 1));
+    expect(pot.state).toBe('lit');
+    expect(fires(ev)).toEqual([expect.objectContaining({ lit: true })]);
+    run(s, 30);
+    expect(fireLeft(s, pot)).toBeGreaterThan(0.99);
+    cmd(s, { type: 'move', id: torch.id, x: 60, z: 130, onto: FLOOR });
+    run(s, 10);
+    expect(fireLeft(s, pot)).toBeCloseTo(0.5, 1);
+    cmd(s, { type: 'move', id: torch.id, x: pot.x + 11, z: pot.z!, onto: FLOOR });
+    run(s, 1);
+    expect(fireLeft(s, pot)).toBeGreaterThan(0.99);
+  });
+
+  it('a pour douses it (why: doused); with the lit torch still near, it stays out until the torch goes and comes back', () => {
+    const s = quick(600);
+    const pot = thing(s, 'cauldron');
+    const torch = thing(s, 'torch');
+    setState(torch, 'lit');
+    cmd(s, { type: 'move', id: torch.id, x: pot.x + 11, z: pot.z!, onto: FLOOR });
+    run(s, 1);
+    const can = thing(s, 'can');
+    can.state = 'full';
+    const ev = cmd(s, { type: 'water', x: pot.x, z: pot.z! });
+    expect(pot.state).toBe('out');
+    expect(torch.state).toBe('lit');
+    expect(fires(ev)).toEqual([expect.objectContaining({ lit: false, why: 'doused' })]);
+    run(s, 5);
+    expect(pot.state).toBe('out');
+    cmd(s, { type: 'move', id: torch.id, x: 60, z: 130, onto: FLOOR });
+    run(s, 1);
+    cmd(s, { type: 'move', id: torch.id, x: pot.x + 11, z: pot.z!, onto: FLOOR });
+    run(s, 1);
+    expect(pot.state).toBe('lit');
+  });
+
+  it('the turning fan\'s wind blows it out (why: blown out), and it can\'t be lit under it', () => {
+    const s = quick(600);
+    const pot = thing(s, 'cauldron');
+    const fan = thing(s, 'fan');
+    fan.x = pot.x;
+    fan.homeX = pot.x;
+    fan.z = pot.z;
+    setState(fan, 'on');
+    const ev = run(s, 1);
+    expect(pot.state).toBe('out');
+    expect(fires(ev)).toEqual([expect.objectContaining({ lit: false, why: 'blown out' })]);
+    // (Off, it can be lit again by a lit torch brought near.)
+    setState(fan, 'off');
+    const torch = thing(s, 'torch');
+    setState(torch, 'lit');
+    cmd(s, { type: 'move', id: torch.id, x: pot.x + 11, z: pot.z!, onto: FLOOR });
+    run(s, 1);
+    expect(pot.state).toBe('lit');
+  });
+
+  it('an old Hearth: the torch at either old post moves to the stone, one carried elsewhere stays; a lit cauldron gets a full fire', () => {
+    for (const post of OLD_TORCH_POSTS) {
+      const s = hearth();
+      const torch = thing(s, 'torch');
+      torch.x = post.x;
+      torch.z = post.z;
+      torch.homeX = post.x;
+      torch.homeZ = post.z;
+      s.wallSpots![0] = post.x;
+      const pot = thing(s, 'cauldron');
+      delete pot.burnsOutAt;
+      s.tick = 5000;
+      const back = deserialize(serialize(s));
+      const t = thing(back, 'torch');
+      expect({ x: t.x, z: t.z, on: t.on }).toEqual({ ...torchSpot(), on: WALL_SPOT });
+      expect(back.wallSpots![0]).toBe(torchSpot().x);
+      expect(fireLeft(back, thing(back, 'cauldron'))).toBe(1);
+      expect(thing(back, 'cauldron').burnsOutAt).toBe(5000 + 600 * T);
+    }
+    const s = hearth();
+    const torch = thing(s, 'torch');
+    cmd(s, { type: 'move', id: torch.id, x: 60, z: 130, onto: FLOOR });
+    const back = deserialize(serialize(s));
+    expect({ x: thing(back, 'torch').x, z: thing(back, 'torch').z }).toEqual({ x: torch.x, z: torch.z });
+  });
+});
+
+describe('GF: the can waters what it lands on (the coordinator, 11/29)', () => {
+  it('poured on the houseplant, it waters it as the urn does (`plantWaterSec`), and the event names it', () => {
+    const s = hearth();
+    away(s);
+    const can = thing(s, 'can');
+    can.state = 'full';
+    const plant = thing(s, 'plant');
+    expect(s.plant.wateredUntil).toBeLessThan(s.tick);
+    const ev = cmd(s, { type: 'water', x: plant.x, z: plant.z! });
+    const p = ev.find((e) => e.type === 'poured') as { wet: boolean; watered: number[]; puddle: boolean };
+    expect(p).toMatchObject({ wet: true, puddle: false });
+    expect(p.watered).toContain(plant.id);
+    expect(s.plant.wateredUntil - s.tick).toBe(s.critters[0].genome.world.plantWaterSec * T - 1);
+    // (Poured on the bare ground, nothing took water.)
+    const ev2 = cmd(s, { type: 'water', x: 120, z: 150 });
+    expect(ev2.find((e) => e.type === 'poured')).toMatchObject({ wet: false, watered: [], puddle: true });
+  });
+
+  it('a pour on a flower pot reaches a growing plant there; a potted dayflower takes none (it keeps without water)', () => {
+    const s = hearth();
+    away(s);
+    for (const o of s.objects) if (o.life && (o.life.of === 'tomato' || o.life.of === 'dayflower')) retire(s, o);
+    const pot = thing(s, 'pot');
+    const can = thing(s, 'can');
+    can.state = 'full';
+    // (Nothing takes root in a pot yet, `canRoot`: a planted thing stood at the pot's spot stands in for one.)
+    const grown = bringOut(s, fromPool(s, TOMATO.thing)!, pot.x, pot.z!, { of: TOMATO.id, phase: 'sprout', sec: 0, wet: 0, grown: 0 }, 'sprout');
+    const ev = cmd(s, { type: 'water', x: pot.x, z: pot.z! });
+    expect((ev.find((e) => e.type === 'poured') as { watered: number[] }).watered).toContain(grown.id);
+    expect(grown.life!.wet).toBeCloseTo(1, 3);
+    retire(s, grown);
+    setState(pot, 'flower');
+    const ev2 = cmd(s, { type: 'water', x: pot.x, z: pot.z! });
+    expect((ev2.find((e) => e.type === 'poured') as { watered: number[] }).watered).not.toContain(pot.id);
   });
 });

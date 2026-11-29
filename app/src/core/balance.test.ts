@@ -42,6 +42,8 @@ const NOT_FEELINGS = [
   'world.fruitFallSide', 'world.fruitRipeSec', 'world.fruitRotSec', 'heat.fountainWater',
   // (GF step C: how long a fallen fruit is rotten before it is gone.)
   'world.fruitRottenSec',
+  // (GF: how long the cauldron's fire burns on its own: a time, not a feeling.)
+  'heat.cauldronBurnSec',
   // (11/22: how fast a warm thing or the bed warms a cold body and how far, how the cauldron heats and cools, and how far
   // each light widens its sight: temperature and sight, not a feeling. Warm bread's comfort is read: balance.ts.)
   'heat.warmPerSec', 'heat.warmFull', 'heat.warmUpTo', 'heat.bedBlanket', 'heat.cauldronHeatSec', 'heat.cauldronCoolHalfSec',

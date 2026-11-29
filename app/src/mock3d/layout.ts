@@ -9,7 +9,7 @@
 // spans the same width and sits behind the fence. Its spots below are written at the first size and mapped by `gx`/`gz`.)
 // y is height above the ground. A critter is about 12 high and 12 across.
 
-import { COURT, DECKS, FENCE, LEVELS, SLIDE, TORCH_POST, WHIMSY as CORE_WHIMSY, polar } from '../core/hearth.ts';
+import { COURT, DECKS, FENCE, LEVELS, SLIDE, TORCH_STONE, WHIMSY as CORE_WHIMSY, polar, torchSpot } from '../core/hearth.ts';
 import { ROOMS } from '../core/world.ts';
 
 // The Garden's spots (PLACE, gx, gz, the beds, the mound, the bench and the rest) are rules data now, shared with the game
@@ -74,9 +74,10 @@ const gameSpot = (kind: string): { x: number; z: number } => {
 
 /** Today's things in their new spots: where the game has them, at the height the mock-up shows. */
 export const HEARTH_THINGS: readonly Spot[] = [
-  // The fire ring, at the middle: the cauldron hangs over it on a tripod; the torch on its post at the ring's edge.
+  // The fire ring, at the middle: the cauldron hangs over it on a tripod. GF: the torch on top of the front-right
+  // standing stone (core/hearth.ts TORCH_STONE), in its bracket.
   { kind: 'cauldron', ...gameSpot('cauldron'), y: 0, on: true },
-  { kind: 'torch', ...gameSpot('torch'), y: TORCH_POST.high, on: true },
+  { kind: 'torch', ...torchSpot(), y: TORCH_STONE.high, on: true },
   // Pantry, on the ground (right), and the soup by the fire.
   { kind: 'soup', ...gameSpot('soup'), y: 0 },
   { kind: 'urn', ...gameSpot('urn'), y: 0 },

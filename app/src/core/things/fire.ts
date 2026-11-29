@@ -2,10 +2,13 @@
 //
 // Rob lights the torch with its button; nothing else lights it. A lit torch lights a candle that comes within
 // `lightsWithin` steps of it along the room (once, as it comes close: blown out with the torch still there, the candle
-// stays out until the torch goes and comes back), and keeps the cauldron lit while it stays that close. The cauldron
-// fills an empty soup bowl standing beside it, and never runs out: hot soup while it is lit, cold while it is not.
+// stays out until the torch goes and comes back). The cauldron's fire (GF, Rob 11/29: "torch: ... it should light the fire
+// under the cauldron, and that fire should go out over time. the fire can be doused by water or air"): a lit torch coming
+// that close lights it, the same way; lit, it burns `heat.cauldronBurnSec` on its own and goes out, and a lit torch that
+// stays close keeps it at full. A pour from the can (living/can.ts) or the turning fan's wind (fan.ts `fanBlowsOn`) puts
+// it out. The cauldron fills an empty soup bowl standing beside it, and never runs out: hot soup while it is lit, cold while it is not.
 // Since 11/22 (Rob: "the cauldron should stay warm for quite a while") it has a warmth of its own: it heats while lit and
-// cools slowly once the torch goes, and its soup, its heat and its look follow that warmth, not the fire. HC (Rob, 11/23):
+// cools slowly once its fire is out, and its soup, its heat and its look follow that warmth, not the fire. HC (Rob, 11/23):
 // left alone it settles at tepid, not cold; the turning fan chills it as the torch heats it; and the bowl fills in your
 // hand, held by it.
 
@@ -16,7 +19,7 @@ import { secToTicks } from '../base.ts';
 import { MIDDLE, cauldronSoup, cauldronWarmth, potRest } from '../heat.ts';
 import { setState, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
-import { fanOf, fanTurning } from './fan.ts';
+import { fanBlowsOn, fanOf, fanTurning } from './fan.ts';
 
 /** A held bowl is swapped for fresh once its soup is this far from the pot's (HC). */
 const STALE_BY = 0.15;
@@ -33,6 +36,31 @@ export function fanNear(s: SimState, o: WorldObject): boolean {
   return !!fan && fan.present && fanTurning(fan) && apart(fan, o) <= worldGenome(s).heat.fanChillsWithin;
 }
 
+/**
+ * How much of the cauldron's fire is left (GF, Rob 11/29): 0 when it is out, 1 when fresh (just lit, or the lit torch
+ * near), falling evenly over `heat.cauldronBurnSec` as it burns. The page sizes the flames from it.
+ */
+export function fireLeft(s: SimState, o: WorldObject): number {
+  if (o.kind !== 'cauldron' || o.state !== 'lit') return 0;
+  const burn = secToTicks(worldGenome(s).heat.cauldronBurnSec);
+  if (typeof o.burnsOutAt !== 'number' || burn <= 0) return 1;
+  return Math.max(0, Math.min(1, (o.burnsOutAt - s.tick) / burn));
+}
+
+/** The cauldron's fire lit, or kept, at full: it burns `cauldronBurnSec` from now (GF). */
+export function lightCauldron(s: SimState, o: WorldObject): void {
+  setState(o, 'lit');
+  o.burnsOutAt = s.tick + secToTicks(worldGenome(s).heat.cauldronBurnSec);
+}
+
+/** The cauldron's fire goes out (GF): it burnt down, a pour doused it, or the fan's wind blew it out. */
+export function putOutCauldron(s: SimState, o: WorldObject, why: 'burnt out' | 'doused' | 'blown out', ev: SimEvent[]): void {
+  if (o.state !== 'lit') return;
+  setState(o, 'out');
+  delete o.burnsOutAt;
+  ev.push({ type: 'fire', tick: s.tick, kind: o.kind, lit: false, why });
+}
+
 /** Rob lights the torch, or puts it out (its button). */
 export function toggleTorch(s: SimState, o: WorldObject, ev: SimEvent[]): void {
   setState(o, o.state === 'lit' ? 'out' : 'lit');
@@ -40,7 +68,7 @@ export function toggleTorch(s: SimState, o: WorldObject, ev: SimEvent[]): void {
   ev.push({ type: 'toggled', tick: s.tick, kind: o.kind, state: o.state });
 }
 
-/** One tick of fire: candles lit as the torch comes close, the cauldron lit while it stays, the bowl filled. */
+/** One tick of fire: candles and the cauldron lit as the torch comes close, the cauldron burning down, the bowl filled. */
 export function tickFire(s: SimState, ev: SimEvent[]): void {
   const h = worldGenome(s).heat;
   for (const o of s.objects) {
@@ -57,11 +85,21 @@ export function tickFire(s: SimState, ev: SimEvent[]): void {
       if (near) o.byFire = true;
       else delete o.byFire;
     } else if (o.kind === 'cauldron') {
-      const lit = torchNear(s, o);
-      if (lit !== (o.state === 'lit')) {
-        setState(o, lit ? 'lit' : 'out');
-        ev.push({ type: 'fire', tick: s.tick, kind: o.kind, lit });
+      // (GF, Rob 11/29: lit as the torch comes close, kept at full while it stays, burnt down `cauldronBurnSec` after it
+      // goes; the turning fan's wind blows it out, and it can't be lit under it.)
+      const near = torchNear(s, o);
+      const blown = fanBlowsOn(s, o);
+      // (A fire lit before it burnt down, in a save from before GF, is full.)
+      if (o.state === 'lit' && (near || typeof o.burnsOutAt !== 'number')) lightCauldron(s, o);
+      if (o.state === 'lit' && fireLeft(s, o) <= 0) putOutCauldron(s, o, 'burnt out', ev);
+      if (o.state === 'lit' && blown) putOutCauldron(s, o, 'blown out', ev);
+      if (near && !o.byFire && !blown && o.state !== 'lit') {
+        lightCauldron(s, o);
+        ev.push({ type: 'fire', tick: s.tick, kind: o.kind, lit: true });
       }
+      if (near) o.byFire = true;
+      else delete o.byFire;
+      const lit = o.state === 'lit';
       // (11/22: its own warmth. Lit, it heats from tepid to full in `cauldronHeatSec`; under the turning fan it chills to
       // its coldest as fast (HC); both, it stays. Neither, the gap to tepid halves every `cauldronCoolHalfSec`, and a
       // sliver is tepid.)

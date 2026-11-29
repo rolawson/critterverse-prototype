@@ -555,12 +555,12 @@ export const GARDEN_THINGS = {
   /**
    * GF: poured (let go full), it waters the plants within `WETNESS.wetsWithin`, cools a critter within `pourWithin` (by as
    * much as a cold drink of the fountain's water does: heat.ts `foodHeat`), and puts out a lit torch, a lit candle or the
-   * cauldron's fire (its torch) within `pourWithin`; none of those, it runs out onto the ground. GF step C (Rob 11/29,
-   * note 4): a full can holds `pours` pours, one each time it is poured (the page's hold to pour sends `water`); filled at
+   * cauldron's fire (its own, GF) within `pourWithin`; none of those, it runs out onto the ground. GF step C (Rob 11/29,
+   * note 4): a full can holds `pours` pours (6, GF, Rob 11/29: "double the water can's capacity"; was 3), one each time it is poured (the page's hold to pour sends `water`); filled at
    * the fountain or the barrel, it has all of them again. Poured within `BOWL.catchWithin` of the fishbowl, it tops the
    * bowl up, as its button does. Let go, it just sets down.
    */
-  can: { fillSec: 10, fillWithin: 10, fillFrom: [{ x: WHIMSY.rainBarrel.x, z: WHIMSY.rainBarrel.z }] as readonly Spot[], pourWithin: 6, pours: 3 },
+  can: { fillSec: 10, fillWithin: 10, fillFrom: [{ x: WHIMSY.rainBarrel.x, z: WHIMSY.rainBarrel.z }] as readonly Spot[], pourWithin: 6, pours: 6 },
   /**
    * GF: the gate in the fence. A critter pushing it while it is shut (not locked) pushes it open, and that is a little fun
    * (`pushFun`, boredom down: so it can learn the push, as it learns any push). Locked, the latch is up out of its reach.

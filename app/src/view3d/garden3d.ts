@@ -116,6 +116,8 @@ function roughnessOf(key: string): number {
   if (key.endsWith('/ripe')) return 0.25;
   if (key.endsWith('/overripe')) return 0.7;
   if (key.endsWith('/unripe')) return 0.95;
+  // (GF step C: wet soil is told by lightness only, never a shine.)
+  if (key.startsWith('soil/')) return 0.97;
   return 0.82;
 }
 
@@ -181,6 +183,31 @@ const UP = new Vector3(0, 1, 0);
 function at(x: number, y: number, z: number, turn: number, size: number): Matrix4 {
   q.setFromAxisAngle(UP, turn);
   return m4.compose(v.set(x, y, z), q, sc.set(size, size, size));
+}
+/**
+ * GF step C (Rob 11/29: "I also need to visually see that a plant is receiving water"): a plant the rules just watered
+ * perks up: its leaves lift a little, for `PERK_SEC`. room3d.ts calls `notePerk` for each plant a pour wet.
+ */
+const perkedAt = new Map<number, number>();
+const PERK_SEC = 1.8;
+export function notePerk(id: number, time: number): void {
+  perkedAt.set(id, time);
+}
+/** How perked a plant is now, 0 to 1: up quickly, then easing back down (things3d.ts's houseplant perks by it too). */
+export function perkOf(id: number, time: number): number {
+  const at = perkedAt.get(id);
+  if (at === undefined) return 0;
+  const since = time - at;
+  if (since < 0 || since >= PERK_SEC) {
+    if (since >= PERK_SEC) perkedAt.delete(id);
+    return 0;
+  }
+  return Math.min(1, since / 0.3) * Math.min(1, (PERK_SEC - since) / (PERK_SEC - 0.7));
+}
+const perkScale = new Vector3();
+/** A plant's place drawn perked: stretched up a little and drawn in at the sides, so its leaves stand higher. */
+function perked(m: Matrix4, p: number): Matrix4 {
+  return p > 0 ? m.scale(perkScale.set(1 - 0.05 * p, 1 + 0.12 * p, 1 - 0.05 * p)) : m;
 }
 /** A small steady turn for a thing, by its id, so a row isn't all alike. */
 const turnOf = (id: number): number => ((id * 2.399963) % (Math.PI * 2)) - Math.PI;
@@ -261,39 +288,42 @@ function stemOf(s: SimState, o: Thing): { plant: Thing; size: number } | null {
   return { plant, size: plantLook(s, plant).size };
 }
 
-const tomatoPlant = instanced((self, s, o) => {
+const tomatoPlant = instanced((self, s, o, time) => {
   const { kind, look: name, size } = plantLook(s, o);
   const g = self.group;
   const y = ground(o);
-  const l = put(g.parent, `${kind}/${name}`, () => livePlant(kind, name), at(g.position.x, g.position.y + y, g.position.z, turnOf(o.id), size));
+  const l = put(g.parent, `${kind}/${name}`, () => livePlant(kind, name), perked(at(g.position.x, g.position.y + y, g.position.z, turnOf(o.id), size), perkOf(o.id, time)));
   self.top = l.top * size + y;
   self.half = Math.min(1.6, l.half * size * 0.8);
   wetSoil(g.parent, g.position, o, y);
 });
 
-const dayflowerPlant = instanced((self, s, o) => {
+const dayflowerPlant = instanced((self, s, o, time) => {
   const { kind, look: name, size } = plantLook(s, o);
   const g = self.group;
   const y = ground(o);
   // (In flower and after, it faces the light, the upper left, as every one of them does: no turn of its own.)
   const faces = name === 'flower-bare' || name.startsWith('seedhead') || name === 'stalk' || name === 'bud';
-  const l = put(g.parent, `${kind}/${name}`, () => livePlant(kind, name), at(g.position.x, g.position.y + y, g.position.z, faces ? 0 : turnOf(o.id) * 0.2, size));
+  const l = put(g.parent, `${kind}/${name}`, () => livePlant(kind, name), perked(at(g.position.x, g.position.y + y, g.position.z, faces ? 0 : turnOf(o.id) * 0.2, size), perkOf(o.id, time)));
   self.top = l.top * size + y;
   self.half = Math.min(1.2, l.half * size * 0.6);
   wetSoil(g.parent, g.position, o, y);
 });
 
-/** The soil round a planted spot, darker the wetter it is (lightness, not colour: watering shows). */
+/**
+ * The soil round a planted spot, a little darker the wetter it is (lightness, not colour: watering shows). GF step C (Rob
+ * 11/29: "it looks like i'm spilling water into a puddle"): dry it is the bed's own soil, wet only somewhat darker, matte.
+ */
 function wetSoil(parent: Object3D | null, p: Vector3, o: Thing, y: number): void {
   const wet = o.life?.wet;
   if (wet === undefined) return;
-  const k = 1.35 - 0.75 * Math.min(1, Math.max(0, wet));
+  const k = 1.03 - 0.25 * Math.min(1, Math.max(0, wet));
   tint.setRGB(k, k, k);
   put(parent, 'soil/wet', soilDisc, at(p.x, p.y + y + 0.012, p.z, 0, 1), tint);
 }
 const tint = new Color();
 function soilDisc(): Object3D {
-  const g = new LatheGeometry([new Vector2(0, 0.06), new Vector2(2.4, 0.03), new Vector2(3.0, 0)].map((p) => p.multiplyScalar(RU)), 18);
+  const g = new LatheGeometry([new Vector2(0, 0.04), new Vector2(1.7, 0.025), new Vector2(2.3, 0)].map((p) => p.multiplyScalar(RU)), 18);
   return new Mesh(g, new MeshStandardMaterial({ color: '#7a5638' }));
 }
 
@@ -797,6 +827,12 @@ const POUR_SEC = 1.5;
 export function notePour(time: number): void {
   pouredAt = time;
 }
+/** GF step C (Rob 11/29: "the empty watering can isn't working because it's empty"): held still over something empty, it tips, gives two dry shakes and rights itself, in `DRY_SEC`; nothing comes out. */
+let driedAt = -1e9;
+const DRY_SEC = 1.0;
+export function noteDry(time: number): void {
+  driedAt = time;
+}
 /** Where the can's water comes out (room units, the can's own frame before it turns): the rose's face. */
 const ROSE = new Vector3(7.1, 6.9, 0);
 /** The can's foot at its spout's side, which it tips over (room units). */
@@ -832,25 +868,37 @@ const can = (): Thing3D => {
   const line = new Mesh(new TorusGeometry(2.47 * RU, 0.13 * RU, 6, 32), lineMat);
   line.rotation.x = Math.PI / 2;
   tilt.add(line);
-  // GF step C (note 4): its pours left, as three small marks up each side, one over another (bottom first): a pour left is
-  // a dark filled dot in its pale ring, a pour used is the ring alone, empty. Read by how many are filled, not by colour.
+  // GF step C (note 4): its pours left, as small marks on each side (the same on both, so it reads from either), a mark
+  // for every pour the rules give a full can: up to three in a column, more in two columns of rows, bottom row first,
+  // back then front. A pour left is a dark filled dot in its pale ring, a pour used is the ring alone, empty. Read by how
+  // many are filled, not by colour.
   const markRing = new TorusGeometry(0.34 * RU, 0.07 * RU, 6, 18);
   const markDot = new SphereGeometry(0.28 * RU, 10, 6);
   markDot.scale(1, 1, 0.45);
   const markRingMat = new MeshStandardMaterial({ color: '#eef6fa', roughness: 0.35, emissive: new Color('#bcd8e4'), emissiveIntensity: 0.3 });
   const markDotMat = new MeshStandardMaterial({ color: '#2f4f63', roughness: 0.5 });
   const dots: Mesh[] = [];
+  const marks = GARDEN_THINGS.can.pours;
+  const cols = marks > 3 ? 2 : 1;
+  const rows = Math.ceil(marks / cols);
+  // (The rows fit between the can's foot and its shoulder, 1.35 to 3.25 up, however many there are.)
+  const rowStep = rows > 1 ? Math.min(0.95, 1.9 / (rows - 1)) : 0;
+  const BODY_R = 2.45;
   for (const side of [-1, 1]) {
-    for (let i = 0; i < GARDEN_THINGS.can.pours; i++) {
-      const y = (1.35 + i * 0.95) * RU;
-      const z = side * 2.43 * RU;
-      const ring = new Mesh(markRing, markRingMat);
-      ring.position.set(0, y, z);
-      tilt.add(ring);
-      const dot = new Mesh(markDot, markDotMat);
-      dot.position.set(0, y, z);
-      tilt.add(dot);
-      dots.push(dot);
+    for (let i = 0; i < marks; i++) {
+      const row = Math.floor(i / cols);
+      const col = i % cols;
+      const x = cols > 1 ? (col - (cols - 1) / 2) * 0.95 : 0;
+      const y = (1.35 + row * rowStep) * RU;
+      // (On the round of the body, turned to lie flat on it.)
+      const z = side * Math.sqrt(BODY_R * BODY_R - x * x) * RU;
+      const face = Math.atan2(x, side * Math.sqrt(BODY_R * BODY_R - x * x));
+      for (const m of [new Mesh(markRing, markRingMat), new Mesh(markDot, markDotMat)]) {
+        m.position.set(x * RU, y, z);
+        m.rotation.y = face;
+        tilt.add(m);
+        if (m.material === markDotMat) dots.push(m);
+      }
     }
   }
   // The drops, while it pours.
@@ -883,12 +931,16 @@ const can = (): Thing3D => {
       const left = full ? canPours(s, o) : 0;
       line.position.y = (0.75 + 2.75 * (full ? left / most : k)) * RU;
       dots.forEach((d, i) => {
-        d.visible = i % most < left;
+        d.visible = i % marks < left;
       });
       // Pouring: tipped forward, then righted, the drops falling from the rose to the ground under it.
       const since = time - pouredAt;
       const pouring = since >= 0 && since < POUR_SEC;
-      const lean = pouring ? TIP * Math.min(1, since / 0.25, (POUR_SEC - since) / 0.3) : 0;
+      // Empty and held over something (GF step C): tipped a little less, two quick shakes along its spout, no water.
+      const dry = time - driedAt;
+      const drying = !pouring && dry >= 0 && dry < DRY_SEC;
+      const shake = drying && dry > 0.2 && dry < 0.8 ? 0.16 * Math.sin(((dry - 0.2) / 0.6) * Math.PI * 4) : 0;
+      const lean = pouring ? TIP * Math.min(1, since / 0.25, (POUR_SEC - since) / 0.3) : drying ? TIP * 0.8 * Math.min(1, dry / 0.2, (DRY_SEC - dry) / 0.2) + shake : 0;
       pivot.rotation.z = -lean;
       pivot.updateMatrixWorld(true);
       rose.copy(ROSE).multiplyScalar(RU).applyMatrix4(tilt.matrix).applyMatrix4(pivot.matrix);

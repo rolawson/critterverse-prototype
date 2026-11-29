@@ -26,7 +26,8 @@ import { BED_TOP, FLOOR_Y, PX_PER_UNIT, TRAMPOLINE_TOP, pxToRoom, roomToPx, view
 import { COURT, DECKS, FENCE, inArc, slideDistance } from '../core/hearth.ts';
 import { chuteY, DECK_SURF } from '../mock3d/hearth.ts';
 import { buildHearthScenery } from './hearth3d.ts';
-import { BASKET_DRAWS, BOWL_AT, BOWL_TARGET, LIVING_SHAPES, basketNest, beginGarden, buildBowl, endGarden, groundUnder, notePour } from './garden3d.ts';
+import { fireLeft } from '../core/things/fire.ts';
+import { BASKET_DRAWS, BOWL_AT, BOWL_TARGET, LIVING_SHAPES, basketNest, beginGarden, buildBowl, endGarden, groundUnder, noteDry, notePerk, notePour } from './garden3d.ts';
 import { makeSplashes } from './pour3d.ts';
 import { gongLook, noteRang } from './gong3d.ts';
 import { LOUDS } from '../core/louds.ts';
@@ -170,6 +171,8 @@ export interface Room3D {
   gongMove: { id: number; x: number; z: number; fits: boolean } | null;
   /** GF: what the rules just said (the can poured: the can tips, a puddle, a cool puff, steam off a fire put out). */
   heard(events: readonly SimEvent[]): void;
+  /** GF step C: the empty can (its id) held still over something: it tips and shakes dry, an outlined drop over it. */
+  dry(id: number): void;
   /** A piece in move mode: it is drawn lifted a little, and what is on a shelf with it. */
   raised: 'stoop' | 'ladder' | 'lowShelf' | 'highShelf' | null;
   /** The pieces of the room (and the floating platform) that have a Move button, each as the line a finger has to be near. */
@@ -281,6 +284,7 @@ export function buildRoom(s: SimState): Room3D {
   const splashes = makeSplashes();
   group.add(splashes.group);
   let news: SimEvent[] = [];
+  let dried: number | null = null;
 
   if (!hearthy) {
   // The base: a thick slab the room stands on, with a pale lip that shows as a border round the tiles.
@@ -541,46 +545,14 @@ export function buildRoom(s: SimState): Room3D {
   const spotY = WALL_SPOT_HEIGHT * RU;
   const ring = new TorusGeometry(0.26, 0.035, 8, 20);
   geometries.push(ring);
-  /** HH: a wall spot out in the room (the Hearth's torch post): where it stands and how high it holds the torch (units). */
+  /** HH: a wall spot out in the room (GF: the Hearth's torch, on its standing stone): where it stands and how high it holds the torch (units). */
   const postOf = (i: number, now: SimState): { x: number; z: number; top: number } | null => {
     const at = room.wallSpotsAt?.[i];
     const x = (now.wallSpots ?? room.wallSpots ?? [])[i];
     return at && typeof x === 'number' ? { x: X(x), z: Z(at.z), top: at.height * RU } : null;
   };
-  const posts: Group[] = [];
-  if (hearthy) {
-    // The torch's wall spot is a post by the fire ring (Rob's courtyard has no walls): a lashed pole on a stone footing,
-    // an iron ring on its top that the torch stands in.
-    const pole = matte('#7a5a40', 0.9);
-    const footing = matte('#b2a999', 0.92);
-    (room.wallSpots ?? []).forEach((_, i) => {
-      const p = postOf(i, s);
-      if (!p) return;
-      const post = new Group();
-      const g = new CylinderGeometry(0.12, 0.16, p.top, 10);
-      g.translate(0, p.top / 2, 0);
-      geometries.push(g);
-      const m = new Mesh(g, pole);
-      m.castShadow = m.receiveShadow = true;
-      post.add(m);
-      const fg = new CylinderGeometry(0.3, 0.38, 0.22, 12);
-      fg.translate(0, 0.11, 0);
-      geometries.push(fg);
-      const f = new Mesh(fg, footing);
-      f.castShadow = f.receiveShadow = true;
-      post.add(f);
-      const hoop = new Mesh(ring, iron);
-      hoop.rotation.x = Math.PI / 2;
-      hoop.position.y = p.top;
-      hoop.castShadow = true;
-      post.add(hoop);
-      // (Two lashings of rope round the pole.)
-      for (const y of [p.top * 0.35, p.top * 0.8]) box(post, matte('#d2b98c'), 0, y, 0, 0.3, 0.06, 0.3);
-      post.position.set(p.x, 0, p.z);
-      posts[i] = post;
-      group.add(post);
-    });
-  }
+  // (GF: the Hearth's torch stands in an iron bracket on top of its standing stone, drawn with the stone in the
+  // scenery, mock3d/hearth.ts; its wall spot is only the ring a carried torch lands in, `postOf`.)
   for (const at of hearthy ? [] : (room.wallSpots ?? [])) {
     const spot = new Group();
     spot.position.set(X(at), spotY, 0);
@@ -1095,7 +1067,10 @@ export function buildRoom(s: SimState): Room3D {
     bowlMove: null,
     gongMove: null,
     heard(events) {
-      for (const e of events) if (e.type === 'poured' || e.type === 'rang') news.push(e);
+      for (const e of events) if (e.type === 'poured' || e.type === 'rang' || e.type === 'fire') news.push(e);
+    },
+    dry(id) {
+      dried = id;
     },
     update(s: SimState, time: number, dt: number, yaw: number): void {
       const ease = Math.min(1, dt * 10);
@@ -1125,11 +1100,6 @@ export function buildRoom(s: SimState): Room3D {
           rail(leans, run);
         }
       }
-
-      posts.forEach((post, i) => {
-        const p = postOf(i, s);
-        if (p) post.position.set(p.x, 0, p.z);
-      });
 
       // The things.
       spread(s);
@@ -1405,6 +1375,11 @@ export function buildRoom(s: SimState): Room3D {
         landing.scale.setScalar(Math.max(0.3, land.r));
       }
       showTogether(s, time);
+      // GF: the fire ring's own flames by the cauldron's fire left (core/things/fire.ts).
+      if (scenery) {
+        const pot = s.objects.find((o) => o.kind === 'cauldron' && o.present);
+        scenery.fire(pot ? fireLeft(s, pot) : 0, time);
+      }
       // GF: the can's pour, heard since the last picture: it tips (garden3d.ts), and what the water did.
       for (const e of news) {
         if (e.type === 'rang') {
@@ -1414,19 +1389,47 @@ export function buildRoom(s: SimState): Room3D {
           if (t) splashes.ring(t.x, 0, t.z, t.r, t.r + LOUDS.gong.reach * RU, time);
           continue;
         }
+        if (e.type === 'fire') {
+          // GF: the cauldron's fire gone out: steam where a pour doused it, a thin wisp of smoke where it burnt down or the
+          // fan blew it out.
+          if (e.lit || e.kind !== 'cauldron' || !e.why) continue;
+          const pot = s.objects.find((o) => o.kind === 'cauldron' && o.present);
+          const t = pot ? spots.get(pot.id) : undefined;
+          if (!t) continue;
+          if (e.why === 'doused') splashes.puff(t.x, t.foot + 0.25, t.z, time, true);
+          // (From the fire's front edge, past the pot's belly, so it shows from the usual views.)
+          else splashes.smoke(t.x, t.foot + 0.3, t.z + 0.7, time);
+          continue;
+        }
         if (e.type !== 'poured') continue;
         notePour(time);
+        // GF step C (Rob 11/29: "visually see that a plant is receiving water"): each plant the pour wet (the rules' own
+        // reach, `WETNESS.wetsWithin`) perks up, and a filled drop sinks into it.
+        // (The rules name what took water, `watered`: the beds' plants and the Hearth's houseplant.)
+        for (const id of e.watered ?? []) {
+          notePerk(id, time);
+          const t = spots.get(id);
+          if (t) splashes.waterDrop(t.x, t.top, t.z, time, true);
+        }
         if (e.puddle) splashes.puddle(X(e.x), 0, Z(e.z), time);
         for (const id of e.cooled) {
           const live = lives.get(id);
           if (live) splashes.puff(live.at.x, live.at.y, live.at.z, time);
         }
         for (const id of e.doused) {
+          // (The cauldron's own steam comes with its `fire` event, above.)
+          if (s.objects.find((o) => o.id === id)?.kind === 'cauldron') continue;
           const t = spots.get(id);
           if (t) splashes.puff(t.x, t.top, t.z, time, true);
         }
       }
       news = [];
+      if (dried !== null) {
+        noteDry(time);
+        const t = spots.get(dried);
+        if (t) splashes.waterDrop(t.x, t.top + 0.15, t.z, time, false);
+        dried = null;
+      }
       splashes.update(time);
       for (const [id, live] of lives) {
         if (here.has(id)) continue;
@@ -1515,7 +1518,7 @@ export function buildRoom(s: SimState): Room3D {
         const y = high.y0 * RU + deckTop;
         out.push({ on: HIGH_SHELF, a: { x: 0, y, z: 0 }, b: { x: width, y, z: 0 }, half: 0, foot: y, wall: false, area: (x, z) => inArc(high, pxToRoom(x * PX), roomZ(z)) });
       }
-      // HH: the torch's post: its ring, out in the courtyard.
+      // HH: the torch's spot: its ring, out in the courtyard (GF: on top of its standing stone).
       if (hearthy) {
         (now.wallSpots ?? []).forEach((_, i) => {
           const p = postOf(i, now);

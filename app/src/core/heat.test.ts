@@ -1,5 +1,6 @@
 // H1, hot and cold (11/21): each done-when check of TE1 to TE8, TE15 to TE17 and TR1 to TR5, on HQ's defaults.
 
+import { fireLeft } from './things/fire.ts';
 import { describe, expect, it } from 'vitest';
 import { exertionHeat } from './body.ts';
 import { tickChemistry } from './chemistry.ts';
@@ -197,7 +198,7 @@ describe('H1, TE6: food carries its temperature', () => {
 });
 
 describe('H1, TE7 and TE8: the torch and the cauldron', () => {
-  it('Rob lights the torch; on the first wall spot it lights the candle; on the second, the cauldron, which goes out when the torch goes', () => {
+  it('Rob lights the torch; on the first wall spot it lights the candle; on the second, the cauldron, whose fire burns on when the torch goes (GF)', () => {
     const s = full();
     const torch = thing(s, 'torch');
     const candle = thing(s, 'candle');
@@ -217,7 +218,9 @@ describe('H1, TE7 and TE8: the torch and the cauldron', () => {
     expect(pot.state).toBe('lit');
     step(s, [{ type: 'move', id: torch.id, x: 40 }]);
     run(s, 2);
-    expect(pot.state).toBe('out');
+    // (GF, Rob 11/29: "that fire should go out over time": it burns on by itself, burning down, `cauldronBurnSec`.)
+    expect(pot.state).toBe('lit');
+    expect(fireLeft(s, pot)).toBeLessThan(1);
   });
 
   it('a critter never carries the torch, and the lit torch burns more than the candle', () => {

@@ -1,8 +1,8 @@
 // The fan bot (H3, 11/22; Rob's TE11). An orb with two propellers that hangs in the air (its own level, `AIR`), out of
 // every critter's reach. Its button cycles it off, on (turning where it hangs) and flying (turning, and going slowly to
 // the end of the room and back). Turning, it cools the air below it (its senses' heat, with a negative strength: a body
-// under it drifts cooler, a feverish one faster) and blows out a lit candle or the lit torch it comes over. Not the
-// cauldron: its fire is under a pot (HQ's default). Rob can drag it anywhere along the room; it stays in the air.
+// under it drifts cooler, a feverish one faster) and blows out a lit candle, the lit torch or the cauldron's fire it comes
+// over (the cauldron's since GF, Rob 11/29: "the fire can be doused by water or air"; fire.ts). Rob can drag it anywhere along the room; it stays in the air.
 
 import { apart } from '../place.ts';
 import { rangeOf } from '../overrides.ts';
@@ -22,6 +22,12 @@ export function fanTurning(o: WorldObject): boolean {
   return o.kind === 'fan' && (o.state === 'on' || o.state === 'flying');
 }
 
+/** Is the turning fan within its wind's reach (`fanBlowRange`) of this thing, along the room? (GF: the cauldron's fire.) */
+export function fanBlowsOn(s: SimState, o: WorldObject): boolean {
+  const fan = fanOf(s);
+  return !!fan && fan.present && fanTurning(fan) && apart(o, fan) <= rangeOf('fan', 'wind', worldGenome(s).world.fanBlowRange);
+}
+
 /** You press the fan bot's button: off to on, on to flying, flying to off. Turning, it catches the eye as it starts. */
 export function switchFan(s: SimState, o: WorldObject, ev: SimEvent[]): void {
   const next = o.state === 'off' ? 'on' : o.state === 'on' ? 'flying' : 'off';
@@ -34,7 +40,7 @@ export function switchFan(s: SimState, o: WorldObject, ev: SimEvent[]): void {
 
 /**
  * One tick of the fan bot: flying, it goes along the room and turns back at each wall; turning, it blows out a lit candle
- * or the lit torch within `fanBlowRange` steps along the room.
+ * or the lit torch within `fanBlowRange` steps along the room (the cauldron's fire too, in fire.ts `tickFire`).
  */
 export function tickFan(s: SimState, ev: SimEvent[]): void {
   const fan = fanOf(s);

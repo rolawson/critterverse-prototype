@@ -1226,7 +1226,10 @@ export interface Genome {
    * it (tiredness −`soupColdRefresh`).
    *
    * The torch (TE7) and the cauldron (TE8): a lit torch within `lightsWithin` steps along the room lights a candle as it
-   * comes close, and keeps the cauldron lit while it stays close. An empty bowl within `fillRange` of the cauldron is filled
+   * comes close. The cauldron's fire (GF, Rob 11/29: "it should light the fire under the cauldron, and that fire should go
+   * out over time"): a lit torch coming within `lightsWithin` lights it, and it burns `cauldronBurnSec` on its own, then
+   * goes out; a lit torch that stays close keeps it at full. A pour from the can or the turning fan's wind puts it out.
+   * An empty bowl within `fillRange` of the cauldron is filled
    * `fillSec` after it got there. Touched, the lit torch burns `torchBurn` and the lit cauldron `cauldronBurn` (the candle,
    * `world.candleBurn`). The lit torch's light is between the candle's and the lava lamp's.
    *
@@ -1267,6 +1270,8 @@ export interface Genome {
     /** Lit, its light widens how far every critter sees from the floor by this share of the lived span each way (11/22). */
     torchSight: number;
     lightsWithin: number;
+    /** How long the cauldron's fire burns once lit, with no lit torch near (GF, Rob 11/29: "that fire should go out over time"). */
+    cauldronBurnSec: number;
     fillRange: number;
     fillSec: number;
     feelRamp: number;
@@ -1305,8 +1310,8 @@ export interface Genome {
     /**
      * The cauldron has a temperature of its own (Rob, 11/22: "the cauldron should stay warm for quite a while"): its
      * warmth, 0 cold to 1 at its hottest. Left alone it is as warm as the room, tepid (HC, Rob 11/23: "unlit pot is tepid.
-     * but the fan should make it go cold, just as the torch makes it go hot"; `potRest`). While the lit torch is near (its
-     * fire lit) it heats to full in `cauldronHeatSec`; while the turning fan is within `fanChillsWithin` steps it cools to
+     * but the fan should make it go cold, just as the torch makes it go hot"; `potRest`). While its fire is lit (since GF
+     * burning on its own once the torch lights it, `cauldronBurnSec`) it heats to full in `cauldronHeatSec`; while the turning fan is within `fanChillsWithin` steps it cools to
      * its coldest as fast; both at once, it stays as it is. Once they go, the gap to the room halves every
      * `cauldronCoolHalfSec`. Its heat in the air, the soup it fills (from
      * `coldSoup` to `hotSoup`) and how it looks all follow its warmth.
@@ -2351,6 +2356,8 @@ export function defaultGenome(): Genome {
       torchSleepShare: 0.4,
       torchSight: 0.3,
       lightsWithin: 12,
+      // (GF, Rob 11/29: "that fire should go out over time": half of a 20-minute day.)
+      cauldronBurnSec: 600,
       // (GF step C, Rob 11/29: "cauldron soup refill area can be wider so I dont have to put the bowl nearly in the fire". Was 14.)
       fillRange: 24,
       fillSec: 8,

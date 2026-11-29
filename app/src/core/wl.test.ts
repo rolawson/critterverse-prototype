@@ -2,6 +2,7 @@
 // lights widen what it sees (not what it hears), warmed things cool gradually (the cauldron), warm bread, and how well
 // a critter is taught. Saves are version 18; Rob's own version 17 saves load and carry on.
 
+import { putOutCauldron } from './things/fire.ts';
 import { describe, expect, it } from 'vitest';
 import { defaultGenome } from './genome.ts';
 import { HOT, MIDDLE, airAt, cauldronSoup, cauldronWarmth, onBed, tickBodyHeat, traitOf, warmedBy } from './heat.ts';
@@ -206,8 +207,12 @@ describe('the cauldron stays warm a while (Rob: "things warmed by the torch shou
     expect(s.tick / TICK_HZ).toBeGreaterThan(28);
     expect(traitOf(s, pot)).toBe(HOT);
     const hotAir = airAt(s, g, pot.x, 0, torch.id);
-    // The torch goes: the fire is out at once, but the pot is still hot.
+    // The torch goes. (GF, Rob 11/29: its fire burns on by itself now; put out, as a pour or the fan would, the pot is
+    // still hot.)
     step(s, [{ type: 'move', id: torch.id, x: 60 }]);
+    run(s, 2);
+    expect(pot.state).toBe('lit');
+    putOutCauldron(s, pot, 'doused', []);
     run(s, 2);
     expect(pot.state).toBe('out');
     expect(traitOf(s, pot)).toBe(HOT);
@@ -354,8 +359,10 @@ describe('saves (version 18)', () => {
     step(s, [{ type: 'move', id: torch.id, x: s.wallSpots![1], onto: -6 }]);
     run(s, ticks(20));
     step(s, [{ type: 'move', id: torch.id, x: thing(s, 'bread').x - 4 }]);
-    run(s, ticks(30));
     const pot = thing(s, 'cauldron');
+    // (GF: its fire burns on without the torch; put out, as a pour would, it cools.)
+    putOutCauldron(s, pot, 'doused', []);
+    run(s, ticks(30));
     expect(pot.state).toBe('out');
     expect(pot.warmth!).toBeGreaterThan(0.2);
     expect(thing(s, 'bread').temp!).toBeGreaterThan(MIDDLE);

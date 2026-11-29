@@ -9,17 +9,18 @@
 // The soft-light rules carry over (D3): no outlines, steam as soft wisps (the flat game's own, on a small card that
 // faces the camera), cold as ice on the rim. Each state reads by shape or lightness, never by colour alone.
 
-import { CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, MeshBasicMaterial, SphereGeometry, TorusGeometry } from 'three';
+import { CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, MeshBasicMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import type { Mesh } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { COLD, HOT, PLANT_STAGES, fruitOnPlant, inFlower, potHeat, traitOf } from '../core/index.ts';
 import { leavesOff } from '../core/things/tea.ts';
+import { fireLeft } from '../core/things/fire.ts';
 import { Kit, flame, frost, glow, shade, wisps } from './kit3d.ts';
 import type { Flame, Thing3D } from './kit3d.ts';
 import { FOOD } from './shapes-food.ts';
 import { TOYS } from './shapes-toys.ts';
 import { WORKS } from './shapes-works.ts';
-import { GARDEN_SHAPES } from './garden3d.ts';
+import { GARDEN_SHAPES, perkOf } from './garden3d.ts';
 
 export type { Thing3D } from './kit3d.ts';
 import { gong } from './gong3d.ts';
@@ -206,9 +207,8 @@ function plant(): Thing3D {
     half: 0.45,
     update(s, o, time): void {
       const watered = s.tick < s.plant.wateredUntil;
-      // Watered, the soil is dark and shines.
-      soil.color.set(watered ? '#3a2818' : '#7a5c40');
-      soil.roughness = watered ? 0.25 : 0.95;
+      // Watered, the soil is a little darker (GF: lightness only, matte, as the Garden's beds; no shine, no puddle).
+      soil.color.set(watered ? '#5a4330' : '#7a5c40');
       const pulled = leavesOff(s);
       const key = `${o.state}|${pulled}`;
       if (key !== grownAs) {
@@ -227,6 +227,9 @@ function plant(): Thing3D {
       const stage = plantStageOf(o.state);
       // It sways a little, more the taller it is.
       if (grown) grown.group.rotation.z = Math.sin(time * 1.3 + o.x) * (0.012 + stage * 0.006);
+      // (GF: watered by the can, it perks up a moment, its leaves standing higher, as the Garden's plants do.)
+      const perk = perkOf(o.id, time);
+      if (grown) grown.group.scale.set(1 - 0.05 * perk, 1 + 0.12 * perk, 1 - 0.05 * perk);
       if (head) head.rotation.y = time * 0.2;
     },
     dispose(): void {
@@ -396,11 +399,25 @@ function cauldron(): Thing3D {
       const lit = o.state === 'lit';
       bark.color.set(lit ? '#7a5234' : '#6a625c');
       cut.color.set(lit ? '#d9b17c' : '#9d958d');
+      // GF (Rob 11/29: the fire "should go out over time"): the flames by how much fire is left (fire.ts `fireLeft`),
+      // told by size and how many: fresh, all five tall; burning down, lower and fewer; near the end (`EMBERS_BELOW`),
+      // only two low tongues over the coals and a faint glow; out, none.
+      const left = fireLeft(s, o);
+      const ending = lit && left < EMBERS_BELOW;
+      const k = ending ? 0 : (left - EMBERS_BELOW) / (1 - EMBERS_BELOW);
+      const burning = !lit ? 0 : ending ? 2 : Math.max(3, Math.ceil(5 * (0.4 + 0.6 * k)));
       warm.visible = lit;
-      for (const f of fires) {
-        f.group.visible = lit;
-        if (lit) f.update(time);
-      }
+      warm.material.opacity = ending ? 0.1 : 0.14 + 0.18 * k;
+      warm.scale.setScalar(ending ? 1.4 : 1.8 + 0.8 * k);
+      fires.forEach((f, i) => {
+        // (The ones that go first are every other one round the ring, so what is left still stands round the pot.)
+        const order = [0, 2, 4, 1, 3][i]!;
+        f.group.visible = lit && order < burning;
+        if (!f.group.visible) return;
+        f.update(time);
+        const high = ending ? 0.22 : 0.4 + 0.6 * k;
+        f.group.scale.multiply(flameSize.set(ending ? 0.6 : 0.7 + 0.3 * k, high, ending ? 0.6 : 0.7 + 0.3 * k));
+      });
       // The fire's light on its belly.
       iron.emissive.set('#ff9a50');
       iron.emissiveIntensity = lit ? 0.05 : 0;
@@ -413,7 +430,7 @@ function cauldron(): Thing3D {
       });
       // By its own warmth (11/22): embers glow under it as it cools, fewer and dimmer; chilled, ice on its rim.
       const heat = potHeat(s.critters[0]!.genome, o);
-      const glowing = !lit && heat > 0.02 ? Math.max(1, Math.round(heat * 6)) : 0;
+      const glowing = ending ? 6 : !lit && heat > 0.02 ? Math.max(1, Math.round(heat * 6)) : 0;
       embers.forEach((e, i) => {
         e.coal.visible = i < glowing;
         e.heart.opacity = (0.35 + 0.6 * heat) * (0.75 + 0.25 * Math.sin(time * 3 + i * 1.9));
@@ -427,6 +444,10 @@ function cauldron(): Thing3D {
     dispose: () => kit.dispose(),
   };
 }
+
+/** GF: below this much fire left, the cauldron's fire is only embers and two low tongues of flame. */
+const EMBERS_BELOW = 0.15;
+const flameSize = new Vector3();
 
 /** The things that are shapes, by kind. The rest are still cards. */
 export const SHAPES: Partial<Record<string, () => Thing3D>> = { candle, soup, jambox, plant, cauldron, ...WORKS, ...TOYS, ...FOOD, ...GARDEN_SHAPES, gong };

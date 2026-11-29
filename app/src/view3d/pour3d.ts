@@ -2,17 +2,49 @@
 // on the ground where it ran out onto nothing (the rules' `poured` with `puddle`), which fades; a small cool puff on each
 // critter it was poured on (`cooled`); and a puff of steam where it put a fire out (`doused`). Look only: the rules
 // already did it. Told by shape and lightness: the puddle is a dark wet patch with a pale shine, the puffs pale rounds
-// rising, the steam's taller and slower.
+// rising, the steam's taller and slower. GF step C (Rob 11/29): a filled drop over each plant a pour watered, sinking into
+// it; and over an empty can held still over something, an outlined drop, empty (its outline only, facing you).
 
-import { CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry } from 'three';
+import { CircleGeometry, DoubleSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, Shape, ShapeGeometry, SphereGeometry, Vector2 } from 'three';
+import type { Camera, Object3D } from 'three';
 
 /** How long a puddle lasts (seconds): it spreads, stays, then fades and shrinks to nothing. */
 const PUDDLE_SEC = 9;
 /** How long a puff lasts. */
 const PUFF_SEC = 1.3;
 const STEAM_SEC = 2.2;
+/** GF: the thin wisp of smoke off a fire that burnt down or was blown out. */
+const SMOKE_SEC = 3.2;
 /** How long the gong's faint ring takes to spread to its reach and fade. */
 const RING_SEC = 2.6;
+/** GF step C: how long a watered plant's drop takes to sink into it, and how long the empty can's outlined drop shows. */
+const SINK_SEC = 1.0;
+const EMPTY_SEC = 1.1;
+/** A drop's height (room units), and how high over a plant's top a sinking one starts. */
+const DROP_HIGH = 0.5;
+const SINK_FROM = 0.9;
+
+/** A drop's right half, from its round bottom (0, 0) up to its point (0, 1): a lathe makes it whole, a mirror its outline. */
+function dropHalf(): Vector2[] {
+  const r = 0.34;
+  const pts: Vector2[] = [];
+  for (let i = 0; i <= 10; i++) {
+    const a = (i / 10) * Math.PI * 0.62;
+    pts.push(new Vector2(r * Math.sin(a), r - r * Math.cos(a)));
+  }
+  pts.push(new Vector2(0, 1));
+  return pts;
+}
+/** The empty drop: its outline only, a band round where the drop would be, nothing inside (empty is an outline). */
+function dropOutline(): ShapeGeometry {
+  const half = dropHalf();
+  const loop = [...half, ...half.slice(1, -1).reverse().map((p) => new Vector2(-p.x, p.y))];
+  const mid = new Vector2(0, 0.38);
+  const outer = new Shape(loop);
+  const inner = new Shape(loop.map((p) => p.clone().sub(mid).multiplyScalar(0.62).add(mid)).reverse());
+  outer.holes.push(inner);
+  return new ShapeGeometry(outer, 6);
+}
 
 interface Puddle {
   g: Group;
@@ -34,8 +66,15 @@ export interface Splashes {
   puddle(x: number, y: number, z: number, time: number): void;
   /** A small cool puff on a critter (its middle), or steam off a fire put out. */
   puff(x: number, y: number, z: number, time: number, steam?: boolean): void;
+  /** GF: a thin wisp of smoke rising from (x, y, z): a fire that burnt out or was blown out (a doused one steams). */
+  smoke(x: number, y: number, z: number, time: number): void;
   /** GF step B: one very faint ring spreading over the ground from `from` to `to` (units) and fading (the gong's bong). */
   ring(x: number, y: number, z: number, from: number, to: number, time: number): void;
+  /**
+   * GF step C: a drop at (x, y, z), its foot there. `full`: a filled drop over a plant just watered, sinking down into it;
+   * empty: an outlined drop over the empty can, held a moment.
+   */
+  waterDrop(x: number, y: number, z: number, time: number, full: boolean): void;
   update(time: number): void;
   dispose(): void;
 }
@@ -52,6 +91,16 @@ export function makeSplashes(): Splashes {
   hoop.rotateX(-Math.PI / 2);
   const rings: { m: Mesh; mat: MeshBasicMaterial; at: number; from: number; to: number }[] = [];
   const puffs: Puff[] = [];
+  const dropSolid = new LatheGeometry(dropHalf(), 16);
+  const dropRim = dropOutline();
+  const drops: { m: Mesh; mat: MeshStandardMaterial; at: number; full: boolean; y: number }[] = [];
+  /** The outlined drop is flat: it turns to face whoever looks, just before it is drawn. */
+  const faceCamera = function (this: Object3D, _r: unknown, _s: unknown, camera: Camera): void {
+    this.quaternion.copy(camera.quaternion);
+    this.updateMatrix();
+    if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+    else this.matrixWorld.copy(this.matrix);
+  };
   return {
     group,
     puddle(x, y, z, time) {
@@ -83,6 +132,20 @@ export function makeSplashes(): Splashes {
       puffs.push({ g, at: time, sec: steam ? STEAM_SEC : PUFF_SEC, mat, bits });
       if (puffs.length > 8) dropPuff(puffs.shift()!);
     },
+    smoke(x, y, z, time) {
+      // (Mid grey, darker than the pale steam, and a thin column rather than a cloud: told by lightness and shape.)
+      const mat = new MeshStandardMaterial({ color: '#7d7974', roughness: 1, transparent: true, depthWrite: false });
+      const g = new Group();
+      g.position.set(x, y, z);
+      const bits = Array.from({ length: 7 }, () => {
+        const b = new Mesh(ball, mat);
+        g.add(b);
+        return b;
+      });
+      group.add(g);
+      puffs.push({ g, at: time, sec: SMOKE_SEC, mat, bits });
+      if (puffs.length > 8) dropPuff(puffs.shift()!);
+    },
     ring(x, y, z, from, to, time) {
       // (A warm dark bronze, very see-through: on the light paving and the grass alike it reads only as a faint line.)
       const mat = new MeshBasicMaterial({ color: '#6b4f2a', transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -93,7 +156,42 @@ export function makeSplashes(): Splashes {
       rings.push({ m, mat, at: time, from, to });
       if (rings.length > 3) dropRing(rings.shift()!);
     },
+    waterDrop(x, y, z, time, full) {
+      // (A deep water blue, mid-dark: it stands out by lightness on the grass, the soil and the paving alike.)
+      const mat = new MeshStandardMaterial({ color: '#3f7591', roughness: 0.3, transparent: true, depthWrite: false, emissive: '#1d3a4a', emissiveIntensity: full ? 0.2 : 0.6, side: DoubleSide });
+      const m = new Mesh(full ? dropSolid : dropRim, mat);
+      m.scale.setScalar(DROP_HIGH);
+      m.position.set(x, y + (full ? SINK_FROM : 0), z);
+      m.renderOrder = 3;
+      if (!full) m.onBeforeRender = faceCamera as Mesh['onBeforeRender'];
+      group.add(m);
+      drops.push({ m, mat, at: time, full, y });
+      if (drops.length > 6) dropDrop(drops.shift()!);
+    },
     update(time) {
+      for (let i = drops.length - 1; i >= 0; i--) {
+        const d = drops[i]!;
+        const since = time - d.at;
+        const sec = d.full ? SINK_SEC : EMPTY_SEC;
+        if (since >= sec || since < 0) {
+          dropDrop(d);
+          drops.splice(i, 1);
+          continue;
+        }
+        const t = since / sec;
+        if (d.full) {
+          // Falls gently onto the plant, then sinks into it, smaller as it goes in.
+          const down = t < 0.6 ? (t / 0.6) * (t / 0.6) : 1;
+          const into = t < 0.6 ? 0 : (t - 0.6) / 0.4;
+          d.m.position.y = d.y + SINK_FROM * (1 - down) - 0.35 * into;
+          d.m.scale.setScalar(DROP_HIGH * (1 - 0.7 * into));
+          d.mat.opacity = Math.min(1, t * 8) * (1 - into * 0.8);
+        } else {
+          // Pops up over the can, a little bob, then fades.
+          d.m.position.y = d.y + 0.15 * Math.min(1, t * 6) + 0.04 * Math.sin(since * 9);
+          d.mat.opacity = Math.min(1, t * 8) * Math.min(1, (1 - t) * 5);
+        }
+      }
       for (let i = rings.length - 1; i >= 0; i--) {
         const r = rings[i]!;
         const t = (time - r.at) / RING_SEC;
@@ -132,6 +230,16 @@ export function makeSplashes(): Splashes {
           continue;
         }
         const steam = p.sec === STEAM_SEC;
+        if (p.sec === SMOKE_SEC) {
+          // A thin wisp: the bits strung up one over another, swaying, the top ones the most, thinning out as it rises.
+          p.bits.forEach((b, k) => {
+            const up = (k / p.bits.length) * 0.9 + t * 1.6;
+            b.position.set(0.12 * Math.sin(up * 4 + k * 0.6) * up, 0.15 + up, 0.08 * Math.cos(up * 3 + k) * up);
+            b.scale.setScalar((0.8 + 0.6 * (k / p.bits.length)) * (1 + t));
+          });
+          p.mat.opacity = 0.55 * (1 - t) * Math.min(1, t * 6);
+          continue;
+        }
         p.bits.forEach((b, k) => {
           const a = (k / p.bits.length) * Math.PI * 2 + t * 0.8;
           const r = (steam ? 0.15 + 0.2 * t : 0.25 + 0.45 * t) * (1 + 0.15 * (k % 2));
@@ -145,6 +253,9 @@ export function makeSplashes(): Splashes {
       for (const p of puddles) drop(p);
       for (const p of puffs) dropPuff(p);
       for (const r of rings) dropRing(r);
+      for (const d of drops) dropDrop(d);
+      dropSolid.dispose();
+      dropRim.dispose();
       hoop.dispose();
       disc.dispose();
       ring.dispose();
@@ -159,6 +270,10 @@ export function makeSplashes(): Splashes {
   function dropRing(r: { m: Mesh; mat: MeshBasicMaterial }): void {
     group.remove(r.m);
     r.mat.dispose();
+  }
+  function dropDrop(d: { m: Mesh; mat: MeshStandardMaterial }): void {
+    group.remove(d.m);
+    d.mat.dispose();
   }
   function dropPuff(p: Puff): void {
     group.remove(p.g);

@@ -272,11 +272,19 @@ export interface WorldObject {
    */
   temp?: number;
   /**
-   * The cauldron's own warmth (11/22, since version 18): 0 cold to 1 at its hottest. It heats while its fire is lit (the
-   * lit torch close) and cools slowly once it is out; its heat, its soup and its look follow it. Only the cauldron has one.
+   * The cauldron's own warmth (11/22, since version 18): 0 cold to 1 at its hottest. It heats while its fire is lit and
+   * cools slowly once it is out; its heat, its soup and its look follow it. Only the cauldron has one.
    */
   warmth?: number;
-  /** A candle with the lit torch close by last tick (H1): it is lit as the torch comes close, not while it stays. */
+  /**
+   * The cauldron's fire, lit (GF, Rob 11/29: "that fire should go out over time"): the tick it burns out, `cauldronBurnSec`
+   * after it was lit or the lit torch was last near (fire.ts `fireLeft`). Missing while it is out. Only the cauldron has one.
+   */
+  burnsOutAt?: number;
+  /**
+   * A candle with the lit torch close by last tick (H1): it is lit as the torch comes close, not while it stays. The
+   * cauldron too (GF): put out with the torch still close, it stays out until the torch goes and comes back.
+   */
   byFire?: boolean;
   /** An empty bowl beside the cauldron (H1, TE8): the tick it is filled. Missing when it isn't waiting. */
   fillsAt?: number;
@@ -1072,8 +1080,11 @@ type SimEventOf =
   | { type: 'arrived'; tick: number }
   /** It fell (R1: from the ladder or the high shelf too, or it hopped down with no ladder there: a small knock). */
   | { type: 'fell'; tick: number; from?: 'platform' | 'ladder' | 'high shelf'; /** It landed on the bed (FL). */ onBed?: true }
-  /** A fire came or went (H1): the lit torch lit a candle or the cauldron close by, or the cauldron went out without it. */
-  | { type: 'fire'; tick: number; kind: KindName; lit: boolean }
+  /**
+   * A fire came or went (H1): the lit torch lit a candle or the cauldron close by, or a fire went out. `why` (GF, Rob
+   * 11/29), for the cauldron's fire going out: it burnt down, a pour doused it, or the fan's wind blew it out.
+   */
+  | { type: 'fire'; tick: number; kind: KindName; lit: boolean; why?: 'burnt out' | 'doused' | 'blown out' }
   /** The cauldron filled the bowl beside it (H1, TE8): hot soup while it is lit, cold while it is not. */
   | { type: 'filled'; tick: number; kind: KindName; hot: boolean; /** (11/22) How warm the soup is: from a cooling cauldron, tepid. */ temp?: number }
   /** It went up the ladder onto the high shelf, or down it to the floor (R1). */
@@ -1106,7 +1117,17 @@ type SimEventOf =
    * their ids; the cauldron goes out as its torch does); `puddle` none of those, so the water ran out onto the ground at
    * x, z (the page draws a small puddle that fades). Always empty after.
    */
-  | { type: 'poured'; tick: number; x: number; z: number; by: 'you' | number; wet: boolean; cooled: number[]; doused: number[]; puddle: boolean }
+  | {
+      type: 'poured'; tick: number; x: number; z: number; by: 'you' | number;
+      /** Something took water: a planted spot, or the houseplant (GF). The same as `watered` not being empty. */
+      wet: boolean;
+      /**
+       * GF: the things that took water, by id: each planted spot within `WETNESS.wetsWithin`, and the houseplant. The can
+       * always sends it; optional only so an event written before it (the view's tests) still reads.
+       */
+      watered?: number[];
+      cooled: number[]; doused: number[]; puddle: boolean;
+    }
   /** GF: the gate opened, shut, was locked or unlocked, by you or a critter pushing it open (`by` its id). */
   | { type: 'gate'; tick: number; state: 'open' | 'shut' | 'locked'; by: 'you' | number }
   /** GF step B: the gong rang, rung by you or by a critter hitting it (`by` its id). */
