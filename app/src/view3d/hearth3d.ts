@@ -204,10 +204,11 @@ export function buildHearthScenery(opts: { merge?: boolean; gardenShadows?: bool
   let platAt = -1;
   let platFrame = 0;
   const hides = (camera: Camera, hidden: Vector3[]): boolean => {
-    camera.getWorldDirection(back).negate();
     for (const p of hidden) {
       local.copy(p);
       group.parent?.localToWorld(local);
+      // (HH: the camera sees in perspective, so each point's line goes to the camera itself.)
+      back.subVectors(camera.position, local).normalize();
       group.worldToLocal(local);
       // (In room units: the group's middle along x is the place's middle, its back at z 0.)
       let x = local.x / RU + PLACE.width / 2;
@@ -254,11 +255,11 @@ export function buildHearthScenery(opts: { merge?: boolean; gardenShadows?: bool
       if (!crown || !crownMat) return;
       // (Whether it hides a critter or the selected thing: a line from each toward the camera, a few times a second.)
       if (!close && frame++ % 6 === 0) {
-        camera.getWorldDirection(way).negate();
         blocked = false;
         for (const p of hidden) {
           local.copy(p);
           group.parent?.localToWorld(local);
+          way.subVectors(camera.position, local).normalize();
           ray.set(local, way);
           if (ray.intersectObject(crown, false).length > 0) {
             blocked = true;
