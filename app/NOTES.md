@@ -4027,4 +4027,23 @@ The rules half of slice 2 of `research/ht-gp-gw-night.md` ("Rules that cover man
 - thirteenth: 25 yucks (the small and the whole melon bitten).
 - h2b, reach-av: `senses.smell` is `senses.aroma`.
 - ht: the leaf rest test uses seed 1 (the new classes change the genome's draws; with seed 4 it chose to leave after its rest); the stool sit test checks the height while sitting (tired enough, it now gets down to sleep).
-- habits ("wears thin", 40 s) and ninth (the jack, 60 s): longer timeouts. Alone at HEAD they ran 19 s and 35 s (limits 20 and 40); with fourteen more classes, 27 s and 42 s. The brain is bigger, not the rules slower (taking the aroma tick out changed nothing).
+- habits ("wears thin", 40 s) and ninth (the jack, 60 s): longer timeouts. Alone, an earlier copy without slice 2 ran them in 19 s and 35 s (limits 20 and 40); with fourteen more classes, 27 s and 42 s. The brain is bigger, not the rules slower (taking the aroma tick out changed nothing). Under a loaded machine (load 30) a dozen long tests time out in the full run; alone, every one passes.
+
+### Balance (`npm run measure -- balance …`, 30 newborns, 20 minutes; deaths left alone / with a light touch)
+
+| Run | HT slice 1 (7202f81) | HT slice 2 (cf36f96) |
+|---|---|---|
+| hearth | 2 (lonely) / 1 (tired) | **11 (lonely)** / 0 |
+| hearth pair | 0 / 0 | 0 / 0 |
+| full room (balance) | 0 / 0 | 0 / 0 |
+| full pair | 0 / 1 (tired) | 0 / 1 (tired) |
+| roam | 0 / 1 (tired) | 0 / 1 (tired) |
+| roam pair | 0 / 0 | 0 / 0 |
+
+**The Hearth alone rose clearly:** 11 of 30 died lonely (lonely low 25.2% of a life, was 4.1%). Why, checked: with only the flowering looks easing loneliness −0.1 again (all else slice 2), it was 0 / 0. So it is the dayflower losing its loneliness easing (Rob's 11/29 rule): a lone newborn in the Hearth leaned on gazing at the dayflowers, in flower and picked (29 gazes at a picked one in the run). Watching animals doesn't make up for it: the goldfish is as it was, and the shuffle bugs are mostly out of sight by the mound. Nothing was tuned; Rob's rules stand. What would fix it, his call: (1) a potted plant that starts potted, a dayflower in one of the bench's pots (his rule already makes a potted one ease loneliness, 0.08 a second, as the houseplant) or the houseplant in the Hearth; (2) a stronger watch for the animals (the bug's `lonelyTimes` 1 to 3, or the bugs foraging nearer the house); (3) the light touch: with it nobody died. The pair runs and the full room are unchanged. `status/balance-measured.json` was put back as it was.
+
+### Not checked
+- In the browser: nothing (the page is the other half).
+- `status/looks.test.mjs` and the dashboard picture for the six new kinds (status/ isn't this builder's). `src/view/picref.test.ts` needed nothing (it passes).
+- The balance's "NOT MATCHED" notes now include the new ones (a piece of the melon, the rose bush, the hard apple): balance.ts has no rows for the Garden's new kinds; mapping them in uses.ts is left for DS.
+- My calls: the melon is carried like anything (heavy only in name); a small melon doesn't crack; one rose a bloom; the potted rose and dayflower take the houseplant in flower's per-second look; the rose's aroma pulls the eye as the overripe smell (0.15), reach 20; the apple tree never drops seeds; an old save gets the new plants by the respawn rule (a seed at a spawn point after its wait), the tree from a seed.
