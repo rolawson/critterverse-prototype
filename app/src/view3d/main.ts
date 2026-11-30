@@ -19,7 +19,9 @@
 
 import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import { TICK_HZ, canGoInIcebox, inIcebox, living, meaningOf } from '../core/index.ts';
-import { MOVE_BUTTON, ROLLS, UNMOVABLE, canGoOnHighFloor, canGoOnWall } from '../core/world.ts';
+import { MOVE_BUTTON, ROLLS, UNMOVABLE, canGoOnHighFloor, canGoOnWall, canHang } from '../core/world.ts';
+import { hookFree } from '../core/movement.ts';
+import { hangDrop } from './ht3d.ts';
 import { BASKET_TAKES as RULES_BASKET_TAKES, bowlFits, floorFits } from '../core/living/actions.ts';
 import { WHIMSY_HALF } from '../core/hearth.ts';
 import { bowlSpot, solidsOf } from '../core/room.ts';
@@ -814,15 +816,26 @@ function start(): void {
     // post what a platform takes.)
     const onPlatform = o.kind !== 'platform' && canGoUp(o.kind);
     const onHighFloor = canGoOnHighFloor(o.kind);
-    if (onPlatform || onHighFloor) {
+    // (HT: a candle lantern or a starfly jar hangs on a free lantern hook, held near it.)
+    const hangs = canHang(o.kind);
+    if (onPlatform || onHighFloor || hangs) {
       let nearest = Infinity;
       for (const sf of room.surfaces()) {
         if (sf.on === o.id) continue;
-        if (!(sf.area ? onHighFloor : onPlatform)) continue;
+        if (sf.hook ? !hangs || !hookFree(latest, sf.on, o.id) : !(sf.area ? onHighFloor : onPlatform)) continue;
         let k: number;
         let hx: number;
         let hz = sf.a.z;
-        if (sf.post) {
+        if (sf.hook) {
+          // (Where the line passes nearest its hang point, near enough it: drawn hanging from it, its loop on the hook.)
+          const to = new Vector3(sf.a.x - from.x, sf.a.y - from.y, sf.a.z - from.z);
+          k = to.dot(way);
+          if (to.addScaledVector(way, -k).length() > 1.3 || k >= nearest) continue;
+          nearest = k;
+          const foot = sf.a.y - hangDrop(o.kind);
+          land = { x: sf.a.x, z: sf.a.z, onto: sf.on, y: sf.a.y, wall: false, draw: { x: sf.a.x, y: foot, z: sf.a.z }, fed: null, inBox: false };
+          continue;
+        } else if (sf.post) {
           // (HH: the torch's post out in the courtyard: where the line passes nearest its ring, near enough it.)
           if (!canGoOnWall(o.kind)) continue;
           const to = new Vector3(sf.a.x - from.x, sf.a.y - from.y, sf.a.z - from.z);
@@ -1268,7 +1281,8 @@ function start(): void {
     }
     if (o.kind === 'shufflebug' && o.state !== 'dead') put(bPat, clamp(at.x, 28, wrap.clientWidth - 28), Math.max(30, onScreen(t.x, t.top, t.z).y - 34));
     // Its own button, over it, if it has one right now and no critter is holding it.
-    const badge = alive && !latest.critters.some((c) => c.pet.holding === o.id) ? badgeSpot(latest, o, roomToPx(o.x)) : null;
+    // (HT: a lit candle lantern's button puts it out, the candle's own drawing; unlit, it has none: light it by bringing a flame.)
+    const badge = alive && !latest.critters.some((c) => c.pet.holding === o.id) ? (o.kind === 'lantern' ? (o.state === 'lit' ? { icon: 'blow' as const } : null) : badgeSpot(latest, o, roomToPx(o.x))) : null;
     const top = onScreen(t.x, t.top, t.z);
     const where = { x: at.x, y: at.y, top: top.y };
     if (!badge) return where;

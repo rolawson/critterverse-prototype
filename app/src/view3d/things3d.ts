@@ -24,6 +24,7 @@ import { GARDEN_SHAPES, perkOf } from './garden3d.ts';
 
 export type { Thing3D } from './kit3d.ts';
 import { gong } from './gong3d.ts';
+import { HT_SHAPES } from './ht3d.ts';
 
 // --- The candle: a brass dish, a pale wax stick with a drip down it, a wick, and a flame when it is lit. ----------------
 
@@ -450,4 +451,4 @@ const EMBERS_BELOW = 0.15;
 const flameSize = new Vector3();
 
 /** The things that are shapes, by kind. The rest are still cards. */
-export const SHAPES: Partial<Record<string, () => Thing3D>> = { candle, soup, jambox, plant, cauldron, ...WORKS, ...TOYS, ...FOOD, ...GARDEN_SHAPES, gong };
+export const SHAPES: Partial<Record<string, () => Thing3D>> = { candle, soup, jambox, plant, cauldron, ...WORKS, ...TOYS, ...FOOD, ...GARDEN_SHAPES, gong, ...HT_SHAPES };

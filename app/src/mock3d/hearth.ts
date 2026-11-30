@@ -1432,7 +1432,8 @@ function dress(hearth: Group, gameDraws: boolean): Box[] {
 
   {
     const w = WHIMSY;
-    w.stools.forEach((s, k) => {
+    // (HT: on the game's page the stool and the lanterns are things the game draws where the rules have them.)
+    if (!gameDraws) w.stools.forEach((s, k) => {
       const g = mushroomStool(k);
       place(g, s.x, s.z, FLAG_TOP);
       g.rotation.y = hash(k + 600) * Math.PI * 2;
@@ -1441,7 +1442,7 @@ function dress(hearth: Group, gameDraws: boolean): Box[] {
     });
 
     // Jar lanterns: two under the bedroom deck, one from the crown (their cords are with the willow).
-    w.lanterns.forEach((l, k) => {
+    if (!gameDraws) w.lanterns.forEach((l, k) => {
       const g = jarLantern(k);
       place(g, l.x, l.z, l.y);
       hearth.add(g);
