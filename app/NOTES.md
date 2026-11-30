@@ -3961,6 +3961,7 @@ Rob: "critters rarely seem to get upset. and a lot of things relieve upset. what
 ### What was built (`src/core/wanting.ts`; tests in `fr.test.ts`)
 - **A need that shows makes it cranky**: awake, hungry or tired past the line where it shows (`lang.feelAbove`) raises upset by up to `chem.wantUpsetPerSec` (0.01) a second, by how far past (none at the line, all of it at the top), not while what it is doing eases that need, and wanting alone takes it no higher than `chem.wantUpsetUpTo` (0.45): plainly upset, short of anger. Called each tick from `sim.ts` after the body's own clockwork.
 - **A try that fails** (`action.ts`, the approach): the thing it went for gone, no longer in reach when it gets there, a climb it can't start, or giving up getting there (`body.approachTimeoutSec`): upset `chem.thwartUpset` (0.15).
+- **Hungry, it eats something that isn't food** (Rob, 11/30: "If a critter is hungry and tries to eat a lamp, does that make it upset?", then "Yes, add it"; `effects.ts` `applyEffect`, `wanting.ts` `ateForNothing`): hungry past the line, an eat that eases no hunger (the lamp, the empty bowl or urn, the cauldron's rim) is a failed try too: `thwartUpset` by how plainly it feels hungry (all of it from `lang.feelRamp` past the line), never past `wantUpsetUpTo` by this alone. Not a drink: water isn't food, and the fountain's drink "for nothing" is already the biggest upset raiser in the roaming room. Before it, the lamp's lick gave only the yuck (0.025).
 - **Woken** by anything but itself (you, the other critter, a sound; `sleep.ts` `wakeUp`): upset `chem.wokenUpset` (0.4) times how tired it still is, so a pat that wakes a critter at tired 0.6 adds 0.24.
 - All of it is quiet (`chemistry.ts` `frustrate`): no punishment, since it isn't what it was doing that upset it, and, like LK's upset with a hurt, the measure's watcher isn't told. The harm dial scales it like any rise. Old saves take the new numbers (`completeGenome`).
 - `balance.ts`: three body rows for upset (the need counted per second at the top of its rate, as a low state's drift is; the failed try and being woken listed, not counted). `describe.ts`: three lines on the body card.
@@ -3982,7 +3983,7 @@ Rob: "critters rarely seem to get upset. and a lot of things relieve upset. what
 | roam | 0 / 1 (tired) | 0 / 1 (tired) |
 | roam pair | 0 / 0 | 0 / 0 |
 
-Single deaths of the same kinds moving between seeds, 3 in all against GH's 5; none hungry, none upset. `status/balance-measured.json` is FR's.
+Single deaths of the same kinds moving between seeds, 3 in all against GH's 5; none hungry, none upset. The same with the hungry eat of a thing that isn't food (11/30): deaths the same in every run; the Hearth alone is now hungry-low 1% of its life (at its worst 0.2%; was 0), the one change. 80 newborns alone in the Hearth (the scratch measure): deaths 3, as before it and with FR off; upset showing 1.4% of the time (0.9% before it, 0.35% with FR off); the roaming and flat rooms unchanged. `status/balance-measured.json` is FR's.
 
 ### What it means in play
 - Left alone in the roaming room or the flat room, a critter keeps its needs met, so it still rarely gets upset by itself: hungry shows 0.6% of the time there, tired about 2%.
@@ -3991,4 +3992,5 @@ Single deaths of the same kinds moving between seeds, 3 in all against GH's 5; n
 
 ### Tests changed (on purpose)
 - disappointment: two tests pin upset exactly at hunger 0.7, past its line; FR is off for them.
-- New: `fr.test.ts` (20 tests).
+- feelings: the old-save test teaches "hungry" to a very hungry critter with no food about; each bite of a thing that isn't food upsets it now, so it soon sits past halfway up upset's ramp and the scripted teacher finds no clean moment: of seeds 1 to 12 only 11 gives one (as TF and GF step C moved it before). In play: "hungry" taught to a critter starving with no food about now comes with upset.
+- New: `fr.test.ts` (28 tests).

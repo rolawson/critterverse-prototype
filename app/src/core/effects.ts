@@ -15,7 +15,7 @@ import type { Critter, ClassName, DriveName, KindName, SimEvent, SimState, VerbN
 import { CLASSES, DRIVES, TICK_HZ } from './types.ts';
 import type { Affordance } from './world.ts';
 import { FLOOR, HIGH_SHELF, PLANT_STAGES, canGoOnHighFloor, BALL_KICK_SPEED, BALL_ROLL_SPEED, CLASS_DEFS, NO_RELIEF_BELOW, NUDGE_LIMIT, NUDGE_STEP, ROOM_MARGIN, SELF_CARE_RELIEF, TOUCH_VERBS, JACK_POP } from './world.ts';
-import { FEAR, PAIN, TIREDNESS, USED_MAX, secToTicks, zeros } from './base.ts';
+import { FEAR, HUNGER, PAIN, TIREDNESS, USED_MAX, secToTicks, zeros } from './base.ts';
 import { spreadPain } from './cries.ts';
 import { eachLiving, heldByOther } from './critters.ts';
 import { mend } from './health.ts';
@@ -38,6 +38,7 @@ import { usePart } from './things/tea.ts';
 import { catchSickness } from './fever.ts';
 import { judgeTry } from './unpaid.ts';
 import { ateGift, helpLands } from './helping.ts';
+import { ateForNothing } from './wanting.ts';
 
 /**
  * What let it down just now, if anything, while its frown shows (Rob, 11/21: the let-down is a disappointment now). The
@@ -164,6 +165,8 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   // (What each feeling eased by, and whether anything changed at all, for what it comes to expect: see expectAndJudge.)
   const got = DRIVES.map((_, d) => Math.max(0, before[d] - me.chem.drives[d]));
   const moved = DRIVES.some((_, d) => Math.abs(before[d] - me.chem.drives[d]) > 1e-9);
+  // (FR: hungry, it ate something that eased no hunger, and doesn't ease it as it goes: a try that failed. Not a drink.)
+  if (verb === 'eat' && aff.physical !== 'drink' && !((aff.drivesPerSec?.hunger ?? 0) < 0)) ateForNothing(me, before[HUNGER], got[HUNGER]);
   getUsedTo(me, source, aff.wears ?? 1);
   // A yuck teaches its own lesson too, only about the thing (thirteenth pass, section 7): "not that", not "don't eat".
   if (aff.yuck) me.chem.yuck = Math.min(1, me.chem.yuck + me.genome.world.yuckLesson * (aff.drives?.distress ?? 0) * me.genome.chem.punishmentPerDriveRise);

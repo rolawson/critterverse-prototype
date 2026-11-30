@@ -6,8 +6,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { feelingEffects } from './balance.ts';
 import { watchDrives } from './chemistry.ts';
 import { bodyCard } from './describe.ts';
+import { defaultGenome } from './genome.ts';
 import { setHarmDial } from './harm.ts';
+import { applyEffect } from './effects.ts';
 import { createSim, step } from './sim.ts';
+import { affordanceFor } from './things/affordance.ts';
 import { wakeUp } from './sleep.ts';
 import { ticks } from './testkit.ts';
 import { thwarted, tickWanting } from './wanting.ts';
@@ -310,3 +313,112 @@ describe('FR 5: the balance sheet and the description say so', () => {
   });
 });
 
+
+describe('FR 6: hungry, it ate something that eases no hunger', () => {
+  /** Nothing builds up by itself and effort costs nothing, so a test sees only what the go does. */
+  function still(change?: (g: Critter['genome']) => void): Critter['genome'] {
+    const g = defaultGenome();
+    for (const d of DRIVES) g.chem.drives[d].driftPerSec = 0;
+    g.chem.boredomBareTimes = 1;
+    g.low.deathAfterSec = 0;
+    g.body.tirePerEffort = 0;
+    g.body.hungerPerEffort = 0;
+    g.body.actSeconds.wait = 600;
+    // (FR's other two rules off: this block is about the one.)
+    g.chem.wantUpsetPerSec = 0;
+    g.chem.wokenUpset = 0;
+    change?.(g);
+    return g;
+  }
+
+  /** Eat it once, straight through `applyEffect` (so what it chooses to do doesn't matter), at this hunger. How far upset rose, and the punishment. */
+  function eatAt(cls: string, kind: string, hunger: number, change?: (g: Critter['genome']) => void, state?: string): { rose: number; punished: number } {
+    const s = createSim(2, still(change), 'full');
+    const me = s.critters[0];
+    const o = s.objects.find((x) => x.kind === kind)!;
+    if (state) {
+      o.state = state;
+      o.cls = CLASSES.indexOf(cls as (typeof CLASSES)[number]);
+    }
+    for (let d = 0; d < DRIVES.length; d++) me.chem.drives[d] = 0;
+    me.chem.drives[D('hunger')] = hunger;
+    me.chem.punishment = 0;
+    me.pet.asleep = false;
+    me.pet.x = o.x;
+    const aff = affordanceFor(s, me, 'eat', o);
+    expect(aff).not.toBeNull();
+    const before = level(me, 'distress');
+    applyEffect(s, me, 'eat', o, aff!, []);
+    return { rose: level(me, 'distress') - before, punished: me.chem.punishment };
+  }
+
+  const g0 = defaultGenome();
+  const line = g0.lang.feelAbove.hunger;
+  const ramp = g0.lang.feelRamp;
+  /** The FR part alone: the same go with thwartUpset on, less the same go with it at 0 (where only the yuck lands). */
+  function frPart(cls: string, kind: string, hunger: number, state?: string): number {
+    const on = eatAt(cls, kind, hunger, undefined, state);
+    const off = eatAt(cls, kind, hunger, (g) => { g.chem.thwartUpset = 0; }, state);
+    return on.rose - off.rose;
+  }
+
+  it('hungry well past the line, it licks the lava lamp: the yuck plus thwartUpset, and no punishment of its own', () => {
+    expect(line + ramp).toBeLessThanOrEqual(1);
+    const T = g0.chem.thwartUpset;
+    expect(T).toBeGreaterThan(0);
+    const on = eatAt('lamp', 'lamp', line + ramp);
+    const off = eatAt('lamp', 'lamp', line + ramp, (g) => { g.chem.thwartUpset = 0; });
+    expect(off.rose).toBeGreaterThan(0);
+    expect(off.rose).toBeGreaterThan(g0.world.toyBite * 0.5);
+    expect(off.rose).toBeLessThan(g0.world.toyBite * 1.5);
+    expect(on.rose - off.rose).toBeGreaterThan(T * 0.95);
+    expect(on.rose - off.rose).toBeLessThan(T * 1.05);
+    expect(on.punished).toBeCloseTo(off.punished, 9);
+  });
+
+  it('further past the line than feelRamp (hunger 0.9), it is no more than thwartUpset', () => {
+    const T = g0.chem.thwartUpset;
+    const rose = frPart('lamp', 'lamp', 0.9);
+    expect(rose).toBeGreaterThan(T * 0.95);
+    expect(rose).toBeLessThan(T * 1.05);
+  });
+
+  it('just past the line (half of feelRamp): about half of thwartUpset', () => {
+    const T = g0.chem.thwartUpset;
+    const rose = frPart('lamp', 'lamp', line + ramp / 2);
+    expect(rose).toBeGreaterThan(T * 0.5 * 0.95);
+    expect(rose).toBeLessThan(T * 0.5 * 1.05);
+  });
+
+  it('not hungry (under the line): only the yuck', () => {
+    expect(Math.abs(frPart('lamp', 'lamp', line * 0.5))).toBeLessThan(1e-9);
+    expect(Math.abs(frPart('lamp', 'lamp', 0))).toBeLessThan(1e-9);
+  });
+
+  it('hungry, it eats food that eases hunger (the fruit, the soup): no FR part', () => {
+    expect(Math.abs(frPart('fruit', 'fruit', line + ramp))).toBeLessThan(1e-9);
+    expect(Math.abs(frPart('soup', 'soup', line + ramp))).toBeLessThan(1e-9);
+  });
+
+  it("hungry, it drinks from the fountain (a drink; it does ease some hunger): no FR part", () => {
+    expect(Math.abs(frPart('fountain', 'fountain', line + ramp))).toBeLessThan(1e-9);
+  });
+
+  it('hungry, it licks the empty bowl: thwartUpset (scaled by how hungry), no punishment of its own', () => {
+    const T = g0.chem.thwartUpset;
+    const rose = frPart('empty bowl', 'soup', line + ramp, 'empty');
+    expect(rose).toBeGreaterThan(T * 0.95);
+    expect(rose).toBeLessThan(T * 1.05);
+    const half = frPart('empty bowl', 'soup', line + ramp / 2, 'empty');
+    expect(half).toBeGreaterThan(T * 0.5 * 0.95);
+    expect(half).toBeLessThan(T * 0.5 * 1.05);
+  });
+
+  it('the harm dial scales it', () => {
+    const T = g0.chem.thwartUpset;
+    setHarmDial(0.5);
+    const rose = frPart('lamp', 'lamp', line + ramp);
+    expect(rose).toBeGreaterThan(T * 0.5 * 0.95);
+    expect(rose).toBeLessThan(T * 0.5 * 1.05);
+  });
+});

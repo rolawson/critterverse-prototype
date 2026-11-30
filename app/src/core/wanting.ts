@@ -47,6 +47,22 @@ export function thwarted(me: Critter): void {
   frustrate(me, me.genome.chem.thwartUpset);
 }
 
+/**
+ * FR (Rob, 11/30: "If a critter is hungry and tries to eat a lamp, does that make it upset?", then "Yes, add it"): hungry
+ * past the line where it shows, it ate something that eased no hunger (the lamp, the empty bowl or urn, the cauldron's rim
+ * it can't reach over): a try that failed, by how plainly it feels hungry (full at `lang.feelRamp` past the line). Not a
+ * drink: water isn't food. `hungerBefore` is its hunger as it began to eat, `eased` how much hunger the go eased.
+ */
+export function ateForNothing(me: Critter, hungerBefore: number, eased: number): void {
+  const line = me.genome.lang.feelAbove.hunger;
+  const ramp = me.genome.lang.feelRamp;
+  if (!(hungerBefore > line) || eased > 1e-6 || !(ramp > 0)) return;
+  // (Like wanting, never past `wantUpsetUpTo` by this alone: a hungry critter with no food about tries one thing after
+  // another, and uncapped it was soon more upset than hungry, so "hungry" taught then was learnt as upset. 11/30.)
+  const room = me.genome.chem.wantUpsetUpTo - me.chem.drives[UPSET];
+  if (room > 0) frustrate(me, Math.min(room, me.genome.chem.thwartUpset * Math.min(1, (hungerBefore - line) / ramp)));
+}
+
 /** Woken by something other than itself: upset by how tired it still is. */
 export function wokenCranky(me: Critter): void {
   frustrate(me, me.genome.chem.wokenUpset * me.chem.drives[DRIVES.indexOf('tiredness')]);

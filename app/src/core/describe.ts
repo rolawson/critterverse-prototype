@@ -316,7 +316,7 @@ export function bodyCard(g: Genome): ThingCard {
   if (g.chem.upsetWithHurt > 0) lines.push(`upset comes with a hurt or a fright: whatever raises sore or scared raises upset ${Math.round(g.chem.upsetWithHurt * 100)}% as much`);
   // (FR: upset from wanting.)
   if (g.chem.wantUpsetPerSec > 0) lines.push(`wanting makes it cranky: awake, hungry or tired past where it shows, upset rises up to ${g.chem.wantUpsetPerSec} a second by how far past, unless what it does eases that need, and wanting alone takes it no higher than ${g.chem.wantUpsetUpTo}`);
-  if (g.chem.thwartUpset > 0) lines.push(`a try that fails upsets it ${g.chem.thwartUpset}: the thing it went for gone, out of reach, a climb it can't make, or giving up getting there`);
+  if (g.chem.thwartUpset > 0) lines.push(`a try that fails upsets it ${g.chem.thwartUpset}: the thing it went for gone, out of reach, a climb it can't make, or giving up getting there; and, hungry, eating something that eases no hunger (the lamp, the empty bowl), by how hungry`);
   if (g.chem.wokenUpset > 0) lines.push(`woken by you, the other critter or a sound, it wakes cranky: upset rises ${g.chem.wokenUpset}× how tired it still is`);
   // (TF: any strong need keeps it on track; boredom the other way.)
   if (g.brain.needFocus > 0) lines.push(`a strong need keeps it on track: hungry, tired, scared, sore or lonely, what catches its eye, where its eye wanders and what it learned for its other feelings count up to ${Math.round(g.brain.needFocus * 100)}% less, by its strongest need`);

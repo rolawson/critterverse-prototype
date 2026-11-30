@@ -371,6 +371,11 @@ const EXTRAS: Extra[] = [
     when: () => 'only when a go ends before it gets there',
   },
   {
+    who: 'body', how: 'hungry, it ate something that eases no hunger (the lamp, the empty bowl or urn)', per: 'go', modifier: true, quiet: ['distress'],
+    changes: (g) => ({ distress: g.chem.thwartUpset }),
+    when: (g) => `hungry past ${g.lang.feelAbove.hunger}: all of it from ${Math.round((g.lang.feelAbove.hunger + g.lang.feelRamp) * 100) / 100}, less just past the line; not a drink`,
+  },
+  {
     who: 'body', how: 'woken up by you, the other critter or a sound', per: 'go', modifier: true, quiet: ['distress'],
     changes: (g) => ({ distress: g.chem.wokenUpset }),
     when: (g) => `${g.chem.wokenUpset} times how tired it still is; not when it wakes by itself`,

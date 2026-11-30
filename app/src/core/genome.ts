@@ -129,7 +129,8 @@ export interface Genome {
      * (none at the line, all of it at the top), unless what it is doing eases that need, and never past `wantUpsetUpTo`
      * (past where upset shows, short of anger: measured, without it a lonely critter alone got angry, chose worse and died
      * of loneliness). A try that fails (the thing it went for gone, out of reach, a climb it can't make, or giving up
-     * getting there) raises it `thwartUpset`. Woken by anything but itself (you, the other critter, a sound), `wokenUpset`
+     * getting there) raises it `thwartUpset`, and so (Rob, 11/30) does eating something that eases no hunger while hungry
+     * past the line (the lamp, the empty bowl or urn; not a drink), by how plainly it feels hungry. Woken by anything but itself (you, the other critter, a sound), `wokenUpset`
      * times how tired it still is. 0 turns each off. (Tried and taken out, 11/29: a want met easing upset as much as the
      * need; 40 newborns alone in the Hearth starved and tired more with it, 2 of hunger.)
      */
