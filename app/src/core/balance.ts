@@ -220,6 +220,12 @@ const EXTRAS: Extra[] = [
     changes: () => ({ fear: LOUDS.gong.fright, tiredness: -LOUDS.gong.perk }),
     when: () => `scared only within ${LOUDS.gong.close}, the perk less farther off, heard to ${LOUDS.gong.reach}; a ring within ${LOUDS.gong.againSec} s adds nothing`, worn: true,
   },
+  // GH (Rob, 11/29): a pour of the watering can on it eases its fear and upset, as a pat does (living/can.ts `pourCalm`).
+  {
+    who: 'thing', kind: 'can', how: 'poured on it', per: 'go', changes: (g) => ({ fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief }),
+    when: () => 'a pour of the full can on it, by you or another critter; it cools it too',
+    every: () => ({ min: 10, why: 'only when the can is poured on it' }),
+  },
   { who: 'thing', kind: 'ball', how: 'holding or carrying it', per: 'second', changes: (g) => ({ boredom: -g.world.ballHoldFunPerSec }) },
   // H1, TE17: the soup by how hot it is. The hot bowl is the soup's own row in world.ts; these are the other two.
   {

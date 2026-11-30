@@ -219,7 +219,9 @@ describe('the cauldron stays warm a while (Rob: "things warmed by the torch shou
     run(s, ticks(60));
     expect(cauldronWarmth(pot)).toBeGreaterThan(0.6);
     expect(airAt(s, g, pot.x, 0)).toBeLessThan(hotAir);
-    expect(airAt(s, g, pot.x, 0)).toBeGreaterThan(g.heat.roomAir + 0.2);
+    // (GH: with the fire out, only the pot's leftover warmth warms the air, at `potWarmShare` of the fire's.)
+    expect(airAt(s, g, pot.x, 0)).toBeGreaterThan(g.heat.roomAir);
+    expect(airAt(s, g, pot.x, 0)).toBeLessThanOrEqual(g.heat.roomAir + g.heat.cauldronHeat * g.heat.potWarmShare + 1e-9);
     // Still hot 4 minutes after, and tepid by 6.
     run(s, ticks(180));
     expect(traitOf(s, pot)).toBe(HOT);

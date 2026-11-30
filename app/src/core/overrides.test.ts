@@ -1,5 +1,6 @@
 // The dashboard edit mode's layer: Rob's numbers swap in by the same key the dashboard carries, and are off unless something sets them.
 
+import { lightCauldron } from './things/fire.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { actionEffectKeys, cleanEffects, effectRows, senseRows, tempRows } from './effect-rows.ts';
 import { NEARBY, TEMP_NAMES, feverShare, setEffectOverrides, tempKey, withOverrides } from './overrides.ts';
@@ -175,7 +176,8 @@ describe('what a thing gives off (senses)', () => {
     const g = s.critters[0].genome;
     const fan = s.objects.find((o) => o.kind === 'fan')!;
     const cauldron = s.objects.find((o) => o.kind === 'cauldron')!;
-    // (Out, and still at its hottest: its heat goes by its warmth, not its fire.)
+    // (GH: lit, its heat is its fire's, all of it while the fire is fresh. Out, only a little from the pot: gh.test.ts.)
+    lightCauldron(s, cauldron);
     cauldron.warmth = 1;
     expect(airAt(s, g, cauldron.x, 0)).toBeCloseTo(g.heat.roomAir + g.heat.cauldronHeat);
     setEffectOverrides({ 'Cauldron|heat|strength': 0.1 });

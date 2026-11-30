@@ -43,6 +43,8 @@ export const NEARBY = {
   musicClose: ['Jambox', 'its music, too close'],
   musicMuch: ['Jambox', 'too much music'],
   fountain: ['Fountain', 'hearing the fountain'],
+  // (GH, Rob 11/29: "pouring water on critter should decrease scared and upset": a pour of the watering can on it.)
+  pouredOn: ['Watering can', 'poured on it'],
 } as const;
 export type NearbyName = keyof typeof NEARBY;
 export function isNearby(source: string, how: string): boolean {

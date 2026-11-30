@@ -797,7 +797,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       `its fire is lit by the lit torch coming within ${g.heat.lightsWithin} steps of it along the room, and burns ${g.heat.cauldronBurnSec / 60} minutes on its own, then goes out; the lit torch kept that close keeps it at full; where there is a fire ring, lifted off it the fire goes out, and off it the torch can't light it`,
       `a pour from the watering can puts its fire out, and so does the turning fan's wind within ${rangeOf('fan', 'wind', g.world.fanBlowRange)} steps`,
       `the pot heats to full in ${g.heat.cauldronHeatSec} s while lit, and the turning fan within ${g.heat.fanChillsWithin} steps chills it to its coldest as fast; left alone it goes back to tepid, the gap halving every ${g.heat.cauldronCoolHalfSec} s (hot for about ${Math.round(Math.log2((g.heat.hotSoup - g.heat.roomAir) / Math.max(1e-6, g.heat.bandHigh - g.heat.roomAir)) * g.heat.cauldronCoolHalfSec / 60)} minutes, then tepid for good)`,
-      `its heat in the air (up to +${g.heat.cauldronHeat} within ${g.heat.cauldronRange} steps) follows its warmth, a chilled pot cooling it as much; a cooling pot shows glowing embers under it and less steam`,
+      `the fire under it warms the air (up to +${g.heat.cauldronHeat} within ${g.heat.cauldronRange} steps) by how much fire is left: all of it fresh, ${Math.round(g.heat.fireEmbers * 100)}% as embers; a critter by it warms faster than the air alone would warm it, so one at the ring's edge goes hot within a minute`,
+      `once the fire is out, only the pot's leftover warmth warms the air, at ${Math.round(g.heat.potWarmShare * 100)}% of the fire's; a pot the fan has chilled cools it by all of its cold; a cooling pot shows glowing embers under it and less steam`,
     ],
   },
   // Lit: less heat than the torch, and it burns more than the candle or the torch.

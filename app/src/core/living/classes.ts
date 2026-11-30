@@ -83,7 +83,7 @@ export const GARDEN_CLASS_DEFS: Record<
   'watering can': {
     returnsAfterSec: 0,
     affordances: { ...nudge('watering can'), ...throwIt('watering can') },
-    extras: () => [`it fills by the fountain or the rain barrel in ${GARDEN_THINGS.can.fillSec} s; poured on a bed, the plants there grow faster`],
+    extras: (g) => [`it fills by the fountain or the rain barrel in ${GARDEN_THINGS.can.fillSec} s; poured on a bed, the plants there grow faster`, `poured on a critter, by you or another critter, it cools it and calms it: scared −${g.chem.patFearRelief}, upset −${g.chem.patUpsetRelief}, as much as a pat`],
   },
   'garden basket': {
     returnsAfterSec: 0,

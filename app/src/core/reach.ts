@@ -5,7 +5,7 @@
 import { apart } from './place.ts';
 import { bowlSpot, fountainRim, livedSpan, presentKind, roomWidth, worldGenome } from './room.ts';
 import { CRITTER_EFFECTS, GARDEN_THINGS } from './living/kinds.ts';
-import { heatOf, potHeat } from './heat.ts';
+import { cauldronHeatShare, heatOf } from './heat.ts';
 import { fanTurning } from './things/fan.ts';
 import { torchNear } from './things/fire.ts';
 import { TEA_PARTS, brewable } from './things/tea.ts';
@@ -68,7 +68,7 @@ function lastSqueak(s: SimState): number {
  *   critter hears a squeak, wherever it is).
  * - Light: any thing whose class gives off light (the glowing lamp, a lit candle, the lit torch), to its `range`.
  * - Warmth and cold: heat.ts `heatOf`, the sim's own (the bed always, a lit candle and the lit torch, the cauldron by its
- *   warmth, the turning fan's cold, the ice box's chill while on), to its `range`.
+ *   fire and pot (GH), the turning fan's cold, the ice box's chill while on), to its `range`.
  * - Wind: the turning fan, out to `fanBlowRange` (where it blows out a candle or the torch, fan.ts).
  * - Smell: any thing whose class smells (a full bowl, an overripe fruit): the sim has no smell range, so `SOUP_SMELL_REACH`.
  */
@@ -90,9 +90,9 @@ export function givesOffAll(s: SimState, o: WorldObject): Gives[] {
   }
   const light = senses.light?.(g);
   if (light && light.range > 0) out.push({ sense: 'light', range: light.range, full: 0 });
-  const heat = heatOf(g, o);
+  const heat = heatOf(g, o, s);
   if (heat && heat.range > 0 && heat.strength !== 0) {
-    const share = o.kind === 'cauldron' ? Math.min(1, Math.abs(potHeat(g, o))) : undefined;
+    const share = o.kind === 'cauldron' ? Math.min(1, Math.abs(cauldronHeatShare(g, o, s))) : undefined;
     out.push({ sense: heat.strength > 0 ? 'warmth' : 'cold', range: heat.range, full: 0, ...(share !== undefined ? { share } : {}) });
   }
   if (fanTurning(o) && rangeOf('fan', 'wind', g.world.fanBlowRange) > 0) out.push({ sense: 'wind', range: rangeOf('fan', 'wind', g.world.fanBlowRange), full: 0 });

@@ -75,10 +75,10 @@ describe('H1, TE2 and TE5: heat is a sense, and the body drifts toward the air',
     const me = s.critters[0];
     me.pet.x = thing(s, 'cauldron').x;
     const was = me.pet.temp;
-    // (By the pot for a minute: only the drift toward the air, no exercise and no food.)
+    // (By the pot for a minute: the drift toward the air, and (GH) its lit fire's faster warming; no exercise and no food.)
     for (let i = 0; i < ticks(60); i++) tickBodyHeat(s, me);
     expect(airFor(s, me)).toBeGreaterThan(0.9);
-    expect(me.pet.temp - was).toBeCloseTo(g.heat.bodyPerSec * 60, 6);
+    expect(me.pet.temp - was).toBeCloseTo((g.heat.bodyPerSec + g.heat.fireWarmsPerSec) * 60, 6);
     // (The other way, far from every fire, it goes back toward the room's air, as slowly.)
     me.pet.x = 40;
     const hot = me.pet.temp;

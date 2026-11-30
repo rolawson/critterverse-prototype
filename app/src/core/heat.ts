@@ -16,6 +16,7 @@ import type { Heat } from './world.ts';
 import { FLOOR, sensesOf } from './world.ts';
 import { heightOf, onHighFloor, worldGenome } from './room.ts';
 import { tempOf } from './overrides.ts';
+import { fireLeft } from './things/fire.ts';
 
 export const HOT = TRAITS.indexOf('hot');
 export const COLD = TRAITS.indexOf('cold');
@@ -64,18 +65,50 @@ export function cauldronSoup(s: SimState, o: WorldObject): number {
 }
 
 /**
- * The heat a thing gives off now: its senses' (by its class), but the cauldron's by its own warmth (11/22): it stays
- * warm a while after its fire goes out, so lit or not, it warms the air by the lit cauldron's heat times its warmth, and
- * a pot the fan has chilled cools it as much (HC). The ice box cools the air only while it is on.
+ * How much of the lit cauldron's heat its fire gives off now (GH, Rob 11/29: "being near the fire should increase hot"):
+ * 0 while it is out; lit, 1 when fresh and down to `fireEmbers` as embers, by how much fire is left (fire.ts `fireLeft`).
+ * Without a room to read the fire's clock from, a lit fire is full.
  */
-export function heatOf(g: Genome, o: WorldObject): Heat | undefined {
+export function fireShare(g: Genome, o: WorldObject, s?: SimState): number {
+  if (o.kind !== 'cauldron' || o.state !== 'lit') return 0;
+  const left = s ? fireLeft(s, o) : 1;
+  if (!(left > 0)) return 0;
+  const embers = Math.min(1, Math.max(0, g.heat.fireEmbers));
+  return embers + (1 - embers) * Math.min(1, left);
+}
+
+/**
+ * How much of the lit cauldron's heat the whole cauldron gives off now, -1 to 1 (GH): its fire's (`fireShare`) or, if
+ * more, the pot's own leftover warmth at `potWarmShare` of it (so it stops warming the air soon after the fire goes out);
+ * a pot the fan has chilled cools the air by its whole cold, as before (HC).
+ */
+export function cauldronHeatShare(g: Genome, o: WorldObject, s?: SimState): number {
+  const fire = fireShare(g, o, s);
+  const w = potHeat(g, o);
+  return w < 0 ? fire + w : Math.max(fire, w * g.heat.potWarmShare);
+}
+
+/**
+ * The heat a thing gives off now: its senses' (by its class), but the cauldron's by its fire and its pot (GH,
+ * `cauldronHeatShare`): lit or not, the lit cauldron's heat (Rob's `Cauldron|heat|strength` and `range`) times that share.
+ * The ice box cools the air only while it is on. Pass the room so the fire's burn-down counts.
+ */
+export function heatOf(g: Genome, o: WorldObject, s?: SimState): Heat | undefined {
   if (o.kind === 'cauldron') {
-    const w = potHeat(g, o);
+    const k = cauldronHeatShare(g, o, s);
     const lit = sensesOf(LIT_CAULDRON).heat?.(g);
-    return lit && w !== 0 ? { ...lit, strength: lit.strength * w } : undefined;
+    return lit && k !== 0 ? { ...lit, strength: lit.strength * k } : undefined;
   }
   if (o.kind === 'icebox' && o.state !== 'on') return undefined;
   return sensesOf(o.cls).heat?.(g);
+}
+
+/** The heat of the cauldron's fire alone (GH): the lit cauldron's, times `fireShare`. None while it is out. */
+function fireHeatOf(s: SimState, g: Genome, o: WorldObject): Heat | undefined {
+  const share = fireShare(g, o, s);
+  if (!(share > 0)) return undefined;
+  const lit = sensesOf(LIT_CAULDRON).heat?.(g);
+  return lit ? { ...lit, strength: lit.strength * share } : undefined;
 }
 
 /**
@@ -84,10 +117,19 @@ export function heatOf(g: Genome, o: WorldObject): Heat | undefined {
  * itself).
  */
 export function warmthAt(s: SimState, g: Genome, x: number, up: number, skip = -1, z = 0): number {
+  return heatAround(s, x, up, skip, z, (o) => heatOf(g, o, s));
+}
+
+/** What the cauldrons' fires alone add to the air at this spot (GH): the heat that warms a body by them faster. */
+export function fireWarmthAt(s: SimState, g: Genome, x: number, up: number, z = 0): number {
+  return heatAround(s, x, up, -1, z, (o) => (o.kind === 'cauldron' ? fireHeatOf(s, g, o) : undefined));
+}
+
+function heatAround(s: SimState, x: number, up: number, skip: number, z: number, heatOfThing: (o: WorldObject) => Heat | undefined): number {
   let warmth = 0;
   for (const o of s.objects) {
     if (!o.present || o.id === skip) continue;
-    const heat = heatOf(g, o);
+    const heat = heatOfThing(o);
     if (!heat || !(heat.range > 0)) continue;
     const dz = depthOf(o) - z;
     const d = dz === 0 ? Math.hypot(o.x - x, heightOfThing(s, o) - up) : Math.hypot(o.x - x, dz, heightOfThing(s, o) - up);
@@ -169,6 +211,14 @@ export function tickBodyHeat(s: SimState, me: Critter): void {
   if (me.pet.temp > downTo && h.warmPerSec > 0) {
     const share = cooledBy(s, me);
     if (share > 0) me.pet.temp = toward(me.pet.temp, downTo, h.warmPerSec * share, h.bodyFullGap);
+  }
+  // (GH, Rob 11/29: "being near the fire should increase hot". By the cauldron's lit fire it warms `fireWarmsPerSec` a
+  // second faster at full (`warmFull` of the fire's heat where it stands; less, the less), up to the air there: so one
+  // lingering at the ring's edge goes hot within a minute. Away from it, it cools back at the plain pace.)
+  if (me.pet.temp < air && h.fireWarmsPerSec > 0) {
+    const fire = fireWarmthAt(s, me.genome, me.pet.x, me.pet.up, depthOf(me.pet));
+    const share = Math.min(1, fire / Math.max(1e-6, h.warmFull));
+    if (share > 0) me.pet.temp = toward(me.pet.temp, air, h.fireWarmsPerSec * share, h.bodyFullGap);
   }
 }
 

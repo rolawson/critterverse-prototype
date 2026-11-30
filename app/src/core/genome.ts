@@ -1257,6 +1257,15 @@ export interface Genome {
     torchRange: number;
     cauldronHeat: number;
     cauldronRange: number;
+    /**
+     * GH (Rob, 11/29: "being near the fire should increase hot"): the cauldron's heat follows its fire, not its pot. Lit,
+     * it gives off `cauldronHeat`, all of it fresh and down to `fireEmbers` of it as embers (fire.ts `fireLeft`); out,
+     * only the pot's leftover warmth, at `potWarmShare` of it (a chilled pot still cools the air by all of its cold, HC).
+     * By the fire a body warms `fireWarmsPerSec` a second faster (heat.ts `tickBodyHeat`), up to the air where it stands.
+     */
+    fireEmbers: number;
+    potWarmShare: number;
+    fireWarmsPerSec: number;
     candleHeat: number;
     candleRange: number;
     bedHeat: number;
@@ -2340,8 +2349,13 @@ export function defaultGenome(): Genome {
       // 46 either side, 0.73 under it.)
       torchHeat: 0.55,
       torchRange: 55,
-      cauldronHeat: 0.45,
+      // (GH, 11/29: was 0.45, times the pot's warmth; a critter at the ring's edge (12 to 15 steps) stood a minute and
+      // warmed only 0.03, never hot. Now the fire's.)
+      cauldronHeat: 0.6,
       cauldronRange: 25,
+      fireEmbers: 1 / 3,
+      potWarmShare: 0.15,
+      fireWarmsPerSec: 0.004,
       // (11/22: was 0.15 to 12.)
       candleHeat: 0.2,
       candleRange: 20,

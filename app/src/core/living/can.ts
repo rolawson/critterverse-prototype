@@ -1,7 +1,7 @@
 // The watering can poured (GF, research/gf-garden-finish.md section 7): let go full, its water lands on whatever is
 // there. The plants near it are watered (PL3), as before, and the Hearth's houseplant too (GF: as the urn waters it,
 // `s.plant.wateredUntil`; the `poured` event's `watered` names what took water); a critter it is poured on is cooled, by about as much as a
-// cold drink of the fountain's water cools it (heat.ts `foodHeat`); a lit torch, a lit candle or the cauldron's fire is
+// cold drink of the fountain's water cools it (heat.ts `foodHeat`), and (GH, Rob 11/29) calmed: its fear and upset eased as a pat eases them (`pourCalm`); a lit torch, a lit candle or the cauldron's fire is
 // put out (the cauldron's itself since GF, Rob 11/29: "the fire can be doused by water or air"; the torch that lit it is
 // left alone, fire.ts). None of those, it runs out onto the
 // ground: a puddle the page draws. GF step C (Rob 11/29, note 4: "my instinct is to hover over things while holding
@@ -19,6 +19,10 @@ import { BOWL, GARDEN_THINGS, WETNESS } from './kinds.ts';
 import { bowlSpot } from '../room.ts';
 import { noteLiving } from './state.ts';
 import { wetAround } from './plants.ts';
+import { applyDriveChanges } from '../chemistry.ts';
+import { NEARBY, nearbyChanges } from '../overrides.ts';
+import type { Genome } from '../genome.ts';
+import type { DriveChanges } from '../world.ts';
 
 /** GF step C: the pours a can has left: all of them (`GARDEN_THINGS.can.pours`) just filled, none empty. */
 export function canPours(s: SimState, can: WorldObject): number {
@@ -41,6 +45,15 @@ export function usePour(s: SimState, can: WorldObject): void {
   delete s.garden.canPours;
 }
 
+/**
+ * What a pour on a critter eases (GH, Rob 11/29): its fear and its upset, by as much as one pat eases each
+ * (`chem.patFearRelief`, `chem.patUpsetRelief`), or Rob's numbers (`Watering can|poured on it|<feeling>|nearby`).
+ */
+export function pourCalm(g: Genome): DriveChanges {
+  return nearbyChanges('pouredOn', { fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief });
+}
+export const POURED_ON = NEARBY.pouredOn[1];
+
 /** Pour one pour of the full can at a spot, by you or a critter (its id). Nothing happens unless it is full. */
 export function pourCan(s: SimState, can: WorldObject, x: number, z: number, by: 'you' | number, ev: SimEvent[] = []): void {
   if (can.state !== 'full' || !s.garden) return;
@@ -58,6 +71,8 @@ export function pourCan(s: SimState, can: WorldObject, x: number, z: number, by:
   for (const c of s.critters) {
     if (c.pet.dead || apartFrom(c.pet, x, z) > within) continue;
     warmBy(c, foodHeat(c.genome, fountainWaterTemp(c.genome)));
+    // (GH, Rob 11/29: "pouring water on critter should decrease scared and upset": a feeling eased, as a pat eases them.)
+    applyDriveChanges(s, c, pourCalm(c.genome), 1, POURED_ON, ev);
     cooled.push(c.id);
   }
   const doused: number[] = [];
