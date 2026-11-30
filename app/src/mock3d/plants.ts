@@ -552,6 +552,7 @@ const BRASSICA_LEAF = '#5f8c74';
  * pale cut stub where each was) and 'cut' (the head picked: its leaves round a pale cut stump).
  */
 function brassica(stage: string): Group {
+  if (stage.includes(':')) return brassicaCount(stage);
   const p = new Parts();
   soil(p, 2.8);
   const lm = mat(BRASSICA_LEAF, 0.7);
@@ -592,6 +593,55 @@ function brassica(stage: string): Group {
     const top: [number, number, number] = [Math.cos(a) * (r + 0.8), 8.2 + (i % 3) * 0.7, Math.sin(a) * (r + 0.8)];
     p.add(tube([[Math.cos(a) * r * 0.6, 5.6, Math.sin(a) * r * 0.6], top], 0.12, 0.08, 5), st);
     for (let j = 0; j < 3; j++) p.add(ball(0.42, 5, 4), fl, tf(top[0] + Math.cos(j * 2.1) * 0.45, top[1] + (j % 2) * 0.35, top[2] + Math.sin(j * 2.1) * 0.45));
+  }
+  return p.group();
+}
+
+/**
+ * HT slice 3, the game's page: the brassica by the rules' own counts. Stage `base:leaves:flowers`, base 'leaves' (its
+ * small inner leaves at the top, where a head grows: a head hung on it is drawn on its own), 'cut' (the head taken: a
+ * pale cut stump) or 'flowering' (the loosened head, with `flowers` of its four sprays left). Six big leaves round it,
+ * `leaves` of them still on and a pale stub where each was eaten (every other one first, so what is left stays even).
+ */
+function brassicaCount(stage: string): Group {
+  const [base, nl, nf] = stage.split(':');
+  const leaves = Math.max(0, Math.min(6, Number(nl) || 0));
+  const flowers = Math.max(0, Math.min(4, Number(nf) || 0));
+  const p = new Parts();
+  soil(p, 2.8);
+  const lm = mat(BRASSICA_LEAF, 0.7);
+  p.add(tube([[0, 0, 0], [0, 3.5, 0]], 0.9, 0.7, 8), mat('#9db884', 0.8));
+  const order = [0, 3, 1, 4, 2, 5];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const on = order.indexOf(i) < leaves;
+    const t = tf(0, 1.4 + (i % 3) * 0.6, 0, 0, a, 0.22);
+    if (on) p.add(leaf(6.4, 4.4, { lift: 1.4, cup: 0.8, round: 0.22, thick: 0.18 }), lm, t);
+    else p.add(tube([[0, 0, 0], [0.9, 0.25, 0]], 0.42, 0.34, 6, 2), mat('#d9e3bf', 0.8), t);
+  }
+  if (base === 'cut') {
+    p.add(lathe([[0.8, 3.2], [1.3, 3.9], [1.25, 4.2], [0, 4.2]], 12), mat('#e4ebcf', 0.85));
+    for (let i = 0; i < 4; i++) p.add(leaf(3.0, 2.0, { lift: 1.4, cup: 0.5, round: 0.22 }), lm, tf(0, 3.0, 0, 0, i * 1.6 + 0.5, 0.9));
+    return p.group();
+  }
+  if (base !== 'flowering') {
+    for (let i = 0; i < 4; i++) p.add(leaf(3.6, 2.4, { lift: 1.6, cup: 0.5, round: 0.22 }), lm, tf(0, 3.0, 0, 0, i * 1.6 + 0.5, 0.9));
+    return p.group();
+  }
+  // In flower: the loosened head, and a tall spray of small pale flowers for each flower left (four round it).
+  p.add(lathe(smooth([[0.8, 3.2], [2.2, 4.0], [2.6, 4.8], [0, 5.4]], 8), 12), mat('#a9c08a', 0.8));
+  const floret = mat('#5a8446', 1);
+  const spots: [number, number, number][] = [[0, 0, 6.0]];
+  for (let i = 0; i < 7; i++) spots.push([(i / 7) * Math.PI * 2, 2.4, 5.0]);
+  spots.forEach(([a, r, y], i) => p.add(lumpy(ball(1, 8, 6), 0.12, 5, i), floret, tf(Math.cos(a) * r, y, Math.sin(a) * r, 0, 0, 0, 0.9)));
+  const fl = mat('#f2d653', 0.7);
+  const st = mat('#86a35a', 0.8);
+  for (let i = 0; i < flowers; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.3;
+    const r = 1.6;
+    const top: [number, number, number] = [Math.cos(a) * (r + 0.9), 8.4 + (i % 2) * 0.8, Math.sin(a) * (r + 0.9)];
+    p.add(tube([[Math.cos(a) * r * 0.6, 5.6, Math.sin(a) * r * 0.6], top], 0.13, 0.09, 5), st);
+    for (let j = 0; j < 4; j++) p.add(ball(0.46, 5, 4), fl, tf(top[0] + Math.cos(j * 1.6) * 0.5, top[1] + (j % 2) * 0.4, top[2] + Math.sin(j * 1.6) * 0.5));
   }
   return p.group();
 }

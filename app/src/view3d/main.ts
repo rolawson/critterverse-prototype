@@ -1129,7 +1129,8 @@ function start(): void {
       // GA: a ripe (or overripe) fruit, or a flower or a seed head, still on its plant comes off at a tap (PL6), into
       // your hand to carry. An unripe one stays: it is only pointed at.
       // (HT slice 2: and the same for the sweet melon, the apples and the rose bush's rose.)
-      const pickable = o?.kind === 'bloom' || o?.kind === 'seedhead' || o?.kind === 'rose' || ((o?.kind === 'tomato' || o?.kind === 'melon' || o?.kind === 'apple') && o.life?.phase !== 'unripe');
+      // (HT slice 3: and a corn cob on its stalk, and the brassica's head.)
+      const pickable = o?.kind === 'bloom' || o?.kind === 'seedhead' || o?.kind === 'rose' || o?.kind === 'cob' || o?.kind === 'brassicahead' || ((o?.kind === 'tomato' || o?.kind === 'melon' || o?.kind === 'apple') && o.life?.phase !== 'unripe');
       if (o && o.life?.stem !== undefined && pickable) client.send({ type: 'pick', id: o.id });
       // (What it gives off shows stronger for a moment, as in the flat game.)
       if (o) noteTap(hit.id);

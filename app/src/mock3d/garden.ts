@@ -32,9 +32,9 @@ export interface GardenOptions {
 }
 
 /** What the game draws itself (GA): left out of the Garden's scenery on the game's page. */
-const LIVE_PLANTS = new Set(['tomato', 'dayflower', 'melon', 'rosebush']);
+const LIVE_PLANTS = new Set(['tomato', 'dayflower', 'melon', 'rosebush', 'corn', 'brassica', 'datulip']);
 /** HT slice 2: loose things the game draws itself too (the apples are the rules', on the tree and fallen). */
-const LIVE_PRODUCE = new Set(['tomato', 'dayflower', 'apple']);
+const LIVE_PRODUCE = new Set(['tomato', 'dayflower', 'apple', 'cob']);
 const LIVE_ANIMALS = new Set(['shufflebug', 'mound', 'bugegg']);
 
 export function buildGarden(opts: GardenOptions = {}): Group {

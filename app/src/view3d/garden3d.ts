@@ -12,11 +12,12 @@
 // splits pale. An animal low on life force moves slower and goes paler; a dead fish floats upside down and fades away in
 // a few sparkles.
 
-import { BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Camera, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 import type { Material } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SimState } from '../core/index.ts';
-import { APPLE, APPLE_SLOTS, BOWL, GARDEN_THINGS, GOLDFISH, LIVING_KINDS, MELON, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK, TOMATO } from '../core/living/kinds.ts';
+import { APPLE, APPLE_SLOTS, BOWL, BRASSICA, CORN, CORN_SLOTS, DATULIP, GARDEN_THINGS, GOLDFISH, LIVING_KINDS, MELON, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK, TOMATO } from '../core/living/kinds.ts';
+import { nightNow } from '../core/things/fruit.ts';
 import type { PlantKind as RulesPlant } from '../core/living/kinds.ts';
 import type { LivingHappening } from '../core/types.ts';
 import { FISHBOWL } from '../core/hearth.ts';
@@ -25,7 +26,7 @@ import { APPLE_TREE, BENCH, inRect } from '../core/garden.ts';
 import { PX_PER_UNIT } from '../view/render/stage.ts';
 import { BOWL_INSIDE, animal, bowlStump, bugPeek, bugRock, carried, droopyBug, emptyBowl, fishEgg, flatMound } from '../mock3d/animals.ts';
 import { HEAD_UP, Parts, flies, livePlant, plant as mockPlant, produce, wrap } from '../mock3d/plants.ts';
-import { apple as appleShape, sweetMelon } from '../mock3d/ht-shapes.ts';
+import { apple as appleShape, brassicaHead, cornCob, sweetMelon } from '../mock3d/ht-shapes.ts';
 import { BASKET_FLOOR, GATE_LEAF, POT_SOIL, basket as basketShape, gateLeaf, groundY, pot as potShape, wateringCan } from '../mock3d/garden-things.ts';
 import { FENCE } from '../core/hearth.ts';
 import type { Thing, Thing3D } from './kit3d.ts';
@@ -136,6 +137,7 @@ const POOL_MOST = 40;
 export function beginGarden(time: number): void {
   if (time === stamp) return;
   stamp = time;
+  stalksAt.clear();
   for (const p of pools.values()) {
     p.n = 0;
     p.mesh.count = 0;
@@ -149,14 +151,23 @@ export function endGarden(): void {
 
 /** One instance of a look, in `parent`'s space, this picture. */
 function put(parent: Object3D | null, key: string, build: () => Object3D, at: Matrix4, tint?: Color): Look {
-  const l = look(key, build);
+  // (HT slice 3: a key ending `~a<percent>` is the same look drawn see-through, its own draw: a tall stalk faded out of
+  // the way of a critter, or a cob going.)
+  const [own, alpha] = key.split('~a');
+  const l = look(own!, build);
   if (!parent) return l;
   let p = pools.get(key);
   if (!p) {
-    const material = new MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: roughnessOf(key), metalness: 0, side: DoubleSide, flatShading: key.endsWith('/unripe') });
+    const material = new MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: roughnessOf(own!), metalness: 0, side: DoubleSide, flatShading: own!.endsWith('/unripe') });
+    if (alpha !== undefined) {
+      material.transparent = true;
+      material.opacity = Number(alpha) / 100;
+      material.depthWrite = false;
+    }
     const mesh = new InstancedMesh(l.geo, material, POOL_MOST);
-    mesh.castShadow = true;
+    mesh.castShadow = alpha === undefined;
     mesh.receiveShadow = true;
+    if (alpha !== undefined) mesh.renderOrder = 1;
     // (Its instances are all over the place: the picture never leaves it out as a whole.)
     mesh.frustumCulled = false;
     mesh.count = 0;
@@ -1363,6 +1374,217 @@ const roseThing = instanced((self, s, o) => {
   self.half = Math.max(0.35, l.half);
 });
 
+// ---------- HT slice 3: corn, the brassica, the datulip ----------
+
+/** Each tall or young corn stalk as last drawn (units, in the room's space): its foot, how tall, how wide its leaves reach. */
+const stalksAt = new Map<number, { x: number; y: number; z: number; top: number; r: number }>();
+/** Stalks faded out of the way, until when (page ms): held a moment, as the tree's crown is, so they don't flicker. */
+const fadedUntil = new Map<number, number>();
+/** How see-through a faded stalk is drawn (percent): enough to see a critter through it, still plainly corn. */
+const STALK_SEE = 35;
+const FADE_HOLD_MS = 2000;
+const camAt = new Vector3();
+/**
+ * The tall corn fades when it stands between the camera and a critter (or the selected thing, or the one in the hand), as
+ * the tree's crown does (room3d.ts `look`). `keep` is in the room's space, as the stalks are drawn.
+ */
+export function fadeGarden(camera: Camera, keep: readonly Vector3[], room: Object3D): void {
+  if (stalksAt.size === 0) return;
+  camera.getWorldPosition(camAt);
+  room.worldToLocal(camAt);
+  const now = performance.now();
+  for (const [id, st] of stalksAt) {
+    for (const p of keep) {
+      const dx = camAt.x - p.x;
+      const dz = camAt.z - p.z;
+      const dd = dx * dx + dz * dz;
+      if (dd < 1e-6) continue;
+      // (The point on the line from the critter to the camera nearest the stalk's upright, over the ground.)
+      const t = Math.max(0, Math.min(1, ((st.x - p.x) * dx + (st.z - p.z) * dz) / dd));
+      if (t < 0.02) continue;
+      const y = p.y + (camAt.y - p.y) * t;
+      if (y < st.y || y > st.y + st.top) continue;
+      if (Math.hypot(p.x + dx * t - st.x, p.z + dz * t - st.z) > st.r) continue;
+      fadedUntil.set(id, now + FADE_HOLD_MS);
+      break;
+    }
+  }
+}
+const fadedNow = (id: number): boolean => (fadedUntil.get(id) ?? 0) > performance.now();
+const faded = (key: string, id: number | undefined): string => (id !== undefined && fadedNow(id) ? `${key}~a${STALK_SEE}` : key);
+
+/** A corn stalk: a seed, a sprout, a young stalk growing toward the tall one, then tall (its cobs are things of their own). */
+const cornStalk = instanced((self, _s, o, time) => {
+  const g = self.group;
+  const y = ground(o);
+  const phase = o.life?.phase ?? o.state;
+  const through = throughOf(o, CORN);
+  const name = phase === 'seed' ? 'seed' : phase === 'sprout' ? 'sprout' : phase === 'stalk' ? 'young' : 'tall';
+  const size = name === 'seed' ? 1 : name === 'sprout' ? 0.8 + 0.4 * through : name === 'young' ? 0.85 + 0.35 * through : 1;
+  const key = name === 'seed' ? 'tomato/seed' : `corn/${name}`;
+  const l = put(g.parent, faded(key, o.id), name === 'seed' ? plantedSeed : () => mockPlant('corn', name), perked(at(g.position.x, g.position.y + y, g.position.z, turnOf(o.id), size), perkOf(o.id, time)));
+  // (Only what stands tall enough to hide a critter fades.)
+  if (name === 'tall' || name === 'young') stalksAt.set(o.id, { x: g.position.x, y: g.position.y + y, z: g.position.z, top: l.top * size, r: 3 * RU * size });
+  else stalksAt.delete(o.id);
+  self.top = l.top * size + y;
+  self.half = Math.min(1.6, l.half * size * 0.5);
+  wetSoil(g.parent, g.position, o, y);
+});
+
+/** Bites left on a cob, 4 (whole) to 1. */
+const cobLeft = (o: Thing): 0 | 1 | 2 | 3 | 4 => Math.max(0, Math.min(4, Math.round(o.life?.left ?? 4))) as 0 | 1 | 2 | 3 | 4;
+/** How far a cob on its stalk leans out from upright (radians). */
+const COB_LEAN = 0.4;
+/** A cob as it hangs on its stalk: upright, its tip up, leaning out along +x, its middle at the origin. */
+function hungCob(left: 0 | 1 | 2 | 3 | 4): Object3D {
+  const g = new Group();
+  const c = cornCob(left);
+  const th = Math.PI / 2 - COB_LEAN;
+  c.rotation.z = th;
+  // (cornCob lies along x, its middle 1 up: turned, that middle is put back on the origin.)
+  c.position.set(Math.sin(th) * RU, -Math.cos(th) * RU, 0);
+  g.add(c);
+  return g;
+}
+/** How long before a loose cob is gone it starts to fade (seconds), and how see-through it gets, step by step. */
+const COB_FADE_SEC = 60;
+function cobGoing(o: Thing): string {
+  const gone = CORN.fruit?.goneSec ?? 0;
+  const rest = gone - (o.life?.more ?? 0);
+  if (!gone || rest >= COB_FADE_SEC) return '';
+  return rest < COB_FADE_SEC / 3 ? '~a30' : rest < (COB_FADE_SEC * 2) / 3 ? '~a55' : '~a80';
+}
+
+/** A corn cob: on its stalk at its spot, picked and carried, or loose on the ground (fading out before it is gone). */
+const cobThing = instanced((self, s, o) => {
+  const g = self.group;
+  const left = cobLeft(o);
+  const p = g.position;
+  const slot = o.life?.slot;
+  const spot = slot !== undefined ? CORN_SLOTS[slot] : undefined;
+  const stalk = spot ? s.objects.find((t) => t.id === o.life?.stem) : undefined;
+  if (spot && stalk) {
+    const ax = (stalk.x + spot.dx - o.x) * RU;
+    const az = ((stalk.z ?? 0) + spot.dz - (o.z ?? 0)) * RU;
+    const mid = ground(stalk) + spot.up * RU;
+    // (Turned so it leans out away from the stalk, on the side the rules hang it.)
+    const turn = Math.atan2(-spot.dz, spot.dx);
+    put(g.parent, faded(`cob/hung/${left}`, stalk.id), () => hungCob(left), at(p.x + ax, p.y + mid, p.z + az, turn, 1));
+    self.aside = { x: ax, z: az };
+    self.lift = mid - 3 * RU;
+    self.top = 6 * RU;
+    self.half = 1.2 * RU;
+    return;
+  }
+  const y = ground(o);
+  const held = s.youHold === o.id || s.critters.some((c) => c.pet.holding === o.id);
+  const going = held || s.garden?.basket.includes(o.id) ? '' : cobGoing(o);
+  const l = put(g.parent, `cob/${left}${going}`, () => cornCob(left), at(p.x, p.y + y, p.z, turnOf(o.id), 1));
+  self.aside = undefined;
+  self.lift = 0;
+  self.top = l.top + y;
+  self.half = Math.max(0.4, l.half * 0.7);
+});
+
+/** Brassicas whose head was seen hanging on them: back in leaf without it, it was taken (drawn cut) until it flowers. */
+const hadHead = new Set<number>();
+/** Where a brassica's head sits on it (room units over its foot): on its stalk, among its small inner leaves. */
+const HEAD_ON = 2.9;
+
+/** A brassica: a seed, a sprout, in leaf (its leaves as many as the rules have), cut, or in flower with its flowers left. */
+const brassicaPlant = instanced((self, s, o, time) => {
+  const g = self.group;
+  const y = ground(o);
+  const phase = o.life?.phase ?? o.state;
+  const through = throughOf(o, BRASSICA);
+  const leaves = Math.max(0, Math.min(6, Math.round(o.life?.leaves ?? 0)));
+  const head = s.objects.some((h) => h.present && h.kind === 'brassicahead' && h.life?.stem === o.id);
+  if (head) hadHead.add(o.id);
+  if (phase === 'flowering' || phase === 'seed' || phase === 'sprout') hadHead.delete(o.id);
+  let stage: string;
+  let size = 1;
+  if (phase === 'seed') stage = 'seed';
+  else if (phase === 'sprout') {
+    // (A sprout has no leaves to eat: drawn a small rosette, growing.)
+    stage = 'leaves:6:0';
+    size = 0.3 + 0.3 * through;
+  } else if (phase === 'flowering') stage = `flowering:${leaves}:${Math.max(0, Math.min(4, Math.round(o.life?.flowers ?? 0)))}`;
+  else {
+    stage = `${!head && hadHead.has(o.id) ? 'cut' : 'leaves'}:${leaves}:0`;
+    if (phase === 'leaves') size = 0.8 + 0.2 * through;
+  }
+  const key = stage === 'seed' ? 'tomato/seed' : `brassica/${stage}`;
+  const l = put(g.parent, key, stage === 'seed' ? plantedSeed : () => mockPlant('brassica', stage), perked(at(g.position.x, g.position.y + y, g.position.z, turnOf(o.id), size), perkOf(o.id, time)));
+  self.top = l.top * size + y;
+  self.half = Math.min(2, l.half * size * 0.7);
+  wetSoil(g.parent, g.position, o, y);
+});
+
+/** A brassica's head: on its plant (its own look, on the plant's stalk), or picked, carried, set down. */
+const brassicaHeadThing = instanced((self, s, o) => {
+  const g = self.group;
+  const p = g.position;
+  const plant = o.life?.stem !== undefined ? s.objects.find((b) => b.id === o.life?.stem) : undefined;
+  if (plant) {
+    const ax = (plant.x - o.x) * RU;
+    const az = ((plant.z ?? 0) - (o.z ?? 0)) * RU;
+    const foot = ground(plant) + HEAD_ON * RU;
+    const l = put(g.parent, 'brassica/head', () => brassicaHead(), at(p.x + ax, p.y + foot, p.z + az, turnOf(o.id), 1));
+    self.aside = { x: ax, z: az };
+    self.lift = foot;
+    self.top = l.top;
+    self.half = Math.max(0.4, l.half);
+    return;
+  }
+  const y = ground(o);
+  const l = put(g.parent, 'brassica/head', () => brassicaHead(), at(p.x, p.y + y, p.z, turnOf(o.id), 1));
+  self.aside = undefined;
+  self.lift = 0;
+  self.top = l.top + y;
+  self.half = Math.max(0.4, l.half);
+});
+
+/** The datulip's flower as it changes over at dusk and dawn (seconds): the old one shrinks, the new one grows in. */
+const DATULIP_TURN_SEC = 1.2;
+const datulipOpen = new Map<number, { open: boolean; at: number }>();
+
+/**
+ * The datulip: a seed, a sprout, a stalk with its bud, then grown: by day the closed tulip, at night (the rules'
+ * `nightNow`) the pale open trumpet of the datura, changing over at the half (mock3d/ht-shapes.ts `poseDatulip`).
+ */
+const datulipPlant = instanced((self, s, o, time) => {
+  const g = self.group;
+  const y = ground(o);
+  const phase = o.life?.phase ?? o.state;
+  const through = throughOf(o, DATULIP);
+  let key: string;
+  let build: () => Object3D;
+  let size = 1;
+  if (phase === 'seed') {
+    key = 'tomato/seed';
+    build = plantedSeed;
+  } else if (phase === 'sprout' || phase === 'bud') {
+    key = 'datulip/bud';
+    build = () => mockPlant('datulip', 'bud');
+    size = phase === 'sprout' ? 0.4 + 0.3 * through : 0.8 + 0.2 * through;
+  } else {
+    const open = nightNow(s);
+    let st = datulipOpen.get(o.id);
+    if (!st) datulipOpen.set(o.id, (st = { open, at: -1e9 }));
+    else if (st.open !== open) datulipOpen.set(o.id, (st = { open, at: time }));
+    const k0 = Math.min(1, Math.max(0, (time - st.at) / DATULIP_TURN_SEC));
+    const k = open ? k0 : 1 - k0;
+    const datura = k >= 0.5;
+    key = datura ? 'datulip/datura' : 'datulip/tulip';
+    build = () => mockPlant('datulip', datura ? 'datura' : 'tulip');
+    size = datura ? 0.8 + 0.2 * (k * 2 - 1) : 1 - 0.2 * Math.min(1, k * 2);
+  }
+  const l = put(g.parent, key, build, perked(at(g.position.x, g.position.y + y, g.position.z, turnOf(o.id) * 0.3, size), perkOf(o.id, time)));
+  self.top = l.top * size + y;
+  self.half = Math.min(1.6, l.half * size * 0.7);
+  wetSoil(g.parent, g.position, o, y);
+});
+
 /**
  * HT slice 2: what happened to living things since the last picture (the rules' `garden.log`, newest last). An apple that
  * fell starts its drop here; room3d.ts takes the rest (a melon cracking). The first look at a room takes nothing as new.
@@ -1403,10 +1625,15 @@ export const GARDEN_SHAPES: Record<string, () => Thing3D> = {
   apple: appleFruit,
   rosebush: roseBush,
   rose: roseThing,
+  cornstalk: cornStalk,
+  cob: cobThing,
+  brassica: brassicaPlant,
+  brassicahead: brassicaHeadThing,
+  datulip: datulipPlant,
 };
 
 /** The kinds that are living things or what they give: they stand where the rules put them, never stepped aside. */
-export const LIVING_SHAPES = new Set(['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'egg', 'goldfish', 'shufflebug', 'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose']);
+export const LIVING_SHAPES = new Set(['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'egg', 'goldfish', 'shufflebug', 'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose', 'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip']);
 
 // ---------- The fishbowl (not a thing: the Hearth's own, its water the rules') ----------
 

@@ -27,7 +27,7 @@ import { COURT, DECKS, FENCE, inArc, slideDistance } from '../core/hearth.ts';
 import { chuteY, DECK_SURF } from '../mock3d/hearth.ts';
 import { buildHearthScenery } from './hearth3d.ts';
 import { fireLeft } from '../core/things/fire.ts';
-import { BASKET_DRAWS, BOWL_AT, BOWL_TARGET, LIVING_SHAPES, basketNest, beginGarden, buildBowl, endGarden, groundUnder, heardGarden, noteDry, notePerk, notePour } from './garden3d.ts';
+import { BASKET_DRAWS, BOWL_AT, BOWL_TARGET, LIVING_SHAPES, basketNest, beginGarden, buildBowl, endGarden, fadeGarden, groundUnder, heardGarden, noteDry, notePerk, notePour } from './garden3d.ts';
 import { makeSplashes } from './pour3d.ts';
 import { gongLook, noteRang } from './gong3d.ts';
 import { LOUDS } from '../core/louds.ts';
@@ -1518,6 +1518,8 @@ export function buildRoom(s: SimState): Room3D {
       }
       for (const p of also) keep.push(new Vector3(p.x, p.y, p.z));
       scenery.fade(camera, close, keep, dt, under);
+      // (HT slice 3: and the tall corn, stalk by stalk.)
+      fadeGarden(camera, keep, group);
     },
     roomZ,
     floorZ: Z,
