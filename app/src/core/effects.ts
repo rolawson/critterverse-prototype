@@ -5,6 +5,7 @@ import { eatenByCritter, touchedLiving } from './living/animals.ts';
 import { pushGate } from './living/gate.ts';
 import { JACK_HEARD, LOUDS, hearLoud } from './loud.ts';
 import { ringGong } from './things/gong.ts';
+import { putOutLantern } from './things/lantern.ts';
 import { applyDriveChanges, driftDrive, injectPunishment } from './chemistry.ts';
 import { rememberHurt } from './others.ts';
 import { effortOf, exertion, exertionHeat } from './body.ts';
@@ -285,6 +286,10 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       }
       break;
     // (GF step B: the gong, hit: it rings, a loud sound, and the one hitting it is the one very close.)
+    // (HT: the lit candle lantern, hit: it goes out. No burn: the flame is behind glass.)
+    case 'snuff':
+      putOutLantern(s, obj, 'knocked', ev);
+      break;
     case 'ring':
       ringGong(s, obj, me.id, ev);
       break;

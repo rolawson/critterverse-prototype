@@ -84,6 +84,11 @@ export const THING_NAMES: Record<KindName, string> = {
   gate: 'Gate',
   // GF step B: the gong.
   gong: 'Gong',
+  // HT: the stool, the bench, the candle lantern and the starfly jar.
+  stool: 'Stool',
+  bench: 'Bench',
+  lantern: 'Candle lantern',
+  jar: 'Starfly jar',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -108,6 +113,11 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'lit torch': 'lit',
   cauldron: 'unlit (its soup as warm as the pot: tepid left alone, hot a while after the torch, cold under the fan)',
   'lit cauldron': 'lit (heating: hot soup in it once hot)',
+  // (HT.)
+  lantern: 'out',
+  'lit lantern': 'lit (behind glass)',
+  jar: 'empty',
+  'glowing jar': 'with a starfly in it, glowing (at night)',
   // (GF.)
   gate: 'open',
   'shut gate': 'shut (or locked)',

@@ -14,7 +14,7 @@ import type { Genome } from '../genome.ts';
 import { FLOOR, FRUIT_STAGES, PLANT_STAGES } from '../world.ts';
 import { clampRoom, onSurfaceX, putOnSurface, setState, surfaceOf, worldGenome, setDepth } from '../room.ts';
 import { catchEye } from '../sight.ts';
-import { inIcebox } from './icebox.ts';
+import { agesNow, inIcebox } from './icebox.ts';
 
 /**
  * Does the plant grow right now? Rob: only by day. There is no day and night until D1, so for now it is always day.
@@ -81,6 +81,8 @@ export function putAway(s: SimState, o: WorldObject): void {
   for (const c of s.critters) if (c.pet.holding === o.id) c.pet.holding = -1;
   if (s.youHold === o.id) s.youHold = -1;
   if (s.icebox) s.icebox = s.icebox.filter((id) => id !== o.id);
+  delete o.chill;
+  delete o.graceUntil;
   o.present = false;
   o.vx = 0;
   o.on = FLOOR;
@@ -104,6 +106,12 @@ export function tickFruit(s: SimState, ev: SimEvent[]): void {
   const w = worldGenome(s).world;
   for (const o of s.objects) {
     if (o.kind !== 'fruit' || !fallen(o)) continue;
+    // (In the ice box switched on, and in its grace once out (HT), its clock stands still: the tick it fell moves on with the
+    // clock, so its age stands still.)
+    if (!agesNow(s, o)) {
+      if (o.fellAt! < s.tick) o.fellAt! += 1;
+      continue;
+    }
     const age = (s.tick - o.fellAt!) / TICK_HZ;
     if (age >= w.fruitRipeSec + w.fruitRotSec + w.fruitRottenSec) {
       putAway(s, o);

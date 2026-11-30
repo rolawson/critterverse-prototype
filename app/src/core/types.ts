@@ -67,6 +67,9 @@ export const CLASSES = [
   'gate', 'shut gate',
   // GF step B (11/29): the gong, a loud thing (core/loud.ts).
   'gong',
+  // HT (11/29): the mushroom stool and the potting bench (seats: core/soft.ts), the candle lantern (out, and lit) and the
+  // starfly jar (empty, and glowing with a starfly in it: slice 5).
+  'stool', 'bench', 'lantern', 'lit lantern', 'jar', 'glowing jar',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -173,7 +176,9 @@ export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', '
   // GF (11/29): the gate in the Hearth's fence, open, shut or locked (core/living/gate.ts).
   'gate',
   // GF step B (11/29): the gong in the Hearth, a thing now (core/things/gong.ts).
-  'gong'] as const;
+  'gong',
+  // HT (11/29): the stool and the bench, the candle lanterns and the starfly jars (core/things/lantern.ts).
+  'stool', 'bench', 'lantern', 'jar'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -293,6 +298,14 @@ export interface WorldObject {
    * `fruitRotSec`, then gone. Missing while it is on the plant (away).
    */
   fellAt?: number;
+  /**
+   * HT (Rob, 11/29: "make sure nothing spoils or goes overripe while in the powered ice box or after coming out of it"): a
+   * food in the ice box, the seconds it has been in it switched on this time (`chill`); taken out, the tick it starts aging
+   * again (`graceUntil`), as long after as it was in, up to `ICEBOX_GRACE_MAX_SEC` (things/icebox.ts `agesNow`). Missing:
+   * none.
+   */
+  chill?: number;
+  graceUntil?: number;
   /** The loaf (FD): seconds it has aged since it came out of the box (slower cold, not at all in the ice box switched on). Missing: none. */
   agedSec?: number;
   /** A leaf used up (TE): the tick another has grown on the plant in its place. Missing: it is on the plant, or in the room. */
@@ -1048,7 +1061,7 @@ type SimEventOf =
   /** The jambox started playing (or started again), or stopped. */
   | { type: 'music'; tick: number; on: boolean; by: 'you' | 'it' | 'itself' }
   /** The player moved a thing. */
-  | { type: 'moved'; tick: number; kind: KindName; x: number; /** RR: how deep, in a room with depth. */ z?: number; /** Put up on the platform. */ on: boolean; /** Put on a shelf (R1). */ shelf?: 'high' | 'low'; /** Put in a wall spot's ring (H1: the torch). */ wall?: boolean }
+  | { type: 'moved'; tick: number; kind: KindName; x: number; /** RR: how deep, in a room with depth. */ z?: number; /** Put up on the platform. */ on: boolean; /** Put on a shelf (R1). */ shelf?: 'high' | 'low'; /** Put in a wall spot's ring (H1: the torch). */ wall?: boolean; /** HT: hung on this lantern hook (its index in `RoomDef.hooks`), by you or (`by`) a critter. */ hook?: number; by?: number }
   /** The player moved a piece of the room's structure (R1). */
   | { type: 'pieceMoved'; tick: number; piece: PieceName; x: number; z?: number }
   /** The player tapped a thing it can't see from where it is (thirteenth pass): no point was made, and any earlier one is gone. */
@@ -1079,12 +1092,12 @@ type SimEventOf =
   /** Another critter came into the room (C1a): `who` is it. */
   | { type: 'arrived'; tick: number }
   /** It fell (R1: from the ladder or the high shelf too, or it hopped down with no ladder there: a small knock). */
-  | { type: 'fell'; tick: number; from?: 'platform' | 'ladder' | 'high shelf'; /** It landed on the bed (FL). */ onBed?: true }
+  | { type: 'fell'; tick: number; from?: 'platform' | 'ladder' | 'high shelf'; /** It landed on the bed (FL). */ onBed?: true; /** HT: the soft thing it landed on (the bed, the stool): nothing of the fall landed. */ onto?: KindName }
   /**
    * A fire came or went (H1): the lit torch lit a candle or the cauldron close by, or a fire went out. `why` (GF, Rob
    * 11/29), for the cauldron's fire going out: it burnt down, a pour doused it, or the fan's wind blew it out.
    */
-  | { type: 'fire'; tick: number; kind: KindName; lit: boolean; why?: 'burnt out' | 'doused' | 'blown out' | 'lifted off' }
+  | { type: 'fire'; tick: number; kind: KindName; lit: boolean; why?: 'burnt out' | 'doused' | 'blown out' | 'lifted off' | 'knocked' | 'snuffed' }
   /** The cauldron filled the bowl beside it (H1, TE8): hot soup while it is lit, cold while it is not. */
   | { type: 'filled'; tick: number; kind: KindName; hot: boolean; /** (11/22) How warm the soup is: from a cooling cauldron, tepid. */ temp?: number }
   /** It went up the ladder onto the high shelf, or down it to the floor (R1). */

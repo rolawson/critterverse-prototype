@@ -9,11 +9,13 @@ import type { ClassName, DriveName, KindName, RoomName, VerbName, WorldObject, Y
 import type { Arc } from './hearth.ts';
 import type { SlideDef } from './hearth.ts';
 import { GARDEN_CLASS_DEFS } from './living/classes.ts';
-import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_STONE, TREE, polar, rampFoot, slideSolids, stoneSpot, torchSpot, whimsySolids, FOUNTAIN_SPOT, GONG_SPOT, PLANT_SPOT, URN_SPOT, WHIMSY_HALF, BALL_SPOT, CANDLE_SPOT, DOLL_SPOT, JACK_SPOT, ON_PLATFORM, PLATFORM_SPOT, TRAMPOLINE_SPOT } from './hearth.ts';
+import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_STONE, TREE, polar, rampFoot, slideSolids, stoneSpot, torchSpot, whimsySolids, FOUNTAIN_SPOT, GONG_SPOT, PLANT_SPOT, URN_SPOT, WHIMSY_HALF, BALL_SPOT, CANDLE_SPOT, DOLL_SPOT, JACK_SPOT, ON_PLATFORM, PLATFORM_SPOT, TRAMPOLINE_SPOT, HOOKS, STOOL_SPOT } from './hearth.ts';
 import type { RampDef } from './ramp.ts';
 import type { Solid } from './solids.ts';
 import type { Fence } from './fences.ts';
-import { BEDS, PLACE, WATERING_CAN, BASKET, POTS, GARDEN } from './garden.ts';
+import { BEDS, PLACE, WATERING_CAN, BASKET, POTS, GARDEN, BENCH } from './garden.ts';
+import { SEATS, SOFTS, type Bounce, type Rest } from './softs.ts';
+import { JAR_LIGHT } from './lanterns.ts';
 import { MOUND_DEF } from './living/kinds.ts';
 import type { PlaceDef } from './zones.ts';
 import { underOpenSky } from './zones.ts';
@@ -50,7 +52,9 @@ export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'p
   // GF: 'gate', it pushed the shut gate open (core/living/gate.ts).
   | 'gate'
   // GF step B: 'ring', it hit the gong and it rang (core/things/gong.ts).
-  | 'ring';
+  | 'ring'
+  // HT: 'snuff', it hit the lit candle lantern and put it out (core/things/lantern.ts).
+  | 'snuff';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -120,6 +124,26 @@ export interface Affordance {
  * could differ between two pets lives in the genome. Older objects keep their fixed numbers here.
  */
 export type AffordanceSource = Affordance | ((g: Genome, state?: string) => Affordance);
+
+/** The lit candle's light (SL), and since HT the lit candle lantern's: one light, the same numbers. */
+function candleLight(g: Genome): Light {
+  return { glow: g.world.flameDrawsEye, range: g.world.candleLightRange, lights: g.world.candleLightPull, restShare: g.world.candleSleepShare, wakes: g.world.candleWakesWithin, widens: g.world.candleSight };
+}
+
+/** HT: a starfly jar's glow (core/lanterns.ts): soft, never spoiling rest or keeping it awake (`wakes` below 0: nowhere). */
+function jarLight(g: Genome): Light {
+  return { glow: g.world.flameDrawsEye * JAR_LIGHT.glowShare, range: JAR_LIGHT.range, lights: g.world.candleLightPull * JAR_LIGHT.glowShare, restShare: 1, wakes: -1, widens: JAR_LIGHT.widens };
+}
+
+/** HT: a rest on a seat or a soft thing (core/softs.ts): eased above `restPaysAbove`, a little boring, as every lie-down. */
+function sitOn(g: Genome, rest: Rest, note: string): Affordance {
+  return { drivesPerSec: { tiredness: -rest.perSec(g), boredom: g.world.restBoredPerSec }, floors: { tiredness: g.world.restPaysAbove }, note };
+}
+
+/** HT: a bounce on a soft thing (core/softs.ts): fun and calming, catching the eye as the bed's does; soft, so never sore. */
+function bounceOn(g: Genome, b: Bounce, onIt: boolean, note: string): Affordance {
+  return { drives: { boredom: -b.fun(g), distress: -b.calm(g) }, effortTimes: b.effort(g), ...(onIt ? { onIt: true } : {}), catches: g.world.bounceCatch, note };
+}
 
 /** The plant's stages, smallest first (thirteenth pass). The last is the flower. */
 export const PLANT_STAGES = ['sprout', 'seedling', 'leafy', 'bud', 'flower'] as const;
@@ -452,7 +476,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     // The flame's light (its flicker is in its glow: say if it should count as moving too).
     senses: {
-      light: (g) => ({ glow: g.world.flameDrawsEye, range: g.world.candleLightRange, lights: g.world.candleLightPull, restShare: g.world.candleSleepShare, wakes: g.world.candleWakesWithin, widens: g.world.candleSight }),
+      light: (g) => candleLight(g),
       // (H1, TE15: a little heat.)
       heat: (g) => ({ strength: g.heat.candleHeat, range: g.heat.candleRange }),
     },
@@ -593,8 +617,14 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the platform (it did not budge)' }),
       hit: { physical: 'none', note: 'thumped the platform' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the platform (yuck)' }),
+      // (HT, Rob 11/29: the leaf, soft. Up on it, and only there (canDo), it rests like the stool's sit and bounces gently
+      // like the bed. It is up there already, so not `onIt`.)
+      rest: (g) => sitOn(g, SOFTS.platform!.rest!, 'rested on the leaf'),
+      jump: (g) => bounceOn(g, SOFTS.platform!.bounce!, false, 'bounced on the leaf'),
     },
     extras: (g) => [
+      'HT: it is the leaf now, and soft: a fall onto it doesn\'t hurt, and bouncing on it never makes it sore',
+      `up there: it can rest (tiredness −${SOFTS.platform!.rest!.perSec(g)} a second above ${g.world.restPaysAbove}, a little boring) and bounce gently, as on the bed; it can't sleep up there`,
       'up there: it sees the whole room, far things as well as near ones',
       `up there: boredom −${g.world.platformFunPerSec} a second, for as long as it stays`,
       'you can put things on it (drag them onto it); it can only reach them from up there',
@@ -874,6 +904,86 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       `hit (by it) or rung (its button), it rings: heard ${GONG_LOUD.reach} steps off; within ${GONG_LOUD.close} scared +${GONG_LOUD.fright} and a sleeper wakes; nearer, tiredness eases up to ${GONG_LOUD.perk} and it catches the eye; less each time, as it gets used to it`,
       `a second ring within ${GONG_LOUD.againSec} s adds nothing`,
     ],
+  },
+  // HT (Rob, 11/29; research/ht-hearth-toys.md): the mushroom stool, soft (core/soft.ts). A small bed that can't be slept
+  // on: a sit (rest) when tired, a little boring, and a bounce, fun and calming, the bed's effort, never sore. Light: you
+  // drag it, a push nudges it.
+  stool: {
+    returnsAfterSec: 0,
+    affordances: {
+      rest: (g) => sitOn(g, SOFTS.stool!.rest!, 'sat on the stool'),
+      jump: (g) => bounceOn(g, SOFTS.stool!.bounce!, true, 'bounced on the stool (boing)'),
+      push: { physical: 'nudge', note: 'nudged the stool' },
+      hit: { physical: 'none', note: 'thumped the stool' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'nibbled the stool (spongy, yuck)' }),
+    },
+    extras: (g) => [
+      `sitting on it: tiredness −${SOFTS.stool!.rest!.perSec(g)} a second above ${g.world.restPaysAbove}, boredom +${g.world.restBoredPerSec} a second; it can't fall asleep on it: to sleep, it gets down`,
+      `bouncing on it: boredom −${SOFTS.stool!.bounce!.fun(g)}, upset −${SOFTS.stool!.bounce!.calm(g)}, as tiring as a bounce on the bed; soft: never sore, and a fall onto it doesn't hurt`,
+    ],
+  },
+  // HT: the potting bench in the Garden, a seat: a critter rests on its free end like the stool's sit; wood, so no bounce
+  // and not soft. The pots stay on it. Heavy: a push does nothing, and it stays where it is.
+  bench: {
+    returnsAfterSec: 0,
+    affordances: {
+      rest: (g) => sitOn(g, SEATS.bench!, 'sat on the bench'),
+      push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the bench (it did not move)' }),
+      hit: { physical: 'none', note: 'thumped the bench' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the bench (woody, yuck)' }),
+    },
+    extras: (g) => [`sitting on its free end: tiredness −${SEATS.bench!.perSec(g)} a second above ${g.world.restPaysAbove}, boredom +${g.world.restBoredPerSec} a second; no sleeping on it, and no bounce (it's wood)`],
+  },
+  // HT: a candle lantern, out: a squat jar with a candle in it. Harmless: nudged, carried, set down or hung on a hook.
+  lantern: {
+    returnsAfterSec: 0,
+    affordances: {
+      push: { physical: 'nudge', note: 'nudged the lantern' },
+      hit: { physical: 'nudge', note: 'knocked the lantern' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the lantern (glass, yuck)' }),
+    },
+    extras: (g) => [
+      `it lights when a lit torch, a lit candle or another lit candle lantern comes within ${g.heat.lightsWithin} steps; in a paw or your hand too, behind its glass`,
+      'it hangs on any free lantern hook (by your hand; a critter, at a hook it reaches)',
+    ],
+  },
+  // HT: a candle lantern, lit: the lit candle's light (its waking close by, its soothing glow farther off, a wider view),
+  // but the flame is behind glass, so touching it never burns, and it can be carried lit. Hit, it goes out.
+  'lit lantern': {
+    returnsAfterSec: 0,
+    affordances: {
+      push: { physical: 'nudge', note: 'nudged the lit lantern (warm glass)' },
+      hit: { physical: 'snuff', note: 'knocked the lit lantern (the flame went out)' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the lit lantern (glass, yuck)' }),
+    },
+    senses: { light: (g) => candleLight(g) },
+    extras: (g) => [
+      `its glow is the lit candle's: from ${g.world.candleWakesWithin} to ${g.world.candleLightRange} steps it soothes (a second, quietly: tiredness −${g.world.candleRestPerSec}, fear −${g.world.candleGlowBravePerSec}, upset −${g.world.candleGlowCalmPerSec}); within ${g.world.candleWakesWithin} it keeps it awake and perks it up (tiredness −${g.world.candlePerkPerSec} a second)`,
+      'the flame is behind glass: touching it never burns',
+      `it lights an unlit candle or candle lantern within ${g.heat.lightsWithin} steps; hit, the fan's wind or a pour puts it out`,
+    ],
+  },
+  // HT: a starfly jar, empty: a tall corked jar, carried and hung like a lantern. No light of its own.
+  jar: {
+    returnsAfterSec: 0,
+    affordances: {
+      push: { physical: 'nudge', note: 'nudged the jar' },
+      hit: { physical: 'nudge', note: 'knocked the jar' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the jar (glass, yuck)' }),
+    },
+    extras: () => ['empty, it is a plain corked jar; it hangs on any free lantern hook', 'at night (pass HT, slice 5) a starfly can be put in it, and it glows until day'],
+  },
+  // HT: a starfly jar with a starfly in it (slice 5 puts one in, only at night): a soft light that eases fear close by and
+  // widens the view a little. It never keeps a critter awake and never burns.
+  'glowing jar': {
+    returnsAfterSec: 0,
+    affordances: {
+      push: { physical: 'nudge', note: 'nudged the glowing jar' },
+      hit: { physical: 'nudge', note: 'knocked the glowing jar' },
+      eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the glowing jar (glass, yuck)' }),
+    },
+    senses: { light: (g) => jarLight(g) },
+    extras: () => [`within ${JAR_LIGHT.range} steps its glow eases fear −${JAR_LIGHT.fearPerSec} a second; it never keeps it awake, and never burns`],
   },
   // The ice box (H3, Rob 11/22: the basket of H2a and the ice box are one thing). A box that keeps things, switched on
   // or off. What is in it can't be seen or smelled, and the critter can't open it (Rob, 11/22: his alone): only you put
@@ -1159,6 +1269,12 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   gate: { states: ['open', 'shut', 'locked'], classFor: (state) => (state === 'open' ? 'gate' : 'shut gate') },
   // GF step B: the gong, one look (it rings, but doesn't look different to it: the ring is a sound, core/loud.ts).
   gong: { states: [], classFor: () => 'gong' },
+  // HT: the stool and the bench (seats), the candle lanterns (out or lit) and the starfly jars (empty, or with a starfly
+  // in it: slice 5).
+  stool: { states: [], classFor: () => 'stool' },
+  bench: { states: [], classFor: () => 'bench' },
+  lantern: { states: ['out', 'lit'], classFor: (state) => (state === 'lit' ? 'lit lantern' : 'lantern') },
+  jar: { states: ['empty', 'starfly'], classFor: (state) => (state === 'starfly' ? 'glowing jar' : 'jar') },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -1248,6 +1364,11 @@ export interface RoomDef {
    * times as wide as the Room's). Missing: `FOOTPRINTS` for every kind.
    */
   footprints?: Partial<Record<KindName, { along: number; deep: number; top?: number; box?: boolean }>>;
+  /**
+   * HT: the lantern hooks (core/hearth.ts `HOOKS`): where a candle lantern or a starfly jar hangs, each its own level
+   * (`HOOK - i`), at its spot and its hang point's height. Missing, there are none.
+   */
+  hooks?: readonly { id: string; x: number; z: number; y: number }[];
 }
 
 /**
@@ -1317,6 +1438,19 @@ export const WALL_SPOT_HALF = 2;
  */
 export const AIR = -13;
 export const AIR_HEIGHT = 24;
+/**
+ * HT: the lantern hooks as levels: a thing's `on` is `HOOK - i` for the room's hook i (`RoomDef.hooks`: -14 the first, up
+ * to eight). Only a candle lantern or a starfly jar hangs on one (`canHang`), one to a hook.
+ */
+export const HOOK = -14;
+/** Which of the room's hooks a level is (0, 1, ...), or -1 if it isn't one. */
+export function hookIndex(on: number): number {
+  return on <= HOOK && on > HOOK - 8 ? HOOK - on : -1;
+}
+/** HT: can this kind hang on a lantern hook? The candle lantern and the starfly jar. */
+export function canHang(kind: KindName): boolean {
+  return kind === 'lantern' || kind === 'jar';
+}
 /** Which of the room's wall spots a level is (0, 1), or -1 if it isn't one. */
 export function wallSpotIndex(on: number): number {
   return on <= WALL_SPOT && on > WALL_SPOT - 8 ? WALL_SPOT - on : -1;
@@ -1624,7 +1758,13 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'gate', x: FENCE.gate.x, z: FENCE.z },
       // GF step B: the gong, a thing now, at the courtyard's front right.
       { kind: 'gong', x: GONG_SPOT.x, z: GONG_SPOT.z },
+      // HT: the mushroom stool by the fire; the potting bench (its middle); the two candle lanterns on the hooks under the
+      // deck and the two starfly jars on the crown's hook and the fountain's (hearth.ts `HOOKS`).
+      { kind: 'stool', x: STOOL_SPOT.x, z: STOOL_SPOT.z },
+      { kind: 'bench', x: (BENCH.x0 + BENCH.x1) / 2, z: (BENCH.z0 + BENCH.z1) / 2 },
+      ...HOOKS.map((h, i) => ({ kind: (i < 2 ? 'lantern' : 'jar') as KindName, x: h.x, z: h.z, on: HOOK - i })),
     ],
+    hooks: HOOKS,
   },
 };
 
@@ -1641,7 +1781,12 @@ function gardenPool(kind: KindName, n: number): { kind: KindName; x: number; z: 
 export function affordanceFor(g: Genome, verb: VerbName, obj: WorldObject | null, dollWoken = true): Affordance | null {
   const own = obj ? CLASS_DEFS[CLASSES[obj.cls] as ClassName].affordances[verb] : undefined;
   const found = own ?? VERB_DEFS[verb].anywhere ?? null;
-  const a = typeof found === 'function' ? found(g, obj?.state) : found;
+  let a = typeof found === 'function' ? found(g, obj?.state) : found;
+  // (HT: bouncing on a soft thing never makes it sore: core/soft.ts.)
+  if (a && verb === 'jump' && obj && SOFTS[obj.kind] && (a.drives?.pain ?? 0) > 0) {
+    const { pain: _, ...rest } = a.drives!;
+    a = { ...a, drives: rest };
+  }
   if (a && !dollWoken && obj?.kind === 'doll' && a.drivesPerSec?.loneliness) {
     const { loneliness: _, ...rest } = a.drivesPerSec;
     return { ...a, drivesPerSec: rest };
@@ -1701,10 +1846,11 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
 export const PLATFORM_HALF_WIDTH = 14;
 /** HH: anything but the platform, the fan bot, the player's hand and a critter can go on a floor with an area (the deck). */
 export function canGoOnHighFloor(kind: KindName): boolean {
-  return kind !== 'platform' && kind !== 'hand' && kind !== 'critter' && kind !== 'fan';
+  // (HT: nor the stool, stood on only on the ground, nor the bench.)
+  return kind !== 'platform' && kind !== 'hand' && kind !== 'critter' && kind !== 'fan' && kind !== 'stool' && kind !== 'bench';
 }
 export function canGoOnPlatform(kind: KindName): boolean {
-  return kind !== 'bed' && kind !== 'trampoline' && kind !== 'platform' && kind !== 'hand' && kind !== 'critter' && kind !== 'cauldron' && kind !== 'fan';
+  return kind !== 'bed' && kind !== 'trampoline' && kind !== 'platform' && kind !== 'hand' && kind !== 'critter' && kind !== 'cauldron' && kind !== 'fan' && kind !== 'stool' && kind !== 'bench';
 }
 
 /** Things small enough to pick up and carry. (Not the bed, the lava lamp or the plant pot.) The urn since the thirteenth pass. */
@@ -1713,12 +1859,16 @@ export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack',
   // (GF step C, note 13: no longer the pot: it moves by the Move button, `MOVE_BUTTON`.)
   'tomato', 'bloom', 'seedhead', 'seed', 'egg', 'can', 'basket',
   // (GF: a shuffle bug too, which curls up into a rock while it is carried.)
-  'shufflebug'];
+  'shufflebug',
+  // (HT: the candle lantern, lit or not, behind its glass, and the starfly jar.)
+  'lantern', 'jar'];
 
 /** GF: things you can't pick up or move: the goldfish (it never leaves its bowl, Rob 11/29) and the gate (it hangs in the fence). */
 export const UNMOVABLE: readonly KindName[] = ['goldfish', 'gate',
   // (GF step B: the gong is heavy: the Move button moves it, `moveGong`, not your hand.)
-  'gong'];
+  'gong',
+  // (HT: the potting bench stays where the Garden has it, its pots on it.)
+  'bench'];
 
 /**
  * GF step C (Rob, 11/29, note 13: "moving a plant or bug mound should require the move button, like moving furniture"):
@@ -1799,6 +1949,9 @@ export const FOOTPRINTS: Partial<Record<KindName, { along: number; deep: number;
   cauldron: { along: 4.7, deep: 4.7 },
   // (GF step B: the gong's A-frame, solid as the whimsy gong was.)
   gong: { along: WHIMSY_HALF.gong, deep: WHIMSY_HALF.gong },
+  // (HT: the stool, stood on like the bed, its cap about 6 high; the potting bench, its whole top, the pots on it.)
+  stool: { along: WHIMSY_HALF.stool, deep: WHIMSY_HALF.stool, top: 6 },
+  bench: { along: (BENCH.x1 - BENCH.x0) / 2, deep: (BENCH.z1 - BENCH.z0) / 2, top: BENCH.y, box: true },
   fountain: { along: 4, deep: 4 },
   jambox: { along: 3.3, deep: 2.4 },
   plant: { along: 2.6, deep: 2.6 },

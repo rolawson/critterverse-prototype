@@ -39,6 +39,7 @@ import { defaultGenome, type Genome } from './genome.ts';
 import { harmDial } from './harm.ts';
 import { KIND_NAMES } from './kindnames.ts';
 import { LOUDS } from './louds.ts';
+import { JAR_LIGHT } from './lanterns.ts';
 import { deathOf, driftOf, effectKey, howOf, isNearby, isYouAction, rangeOf, type EffectField } from './overrides.ts';
 import { DRIVES, FEELINGS, KINDS, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
 import { CLASS_DEFS, GRABBABLE, KIND_DEFS, ROOMS, VERB_DEFS, fruitCycleMin, plantFlowerMin, type Affordance, type DriveChanges } from './world.ts';
@@ -315,6 +316,13 @@ const EXTRAS: Extra[] = [
     quiet: ['tiredness', 'fear', 'distress'], when: (g) => `from ${g.world.candleWakesWithin} to ${g.world.candleLightRange} steps`,
   },
   { who: 'thing', kind: 'candle', how: 'right by the lit flame', per: 'second', changes: (g) => ({ tiredness: -g.world.candlePerkPerSec }), quiet: ['tiredness'], when: (g) => `within ${g.world.candleWakesWithin} steps` },
+  // (HT: a lit candle lantern's glow is the lit candle's; a glowing starfly jar's calm, once slice 5 puts a starfly in it.)
+  {
+    who: 'thing', kind: 'lantern', how: 'in the lit candle lantern’s glow', per: 'second', changes: (g) => ({ tiredness: -g.world.candleRestPerSec, fear: -g.world.candleGlowBravePerSec, distress: -g.world.candleGlowCalmPerSec }),
+    quiet: ['tiredness', 'fear', 'distress'], when: (g) => `from ${g.world.candleWakesWithin} to ${g.world.candleLightRange} steps`,
+  },
+  { who: 'thing', kind: 'lantern', how: 'right by the lit lantern', per: 'second', changes: (g) => ({ tiredness: -g.world.candlePerkPerSec }), quiet: ['tiredness'], when: (g) => `within ${g.world.candleWakesWithin} steps` },
+  { who: 'thing', kind: 'jar', how: 'by a glowing starfly jar (a starfly in it, at night)', per: 'second', changes: () => ({ fear: -JAR_LIGHT.fearPerSec }), quiet: ['fear'], when: () => `within ${JAR_LIGHT.range} steps` },
   { who: 'thing', kind: 'platform', how: 'being up there', per: 'second', changes: (g) => ({ boredom: -g.world.platformFunPerSec }) },
   { who: 'thing', kind: 'platform', how: 'falling off', per: 'go', changes: (g) => ({ pain: g.world.fallHurt, fear: g.world.fallScare, distress: g.world.fallUpset }) },
   // A fright wakes it up (thirteenth pass): tiredness falls by as much as fear rises, quietly.
@@ -326,7 +334,7 @@ const EXTRAS: Extra[] = [
   // FL (11/24): by an edge up high, a small capped scare that is given back as it steps away, so it comes to nothing over a
   // stay; and the bed, which lets only a share of a fall land.
   { who: 'thing', kind: 'platform', how: 'by its edge, or the high shelf’s', per: 'second', modifier: true, quiet: ['fear'], changes: (g) => ({ fear: g.world.edgeScarePerSec }), when: (g) => `within ${g.world.edgeNear} steps of an end, to no more than ${g.world.edgeFearMax}; eases ${g.world.edgeEasePerSec} a second once away` },
-  { who: 'thing', kind: 'bed', how: 'breaking a fall from the platform: what still lands', per: 'go', modifier: true, changes: (g) => ({ pain: g.world.fallHurt * g.world.bedFallShare, fear: g.world.fallScare * g.world.bedFallShare, distress: g.world.fallUpset * g.world.bedFallShare }), when: (g) => `landing within ${g.world.bedCatch} steps of it` },
+  // (HT: the bed is soft, core/soft.ts: nothing of a fall onto it lands, and the stool is the same; `bedFallShare` is unused.)
   { who: 'thing', kind: 'jack', how: 'the pop’s fright wakes it up', per: 'go', changes: (g) => ({ tiredness: -g.world.jackFright * g.world.frightWakes }), quiet: ['tiredness'], when: () => 'less as it gets used to the pop' },
   { who: 'thing', kind: 'doll', how: 'a squeak’s fright wakes it up', per: 'go', changes: (g) => ({ tiredness: -g.world.squeakFright * g.world.frightWakes }), quiet: ['tiredness'], when: () => 'less each time it hears it' },
   // Asleep on the bed with the doll beside it: the best sleep (thirteenth pass).

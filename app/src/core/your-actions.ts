@@ -61,6 +61,8 @@ export const TOGGLES: Partial<Record<KindName, CritterWay>> = {
   fan: { outOfReach: 'It hangs in the air; the rope (RO) brings it in reach.' },
   urn: { debug: 'The refill.' },
   soup: { debug: 'The refill.' },
+  // HT (11/29): the candle lantern's button puts it out; lit by bringing a flame near, by you or a critter.
+  lantern: { critter: 'Hitting it while lit puts it out (no burn: the flame is behind glass); carried to a flame, a lit candle or another lit lantern, it lights.' },
 };
 
 /**

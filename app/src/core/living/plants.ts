@@ -11,7 +11,7 @@ import { footprintOf, insideFootprint, setState, worldGenome } from '../room.ts'
 import { apart } from '../place.ts';
 import { underOpenSky } from '../zones.ts';
 import { growsNow } from '../things/fruit.ts';
-import { iceboxOn, inIcebox } from '../things/icebox.ts';
+import { agesNow, inIcebox } from '../things/icebox.ts';
 import { bedAt } from '../garden.ts';
 import { LIGHTS, PLANT_KINDS, WETNESS, type PhaseNeeds, type PlantKind, type PlantPhase } from './kinds.ts';
 import { bringOut, fromPool, gardenRandom, noteLiving, plantsOf, retire, seedsOf } from './state.ts';
@@ -189,7 +189,8 @@ function tickFruit(s: SimState, k: PlantKind, o: WorldObject, dt: number, rates:
   if (l.stem !== undefined && (heldByAnyone(s, o) || (plant && apart(o, plant) > f.hangR + 3))) pickOff(s, o, s.youHold === o.id ? 'you' : (s.critters.find((c) => c.pet.holding === o.id)?.id ?? 'you'), false);
   // (GF step C, Rob 11/29: "putting in ice box and taking out should dramatically extend shelf life": in the ice box,
   // switched on, its clock stands still; taken out, it carries on from where it was.)
-  if (inIcebox(s, o.id) && iceboxOn(s)) return;
+  // (HT: and in its grace once out, as long as it was in, up to ten minutes: things/icebox.ts `agesNow`.)
+  if (!agesNow(s, o)) return;
   const onPlant = l.stem !== undefined;
   l.sec += dt * (onPlant ? (rates.get(l.stem!) ?? 0) : 1);
   // (GF step C: rotten, `rotSec`, then it rots away.)

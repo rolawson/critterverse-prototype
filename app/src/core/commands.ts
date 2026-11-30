@@ -28,6 +28,7 @@ import { squeak } from './things/doll.ts';
 import { switchLamp } from './things/light.ts';
 import { pressJambox } from './things/music.ts';
 import { toggleTorch } from './things/fire.ts';
+import { putOutLantern } from './things/lantern.ts';
 import { pressBreadBox } from './things/bread.ts';
 import { putInIcebox, switchIcebox, takeFromIcebox } from './things/icebox.ts';
 import { switchFan } from './things/fan.ts';
@@ -501,6 +502,11 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
   if (o.kind === 'jambox' && o.present) {
     // Pressing the jambox: music on, or off while it plays (Rob, 11/20).
     pressJambox(s, o, 'you', ev);
+    return;
+  }
+  if (o.kind === 'lantern' && o.present) {
+    // (HT: a lit candle lantern's button puts it out. Unlit, it has none: it is lit by bringing a flame near.)
+    putOutLantern(s, o, 'snuffed', ev);
     return;
   }
   if (o.kind === 'torch' && o.present) {

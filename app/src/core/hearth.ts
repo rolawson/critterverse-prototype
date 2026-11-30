@@ -263,12 +263,47 @@ export const OLD_URN_SPOTS: readonly { x: number; z: number }[] = [{ x: 176, z: 
 export const OLD_PLANT_SPOT = { x: 157, z: 137 } as const;
 
 /**
+ * HT (Rob, 11/29; research/ht-hearth-toys.md): the mushroom stool, a thing now (world.ts, kind `stool`), solid by its
+ * footprint and stood on like the bed. "Close enough to the fire that its warmth reaches it": the fire's heat reaches
+ * `heat.cauldronRange` (25) from the pot, inside the open floor round the fire (`COURT.floor`, 34), so the stool stands on
+ * that floor, 18 from the fire at its back (polar 250), toward the playroom under the deck: the walk round the fire
+ * passes outside it, off the spot a newborn starts at, and the way between the playroom and the ramp's foot passes to
+ * its left (at polar 160 it stood in that way, and a critter going to and fro took longer than HH's test allows). Its gap
+ * to the fire ring (4) is a seat's by a fire, too narrow to walk through. `WHIMSY.stools` stays the
+ * mock-up's look-only stool until the page draws the thing instead (as `WHIMSY.gong` did).
+ */
+export const STOOL_SPOT = polar(250, 18);
+
+/**
+ * HT: the lantern hooks (`RoomDef.hooks`, world.ts): where a candle lantern or a starfly jar hangs, its hang point `y`
+ * above the ground (what hangs from it hangs about `HOOK_DROP` below). Any lantern or jar hangs on any free hook.
+ * - two under the bedroom deck over the playroom, where the mock-up hangs its jar lanterns (`WHIMSY.lanterns` 0 and 1):
+ *   the candle lanterns start there;
+ * - the crown branch over the landing (the mock-up's crown lantern, `WHIMSY.lanterns` 2): a starfly jar starts there;
+ * - by the fountain (the builder's pick): a shepherd's crook on the grass at the fountain's right, toward the stepping
+ *   stones, 8 off its rim and clear of the urn. Low, so a critter on the ground reaches what hangs there (`HOOK_REACH`):
+ *   the other starfly jar starts there.
+ * The first three are out of every critter's reach (under the deck's planks, or up in the tree), as the torch on its
+ * stone is.
+ */
+export const HOOKS: readonly { id: string; x: number; z: number; y: number }[] = [
+  { id: 'deck left', ...WHIMSY.lanterns[0] },
+  { id: 'deck right', ...WHIMSY.lanterns[1] },
+  { id: 'crown', ...WHIMSY.lanterns[2] },
+  { id: 'fountain', x: 100, z: 242, y: 12 },
+];
+/** HT: how far below its hook a hung lantern or jar's middle is (mock3d/whimsy.ts: "the jar hangs about 4 below"). */
+export const HOOK_DROP = 4;
+/** HT: a hook this high or lower is in reach of a critter on the ground (a critter is about 12 high). */
+export const HOOK_REACH = 14;
+
+/**
  * The whimsy's solid pieces, as round pieces: x, z and how far each reaches. (GF: not the fishbowl's stump any more: it
- * moves with the bowl, so it is solid where the Garden says the bowl is, room.ts `solidsOf`.)
+ * moves with the bowl, so it is solid where the Garden says the bowl is, room.ts `solidsOf`.) (HT: nor the stool: a
+ * thing now, solid by its footprint where it stands.)
  */
 export function whimsySolids(): { x: number; z: number; r: number }[] {
   return [
-    ...WHIMSY.stools.map((t) => ({ x: t.x, z: t.z, r: WHIMSY_HALF.stool })),
     { x: WHIMSY.rainBarrel.x, z: WHIMSY.rainBarrel.z, r: WHIMSY_HALF.barrel },
     { x: WHIMSY.pulley.x, z: WHIMSY.pulley.z, r: WHIMSY_HALF.pulleyPost },
   ];

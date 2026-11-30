@@ -21,6 +21,7 @@ import { setState, solidsOf, worldGenome } from '../room.ts';
 import { holderAt } from '../solids.ts';
 import { catchEye } from '../sight.ts';
 import { fanBlowsOn, fanOf, fanTurning } from './fan.ts';
+import { lanternNear } from './lantern.ts';
 
 /** A held bowl is swapped for fresh once its soup is this far from the pot's (HC). */
 const STALE_BY = 0.15;
@@ -88,7 +89,8 @@ export function tickFire(s: SimState, ev: SimEvent[]): void {
     if (o.kind === 'candle') {
       // (Not in a critter's paws: it can't hold a lit candle. It lights once it is put down by the torch.)
       const held = s.critters.some((c) => c.pet.holding === o.id) || s.youHold === o.id;
-      const near = !held && torchNear(s, o);
+      // (HT: a lit candle lantern lights it too, as the torch does.)
+      const near = !held && (torchNear(s, o) || lanternNear(s, o));
       if (near && !o.byFire && o.state !== 'lit') {
         setState(o, 'lit');
         catchEye(s, o, worldGenome(s).world.lampOnCatch);

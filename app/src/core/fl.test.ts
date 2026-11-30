@@ -260,14 +260,15 @@ describe('FL: the bed breaks a fall', () => {
     knock(s, me, ev, 'high shelf');
     return { pain: me.chem.drives[PAIN], fear: me.chem.drives[FEAR], onBed: ev.some((e) => e.type === 'fell' && e.onBed === true) };
   };
-  it('a share of it lands on the bed, all of it on the floor, or on a bed you are holding up', () => {
-    const g = defaultGenome().world;
+  // (HT: the bed is soft, core/soft.ts: none of the fall lands on it. Until HT a share did, `bedFallShare`.)
+  it('none of it lands on the bed (soft, HT), all of it on the floor, or on a bed you are holding up', () => {
     const floor = fall(false);
     const bed = fall(true);
     expect(floor.onBed).toBe(false);
+    expect(floor.pain).toBeGreaterThan(0);
     expect(bed.onBed).toBe(true);
-    expect(bed.pain).toBeCloseTo(floor.pain * g.bedFallShare, 6);
-    expect(bed.fear).toBeCloseTo(floor.fear * g.bedFallShare, 6);
+    expect(bed.pain).toBe(0);
+    expect(bed.fear).toBe(0);
     expect(fall(true, true)).toEqual(floor);
   });
 });

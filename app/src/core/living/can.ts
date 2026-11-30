@@ -84,7 +84,8 @@ export function pourCan(s: SimState, can: WorldObject, x: number, z: number, by:
   };
   for (const o of s.objects) {
     if (!o.present || o.state !== 'lit' || apartFrom(o, x, z) > within) continue;
-    if (o.kind === 'torch' || o.kind === 'candle') douse(o);
+    // (HT: and a lit candle lantern.)
+    if (o.kind === 'torch' || o.kind === 'candle' || o.kind === 'lantern') douse(o);
     // (GF, Rob 11/29: the cauldron's own fire, doused; a lit torch still close doesn't light it again until it goes and
     // comes back, fire.ts.)
     else if (o.kind === 'cauldron' && !doused.includes(o.id)) {

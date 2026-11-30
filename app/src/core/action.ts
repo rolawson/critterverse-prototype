@@ -6,7 +6,8 @@ import { fleeFrom } from './caution.ts';
 import { felt, sourceOf } from './mind.ts';
 import type { Critter, ClassName, KindName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
-import { FLOOR, GRABBABLE, HEARD_QUIET, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, ROOMS, VERB_DEFS, classIndexFor } from './world.ts';
+import { FLOOR, GRABBABLE, HEARD_QUIET, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, ROOMS, VERB_DEFS, classIndexFor, hookIndex } from './world.ts';
+import { softOf } from './soft.ts';
 import { SLEEP, TIREDNESS, secToTicks } from './base.ts';
 import { noteActedOn } from './cries.ts';
 import { setOff } from './crowd.ts';
@@ -16,7 +17,7 @@ import { CRITTER } from './others.ts';
 import { dislikes, fedUp, upsetOf } from './affinity.ts';
 import { maybeSpeak } from './decide.ts';
 import { applyDrifts, applyEffect, finishAction } from './effects.ts';
-import { downFromShelf, downTop, letGo, needsLadder, needsRampDown, standSpot, startClimb, walkToward } from './movement.ts';
+import { downFromShelf, downTop, hookReachable, letGo, needsLadder, needsRampDown, standSpot, startClimb, walkToward } from './movement.ts';
 import { apart, depthOf, toward } from './place.ts';
 import { atEdge, clampDepth, clampRoom, ladderReaches, objectOfClass, onHighFloor, roomWidth, stepBackX } from './room.ts';
 import { fallAsleep, lullCalm, lulled, lullTimes, quietForSleep, sleepLine, tooHungryToSleep, wakeUp } from './sleep.ts';
@@ -67,6 +68,8 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
   // Up onto the floating platform from the floor; down again from up there (or from the high shelf: R1).
   if (verb === 'descend') return pet.perch >= 0 || pet.perch === HIGH_SHELF;
   if (verb === 'climb') return pet.perch === FLOOR && !!obj && obj.kind === 'platform';
+  // (HT: the leaf is rested and bounced on only up on it, never from the floor beside it.)
+  if ((verb === 'rest' || verb === 'jump') && obj && softOf(obj.kind)?.fromOnTop && pet.perch !== obj.id) return false;
   // (Up high: on the platform, the high shelf or the ladder. R1.) (HH: up on a high floor with an area, the Hearth's deck, it
   // does what it does on the floor: it walks about up there, sleeps there, and goes down the ramp to a thing on the ground.)
   const deck = onHighFloor(s, me);
@@ -114,6 +117,8 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
  */
 export function reachableFromFloor(s: SimState, obj: WorldObject, verb: VerbName): boolean {
   if (obj.on === FLOOR || obj.on === LOW_SHELF) return true;
+  // (HT: a lantern or jar on a low hook, the fountain's; the others are out of reach, as the torch on its stone is.)
+  if (hookIndex(obj.on) >= 0) return verb !== 'sleep' && hookReachable(s, obj.on);
   // (HH: by a ramp, sleeping up there too: in the bed on the deck.)
   if (obj.on === HIGH_SHELF) return (verb !== 'sleep' || !!ROOMS[s.room].ramp) && ladderReaches(s);
   return false;

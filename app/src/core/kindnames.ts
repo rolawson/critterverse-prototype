@@ -53,4 +53,9 @@ export const KIND_NAMES: Record<KindName, string> = {
   gate: 'Gate',
   // GF step B: the gong.
   gong: 'Gong',
+  // HT: the stool, the bench, the candle lantern and the starfly jar.
+  stool: 'Stool',
+  bench: 'Bench',
+  lantern: 'Candle lantern',
+  jar: 'Starfly jar',
 };

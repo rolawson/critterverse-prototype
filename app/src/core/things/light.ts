@@ -62,7 +62,8 @@ export function soothedAt(s: SimState, me: Critter, at: Spot): boolean {
     if (!c.present || me.pet.holding === c.id) return false;
     const light = sensesOf(c.cls).light?.(me.genome);
     const d = apart(c, at);
-    return !!light && light.wakes !== undefined && d > wakesWithin(light) && d <= light.range;
+    // (HT: a light that never wakes, the starfly jar's (`wakes` below 0), doesn't soothe a sleep either.)
+    return !!light && light.wakes !== undefined && light.wakes >= 0 && d > wakesWithin(light) && d <= light.range;
   });
 }
 
@@ -99,12 +100,12 @@ export function switchLamp(s: SimState, o: WorldObject, by: 'you' | 'it', ev: Si
 /**
  * A lit candle (SL, Rob 11/23; until then its whole glow made it drowsy): close to the flame it perks up (tiredness down,
  * unrewarded, so it isn't drawn to the flame by it); farther out in its glow it soothes: tired, scared and upset ease a
- * little, quietly.
+ * little, quietly. (HT: a lit candle lantern's glow is the same, the candle's light rules and Rob's numbers on them.)
  */
 export function tickCandle(s: SimState, me: Critter): void {
   const w = me.genome.world;
   for (const c of s.objects) {
-    if (!c.present || c.kind !== 'candle' || c.state !== 'lit' || me.pet.holding === c.id) continue;
+    if (!c.present || (c.kind !== 'candle' && c.kind !== 'lantern') || c.state !== 'lit' || me.pet.holding === c.id) continue;
     // (Up on the platform, the high shelf or the ladder it is above the glow.)
     if (upHigh(me)) continue;
     const d = apart(c, me.pet);

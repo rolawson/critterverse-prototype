@@ -6,7 +6,7 @@ import type { Genome } from './genome.ts';
 import { defaultGenome } from './genome.ts';
 import type { Critter, KindName, Layout, LayoutKey, SimState, Tract } from './types.ts';
 import { BODY_FEELS, CLASSES, DRIVES, KINDS, TRAITS, VERBS, WHO, YELPS, currentLayout } from './types.ts';
-import { AIR, FLOOR, GRABBABLE, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, NUDGE_LIMIT, ROOM_MARGIN, SLIDING, canGoOnHighFloor, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex } from './world.ts';
+import { AIR, FLOOR, GRABBABLE, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, PIECES, PIECE_DEFS, NUDGE_LIMIT, ROOM_MARGIN, SLIDING, canGoOnHighFloor, canGoOnPlatform, canGoOnWall, ROOMS, classIndexFor, wallSpotIndex, canHang, hookIndex } from './world.ts';
 import { JAM_MINUTES, USED_MAX, USED_NAME_MAX } from './base.ts';
 import { newObject, setState, settleUp, surfaceOf } from './room.ts';
 import { noCaution, sourceInRoom } from './caution.ts';
@@ -340,7 +340,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     // A thing up on a platform (or a shelf: R1) is on one that is there, and is a thing that can go up.
     // (H1: a wall spot holds only the torch.)
     // (H3: the fan bot is in the air, and nothing else is.)
-    s.objects.every((o) => (o.kind === 'fan' ? o.on === AIR : o.on === FLOOR || (o.on !== AIR && (surfaceOf(s, o.on)?.area ? canGoOnHighFloor(o.kind) : canGoOnPlatform(o.kind)) && o.id !== me.pet.holding && !!surfaceOf(s, o.on) && (wallSpotIndex(o.on) < 0 || canGoOnWall(o.kind))))) &&
+    s.objects.every((o) => (o.kind === 'fan' ? o.on === AIR : o.on === FLOOR || (o.on !== AIR && (surfaceOf(s, o.on)?.area ? canGoOnHighFloor(o.kind) : canGoOnPlatform(o.kind)) && o.id !== me.pet.holding && !!surfaceOf(s, o.on) && (wallSpotIndex(o.on) < 0 || canGoOnWall(o.kind)) && (hookIndex(o.on) < 0 || canHang(o.kind))))) &&
     int(me.pet.holding) &&
     (me.pet.holding === -1 || s.objects.some((o) => o.id === me.pet.holding && o.present && GRABBABLE.includes(o.kind))) &&
     typeof me.pet.asleep === 'boolean' &&
@@ -349,7 +349,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     (!me.pet.asleep || VERBS[me.pet.action] === 'sleep') &&
     int(me.pet.perch) &&
     // (On the floor, the platform, the high shelf or the ladder: R1.)
-    (me.pet.perch === FLOOR || (me.pet.perch === LADDER ? !!s.structure : !!surfaceOf(s, me.pet.perch) && me.pet.perch !== LOW_SHELF && me.pet.perch !== AIR && wallSpotIndex(me.pet.perch) < 0)) &&
+    (me.pet.perch === FLOOR || (me.pet.perch === LADDER ? !!s.structure : !!surfaceOf(s, me.pet.perch) && me.pet.perch !== LOW_SHELF && me.pet.perch !== AIR && wallSpotIndex(me.pet.perch) < 0 && hookIndex(me.pet.perch) < 0)) &&
     // (Its temperature, H1: 0 to 1.)
     whole(me.pet.temp) &&
     me.pet.temp >= 0 &&
@@ -459,6 +459,9 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (o.growsAt === undefined || (o.kind === 'leaf' && int(o.growsAt))) &&
         // (FD: how long a loaf has aged. Only a loaf has one.)
         (o.agedSec === undefined || (o.kind === 'bread' && whole(o.agedSec) && o.agedSec >= 0)) &&
+        // (HT: a food's time in the switched-on ice box, and the tick its grace after it ends.)
+        (o.chill === undefined || (whole(o.chill) && o.chill >= 0)) &&
+        (o.graceUntil === undefined || int(o.graceUntil)) &&
         (o.byFire === undefined || typeof o.byFire === 'boolean') &&
         (o.fillsAt === undefined || int(o.fillsAt)) &&
         // (H2b: a fruit off the plant has the tick it fell, no later than now; one on the plant is away. Only fruit fall.)

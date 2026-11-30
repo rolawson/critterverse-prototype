@@ -479,7 +479,8 @@ describe('HH step 3: the whimsy is solid where it is drawn, and the mock-up draw
     for (const w of whimsySolids()) expect(solids.some((p) => p.shape === 'round' && p.x === w.x && p.z === w.z && p.r === w.r)).toBe(true);
     expect(solids.some((p) => p.shape === 'round' && p.x === WHIMSY.pulley.x && p.z === WHIMSY.pulley.z)).toBe(true);
     expect(solids.some((p) => p.shape === 'round' && p.x === WHIMSY.rainBarrel.x && p.z === WHIMSY.rainBarrel.z)).toBe(true);
-    for (const st of WHIMSY.stools) expect(inAnySolid(solids, st.x, st.z)).toBe(true);
+    // (HT: the stool is a thing now, solid by its footprint where it stands, not where the mock-up drew it: ht.test.ts.)
+    for (const st of WHIMSY.stools) expect(inAnySolid(solids, st.x, st.z)).toBe(false);
     // (The cellar hatch is flush with the floor: walked over.)
     expect(inAnySolid(solids, WHIMSY.cellar.x, WHIMSY.cellar.z)).toBe(false);
   });

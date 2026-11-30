@@ -47,6 +47,11 @@ export const FOUNTAIN = { x: gx(66), z: gz(134) } as const;
 export const WATERING_CAN = { x: gx(54), z: gz(132) } as const;
 /** Potting bench, with three pots on it and the basket beside it. */
 export const BENCH = { ...gRect(108, 134, 126, 134), y: 8 } as const;
+/**
+ * HT (Rob, 11/29): the bench is a seat. A critter rests on its free end, the left one (toward the stepping stones), while
+ * the pots stay on it: this spot, on its top. (The left pot stands 5.6 in from that end.)
+ */
+export const BENCH_SEAT = { x: BENCH.x0 + 2.5, z: (BENCH.z0 + BENCH.z1) / 2 } as const;
 /** The pots on the bench. `flower` is what the mock-up shows in each (the game's pots start empty). */
 export const POTS: readonly { x: number; z: number; flower: 'none' | 'rose' | 'dayflower' }[] = [
   { x: gx(112), z: gz(130), flower: 'none' },

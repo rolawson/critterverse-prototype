@@ -26,6 +26,7 @@ import { newGlimmer, newObject, newStructure, newStructureZ, newWallSpots } from
 import { tickBareView, tickHand, tickSeen } from './sight.ts';
 import { tickGlimmer } from './things/glimmers.ts';
 import { tickCandle } from './things/light.ts';
+import { tickJarGlow, tickLanterns } from './things/lantern.ts';
 import { tickMusic } from './things/music.ts';
 import { tickCure, tickPlant, tickPlantCure } from './things/plant.ts';
 import { lightCauldron, tickFire } from './things/fire.ts';
@@ -158,6 +159,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
   tickFan(s, ev);
   // (The torch lighting what is close to it, the cauldron filling the bowl, food and drink cooling or warming: H1.)
   tickFire(s, ev);
+  // (HT: the candle lanterns lit as a flame comes close.)
+  tickLanterns(s, ev);
   tickFoodHeat(s);
   // (H3: what is in the ice box cooling, or going to the room's air; a kept fruit's clock stopped while it is on.)
   tickIcebox(s);
@@ -187,6 +190,7 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     tickHand(s, me, ev);
     tickSeen(s, me, ev);
     tickCandle(s, me);
+    tickJarGlow(s, me);
     tickFountainSound(s, me);
     tickSocial(s, me, ev);
   });

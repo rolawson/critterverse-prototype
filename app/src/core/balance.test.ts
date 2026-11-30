@@ -13,6 +13,8 @@ const NOT_FEELINGS = [
   'world.fallChancePerSec', 'world.fallBusyTimes',
   // (FL: where an edge begins, how far back it steps, where the bed catches a fall: not how much.)
   'world.edgeNear', 'world.edgeClear', 'world.bedCatch',
+  // (HT: the share of a fall the bed let land, unused since the bed is soft: core/soft.ts.)
+  'world.bedFallShare',
   'body.climbSpeed', 'body.standOff', 'body.comeStandOff', 'body.actSeconds', 'body.comeMinSec', 'body.handFedSec', 'body.carrySpeed', 'body.holdAhead',
   'body.carryTurnFromWall', 'body.approachTimeoutSec', 'body.throwSpeed', 'body.patsToWake', 'body.patWakeWindowSec',
   // (BT: how many words said while it sleeps wake it, and how close together.)
