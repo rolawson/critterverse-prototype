@@ -838,12 +838,14 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the fountain (it did not move)' }),
       hit: { physical: 'none', note: 'splashed the fountain' },
       // (GF, Rob 11/29: "critter can drink from it"; "the fountain never loses liquid"; "drinking from the fountain cools
-      // the critter down a little". A drink of its own cold water, always: the urn's numbers for a cold drink of water
-      // (things/affordance.ts `waterByWarmth`: tiredness down too), and its cold cools it, effects.ts. It never runs dry.)
+      // the critter down a little". A drink of its own cold water, always: the urn's water numbers, and its cold
+      // cools it, effects.ts. It never runs dry.)
       // (Rob, 11/29, after playing GF: "halve the fountain number". Its drink eases hunger half as much as the urn's.)
+      // (FW, Rob 11/30: "Yes, take it off". It no longer eases tiredness: in his room a critter drank about once a minute
+      // from it, never ran dry, and never slept in two hours. The urn's cold water still refreshes.)
       eat: (g) => {
         const d = waterDrink(g);
-        return { ...d, drives: { ...d.drives, hunger: -g.world.waterFill * FOUNTAIN_FILL_TIMES, tiredness: -g.world.waterRefresh }, note: FOUNTAIN_DRINK };
+        return { ...d, drives: { ...d.drives, hunger: -g.world.waterFill * FOUNTAIN_FILL_TIMES }, note: FOUNTAIN_DRINK };
       },
     },
     senses: {
