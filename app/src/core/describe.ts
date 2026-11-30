@@ -108,6 +108,8 @@ export const THING_NAMES: Record<KindName, string> = {
   warb: 'Humming warb',
   honeyjar: 'Honey jar',
   feeder: 'Warb feeder',
+  // HT slice 5: the starfly.
+  starfly: 'Starfly',
 };
 
 /** The name of each look of a thing, when it has more than one. */

@@ -63,7 +63,7 @@ function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldO
   return a;
 }
 
-/** HT slice 2: by day (the sky's, `growsNow`: always day until slice 5), a thing's `byDay` comes on top of its drives. */
+/** HT slice 2: by day (the sky's, `growsNow`: HT slice 5's switch), a thing's `byDay` comes on top of its drives. */
 function byDay(s: SimState, a: Affordance | null): Affordance | null {
   if (!a?.byDay || !growsNow(s)) return a;
   const drives: NonNullable<Affordance['drives']> = { ...a.drives };

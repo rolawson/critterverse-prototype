@@ -55,7 +55,7 @@ export function eatsThing(k: AnimalKind, kind: KindName): boolean {
 }
 
 /** The living kinds there are (L1). */
-export type LivingKindId = 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose' | 'corn' | 'brassica' | 'datulip' | 'bee' | 'warb';
+export type LivingKindId = 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose' | 'corn' | 'brassica' | 'datulip' | 'bee' | 'warb' | 'starfly';
 
 // ---------- Plants: growth phases (PL) ----------
 
@@ -193,8 +193,10 @@ export type Sense =
   | { sense: 'warmth'; outside: boolean }
   /** Its home's food store has food (or not): the mound's. */
   | { sense: 'store'; has: boolean }
-  /** HT slice 4: it is night (slice 5's button; `nightNow`). */
-  | { sense: 'night' }
+  /** HT slice 4: it is night (slice 5's button; `nightNow`). HT slice 5: `day`, it is day. */
+  | { sense: 'night'; day?: boolean }
+  /** HT slice 5: now and then: true at this chance each time it weighs what to do (a starfly drifting to the water). */
+  | { sense: 'now and then'; chance: number }
   /** HT slice 4: nectar it can sip within its sight: in a flower, or (`feeder`) in the warb feeder. */
   | { sense: 'nectar'; feeder?: boolean }
   /** HT slice 4: carrying nectar home (a bee, from a flower), or not. */
@@ -264,7 +266,8 @@ export interface AnimalKind {
     start: number;
   };
   /** Its home (the fishbowl, the mound), how far from it it goes (SP4: unless food draws it), and how fast. */
-  home: 'bowl' | 'mound' | 'hive' | 'nest';
+  /** (HT slice 5: the starflies' `tree`, each its own spot in the apple tree's crown: starflies.ts `starflyPerch`.) */
+  home: 'bowl' | 'mound' | 'hive' | 'nest' | 'tree';
   range: number;
   /**
    * HT slice 4: it flies (the bee, the warb, and slice 5's starfly): up at `cruise` while it travels, over things and over
@@ -848,10 +851,12 @@ export const spoiled = (o: { kind: string; state: string }): boolean => (o.kind 
 
 /**
  * HT slice 2: does this fruit hang out of a critter's reach from the ground (an apple high in its tree: its spot higher
- * than the kind's `reachUp`)? Your hand reaches it anywhere.
+ * than the kind's `reachUp`)? Your hand reaches it anywhere. HT slice 5: or a starfly flying higher than the low lantern
+ * hook (`HOOK_REACH`): in the tree, or drifting high; one low over the fountain, or drifting low at night, is in reach.
  */
-export function hangsOutOfReach(o: { life?: { of: LivingKindId; stem?: number; slot?: number } }): boolean {
+export function hangsOutOfReach(o: { life?: { of: LivingKindId; stem?: number; slot?: number; up?: number } }): boolean {
   const l = o.life;
+  if (l?.of === 'starfly') return (l.up ?? 0) > HOOK_REACH;
   if (!l || l.stem === undefined || l.slot === undefined) return false;
   const f = (LIVING_KINDS[l.of] as PlantKind).fruit;
   return (f?.slots?.[l.slot]?.up ?? 0) > (f?.reachUp ?? Infinity);
@@ -1010,6 +1015,89 @@ export const WARB: AnimalKind = {
   holdSec: 4,
 };
 
+// ---------- HT slice 5: the starflies (research/ht-gp-gw-night.md, "Night") ----------
+
+/**
+ * The starflies (Rob, 11/29: "When it's night, the starflies light up like fireflies"; "starflies are sometimes out during
+ * the day. they like water (fountain)"). `count` of them, solitary and slow. By day each rests still at its own spot in the
+ * apple tree's crown (`perchR` from the trunk, `perchBelow` under the canopy's height), out of reach; now and then
+ * (`visitChance` each time it weighs what to do, about every `STARFLY.holdSec`) one drifts over to the fountain and hovers
+ * low over its water (`waterUp`), and back. At night they come out and drift about: `fountainShare` of their drifts round
+ * the fountain (within `fountainWithin`, `lowUp` high), the rest anywhere over the Garden (`highUp`). They glow at night
+ * only (moonlight): nothing else about them changes by day. Held, one is at `heldUp` (in a critter's paws).
+ *
+ * A starfly in a jar (Rob, "correct"): put down (by you, or a critter that carried it) within `jarWithin` of an empty
+ * starfly jar, at night, it goes in; by day it flies straight out. When day comes, every one in a jar flies out. A jar
+ * hung on a hook holds it at the hook's height (hearth.ts `HOOKS`, less `HOOK_DROP`); on the ground, `jarUp`.
+ * Fewer than `count` (in the room and in jars), one comes out at its spot in the tree `STARFLY.spawnWaitSec` later.
+ */
+export const STARFLY_DEF = {
+  count: 5,
+  perchR: 14,
+  perchBelow: 6,
+  visitChance: 0.04,
+  waterUp: 5,
+  fountainShare: 0.5,
+  fountainWithin: 20,
+  lowUp: [3, 10] as const,
+  highUp: [6, 18] as const,
+  heldUp: 6,
+  jarWithin: 8,
+  jarUp: 3,
+} as const;
+
+export const STARFLY: AnimalKind = {
+  id: 'starfly',
+  type: 'animal',
+  name: 'starfly',
+  thing: 'starfly',
+  egg: 'egg',
+  phases: [
+    { id: 'egg', sec: 0, upkeepTimes: 0, size: 0.3 },
+    { id: 'young', sec: 120, upkeepTimes: 0.7, size: 0.7 },
+    { id: 'adult', sec: 0, upkeepTimes: 1, size: 1 },
+  ],
+  egging: { warm: [0.5, 0.85], warmTimes: 1, tough: [0.2, 0.9], outsideTimes: 1 },
+  life: {
+    // (It eats nothing it can be given: it tires slowly drifting about, an hour full to empty, and rests in the tree,
+    // back in about five minutes. So a whole night left on doesn't harm it.)
+    upkeepPerSec: 1 / 3600,
+    warmth: [0.1, 0.95],
+    outsideTimes: 1.5,
+    foodGives: 0,
+    restPerSec: 1 / 300,
+    hurt: 0.5,
+    low: 0.3,
+    high: 0.7,
+    slowBelow: 0.2,
+    deadSec: 6,
+    start: 0.8,
+  },
+  home: 'tree',
+  range: 200,
+  // (Slow: a sixth of a critter's walk, slower than the bee.)
+  speed: 4,
+  fleeTimes: 1,
+  sees: 0,
+  // (Low: it drifts at about a critter's height, so now and then one is in its reach.)
+  flies: { cruise: 8, landWithin: 8 },
+  eats: [],
+  eatsFrom: 'nectar',
+  // (Rob's plan: watching one eases loneliness and boredom a little, the one rule's.)
+  watch: { lonelyTimes: 1, moves: true },
+  maxPop: STARFLY_DEF.count,
+  spawnWaitSec: 60,
+  instincts: [
+    { when: [{ sense: 'night' }, { sense: 'life force', is: 'low' }], act: 'rest at home', weight: 0.8, note: 'night, and tired: rest in the apple tree a while, glowing' },
+    { when: [{ sense: 'night' }], act: 'wander', weight: 0.6, urgent: true, note: 'night: come out, glowing, and drift about, often round the fountain' },
+    { when: [{ sense: 'night', day: true }, { sense: 'now and then', chance: STARFLY_DEF.visitChance }], act: 'go to', weight: 0.7, note: 'by day, now and then: drift over to the fountain (it likes water), then back' },
+    { when: [{ sense: 'night', day: true }], act: 'rest at home', weight: 0.5, urgent: true, note: 'by day: rest still in the apple tree, hard to see' },
+  ],
+  chance: 0.05,
+  // (Solitary and slow: what it starts it keeps at half a minute.)
+  holdSec: 30,
+};
+
 /** Every living kind, by id. */
 export const LIVING_KINDS: Record<LivingKindId, PlantKind | AnimalKind> = {
   tomato: TOMATO,
@@ -1024,9 +1112,10 @@ export const LIVING_KINDS: Record<LivingKindId, PlantKind | AnimalKind> = {
   datulip: DATULIP,
   bee: BEE,
   warb: WARB,
+  starfly: STARFLY,
 };
 export const PLANT_KINDS: readonly PlantKind[] = [TOMATO, DAYFLOWER, MELON, APPLE, ROSE_BUSH, CORN, BRASSICA, DATULIP];
-export const ANIMAL_KINDS: readonly AnimalKind[] = [GOLDFISH, SHUFFLEBUG, BEE, WARB];
+export const ANIMAL_KINDS: readonly AnimalKind[] = [GOLDFISH, SHUFFLEBUG, BEE, WARB, STARFLY];
 
 /** Bugs wandering: now and then one sets off anywhere in the place, over the fence (Rob's fence note): this often a wander. */
 export const ROAMS = { chance: 0.02 } as const;

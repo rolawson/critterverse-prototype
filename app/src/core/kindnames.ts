@@ -77,4 +77,6 @@ export const KIND_NAMES: Record<KindName, string> = {
   warb: 'Humming warb',
   honeyjar: 'Honey jar',
   feeder: 'Warb feeder',
+  // HT slice 5: the starfly.
+  starfly: 'Starfly',
 };

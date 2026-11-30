@@ -7,7 +7,7 @@
 
 import type { Affordance, ClassDef } from '../world.ts';
 import type { Genome } from '../genome.ts';
-import { APPLE, APPLE_FILL, BEE, BRASSICA, BRASSICA_GROWS, CORN, CRITTER_EFFECTS as E, DAYFLOWER, FEEDER_DEF, GARDEN_THINGS, GOLDFISH, HIVE_DEF, HONEY_JAR_DEF, LIKE_BREAD, MELON, NEST_DEF, ROSE, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK as ROCK, SONG, STING, TOMATO, WARB, type AnimalKind } from './kinds.ts';
+import { APPLE, APPLE_FILL, BEE, BRASSICA, BRASSICA_GROWS, CORN, CRITTER_EFFECTS as E, DAYFLOWER, FEEDER_DEF, GARDEN_THINGS, GOLDFISH, HIVE_DEF, HONEY_JAR_DEF, LIKE_BREAD, MELON, NEST_DEF, ROSE, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK as ROCK, SONG, STARFLY, STARFLY_DEF, STING, TOMATO, WARB, type AnimalKind } from './kinds.ts';
 import { SWEET, sweetEat } from '../sweet.ts';
 
 const nudge = (what: string) => ({ push: { physical: 'nudge' as const, note: `nudged the ${what}` }, hit: { physical: 'nudge' as const, note: `knocked the ${what}` } });
@@ -60,7 +60,8 @@ export const GARDEN_CLASS_DEFS: Record<
   | 'tomato plant' | 'unripe tomato' | 'tomato' | 'overripe tomato' | 'dayflower' | 'dayflower in flower' | 'dayflower bloom' | 'seed head' | 'seed' | 'watering can' | 'garden basket' | 'flower pot' | 'potted dayflower' | 'goldfish' | 'shuffle bug' | 'egg' | 'mound' | 'gate' | 'shut gate'
   | 'melon vine' | 'small melon' | 'melon' | 'cracked melon' | 'overripe melon' | 'apple tree' | 'unripe apple' | 'apple' | 'overripe apple' | 'rose bush' | 'rose bush in bloom' | 'rose' | 'wilted rose' | 'potted rose'
   | 'corn stalk' | 'corn cob' | 'brassica' | 'bare brassica' | 'brassica in flower' | 'brassica head' | 'datulip bud' | 'datulip' | 'open datulip'
-  | 'beehive' | 'spotted bee' | 'humming warb' | 'honey jar' | 'empty honey jar' | 'warb feeder',
+  | 'beehive' | 'spotted bee' | 'humming warb' | 'honey jar' | 'empty honey jar' | 'warb feeder'
+  | 'starfly',
   ClassDef
 > = {
   // GA. The tomato plant: rooted in its bed, it can't be moved. Its tomatoes hang on it, each a thing of its own.
@@ -395,6 +396,23 @@ export const GARDEN_CLASS_DEFS: Record<
     extras: () => [
       `hanging on the fence: honey, a sweet or a small fruit (a tomato) put down by it goes in, and after ${FEEDER_DEF.turnSec} s it is nectar, ${FEEDER_DEF.sips} sips for a warb`,
       'sized for a warb: a critter can\'t drink from it',
+    ],
+  },
+  // HT slice 5. The starfly: watching it, the one rule (`watchAnimal`): flying it moves; resting in the tree, only
+  // loneliness. Carried as any small thing, when it flies low enough to reach (kinds.ts `hangsOutOfReach`).
+  starfly: {
+    returnsAfterSec: 0,
+    affordances: {
+      look: (_g, state) => {
+        if (state === 'dead') return { note: 'looked at the still starfly' };
+        const flying = !!state?.startsWith('flying');
+        return { drives: watchAnimal(STARFLY, flying), note: flying ? 'watched the starfly' : 'watched the starfly in the tree' };
+      },
+    },
+    senses: { moves: 'it drifts', within: () => E.bugSeenWithin },
+    extras: () => [
+      `a large purple dragonfly: by day it rests still in the apple tree, and now and then drifts over to the fountain; at night it glows and drifts about, often round the fountain`,
+      `carried when it flies low enough to reach (${STARFLY.flies?.cruise} up as it travels); put down within ${STARFLY_DEF.jarWithin} steps of an empty starfly jar at night, it goes in and the jar glows till day; by day it flies straight out`,
     ],
   },
 };

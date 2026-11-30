@@ -81,6 +81,8 @@ export const CLASSES = [
   // HT slice 4 (11/30): the hive, the spotted bee, the humming warb, the honey jar (with honey in it, or empty) and the warb
   // feeder (core/living/fliers.ts).
   'beehive', 'spotted bee', 'humming warb', 'honey jar', 'empty honey jar', 'warb feeder',
+  // HT slice 5 (11/30): the starfly (core/living/starflies.ts).
+  'starfly',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -197,7 +199,9 @@ export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', '
   'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip',
   // HT slice 4 (11/30): the hive, the spotted bees and the humming warbs (living things, fliers), the honey jar and the
   // warb feeder.
-  'hive', 'bee', 'warb', 'honeyjar', 'feeder'] as const;
+  'hive', 'bee', 'warb', 'honeyjar', 'feeder',
+  // HT slice 5 (11/30): the starflies (living things, fliers; core/living/starflies.ts).
+  'starfly'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -344,7 +348,7 @@ export interface WorldObject {
  */
 export interface Life {
   /** Its kind (core/living/kinds.ts `LIVING_KINDS`): the plant or animal it is, or whose fruit, seed or egg it is. */
-  of: 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose' | 'corn' | 'brassica' | 'datulip' | 'bee' | 'warb';
+  of: 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose' | 'corn' | 'brassica' | 'datulip' | 'bee' | 'warb' | 'starfly';
   /** The phase it is in: a plant's or a seed's, a fruit's ripeness, an animal's (egg, young, adult). */
   phase: string;
   /** Seconds into the phase: of good conditions for a plant, a seed or a fruit on its plant; of time for an animal or an egg. */
@@ -904,7 +908,7 @@ export interface SimState {
   /** GA, GB: the Garden's living things' shared state (core/living/state.ts). Only in a room with a Garden (the Hearth). */
   garden?: GardenState;
   /**
-   * HT slice 3: night (slice 5's sun-and-moon button sets it; nothing does yet, so it is always day). things/fruit.ts
+   * HT slice 3: night (slice 5's sun-and-moon button sets it: the `night` command, core/night.ts). things/fruit.ts
    * `growsNow` and `nightNow` read it. Missing: day.
    */
   night?: boolean;
@@ -961,6 +965,11 @@ export interface GardenState {
   jar?: { honeys: number; fill: number };
   nest?: { eggs: number[]; lastEgg: number };
   feeder?: { state: 'empty' | 'food' | 'nectar'; sec: number; sips: number };
+  /**
+   * HT slice 5 (core/living/starflies.ts): the starfly jars holding a starfly, the jar's id (as a string) to the starfly's.
+   * A starfly in a jar is away from the room (not present), its life kept; it flies out when day comes. Missing: none.
+   */
+  jarred?: Record<string, number>;
 }
 
 /** Something that happened to a living thing (GA, GB). */
@@ -1029,6 +1038,11 @@ export type Command =
   | { type: 'icebox'; id: number; put: boolean }
   /** Pull a leaf or the flower off the plant (TE), by its id. */
   | { type: 'pull'; id: number }
+  /**
+   * HT slice 5: the sun-and-moon button. Night (on) or day, in both worlds, saved with the world (`SimState.night`). Yours
+   * alone, like the harm dial: it is not a thing in the world. It changes no critter's feelings or sleep (Rob, 11/29).
+   */
+  | { type: 'night'; on: boolean }
   /** GA, GB: the Garden's actions, for the page (core/living/actions.ts `gardenCommand`). */
   | GardenCommand;
 

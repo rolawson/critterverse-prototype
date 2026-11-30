@@ -55,7 +55,8 @@ export function agesNow(s: SimState, o: WorldObject): boolean {
 export function canGoInIcebox(kind: KindName): boolean {
   // (GF step C, note 15: a shuffle bug too, kept as a rock till it fades: "Ice boxing--another way to reduce population".
   // Not the Garden basket: what is in it stays in the room, living/actions.ts.)
-  return (GRABBABLE.includes(kind) && kind !== 'basket') || kind === 'soup';
+  // (HT slice 5: nor a starfly: "nothing stays shut in", Rob.)
+  return (GRABBABLE.includes(kind) && kind !== 'basket' && kind !== 'starfly') || kind === 'soup';
 }
 
 /**

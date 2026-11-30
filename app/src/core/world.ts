@@ -16,7 +16,7 @@ import type { Fence } from './fences.ts';
 import { BEDS, PLACE, WATERING_CAN, BASKET, POTS, GARDEN, BENCH, HIVE, HONEY_JAR_SPOT, FEEDER_SPOT } from './garden.ts';
 import { SEATS, SOFTS, type Bounce, type Rest } from './softs.ts';
 import { JAR_LIGHT } from './lanterns.ts';
-import { APPLE_FILL, MOUND_DEF } from './living/kinds.ts';
+import { APPLE_FILL, MOUND_DEF, STARFLY_DEF } from './living/kinds.ts';
 import { PRICKLY } from './prickly.ts';
 import type { PlaceDef } from './zones.ts';
 import { underOpenSky } from './zones.ts';
@@ -1331,6 +1331,9 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   warb: { states: ['home', 'flying', 'sipping', 'asleep', 'young', 'adult', 'dead'], classFor: () => 'humming warb', away: true },
   honeyjar: { states: ['empty', 'honey'], classFor: (state) => (state === 'honey' ? 'honey jar' : 'empty honey jar') },
   feeder: { states: ['empty', 'food', 'nectar'], classFor: () => 'warb feeder' },
+  // HT slice 5 (core/living/starflies.ts): the starfly, resting still in the apple tree or flying (held too), lit at night;
+  // dead (it can't be hurt yet, but the frame has it).
+  starfly: { states: ['resting', 'flying', 'resting lit', 'flying lit', 'young', 'adult', 'dead'], classFor: () => 'starfly', away: true },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -1838,6 +1841,8 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'feeder', x: FEEDER_SPOT.x, z: FEEDER_SPOT.z },
       ...gardenPool('bee', 4),
       ...gardenPool('warb', 3),
+      // HT slice 5: the starflies' pool.
+      ...gardenPool('starfly', STARFLY_DEF.count),
     ],
     hooks: HOOKS,
   },
@@ -1945,7 +1950,9 @@ export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack',
   // (HT slice 3: a corn cob, a brassica's head.)
   'cob', 'brassicahead',
   // (HT slice 4: the honey jar.)
-  'honeyjar'];
+  'honeyjar',
+  // (HT slice 5: a starfly, by your hand anywhere; by a critter only when it flies low enough to reach.)
+  'starfly'];
 
 /** GF: things you can't pick up or move: the goldfish (it never leaves its bowl, Rob 11/29) and the gate (it hangs in the fence). */
 export const UNMOVABLE: readonly KindName[] = ['goldfish', 'gate',
@@ -2039,6 +2046,8 @@ export const FOOTPRINTS: Partial<Record<KindName, { along: number; deep: number;
   stool: { along: WHIMSY_HALF.stool, deep: WHIMSY_HALF.stool, top: 6 },
   bench: { along: (BENCH.x1 - BENCH.x0) / 2, deep: (BENCH.z1 - BENCH.z0) / 2, top: BENCH.y, box: true },
   fountain: { along: 4, deep: 4 },
+  // (HT slice 5, the page check: the hive on its stool, the stool's seat 5.5 round, so no critter stands inside it.)
+  hive: { along: 5.5, deep: 5.5 },
   jambox: { along: 3.3, deep: 2.4 },
   plant: { along: 2.6, deep: 2.6 },
   urn: { along: 2.2, deep: 2.2 },

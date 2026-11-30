@@ -12,6 +12,7 @@ import { putAway } from '../things/fruit.ts';
 import { usePart } from '../things/tea.ts';
 import { ANIMAL_KINDS, BEE, BOWL, FEEDER_DEF, HIVE_DEF, HONEY_JAR_DEF, LIVING_KINDS, MOUND_DEF, NEST_DEF, PLANT_KINDS, WARB, type AnimalKind, type LivingKindId, type PlantKind } from './kinds.ts';
 import { HIVE, HIVE_DOOR_UP, NEST } from '../garden.ts';
+import { firstStarflies, jarredOk } from './starflies.ts';
 
 /** How many happenings the Garden keeps for the page (`GardenState.log`). */
 export const LOG_MOST = 30;
@@ -23,7 +24,9 @@ export const POOLED: readonly KindName[] = ['tomatoplant', 'tomato', 'dayflower'
   // (HT slice 3.)
   'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip',
   // (HT slice 4.)
-  'bee', 'warb'];
+  'bee', 'warb',
+  // (HT slice 5.)
+  'starfly'];
 
 /** Does this room have a Garden (living things)? */
 export function hasGarden(s: SimState): boolean {
@@ -197,6 +200,8 @@ export function newGarden(s: SimState): void {
       bringOut(s, o, at.x, at.z, { of: k.id, phase: 'adult', sec: 0, force: k.life.start + 0.1, act: 'wander', actUntil: -1, target: -1, carrying: -1, up: at.up }, 'home');
     }
   }
+  // (HT slice 5: five starflies resting in the apple tree.)
+  firstStarflies(s);
 }
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -300,6 +305,8 @@ export function gardenOk(s: SimState): boolean {
     (g.jar === undefined || (!!g.jar && int(g.jar.honeys) && g.jar.honeys >= 0 && g.jar.honeys <= HONEY_JAR_DEF.most && fin(g.jar.fill) && g.jar.fill >= 0)) &&
     (g.nest === undefined || (!!g.nest && Array.isArray(g.nest.eggs) && g.nest.eggs.length <= NEST_DEF.most && g.nest.eggs.every((e) => fin(e) && e >= 0) && int(g.nest.lastEgg))) &&
     (g.feeder === undefined || (!!g.feeder && ['empty', 'food', 'nectar'].includes(g.feeder.state) && fin(g.feeder.sec) && g.feeder.sec >= 0 && fin(g.feeder.sips) && g.feeder.sips >= 0 && g.feeder.sips <= FEEDER_DEF.mostSips)) &&
+    // (HT slice 5: the jars holding a starfly; missing in a save from before.)
+    jarredOk(s, g.jarred) &&
     Array.isArray(g.log) &&
     g.log.length <= LOG_MOST &&
     g.log.every((e) => !!e && int(e.tick) && int(e.id) && typeof e.kind === 'string' && typeof e.what === 'string')

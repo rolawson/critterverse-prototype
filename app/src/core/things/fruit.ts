@@ -21,13 +21,13 @@ import { agesNow, inIcebox } from './icebox.ts';
  * (D1: read the time of day here; the plant's growing and fruiting both wait on it.)
  */
 export function growsNow(s: SimState): boolean {
-  // (HT slice 3: night is `s.night`, which slice 5's button sets; nothing sets it yet, so this is always day.)
+  // (HT slice 3: night is `s.night`, which slice 5's button sets: the `night` command, core/night.ts.)
   return !s.night;
 }
 
 /**
  * HT slice 3: is it night (the sky's)? `growsNow`'s other side: the datulip grows only by moonlight and opens at night.
- * Always day until slice 5's button (a test sets `s.night` to try night).
+ * HT slice 5: the sun-and-moon button sets it (core/night.ts).
  */
 export function nightNow(s: SimState): boolean {
   return !growsNow(s);

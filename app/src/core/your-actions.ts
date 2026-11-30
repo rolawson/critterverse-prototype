@@ -49,6 +49,10 @@ export const COMMANDS: Record<Command['type'], CritterWay> = {
   moveBowl: { yours: 'Moving it by hand is the player\'s hand.' },
   moveGong: { yours: 'Moving it by hand is the player\'s hand.' },
   patBug: { yours: 'A pat is the player\'s hand.' },
+  // HT slice 5 (11/30): the sun-and-moon button. A starfly is picked up and put down (by `move` and `hold`) like any small
+  // thing: a critter carries one when it flies low enough to reach, and putting it down by an empty starfly jar at night
+  // puts it in, as your hand does.
+  night: { yours: 'The sun-and-moon button is the player\'s, like the harm dial: it is not a thing in the world, so no critter presses it.' },
   gate: { notYet: 'Pushing the open gate shuts it (pushing a shut one opens it today); the latch that locks and unlocks it is up out of its reach.', you: 'Shut, lock or unlock the gate' },
 };
 

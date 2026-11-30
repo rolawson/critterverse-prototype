@@ -4,6 +4,7 @@
 
 import type { KindName, SimEvent, SimState, WorldObject } from '../types.ts';
 import { tickAnimals } from './animals.ts';
+import { jarred, tickStarflies } from './starflies.ts';
 import { tickPlants } from './plants.ts';
 import { tickGardenThings } from './things.ts';
 import { BOWL, CLOSED, FEEDER_DEF, HIVE_DEF, HONEY_JAR_DEF, LIVING_KINDS, NEST_DEF, type LivingKindId } from './kinds.ts';
@@ -18,6 +19,9 @@ import { FEEDER_SPOT, HIVE_DOOR_UP, NEST } from '../garden.ts';
 export function tickLiving(s: SimState, ev: SimEvent[] = []): void {
   if (!s.garden) return;
   tickPlants(s);
+  // (HT slice 5: the starfly jars first, so a starfly put down since last tick is found where it was put; then the
+  // animals fly.)
+  tickStarflies(s);
   tickAnimals(s);
   // (HT slice 4: the bees' stings by the hive, the warb's song.)
   tickStings(s, ev);
@@ -83,6 +87,8 @@ export interface LivingView {
   bears?: number;
   /** HT slice 4: a brassica whose head was taken, until it grows its next one (draw the cut stump). Saved. */
   cut?: boolean;
+  /** HT slice 5: a starfly glowing (alive, at night: its state ends ' lit'). Missing: not glowing. */
+  lit?: boolean;
 }
 
 /** Every living thing in the room, and what each gives, out or kept (in the basket or the bowl). Empty with no Garden. */
@@ -148,6 +154,7 @@ export function livingThings(s: SimState): LivingView[] {
       ...(l.up !== undefined && k.type === 'animal' ? { up: l.up } : {}),
       ...(l.bears !== undefined ? { bears: l.bears } : {}),
       ...(l.cut ? { cut: true } : {}),
+      ...(o.kind === 'starfly' && o.state.endsWith(' lit') ? { lit: true } : {}),
     });
   }
   return out;
@@ -180,6 +187,12 @@ export function gardenView(s: SimState):
       jar: { id: number; honeys: number; most: number; filling: number } | undefined;
       nest: { x: number; z: number; up: number; eggs: number[] };
       feeder: { id: number; x: number; z: number; hook: number; state: 'empty' | 'food' | 'nectar'; through: number; sips: number; level: number } | undefined;
+      /**
+       * HT slice 5: night (the sun-and-moon button, `SimState.night`), and each starfly jar holding a starfly (the jar's id
+       * and the starfly's: the starfly is away from the room while it is in there; the jar's state is 'starfly').
+       */
+      night: boolean;
+      starflyJars: { jar: number; starfly: number }[];
     }
   | undefined {
   const g = s.garden;
@@ -200,6 +213,8 @@ export function gardenView(s: SimState):
     pots: s.objects.filter((o) => o.kind === 'pot').map((o) => ({ id: o.id, flower: o.state === 'flower' })),
     gate: gateView(s),
     ...fliersView(s),
+    night: !!s.night,
+    starflyJars: Object.entries(jarred(s)).map(([jar, starfly]) => ({ jar: Number(jar), starfly })),
   };
 }
 

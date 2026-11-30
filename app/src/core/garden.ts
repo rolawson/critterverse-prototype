@@ -77,9 +77,10 @@ export const MOUND = { x: gx(114), z: gz(260) } as const;
 export const NEST = { x: gx(40), z: gz(238), y: 64 } as const;
 /**
  * HT slice 4: the honey jar's first spot, beside the hive (the mock-up's, mock3d/layout.ts), and the hive's entrance height
- * (on its stool), where a bee goes in and out.
+ * (on its stool), where a bee goes in and out. HT slice 5 (the page check): 12 forward of the mock-up's gz(262), off
+ * the back hedge that hid it from the usual camera, toward the Garden; still 12.7 from the hive, within its `fillWithin`.
  */
-export const HONEY_JAR_SPOT = { x: gx(20), z: gz(262) } as const;
+export const HONEY_JAR_SPOT = { x: gx(20), z: gz(250) } as const;
 export const HIVE_DOOR_UP = HIVE.stool + 3;
 /**
  * HT slice 4: the warb feeder hangs on the fence near the Hearth, on the Hearth's side, left of the gate (my pick: by the

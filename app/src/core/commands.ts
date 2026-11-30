@@ -33,6 +33,7 @@ import { putOutLantern } from './things/lantern.ts';
 import { pressBreadBox } from './things/bread.ts';
 import { putInIcebox, switchIcebox, takeFromIcebox } from './things/icebox.ts';
 import { switchFan } from './things/fan.ts';
+import { setNight } from './night.ts';
 import { pull } from './things/tea.ts';
 import { tempOf, youChanges } from './overrides.ts';
 import type { DriveChanges } from './world.ts';
@@ -186,6 +187,10 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     }
     case 'moveGong':
       if (typeof c.x === 'number' && typeof c.z === 'number') moveGong(s, c.x, c.z, ev);
+      break;
+    // HT slice 5: the sun-and-moon button (core/night.ts).
+    case 'night':
+      if (typeof c.on === 'boolean') setNight(s, c.on);
       break;
   }
 }

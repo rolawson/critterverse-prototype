@@ -14,7 +14,7 @@ import { bowlSpot, clampDepth, clampRoom, setState, worldGenome } from '../room.
 import { apart, apartFrom } from '../place.ts';
 import { BEDS, PLACE } from '../garden.ts';
 import { fenceVia, fencesOf, keepFenceSide } from '../fences.ts';
-import { ANIMAL_KINDS, BOWL, BUG_KEEP, FORAGE, MOUND_DEF, ROAMS, SHUFFLEBUG, SHUFFLEBUG_ROCK, eatsThing, spoiled, wholeMelon, type Act, type AnimalKind, type Instinct, type Sense } from './kinds.ts';
+import { ANIMAL_KINDS, STARFLY_DEF, BOWL, BUG_KEEP, FORAGE, MOUND_DEF, ROAMS, SHUFFLEBUG, SHUFFLEBUG_ROCK, eatsThing, spoiled, wholeMelon, type Act, type AnimalKind, type Instinct, type Sense } from './kinds.ts';
 import { iceboxOn, inIcebox } from '../things/icebox.ts';
 import { pickOff } from './plants.ts';
 import { nibbleBrassica } from './crops.ts';
@@ -22,6 +22,7 @@ import { animalsOf, bringOut, consumeThing, eggsOf, fromPool, gardenRandom, moun
 import { nightNow } from '../things/fruit.ts';
 import { bringHome, feederHasNectar, feederOf, feederPorts, flierHome, flowerFor, flowerUp, nectarSeen, pokeHive, sipAt, tickHive, tickNest } from './fliers.ts';
 import type { SimEvent } from '../types.ts';
+import { driftSpot, starflyMoved, starflyPerch, starflyState, waterSpot } from './starflies.ts';
 
 const DT = 1 / TICK_HZ;
 const sec = (n: number): number => Math.round(n * TICK_HZ);
@@ -33,6 +34,8 @@ export function homeOf(s: SimState, k: AnimalKind): { x: number; z: number } {
   if (k.home === 'bowl') return bowlSpot(s);
   // (HT slice 4: the hive, or the warb's nest on top of the apple tree.)
   if (k.home === 'hive' || k.home === 'nest') return flierHome(s, k);
+  // (HT slice 5: the starflies' apple tree.)
+  if (k.home === 'tree') return starflyPerch(s);
   const m = moundOf(s);
   return m ? { x: m.x, z: m.z ?? 0 } : { x: MOUND_DEF.points[0].x, z: MOUND_DEF.points[0].z ?? 0 };
 }
@@ -152,7 +155,10 @@ function senses(s: SimState, k: AnimalKind, o: WorldObject, w: Sense): boolean {
       return (!patched(k, o) && moundWhole(s) && (s.garden?.mound.store ?? 0) > 0) === w.has;
     // (HT slice 4: the fliers.)
     case 'night':
-      return nightNow(s);
+      return w.day ? !nightNow(s) : nightNow(s);
+    // (HT slice 5: a starfly's whim, by day, to drift over to the water.)
+    case 'now and then':
+      return gardenRandom(s) < w.chance;
     case 'nectar':
       return w.feeder ? feederHasNectar(s) : nectarSeen(s, k, o);
     case 'laden':
@@ -301,7 +307,13 @@ function goalFor(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at
  */
 function flierGoal(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at home', h: { x: number; z: number }): { x: number; z: number } {
   const l = o.life!;
-  const home = flierHome(s, k);
+  // (HT slice 5: a starfly's home is its own spot in the apple tree; by day it goes to the water, at night it drifts.)
+  const home = k.home === 'tree' ? starflyPerch(s, o) : flierHome(s, k);
+  if (k.home === 'tree' && (act === 'go to' || act === 'wander')) {
+    const p = act === 'go to' ? waterSpot(s) : driftSpot(s);
+    flyTo.set(o, p.up);
+    return { x: p.x, z: p.z };
+  }
   switch (act) {
     case 'sip': {
       // (The warb goes to the feeder first when it has nectar; a bee only ever to flowers.)
@@ -599,15 +611,27 @@ function tickAnimal(s: SimState, k: AnimalKind, o: WorldObject): void {
  */
 function tickFlier(s: SimState, k: AnimalKind, o: WorldObject): void {
   const l = o.life!;
-  if (l.up === undefined) l.up = flierHome(s, k).up;
+  const starfly = k.home === 'tree';
+  const home = starfly ? starflyPerch(s, o) : flierHome(s, k);
+  if (l.up === undefined) l.up = home.up;
+  // (HT slice 5: a starfly in your hand or a critter's paws goes where it is carried; let go, it flies on.)
+  if (starfly && heldByAnyone(s, o)) {
+    if (s.youHold !== o.id) l.up = STARFLY_DEF.heldUp;
+    const held = starflyState(s, false);
+    if (o.state !== held) setState(o, held);
+    starflyMoved(s, o);
+    return;
+  }
   decide(s, k, o);
   const slow = (l.force ?? 0) < k.life.slowBelow ? 0.6 : 1;
   const there = flyToward(s, k, o, k.speed * slow * (l.phase === 'young' ? 0.8 : 1));
   if (there) arrive(s, k, o);
-  const home = flierHome(s, k);
   const atHome = apartFrom(o, home.x, home.z) < 1 && Math.abs((l.up ?? 0) - home.up) < 1;
-  const state = l.act === 'rest at home' && atHome ? (nightNow(s) ? 'asleep' : 'home') : l.act === 'sip' && there ? 'sipping' : 'flying';
+  const state = starfly
+    ? starflyState(s, l.act === 'rest at home' && atHome)
+    : l.act === 'rest at home' && atHome ? (nightNow(s) ? 'asleep' : 'home') : l.act === 'sip' && there ? 'sipping' : 'flying';
   if (o.state !== state) setState(o, state);
+  if (starfly) starflyMoved(s, o);
 }
 
 /** A bug that wanders up to the fishbowl (or is put down by it) falls in: the fish's food, IN5. */
@@ -794,6 +818,8 @@ function tickBirths(s: SimState, k: AnimalKind): void {
   // (HT slice 4: the hive's new bees, the nest's eggs: living/fliers.ts.)
   if (k.home === 'hive') return tickHive(s);
   if (k.home === 'nest') return tickNest(s);
+  // (HT slice 5: the starflies' own, with their jars: living/starflies.ts.)
+  if (k.home === 'tree') return;
   const pop = popOf(s, k);
   if (k.id === 'shufflebug') {
     const m = moundOf(s);
