@@ -29,7 +29,9 @@ export const NOT_THINGS: Partial<Record<KindName, { why: string }>> = {
 export const ON_DASHBOARD_LATER: Partial<Record<KindName, { pass: string; why: string }>> = Object.fromEntries(
   ['food', 'tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'can', 'basket', 'pot', 'goldfish', 'shufflebug', 'egg', 'mound', 'gate', 'gong',
     // (HT: the Hearth's stool and lanterns, the Garden's bench and starfly jars.)
-    'stool', 'bench', 'lantern', 'jar']
+    'stool', 'bench', 'lantern', 'jar',
+    // (HT slice 2: the Garden's melon vines and melons, the apple tree and its apples, the rose bushes and roses.)
+    'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose']
     .map((k) => [k, { pass: 'DS', why: 'the Garden on the dashboard' }]),
 ) as Partial<Record<KindName, { pass: string; why: string }>>;
 

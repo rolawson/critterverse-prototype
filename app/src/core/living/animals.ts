@@ -14,7 +14,7 @@ import { bowlSpot, clampDepth, clampRoom, setState, worldGenome } from '../room.
 import { apart, apartFrom } from '../place.ts';
 import { BEDS, PLACE } from '../garden.ts';
 import { fenceVia, fencesOf, keepFenceSide } from '../fences.ts';
-import { ANIMAL_KINDS, BOWL, BUG_KEEP, FORAGE, MOUND_DEF, ROAMS, SHUFFLEBUG, SHUFFLEBUG_ROCK, eatsThing, spoiled, type Act, type AnimalKind, type Instinct, type Sense } from './kinds.ts';
+import { ANIMAL_KINDS, BOWL, BUG_KEEP, FORAGE, MOUND_DEF, ROAMS, SHUFFLEBUG, SHUFFLEBUG_ROCK, eatsThing, spoiled, wholeMelon, type Act, type AnimalKind, type Instinct, type Sense } from './kinds.ts';
 import { iceboxOn, inIcebox } from '../things/icebox.ts';
 import { pickOff } from './plants.ts';
 import { animalsOf, bringOut, consumeThing, eggsOf, fromPool, gardenRandom, moundOf, noteLiving, retire } from './state.ts';
@@ -63,6 +63,8 @@ function foodSeen(s: SimState, k: AnimalKind, o: WorldObject, where: 'ground' | 
     if (hanging && !(FORAGE.overripeOnPlant && k.home === 'mound' && f.kind === 'tomato' && f.state === 'overripe')) continue;
     if (!f.present || f.id === o.id || !eatsThing(k, f.kind) || heldByAnyone(s, f)) continue;
     if (f.kind === 'shufflebug' || f.kind === 'goldfish') continue;
+    // (HT slice 2: a whole melon is no food to a bug, nor is it carried: it eats one cracked open.)
+    if (wholeMelon(f)) continue;
     // (GF step C: what is in the open basket is kept, not dropped: Rob's "picked things in the basket don't" still holds.)
     if (s.garden?.basket.includes(f.id)) continue;
     const up = hanging || f.on === LOW_SHELF || f.on === HIGH_SHELF || f.on >= 0;
@@ -748,6 +750,12 @@ export function handledByYou(s: SimState, o: WorldObject | undefined, putDown = 
 
 /** A critter ate a living thing up (physical 'finish'): it is gone (a bug dies: a critter learns this, never by instinct). */
 export function eatenByCritter(s: SimState, me: Critter, o: WorldObject): void {
+  // (HT slice 2: a cracked melon is three eats: one eaten, the rest are left, `Life.left`.)
+  if (o.life?.left !== undefined && o.life.left > 1) {
+    o.life.left--;
+    noteLiving(s, o, 'eaten (some left)', me.id);
+    return;
+  }
   noteLiving(s, o, 'eaten', me.id);
   retire(s, o);
 }

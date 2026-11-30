@@ -16,7 +16,8 @@ import type { Fence } from './fences.ts';
 import { BEDS, PLACE, WATERING_CAN, BASKET, POTS, GARDEN, BENCH } from './garden.ts';
 import { SEATS, SOFTS, type Bounce, type Rest } from './softs.ts';
 import { JAR_LIGHT } from './lanterns.ts';
-import { MOUND_DEF } from './living/kinds.ts';
+import { APPLE_FILL, MOUND_DEF } from './living/kinds.ts';
+import { PRICKLY } from './prickly.ts';
 import type { PlaceDef } from './zones.ts';
 import { underOpenSky } from './zones.ts';
 import { CLASSES } from './types.ts';
@@ -115,6 +116,11 @@ export interface Affordance {
   wears?: number;
   /** It makes it sick (H2b, SK1): the name of the sickness it brings on ("fever", from overripe fruit). See fever.ts. */
   sickens?: string;
+  /**
+   * HT slice 2 (Rob, 11/29: "dayflowers ease a little more upset by day"): what it gives on top of `drives` by day (the
+   * sky's: things/fruit.ts `growsNow`, always day until slice 5 adds night). things/affordance.ts adds it.
+   */
+  byDay?: DriveChanges;
   /** Plain words for the event log. "{thing}" is filled in with what it was done to. */
   note: string;
 }
@@ -216,7 +222,10 @@ export interface ClassDef {
  * - `sound`: it makes a sound. The sound catches the eye (`pull`), and within `keepsAwake` steps it won't go to sleep by
  *   itself; within `lulls` steps it sleeps more easily (H3: the fountain's). (It hears about as far as it sees; what the
  *   sound does to its feelings is the thing's own, like the music's.)
- * - `smell`: it smells (the full soup bowl): it catches the eye this much.
+ * - `aroma` (HT slice 2, a shared property: the soup, the overripe fruit, the rose): a smell that reaches. It catches the
+ *   eye `pull`, as smells always did, and within its reach (`reach`, the page's `<Thing>|smell|range` when Rob sets one;
+ *   missing, `SOUP_SMELL_REACH`) it eases or raises a feeling `perSec` a second (core/aroma.ts). The soup's and the overripe
+ *   fruit's only catch the eye.
  * - `colour`: its looks alone catch the eye this much (the flower).
  *
  * What just happened to a thing (dropped, thrown, popped, switched on) catches the eye too, fading: those are moments,
@@ -226,7 +235,7 @@ export interface Senses {
   moves?: string;
   light?: (g: Genome) => Light;
   sound?: (g: Genome) => Sound;
-  smell?: (g: Genome) => number;
+  aroma?: (g: Genome) => Aroma;
   colour?: (g: Genome) => number;
   /**
    * (H2a) Its motion, sound, smell and colour catch the eye only within this many steps: a small thing whose moving and
@@ -240,6 +249,13 @@ export interface Senses {
    * drifts toward that air (heat.ts). Heat catches no eye by itself: what shows is the thing's trait (steam, a flame).
    */
   heat?: (g: Genome) => Heat;
+}
+
+/** A thing's aroma (HT slice 2): see `Senses`. */
+export interface Aroma {
+  pull: number;
+  reach?: number;
+  perSec?: DriveChanges;
 }
 
 /** A thing's heat: see `Senses`. */
@@ -327,7 +343,7 @@ function withSenseOverrides(cls: number, base: Senses): Senses {
  * is counted with anything moving, in `visibility`; the light it casts on other things, in `lightPull`.)
  */
 export function givesOffPull(g: Genome, senses: Senses): number {
-  return (senses.light?.(g).glow ?? 0) + (senses.sound?.(g).pull ?? 0) + (senses.smell?.(g) ?? 0) + (senses.colour?.(g) ?? 0);
+  return (senses.light?.(g).glow ?? 0) + (senses.sound?.(g).pull ?? 0) + (senses.aroma?.(g).pull ?? 0) + (senses.colour?.(g) ?? 0);
 }
 
 /** Its senses in plain words, for its info card. */
@@ -356,8 +372,11 @@ export function sensesLines(g: Genome, senses: Senses): string[] {
           : ''),
     );
   }
-  const smell = senses.smell?.(g);
-  if (smell) lines.push(`smells: catches its eye (+${smell})`);
+  const aroma = senses.aroma?.(g);
+  if (aroma) {
+    const eases = Object.entries(aroma.perSec ?? {}).map(([d, v]) => `${d} ${v! < 0 ? '−' : '+'}${Math.abs(v!)} a second`);
+    lines.push(`smells: catches its eye (+${aroma.pull})${eases.length ? `; within ${aroma.reach ?? 25} steps, ${eases.join(', ')}` : ''}`);
+  }
   const colour = senses.colour?.(g);
   if (colour) lines.push(`its colour catches its eye (+${colour})`);
   const heat = senses.heat?.(g);
@@ -388,7 +407,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     affordances: {
       eat: (g, state) => isLoaf(state) ? loafAffordance(g, 'eat') : ({
         // (Thirteenth pass: a bite eases upset a little too.)
-        drives: { hunger: -0.45, distress: -g.world.appleCalm },
+        drives: { hunger: -APPLE_FILL, distress: -g.world.appleCalm },
         // Eating when it is barely hungry gives it a tummy ache, so it learns to wait until it needs to.
         ifNoRelief: { distress: g.world.tummyAche },
         worthwhileAbove: 0.2,
@@ -653,7 +672,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: (g) => ({ drives: { distress: g.world.soupSpill }, physical: 'empty', note: 'knocked the bowl over (soup everywhere)' }),
     },
     // Its smell stands in for a sense of smell for now: a full bowl catches the eye a little (and a lot just after you fill it).
-    senses: { smell: (g) => g.world.soupSmellDrawsEye },
+    senses: { aroma: (g) => ({ pull: g.world.soupSmellDrawsEye }) },
     extras: (g) => [
       `how hot it is: hot (steam rises from it) as above; the only one that heals; tepid (it shows nothing), it fills and upset −${g.heat.soupPlainCalm}; cold (frost on it), as tepid, and boredom +${g.heat.soupColdBored}, tiredness −${g.heat.soupColdRefresh}`,
       `eaten hot, it warms its body by ${g.heat.foodWarms} of how far past the middle the soup is (cold soup cools it as much, tepid does neither); in the room it drifts toward the air where it stands, the gap halving every ${g.heat.foodHalfLifeSec} s (hot to tepid in about 2 minutes, unless it stands by a fire)`,
@@ -1120,7 +1139,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: { physical: 'nudge', note: 'knocked the overripe fruit' },
       throw: (g) => ({ drives: { boredom: -g.world.appleThrowFun }, physical: 'throw', note: 'threw the overripe fruit' }),
     },
-    senses: { smell: (g) => g.world.overripeSmell },
+    senses: { aroma: (g) => ({ pull: g.world.overripeSmell }) },
     extras: (g) => [
       `eaten, it brings on a fever: for about ${Math.round(g.sick.fever.lastsSec / 60)} minutes its body warms, sore and tired climb ${g.sick.fever.climbs.pain} times as fast and it aches a little; rest helps, a fire makes it last longer`,
       `left alone, it rots after ${g.world.fruitRotSec / 60} minutes and is gone ${g.world.fruitRottenSec / 60} minutes later`,
@@ -1257,7 +1276,8 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   // (The watering can, empty or full; the basket; a pot, empty or with a dayflower in it.)
   can: { states: ['empty', 'full'], classFor: () => 'watering can' },
   basket: { states: [], classFor: () => 'garden basket' },
-  pot: { states: ['empty', 'flower'], classFor: (state) => (state === 'flower' ? 'potted dayflower' : 'flower pot') },
+  // (HT slice 2: or a rose.)
+  pot: { states: ['empty', 'flower', 'rose'], classFor: (state) => (state === 'flower' ? 'potted dayflower' : state === 'rose' ? 'potted rose' : 'flower pot') },
   // GB: the goldfish and the shuffle bug, young or grown ('pair': a grown fish with another in the bowl; 'dead': lying still
   // before it fades, LF5); an egg (a fish's or a bug's); the mound, whole or flattened (RP8).
   goldfish: { states: ['young', 'adult', 'pair', 'dead'], classFor: () => 'goldfish', away: true },
@@ -1275,6 +1295,14 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   bench: { states: [], classFor: () => 'bench' },
   lantern: { states: ['out', 'lit'], classFor: (state) => (state === 'lit' ? 'lit lantern' : 'lantern') },
   jar: { states: ['empty', 'starfly'], classFor: (state) => (state === 'starfly' ? 'glowing jar' : 'jar') },
+  // HT slice 2 (core/living/): the sweet melon's vine and its melon (small, whole, cracked open, overripe and rotten alike);
+  // the apple tree and its apples by ripeness; the rose bush, in bud or in bloom; a picked rose, fresh or wilted.
+  melonvine: { states: ['sprout', 'vine', 'fruiting'], classFor: () => 'melon vine', away: true },
+  melon: { states: ['unripe', 'ripe', 'cracked', 'overripe', 'rotten'], classFor: (state) => (state === 'unripe' ? 'small melon' : state === 'ripe' ? 'melon' : state === 'cracked' ? 'cracked melon' : 'overripe melon'), away: true },
+  appletree: { states: ['tree'], classFor: () => 'apple tree', away: true },
+  apple: { states: ['unripe', 'ripe', 'overripe', 'rotten'], classFor: (state) => (state === 'ripe' ? 'apple' : state === 'overripe' || state === 'rotten' ? 'overripe apple' : 'unripe apple'), away: true },
+  rosebush: { states: ['buds', 'bloom'], classFor: (state) => (state === 'bloom' ? 'rose bush in bloom' : 'rose bush'), away: true },
+  rose: { states: ['', 'wilted'], classFor: (state) => (state === 'wilted' ? 'wilted rose' : 'rose'), away: true },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -1763,6 +1791,13 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'stool', x: STOOL_SPOT.x, z: STOOL_SPOT.z },
       { kind: 'bench', x: (BENCH.x0 + BENCH.x1) / 2, z: (BENCH.z0 + BENCH.z1) / 2 },
       ...HOOKS.map((h, i) => ({ kind: (i < 2 ? 'lantern' : 'jar') as KindName, x: h.x, z: h.z, on: HOOK - i })),
+      // HT slice 2: the pools of the sweet melon's vines and melons, the apple tree and its apples, the rose bushes and roses.
+      ...gardenPool('melonvine', 4),
+      ...gardenPool('melon', 6),
+      ...gardenPool('appletree', 1),
+      ...gardenPool('apple', 16),
+      ...gardenPool('rosebush', 2),
+      ...gardenPool('rose', 4),
     ],
     hooks: HOOKS,
   },
@@ -1782,6 +1817,9 @@ export function affordanceFor(g: Genome, verb: VerbName, obj: WorldObject | null
   const own = obj ? CLASS_DEFS[CLASSES[obj.cls] as ClassName].affordances[verb] : undefined;
   const found = own ?? VERB_DEFS[verb].anywhere ?? null;
   let a = typeof found === 'function' ? found(g, obj?.state) : found;
+  // (HT slice 2: touching a prickly thing hurts, as a fall does: core/prickly.ts.)
+  const prickly = obj ? PRICKLY[obj.kind] : undefined;
+  if (a && prickly && TOUCH_VERBS.includes(verb)) a = { ...a, drives: { ...a.drives, pain: (a.drives?.pain ?? 0) + prickly.hurt(g) } };
   // (HT: bouncing on a soft thing never makes it sore: core/soft.ts.)
   if (a && verb === 'jump' && obj && SOFTS[obj.kind] && (a.drives?.pain ?? 0) > 0) {
     const { pain: _, ...rest } = a.drives!;
@@ -1861,7 +1899,9 @@ export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack',
   // (GF: a shuffle bug too, which curls up into a rock while it is carried.)
   'shufflebug',
   // (HT: the candle lantern, lit or not, behind its glass, and the starfly jar.)
-  'lantern', 'jar'];
+  'lantern', 'jar',
+  // (HT slice 2: the sweet melon (heavy, but carried as anything: let go, it cracks), an apple, a picked rose.)
+  'melon', 'apple', 'rose'];
 
 /** GF: things you can't pick up or move: the goldfish (it never leaves its bowl, Rob 11/29) and the gate (it hangs in the fence). */
 export const UNMOVABLE: readonly KindName[] = ['goldfish', 'gate',

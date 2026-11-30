@@ -2,6 +2,7 @@
 // pressing things. `applyCommand` is the one door; the rest are what each command does to a critter or a thing.
 // (Moving a thing, and holding one up, are in movement.ts.)
 
+import { crackMelon } from './living/plants.ts';
 import { floorFits, gardenCommand } from './living/actions.ts';
 import { solidsAt } from './solids.ts';
 import { driftDrive, injectPunishment, injectReward, raiseDrive, reduceDrive } from './chemistry.ts';
@@ -131,6 +132,11 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       }
       moveThing(s, c.id, c.x, c.onto, ev, c.z, c.vx, c.vz);
       handledByYou(s, s.objects.find((o) => o.id === c.id), true);
+      // (HT slice 2: a whole sweet melon put down, from any height, cracks: living/plants.ts.)
+      {
+        const o = s.objects.find((t) => t.id === c.id);
+        if (o?.kind === 'melon' && s.youHold !== o.id) crackMelon(s, o, 'put down');
+      }
       break;
     case 'piece':
       movePiece(s, c.piece, c.x, ev, c.z);

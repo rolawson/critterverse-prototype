@@ -89,6 +89,13 @@ export const THING_NAMES: Record<KindName, string> = {
   bench: 'Bench',
   lantern: 'Candle lantern',
   jar: 'Starfly jar',
+  // HT slice 2: the melon vine and its melon, the apple tree and its apples, the rose bush and its rose.
+  melonvine: 'Melon vine',
+  melon: 'Sweet melon',
+  appletree: 'Apple tree',
+  apple: 'Garden apple',
+  rosebush: 'Rose bush',
+  rose: 'Rose',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -118,6 +125,18 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'lit lantern': 'lit (behind glass)',
   jar: 'empty',
   'glowing jar': 'with a starfly in it, glowing (at night)',
+  // (HT slice 2.)
+  'small melon': 'small, on its vine',
+  melon: 'big and whole',
+  'cracked melon': 'cracked open (three eats)',
+  'overripe melon': 'cracked and overripe',
+  'unripe apple': 'unripe',
+  apple: 'ripe',
+  'overripe apple': 'overripe',
+  'rose bush': 'in bud',
+  'rose bush in bloom': 'in bloom',
+  rose: 'fresh',
+  'wilted rose': 'wilted',
   // (GF.)
   gate: 'open',
   'shut gate': 'shut (or locked)',

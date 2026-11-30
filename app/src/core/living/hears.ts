@@ -4,4 +4,7 @@
 export const GARDEN_HEARS = [
   'tomato plant', 'unripe tomato', 'tomato', 'overripe tomato', 'dayflower', 'dayflower in flower', 'dayflower bloom', 'seed head', 'seed',
   'watering can', 'garden basket', 'flower pot', 'potted dayflower', 'goldfish', 'shuffle bug', 'egg', 'mound',
+  // (HT slice 2.)
+  'melon vine', 'small melon', 'melon', 'cracked melon', 'overripe melon', 'apple tree', 'unripe apple', 'apple', 'overripe apple',
+  'rose bush', 'rose bush in bloom', 'rose', 'wilted rose', 'potted rose',
 ] as const;

@@ -5,18 +5,45 @@
 // A critter isn't born knowing a tomato is food: it finds out by eating one (IN6). Eating a bug is learned, never
 // instinct (Rob, 11/28): nothing here, and nothing in the genome, gives it an urge to.
 
-import type { ClassDef } from '../world.ts';
-import { CRITTER_EFFECTS as E, DAYFLOWER, GARDEN_THINGS, GOLDFISH, SHUFFLEBUG, SHUFFLEBUG_ROCK as ROCK, TOMATO } from './kinds.ts';
+import type { Affordance, ClassDef } from '../world.ts';
+import type { Genome } from '../genome.ts';
+import { APPLE, APPLE_FILL, CRITTER_EFFECTS as E, DAYFLOWER, GARDEN_THINGS, GOLDFISH, MELON, ROSE, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK as ROCK, TOMATO, type AnimalKind } from './kinds.ts';
 
 const nudge = (what: string) => ({ push: { physical: 'nudge' as const, note: `nudged the ${what}` }, hit: { physical: 'nudge' as const, note: `knocked the ${what}` } });
 const throwIt = (what: string) => ({ throw: { physical: 'throw' as const, note: `threw the ${what}` } });
 const mins = (sec: number): string => `${Math.round((sec / 60) * 10) / 10} minutes`;
 
-/** Looking at a dayflower in flower, picked or in a pot (Rob: it eases upset, lonely and bored). */
-const flowerLook = (what: string) => ({ look: { drives: { ...E.dayflowerLook }, note: `gazed at the ${what}` } });
+/**
+ * HT slice 2, looking at plants (Rob, 11/29): a flowering plant eases upset (`flowerLook`), the dayflower a little more by
+ * day (`byDay`); no plant eases boredom. A potted one eases a bit of loneliness too: the houseplant in flower's numbers,
+ * each second it looks (world.ts 'plant in flower').
+ */
+const flowerLook = (what: string, dayflower = false) => ({ look: { drives: { ...E.flowerLook }, ...(dayflower ? { byDay: { ...E.dayflowerByDay } } : {}), note: `gazed at the ${what}` } });
+const pottedLook = (what: string) => ({
+  look: (g: Genome): Affordance => ({ drivesPerSec: { distress: -g.world.plantLookCalmPerSec, loneliness: -g.world.plantLookCompanyPerSec }, note: `looked at the ${what}` }),
+});
+
+/**
+ * HT slice 2, watching animals (Rob, 11/29: "All animals ease loneliness"): one rule for every animal, the bee, the warb
+ * and the starfly to come. Watching it eases loneliness (`E.animalWatch`, times its kind's `watch.lonelyTimes`); if it
+ * moves about, and is moving (not curled up, not dead), boredom too; then its own `watch.more`. `times`: two fish, twice.
+ */
+export function watchAnimal(k: AnimalKind, moving: boolean, times = 1): Partial<Record<keyof typeof E.animalWatch | 'distress' | 'hunger', number>> {
+  const out: Record<string, number> = { loneliness: E.animalWatch.loneliness * k.watch.lonelyTimes };
+  if (k.watch.moves && moving) out.boredom = E.animalWatch.boredom;
+  for (const [d, v] of Object.entries(k.watch.more ?? {})) out[d] = (out[d] ?? 0) + v!;
+  return Object.fromEntries(Object.entries(out).map(([d, v]) => [d, v * times]));
+}
+
+/** HT slice 2: the rose's scent (an aroma: core/aroma.ts), on the bush in bloom, a picked rose and a potted one. */
+const roseAroma = () => ({ pull: E.overripeSmell, reach: E.roseScentReach, perSec: { ...E.roseScent } });
+
+/** HT slice 2: a whole melon bitten, small or big: hard rind, as chewing a toy (a yuck). */
+const rindBite = (what: string) => ({ eat: (g: Genome): Affordance => ({ drives: { distress: g.world.toyBite }, yuck: true, note: `bit the ${what} (hard rind)` }) });
 
 export const GARDEN_CLASS_DEFS: Record<
-  'tomato plant' | 'unripe tomato' | 'tomato' | 'overripe tomato' | 'dayflower' | 'dayflower in flower' | 'dayflower bloom' | 'seed head' | 'seed' | 'watering can' | 'garden basket' | 'flower pot' | 'potted dayflower' | 'goldfish' | 'shuffle bug' | 'egg' | 'mound' | 'gate' | 'shut gate',
+  | 'tomato plant' | 'unripe tomato' | 'tomato' | 'overripe tomato' | 'dayflower' | 'dayflower in flower' | 'dayflower bloom' | 'seed head' | 'seed' | 'watering can' | 'garden basket' | 'flower pot' | 'potted dayflower' | 'goldfish' | 'shuffle bug' | 'egg' | 'mound' | 'gate' | 'shut gate'
+  | 'melon vine' | 'small melon' | 'melon' | 'cracked melon' | 'overripe melon' | 'apple tree' | 'unripe apple' | 'apple' | 'overripe apple' | 'rose bush' | 'rose bush in bloom' | 'rose' | 'wilted rose' | 'potted rose',
   ClassDef
 > = {
   // GA. The tomato plant: rooted in its bed, it can't be moved. Its tomatoes hang on it, each a thing of its own.
@@ -50,7 +77,7 @@ export const GARDEN_CLASS_DEFS: Record<
       ...nudge('overripe tomato'),
       ...throwIt('overripe tomato'),
     },
-    senses: { smell: () => E.overripeSmell, within: () => E.colourSeenWithin },
+    senses: { aroma: () => ({ pull: E.overripeSmell }), within: () => E.colourSeenWithin },
     extras: () => ['slumped and split, with flies: eaten, it brings on a fever, as the overripe fruit does', `it falls from the plant, and rots away ${mins(TOMATO.fruit?.rotSec ?? 0)} later`],
   },
   dayflower: {
@@ -60,13 +87,13 @@ export const GARDEN_CLASS_DEFS: Record<
   },
   'dayflower in flower': {
     returnsAfterSec: 0,
-    affordances: { ...flowerLook('dayflower'), push: { physical: 'none', note: 'brushed the dayflower' }, hit: { physical: 'none', note: 'swatted the dayflower' } },
+    affordances: { ...flowerLook('dayflower', true), push: { physical: 'none', note: 'brushed the dayflower' }, hit: { physical: 'none', note: 'swatted the dayflower' } },
     senses: { colour: () => E.flowerColour, within: () => E.colourSeenWithin },
-    extras: () => ['a big flower that faces the sun: looking at it eases upset, lonely and bored'],
+    extras: () => [`a big flower that faces the sun: looking at it eases upset (−${-E.flowerLook.distress}, and −${-E.dayflowerByDay.distress} more by day)`],
   },
   'dayflower bloom': {
     returnsAfterSec: 0,
-    affordances: { ...flowerLook('picked dayflower'), ...nudge('dayflower'), ...throwIt('dayflower') },
+    affordances: { ...flowerLook('picked dayflower', true), ...nudge('dayflower'), ...throwIt('dayflower') },
     senses: { colour: () => E.flowerColour, within: () => E.colourSeenWithin },
     extras: () => ['picked off the dayflower: it keeps, and looking at it comforts as the flower does; put in a pot, it stands; it is no food'],
   },
@@ -93,19 +120,19 @@ export const GARDEN_CLASS_DEFS: Record<
   'flower pot': { returnsAfterSec: 0, affordances: { ...nudge('flower pot') }, extras: () => ['a picked flower put in it stands and keeps'] },
   'potted dayflower': {
     returnsAfterSec: 0,
-    affordances: { ...flowerLook('dayflower in its pot'), ...nudge('flower pot') },
+    affordances: { ...pottedLook('dayflower in its pot'), ...nudge('flower pot') },
     senses: { colour: () => E.flowerColour },
-    extras: () => ['a dayflower in a pot: looking at it comforts as the flower does, anywhere it is put'],
+    extras: () => ['a dayflower in a pot: looking at it eases upset and a bit of loneliness, as the houseplant in flower does, anywhere it is put'],
   },
   // GB. The goldfish in its bowl: watching it eases lonely a lot, bored and upset a little, and makes it a touch hungry;
   // with a second fish in the bowl, twice that.
   goldfish: {
     returnsAfterSec: 0,
     affordances: {
+      // (HT slice 2: the one rule for watching animals, `watchAnimal`.)
       look: (_g, state) => {
         const times = state === 'pair' ? 2 : state === 'dead' ? 0 : 1;
-        const drives = Object.fromEntries(Object.entries(E.goldfishLook).map(([d, v]) => [d, v * times]));
-        return { drives, note: state === 'dead' ? 'looked at the still fish' : 'watched the goldfish' };
+        return { drives: watchAnimal(GOLDFISH, true, times), note: state === 'dead' ? 'looked at the still fish' : 'watched the goldfish' };
       },
     },
     senses: { moves: 'it swims', within: () => E.fishSeenWithin },
@@ -121,6 +148,11 @@ export const GARDEN_CLASS_DEFS: Record<
           : { drives: { ...E.bugEat }, physical: 'finish', note: 'ate a shuffle bug' },
       hit: { physical: 'living', note: 'swatted the shuffle bug' },
       push: { physical: 'living', note: 'poked the shuffle bug' },
+      // (HT slice 2: watching it, the one rule: curled up as a rock it doesn't move, so only loneliness; dead, nothing.)
+      look: (_g, state) =>
+        state === 'dead'
+          ? { note: 'looked at the still bug' }
+          : { drives: watchAnimal(SHUFFLEBUG, state !== 'rock'), note: state === 'rock' ? 'watched the curled-up bug' : 'watched the shuffle bug' },
     },
     senses: { moves: 'it scuttles', within: () => E.bugSeenWithin },
     extras: () => [`a small teal beetle: it works in a group, carries food to its mound, flees a critter coming at it; full to empty in about ${mins(1 / SHUFFLEBUG.life.upkeepPerSec)}`, 'eaten, a small snack (a critter has to learn that)', `too late to run (a critter coming within ${ROCK.within} steps), or poked, swatted, patted, picked up or carried, it curls up into a rock: still, catching no eye, hard to bite (upset, as chewing a toy); it peeks out after ${ROCK.peekSec} s and runs once nothing is within ${ROCK.closeWithin} steps (after ${ROCK.mostSec} s, whatever is close)`],
@@ -148,5 +180,100 @@ export const GARDEN_CLASS_DEFS: Record<
       hit: { physical: 'none', note: 'rattled the shut gate' },
     },
     extras: () => [`shut, nobody crosses the fence; pushed, it swings open (boredom -${GARDEN_THINGS.gate.pushFun}); locked, the latch is up out of reach, so only you can open it`],
+  },
+  // HT slice 2. The sweet melon's vine: on the ground, rooted; its melon hangs on it, a thing of its own.
+  'melon vine': {
+    returnsAfterSec: 0,
+    affordances: { push: { physical: 'none', note: 'brushed the melon vine' }, hit: { physical: 'none', note: 'swatted the melon vine' } },
+    extras: () => [`a vine on the ground: one melon at a time grows on it, small, then big and whole; picked, the vine grows another after ${mins(MELON.phases.find((p) => p.id === 'vine')?.sec ?? 0)}`],
+  },
+  'small melon': {
+    returnsAfterSec: 0,
+    affordances: { ...rindBite('small melon'), ...nudge('melon') },
+    extras: () => [`small and hard on its vine: it grows big in ${mins(MELON.fruit?.phases[0].sec ?? 0)}`],
+  },
+  melon: {
+    returnsAfterSec: 0,
+    affordances: { ...rindBite('melon'), ...nudge('melon'), ...throwIt('melon') },
+    extras: () => [`big, whole and heavy: it can't be eaten and never spoils; let go, dropped or falling off something, it cracks open into ${MELON.fruit?.cracked?.eats} eats`],
+  },
+  'cracked melon': {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: { drives: { ...E.crackedMelon }, ifNoRelief: { distress: 0.05 }, worthwhileAbove: 0.2, physical: 'finish', note: 'ate a piece of the melon' },
+      ...nudge('cracked melon'),
+    },
+    senses: { colour: () => E.tomatoColour, within: () => E.colourSeenWithin },
+    extras: () => [`cracked open: ${MELON.fruit?.cracked?.eats} eats, each like a ripe tomato, so two can share it`, `it keeps ${mins(MELON.fruit?.cracked?.phases[0].sec ?? 0)}, then goes overripe like a tomato`],
+  },
+  'overripe melon': {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: { drives: { ...E.overripeTomato }, ifNoRelief: { distress: 0.05 }, worthwhileAbove: 0.2, physical: 'finish', sickens: 'fever', note: 'ate the overripe melon' },
+      ...nudge('overripe melon'),
+    },
+    senses: { aroma: () => ({ pull: E.overripeSmell }), within: () => E.colourSeenWithin },
+    extras: () => ['cracked and gone soft, with flies: eaten, it brings on a fever, as overripe fruit does'],
+  },
+  // The apple tree: rooted for good; up to eight apples on it, the low ones in reach.
+  'apple tree': {
+    returnsAfterSec: 0,
+    affordances: { push: { physical: 'none', note: 'leaned on the apple tree' }, hit: { physical: 'none', note: 'thumped the apple tree' } },
+    extras: () => [`up to ${APPLE.fruit?.slots?.length} apples hang on it at once; the low ones (up to ${APPLE.fruit?.reachUp} high) are in a critter's reach, the rest fall as they ripen`],
+  },
+  'unripe apple': {
+    returnsAfterSec: 0,
+    affordances: { eat: { drives: { ...E.unripeApple }, physical: 'finish', note: 'ate the hard, sour apple' }, ...nudge('unripe apple'), ...throwIt('unripe apple') },
+    extras: () => ['small, hard and green; it ripens on the tree, or off it'],
+  },
+  apple: {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: (g: Genome): Affordance => ({ drives: { hunger: -APPLE_FILL, distress: -g.world.appleCalm }, ifNoRelief: { distress: g.world.tummyAche }, worthwhileAbove: 0.2, physical: 'finish', note: 'ate the apple' }),
+      ...nudge('garden apple'),
+      ...throwIt('garden apple'),
+    },
+    senses: { colour: () => E.tomatoColour, within: () => E.colourSeenWithin },
+    extras: () => [`round, red and glossy: eases hunger as the room's apple does (−${APPLE_FILL})`, `ripe for ${mins(APPLE.fruit?.phases[1].sec ?? 0)}, then overripe`],
+  },
+  'overripe apple': {
+    returnsAfterSec: 0,
+    affordances: {
+      eat: { drives: { ...E.overripeApple }, ifNoRelief: { distress: 0.05 }, worthwhileAbove: 0.2, physical: 'finish', sickens: 'fever', note: 'ate the overripe apple' },
+      ...nudge('overripe apple'),
+      ...throwIt('overripe apple'),
+    },
+    senses: { aroma: () => ({ pull: E.overripeSmell }), within: () => E.colourSeenWithin },
+    extras: () => ['brown, soft and wrinkled, with flies: eaten, it brings on a fever', `it rots away ${mins(APPLE.fruit?.rotSec ?? 0)} later`],
+  },
+  // The rose bush: prickly (core/prickly.ts): a touch hurts and starts a Caution. In bloom, looking at it and its scent
+  // ease upset.
+  'rose bush': {
+    returnsAfterSec: 0,
+    affordances: { push: { physical: 'none', note: 'brushed the rose bush (thorns)' }, hit: { physical: 'none', note: 'swatted the rose bush (thorns)' }, eat: { physical: 'none', note: 'bit the rose bush (thorns)' } },
+    extras: () => [`prickly: a touch hurts as a fall does, and it keeps away a while; in bud, it blooms in ${mins(ROSE_BUSH.phases.find((p) => p.id === 'buds')?.sec ?? 0)}`],
+  },
+  'rose bush in bloom': {
+    returnsAfterSec: 0,
+    affordances: { ...flowerLook('rose bush'), push: { physical: 'none', note: 'brushed the rose bush (thorns)' }, hit: { physical: 'none', note: 'swatted the rose bush (thorns)' }, eat: { physical: 'none', note: 'bit the rose bush (thorns)' } },
+    senses: { colour: () => E.roseColour, aroma: roseAroma, within: () => E.colourSeenWithin },
+    extras: () => ['in bloom: looking at it eases upset, and so does its scent nearby; its rose can be picked (no thorns on the rose)', 'prickly: a touch hurts as a fall does, and it keeps away a while'],
+  },
+  rose: {
+    returnsAfterSec: 0,
+    affordances: { ...flowerLook('rose'), ...nudge('rose'), ...throwIt('rose') },
+    senses: { colour: () => E.roseColour, aroma: roseAroma, within: () => E.colourSeenWithin },
+    extras: () => [`picked: looking at it eases upset, and so does its scent; it wilts after ${mins(ROSE.wiltSec)} unless it is put in a pot, where it keeps; it is no food`],
+  },
+  'wilted rose': {
+    returnsAfterSec: 0,
+    affordances: { ...nudge('wilted rose') },
+    extras: () => [`drooping and brown: it does nothing now, and is gone after ${mins(ROSE.goneSec)}`],
+  },
+  'potted rose': {
+    returnsAfterSec: 0,
+    affordances: { ...pottedLook('rose in its pot'), ...nudge('flower pot') },
+    senses: { colour: () => E.roseColour, aroma: roseAroma },
+    extras: () => ['a rose in a pot: it keeps; looking at it eases upset and a bit of loneliness, as the houseplant in flower does, and its scent eases upset nearby'],
   },
 };

@@ -70,7 +70,8 @@ function lastSqueak(s: SimState): number {
  * - Warmth and cold: heat.ts `heatOf`, the sim's own (the bed always, a lit candle and the lit torch, the cauldron by its
  *   fire and pot (GH), the turning fan's cold, the ice box's chill while on), to its `range`.
  * - Wind: the turning fan, out to `fanBlowRange` (where it blows out a candle or the torch, fan.ts).
- * - Smell: any thing whose class smells (a full bowl, an overripe fruit): the sim has no smell range, so `SOUP_SMELL_REACH`.
+ * - Smell: any thing whose class has an aroma (a full bowl, an overripe fruit, a rose: HT slice 2), to its reach (aroma.ts):
+ *   its own, or `SOUP_SMELL_REACH`.
  */
 export function givesOffAll(s: SimState, o: WorldObject): Gives[] {
   const out: Gives[] = [];
@@ -96,10 +97,13 @@ export function givesOffAll(s: SimState, o: WorldObject): Gives[] {
     out.push({ sense: heat.strength > 0 ? 'warmth' : 'cold', range: heat.range, full: 0, ...(share !== undefined ? { share } : {}) });
   }
   if (fanTurning(o) && rangeOf('fan', 'wind', g.world.fanBlowRange) > 0) out.push({ sense: 'wind', range: rangeOf('fan', 'wind', g.world.fanBlowRange), full: 0 });
-  if (senses.smell) out.push({ sense: 'smell', range: rangeOf(o.kind, 'smell', SOUP_SMELL_REACH), full: 0 });
+  // (HT slice 2: an aroma, to its own reach, the one the rule uses: core/aroma.ts.)
+  const aroma = senses.aroma?.(g);
+  if (aroma) out.push({ sense: 'smell', range: rangeOf(o.kind, 'smell', aroma.reach ?? SOUP_SMELL_REACH), full: 0 });
   // (GF: the dayflower in flower's calm, and the goldfish's (watching it: round its bowl). Looking at either comforts; the
   // reach is how far its sight catches a critter's eye (`CRITTER_EFFECTS.colourSeenWithin`, `fishSeenWithin`).)
-  if (o.kind === 'dayflower' && o.state === 'flower') out.push({ sense: 'calm', range: CRITTER_EFFECTS.colourSeenWithin, full: 0 });
+  // (HT slice 2: and the rose bush in bloom, a picked rose: flowering plants, looked at.)
+  if ((o.kind === 'dayflower' && o.state === 'flower') || (o.kind === 'rosebush' && o.state === 'bloom') || (o.kind === 'rose' && o.state !== 'wilted')) out.push({ sense: 'calm', range: CRITTER_EFFECTS.colourSeenWithin, full: 0 });
   if (o.kind === 'goldfish' && o.state !== 'dead' && o.life) out.push({ sense: 'calm', range: CRITTER_EFFECTS.fishSeenWithin, full: 0, at: bowlSpot(s) });
   return out;
 }

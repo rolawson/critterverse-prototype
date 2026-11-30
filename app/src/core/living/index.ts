@@ -61,6 +61,11 @@ export interface LivingView {
    * hop and puff), the tick it next peeks out, and the tick it gives up and runs. Missing: not a rock.
    */
   rock?: { at: number; peek: number; until: number };
+  /** HT slice 2: a cracked sweet melon's eats left (3, 2, 1). Missing: whole, or not a melon. */
+  left?: number;
+  /** HT slice 2: an apple on its tree, its spot (kinds.ts `APPLE_SLOTS` index) and how high it hangs there. */
+  slot?: number;
+  up?: number;
 }
 
 /** Every living thing in the room, and what each gives, out or kept (in the basket or the bowl). Empty with no Garden. */
@@ -82,10 +87,10 @@ export function livingThings(s: SimState): LivingView[] {
     let shape: string | undefined;
     if (k.type === 'plant') {
       if (is === 'fruit') {
-        const ph = k.fruit?.phases.find((p) => p.id === l.phase);
+        const ph = [...(k.fruit?.phases ?? []), ...(k.fruit?.cracked?.phases ?? [])].find((p) => p.id === l.phase);
         // (GF step C: rotten lasts `rotSec`, and is smaller, shrivelled.)
         const phSec = l.phase === 'rotten' ? (k.fruit?.rotSec ?? 0) : (ph?.sec ?? 0);
-        through = phSec > 0 ? Math.min(1, l.sec / phSec) : 0;
+        through = phSec > 0 && Number.isFinite(phSec) ? Math.min(1, l.sec / phSec) : 0;
         size = l.phase === 'unripe' ? 0.6 : l.phase === 'ripe' ? 1 : l.phase === 'rotten' ? 0.75 : 0.9;
       } else if (is !== 'part') {
         const ph = k.phases.find((p) => p.id === l.phase);
@@ -118,6 +123,8 @@ export function livingThings(s: SimState): LivingView[] {
       ...(l.carrying !== undefined && l.carrying >= 0 ? { carrying: l.carrying } : {}),
       ...(l.fadesAt !== undefined ? { dead: true } : {}),
       ...(l.rock ? { rock: { ...l.rock } } : {}),
+      ...(l.left !== undefined ? { left: l.left } : {}),
+      ...(l.slot !== undefined && k.type === 'plant' && k.fruit?.slots?.[l.slot] ? { slot: l.slot, up: k.fruit.slots[l.slot].up } : {}),
     });
   }
   return out;

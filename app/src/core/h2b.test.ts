@@ -135,7 +135,7 @@ describe('H2b: the fruit, ripe and overripe', () => {
   it('it shows (X1): ripe, its colour catches the eye; overripe, it smells', () => {
     const g = defaultGenome();
     expect(sensesOf(C('fruit')).colour?.(g)).toBeGreaterThan(0);
-    expect(sensesOf(C('overripe fruit')).smell?.(g)).toBeGreaterThan(0);
+    expect(sensesOf(C('overripe fruit')).aroma?.(g).pull).toBeGreaterThan(0);
   });
 
   it('a ripe fruit fills more than a whole loaf; an overripe one less, and it brings on a fever', () => {

@@ -102,8 +102,8 @@ describe('ambient visuals (AV)', () => {
       expect(givesOffAll(s, fruit)).toEqual([{ sense: 'smell', range: SOUP_SMELL_REACH, full: 0 }]);
     } else {
       // (No fruit in this room yet: its classes say the same.)
-      expect(sensesOf(classIndexFor('fruit', 'ripe')).smell).toBeUndefined();
-      expect(sensesOf(classIndexFor('fruit', 'overripe')).smell).toBeDefined();
+      expect(sensesOf(classIndexFor('fruit', 'ripe')).aroma).toBeUndefined();
+      expect(sensesOf(classIndexFor('fruit', 'overripe')).aroma).toBeDefined();
     }
   });
 

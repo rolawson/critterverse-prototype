@@ -9,6 +9,7 @@ import { staleLoaf } from './bread.ts';
 import { withOverrides, tempOf } from '../overrides.ts';
 import { GIVE, canGive } from '../helping.ts';
 import { critterOfBody } from '../others.ts';
+import { growsNow } from './fruit.ts';
 
 /** What the verb does to the thing for this critter, with Rob's own numbers from the dashboard's edit mode swapped in last (overrides.ts). */
 export function affordanceFor(s: SimState, me: Critter, verb: VerbName, obj: WorldObject | null): Affordance | null {
@@ -16,7 +17,7 @@ export function affordanceFor(s: SimState, me: Critter, verb: VerbName, obj: Wor
 }
 
 function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldObject | null): Affordance | null {
-  const a = affordanceFrom(me.genome, verb, obj, me.pet.squeaksHeard > 0);
+  const a = byDay(s, affordanceFrom(me.genome, verb, obj, me.pet.squeaksHeard > 0));
   // (C3b: holding food, not very hungry, a put-down while it looks at the other critter is a gift: it takes it over.)
   if (verb === 'drop' && obj?.kind === 'critter' && canGive(s, me, critterOfBody(s, obj))) return GIVE;
   // Asleep on the bed with the doll beside it (within its reach), it sleeps best of all (thirteenth pass, Rob). The doll
@@ -60,6 +61,14 @@ function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldO
   // Bread by how warm it is (11/22, Rob: "let's add warm bread"): warm, a small comfort; otherwise it just fills.
   if (a && verb === 'eat' && obj?.kind === 'bread' && a.physical === 'bite') return breadByWarmth(me, obj, a);
   return a;
+}
+
+/** HT slice 2: by day (the sky's, `growsNow`: always day until slice 5), a thing's `byDay` comes on top of its drives. */
+function byDay(s: SimState, a: Affordance | null): Affordance | null {
+  if (!a?.byDay || !growsNow(s)) return a;
+  const drives: NonNullable<Affordance['drives']> = { ...a.drives };
+  for (const [d, v] of Object.entries(a.byDay) as [keyof typeof drives, number][]) drives[d] = (drives[d] ?? 0) + v;
+  return { ...a, drives };
 }
 
 /** The note a bite of warm bread reports under (11/22). Tepid or cold it is the row's own, "ate a bite of the bread". */

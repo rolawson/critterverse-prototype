@@ -70,6 +70,11 @@ export const CLASSES = [
   // HT (11/29): the mushroom stool and the potting bench (seats: core/soft.ts), the candle lantern (out, and lit) and the
   // starfly jar (empty, and glowing with a starfly in it: slice 5).
   'stool', 'bench', 'lantern', 'lit lantern', 'jar', 'glowing jar',
+  // HT slice 2 (11/30): the sweet melon's vine and its melon (small, whole, cracked open, overripe), the apple tree and its
+  // apples (unripe, ripe, overripe), the rose bush (in bud, in bloom), a picked rose (fresh, wilted) and a potted rose.
+  'melon vine', 'small melon', 'melon', 'cracked melon', 'overripe melon',
+  'apple tree', 'unripe apple', 'apple', 'overripe apple',
+  'rose bush', 'rose bush in bloom', 'rose', 'wilted rose', 'potted rose',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -178,7 +183,10 @@ export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', '
   // GF step B (11/29): the gong in the Hearth, a thing now (core/things/gong.ts).
   'gong',
   // HT (11/29): the stool and the bench, the candle lanterns and the starfly jars (core/things/lantern.ts).
-  'stool', 'bench', 'lantern', 'jar'] as const;
+  'stool', 'bench', 'lantern', 'jar',
+  // HT slice 2 (11/30): the melon vine and its melons, the apple tree and its apples, the rose bushes and their roses
+  // (living things: core/living/).
+  'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -325,7 +333,7 @@ export interface WorldObject {
  */
 export interface Life {
   /** Its kind (core/living/kinds.ts `LIVING_KINDS`): the plant or animal it is, or whose fruit, seed or egg it is. */
-  of: 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug';
+  of: 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose';
   /** The phase it is in: a plant's or a seed's, a fruit's ripeness, an animal's (egg, young, adult). */
   phase: string;
   /** Seconds into the phase: of good conditions for a plant, a seed or a fruit on its plant; of time for an animal or an egg. */
@@ -366,6 +374,12 @@ export interface Life {
   patch?: { x: number; z: number };
   /** GF step C: a shuffle bug in your hand last tick (so it knows, put down, that you carried it). Missing: not. */
   inYourHand?: boolean;
+  /** HT slice 2: a cracked sweet melon's eats left (3 when it cracks; the last eaten, it is gone). Missing: not cracked. */
+  left?: number;
+  /** HT slice 2: an apple on its tree, the spot it hangs at (kinds.ts `APPLE_SLOTS`, by index). Missing: not on the tree. */
+  slot?: number;
+  /** HT slice 2: a whole sweet melon last tick: in somebody's hands ('held'), or up on something ('up'). It cracks let go or falling off. */
+  was?: 'held' | 'up';
 }
 
 export type ActionPhase = 'approach' | 'act';

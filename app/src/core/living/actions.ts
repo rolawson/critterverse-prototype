@@ -118,7 +118,9 @@ export function gardenCommand(s: SimState, c: GardenCommand, ev: SimEvent[] = []
 }
 
 /** What the Garden basket takes (GA; GF step C: and a live shuffle bug, by `basket` above). */
-export const BASKET_TAKES: readonly string[] = ['tomato', 'bloom', 'seedhead', 'seed', 'egg', 'fruit', 'bread', 'food', 'leaf', 'flower'];
+export const BASKET_TAKES: readonly string[] = ['tomato', 'bloom', 'seedhead', 'seed', 'egg', 'fruit', 'bread', 'food', 'leaf', 'flower',
+  // (HT slice 2.)
+  'melon', 'apple', 'rose'];
 
 /**
  * GF step C (notes 9 and 11, the open top): a thing in the basket sits in it, at the basket's spot and on its level, still
@@ -159,11 +161,13 @@ export function tickBasket(s: SimState): void {
 
 /** A picked dayflower put in an empty pot (by you, or a critter putting it down by one): it stands there and keeps. */
 export function potFlower(s: SimState, o: WorldObject, pot: WorldObject, by: 'you' | number): boolean {
-  if (o.kind !== 'bloom' || !o.present || pot.kind !== 'pot' || pot.state !== 'empty' || o.life?.stem !== undefined) return false;
+  // (HT slice 2: a picked rose too, while it is fresh: potted, it keeps.)
+  const rose = o.kind === 'rose' && o.state !== 'wilted';
+  if ((o.kind !== 'bloom' && !rose) || !o.present || pot.kind !== 'pot' || pot.state !== 'empty' || o.life?.stem !== undefined) return false;
   if (by === 'you' && heldByCritter(s, o)) return false;
   retire(s, o);
-  setState(pot, 'flower');
-  noteLiving(s, pot, 'potted a dayflower', by);
+  setState(pot, rose ? 'rose' : 'flower');
+  noteLiving(s, pot, rose ? 'potted a rose' : 'potted a dayflower', by);
   return true;
 }
 

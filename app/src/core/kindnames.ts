@@ -58,4 +58,11 @@ export const KIND_NAMES: Record<KindName, string> = {
   bench: 'Bench',
   lantern: 'Candle lantern',
   jar: 'Starfly jar',
+  // HT slice 2: the melon vine and its melon, the apple tree and its apples, the rose bush and its rose.
+  melonvine: 'Melon vine',
+  melon: 'Sweet melon',
+  appletree: 'Apple tree',
+  apple: 'Garden apple',
+  rosebush: 'Rose bush',
+  rose: 'Rose',
 };

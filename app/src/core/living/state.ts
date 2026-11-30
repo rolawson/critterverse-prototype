@@ -16,7 +16,9 @@ import { ANIMAL_KINDS, BOWL, LIVING_KINDS, MOUND_DEF, PLANT_KINDS, type AnimalKi
 export const LOG_MOST = 30;
 
 /** The kinds of thing that come and go from pools (away until needed). */
-export const POOLED: readonly KindName[] = ['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'goldfish', 'shufflebug', 'egg'];
+export const POOLED: readonly KindName[] = ['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'goldfish', 'shufflebug', 'egg',
+  // (HT slice 2.)
+  'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose'];
 
 /** Does this room have a Garden (living things)? */
 export function hasGarden(s: SimState): boolean {
@@ -184,9 +186,10 @@ export function lifeOk(o: WorldObject, ids: Set<number>): boolean {
   if (!l || typeof l !== 'object') return false;
   const k = LIVING_KINDS[l.of as LivingKindId];
   if (!k) return false;
+  // (HT slice 2: any plant's fruit, a cracked melon's phases too.)
   const phases: readonly string[] =
-    o.kind === 'tomato' && k.type === 'plant'
-      ? [...(k.fruit?.phases.map((p) => p.id) ?? []), 'rotten']
+    k.type === 'plant' && k.fruit && o.kind === k.fruit.thing
+      ? [...k.fruit.phases.map((p) => p.id), ...(k.fruit.cracked?.phases.map((p) => p.id) ?? []), 'rotten']
       : k.type === 'plant'
         ? [...k.phases.map((p) => p.id), 'part']
         : k.phases.map((p) => p.id);
@@ -212,7 +215,11 @@ export function lifeOk(o: WorldObject, ids: Set<number>): boolean {
     (l.again === undefined || int(l.again)) &&
     // (GF step C: a separated bug's patch, and whether you hold it now.)
     (l.patch === undefined || (o.kind === 'shufflebug' && !!l.patch && fin(l.patch.x) && fin(l.patch.z))) &&
-    (l.inYourHand === undefined || typeof l.inYourHand === 'boolean')
+    (l.inYourHand === undefined || typeof l.inYourHand === 'boolean') &&
+    // (HT slice 2: a cracked melon's eats left, an apple's spot on its tree, a whole melon's last tick.)
+    (l.left === undefined || (int(l.left) && l.left >= 0 && l.left <= 10)) &&
+    (l.slot === undefined || (int(l.slot) && l.slot >= 0 && l.slot < 20)) &&
+    (l.was === undefined || l.was === 'held' || l.was === 'up')
   );
 }
 

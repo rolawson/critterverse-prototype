@@ -1,13 +1,14 @@
 // Doing things: one tick of an action (walking over, acting, the effect landing halfway), starting one, and what it can do
 // right now.
 
+import { hangsOutOfReach } from './living/kinds.ts';
 import { applyDriveChanges } from './chemistry.ts';
 import { fleeFrom } from './caution.ts';
 import { felt, sourceOf } from './mind.ts';
 import type { Critter, ClassName, KindName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
-import { FLOOR, GRABBABLE, HEARD_QUIET, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, ROOMS, VERB_DEFS, classIndexFor, hookIndex } from './world.ts';
-import { softOf } from './soft.ts';
+import { BODY_HALF, FLOOR, GRABBABLE, HEARD_QUIET, HIGH_SHELF, KIND_DEFS, LADDER, LOW_SHELF, ROOMS, VERB_DEFS, classIndexFor, hookIndex } from './world.ts';
+import { restOf, softOf } from './soft.ts';
 import { SLEEP, TIREDNESS, secToTicks } from './base.ts';
 import { noteActedOn } from './cries.ts';
 import { setOff } from './crowd.ts';
@@ -19,7 +20,7 @@ import { maybeSpeak } from './decide.ts';
 import { applyDrifts, applyEffect, finishAction } from './effects.ts';
 import { downFromShelf, downTop, hookReachable, letGo, needsLadder, needsRampDown, standSpot, startClimb, walkToward } from './movement.ts';
 import { apart, depthOf, toward } from './place.ts';
-import { atEdge, clampDepth, clampRoom, ladderReaches, objectOfClass, onHighFloor, roomWidth, stepBackX } from './room.ts';
+import { atEdge, clampDepth, clampRoom, footprintOf, groundAt, ladderReaches, objectOfClass, onHighFloor, roomWidth, standOnUnder, stepBackX } from './room.ts';
 import { fallAsleep, lullCalm, lulled, lullTimes, quietForSleep, sleepLine, tooHungryToSleep, wakeUp } from './sleep.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { spoiled } from './things/light.ts';
@@ -111,11 +112,28 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
 }
 
 /**
+ * HT: standing on top of a seat that is no bed (the stool's cap, the bench's free end), it steps down off it, to the floor
+ * just past its edge on the side it is on (along the room), before it lies down to sleep.
+ */
+export function getOffSeat(s: SimState, me: Critter): void {
+  const pet = me.pet;
+  if (pet.perch !== FLOOR || pet.z === undefined) return;
+  const seat = standOnUnder(s, { kind: 'critter', on: FLOOR, x: pet.x, z: pet.z } as WorldObject);
+  if (!seat || seat.kind === 'bed' || !restOf(seat.kind)) return;
+  const f = footprintOf(s, seat);
+  const side = pet.x < seat.x ? -1 : 1;
+  pet.x = clampRoom(s, seat.x + side * ((f?.along ?? 0) + BODY_HALF + 1));
+  pet.up = groundAt(s, pet.x, pet.z);
+}
+
+/**
  * Can it touch this from the floor (R1)? A thing on the floor (the stoop is part of it) or on the low shelf, yes. One on
  * the high shelf only by the ladder, and not to sleep on (it never sleeps up there). One on the platform, or the other
  * critter on the ladder, no.
  */
 export function reachableFromFloor(s: SimState, obj: WorldObject, verb: VerbName): boolean {
+  // (HT slice 2: an apple high in its tree is out of reach; the low ones aren't.)
+  if (obj.on === FLOOR && hangsOutOfReach(obj)) return false;
   if (obj.on === FLOOR || obj.on === LOW_SHELF) return true;
   // (HT: a lantern or jar on a low hook, the fountain's; the others are out of reach, as the torch on its stone is.)
   if (hookIndex(obj.on) >= 0) return verb !== 'sleep' && hookReachable(s, obj.on);
@@ -205,6 +223,9 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
       finishAction(s, me);
       return;
     }
+    // (HT: never asleep sitting on a seat it can't sleep on, the stool or the bench: it gets down beside it first and curls
+    // up on the floor, as told to sleep there it does. The leaf is up off the floor, above.)
+    if (!pet.asleep) getOffSeat(s, me);
     if (!pet.asleep) fallAsleep(s, me, obj, ev);
     const sleeping = affordanceFor(s, me, verb, obj);
     // (A light it lies in spoils the sleep: it eases tiredness more slowly, but the sleep lasts no longer for it. H3: the

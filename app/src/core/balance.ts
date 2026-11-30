@@ -850,7 +850,7 @@ export function eyeEffects(g: Genome = defaultGenome()): EyeEffect[] {
       }
       const sound = sn.sound?.(g);
       if (sound) out.push({ who, source, how: 'its sound', pull: round(sound.pull), kind: 'always', sense: 'sound', when: now });
-      const smell = sn.smell?.(g);
+      const smell = sn.aroma?.(g).pull;
       if (smell) out.push({ who, source, how: 'its smell', pull: round(smell), kind: 'always', sense: 'smell', when: now });
       const colour = sn.colour?.(g);
       if (colour) out.push({ who, source, how: 'its colour', pull: round(colour), kind: 'always', sense: 'colour', when: now });

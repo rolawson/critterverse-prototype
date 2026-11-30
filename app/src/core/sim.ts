@@ -27,6 +27,7 @@ import { tickBareView, tickHand, tickSeen } from './sight.ts';
 import { tickGlimmer } from './things/glimmers.ts';
 import { tickCandle } from './things/light.ts';
 import { tickJarGlow, tickLanterns } from './things/lantern.ts';
+import { tickAroma } from './aroma.ts';
 import { tickMusic } from './things/music.ts';
 import { tickCure, tickPlant, tickPlantCure } from './things/plant.ts';
 import { lightCauldron, tickFire } from './things/fire.ts';
@@ -191,6 +192,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     tickSeen(s, me, ev);
     tickCandle(s, me);
     tickJarGlow(s, me);
+    // (HT slice 2: what an aroma within reach eases or raises: core/aroma.ts.)
+    tickAroma(s, me);
     tickFountainSound(s, me);
     tickSocial(s, me, ev);
   });

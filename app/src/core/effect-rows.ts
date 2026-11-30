@@ -137,7 +137,8 @@ export function senseRows(): { key: string; given: number }[] {
   out.set(rangeKey('fountain', 'lull'), g.world.fountainLullRange);
   for (const kind of Object.keys(KIND_DEFS) as KindName[]) {
     for (const state of KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : ['']) {
-      if (CLASS_DEFS[KIND_DEFS[kind].classFor(state)].senses?.smell) out.set(rangeKey(kind, 'smell'), SOUP_SMELL_REACH);
+      const aroma = CLASS_DEFS[KIND_DEFS[kind].classFor(state)].senses?.aroma?.(g);
+      if (aroma) out.set(rangeKey(kind, 'smell'), aroma.reach ?? SOUP_SMELL_REACH);
     }
   }
   // How near the fountain's sound and the jambox's music reach (the nearby effects' own distance).

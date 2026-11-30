@@ -10,8 +10,8 @@
 
 import type { Spot } from '../place.ts';
 import type { DriveName, KindName } from '../types.ts';
-import { FISHBOWL, WHIMSY, WHIMSY_HALF } from '../hearth.ts';
-import { FARM, MOUND, TRELLIS, gx, gz } from '../garden.ts';
+import { FISHBOWL, HOOK_REACH, WHIMSY, WHIMSY_HALF } from '../hearth.ts';
+import { APPLE_TREE, FARM, MOUND, TRELLIS, gx, gz } from '../garden.ts';
 
 /**
  * GF: food kinds (Rob, 11/29: "mayb ewe do broad food categories instead"; "make sure the food kinds are one word"). Every
@@ -29,6 +29,9 @@ export const FOOD_OF: Partial<Record<KindName, FoodKind>> = {
   fruit: 'fruit',
   tomato: 'fruit',
   food: 'fruit',
+  // (HT slice 2: the sweet melon is a fruit, Rob 11/29, "sweet melon has to be a fruit"; and the apple tree's apples.)
+  melon: 'fruit',
+  apple: 'fruit',
   leaf: 'greens',
   flower: 'greens',
   bloom: 'greens',
@@ -48,7 +51,7 @@ export function eatsThing(k: AnimalKind, kind: KindName): boolean {
 }
 
 /** The living kinds there are (L1). */
-export type LivingKindId = 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug';
+export type LivingKindId = 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose';
 
 // ---------- Plants: growth phases (PL) ----------
 
@@ -84,8 +87,11 @@ export interface PlantPhase {
   look: { size: number; shape: string };
   /** What it gives in this phase. */
   gives?: {
-    /** Fruit grow on it, one every `everySec` of growth, up to `most` (the tomato's 3). */
-    fruit?: { most: number; everySec: number };
+    /**
+     * Fruit grow on it, one every `everySec` of growth, up to `most` (the tomato's 3). `steady` (HT slice 2, the apple
+     * tree): it never runs out, it keeps up to `most` on it at once, one more every `everySec` while it has fewer.
+     */
+    fruit?: { most: number; everySec: number; steady?: boolean };
     /** A part hangs on it for the phase (the dayflower's flower, its seed head), to be picked. */
     part?: KindName;
     /** At the phase's end it drops this many seeds (RP2), `near` to `far` from its middle. */
@@ -103,7 +109,22 @@ export interface PlantPhase {
  */
 export interface FruitDef {
   thing: KindName;
-  phases: readonly { id: 'unripe' | 'ripe' | 'overripe'; sec: number }[];
+  /** Its ripeness, in order. The last ends in rotten (fallen first, if it is still on the plant). */
+  phases: readonly { id: string; sec: number }[];
+  /**
+   * HT slice 2, the sweet melon: whole it never spoils (its last phase lasts for ever); dropped, it cracks open into these
+   * phases, `eats` eats in it (`Life.left`), and spoils through them like any fruit.
+   */
+  cracked?: { phases: readonly { id: string; sec: number }[]; eats: number };
+  /**
+   * HT slice 2, the apple tree: the spots its fruit hang at (round its middle, `up` above the ground), one fruit to a spot.
+   * One hanging higher than `reachUp` falls as it turns ripe (out of a critter's reach, it would never be picked); a lower
+   * one stays ripe on the tree, to be picked, and falls as it goes overripe (`fallsAfter`).
+   */
+  slots?: readonly { dx: number; dz: number; up: number }[];
+  reachUp?: number;
+  /** On the plant at the end of this phase it falls (and goes on to the next on the ground). Missing: the last (the tomato's overripe). */
+  fallsAfter?: string;
   /** Past overripe (fallen from the plant, or off it already), it is rotten this long (GF step C), then rots away. */
   rotSec: number;
   /** A fallen fruit that rots on bed soil leaves a seed this often (RP2). */
@@ -240,6 +261,11 @@ export interface AnimalKind {
   maxPop: number;
   /** When none is left (no live ones, no eggs), an egg appears at a spawn point after this (RP6). */
   spawnWaitSec: number;
+  /**
+   * HT slice 2 (Rob, 11/29: "All animals ease loneliness"): watching it, as every animal (`ANIMAL_WATCH`): loneliness
+   * eased `lonelyTimes` the one rule's; one that moves about (`moves`) eases boredom too. `more`: its own besides.
+   */
+  watch: { lonelyTimes: number; moves: boolean; more?: Partial<Record<DriveName, number>> };
   /** Its mind (IN1): its instincts, nothing else. */
   instincts: readonly Instinct[];
   /** IN2: a little chance (each instinct's weight plus up to this much at random) and a short hold on what it starts. */
@@ -341,6 +367,138 @@ export const DAYFLOWER: PlantKind = {
   ],
 };
 
+// ---------- HT slice 2 (11/30): the sweet melon, the apple tree, the rose bush ----------
+
+/**
+ * The sweet melon (Rob 11/29: "sweet melon has to be a fruit"; research/ht-gp-gw-night.md, "The Garden's plants"). Its
+ * vine grows on the ground at the mock-up's four melon spots in the vine garden (mock3d/layout.ts, 18 apart in front of
+ * the trellis): seed, sprout, vine, then one melon on it, small (unripe) and then big and whole (ripe). Whole, it never
+ * spoils and can't be eaten. Picked and let go, dropped from any height or falling off something, it cracks: three eats,
+ * each like a ripe tomato, and then it spoils like the tomato (`cracked`). Once its melon is off, the vine grows another
+ * (`vine` again, then fruiting).
+ */
+export const MELON: PlantKind = {
+  id: 'melon',
+  type: 'plant',
+  name: 'sweet melon',
+  thing: 'melonvine',
+  seed: 'seed',
+  phases: [
+    { id: 'seed', needs: { soil: 'bed', warmth: [0.45, 0.9], water: DAMP }, sec: 60, wetTimes: 2, look: { size: 0.05, shape: 'seed' }, next: 'sprout' },
+    { id: 'sprout', needs: { light: SUN, warmth: TOMATO_WARM, water: DAMP }, sec: 180, wetTimes: 2, look: { size: 0.2, shape: 'sprout' }, next: 'vine' },
+    // (The vine, with no melon on it: after the sprout, and again once its melon has been picked, before the next.)
+    { id: 'vine', needs: { light: SUN, warmth: TOMATO_WARM, water: DAMP }, sec: 300, wetTimes: 2, look: { size: 0.8, shape: 'vine on the ground' }, next: 'fruiting' },
+    { id: 'fruiting', needs: { light: SUN, warmth: TOMATO_WARM, water: DAMP }, sec: 0, wetTimes: 2, look: { size: 1, shape: 'vine with a melon' }, gives: { fruit: { most: 1, everySec: 0 } }, next: 'vine' },
+  ],
+  spacing: 16,
+  soil: 'bed',
+  maxPop: 4,
+  spawn: { points: [0, 1, 2, 3].map((i) => ({ x: gx(114 + i * 18), z: gz(182) })), waitSec: 120 },
+  seedKeepsSec: 600,
+  fruit: {
+    thing: 'melon',
+    phases: [
+      { id: 'unripe', sec: 300 },
+      // (Whole: big, and it keeps for ever, on the vine or off it, until it is dropped.)
+      { id: 'ripe', sec: Infinity },
+    ],
+    // (Cracked: as long as a ripe tomato, then overripe; then rotten like any fruit.)
+    cracked: { phases: [{ id: 'cracked', sec: 1200 }, { id: 'overripe', sec: 600 }], eats: 3 },
+    rotSec: 600,
+    seedChance: 0.3,
+    hangR: 4,
+    hangUp: 0,
+  },
+  start: [
+    { point: 0, phase: 'fruiting' },
+    { point: 1, phase: 'vine' },
+    { point: 2, phase: 'fruiting' },
+  ],
+};
+
+/**
+ * The apple tree's apples (Rob's list, 11/29): up to eight on it at once, one more every two minutes of growth while it has
+ * fewer. Unripe, ripe, overripe, rotten, like the tomato. The three low ones hang within a critter's reach from the
+ * ground (`HOOK_REACH`, as the low lantern hook); the five high ones fall as they ripen. A low one left on the tree falls
+ * as it goes overripe. The spots are round the trunk (garden.ts `APPLE_TREE`), under and in its crown.
+ */
+export const APPLE_SLOTS: readonly { dx: number; dz: number; up: number }[] = [
+  { dx: -11, dz: 4, up: 12 },
+  { dx: 12, dz: 2, up: 13 },
+  { dx: 2, dz: 11, up: 12 },
+  { dx: -16, dz: -6, up: 24 },
+  { dx: 15, dz: -9, up: 28 },
+  { dx: -6, dz: -15, up: 32 },
+  { dx: 8, dz: 14, up: 26 },
+  { dx: 0, dz: -4, up: 36 },
+];
+
+export const APPLE: PlantKind = {
+  id: 'apple',
+  type: 'plant',
+  name: 'apple tree',
+  thing: 'appletree',
+  seed: 'seed',
+  phases: [
+    { id: 'seed', needs: { warmth: [0.3, 0.9], water: DAMP }, sec: 60, wetTimes: 2, look: { size: 0.05, shape: 'seed' }, next: 'tree' },
+    { id: 'tree', needs: { light: SUN, warmth: [0.2, 0.9] }, sec: 0, look: { size: 1, shape: 'grown tree' }, gives: { fruit: { most: APPLE_SLOTS.length, everySec: 120, steady: true } }, next: 'tree' },
+  ],
+  spacing: 30,
+  soil: 'any',
+  maxPop: 1,
+  spawn: { points: [{ x: APPLE_TREE.x, z: APPLE_TREE.z }], waitSec: 600 },
+  seedKeepsSec: 600,
+  fruit: {
+    thing: 'apple',
+    phases: [
+      { id: 'unripe', sec: 240 },
+      { id: 'ripe', sec: 1200 },
+      { id: 'overripe', sec: 600 },
+    ],
+    rotSec: 600,
+    // (A rotting apple leaves no seed: one tree is the Garden's.)
+    seedChance: 0,
+    // (As far out as its farthest spot, so none counts as pulled off where it hangs.)
+    hangR: 18,
+    hangUp: 12,
+    slots: APPLE_SLOTS,
+    reachUp: HOOK_REACH,
+    fallsAfter: 'ripe',
+  },
+  start: [{ point: 0, phase: 'tree' }],
+};
+
+/**
+ * The rose bushes (Rob's list, 11/29), at the mock-up's two (mock3d/layout.ts): in bud, then in bloom with a rose on it to
+ * pick. Picked, the bush is back in bud and blooms again after `buds`. A picked rose wilts after `ROSE.wiltSec` unless it
+ * is put in a pot, where it keeps. Touching the bush hurts (prickly: core/prickly.ts).
+ */
+export const ROSE_BUSH: PlantKind = {
+  id: 'rose',
+  type: 'plant',
+  name: 'rose bush',
+  thing: 'rosebush',
+  seed: 'seed',
+  phases: [
+    { id: 'seed', needs: { soil: 'bed', warmth: FLOWER_WARM, water: DAMP }, sec: 60, wetTimes: 2, look: { size: 0.05, shape: 'seed' }, next: 'buds' },
+    { id: 'buds', needs: { light: SUN, warmth: FLOWER_WARM }, sec: 300, look: { size: 0.9, shape: 'bush in bud' }, next: 'bloom' },
+    // (In bloom until its rose is picked; then back in bud.)
+    { id: 'bloom', needs: { light: SUN, warmth: FLOWER_WARM }, sec: 0, look: { size: 1, shape: 'bush with a rose' }, gives: { part: 'rose' }, next: 'bloom', picked: 'buds' },
+  ],
+  spacing: 14,
+  soil: 'bed',
+  maxPop: 2,
+  spawn: { points: [{ x: gx(74), z: gz(187) }, { x: gx(34), z: gz(213) }], waitSec: 300 },
+  seedKeepsSec: 600,
+  start: [
+    { point: 0, phase: 'bloom' },
+    { point: 1, phase: 'buds' },
+  ],
+};
+
+/** A picked rose (HT slice 2): it wilts this long after it is picked, unless it is put in a pot; wilted, it is gone `goneSec` later. */
+export const ROSE = { wiltSec: 180, goneSec: 600 } as const;
+
 /** The fishbowl (GB): its water as warm as its spot; topped up, it holds two (MP3). */
 export const BOWL = {
   x: FISHBOWL.x,
@@ -390,6 +548,9 @@ export const GOLDFISH: AnimalKind = {
   // (Any food dropped in, and a shuffle bug that falls in: IN5. GF: fruit, greens, grains and meat, by its food kinds.)
   eats: ['fruit', 'greens', 'grains', 'meat'],
   eatsFrom: 'water',
+  // (HT slice 2: its look as it was, now from the one rule: loneliness −0.2 (4 times the rule's), boredom −0.04, and its
+  // own upset −0.04 and a touch of hunger.)
+  watch: { lonelyTimes: 4, moves: true, more: { distress: -0.04, hunger: 0.01 } },
   maxPop: 2,
   spawnWaitSec: 300,
   instincts: [
@@ -467,6 +628,8 @@ export const SHUFFLEBUG: AnimalKind = {
   // GF: fruit, greens and grains, by its food kinds: so a pulled leaf, the plant's picked flower and a picked dayflower too.)
   eats: ['fruit', 'greens', 'grains'],
   eatsFrom: 'store',
+  // (HT slice 2: watching it scuttle about eases loneliness and boredom a little; curled up as a rock, only loneliness.)
+  watch: { lonelyTimes: 1, moves: true },
   maxPop: 5,
   spawnWaitSec: 300,
   instincts: [
@@ -521,7 +684,21 @@ export const BUG_KEEP = {
 } as const;
 
 /** GF step C (note 12): overripe or rotten food, a bug's first pick when it forages. */
-export const spoiled = (o: { kind: string; state: string }): boolean => (o.kind === 'tomato' || o.kind === 'fruit') && (o.state === 'overripe' || o.state === 'rotten');
+export const spoiled = (o: { kind: string; state: string }): boolean => (o.kind === 'tomato' || o.kind === 'fruit' || o.kind === 'apple' || o.kind === 'melon') && (o.state === 'overripe' || o.state === 'rotten');
+
+/**
+ * HT slice 2: does this fruit hang out of a critter's reach from the ground (an apple high in its tree: its spot higher
+ * than the kind's `reachUp`)? Your hand reaches it anywhere.
+ */
+export function hangsOutOfReach(o: { life?: { of: LivingKindId; stem?: number; slot?: number } }): boolean {
+  const l = o.life;
+  if (!l || l.stem === undefined || l.slot === undefined) return false;
+  const f = (LIVING_KINDS[l.of] as PlantKind).fruit;
+  return (f?.slots?.[l.slot]?.up ?? 0) > (f?.reachUp ?? Infinity);
+}
+
+/** HT slice 2: a whole sweet melon (small or big, not cracked): no food to anyone, the bugs and the fish included. */
+export const wholeMelon = (o: { kind: string; state: string }): boolean => o.kind === 'melon' && (o.state === 'unripe' || o.state === 'ripe');
 
 /** Every living kind, by id. */
 export const LIVING_KINDS: Record<LivingKindId, PlantKind | AnimalKind> = {
@@ -529,8 +706,11 @@ export const LIVING_KINDS: Record<LivingKindId, PlantKind | AnimalKind> = {
   dayflower: DAYFLOWER,
   goldfish: GOLDFISH,
   shufflebug: SHUFFLEBUG,
+  melon: MELON,
+  apple: APPLE,
+  rose: ROSE_BUSH,
 };
-export const PLANT_KINDS: readonly PlantKind[] = [TOMATO, DAYFLOWER];
+export const PLANT_KINDS: readonly PlantKind[] = [TOMATO, DAYFLOWER, MELON, APPLE, ROSE_BUSH];
 export const ANIMAL_KINDS: readonly AnimalKind[] = [GOLDFISH, SHUFFLEBUG];
 
 /** Bugs wandering: now and then one sets off anywhere in the place, over the fence (Rob's fence note): this often a wander. */
@@ -575,6 +755,9 @@ export const GARDEN_THINGS = {
   pickWithin: 6,
 } as const;
 
+/** HT slice 2: how much a ripe apple eases hunger, the room's apple's (world.ts 'food') and the apple tree's alike. */
+export const APPLE_FILL = 0.45;
+
 /**
  * What living things do to a critter (L3, section 8), by its sight of them (`CLASS_DEFS` in world.ts reads these). Eating
  * a bug is learned, never instinct (IN6, Rob 11/28): nothing here makes it want to.
@@ -584,13 +767,33 @@ export const CRITTER_EFFECTS = {
   unripeTomato: { hunger: -0.1, distress: 0.08 },
   ripeTomato: { hunger: -0.6, distress: -0.05 },
   overripeTomato: { hunger: -0.3 },
-  /** Looking at a flowering dayflower (or a picked one, or one in a pot) eases upset, lonely and bored (Rob). */
-  dayflowerLook: { distress: -0.1, loneliness: -0.1, boredom: -0.1 },
+  /**
+   * HT slice 2, looking at plants (Rob, 11/29: "Looking at a rose bush (or any plant) should not ease boredom. Only potted
+   * plants ease a bit of loneliness"; "dayflowers ease a little more upset by day"). A flowering plant (the dayflower in
+   * flower or picked, the rose bush in bloom, a picked rose) eases upset when looked at, `flowerLook`; the dayflower by day
+   * `dayflowerByDay` more (by day it is the dayflower's −0.1 of before). A potted one, the houseplant's numbers instead
+   * (world.ts 'plant in flower'). No plant eases boredom. Until GF the dayflower eased loneliness and boredom −0.1 too.
+   */
+  flowerLook: { distress: -0.07 },
+  dayflowerByDay: { distress: -0.03 },
   /** The seed head: "Eating it slightly increases hungry" (Rob). */
   seedheadEat: { hunger: 0.03 },
   seedEat: { hunger: -0.01 },
-  /** The goldfish: eases lonely a lot, bored and upset a little, slightly raises hunger; two fish double it (Rob). */
-  goldfishLook: { loneliness: -0.2, boredom: -0.04, distress: -0.04, hunger: 0.01 },
+  /**
+   * HT slice 2, watching animals (Rob, 11/29: "All animals ease loneliness"): every animal eases loneliness this much when
+   * a critter watches it, times its kind's `watch.lonelyTimes`; one that moves about eases boredom this much too. The
+   * goldfish: 4 times, and its own upset −0.04 and hunger +0.01 (as before); two fish double it (Rob).
+   */
+  animalWatch: { loneliness: -0.05, boredom: -0.04 },
+  /** HT slice 2: a cracked sweet melon's eat (each of three) is a ripe tomato's; a whole one bitten is hard rind (a toy's bite). */
+  crackedMelon: { hunger: -0.6, distress: -0.05 },
+  /** HT slice 2: the apples. Ripe, the room's apple's (`APPLE_FILL`, its calm the genome's `appleCalm`); unripe and overripe, the tomato's. */
+  unripeApple: { hunger: -0.1, distress: 0.08 },
+  overripeApple: { hunger: -0.3 },
+  /** HT slice 2: the rose's scent (its `aroma`): within `roseScentReach` upset eases this much a second (the candle's glow eases 0.004). */
+  roseScent: { distress: -0.002 },
+  roseScentReach: 20,
+  roseColour: 0.2,
   /** A shuffle bug eaten: a small snack, and the bug dies (Rob). */
   bugEat: { hunger: -0.08 },
   /** Small things: their moving catches its eye only this near (a bug scuttling, a fish swimming), not across the place. */
