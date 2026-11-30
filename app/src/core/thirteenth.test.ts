@@ -978,7 +978,8 @@ describe('a yuck teaches "not that", not "don\'t eat" (section 7, Rob\'s yes 11/
       }
     }
     // (Fifteen since H1: biting the unlit torch. H2a: and the bread box and the ice box, bitten.)
-    expect(yucks.length).toBe(17);
+    // (HT: and the stool, the bench, the lantern lit or out, the jar empty or glowing, bitten: 23.)
+    expect(yucks.length).toBe(23);
     for (const y of ['eat ball', 'eat bed', 'hit bed', 'eat glowing lamp', 'eat plant', 'eat bread box', 'eat ice box']) expect(yucks).toContain(y);
     for (const n of ['eat food', 'eat plant in flower', 'eat water']) expect(yucks).not.toContain(n);
   });

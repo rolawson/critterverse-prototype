@@ -11,7 +11,8 @@ describe('SC: pictures for classes', () => {
     const s = createSim(5, undefined, 'full');
     const kinds = s.objects.map((o) => o.kind);
     // (GA, GB, GF: but the Garden's sights and its gate and the gong, which are in the Hearth only and have no flat picture.)
-    const hearthOnly: readonly string[] = [...GARDEN_HEARS, 'gate', 'shut gate', 'gong'];
+    // (HT: and the stool, the bench, the lanterns and the jars.)
+    const hearthOnly: readonly string[] = [...GARDEN_HEARS, 'gate', 'shut gate', 'gong', 'stool', 'bench', 'lantern', 'lit lantern', 'jar', 'glowing jar'];
     const without = CLASSES.filter((c) => !hearthOnly.includes(c)).filter((c) => {
       const ref = classRef(c);
       return !ref || ref.type !== 'thing' || !kinds.includes(drawnAs(ref.kind, ref.look, kinds).kind);

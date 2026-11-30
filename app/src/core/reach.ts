@@ -173,6 +173,8 @@ export interface GoesWith {
  * - urn and plant ('waters'): the urn with water in it (`s.urn.drinks > 0`), not tea, within the body's `reach` (plant.ts `water`, `together` in room.ts);
  * - empty bowl and cauldron ('fills'): within `heat.fillRange` (fire.ts);
  * - a lit torch and an unlit candle or the cauldron ('lights'): within `heat.lightsWithin` (fire.ts `torchNear`);
+ * - HT: a candle lantern and a flame that lights it, or a lit one and an unlit candle or lantern ('lights'): the same
+ *   distance (things/lantern.ts);
  * - a leaf, a ripe fruit or the flower and a brewable urn ('brews'): within `teaRange` (tea.ts `brew`, `brewable`).
  */
 export function goesWith(s: SimState, o: WorldObject): GoesWith[] {
@@ -206,8 +208,18 @@ export function goesWith(s: SimState, o: WorldObject): GoesWith[] {
     } else if (o.kind === 'torch') {
       if (o.state === 'lit' && t.kind === 'candle' && t.state !== 'lit' && !inPaws(t)) list(t, g.heat.lightsWithin, 'lights');
       else if (o.state === 'lit' && t.kind === 'cauldron') list(t, g.heat.lightsWithin, 'lights');
+      // (HT: and an unlit candle lantern, wherever it is.)
+      else if (o.state === 'lit' && t.kind === 'lantern' && t.state !== 'lit') list(t, g.heat.lightsWithin, 'lights');
     } else if (o.kind === 'candle') {
       if (o.state !== 'lit' && t.kind === 'torch' && t.state === 'lit') list(t, g.heat.lightsWithin, 'lights');
+      // (HT: a lit candle lantern lights an unlit candle; a lit candle lights an unlit lantern.)
+      else if (o.state !== 'lit' && t.kind === 'lantern' && t.state === 'lit') list(t, g.heat.lightsWithin, 'lights');
+      else if (o.state === 'lit' && t.kind === 'lantern' && t.state !== 'lit') list(t, g.heat.lightsWithin, 'lights');
+    } else if (o.kind === 'lantern') {
+      // (HT: lit, it lights an unlit candle (not in a paw) or lantern; unlit, a flame lights it: things/lantern.ts.)
+      const flame = (x: WorldObject): boolean => x.state === 'lit' && (x.kind === 'torch' || x.kind === 'candle' || x.kind === 'lantern');
+      if (o.state === 'lit' && ((t.kind === 'candle' && !inPaws(t)) || t.kind === 'lantern') && t.state !== 'lit') list(t, g.heat.lightsWithin, 'lights');
+      else if (o.state !== 'lit' && flame(t)) list(t, g.heat.lightsWithin, 'lights');
     } else if (isPart(o)) {
       if (t.kind === 'urn' && brewable(s, t) && !inPaws(t)) list(t, w.teaRange, 'brews');
     }

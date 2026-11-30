@@ -36,7 +36,6 @@ import { DRIVES } from './types.ts';
 
 const T = ticks(1);
 const TIRED = DRIVES.indexOf('tiredness');
-const BORED = DRIVES.indexOf('boredom');
 const UPSET = DRIVES.indexOf('distress');
 const FEAR = DRIVES.indexOf('fear');
 const PAIN = DRIVES.indexOf('pain');
