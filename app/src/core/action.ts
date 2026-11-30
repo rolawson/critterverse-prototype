@@ -23,6 +23,7 @@ import { fallAsleep, lullCalm, lulled, lullTimes, quietForSleep, sleepLine, tooH
 import { affordanceFor } from './things/affordance.ts';
 import { spoiled } from './things/light.ts';
 import { usedTo } from './used.ts';
+import { thwarted } from './wanting.ts';
 import { tasteOf } from './brain.ts';
 
 /** Actions that need the thing it holds back on the floor first. */
@@ -165,7 +166,11 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   const obj = actionThing(s, me);
   // (Picking up, carrying or throwing a thing that is gone, or ripened or rotted into something else, ends the go: there
   // is nothing in its paws to show for it. It used to land as "threw the thing", fun with nothing thrown. H2b review.)
-  if (!obj && VERB_DEFS[verb].needsGrabbable) return finishAction(s, me);
+  if (!obj && VERB_DEFS[verb].needsGrabbable) {
+    // (FR: on its way to it, a try that failed.)
+    if (pet.phase === 'approach') thwarted(me);
+    return finishAction(s, me);
+  }
   // Down from the high shelf by the ladder: first it walks along the shelf to the ladder (R1).
   // (HH: across the deck to the top of the ramp.)
   const top = downTop(s, me);
@@ -173,21 +178,32 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   pet.phaseTicks++;
 
   if (pet.phase === 'approach') {
-    if (!obj) return finishAction(s, me);
+    // (FR: each way a go ends before it gets there is a try that failed, and upsets it a little: wanting.ts.)
+    if (!obj) {
+      thwarted(me);
+      return finishAction(s, me);
+    }
     const to = standSpot(s, me, obj, verb);
     if (walkToward(s, me, to.x, to.z)) {
       // To a thing up on the high shelf: at the foot of the ladder, up it goes (R1).
       if (needsLadder(s, me, obj, verb)) {
-        if (!startClimb(s, me)) finishAction(s, me);
+        if (!startClimb(s, me)) {
+          thwarted(me);
+          finishAction(s, me);
+        }
         return;
       }
       // (HH: from the deck to a thing on the ground: at the top of the ramp, down it goes.)
       if (needsRampDown(s, me, obj, verb)) return downFromShelf(s, me, ev);
-      if (!stillInReach(me, obj, verb)) return finishAction(s, me);
+      if (!stillInReach(me, obj, verb)) {
+        thwarted(me);
+        return finishAction(s, me);
+      }
       pet.phase = 'act';
       pet.phaseTicks = 0;
       if (obj.x !== pet.x) pet.facing = obj.x > pet.x ? 1 : -1;
     } else if (pet.phaseTicks > secToTicks(g.approachTimeoutSec)) {
+      thwarted(me);
       finishAction(s, me);
     }
     return;

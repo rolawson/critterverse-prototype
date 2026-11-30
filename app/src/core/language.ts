@@ -499,7 +499,7 @@ function singledOut(me: Critter): number {
 }
 
 /** Is what the pet is doing right now (or walking over to do) the thing that eases this drive? Eating, when hungry. */
-function easedByWhatItDoes(s: SimState, me: Critter, drive: number): boolean {
+export function easedByWhatItDoes(s: SimState, me: Critter, drive: number): boolean {
   const pet = me.pet;
   if (pet.attention < 0) return false;
   const verb = VERBS[pet.action];

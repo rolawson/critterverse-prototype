@@ -1,0 +1,53 @@
+// FR (Rob, 11/29: "critters rarely seem to get upset. and a lot of things relieve upset"; of three ways offered, "Go on #1
+// only"): upset from wanting. Before this, nearly everything that upset a critter was something it chose to do (a bite,
+// the jack-in-the-box, the soup knocked over), so it learnt to stop, and left alone it never got upset enough to show.
+// Now upset also comes from wanting something and not getting it:
+//   - a need that shows (hungry or tired past the line where its face shows it) makes it cranky, slowly, while it is
+//     awake: the further past the line, the faster, and not while what it is doing eases that need. Not lonely: lonely
+//     makes it sad, not cranky (measured, 11/29: a lonely critter alone in the Hearth that got upset as well went for
+//     what calms upset rather than what eases loneliness, and 4 in 20 died of loneliness, none before);
+//   - a try that fails: the thing it went for is gone, out of reach, a climb it can't make, or it gives up getting there;
+//   - being woken by anything but itself, by how tired it still is.
+// None of it teaches (no punishment): it isn't the thing it was doing that upset it. The harm dial scales it like any rise.
+// The numbers are the genome's `chem.wantUpsetPerSec`, `chem.thwartUpset` and `chem.wokenUpset`.
+
+import { frustrate } from './chemistry.ts';
+import { easedByWhatItDoes } from './language.ts';
+import type { Critter, DriveName, SimState } from './types.ts';
+import { DRIVES, TICK_HZ } from './types.ts';
+
+/** The needs that make it cranky when they go unmet. */
+export const WANTS: readonly DriveName[] = ['hunger', 'tiredness'];
+
+const UPSET = DRIVES.indexOf('distress');
+
+/**
+ * One tick of wanting: each need past the line where it shows raises upset by how far past, awake only, and never past
+ * `chem.wantUpsetUpTo`: wanting alone makes it plainly upset, not angry. (Measured, 11/29: without the cap a lonely
+ * critter alone in the Hearth got angry, chose worse, stayed lonely and died of it.)
+ */
+export function tickWanting(s: SimState, me: Critter): void {
+  const g = me.genome.chem;
+  if (!(g.wantUpsetPerSec > 0) || me.pet.asleep || me.pet.dead) return;
+  const shows = me.genome.lang.feelAbove;
+  for (const name of WANTS) {
+    const room = g.wantUpsetUpTo - me.chem.drives[UPSET];
+    if (!(room > 0)) return;
+    const d = DRIVES.indexOf(name);
+    const line = shows[name];
+    const level = me.chem.drives[d];
+    if (!(level > line) || !(line < 1)) continue;
+    if (easedByWhatItDoes(s, me, d)) continue;
+    frustrate(me, Math.min(room, (g.wantUpsetPerSec * (level - line)) / (1 - line) / TICK_HZ));
+  }
+}
+
+/** A try that failed: the thing it went for gone, out of reach, a climb it couldn't make, or it gave up getting there. */
+export function thwarted(me: Critter): void {
+  frustrate(me, me.genome.chem.thwartUpset);
+}
+
+/** Woken by something other than itself: upset by how tired it still is. */
+export function wokenCranky(me: Critter): void {
+  frustrate(me, me.genome.chem.wokenUpset * me.chem.drives[DRIVES.indexOf('tiredness')]);
+}
