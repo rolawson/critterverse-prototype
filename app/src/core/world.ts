@@ -121,6 +121,12 @@ export interface Affordance {
    * sky's: things/fruit.ts `growsNow`, always day until slice 5 adds night). things/affordance.ts adds it.
    */
   byDay?: DriveChanges;
+  /**
+   * HT slice 3: eaten like a bite of bread, this share of it: its hunger is the bread's bite's (Rob's own number for it, if
+   * he set one) times this (a corn cob's bite 1, a brassica leaf 0.5: living/kinds.ts `LIKE_BREAD`). things/affordance.ts
+   * fills it in.
+   */
+  likeBread?: number;
   /** Plain words for the event log. "{thing}" is filled in with what it was done to. */
   note: string;
 }
@@ -256,6 +262,11 @@ export interface Aroma {
   pull: number;
   reach?: number;
   perSec?: DriveChanges;
+  /**
+   * HT slice 3 (the open datulip): within its reach it lulls a critter to sleep as the fountain's sound does (core/sleep.ts
+   * `lulledAt`: it goes to sleep more easily, sleeps faster and calmer, by the fountain's own numbers).
+   */
+  lulls?: boolean;
 }
 
 /** A thing's heat: see `Senses`. */
@@ -1303,6 +1314,13 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   apple: { states: ['unripe', 'ripe', 'overripe', 'rotten'], classFor: (state) => (state === 'ripe' ? 'apple' : state === 'overripe' || state === 'rotten' ? 'overripe apple' : 'unripe apple'), away: true },
   rosebush: { states: ['buds', 'bloom'], classFor: (state) => (state === 'bloom' ? 'rose bush in bloom' : 'rose bush'), away: true },
   rose: { states: ['', 'wilted'], classFor: (state) => (state === 'wilted' ? 'wilted rose' : 'rose'), away: true },
+  // HT slice 3 (core/living/): the corn stalk and its cob; the brassica (in leaf or with a head and leaves on it, bare of
+  // leaves, in flower) and its head; the datulip (sprout and bud, then a closed tulip by day and an open trumpet at night).
+  cornstalk: { states: ['sprout', 'stalk', 'tall'], classFor: () => 'corn stalk', away: true },
+  cob: { states: ['ripe'], classFor: () => 'corn cob', away: true },
+  brassica: { states: ['sprout', 'leaves', 'head', 'bare', 'flowering'], classFor: (state) => (state === 'flowering' ? 'brassica in flower' : state === 'leaves' || state === 'head' ? 'brassica' : 'bare brassica'), away: true },
+  brassicahead: { states: [], classFor: () => 'brassica head', away: true },
+  datulip: { states: ['sprout', 'bud', 'grown', 'closed', 'open'], classFor: (state) => (state === 'open' ? 'open datulip' : state === 'grown' || state === 'closed' ? 'datulip' : 'datulip bud'), away: true },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -1798,6 +1816,12 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       ...gardenPool('apple', 16),
       ...gardenPool('rosebush', 2),
       ...gardenPool('rose', 4),
+      // HT slice 3: the corn stalks and their cobs, the brassicas and their heads, the datulip.
+      ...gardenPool('cornstalk', 8),
+      ...gardenPool('cob', 12),
+      ...gardenPool('brassica', 6),
+      ...gardenPool('brassicahead', 4),
+      ...gardenPool('datulip', 1),
     ],
     hooks: HOOKS,
   },
@@ -1901,7 +1925,9 @@ export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack',
   // (HT: the candle lantern, lit or not, behind its glass, and the starfly jar.)
   'lantern', 'jar',
   // (HT slice 2: the sweet melon (heavy, but carried as anything: let go, it cracks), an apple, a picked rose.)
-  'melon', 'apple', 'rose'];
+  'melon', 'apple', 'rose',
+  // (HT slice 3: a corn cob, a brassica's head.)
+  'cob', 'brassicahead'];
 
 /** GF: things you can't pick up or move: the goldfish (it never leaves its bowl, Rob 11/29) and the gate (it hangs in the fence). */
 export const UNMOVABLE: readonly KindName[] = ['goldfish', 'gate',

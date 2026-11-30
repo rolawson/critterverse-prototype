@@ -31,7 +31,9 @@ export const ON_DASHBOARD_LATER: Partial<Record<KindName, { pass: string; why: s
     // (HT: the Hearth's stool and lanterns, the Garden's bench and starfly jars.)
     'stool', 'bench', 'lantern', 'jar',
     // (HT slice 2: the Garden's melon vines and melons, the apple tree and its apples, the rose bushes and roses.)
-    'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose']
+    'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose',
+    // (HT slice 3: the corn stalks and cobs, the brassicas and their heads, the datulip.)
+    'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip']
     .map((k) => [k, { pass: 'DS', why: 'the Garden on the dashboard' }]),
 ) as Partial<Record<KindName, { pass: string; why: string }>>;
 

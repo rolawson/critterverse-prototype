@@ -20,7 +20,7 @@ const hearth = (seed = 1): SimState => createSim(seed, noDeath(), 'hearth');
 
 describe('L: one frame for every living thing', () => {
   it('L1: every plant and animal is a kind, and a kind is data', () => {
-    expect(Object.keys(LIVING_KINDS).sort()).toEqual(['apple', 'dayflower', 'goldfish', 'melon', 'rose', 'shufflebug', 'tomato']);
+    expect(Object.keys(LIVING_KINDS).sort()).toEqual(['apple', 'brassica', 'corn', 'datulip', 'dayflower', 'goldfish', 'melon', 'rose', 'shufflebug', 'tomato']);
     for (const k of PLANT_KINDS) {
       // (HT slice 2: the apple tree has two, its seed and the grown tree.)
       expect(k.phases.length).toBeGreaterThan(1);

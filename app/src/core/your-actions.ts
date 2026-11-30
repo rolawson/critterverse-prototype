@@ -30,7 +30,7 @@ export const COMMANDS: Record<Command['type'], CritterWay> = {
   forget: { yours: 'Wiping a word is a correction tool for the player.' },
   add: { yours: 'Bringing in another critter is the player\'s.' },
   toggle: { perThing: true },
-  pick: { critter: 'Carrying a fruit, flower or seed head pulls it off the plant (HT slice 2: a melon off its vine, a low apple off the tree, a rose off its bush; the high apples are out of its reach and fall as they ripen).' },
+  pick: { critter: 'Carrying a fruit, flower or seed head pulls it off the plant (HT slice 2: a melon off its vine, a low apple off the tree, a rose off its bush; the high apples are out of its reach and fall as they ripen; HT slice 3: a corn cob off its stalk, every one within its reach, and a brassica head).' },
   water: { critter: 'Putting the full can down by plants pours one of its pours there (GF: you pour by holding it still).' },
   pot: { critter: 'Putting a picked flower (a dayflower, or a fresh rose: HT slice 2) down by an empty pot.' },
   pushMound: { critter: 'Pushing the mound.' },

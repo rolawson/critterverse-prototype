@@ -17,6 +17,7 @@ import { fenceVia, fencesOf, keepFenceSide } from '../fences.ts';
 import { ANIMAL_KINDS, BOWL, BUG_KEEP, FORAGE, MOUND_DEF, ROAMS, SHUFFLEBUG, SHUFFLEBUG_ROCK, eatsThing, spoiled, wholeMelon, type Act, type AnimalKind, type Instinct, type Sense } from './kinds.ts';
 import { iceboxOn, inIcebox } from '../things/icebox.ts';
 import { pickOff } from './plants.ts';
+import { nibbleBrassica } from './crops.ts';
 import { animalsOf, bringOut, consumeThing, eggsOf, fromPool, gardenRandom, moundOf, noteLiving, retire } from './state.ts';
 
 const DT = 1 / TICK_HZ;
@@ -750,6 +751,8 @@ export function handledByYou(s: SimState, o: WorldObject | undefined, putDown = 
 
 /** A critter ate a living thing up (physical 'finish'): it is gone (a bug dies: a critter learns this, never by instinct). */
 export function eatenByCritter(s: SimState, me: Critter, o: WorldObject): void {
+  // (HT slice 3: off a brassica it eats a leaf, or a flower; the plant stays.)
+  if (o.kind === 'brassica') return nibbleBrassica(s, me, o);
   // (HT slice 2: a cracked melon is three eats: one eaten, the rest are left, `Life.left`.)
   if (o.life?.left !== undefined && o.life.left > 1) {
     o.life.left--;

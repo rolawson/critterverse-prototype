@@ -20,8 +20,17 @@ import { agesNow, inIcebox } from './icebox.ts';
  * Does the plant grow right now? Rob: only by day. There is no day and night until D1, so for now it is always day.
  * (D1: read the time of day here; the plant's growing and fruiting both wait on it.)
  */
-export function growsNow(_s: SimState): boolean {
-  return true;
+export function growsNow(s: SimState): boolean {
+  // (HT slice 3: night is `s.night`, which slice 5's button sets; nothing sets it yet, so this is always day.)
+  return !s.night;
+}
+
+/**
+ * HT slice 3: is it night (the sky's)? `growsNow`'s other side: the datulip grows only by moonlight and opens at night.
+ * Always day until slice 5's button (a test sets `s.night` to try night).
+ */
+export function nightNow(s: SimState): boolean {
+  return !growsNow(s);
 }
 
 /**

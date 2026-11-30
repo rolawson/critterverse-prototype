@@ -65,4 +65,10 @@ export const KIND_NAMES: Record<KindName, string> = {
   apple: 'Garden apple',
   rosebush: 'Rose bush',
   rose: 'Rose',
+  // HT slice 3: the corn stalk and its cob, the brassica and its head, the datulip.
+  cornstalk: 'Corn stalk',
+  cob: 'Corn cob',
+  brassica: 'Brassica',
+  brassicahead: 'Brassica head',
+  datulip: 'Datulip',
 };

@@ -32,6 +32,10 @@ export const FOOD_OF: Partial<Record<KindName, FoodKind>> = {
   // (HT slice 2: the sweet melon is a fruit, Rob 11/29, "sweet melon has to be a fruit"; and the apple tree's apples.)
   melon: 'fruit',
   apple: 'fruit',
+  // (HT slice 3: a corn cob is grains, a brassica's head greens. The brassica itself and the datulip are rooted: no
+  // animal carries them off.)
+  cob: 'grains',
+  brassicahead: 'greens',
   leaf: 'greens',
   flower: 'greens',
   bloom: 'greens',
@@ -51,7 +55,7 @@ export function eatsThing(k: AnimalKind, kind: KindName): boolean {
 }
 
 /** The living kinds there are (L1). */
-export type LivingKindId = 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose';
+export type LivingKindId = 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose' | 'corn' | 'brassica' | 'datulip';
 
 // ---------- Plants: growth phases (PL) ----------
 
@@ -123,6 +127,13 @@ export interface FruitDef {
    */
   slots?: readonly { dx: number; dz: number; up: number }[];
   reachUp?: number;
+  /**
+   * HT slice 3, the corn cob: eaten in this many bites (`Life.left`, set as it grows on the stalk), each a go of its own;
+   * the last eaten, it is gone.
+   */
+  bites?: number;
+  /** HT slice 3, the corn cob: lying loose on the ground (not held, not in the basket, not in the ice box) this long, it is gone. */
+  goneSec?: number;
   /** On the plant at the end of this phase it falls (and goes on to the next on the ground). Missing: the last (the tomato's overripe). */
   fallsAfter?: string;
   /** Past overripe (fallen from the plant, or off it already), it is rotten this long (GF step C), then rots away. */
@@ -499,6 +510,141 @@ export const ROSE_BUSH: PlantKind = {
 /** A picked rose (HT slice 2): it wilts this long after it is picked, unless it is put in a pot; wilted, it is gone `goneSec` later. */
 export const ROSE = { wiltSec: 180, goneSec: 600 } as const;
 
+// ---------- HT slice 3 (11/30): corn, the brassica, the datulip ----------
+
+/** Rows of spots `x` (each a Garden x at the first size) along z from `z0` to `z1` (`n` to a row), as mock3d/layout.ts `row` lays them. */
+const rows = (xs: readonly number[], z0: number, z1: number, n: number): Spot[] => xs.flatMap((x) => Array.from({ length: n }, (_, i) => ({ x: gx(x), z: gz(z0 + ((z1 - z0) * i) / (n - 1)) })));
+
+/**
+ * Corn (food kind grains; research/ht-gp-gw-night.md, "The Garden's plants"): stalks in the farm's two rows by the right
+ * hedge, at the mock-up's eight corn spots (mock3d/layout.ts: gx(168) and gx(157), z 212 to 262). Seed, sprout, a young
+ * stalk, then tall, with up to `CORN_SLOTS.length` cobs on it, one more every `everySec` of growth while it has fewer (as
+ * the apple tree keeps its apples). A cob never spoils on the stalk; it hangs low enough for a critter to reach
+ * (`reachUp`, the low lantern hook's), so a critter picks one as you do. A cob is eaten in `bites` bites, each a go of its
+ * own and each a bite of bread's hunger (`LIKE_BREAD.cob`). Left on the ground `goneSec`, it is gone (Rob:
+ * "A cob on the ground will eventually disappear"); shuffle bugs may carry it home first (grains, the GF food rule).
+ * Popcorn is CK's.
+ */
+export const CORN_SLOTS: readonly { dx: number; dz: number; up: number }[] = [
+  { dx: -1.5, dz: 1, up: 9 },
+  { dx: 1.5, dz: -1, up: 12 },
+];
+
+export const CORN: PlantKind = {
+  id: 'corn',
+  type: 'plant',
+  name: 'corn',
+  thing: 'cornstalk',
+  seed: 'seed',
+  phases: [
+    { id: 'seed', needs: { soil: 'bed', warmth: [0.45, 0.9], water: DAMP }, sec: 60, wetTimes: 2, look: { size: 0.05, shape: 'seed' }, next: 'sprout' },
+    { id: 'sprout', needs: { light: SUN, warmth: TOMATO_WARM, water: DAMP }, sec: 180, wetTimes: 2, look: { size: 0.15, shape: 'sprout' }, next: 'stalk' },
+    { id: 'stalk', needs: { light: SUN, warmth: TOMATO_WARM, water: DAMP }, sec: 300, wetTimes: 2, look: { size: 0.6, shape: 'young stalk' }, next: 'tall' },
+    { id: 'tall', needs: { light: SUN, warmth: TOMATO_WARM }, sec: 0, look: { size: 1, shape: 'tall stalk with cobs' }, gives: { fruit: { most: CORN_SLOTS.length, everySec: 180, steady: true } }, next: 'tall' },
+  ],
+  spacing: 12,
+  soil: 'bed',
+  maxPop: 8,
+  spawn: { points: rows([168, 157], 212, 262, 4), waitSec: 120 },
+  seedKeepsSec: 600,
+  fruit: {
+    thing: 'cob',
+    // (On the stalk or off it, it never ripens on or spoils: off it on the ground, it is gone after `goneSec`.)
+    phases: [{ id: 'ripe', sec: Infinity }],
+    bites: 4,
+    goneSec: 600,
+    rotSec: 600,
+    seedChance: 0,
+    hangR: 3,
+    hangUp: 10,
+    slots: CORN_SLOTS,
+    reachUp: HOOK_REACH,
+  },
+  // (As the mock-up shows them, row by row: a sprout, a young stalk, two tall ones.)
+  start: [
+    { point: 0, phase: 'sprout' },
+    { point: 1, phase: 'stalk' },
+    { point: 2, phase: 'tall' },
+    { point: 3, phase: 'tall' },
+    { point: 4, phase: 'sprout' },
+    { point: 5, phase: 'stalk' },
+    { point: 6, phase: 'tall' },
+    { point: 7, phase: 'tall' },
+  ],
+};
+
+/**
+ * The brassica's leaves and flowers (HT slice 3): its leaves (`Life.leaves`) grow one every `leafEverySec` of growth, up to
+ * `leavesMost`, while it is in leaf or has a head; a critter eats one by biting the plant (half a bite of bread,
+ * `LIKE_BREAD.leaf`). In flower it has `flowers` flowers to eat (a snack too), and nectar (core/nectar.ts).
+ */
+export const BRASSICA_GROWS = { leavesMost: 6, leafEverySec: 60, flowers: 4 } as const;
+
+/**
+ * The brassica (food kind greens): in the farm's middle rows, at the mock-up's six spots (gx(140) and gx(124), z 214 to
+ * 258). Seed, sprout, then in leaf; left to grow, a head (a part, `brassicahead`: eaten once, like a ripe tomato). If the
+ * head isn't taken by the end of `head`, it flowers; cut, it is back in leaf. After flowering it is in leaf again (my call:
+ * it doesn't seed or die; the Garden's respawn covers one lost).
+ */
+export const BRASSICA: PlantKind = {
+  id: 'brassica',
+  type: 'plant',
+  name: 'brassica',
+  thing: 'brassica',
+  seed: 'seed',
+  phases: [
+    { id: 'seed', needs: { soil: 'bed', warmth: FLOWER_WARM, water: DAMP }, sec: 60, wetTimes: 2, look: { size: 0.05, shape: 'seed' }, next: 'sprout' },
+    { id: 'sprout', needs: { light: SUN, warmth: FLOWER_WARM, water: DAMP }, sec: 180, wetTimes: 2, look: { size: 0.2, shape: 'sprout' }, next: 'leaves' },
+    { id: 'leaves', needs: { light: SUN, warmth: FLOWER_WARM, water: DAMP }, sec: 300, wetTimes: 2, look: { size: 0.8, shape: 'leafy rosette' }, next: 'head' },
+    { id: 'head', needs: { light: SUN, warmth: FLOWER_WARM, water: DAMP }, sec: 300, wetTimes: 2, look: { size: 1, shape: 'rosette with a head' }, gives: { part: 'brassicahead' }, next: 'flowering', picked: 'leaves' },
+    { id: 'flowering', needs: { light: SUN, warmth: FLOWER_WARM }, sec: 600, look: { size: 1, shape: 'tall, in flower' }, next: 'leaves' },
+  ],
+  spacing: 14,
+  soil: 'bed',
+  maxPop: 6,
+  spawn: { points: rows([140, 124], 214, 258, 3), waitSec: 120 },
+  seedKeepsSec: 600,
+  // (As the mock-up shows them, row by row: in leaf, with a head, in flower.)
+  start: [
+    { point: 0, phase: 'leaves' },
+    { point: 1, phase: 'head' },
+    { point: 2, phase: 'flowering' },
+    { point: 3, phase: 'leaves' },
+    { point: 4, phase: 'head' },
+    { point: 5, phase: 'flowering' },
+  ],
+};
+
+const MOONLIGHT = { from: ['moon'] as const, at: LIGHTS.moonAt };
+
+/**
+ * The datulip (Rob, 11/29: "Your datulip reqs are great"): one, at the mock-up's datulip bed (mock3d/layout.ts, the middle
+ * of its three, gx(47), gz(161)). It grows only by moonlight (its phases need the moon: plants.ts `lightAt`, night by
+ * things/fruit.ts `nightNow`), and starts grown, so it is in the Garden from the first play. Grown, by day it is a closed
+ * tulip; at night an open, pale trumpet, with an aroma that helps a critter nearby fall asleep as the fountain's sound does
+ * (core/sleep.ts `lulledAt`). Eaten, a fever, as spoiled food (never deadly); bitten, it isn't eaten up.
+ */
+export const DATULIP: PlantKind = {
+  id: 'datulip',
+  type: 'plant',
+  name: 'datulip',
+  thing: 'datulip',
+  seed: 'seed',
+  phases: [
+    { id: 'seed', needs: { soil: 'bed', light: MOONLIGHT, warmth: FLOWER_WARM, water: DAMP }, sec: 60, wetTimes: 2, look: { size: 0.05, shape: 'seed' }, next: 'sprout' },
+    { id: 'sprout', needs: { light: MOONLIGHT, warmth: FLOWER_WARM, water: DAMP }, sec: 180, wetTimes: 2, look: { size: 0.2, shape: 'sprout' }, next: 'bud' },
+    { id: 'bud', needs: { light: MOONLIGHT, warmth: FLOWER_WARM }, sec: 240, look: { size: 0.8, shape: 'stalk with a bud' }, next: 'grown' },
+    // (Grown for good: by day a closed tulip, at night an open trumpet: its state, crops.ts `tickDatulip`.)
+    { id: 'grown', needs: {}, sec: 0, look: { size: 1, shape: 'tulip, open at night' }, next: 'grown' },
+  ],
+  spacing: 14,
+  soil: 'bed',
+  maxPop: 1,
+  spawn: { points: [{ x: gx(47), z: gz(161) }], waitSec: 600 },
+  seedKeepsSec: 600,
+  start: [{ point: 0, phase: 'grown' }],
+};
+
 /** The fishbowl (GB): its water as warm as its spot; topped up, it holds two (MP3). */
 export const BOWL = {
   x: FISHBOWL.x,
@@ -709,8 +855,11 @@ export const LIVING_KINDS: Record<LivingKindId, PlantKind | AnimalKind> = {
   melon: MELON,
   apple: APPLE,
   rose: ROSE_BUSH,
+  corn: CORN,
+  brassica: BRASSICA,
+  datulip: DATULIP,
 };
-export const PLANT_KINDS: readonly PlantKind[] = [TOMATO, DAYFLOWER, MELON, APPLE, ROSE_BUSH];
+export const PLANT_KINDS: readonly PlantKind[] = [TOMATO, DAYFLOWER, MELON, APPLE, ROSE_BUSH, CORN, BRASSICA, DATULIP];
 export const ANIMAL_KINDS: readonly AnimalKind[] = [GOLDFISH, SHUFFLEBUG];
 
 /** Bugs wandering: now and then one sets off anywhere in the place, over the fence (Rob's fence note): this often a wander. */
@@ -755,6 +904,12 @@ export const GARDEN_THINGS = {
   pickWithin: 6,
 } as const;
 
+/**
+ * HT slice 3: what's eaten like a bite of bread, as a share of the bread's bite (its hunger, Rob's own number for it when he
+ * set one: things/affordance.ts `likeBread`): a corn cob's bite is one; a brassica leaf, and a brassica flower, half.
+ */
+export const LIKE_BREAD = { cob: 1, leaf: 0.5, flower: 0.5 } as const;
+
 /** HT slice 2: how much a ripe apple eases hunger, the room's apple's (world.ts 'food') and the apple tree's alike. */
 export const APPLE_FILL = 0.45;
 
@@ -794,6 +949,10 @@ export const CRITTER_EFFECTS = {
   roseScent: { distress: -0.002 },
   roseScentReach: 20,
   roseColour: 0.2,
+  /** HT slice 3: a brassica's head, eaten once: a ripe tomato's. */
+  brassicaHead: { hunger: -0.6, distress: -0.05 },
+  /** HT slice 3: the datulip bitten: bitter (the fruits' upset when a food eases nothing), and a fever, as spoiled food. */
+  datulipBitter: { distress: 0.05 },
   /** A shuffle bug eaten: a small snack, and the bug dies (Rob). */
   bugEat: { hunger: -0.08 },
   /** Small things: their moving catches its eye only this near (a bug scuttling, a fish swimming), not across the place. */

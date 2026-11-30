@@ -7,7 +7,7 @@
 
 import type { Affordance, ClassDef } from '../world.ts';
 import type { Genome } from '../genome.ts';
-import { APPLE, APPLE_FILL, CRITTER_EFFECTS as E, DAYFLOWER, GARDEN_THINGS, GOLDFISH, MELON, ROSE, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK as ROCK, TOMATO, type AnimalKind } from './kinds.ts';
+import { APPLE, APPLE_FILL, BRASSICA, BRASSICA_GROWS, CORN, CRITTER_EFFECTS as E, DAYFLOWER, GARDEN_THINGS, GOLDFISH, LIKE_BREAD, MELON, ROSE, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK as ROCK, TOMATO, type AnimalKind } from './kinds.ts';
 
 const nudge = (what: string) => ({ push: { physical: 'nudge' as const, note: `nudged the ${what}` }, hit: { physical: 'nudge' as const, note: `knocked the ${what}` } });
 const throwIt = (what: string) => ({ throw: { physical: 'throw' as const, note: `threw the ${what}` } });
@@ -38,12 +38,27 @@ export function watchAnimal(k: AnimalKind, moving: boolean, times = 1): Partial<
 /** HT slice 2: the rose's scent (an aroma: core/aroma.ts), on the bush in bloom, a picked rose and a potted one. */
 const roseAroma = () => ({ pull: E.overripeSmell, reach: E.roseScentReach, perSec: { ...E.roseScent } });
 
+/**
+ * HT slice 3: something eaten like a bite of bread (`LIKE_BREAD`): things/affordance.ts makes its hunger the bread bite's
+ * (Rob's −0.31) times its share. The genome's own bread bite stands in until then. Not worth it barely hungry: the bread's
+ * line, a tummy ache.
+ */
+const breadLike = (share: number, note: string) => ({
+  eat: (g: Genome): Affordance => ({ drives: { hunger: -g.world.breadBiteFill * share }, likeBread: share, ifNoRelief: { distress: g.world.tummyAche }, worthwhileAbove: (0.2 / 3) * share, physical: 'finish', note }),
+});
+const brushed = (what: string) => ({ push: { physical: 'none' as const, note: `brushed the ${what}` }, hit: { physical: 'none' as const, note: `swatted the ${what}` } });
+/** HT slice 3: the datulip bitten: bitter, and a fever, as spoiled food. Only a bite: it stays. */
+const datulipBite = { eat: { drives: { ...E.datulipBitter }, physical: 'none' as const, sickens: 'fever', note: 'bit the datulip (bitter)' } };
+/** HT slice 3: the open datulip's sweet scent (an aroma): within the fountain's lull reach it lulls a critter to sleep as the fountain does. */
+const datulipAroma = (g: Genome) => ({ pull: E.overripeSmell, reach: g.world.fountainLullRange, lulls: true });
+
 /** HT slice 2: a whole melon bitten, small or big: hard rind, as chewing a toy (a yuck). */
 const rindBite = (what: string) => ({ eat: (g: Genome): Affordance => ({ drives: { distress: g.world.toyBite }, yuck: true, note: `bit the ${what} (hard rind)` }) });
 
 export const GARDEN_CLASS_DEFS: Record<
   | 'tomato plant' | 'unripe tomato' | 'tomato' | 'overripe tomato' | 'dayflower' | 'dayflower in flower' | 'dayflower bloom' | 'seed head' | 'seed' | 'watering can' | 'garden basket' | 'flower pot' | 'potted dayflower' | 'goldfish' | 'shuffle bug' | 'egg' | 'mound' | 'gate' | 'shut gate'
-  | 'melon vine' | 'small melon' | 'melon' | 'cracked melon' | 'overripe melon' | 'apple tree' | 'unripe apple' | 'apple' | 'overripe apple' | 'rose bush' | 'rose bush in bloom' | 'rose' | 'wilted rose' | 'potted rose',
+  | 'melon vine' | 'small melon' | 'melon' | 'cracked melon' | 'overripe melon' | 'apple tree' | 'unripe apple' | 'apple' | 'overripe apple' | 'rose bush' | 'rose bush in bloom' | 'rose' | 'wilted rose' | 'potted rose'
+  | 'corn stalk' | 'corn cob' | 'brassica' | 'bare brassica' | 'brassica in flower' | 'brassica head' | 'datulip bud' | 'datulip' | 'open datulip',
   ClassDef
 > = {
   // GA. The tomato plant: rooted in its bed, it can't be moved. Its tomatoes hang on it, each a thing of its own.
@@ -275,5 +290,55 @@ export const GARDEN_CLASS_DEFS: Record<
     affordances: { ...pottedLook('rose in its pot'), ...nudge('flower pot') },
     senses: { colour: () => E.roseColour, aroma: roseAroma },
     extras: () => ['a rose in a pot: it keeps; looking at it eases upset and a bit of loneliness, as the houseplant in flower does, and its scent eases upset nearby'],
+  },  // HT slice 3. Corn: a stalk rooted in the farm; its cobs hang on it within a critter's reach.
+  'corn stalk': {
+    returnsAfterSec: 0,
+    affordances: { ...brushed('corn') },
+    extras: () => [`a sprout, a young stalk, then tall, with up to ${CORN.fruit?.slots?.length} cobs on it, low enough for a critter to pick; it grows another after ${mins(CORN.phases.find((p) => p.gives?.fruit)?.gives?.fruit?.everySec ?? 0)}`],
+  },
+  'corn cob': {
+    returnsAfterSec: 0,
+    affordances: { ...breadLike(LIKE_BREAD.cob, 'ate a bite of the corn cob'), ...nudge('corn cob'), ...throwIt('corn cob') },
+    extras: () => [`eaten in ${CORN.fruit?.bites} bites, each a go of its own and each like a bite of bread: a slow meal`, `it never spoils; left on the ground ${mins(CORN.fruit?.goneSec ?? 0)}, it is gone (the shuffle bugs may carry it home first)`],
+  },
+  // The brassica: its leaves eaten off it, one at a time, grow back; left to grow it makes a head, then flowers.
+  brassica: {
+    returnsAfterSec: 0,
+    affordances: { ...breadLike(LIKE_BREAD.leaf, 'ate a brassica leaf'), ...brushed('brassica') },
+    extras: () => [`a leaf is a small snack (half a bite of bread); they grow back one every ${mins(BRASSICA_GROWS.leafEverySec)}, up to ${BRASSICA_GROWS.leavesMost}`, `left to grow it makes a head (a meal, eaten once); a head not taken by ${mins(BRASSICA.phases.find((p) => p.id === 'head')?.sec ?? 0)} flowers`],
+  },
+  'bare brassica': {
+    returnsAfterSec: 0,
+    affordances: { eat: { physical: 'none', note: 'nibbled the bare brassica (nothing on it)' }, ...brushed('brassica') },
+    extras: () => [`a sprout, or every leaf eaten: its leaves grow back one every ${mins(BRASSICA_GROWS.leafEverySec)}`],
+  },
+  'brassica in flower': {
+    returnsAfterSec: 0,
+    affordances: { ...breadLike(LIKE_BREAD.flower, 'ate a brassica flower'), ...brushed('brassica') },
+    senses: { colour: () => E.flowerColour, within: () => E.colourSeenWithin },
+    extras: () => [`in flower: ${BRASSICA_GROWS.flowers} flowers, each a small snack (half a bite of bread), and nectar for the bees and the warb; then it is in leaf again`],
+  },
+  'brassica head': {
+    returnsAfterSec: 0,
+    affordances: { eat: { drives: { ...E.brassicaHead }, ifNoRelief: { distress: 0.05 }, worthwhileAbove: 0.2, physical: 'finish', note: 'ate the brassica head' }, ...nudge('brassica head'), ...throwIt('brassica head') },
+    extras: () => ['a meal, eaten once, like a ripe tomato; cut, the plant grows leaves again'],
+  },
+  // The datulip: a closed tulip by day, an open trumpet at night with a scent that helps sleep; bitten, a fever.
+  'datulip bud': {
+    returnsAfterSec: 0,
+    affordances: { ...brushed('datulip'), ...datulipBite },
+    extras: () => ['it grows only by moonlight'],
+  },
+  datulip: {
+    returnsAfterSec: 0,
+    affordances: { ...flowerLook('datulip'), ...brushed('datulip'), ...datulipBite },
+    senses: { colour: () => E.flowerColour, within: () => E.colourSeenWithin },
+    extras: () => ['by day a closed tulip: looking at it eases upset; at night it opens', 'bitten, it is bitter and brings on a fever, as spoiled food does'],
+  },
+  'open datulip': {
+    returnsAfterSec: 0,
+    affordances: { ...flowerLook('open datulip'), ...brushed('datulip'), ...datulipBite },
+    senses: { colour: () => E.flowerColour, aroma: datulipAroma, within: () => E.colourSeenWithin },
+    extras: (g) => [`open at night, a pale trumpet: looking at it eases upset, and within ${g.world.fountainLullRange} steps its sweet scent helps a critter fall asleep, as the fountain's sound does`, 'bitten, it is bitter and brings on a fever, as spoiled food does'],
   },
 };

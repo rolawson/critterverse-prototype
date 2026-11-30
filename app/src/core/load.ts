@@ -473,6 +473,8 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
         (o.life === undefined || lifeOk(o, objectIds)),
     ) &&
     gardenOk(s) &&
+    // (HT slice 3: night, slice 5's button's; nothing sets it yet.)
+    (s.night === undefined || typeof s.night === 'boolean') &&
     new Set(s.objects.map((o) => o.id)).size === s.objects.length &&
     // (The room's structure, R1: where each piece is, inside the walls; the room has it exactly when its kind of room does.)
     (s.structure === undefined

@@ -120,7 +120,9 @@ export function gardenCommand(s: SimState, c: GardenCommand, ev: SimEvent[] = []
 /** What the Garden basket takes (GA; GF step C: and a live shuffle bug, by `basket` above). */
 export const BASKET_TAKES: readonly string[] = ['tomato', 'bloom', 'seedhead', 'seed', 'egg', 'fruit', 'bread', 'food', 'leaf', 'flower',
   // (HT slice 2.)
-  'melon', 'apple', 'rose'];
+  'melon', 'apple', 'rose',
+  // (HT slice 3.)
+  'cob', 'brassicahead'];
 
 /**
  * GF step C (notes 9 and 11, the open top): a thing in the basket sits in it, at the basket's spot and on its level, still

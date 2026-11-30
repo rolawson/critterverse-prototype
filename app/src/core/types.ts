@@ -75,6 +75,9 @@ export const CLASSES = [
   'melon vine', 'small melon', 'melon', 'cracked melon', 'overripe melon',
   'apple tree', 'unripe apple', 'apple', 'overripe apple',
   'rose bush', 'rose bush in bloom', 'rose', 'wilted rose', 'potted rose',
+  // HT slice 3 (11/30): the corn stalk and its cob, the brassica (with leaves, bare, in flower) and its head, the datulip
+  // (in bud, a closed tulip by day, an open trumpet at night).
+  'corn stalk', 'corn cob', 'brassica', 'bare brassica', 'brassica in flower', 'brassica head', 'datulip bud', 'datulip', 'open datulip',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -186,7 +189,9 @@ export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', '
   'stool', 'bench', 'lantern', 'jar',
   // HT slice 2 (11/30): the melon vine and its melons, the apple tree and its apples, the rose bushes and their roses
   // (living things: core/living/).
-  'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose'] as const;
+  'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose',
+  // HT slice 3 (11/30): the corn stalks and their cobs, the brassicas and their heads, the datulip (living things).
+  'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -333,7 +338,7 @@ export interface WorldObject {
  */
 export interface Life {
   /** Its kind (core/living/kinds.ts `LIVING_KINDS`): the plant or animal it is, or whose fruit, seed or egg it is. */
-  of: 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose';
+  of: 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose' | 'corn' | 'brassica' | 'datulip';
   /** The phase it is in: a plant's or a seed's, a fruit's ripeness, an animal's (egg, young, adult). */
   phase: string;
   /** Seconds into the phase: of good conditions for a plant, a seed or a fruit on its plant; of time for an animal or an egg. */
@@ -380,6 +385,12 @@ export interface Life {
   slot?: number;
   /** HT slice 2: a whole sweet melon last tick: in somebody's hands ('held'), or up on something ('up'). It cracks let go or falling off. */
   was?: 'held' | 'up';
+  /** HT slice 3: a brassica's leaves on it now (0 to `BRASSICA_GROWS.leavesMost`). Missing: not a brassica, or a sprout. */
+  leaves?: number;
+  /** HT slice 3: a brassica in flower, its flowers left to eat. Missing: not in flower. */
+  flowers?: number;
+  /** HT slice 3: a flowering plant's nectar now, in sips (core/nectar.ts). Missing: not flowering. */
+  nectar?: number;
 }
 
 export type ActionPhase = 'approach' | 'act';
@@ -880,6 +891,11 @@ export interface SimState {
   fountain?: { fillSec: number };
   /** GA, GB: the Garden's living things' shared state (core/living/state.ts). Only in a room with a Garden (the Hearth). */
   garden?: GardenState;
+  /**
+   * HT slice 3: night (slice 5's sun-and-moon button sets it; nothing does yet, so it is always day). things/fruit.ts
+   * `growsNow` and `nightNow` read it. Missing: day.
+   */
+  night?: boolean;
 }
 
 /** The Garden's shared state (GA, GB): what belongs to the place, not to one living thing. */

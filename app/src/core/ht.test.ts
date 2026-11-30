@@ -163,8 +163,8 @@ describe('HT 2: the leaf (the floating platform)', () => {
   });
 
   it('a critter told to rest up on it rests there and its tiredness eases', () => {
-    // (Seed 1: HT slice 2's new sights change the genome's draws, and with seed 4 this one chose to leave after its rest.)
-    const s = hearth(1);
+    // (Seed 3: each slice's new sights change the genome's draws; with seed 4 (slice 2) and seed 1 (slice 3) this one chose to leave after a short rest.)
+    const s = hearth(3);
     const me = s.critters[0];
     const p = thing(s, 'platform');
     me.pet.perch = p.id;

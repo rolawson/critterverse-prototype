@@ -3,7 +3,7 @@
 import type { Critter, SimState, VerbName, WorldObject } from '../types.ts';
 import { DRIVES } from '../types.ts';
 import type { Affordance } from '../world.ts';
-import { affordanceFor as affordanceFrom } from '../world.ts';
+import { LOAF_STATES, affordanceFor as affordanceFrom, classIndexFor } from '../world.ts';
 import { dollBeside } from './doll.ts';
 import { staleLoaf } from './bread.ts';
 import { withOverrides, tempOf } from '../overrides.ts';
@@ -17,7 +17,7 @@ export function affordanceFor(s: SimState, me: Critter, verb: VerbName, obj: Wor
 }
 
 function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldObject | null): Affordance | null {
-  const a = byDay(s, affordanceFrom(me.genome, verb, obj, me.pet.squeaksHeard > 0));
+  const a = likeBread(me, byDay(s, affordanceFrom(me.genome, verb, obj, me.pet.squeaksHeard > 0)));
   // (C3b: holding food, not very hungry, a put-down while it looks at the other critter is a gift: it takes it over.)
   if (verb === 'drop' && obj?.kind === 'critter' && canGive(s, me, critterOfBody(s, obj))) return GIVE;
   // Asleep on the bed with the doll beside it (within its reach), it sleeps best of all (thirteenth pass, Rob). The doll
@@ -69,6 +69,19 @@ function byDay(s: SimState, a: Affordance | null): Affordance | null {
   const drives: NonNullable<Affordance['drives']> = { ...a.drives };
   for (const [d, v] of Object.entries(a.byDay) as [keyof typeof drives, number][]) drives[d] = (drives[d] ?? 0) + v;
   return { ...a, drives };
+}
+
+/**
+ * HT slice 3: something eaten like a bite of bread (a corn cob's bite, a brassica leaf): its hunger is the bread's bite's,
+ * Rob's own number for it when he set one, times its share (`likeBread`). Its own row can still be set apart by Rob (the
+ * overrides come last).
+ */
+function likeBread(me: Critter, a: Affordance | null): Affordance | null {
+  if (!a || a.likeBread === undefined) return a;
+  const bread = affordanceFrom(me.genome, 'eat', { kind: 'bread', cls: classIndexFor('bread', LOAF_STATES[0]), state: LOAF_STATES[0] } as WorldObject, false);
+  const bite = withOverrides(bread, 'bread', LOAF_STATES[0], 'eat') ?? bread;
+  const hunger = (bite?.drives?.hunger ?? 0) * a.likeBread;
+  return { ...a, drives: { ...a.drives, hunger } };
 }
 
 /** The note a bite of warm bread reports under (11/22). Tepid or cold it is the row's own, "ate a bite of the bread". */

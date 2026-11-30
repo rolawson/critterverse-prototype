@@ -61,8 +61,13 @@ export interface LivingView {
    * hop and puff), the tick it next peeks out, and the tick it gives up and runs. Missing: not a rock.
    */
   rock?: { at: number; peek: number; until: number };
-  /** HT slice 2: a cracked sweet melon's eats left (3, 2, 1). Missing: whole, or not a melon. */
+  /** HT slice 2: a cracked sweet melon's eats left (3, 2, 1). HT slice 3: a corn cob's bites left (4 to 1). Missing: whole, or neither. */
   left?: number;
+  /** HT slice 3: a brassica's leaves on it (0 to 6), and in flower its flowers left (4 to 0). */
+  leaves?: number;
+  flowers?: number;
+  /** HT slice 3: a flowering plant's nectar now, in sips (core/nectar.ts). Missing: not in flower. */
+  nectar?: number;
   /** HT slice 2: an apple on its tree, its spot (kinds.ts `APPLE_SLOTS` index) and how high it hangs there. */
   slot?: number;
   up?: number;
@@ -124,6 +129,9 @@ export function livingThings(s: SimState): LivingView[] {
       ...(l.fadesAt !== undefined ? { dead: true } : {}),
       ...(l.rock ? { rock: { ...l.rock } } : {}),
       ...(l.left !== undefined ? { left: l.left } : {}),
+      ...(l.leaves !== undefined ? { leaves: l.leaves } : {}),
+      ...(l.flowers !== undefined ? { flowers: l.flowers } : {}),
+      ...(l.nectar !== undefined ? { nectar: l.nectar } : {}),
       ...(l.slot !== undefined && k.type === 'plant' && k.fruit?.slots?.[l.slot] ? { slot: l.slot, up: k.fruit.slots[l.slot].up } : {}),
     });
   }

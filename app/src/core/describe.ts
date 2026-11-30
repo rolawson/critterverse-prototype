@@ -96,6 +96,12 @@ export const THING_NAMES: Record<KindName, string> = {
   apple: 'Garden apple',
   rosebush: 'Rose bush',
   rose: 'Rose',
+  // HT slice 3: the corn stalk and its cob, the brassica and its head, the datulip.
+  cornstalk: 'Corn stalk',
+  cob: 'Corn cob',
+  brassica: 'Brassica',
+  brassicahead: 'Brassica head',
+  datulip: 'Datulip',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -137,6 +143,13 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'rose bush in bloom': 'in bloom',
   rose: 'fresh',
   'wilted rose': 'wilted',
+  // (HT slice 3.)
+  brassica: 'in leaf',
+  'bare brassica': 'bare (a sprout, or every leaf eaten)',
+  'brassica in flower': 'in flower',
+  'datulip bud': 'in bud',
+  datulip: 'a closed tulip (by day)',
+  'open datulip': 'an open trumpet (at night)',
   // (GF.)
   gate: 'open',
   'shut gate': 'shut (or locked)',

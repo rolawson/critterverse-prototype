@@ -18,7 +18,9 @@ export const LOG_MOST = 30;
 /** The kinds of thing that come and go from pools (away until needed). */
 export const POOLED: readonly KindName[] = ['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'goldfish', 'shufflebug', 'egg',
   // (HT slice 2.)
-  'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose'];
+  'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose',
+  // (HT slice 3.)
+  'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip'];
 
 /** Does this room have a Garden (living things)? */
 export function hasGarden(s: SimState): boolean {
@@ -219,7 +221,11 @@ export function lifeOk(o: WorldObject, ids: Set<number>): boolean {
     // (HT slice 2: a cracked melon's eats left, an apple's spot on its tree, a whole melon's last tick.)
     (l.left === undefined || (int(l.left) && l.left >= 0 && l.left <= 10)) &&
     (l.slot === undefined || (int(l.slot) && l.slot >= 0 && l.slot < 20)) &&
-    (l.was === undefined || l.was === 'held' || l.was === 'up')
+    (l.was === undefined || l.was === 'held' || l.was === 'up') &&
+    // (HT slice 3: a brassica's leaves and flowers, a flowering plant's nectar.)
+    (l.leaves === undefined || (int(l.leaves) && l.leaves >= 0 && l.leaves <= 20)) &&
+    (l.flowers === undefined || (int(l.flowers) && l.flowers >= 0 && l.flowers <= 20)) &&
+    (l.nectar === undefined || (fin(l.nectar) && l.nectar >= 0 && l.nectar <= 20))
   );
 }
 

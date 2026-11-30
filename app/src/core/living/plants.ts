@@ -15,12 +15,14 @@ import { agesNow, inIcebox } from '../things/icebox.ts';
 import { bedAt } from '../garden.ts';
 import { LIGHTS, PLANT_KINDS, ROSE, WETNESS, type FruitDef, type PhaseNeeds, type PlantKind, type PlantPhase } from './kinds.ts';
 import { bringOut, fromPool, gardenRandom, noteLiving, plantsOf, retire, seedsOf } from './state.ts';
+import { tickBrassica, tickDatulip } from './crops.ts';
+import { tickNectar } from '../nectar.ts';
 
 /** The light at a spot (PL2), by kind: the sun or the moon under open sky, a lamp or a fire near. */
 export function lightAt(s: SimState, x: number, z: number): { sun: number; moon: number; lamp: number } {
   const place = ROOMS[s.room].place;
   const open = !!place && underOpenSky(place, x, z);
-  // (Until day and night, D1, the sky is always day: `growsNow`. So a plant that needs moonlight waits.)
+  // (Until slice 5's night button the sky is always day: `growsNow`. So a plant that needs moonlight, the datulip, waits.)
   const day = growsNow(s);
   const lit = s.objects.some(
     (o) => o.present && (((o.kind === 'torch' || o.kind === 'candle' || o.kind === 'cauldron') && o.state === 'lit') || (o.kind === 'lamp' && o.state === 'on')) && apart(o, { x, z }) <= LIGHTS.lampWithin,
@@ -140,8 +142,10 @@ function hang(s: SimState, k: PlantKind, plant: WorldObject, thing: WorldObject[
   const at = slot !== undefined && k.fruit?.slots?.[slot];
   const x = at ? plant.x + at.dx : plant.x + Math.cos(a) * r;
   const z = at ? (plant.z ?? 0) + at.dz : (plant.z ?? 0) + Math.sin(a) * r * 0.5;
-  bringOut(s, o, x, z, { of: k.id, phase: fruit ? k.fruit!.phases[0].id : 'part', sec: 0, stem: plant.id, ...(at ? { slot } : {}) }, fruit ? k.fruit!.phases[0].id : '');
-  noteLiving(s, o, fruit ? 'set fruit' : thing === 'bloom' ? 'flowered' : 'went to seed');
+  // (HT slice 3: a corn cob grows with its bites in it, `Life.left`.)
+  const bites = fruit ? k.fruit!.bites : undefined;
+  bringOut(s, o, x, z, { of: k.id, phase: fruit ? k.fruit!.phases[0].id : 'part', sec: 0, stem: plant.id, ...(at ? { slot } : {}), ...(bites ? { left: bites } : {}) }, fruit ? k.fruit!.phases[0].id : '');
+  noteLiving(s, o, fruit ? 'set fruit' : thing === 'bloom' || thing === 'rose' ? 'flowered' : thing === 'brassicahead' ? 'grew a head' : 'went to seed');
   return o;
 }
 
@@ -210,6 +214,16 @@ function tickFruit(s: SimState, k: PlantKind, o: WorldObject, dt: number, rates:
   // (HT: and in its grace once out, as long as it was in, up to ten minutes: things/icebox.ts `agesNow`.)
   if (!agesNow(s, o)) return;
   const onPlant = l.stem !== undefined;
+  // (HT slice 3, the corn cob: lying loose on the ground `goneSec`, it is gone. Held or in the basket, it waits.)
+  if (f.goneSec !== undefined && !onPlant) {
+    if (heldByAnyone(s, o) || !o.present || s.garden?.basket.includes(o.id)) return;
+    l.more = (l.more ?? 0) + dt;
+    if (l.more >= f.goneSec) {
+      noteLiving(s, o, 'gone');
+      retire(s, o);
+    }
+    return;
+  }
   l.sec += dt * (onPlant ? (rates.get(l.stem!) ?? 0) : 1);
   // (GF step C: rotten, `rotSec`, then it rots away.)
   if (l.phase === 'rotten') {
@@ -387,7 +401,14 @@ export function tickPlants(s: SimState, ticks = 1): void {
   const dt = ticks / TICK_HZ;
   const rates = new Map<number, number>();
   for (const k of PLANT_KINDS) {
-    for (const o of plantsOf(s, k)) rates.set(o.id, tickPlant(s, k, o, dt));
+    for (const o of plantsOf(s, k)) {
+      const rate = tickPlant(s, k, o, dt);
+      rates.set(o.id, rate);
+      // (HT slice 3: the brassica's leaves and flowers, the datulip open at night.)
+      if (!o.life) continue;
+      if (k.id === 'brassica') tickBrassica(s, o, rate, dt);
+      else if (k.id === 'datulip') tickDatulip(s, o);
+    }
   }
   for (const o of s.objects) {
     const l = o.life;
@@ -403,6 +424,8 @@ export function tickPlants(s: SimState, ticks = 1): void {
     else if (o.kind !== k.thing) tickPart(s, k, o, dt);
   }
   for (const k of PLANT_KINDS) tickRespawn(s, k);
+  // (HT slice 3: the flowering plants' nectar, for slice 4's bees and warb: core/nectar.ts.)
+  tickNectar(s, dt);
 }
 
 /**
@@ -415,6 +438,8 @@ export function pickOff(s: SimState, o: WorldObject, by: 'you' | number, place =
   const plant = s.objects.find((x) => x.id === l.stem);
   l.stem = undefined;
   l.more = 0;
+  // (Off its tree, an apple's spot there is free again.)
+  delete l.slot;
   if (place && plant && by === 'you') {
     o.x = plant.x + 3;
     o.z = plant.z;

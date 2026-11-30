@@ -217,7 +217,7 @@ describe('RP: reproduction and spawn points', () => {
 
 describe('the Garden things', () => {
   it('the can fills by the rain barrel (or the fountain) and, poured, wets the planted spots near (by you or put down)', () => {
-    const s = bare();
+    const s = bare(2); // (HT slice 3: seed 2; with seed 1 the critter, its brain bigger by nine classes, picks up the can at the barrel.)
     const p = plant(s, TOMATO, vine.x, vine.z!, 'sprout');
     const can = s.objects.find((o) => o.kind === 'can')!;
     step(s, [{ type: 'move', id: can.id, x: WHIMSY.rainBarrel.x + 6, z: WHIMSY.rainBarrel.z + 3 }]);

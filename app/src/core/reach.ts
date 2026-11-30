@@ -102,8 +102,8 @@ export function givesOffAll(s: SimState, o: WorldObject): Gives[] {
   if (aroma) out.push({ sense: 'smell', range: rangeOf(o.kind, 'smell', aroma.reach ?? SOUP_SMELL_REACH), full: 0 });
   // (GF: the dayflower in flower's calm, and the goldfish's (watching it: round its bowl). Looking at either comforts; the
   // reach is how far its sight catches a critter's eye (`CRITTER_EFFECTS.colourSeenWithin`, `fishSeenWithin`).)
-  // (HT slice 2: and the rose bush in bloom, a picked rose: flowering plants, looked at.)
-  if ((o.kind === 'dayflower' && o.state === 'flower') || (o.kind === 'rosebush' && o.state === 'bloom') || (o.kind === 'rose' && o.state !== 'wilted')) out.push({ sense: 'calm', range: CRITTER_EFFECTS.colourSeenWithin, full: 0 });
+  // (HT slice 2: and the rose bush in bloom, a picked rose: flowering plants, looked at. HT slice 3: the datulip, grown.)
+  if ((o.kind === 'dayflower' && o.state === 'flower') || (o.kind === 'rosebush' && o.state === 'bloom') || (o.kind === 'rose' && o.state !== 'wilted') || (o.kind === 'datulip' && (o.state === 'closed' || o.state === 'open'))) out.push({ sense: 'calm', range: CRITTER_EFFECTS.colourSeenWithin, full: 0 });
   if (o.kind === 'goldfish' && o.state !== 'dead' && o.life) out.push({ sense: 'calm', range: CRITTER_EFFECTS.fishSeenWithin, full: 0, at: bowlSpot(s) });
   return out;
 }
