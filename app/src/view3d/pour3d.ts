@@ -5,7 +5,7 @@
 // rising, the steam's taller and slower. GF step C (Rob 11/29): a filled drop over each plant a pour watered, sinking into
 // it; and over an empty can held still over something, an outlined drop, empty (its outline only, facing you).
 
-import { CircleGeometry, DoubleSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, Shape, ShapeGeometry, SphereGeometry, Vector2 } from 'three';
+import { CircleGeometry, DoubleSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 import type { Camera, Object3D } from 'three';
 
 /** How long a puddle lasts (seconds): it spreads, stays, then fades and shrinks to nothing. */
@@ -17,6 +17,9 @@ const STEAM_SEC = 2.2;
 const SMOKE_SEC = 3.2;
 /** HT slice 2: a melon's crack, quick. */
 const CRACK_SEC = 0.7;
+/** HT slice 4: a sting's jolt on a critter (quick), and the warb's song, its arcs spreading out from it. */
+const STING_SEC = 0.45;
+const SONG_SEC = 1.6;
 /** How long the gong's faint ring takes to spread to its reach and fade. */
 const RING_SEC = 2.6;
 /** GF step C: how long a watered plant's drop takes to sink into it, and how long the empty can's outlined drop shows. */
@@ -77,6 +80,16 @@ export interface Splashes {
   /** HT slice 2: a melon cracking open at (x, y, z), its foot there: a few bits of rind and pale flesh flung low, settling. */
   crack(x: number, y: number, z: number, time: number): void;
   /**
+   * HT slice 4: a bee's sting on a critter, at its middle (x, y, z): a quick jolt of short spikes, dark and pale in turn
+   * (told by shape and lightness on any coat), flicking out and gone.
+   */
+  sting(x: number, y: number, z: number, time: number): void;
+  /**
+   * HT slice 4: the warb singing at (x, y, z): three small arcs spreading out from it one after another and fading, as the
+   * flat game draws a sound (no words), turned to face you.
+   */
+  song(x: number, y: number, z: number, time: number): void;
+  /**
    * GF step C: a drop at (x, y, z), its foot there. `full`: a filled drop over a plant just watered, sinking down into it;
    * empty: an outlined drop over the empty can, held a moment.
    */
@@ -100,6 +113,11 @@ export function makeSplashes(): Splashes {
   const dropSolid = new LatheGeometry(dropHalf(), 16);
   const dropRim = dropOutline();
   const drops: { m: Mesh; mat: MeshStandardMaterial; at: number; full: boolean; y: number }[] = [];
+  const spike = new SphereGeometry(0.1, 6, 4);
+  const arc = new TorusGeometry(1, 0.045, 4, 12, 1.5);
+  arc.rotateZ(-0.75);
+  const stings: { g: Group; at: number; dark: MeshBasicMaterial; pale: MeshBasicMaterial; bits: Mesh[] }[] = [];
+  const songs: { g: Group; at: number; mat: MeshBasicMaterial; arcs: Mesh[] }[] = [];
   /** The outlined drop is flat: it turns to face whoever looks, just before it is drawn. */
   const faceCamera = function (this: Object3D, _r: unknown, _s: unknown, camera: Camera): void {
     this.quaternion.copy(camera.quaternion);
@@ -153,6 +171,42 @@ export function makeSplashes(): Splashes {
       puffs.push({ g, at: time, sec: CRACK_SEC, mat, bits, also: rind });
       if (puffs.length > 8) dropPuff(puffs.shift()!);
     },
+    sting(x, y, z, time) {
+      const dark = new MeshBasicMaterial({ color: '#2f2620', transparent: true, depthWrite: false, depthTest: false });
+      const pale = new MeshBasicMaterial({ color: '#fbf3df', transparent: true, depthWrite: false, depthTest: false });
+      const g = new Group();
+      g.position.set(x, y, z);
+      g.renderOrder = 4;
+      const bits = Array.from({ length: 8 }, (_, k) => {
+        const b = new Mesh(spike, k % 2 ? pale : dark);
+        b.renderOrder = 4;
+        // (Out every way, a little up: each spike long along its own way out.)
+        const a = (k / 8) * Math.PI * 2;
+        const way = new Vector3(Math.cos(a), 0.35 + 0.5 * Math.sin(a * 1.7), Math.sin(a)).normalize();
+        b.userData.way = way;
+        b.lookAt(way);
+        g.add(b);
+        return b;
+      });
+      group.add(g);
+      stings.push({ g, at: time, dark, pale, bits });
+      if (stings.length > 4) dropSting(stings.shift()!);
+    },
+    song(x, y, z, time) {
+      const mat = new MeshBasicMaterial({ color: '#5d4526', transparent: true, opacity: 0, depthWrite: false, side: DoubleSide });
+      const g = new Group();
+      g.position.set(x, y, z);
+      const arcs = [0, 1, 2].map(() => {
+        const m = new Mesh(arc, mat);
+        m.renderOrder = 3;
+        m.onBeforeRender = faceCamera as Mesh['onBeforeRender'];
+        g.add(m);
+        return m;
+      });
+      group.add(g);
+      songs.push({ g, at: time, mat, arcs });
+      if (songs.length > 3) dropSong(songs.shift()!);
+    },
     smoke(x, y, z, time) {
       // (Mid grey, darker than the pale steam, and a thin column rather than a cloud: told by lightness and shape.)
       const mat = new MeshStandardMaterial({ color: '#7d7974', roughness: 1, transparent: true, depthWrite: false });
@@ -190,6 +244,42 @@ export function makeSplashes(): Splashes {
       if (drops.length > 6) dropDrop(drops.shift()!);
     },
     update(time) {
+      for (let i = stings.length - 1; i >= 0; i--) {
+        const st = stings[i]!;
+        const t = (time - st.at) / STING_SEC;
+        if (t >= 1 || t < 0) {
+          dropSting(st);
+          stings.splice(i, 1);
+          continue;
+        }
+        // Flicked out fast and stretched, then shrinking away.
+        const out = 0.25 + 0.75 * (1 - (1 - t) * (1 - t) * (1 - t));
+        for (const b of st.bits) {
+          const way = b.userData.way as Vector3;
+          b.position.copy(way).multiplyScalar(out);
+          b.scale.set(1 - 0.6 * t, 1 - 0.6 * t, 3.2 * (1 - 0.5 * t));
+        }
+        const o = Math.min(1, t * 12) * (1 - t * t);
+        st.dark.opacity = o;
+        st.pale.opacity = o;
+      }
+      for (let i = songs.length - 1; i >= 0; i--) {
+        const sg = songs[i]!;
+        const t = (time - sg.at) / SONG_SEC;
+        if (t >= 1 || t < 0) {
+          dropSong(sg);
+          songs.splice(i, 1);
+          continue;
+        }
+        // Each arc in turn, a third of the way apart, spreading from small and fading as it goes.
+        sg.arcs.forEach((m, k) => {
+          const u = Math.max(0, Math.min(1, (t - k * 0.22) / 0.56));
+          m.visible = u > 0 && u < 1;
+          m.scale.setScalar(0.25 + 0.6 * u);
+          m.position.set(0.15, 0, 0);
+        });
+        sg.mat.opacity = 0.7 * Math.min(1, t * 6) * (1 - t);
+      }
       for (let i = drops.length - 1; i >= 0; i--) {
         const d = drops[i]!;
         const since = time - d.at;
@@ -288,6 +378,10 @@ export function makeSplashes(): Splashes {
       for (const p of puffs) dropPuff(p);
       for (const r of rings) dropRing(r);
       for (const d of drops) dropDrop(d);
+      for (const st of stings) dropSting(st);
+      for (const sg of songs) dropSong(sg);
+      spike.dispose();
+      arc.dispose();
       dropSolid.dispose();
       dropRim.dispose();
       hoop.dispose();
@@ -308,6 +402,15 @@ export function makeSplashes(): Splashes {
   function dropDrop(d: { m: Mesh; mat: MeshStandardMaterial }): void {
     group.remove(d.m);
     d.mat.dispose();
+  }
+  function dropSting(st: { g: Group; dark: MeshBasicMaterial; pale: MeshBasicMaterial }): void {
+    group.remove(st.g);
+    st.dark.dispose();
+    st.pale.dispose();
+  }
+  function dropSong(sg: { g: Group; mat: MeshBasicMaterial }): void {
+    group.remove(sg.g);
+    sg.mat.dispose();
   }
   function dropPuff(p: Puff): void {
     group.remove(p.g);

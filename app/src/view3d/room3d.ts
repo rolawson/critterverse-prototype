@@ -27,11 +27,11 @@ import { COURT, DECKS, FENCE, inArc, slideDistance } from '../core/hearth.ts';
 import { chuteY, DECK_SURF } from '../mock3d/hearth.ts';
 import { buildHearthScenery } from './hearth3d.ts';
 import { fireLeft } from '../core/things/fire.ts';
-import { BASKET_DRAWS, BOWL_AT, BOWL_TARGET, LIVING_SHAPES, basketNest, beginGarden, buildBowl, endGarden, fadeGarden, groundUnder, heardGarden, noteDry, notePerk, notePour } from './garden3d.ts';
+import { BASKET_DRAWS, BOWL_AT, BOWL_TARGET, LIVING_SHAPES, basketNest, beginGarden, buildBowl, endGarden, fadeGarden, groundUnder, heardGarden, noteDry, notePerk, notePour, showNest } from './garden3d.ts';
 import { makeSplashes } from './pour3d.ts';
 import { gongLook, noteRang } from './gong3d.ts';
 import { LOUDS } from '../core/louds.ts';
-import { HEDGE, PLACE } from '../core/garden.ts';
+import { HEDGE, NEST, PLACE } from '../core/garden.ts';
 import { drawThing, heldLift } from '../view/render/things.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
@@ -1126,6 +1126,8 @@ export function buildRoom(s: SimState): Room3D {
         bowl.moveTo(bm ? bm.x : X(at.x), bm ? bm.z : Z(at.z), bm ? LIFT : 0, !!bm && !bm.fits);
         bowl.update(s, time);
       }
+      // (HT slice 4: the warb's nest on top of the apple tree, with the eggs the rules have in it. Not a thing.)
+      if (hearthy && s.garden) showNest(group, X(NEST.x), NEST.y * RU, Z(NEST.z), s.garden.nest?.eggs.length ?? 0);
       const seen = new Set<number>();
       slab.visible = false;
       // GF step C (notes 9, 11): what is in the open basket is drawn by it, small, nestled in over its rim; not loose.
@@ -1424,6 +1426,17 @@ export function buildRoom(s: SimState): Room3D {
         if (e.kind !== 'melon' || !e.what.startsWith('cracked')) continue;
         const t = spots.get(e.id);
         if (t) splashes.crack(t.x, t.foot, t.z, time);
+      }
+      // HT slice 4: a bee's sting, a quick jolt on the critter it stung (the Caution sign is the rules'); the warb's song,
+      // small arcs spreading from it.
+      for (const e of lived) {
+        if (e.kind === 'bee' && e.what === 'stung a critter' && typeof e.by === 'number') {
+          const live = lives.get(e.by);
+          if (live) splashes.sting(live.at.x, live.at.y - live.at.r * 0.4, live.at.z, time);
+        } else if (e.kind === 'warb' && e.what === 'sang') {
+          const t = spots.get(e.id);
+          if (t) splashes.song(t.x, t.y, t.z, time);
+        }
       }
       // GF: the can's pour, heard since the last picture: it tips (garden3d.ts), and what the water did.
       for (const e of news) {

@@ -32,6 +32,20 @@ describe('what the game plays for what happened', () => {
     expect(dropOf('melon')).toBe('drop-food');
   });
 
+  it('HT slice 4: the warb singing (the Garden log) plays its song where it is; the bees hum at the hive only while one is out', () => {
+    const s = createSim(1, undefined, 'hearth');
+    s.tick = 500;
+    const warb = s.objects.find((o) => o.kind === 'warb' && o.present)!;
+    s.garden!.log.push({ tick: 499, id: warb.id, kind: 'warb', what: 'sang' });
+    expect(livingCues(s, () => true)).toEqual([{ id: 'warb-song', group: 'things', x: warb.x, extras: {}, delay: 0 }]);
+    const hive = s.objects.find((o) => o.kind === 'hive')!;
+    const bees = s.objects.filter((o) => o.kind === 'bee');
+    for (const b of bees) b.state = 'home';
+    expect(loopsFor(s).some((l) => l.id === 'bee-hum')).toBe(false);
+    bees[0]!.state = 'flying';
+    expect(loopsFor(s)).toContainEqual({ id: 'bee-hum', x: hive.x });
+  });
+
   it('a critter that says a word says it in its own voice, where it stands', () => {
     const s = room();
     const [cue] = cuesFor([at(s, { type: 'said', text: 'babu' })], s);

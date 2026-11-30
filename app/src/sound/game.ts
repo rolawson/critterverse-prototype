@@ -193,6 +193,8 @@ export function livingCues(s: SimState, isNew: (e: LivingHappening) => boolean =
   for (const e of s.garden?.log ?? []) {
     if (s.tick - e.tick > STALE_SEC * TICK_HZ || !isNew(e)) continue;
     if (e.kind === 'melon' && e.what.startsWith('cracked')) out.push({ id: 'melon-crack', group: 'things', x: s.objects.find((o) => o.id === e.id)?.x ?? null, extras: {}, delay: 0 });
+    // (HT slice 4: the warb singing, where it is.)
+    if (e.kind === 'warb' && e.what === 'sang') out.push({ id: 'warb-song', group: 'things', x: s.objects.find((o) => o.id === e.id)?.x ?? null, extras: {}, delay: 0 });
   }
   return out;
 }
@@ -224,6 +226,9 @@ export function loopsFor(s: SimState): RoomLoop[] {
     if (fanTurning(o)) out.push({ id: 'fan-hum', x: o.x, key: `fan-hum:${o.id}` });
     if (o.kind === 'icebox' && o.state === 'on') out.push({ id: 'icebox-hum', x: o.x, key: `icebox-hum:${o.id}` });
   }
+  // (HT slice 4: the bees' hum, at the hive, while any bee is out of it and alive.)
+  const hive = s.objects.find((o) => o.kind === 'hive' && o.present);
+  if (hive && s.objects.some((o) => o.kind === 'bee' && o.present && (o.state === 'flying' || o.state === 'sipping'))) out.push({ id: 'bee-hum', x: hive.x });
   return out;
 }
 

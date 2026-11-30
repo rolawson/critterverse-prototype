@@ -12,21 +12,21 @@
 // splits pale. An animal low on life force moves slower and goes paler; a dead fish floats upside down and fades away in
 // a few sparkles.
 
-import { BoxGeometry, BufferGeometry, Camera, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Camera, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 import type { Material } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SimState } from '../core/index.ts';
-import { APPLE, APPLE_SLOTS, BOWL, BRASSICA, CORN, CORN_SLOTS, DATULIP, GARDEN_THINGS, GOLDFISH, LIVING_KINDS, MELON, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK, TOMATO } from '../core/living/kinds.ts';
+import { APPLE, APPLE_SLOTS, BEE, BOWL, FEEDER_DEF, BRASSICA, CORN, CORN_SLOTS, DATULIP, GARDEN_THINGS, GOLDFISH, LIVING_KINDS, MELON, WARB, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK, TOMATO } from '../core/living/kinds.ts';
 import { nightNow } from '../core/things/fruit.ts';
 import type { PlantKind as RulesPlant } from '../core/living/kinds.ts';
 import type { LivingHappening } from '../core/types.ts';
 import { FISHBOWL } from '../core/hearth.ts';
 import { canPours } from '../core/living/can.ts';
-import { APPLE_TREE, BENCH, inRect } from '../core/garden.ts';
+import { APPLE_TREE, BENCH, FEEDER_SPOT, inRect } from '../core/garden.ts';
 import { PX_PER_UNIT } from '../view/render/stage.ts';
 import { BOWL_INSIDE, animal, bowlStump, bugPeek, bugRock, carried, droopyBug, emptyBowl, fishEgg, flatMound } from '../mock3d/animals.ts';
 import { HEAD_UP, Parts, flies, livePlant, plant as mockPlant, produce, wrap } from '../mock3d/plants.ts';
-import { apple as appleShape, brassicaHead, cornCob, sweetMelon } from '../mock3d/ht-shapes.ts';
+import { FEEDER, HONEY_JAR, apple as appleShape, blurWarb, brassicaHead, cornCob, flutterBee, flyingBee, honeyJar, hoveringWarb, sweetMelon, warbFeeder } from '../mock3d/ht-shapes.ts';
 import { BASKET_FLOOR, GATE_LEAF, POT_SOIL, basket as basketShape, gateLeaf, groundY, pot as potShape, wateringCan } from '../mock3d/garden-things.ts';
 import { FENCE } from '../core/hearth.ts';
 import type { Thing, Thing3D } from './kit3d.ts';
@@ -1487,7 +1487,6 @@ const cobThing = instanced((self, s, o) => {
 });
 
 /** Brassicas whose head was seen hanging on them: back in leaf without it, it was taken (drawn cut) until it flowers. */
-const hadHead = new Set<number>();
 /** Where a brassica's head sits on it (room units over its foot): on its stalk, among its small inner leaves. */
 const HEAD_ON = 2.9;
 
@@ -1499,8 +1498,6 @@ const brassicaPlant = instanced((self, s, o, time) => {
   const through = throughOf(o, BRASSICA);
   const leaves = Math.max(0, Math.min(6, Math.round(o.life?.leaves ?? 0)));
   const head = s.objects.some((h) => h.present && h.kind === 'brassicahead' && h.life?.stem === o.id);
-  if (head) hadHead.add(o.id);
-  if (phase === 'flowering' || phase === 'seed' || phase === 'sprout') hadHead.delete(o.id);
   let stage: string;
   let size = 1;
   if (phase === 'seed') stage = 'seed';
@@ -1510,7 +1507,8 @@ const brassicaPlant = instanced((self, s, o, time) => {
     size = 0.3 + 0.3 * through;
   } else if (phase === 'flowering') stage = `flowering:${leaves}:${Math.max(0, Math.min(4, Math.round(o.life?.flowers ?? 0)))}`;
   else {
-    stage = `${!head && hadHead.has(o.id) ? 'cut' : 'leaves'}:${leaves}:0`;
+    // (HT slice 4: the cut stump is the rules' own, `Life.cut`, kept until its next head, so it stays after a reload.)
+    stage = `${!head && o.life?.cut ? 'cut' : 'leaves'}:${leaves}:0`;
     if (phase === 'leaves') size = 0.8 + 0.2 * through;
   }
   const key = stage === 'seed' ? 'tomato/seed' : `brassica/${stage}`;
@@ -1585,6 +1583,197 @@ const datulipPlant = instanced((self, s, o, time) => {
   wetSoil(g.parent, g.position, o, y);
 });
 
+// ---------- HT slice 4: the bees, the warb, the hive, the honey jar, the nest and the feeder ----------
+
+/**
+ * A flier's wings as a look of their own, and where they join its body (the shape's `wings` node, in the shape's space):
+ * the body is one instanced look without them, the wings another drawn see-through over it, moved by the shape's own
+ * pose (`flutterBee`, `blurWarb`) each picture. All the bees are two draws, the warbs two.
+ */
+const joints = new Map<string, { joint: Matrix4; pose: Object3D; poseWings: Object3D }>();
+function flierParts(kind: 'bee' | 'warb'): { joint: Matrix4; pose: Object3D; poseWings: Object3D } {
+  let j = joints.get(kind);
+  if (!j) {
+    const g = kind === 'bee' ? flyingBee() : hoveringWarb();
+    g.updateMatrixWorld(true);
+    const w = g.getObjectByName('wings')!;
+    const joint = new Matrix4().copy(g.matrixWorld).invert().multiply(w.matrixWorld);
+    // (A posed copy: the shape's own pose function moves its wings and body, and the page reads them back.)
+    j = { joint, pose: g, poseWings: w };
+    joints.set(kind, j);
+  }
+  return j;
+}
+function flierBody(kind: 'bee' | 'warb'): Object3D {
+  const g = kind === 'bee' ? flyingBee() : hoveringWarb();
+  const w = g.getObjectByName('wings');
+  w?.parent?.remove(w);
+  return g;
+}
+function flierWings(kind: 'bee' | 'warb'): Object3D {
+  const w = (kind === 'bee' ? flyingBee() : hoveringWarb()).getObjectByName('wings')!.clone();
+  w.position.set(0, 0, 0);
+  w.rotation.set(0, 0, 0);
+  w.scale.set(1, 1, 1);
+  return w;
+}
+/** The wings drawn see-through, as the shape's clear wings are (a baked look keeps no glass): percent. */
+const WING_SEE = { bee: 55, warb: 50 } as const;
+
+/** Each flier as drawn: its height (room units), eased toward the rules', its heading, and when it was last drawn. */
+const flown = new Map<number, { up: number; heading: number; x: number; z: number; at: number }>();
+const wingM = new Matrix4();
+const bodyM = new Matrix4();
+const tipM = new Matrix4();
+
+/** How big a flier is drawn: its kind's size for its phase (young is smaller), the rules' own. */
+function flierSize(o: Thing, kind: 'bee' | 'warb'): number {
+  const k = kind === 'bee' ? BEE : WARB;
+  return k.phases.find((p) => p.id === (o.life?.phase ?? 'adult'))?.size ?? 1;
+}
+
+/**
+ * A spotted bee or the humming warb, flying where the rules have it and at their height (`Life.up`), turned the way it
+ * goes: flying, its wings beat (a bee's flutter, the warb's blur); sipping at a flower or the feeder, a bee has landed
+ * (wings still), the warb hovers. At home a bee is in the hive (not drawn); the warb sits on its nest, wings folded.
+ * Dead, it lies on the ground, darker.
+ */
+function flier(kind: 'bee' | 'warb'): () => Thing3D {
+  return instanced((self, _s, o, time) => {
+    const g = self.group;
+    const p = g.position;
+    const st = o.state;
+    const dead = st === 'dead' || o.life?.fadesAt !== undefined;
+    let f = flown.get(o.id);
+    const goal = dead ? 0 : (o.life?.up ?? 0);
+    if (!f || time - f.at > 1) flown.set(o.id, (f = { up: goal, heading: turnOf(o.id), x: p.x, z: p.z, at: time }));
+    const dt = Math.max(0, Math.min(0.1, time - f.at));
+    f.up += (goal - f.up) * Math.min(1, dt * 6);
+    const dx = p.x - f.x;
+    const dz = p.z - f.z;
+    if (dx * dx + dz * dz > 1e-6) {
+      const want = Math.atan2(dx, dz);
+      let d = want - f.heading;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      f.heading += d * Math.min(1, dt * 8);
+    }
+    f.x = p.x;
+    f.z = p.z;
+    f.at = time;
+    // (A bee at home is inside the hive: nothing drawn, and next to nothing to tap.)
+    if (kind === 'bee' && (st === 'home' || st === 'asleep') && !dead) {
+      self.top = 0.01;
+      self.half = 0.01;
+      self.lift = 0;
+      return;
+    }
+    const size = flierSize(o, kind);
+    const y = dead ? ground(o) : f.up * RU;
+    const flying = !dead && (st === 'flying' || (kind === 'warb' && st === 'sipping'));
+    const parts = flierParts(kind);
+    // (The shape's own pose, read back: the wings' turn and squash, and the warb's small bob.)
+    if (kind === 'bee') flutterBee(parts.pose as Group, time, flying, o.id);
+    else blurWarb(parts.pose as Group, time, flying, o.id);
+    const bob = parts.pose.children[0]?.position.y ?? 0;
+    bodyM.copy(at(p.x, p.y + y + bob * size, p.z, f.heading, size));
+    if (dead) bodyM.multiply(tipM.makeRotationZ(1.35));
+    const l = put(g.parent, `${kind}/body`, () => flierBody(kind), bodyM, dead ? darker(0.55) : undefined);
+    if (!dead) {
+      parts.poseWings.updateMatrix();
+      wingM.copy(bodyM).multiply(parts.joint).multiply(parts.poseWings.matrix.clone().setPosition(0, 0, 0));
+      put(g.parent, `${kind}/wings~a${WING_SEE[kind]}`, () => flierWings(kind), wingM);
+    }
+    self.lift = y;
+    self.top = l.top * size;
+    self.half = Math.max(0.35, l.half * size);
+  });
+}
+
+/** The hive on its stool (its door's height is the rules' `HIVE_DOOR_UP`, where the bees go in). */
+const hiveThing = instanced((self, _s, o) => {
+  const g = self.group;
+  const y = ground(o);
+  const l = put(g.parent, 'hive', () => animal('hive'), at(g.position.x, g.position.y + y, g.position.z, 0, 1));
+  self.top = l.top + y;
+  self.half = l.half * 0.8;
+});
+
+/**
+ * The honey jar: its honeys (the rules' `garden.jar.honeys`, 0 to `HONEY_JAR.most`) a sixth higher each, clear glass when
+ * empty (mock3d/ht-shapes.ts `honeyJar`). Its own meshes, not baked: the glass is see-through. Carried as any thing.
+ */
+const honeyJarThing = (): Thing3D => {
+  const group = new Group();
+  const shown = new Map<number, Object3D>();
+  return {
+    group,
+    top: HONEY_JAR.high * RU,
+    half: HONEY_JAR.wide * RU,
+    update(s) {
+      const n = Math.max(0, Math.min(HONEY_JAR.most, Math.round(s.garden?.jar?.honeys ?? 0)));
+      if (!shown.has(n)) {
+        const j = honeyJar(n);
+        group.add(j);
+        shown.set(n, j);
+      }
+      for (const [k, j] of shown) j.visible = k === n;
+    },
+    dispose() {},
+  };
+};
+
+/** The feeder's post: the fence's posts are lower than its hook, so it stands on one of its own (dark wood, as theirs). */
+const POST_WOOD = '#5b4a3c';
+/**
+ * The warb feeder on its post by the fence, hung from its hook `FEEDER_SPOT.hook` up: empty (clear), food turning in it
+ * (matte lumps), or nectar, its level by the sips left (`level`, in quarters, glossy amber: higher is more). Its own meshes:
+ * the bottle is glass.
+ */
+const feederThing = (): Thing3D => {
+  const group = new Group();
+  const hook = FEEDER_SPOT.hook;
+  const post = new Mesh(new CylinderGeometry(0.55, 0.7, hook + 1.6, 7), new MeshStandardMaterial({ color: POST_WOOD, roughness: 0.9 }));
+  post.position.set(-(FEEDER.arm + 0.5) * RU, ((hook + 1.6) / 2) * RU, 0);
+  post.scale.setScalar(RU);
+  post.castShadow = true;
+  group.add(post);
+  const shown = new Map<string, Object3D>();
+  const self: Thing3D & { lift: number } = {
+    group,
+    top: (FEEDER.drop + 1.2) * RU,
+    half: 2.6 * RU,
+    lift: (hook - FEEDER.drop - 0.6) * RU,
+    update(s) {
+      const fd = s.garden?.feeder;
+      const state = fd?.state ?? 'empty';
+      const level = state === 'nectar' ? Math.max(1, Math.min(4, Math.round(((fd?.sips ?? 0) / FEEDER_DEF.mostSips) * 4))) : 0;
+      const key = `${state}/${level}`;
+      if (!shown.has(key)) {
+        const f = warbFeeder(state, level / 4);
+        f.position.y = hook * RU;
+        group.add(f);
+        shown.set(key, f);
+      }
+      for (const [k, f] of shown) f.visible = k === key;
+    },
+    dispose() {
+      post.geometry.dispose();
+      (post.material as Material).dispose();
+    },
+  };
+  return self;
+};
+
+/**
+ * HT slice 4: the warb's nest on top of the apple tree, with the eggs the rules have in it (`garden.nest.eggs`, 0 to 3). Not
+ * a thing: room3d.ts calls this each picture with where the rules have it (units here).
+ */
+export function showNest(parent: Object3D, x: number, y: number, z: number, eggs: number): void {
+  const n = Math.max(0, Math.min(3, eggs));
+  put(parent, `nest/e${n}`, () => animal('nest', { eggs: n }), at(x, y, z, 0, 1));
+}
+
 /**
  * HT slice 2: what happened to living things since the last picture (the rules' `garden.log`, newest last). An apple that
  * fell starts its drop here; room3d.ts takes the rest (a melon cracking). The first look at a room takes nothing as new.
@@ -1630,10 +1819,15 @@ export const GARDEN_SHAPES: Record<string, () => Thing3D> = {
   brassica: brassicaPlant,
   brassicahead: brassicaHeadThing,
   datulip: datulipPlant,
+  bee: flier('bee'),
+  warb: flier('warb'),
+  hive: hiveThing,
+  honeyjar: honeyJarThing,
+  feeder: feederThing,
 };
 
 /** The kinds that are living things or what they give: they stand where the rules put them, never stepped aside. */
-export const LIVING_SHAPES = new Set(['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'egg', 'goldfish', 'shufflebug', 'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose', 'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip']);
+export const LIVING_SHAPES = new Set(['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'egg', 'goldfish', 'shufflebug', 'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose', 'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip', 'bee', 'warb', 'hive', 'feeder']);
 
 // ---------- The fishbowl (not a thing: the Hearth's own, its water the rules') ----------
 

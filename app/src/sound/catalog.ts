@@ -25,6 +25,8 @@ export const CATALOG: SoundDef[] = [
   { id: 'gong', family: 'action', pic: 'gong', label: 'Gong', loop: false, versions: ['warm bong', 'temple gong', 'singing bowl'], uses: [] },
   // (HT slice 2, 11/30: a whole sweet melon cracking open where it lands; soft and quiet to start.)
   { id: 'melon-crack', family: 'action', pic: 'fruit-ripe', label: 'Melon cracks', loop: false, versions: ['soft crack', 'split and settle', 'juicy thud'], uses: [] },
+  // (HT slice 4, 11/30: the humming warb singing, from the Garden's log; soft and quiet to start. No warb picture yet.)
+  { id: 'warb-song', family: 'action', pic: 'icon-music', label: 'Warb sings', loop: false, versions: ['three chirps', 'a trill', 'soft whistle'], uses: [] },
   { id: 'drink', family: 'action', pic: 'urn-full', label: 'Drinks from the urn', loop: false, versions: ['gulps', 'lapping', 'a sip'], uses: [] },
 
   // --- What a thing gives off all the time.
@@ -33,6 +35,8 @@ export const CATALOG: SoundDef[] = [
   { id: 'fire', family: 'ambient', pic: 'torch-lit', label: 'Fire', loop: true, versions: ['crackling', 'low roar', 'embers'], uses: [] },
   { id: 'cauldron', family: 'ambient', pic: 'cauldron-lit', label: 'Cauldron bubbling', loop: true, versions: ['simmer', 'slow blub', 'soft boil'], uses: [] },
   { id: 'fan-hum', family: 'ambient', pic: 'fan-on', label: 'Fan bot humming', loop: true, versions: ['soft hum', 'breeze', 'purr'], uses: [] },
+  // (HT slice 4, 11/30: the bees by the hive while any are out; soft and quiet to start. No bee picture yet: a flower.)
+  { id: 'bee-hum', family: 'ambient', pic: 'flower', label: 'Bees humming', loop: true, versions: ['soft buzz', 'drowsy drone', 'one passing'], uses: [] },
   { id: 'icebox-hum', family: 'ambient', pic: 'icebox-on', label: 'Ice box humming', loop: true, versions: ['low hum', 'hum and ticks', 'deep drone'], uses: [] },
 
   // --- A thing landing: made from what it is made of and how hard it landed.
