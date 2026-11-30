@@ -3901,6 +3901,6 @@ No hungry deaths anywhere; hungry is never low (above 0.7). Only the Hearth star
 - balance: `heat.cauldronBurnSec` is a time, not a feeling.
 
 ### Open for Rob
-- Lifted off the fire ring, the pot keeps its fire (the fire is the cauldron's). Should taking it off the ring put the fire out?
+- ~~Lifted off the fire ring, the pot keeps its fire.~~ Rob, 11/29: "Yes, put it out". Where there is a fire ring (a solid that holds the cauldron), the pot's fire goes out as it leaves the ring (`why: 'lifted off'`, a wisp of smoke on the page), and off the ring a lit torch can't light it (`things/fire.ts` `onItsFire`; test in `gfc.test.ts`). Balance unchanged (nobody in the measure moves the pot): Hearth 0/0, Hearth pair 1/1 (lonely), full room 0/0.
 - A critter never carries the torch (only nudges it), so in practice Rob carries it to the cauldron.
 - The new Hearth's pot starts tepid with its fire lit, and is hot in about 30 s.

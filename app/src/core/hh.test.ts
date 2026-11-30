@@ -3,7 +3,7 @@
 // the walked way up to it; solid pieces of the room are walked round; the place seams (zones, sky, exits) are data; and
 // every working pair that works by distance in the roaming room works here.
 
-import { fireLeft, putOutCauldron } from './things/fire.ts';
+import { putOutCauldron } from './things/fire.ts';
 import { describe, expect, it } from 'vitest';
 import { beginAction } from './action.ts';
 import { BOREDOM, FEAR, PAIN, TIREDNESS } from './base.ts';
@@ -421,11 +421,9 @@ describe('HH: the working pairs work by distance in the Hearth', () => {
     step(s, [{ type: 'move', id: pot.id, x: COURT.cx + 30, z: COURT.cz + 10 }]);
     expect(inAnySolid(solids, pot.x, pot.z!)).toBe(false);
     expect(torchNear(s, pot)).toBe(false);
-    // (GF, Rob 11/29: its fire burns on its own now, so away from the torch it stays lit, burning down; doused, it is out.)
+    // (GF, Rob 11/29: "Yes, put it out": lifted off the fire ring, its fire goes out.)
     for (let i = 0; i < ticks(5); i++) step(s, []);
-    expect(pot.state).toBe('lit');
-    expect(fireLeft(s, pot)).toBeLessThan(1);
-    putOutCauldron(s, pot, 'doused', []);
+    expect(pot.state).toBe('out');
     pot.warmth = 0.5;
     const cold = pot.warmth ?? 0;
     // (Held over the ring and let go on its edge: it goes to the fire's middle, as at setup, and lights again.)

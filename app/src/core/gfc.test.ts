@@ -821,6 +821,29 @@ describe('GF: the cauldron\'s fire burns on its own (Rob 11/29: "it should light
     expect(pot.state).toBe('lit');
   });
 
+  it('lifted off the fire ring, it goes out (why: lifted off); off the ring a lit torch can\'t light it; back on, it can (Rob 11/29: "Yes, put it out")', () => {
+    const s = quick(600);
+    const pot = thing(s, 'cauldron');
+    const home = { x: pot.x, z: pot.z! };
+    // (It goes out the moment it leaves the ring, as you lift it.)
+    const ev = [...cmd(s, { type: 'hold', id: pot.id, x: home.x + 30, z: home.z + 10 }), ...cmd(s, { type: 'move', id: pot.id, x: home.x + 30, z: home.z + 10 }), ...run(s, 1)];
+    expect(pot.state).toBe('out');
+    expect(fires(ev)).toEqual([expect.objectContaining({ lit: false, why: 'lifted off' })]);
+    const torch = thing(s, 'torch');
+    setState(torch, 'lit');
+    cmd(s, { type: 'move', id: torch.id, x: pot.x + 11, z: pot.z!, onto: FLOOR });
+    run(s, 1);
+    expect(pot.state).toBe('out');
+    // (Back on the ring, the lit torch brought near it there lights it.)
+    cmd(s, { type: 'hold', id: pot.id, x: home.x, z: home.z });
+    cmd(s, { type: 'move', id: pot.id, x: home.x, z: home.z });
+    run(s, 1);
+    cmd(s, { type: 'move', id: torch.id, x: home.x + 11, z: home.z, onto: FLOOR });
+    run(s, 1);
+    expect([pot.x, pot.z]).toEqual([home.x, home.z]);
+    expect(pot.state).toBe('lit');
+  });
+
   it('an old Hearth: the torch at either old post moves to the stone, one carried elsewhere stays; a lit cauldron gets a full fire', () => {
     for (const post of OLD_TORCH_POSTS) {
       const s = hearth();

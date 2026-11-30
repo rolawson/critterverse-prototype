@@ -1084,7 +1084,7 @@ type SimEventOf =
    * A fire came or went (H1): the lit torch lit a candle or the cauldron close by, or a fire went out. `why` (GF, Rob
    * 11/29), for the cauldron's fire going out: it burnt down, a pour doused it, or the fan's wind blew it out.
    */
-  | { type: 'fire'; tick: number; kind: KindName; lit: boolean; why?: 'burnt out' | 'doused' | 'blown out' }
+  | { type: 'fire'; tick: number; kind: KindName; lit: boolean; why?: 'burnt out' | 'doused' | 'blown out' | 'lifted off' }
   /** The cauldron filled the bowl beside it (H1, TE8): hot soup while it is lit, cold while it is not. */
   | { type: 'filled'; tick: number; kind: KindName; hot: boolean; /** (11/22) How warm the soup is: from a cooling cauldron, tepid. */ temp?: number }
   /** It went up the ladder onto the high shelf, or down it to the floor (R1). */

@@ -17,7 +17,8 @@ import type { SimEvent, SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
 import { secToTicks } from '../base.ts';
 import { MIDDLE, cauldronSoup, cauldronWarmth, potRest } from '../heat.ts';
-import { setState, worldGenome } from '../room.ts';
+import { setState, solidsOf, worldGenome } from '../room.ts';
+import { holderAt } from '../solids.ts';
 import { catchEye } from '../sight.ts';
 import { fanBlowsOn, fanOf, fanTurning } from './fan.ts';
 
@@ -53,8 +54,19 @@ export function lightCauldron(s: SimState, o: WorldObject): void {
   o.burnsOutAt = s.tick + secToTicks(worldGenome(s).heat.cauldronBurnSec);
 }
 
-/** The cauldron's fire goes out (GF): it burnt down, a pour doused it, or the fan's wind blew it out. */
-export function putOutCauldron(s: SimState, o: WorldObject, why: 'burnt out' | 'doused' | 'blown out', ev: SimEvent[]): void {
+/**
+ * Does the cauldron stand on its fire (GF, Rob 11/29, asked whether lifting the pot off the ring should put its fire out:
+ * "Yes, put it out")? In a room with a fire ring (a solid piece that holds the cauldron), only while it stands in the ring;
+ * in a room with none, its fire is wherever it stands, as before.
+ */
+export function onItsFire(s: SimState, o: WorldObject): boolean {
+  const solids = solidsOf(s) ?? [];
+  if (!solids.some((p) => p.shape === 'round' && p.holds?.includes('cauldron'))) return true;
+  return !!holderAt(solids, 'cauldron', o.x, o.z ?? 0);
+}
+
+/** The cauldron's fire goes out (GF): it burnt down, a pour doused it, the fan's wind blew it out, or it was lifted off the ring. */
+export function putOutCauldron(s: SimState, o: WorldObject, why: 'burnt out' | 'doused' | 'blown out' | 'lifted off', ev: SimEvent[]): void {
   if (o.state !== 'lit') return;
   setState(o, 'out');
   delete o.burnsOutAt;
@@ -89,11 +101,14 @@ export function tickFire(s: SimState, ev: SimEvent[]): void {
       // goes; the turning fan's wind blows it out, and it can't be lit under it.)
       const near = torchNear(s, o);
       const blown = fanBlowsOn(s, o);
+      // (Lifted off the fire ring, its fire goes out, and off it a torch can't light it: Rob, 11/29, "Yes, put it out".)
+      const onFire = onItsFire(s, o);
+      if (o.state === 'lit' && !onFire) putOutCauldron(s, o, 'lifted off', ev);
       // (A fire lit before it burnt down, in a save from before GF, is full.)
       if (o.state === 'lit' && (near || typeof o.burnsOutAt !== 'number')) lightCauldron(s, o);
       if (o.state === 'lit' && fireLeft(s, o) <= 0) putOutCauldron(s, o, 'burnt out', ev);
       if (o.state === 'lit' && blown) putOutCauldron(s, o, 'blown out', ev);
-      if (near && !o.byFire && !blown && o.state !== 'lit') {
+      if (near && !o.byFire && !blown && onFire && o.state !== 'lit') {
         lightCauldron(s, o);
         ev.push({ type: 'fire', tick: s.tick, kind: o.kind, lit: true });
       }
