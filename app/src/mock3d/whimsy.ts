@@ -81,7 +81,10 @@ function buildStool(seed: number): Group {
     p.add(ball(1, 8, 5), pale, along(at, nrm, [s, 0.3, s]));
   }
   if (r() > 0.5) p.add(ball(0.32, 7, 4), pale, tf(0, tall - 0.02, 0, 0, 0, 0, [1, 0.35, 1]));
-  return p.group();
+  // (HT: where a critter sits, the cap's top, for ht-shapes.ts stoolSeat.)
+  const g = p.group();
+  g.userData.seat = tall;
+  return g;
 }
 
 // ---------- Jar lanterns ----------

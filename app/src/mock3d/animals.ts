@@ -185,9 +185,15 @@ function bugegg(): Group {
 
 // ---------- Bee and hive ----------
 
-/** A spotted bee, about 2.5 (bigger than life so it reads): a round fuzzy golden body with dark spots, clear wings. */
-function bee(): Group {
+/**
+ * A spotted bee, about 2.5 (bigger than life so it reads): a round fuzzy golden body with dark spots (never stripes), clear
+ * wings. HT: `split` puts the wings in their own group, named 'wings', its origin where they join the back (1.85 up), so
+ * the page can flutter them (beeWings in ht-shapes.ts); unsplit, it is one shape as before.
+ */
+function bee(split = false): Group {
   const p = new Parts();
+  const w = split ? new Parts() : p;
+  const WY = split ? 1.85 : 0;
   const dark = mat('#3a2a1c', 0.8);
   p.add(lumpy(ball(1, 14, 10), 0.035, 18), mat('#f1c344', 1), tf(0, 1.0, 0, 0, 0, 0, [1.0, 0.95, 1.15]));
   const spots: [number, number][] = [[0.6, 0.5], [2.0, 0.65], [-0.9, 0.55], [Math.PI / 2, 0.95], [2.6, 0.25], [-2.3, 0.35]];
@@ -201,10 +207,17 @@ function bee(): Group {
     p.add(tube([[s * 0.15, 1.55, 1.45], [s * 0.35, 2.05, 1.75], [s * 0.5, 2.2, 2.05]], 0.05, 0.04, 4), dark);
     p.add(ball(0.09, 6, 4), dark, tf(s * 0.5, 2.2, 2.05));
     // Wings: small clear ovals lifted off its back.
-    p.add(petal(1.5, 1.0, 0.05), mat('#f3f8fb', 0.2, { two: true, clear: 0.45 }), mul(tf(s * 0.3, 1.85, -0.1), tf(0, 0, 0, -0.4, 0, -s * 0.9)));
+    w.add(petal(1.5, 1.0, 0.05), mat('#f3f8fb', 0.2, { two: true, clear: 0.45 }), mul(tf(s * 0.3, 1.85 - WY, -0.1), tf(0, 0, 0, -0.4, 0, -s * 0.9)));
   }
   p.add(new ConeGeometry(0.12, 0.35, 6), dark, tf(0, 0.9, -1.2, -Math.PI / 2));
-  return p.group();
+  const g = p.group();
+  if (split) {
+    const wings = w.group();
+    wings.name = 'wings';
+    wings.position.y = WY;
+    g.add(wings);
+  }
+  return g;
 }
 
 /** A rounded straw hive, about 10 tall, on a three-legged stool 7 high (the stool is part of the shape). */
@@ -234,9 +247,15 @@ function hive(): Group {
 
 // ---------- Humming warb and nest ----------
 
-/** A small golden bird, about 4, hovering: a long thin beak and quick, blurred wings. */
-function warb(): Group {
+/**
+ * A small golden bird, about 4, hovering: a long thin beak and quick, blurred wings. HT: `split` puts the blurred wings in
+ * their own group, 'wings', its origin at the shoulders (1.9 up), so the page can make the blur shimmer (warbWings in
+ * ht-shapes.ts).
+ */
+function warb(split = false): Group {
   const p = new Parts();
+  const w = split ? new Parts() : p;
+  const WY = split ? 1.9 : 0;
   const gold = mat('#e9b83c', 0.55);
   p.add(ball(1, 12, 9), gold, tf(0, 1.5, 0, -0.25, 0, 0, [0.85, 0.85, 1.25]));
   p.add(ball(1, 10, 7), mat('#f6dc8e', 0.6), tf(0, 1.25, 0.25, -0.25, 0, 0, [0.62, 0.62, 0.95]));
@@ -246,15 +265,22 @@ function warb(): Group {
   for (const s of [-1, 1]) {
     p.add(ball(0.12, 6, 4), mat('#2a2320', 0.3), tf(s * 0.48, 2.5, 1.35));
     // Wings beating too fast to see: two soft see-through fans lifted high.
-    p.add(petal(1.8, 1.0, 0.1), blur, mul(tf(s * 0.55, 1.95, 0.1), tf(0, 0, 0, -0.35, 0, -s * 0.55)));
-    p.add(petal(1.5, 0.85, 0.1), blur, mul(tf(s * 0.55, 1.85, 0.0), tf(0, 0, 0, -0.35, 0, -s * 1.15)));
+    w.add(petal(1.8, 1.0, 0.1), blur, mul(tf(s * 0.55, 1.95 - WY, 0.1), tf(0, 0, 0, -0.35, 0, -s * 0.55)));
+    w.add(petal(1.5, 0.85, 0.1), blur, mul(tf(s * 0.55, 1.85 - WY, 0.0), tf(0, 0, 0, -0.35, 0, -s * 1.15)));
   }
   p.add(petal(1.4, 0.9, 0.1), mat('#c99a32', 0.6, { two: true }), mul(tf(0, 1.1, -1.0), tf(0, 0, 0, -2.3)));
-  return p.group();
+  const g = p.group();
+  if (split) {
+    const wings = w.group();
+    wings.name = 'wings';
+    wings.position.y = WY;
+    g.add(wings);
+  }
+  return g;
 }
 
-/** A woven nest about 6 across, with two pale eggs in it. */
-function nest(): Group {
+/** A woven nest about 6 across, with pale eggs in it: two unless `eggs` says (HT: 0 to 3). */
+function nest(eggs = 2): Group {
   const p = new Parts();
   const twig = mat('#9a7550', 1);
   const twigLight = mat('#b8936a', 1);
@@ -276,8 +302,13 @@ function nest(): Group {
     p.add(tube(pts, 0.11, 0.09, 4, 12), i % 2 ? twigLight : twigDark);
   }
   const egg = bend(ball(1, 10, 8), (q) => q.set(q.x * (1 - 0.1 * q.y), q.y, q.z * (1 - 0.1 * q.y)));
-  p.add(egg, mat('#e9efe8', 0.3), tf(-0.55, 1.55, 0.1, 0.3, 0, 1.2, [0.55, 0.75, 0.55]));
-  p.add(egg, mat('#e9efe8', 0.3), tf(0.6, 1.5, -0.2, -0.2, 0.5, -1.3, [0.55, 0.75, 0.55]));
+  // (Two lie as they always have; a third tucks in at the front; one alone lies in the middle.)
+  const spots = eggs === 1 ? [tf(0, 1.5, 0, 0.3, 0, 1.2, [0.55, 0.75, 0.55])] : [
+    tf(-0.55, 1.55, 0.1, 0.3, 0, 1.2, [0.55, 0.75, 0.55]),
+    tf(0.6, 1.5, -0.2, -0.2, 0.5, -1.3, [0.55, 0.75, 0.55]),
+    tf(0.1, 1.5, 0.85, 1.2, 0.2, 0.2, [0.55, 0.75, 0.55]),
+  ].slice(0, Math.max(0, Math.min(3, eggs)));
+  for (const at of spots) p.add(egg, mat('#e9efe8', 0.3), at);
   return p.group();
 }
 
@@ -285,7 +316,7 @@ function nest(): Group {
 
 const pool = new Map<string, Group>();
 
-function build(kind: AnimalKind, fish: number, carrying: boolean): Group {
+function build(kind: AnimalKind, fish: number, carrying: boolean, eggs = 2): Group {
   switch (kind) {
     case 'goldfish': {
       const p = new Parts();
@@ -307,18 +338,20 @@ function build(kind: AnimalKind, fish: number, carrying: boolean): Group {
     case 'warb':
       return warb();
     case 'nest':
-      return nest();
+      return nest(eggs);
   }
 }
 
 /** An animal or its home, its foot (or base) at the group's origin, facing +z. Options: how many fish in the bowl, what a bug carries. */
-export function animal(kind: AnimalKind, opts: { fish?: number; carrying?: boolean; seed?: number } = {}): Group {
+export function animal(kind: AnimalKind, opts: { fish?: number; carrying?: boolean; seed?: number; eggs?: number } = {}): Group {
   const fish = kind === 'fishbowl' ? Math.min(2, Math.max(0, Math.round(opts.fish ?? 0))) : 0;
   const carrying = kind === 'shufflebug' && !!opts.carrying;
-  const key = `${kind}/${fish}/${carrying ? 1 : 0}`;
+  // (HT: a nest's eggs, 0 to 3; two unless asked, as it always was.)
+  const eggs = kind === 'nest' ? Math.min(3, Math.max(0, Math.round(opts.eggs ?? 2))) : 2;
+  const key = `${kind}/${fish}/${carrying ? 1 : 0}${eggs === 2 ? '' : `/e${eggs}`}`;
   let base = pool.get(key);
   if (!base) {
-    base = wrap(build(kind, fish, carrying));
+    base = wrap(build(kind, fish, carrying, eggs));
     pool.set(key, base);
   }
   // (Only living things vary a little in size; the caller turns them.)
@@ -372,4 +405,15 @@ export function carried(kind: 'tomato' | 'seed'): Group {
     p.add(lathe([[0.3, 0], [0.15, 0.15], [0, 0.18]], 6), mat('#477236', 0.8), tf(0, 0.75, 0));
   } else p.add(ball(0.6, 8, 6), mat('#4a3324', 0.8), tf(0, 0, 0, 0, 0, 0, [0.8, 0.5, 1.3]));
   return wrap(p.group());
+}
+
+/** HT: the bee and the warb with their wings in a group of their own, 'wings', for flight (ht-shapes.ts beeWings, warbWings). */
+export function flier(kind: 'bee' | 'warb', seed = 0): Group {
+  const key = `${kind}/split`;
+  let base = pool.get(key);
+  if (!base) {
+    base = wrap(kind === 'bee' ? bee(true) : warb(true));
+    pool.set(key, base);
+  }
+  return vary(base, seed, 0, 0.06);
 }
