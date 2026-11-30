@@ -16,13 +16,16 @@ import { BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute,
 import type { Material } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SimState } from '../core/index.ts';
-import { BOWL, GARDEN_THINGS, GOLDFISH, LIVING_KINDS, SHUFFLEBUG, SHUFFLEBUG_ROCK, TOMATO } from '../core/living/kinds.ts';
+import { APPLE, APPLE_SLOTS, BOWL, GARDEN_THINGS, GOLDFISH, LIVING_KINDS, MELON, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK, TOMATO } from '../core/living/kinds.ts';
+import type { PlantKind as RulesPlant } from '../core/living/kinds.ts';
+import type { LivingHappening } from '../core/types.ts';
 import { FISHBOWL } from '../core/hearth.ts';
 import { canPours } from '../core/living/can.ts';
-import { BENCH, inRect } from '../core/garden.ts';
+import { APPLE_TREE, BENCH, inRect } from '../core/garden.ts';
 import { PX_PER_UNIT } from '../view/render/stage.ts';
 import { BOWL_INSIDE, animal, bowlStump, bugPeek, bugRock, carried, droopyBug, emptyBowl, fishEgg, flatMound } from '../mock3d/animals.ts';
-import { HEAD_UP, livePlant, produce } from '../mock3d/plants.ts';
+import { HEAD_UP, Parts, flies, livePlant, plant as mockPlant, produce, wrap } from '../mock3d/plants.ts';
+import { apple as appleShape, sweetMelon } from '../mock3d/ht-shapes.ts';
 import { BASKET_FLOOR, GATE_LEAF, POT_SOIL, basket as basketShape, gateLeaf, groundY, pot as potShape, wateringCan } from '../mock3d/garden-things.ts';
 import { FENCE } from '../core/hearth.ts';
 import type { Thing, Thing3D } from './kit3d.ts';
@@ -1090,7 +1093,7 @@ const basket = (): Thing3D => {
   return self;
 };
 
-/** A pot: empty soil, or a picked dayflower standing in it. */
+/** A pot: empty soil, or a picked dayflower or (HT slice 2) a picked rose standing in it. */
 const pot = (): Thing3D => {
   const group = new Group();
   const body = ownMesh('pot', () => potShape(), 0.9);
@@ -1108,9 +1111,13 @@ const pot = (): Thing3D => {
       body.mesh.position.y = onBench ? 0 : y;
       group.position.y += onBench ? y : 0;
       const flower = o.state === 'flower';
+      // (HT slice 2: a picked rose put in it, standing in its soil; it keeps there.)
+      const rose = o.state === 'rose';
       const p = group.position;
-      if (flower) put(group.parent, 'picked/bloom', () => produce('dayflower', 'picked'), at(p.x, p.y + (onBench ? 0 : y) + POT_SOIL * RU, p.z, 0, 1));
-      self.top = body.look.top + (onBench ? 0 : y) + (flower ? 6 * RU : 0);
+      const soilY = p.y + (onBench ? 0 : y) + POT_SOIL * RU;
+      if (flower) put(group.parent, 'picked/bloom', () => produce('dayflower', 'picked'), at(p.x, soilY, p.z, 0, 1));
+      if (rose) put(group.parent, 'picked/rose', () => produce('rose', 'picked', 0), at(p.x, soilY - 0.2 * RU, p.z, 0, 1));
+      self.top = body.look.top + (onBench ? 0 : y) + (flower || rose ? 6 * RU : 0);
     },
     dispose() {
       body.material.dispose();
@@ -1118,6 +1125,261 @@ const pot = (): Thing3D => {
   };
   return self;
 };
+
+// ---------- HT slice 2: the sweet melon, the apples, the rose bush and the rose ----------
+
+/** How far through its phase a plant is, 0 to 1 (a phase that lasts for ever: 0). */
+function throughOf(o: Thing, kind: RulesPlant): number {
+  const l = o.life;
+  const ph = kind.phases.find((p) => p.id === (l?.phase ?? o.state));
+  return ph && ph.sec > 0 && l ? Math.min(1, l.sec / ph.sec) : 0;
+}
+/** How far through its first (unripe) phase a fruit is, 0 to 1. */
+function unripeThrough(o: Thing, kind: RulesPlant): number {
+  const sec = kind.fruit?.phases[0]?.sec ?? 1;
+  return o.life ? Math.min(1, o.life.sec / Math.max(1, sec)) : 1;
+}
+const shade = new Color();
+/** A look drawn darker (lightness, never a new colour): `k` of its own. */
+const darker = (k: number): Color => shade.setRGB(k, k, k);
+
+/** A planted seed of a kind with no seed look of its own: the tomato's (a seed in a little mound of its bed's soil). */
+const plantedSeed = (): Object3D => livePlant('tomato', 'seed');
+
+/** The melon's vine: a seed, then a sprout growing into the vine, which it stays (its melon is a thing of its own). */
+const melonVine = instanced((self, _s, o, time) => {
+  const g = self.group;
+  const y = ground(o);
+  const phase = o.life?.phase ?? o.state;
+  const through = throughOf(o, MELON);
+  const seedNow = phase === 'seed';
+  const size = seedNow ? 1 : phase === 'sprout' ? 0.35 + 0.35 * through : phase === 'vine' ? 0.85 + 0.15 * through : 1;
+  const l = put(g.parent, seedNow ? 'tomato/seed' : 'melon/vine', seedNow ? plantedSeed : () => mockPlant('melon', 'vine'), perked(at(g.position.x, g.position.y + y, g.position.z, turnOf(o.id) * 0.3, size), perkOf(o.id, time)));
+  self.top = l.top * size + y;
+  self.half = Math.min(2, l.half * size * 0.7);
+  wetSoil(g.parent, g.position, o, y);
+});
+
+/** The melon's look now: small and hard, big and whole, cracked into wedges (as many whole as eats left), past it. */
+function melonLook(o: Thing): { key: string; build: () => Object3D; size: number; tint?: Color } {
+  const phase = o.life?.phase ?? o.state;
+  const left = Math.max(0, Math.min(3, Math.round(o.life?.left ?? 3))) as 0 | 1 | 2 | 3;
+  // Unripe: the whole melon small (it swells as it goes), faceted, matte and darker.
+  if (phase === 'unripe') return { key: 'melon/small/unripe', build: () => sweetMelon('whole'), size: 0.42 + 0.18 * unripeThrough(o, MELON), tint: darker(0.82) };
+  if (phase === 'ripe') return { key: 'melon/whole/ripe', build: () => sweetMelon('whole'), size: 1 };
+  if (phase === 'cracked') return { key: `melon/${left}/ripe`, build: () => sweetMelon(left), size: 1 };
+  // Overripe as the tomato: slumped, dull, darker, flies over it. Rotten: smaller still and darker.
+  const past = (): Object3D => {
+    const g = new Group();
+    const m = sweetMelon(left);
+    m.scale.y = 0.78;
+    g.add(m);
+    const p = new Parts();
+    flies(p, 0, 2.6, 0, 2.2);
+    g.add(wrap(p.group()));
+    return g;
+  };
+  if (phase === 'overripe') return { key: `melon/${left}/overripe`, build: past, size: 1, tint: darker(0.68) };
+  return { key: `melon/${left}/rotten`, build: past, size: ROTTEN_SIZE, tint: darker(0.5) };
+}
+
+/** A sweet melon: on the ground by its vine, picked, carried or cracked open where it landed. */
+const melonFruit = instanced((self, _s, o) => {
+  const g = self.group;
+  const m = melonLook(o);
+  const y = ground(o);
+  const l = put(g.parent, m.key, m.build, at(g.position.x, g.position.y + y, g.position.z, turnOf(o.id), m.size), m.tint);
+  self.lift = 0;
+  self.top = l.top * m.size + y;
+  self.half = Math.max(0.4, l.half * m.size * 0.8);
+});
+
+/**
+ * The apple tree's spots, as drawn (room units round its foot): the rules' own (`APPLE_SLOTS`). A high one that falls
+ * inside the crown is drawn out on the crown's surface in the same direction (the crown is about `APPLE_TREE.canopy`
+ * round `canopyY`), so it shows; the low ones, under the crown, hang where the rules have them, on a stalk up into it.
+ */
+const CROWN_UP = 0.9;
+const APPLE_DRAWN = APPLE_SLOTS.map((slot) => {
+  const cy = APPLE_TREE.canopyY;
+  const rx = APPLE_TREE.canopy;
+  const ry = APPLE_TREE.canopy * CROWN_UP;
+  const n = Math.hypot(slot.dx / rx, (slot.up - cy) / ry, slot.dz / rx);
+  const low = slot.up <= (APPLE.fruit?.reachUp ?? 0);
+  if (low || n >= 1 || n === 0) return { dx: slot.dx, dz: slot.dz, up: slot.up, low };
+  const k = 1.03 / n;
+  return { dx: slot.dx * k, dz: slot.dz * k, up: cy + (slot.up - cy) * k, low };
+});
+/** How high the crown's underside is this far out from the trunk (room units). */
+function crownUnder(d: number): number {
+  const rx = APPLE_TREE.canopy;
+  return APPLE_TREE.canopyY - APPLE_TREE.canopy * CROWN_UP * Math.sqrt(Math.max(0, 1 - (d / rx) ** 2));
+}
+/** An apple's middle is this far over its foot (room units): the rules' `up` is its middle. */
+const APPLE_MID = 1.4;
+/** How long a falling apple takes to reach the ground (seconds): a short drop. */
+const FALL_SEC = 0.45;
+/** Each apple on the tree, where it was last drawn (units, its foot, and aside from its rules spot): a fall starts there. */
+const onTree = new Map<number, { y: number; ax: number; az: number }>();
+/** Apples falling now: from where, and when they let go (page seconds). */
+const falling = new Map<number, { y: number; ax: number; az: number; at: number }>();
+/** The rules said this apple fell from its tree (garden.log): it drops from where it hung. */
+function noteFall(id: number, time: number): void {
+  const from = onTree.get(id);
+  if (from) falling.set(id, { ...from, at: time });
+  onTree.delete(id);
+}
+function stalkShape(): Object3D {
+  const geo = new BoxGeometry(0.18 * RU, 1, 0.18 * RU);
+  geo.translate(0, 0.5, 0);
+  return new Mesh(geo, new MeshStandardMaterial({ color: '#5e4630' }));
+}
+const stalkAt = new Matrix4();
+
+/** An apple's ripeness as its look. */
+function appleState(o: Thing): 'unripe' | 'ripe' | 'overripe' | 'rotten' {
+  return ripeness(o);
+}
+
+/**
+ * An apple: on its tree at its spot (its stalk up into the crown when it hangs low), or fallen and lying where it landed,
+ * or carried. Ripeness by size, gloss and lightness as well as colour (mock3d/ht-shapes.ts `apple`): unripe small,
+ * faceted, matte and dark, swelling as it goes; ripe full, smooth, glossy and light; overripe slumped, split, dull, dark,
+ * with flies; rotten the overripe one smaller and darker still.
+ */
+const appleFruit = instanced((self, s, o, time) => {
+  const g = self.group;
+  const st = appleState(o);
+  const slot = o.life?.slot;
+  const spot = slot !== undefined ? APPLE_DRAWN[slot] : undefined;
+  const tree = spot ? s.objects.find((t) => t.id === o.life?.stem) : undefined;
+  const size = st === 'unripe' ? 0.8 + 0.25 * unripeThrough(o, APPLE) : st === 'rotten' ? ROTTEN_SIZE : 1;
+  const tint = st === 'rotten' ? darker(0.62) : undefined;
+  const look = st === 'rotten' ? 'overripe' : st;
+  const p = g.position;
+  if (spot && tree) {
+    // (Drawn from the tree's own foot, so the apple sits where the tree has it, whatever the ease of its own spot.)
+    const ax = (tree.x + spot.dx - o.x) * RU;
+    const az = ((tree.z ?? 0) + spot.dz - (o.z ?? 0)) * RU;
+    const foot = ground(tree) + (spot.up - APPLE_MID * size) * RU;
+    const l = put(g.parent, `apple/tree/${look}`, () => appleShape(look, 'tree'), at(p.x + ax, p.y + foot, p.z + az, turnOf(o.id), size), tint);
+    if (spot.low) {
+      // Its stalk, from its top up into the crown's underside.
+      const from = foot + l.top * size;
+      const to = ground(tree) + (crownUnder(Math.hypot(spot.dx, spot.dz)) + 1) * RU;
+      if (to > from) {
+        stalkAt.makeScale(1, to - from, 1).setPosition(p.x + ax, p.y + from, p.z + az);
+        put(g.parent, 'apple/stalk', stalkShape, stalkAt);
+      }
+    }
+    onTree.set(o.id, { y: foot, ax, az });
+    falling.delete(o.id);
+    self.aside = { x: ax, z: az };
+    self.lift = foot;
+    self.top = l.top * size;
+    self.half = Math.max(0.35, l.half * size * 1.2);
+    return;
+  }
+  onTree.delete(o.id);
+  // Fallen: a short drop from where it hung, quicker as it goes, onto the ground where the rules have it now.
+  const y = ground(o);
+  const f = falling.get(o.id);
+  const held = s.youHold === o.id || s.critters.some((c) => c.pet.holding === o.id);
+  let fy = y;
+  let ax = 0;
+  let az = 0;
+  if (f && !held) {
+    const t = (time - f.at) / FALL_SEC;
+    if (t >= 0 && t < 1) {
+      fy = f.y + (y - f.y) * t * t;
+      ax = f.ax * (1 - t);
+      az = f.az * (1 - t);
+    } else falling.delete(o.id);
+  } else if (f) falling.delete(o.id);
+  const l = put(g.parent, `apple/ground/${look}`, () => appleShape(look, 'ground'), at(p.x + ax, p.y + fy, p.z + az, turnOf(o.id), size), tint);
+  self.aside = undefined;
+  self.lift = 0;
+  self.top = l.top * size + y;
+  self.half = Math.max(0.35, l.half * size);
+});
+
+/**
+ * The apple tree is the Garden scenery's own (mock3d/garden.ts, bare on the game's page: its apples are the rules', drawn
+ * above). As a thing it draws nothing more and is tapped at its trunk.
+ */
+const appleTree = (): Thing3D => ({ group: new Group(), top: 20 * RU, half: 3 * RU, update() {}, dispose() {} });
+
+/** The rose bush: a seed, in bud, or in bloom with its one rose (the rose is a thing of its own, drawn in the bush's look). */
+const roseBush = instanced((self, s, o, time) => {
+  const g = self.group;
+  const y = ground(o);
+  const phase = o.life?.phase ?? o.state;
+  const hanging = s.objects.some((r) => r.present && r.kind === 'rose' && r.life?.stem === o.id);
+  const look = phase === 'seed' ? 'seed' : phase === 'bloom' && hanging ? 'one' : 'buds';
+  const size = look === 'seed' ? 1 : 0.85 + 0.15 * (phase === 'buds' ? throughOf(o, ROSE_BUSH) : 1);
+  const l = put(g.parent, `rosebush/${look}`, look === 'seed' ? plantedSeed : () => mockPlant('rosebush', look), perked(at(g.position.x, g.position.y + y, g.position.z, 0, size), perkOf(o.id, time)));
+  self.top = l.top * size + y;
+  self.half = Math.min(2, l.half * size * 0.7);
+  wetSoil(g.parent, g.position, o, y);
+});
+/** Where the bush's one rose opens (room units over its foot): its first cane's tip (mock3d/plants.ts `roseBush`). */
+const ROSE_TIP = { x: 2.45, y: 13, z: 0.5 } as const;
+
+/** A fresh picked rose standing on its stem; wilted, it leans over and goes darker and dull. */
+function roseLook(o: Thing): { key: string; build: () => Object3D; tint?: Color } {
+  if (o.state !== 'wilted') return { key: 'picked/rose', build: () => produce('rose', 'picked', 0) };
+  return {
+    key: 'rose/wilted',
+    build: () => {
+      const r = produce('rose', 'picked', 0);
+      const inner = r.children[0];
+      if (inner) {
+        inner.rotation.z = 0.95;
+        inner.scale.multiplyScalar(0.9);
+      }
+      return r;
+    },
+    tint: darker(0.6),
+  };
+}
+
+/** The rose: on its bush (drawn by the bush's look, tapped at its bloom), picked, carried, wilting. */
+const roseThing = instanced((self, s, o) => {
+  const g = self.group;
+  const bush = o.life?.stem !== undefined ? s.objects.find((b) => b.id === o.life?.stem) : undefined;
+  if (bush) {
+    self.aside = { x: (bush.x + ROSE_TIP.x - o.x) * RU, z: ((bush.z ?? 0) + ROSE_TIP.z - (o.z ?? 0)) * RU };
+    self.lift = ground(bush) + (ROSE_TIP.y - 1) * RU;
+    self.top = 2 * RU;
+    self.half = 0.6;
+    return;
+  }
+  const r = roseLook(o);
+  const y = ground(o);
+  const l = put(g.parent, r.key, r.build, at(g.position.x, g.position.y + y, g.position.z, turnOf(o.id) * 0.2, 1), r.tint);
+  self.aside = undefined;
+  self.lift = 0;
+  self.top = l.top + y;
+  self.half = Math.max(0.35, l.half);
+});
+
+/**
+ * HT slice 2: what happened to living things since the last picture (the rules' `garden.log`, newest last). An apple that
+ * fell starts its drop here; room3d.ts takes the rest (a melon cracking). The first look at a room takes nothing as new.
+ */
+let lastLog: Set<string> | null = null;
+export function heardGarden(s: SimState, time: number): LivingHappening[] {
+  const log = s.garden?.log ?? [];
+  const key = (e: LivingHappening): string => `${e.tick}:${e.id}:${e.what}`;
+  const seen = lastLog;
+  lastLog = new Set(log.map(key));
+  // (The first picture: nothing in the log is new. Keyed, not by tick: a thing done between ticks is logged at the tick
+  // already shown.)
+  if (seen === null) return [];
+  const out = log.filter((e) => !seen.has(key(e)));
+  for (const e of out) if (e.kind === 'apple' && e.what === 'fell') noteFall(e.id, time);
+  return out;
+}
 
 /** The 3D shapes of the Garden's kinds (things3d.ts adds them to its own). */
 export const GARDEN_SHAPES: Record<string, () => Thing3D> = {
@@ -1135,10 +1397,16 @@ export const GARDEN_SHAPES: Record<string, () => Thing3D> = {
   basket,
   pot,
   gate,
+  melonvine: melonVine,
+  melon: melonFruit,
+  appletree: appleTree,
+  apple: appleFruit,
+  rosebush: roseBush,
+  rose: roseThing,
 };
 
 /** The kinds that are living things or what they give: they stand where the rules put them, never stepped aside. */
-export const LIVING_SHAPES = new Set(['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'egg', 'goldfish', 'shufflebug']);
+export const LIVING_SHAPES = new Set(['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'egg', 'goldfish', 'shufflebug', 'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose']);
 
 // ---------- The fishbowl (not a thing: the Hearth's own, its water the rules') ----------
 

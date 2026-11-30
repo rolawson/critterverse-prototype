@@ -23,6 +23,8 @@ export const CATALOG: SoundDef[] = [
   { id: 'slide', family: 'action', pic: 'slide', label: 'Down the slide', loop: false, versions: ['whoosh', 'over the planks', 'soft glide'], uses: [] },
   // (GF step B, 11/29: the gong, rung by you or a critter.)
   { id: 'gong', family: 'action', pic: 'gong', label: 'Gong', loop: false, versions: ['warm bong', 'temple gong', 'singing bowl'], uses: [] },
+  // (HT slice 2, 11/30: a whole sweet melon cracking open where it lands; soft and quiet to start.)
+  { id: 'melon-crack', family: 'action', pic: 'fruit-ripe', label: 'Melon cracks', loop: false, versions: ['soft crack', 'split and settle', 'juicy thud'], uses: [] },
   { id: 'drink', family: 'action', pic: 'urn-full', label: 'Drinks from the urn', loop: false, versions: ['gulps', 'lapping', 'a sip'], uses: [] },
 
   // --- What a thing gives off all the time.

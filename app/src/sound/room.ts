@@ -462,3 +462,34 @@ export function gong(c: Ctx): number {
   tone(c, { type: 'sine', f0: 393 * P, t: t + 0.05, dur: 2.2 * L, peak: 0.02 * c.k.bright, attack: 0.3, to: out });
   return 2.6 * L;
 }
+
+// --- The sweet melon cracking (HT slice 2) ------------------------------------------------------------------------
+
+/**
+ * A whole melon let go cracks open where it lands: soft and quiet to start (Rob tames it in the Sound fold). A muffled
+ * thump of its weight, the rind giving with a short dull split, and its wedges settling. No high, bright crack.
+ */
+export function melonCrack(c: Ctx): number {
+  const { t } = c;
+  const L = c.k.length;
+  const P = c.k.pitch;
+  const out = top(c, 1800);
+  if (c.version === 'A') {
+    // A soft crack: the thump, then a few small dull splits close together.
+    knock(c, { f: 130 * P, t, peak: 0.05, ring: 0.14 * L, to: out, air: 0.3 });
+    for (const [dt, peak] of [[0.012, 0.016], [0.03, 0.011], [0.055, 0.007]] as const) burst(c, { t: t + dt * L, dur: 0.02, peak, type: 'bandpass', f: 1300 * P, q: 1.4, to: out });
+    return 0.2 * L;
+  }
+  if (c.version === 'B') {
+    // Split and settle: a hollow thock, then the wedges falling apart, two soft knocks.
+    knock(c, { f: 210 * P, t, peak: 0.045, ring: 0.09 * L, to: out, air: 0.25 });
+    burst(c, { t: t + 0.03, dur: 0.14 * L, peak: 0.008, type: 'bandpass', f: 900 * P, q: 0.7, attack: 0.02, to: out });
+    knock(c, { f: 170 * P, t: t + 0.11 * L, peak: 0.02, ring: 0.06, to: out, air: 0.2 });
+    knock(c, { f: 190 * P, t: t + 0.19 * L, peak: 0.014, ring: 0.05, to: out, air: 0.2 });
+    return 0.28 * L;
+  }
+  // A juicy thud: low and round, a short wet squelch on it.
+  ping(c, { f: 92 * P, f1: 70 * P, t, peak: 0.06, ring: 0.2 * L, to: out, type: 'triangle' });
+  burst(c, { t: t + 0.01, dur: 0.09 * L, peak: 0.018, type: 'bandpass', f: 650 * P, q: 2.2, attack: 0.008, to: out });
+  return 0.22 * L;
+}

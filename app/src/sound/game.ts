@@ -4,7 +4,7 @@
 // Rob, 11/27: "id liek to test in game. if its still not good, we can do them last": so the critters' voices, the
 // things and the room's own sounds each have a switch.
 
-import type { Critter, DriveName, SimEvent, SimState } from '../core/types.ts';
+import type { Critter, DriveName, LivingHappening, SimEvent, SimState } from '../core/types.ts';
 import { HOT, traitOf } from '../core/heat.ts';
 import { fanTurning } from '../core/things/fan.ts';
 import { DRIVES, TICK_HZ } from '../core/types.ts';
@@ -60,7 +60,9 @@ export const MADE_OF: Record<string, Material> = {
   ball: 'rubber', trampoline: 'rubber',
   doll: 'cloth', bed: 'cloth',
   food: 'food', bread: 'food', fruit: 'food',
-  leaf: 'leaf', flower: 'leaf',
+  // (HT slice 2: the Garden's apples and the sweet melon are fruit; the picked rose rustles as the flower.)
+  apple: 'food', melon: 'food',
+  leaf: 'leaf', flower: 'leaf', rose: 'leaf',
   soup: 'ceramic', urn: 'ceramic', plant: 'ceramic', lamp: 'ceramic',
   cauldron: 'metal', fan: 'metal', icebox: 'metal',
 };
@@ -182,6 +184,22 @@ export function cuesFor(events: SimEvent[], s: SimState): Cue[] {
 }
 
 /**
+ * HT slice 2: the sounds for what happened to the Garden's living things (the rules' `garden.log`) that `isNew` says are
+ * new: a whole sweet melon cracking open where it landed. (A crack is noted when the rules see the melon let go, so it
+ * comes from the log, not the events.) Nothing older than `STALE_SEC`.
+ */
+export function livingCues(s: SimState, isNew: (e: LivingHappening) => boolean = () => false): Cue[] {
+  const out: Cue[] = [];
+  for (const e of s.garden?.log ?? []) {
+    if (s.tick - e.tick > STALE_SEC * TICK_HZ || !isNew(e)) continue;
+    if (e.kind === 'melon' && e.what.startsWith('cracked')) out.push({ id: 'melon-crack', group: 'things', x: s.objects.find((o) => o.id === e.id)?.x ?? null, extras: {}, delay: 0 });
+  }
+  return out;
+}
+/** A log entry as a key: the same happening on any copy of the state. */
+export const happeningKey = (e: LivingHappening): string => `${e.tick}:${e.id}:${e.what}`;
+
+/**
  * The loops the room should be playing now: the jambox's tune while it plays, the fountain while there is one; and (SN part
  * 3) fire at each lit torch and under a lit cauldron (the Hearth's fire ring), the cauldron bubbling while it is hot (by the
  * rules' own steam: `traitOf`), the fan bot humming while its propellers turn, the ice box humming while it is on. A sound
@@ -212,8 +230,8 @@ export function loopsFor(s: SimState): RoomLoop[] {
 /**
  * What actually plays of `cuesFor`: the cues whose switch is on, and (objects only) never a critter's voice or the alert.
  */
-export function heardCues(events: SimEvent[], s: SimState, on: Switches): Cue[] {
-  return cuesFor(events, s).filter((c) => on[c.group] && !(OBJECTS_ONLY && (c.group === 'voices' || HELD_OFF.has(c.id))));
+export function heardCues(events: SimEvent[], s: SimState, on: Switches, isNew?: (e: LivingHappening) => boolean): Cue[] {
+  return [...cuesFor(events, s), ...livingCues(s, isNew)].filter((c) => on[c.group] && !(OBJECTS_ONLY && (c.group === 'voices' || HELD_OFF.has(c.id))));
 }
 
 /** Rob's pick for a sound, from the saved file, made safe; a sound he hasn't picked plays version A as designed. */
@@ -232,7 +250,10 @@ export function pickOf(saved: unknown, id: string): { version: Version; knobs: K
 export interface GameSound {
   /** Call from inside a press: browsers allow sound only after a touch. */
   unlock(): void;
-  /** Play what just happened. `quiet` (paused, or the page not showing) plays nothing. */
+  /**
+   * Play what just happened. `quiet` (paused, or the page not showing) plays nothing. (HT slice 2: also what happened to the
+   * Garden's living things since the last call, so a page calls it every frame, with no events too.)
+   */
   hear(events: SimEvent[], s: SimState, ear: Ear, quiet: boolean): void;
   /** Keep the room's loops in step with the game. Call often: it only acts on a change. */
   room(s: SimState | null, ear: Ear, quiet: boolean): void;
@@ -316,6 +337,8 @@ export function createGameSound(saved: unknown, start?: Partial<Switches>, engin
   // (Objects only: the voices are off, whatever was saved.)
   const on: Switches = { voices: !OBJECTS_ONLY && start?.voices !== false, things: start?.things !== false, room: start?.room !== false };
   const lastSpoke = new Map<string, number>();
+  /** HT slice 2: the Garden log's entries `hear` last saw. */
+  let livedKeys: Set<string> | null = null;
   const played: string[] = [];
   let ducked = false;
   const loops = new Map<string, { id: string; handle: LoopHandle; where: Where; knobs: Knobs }>();
@@ -326,9 +349,15 @@ export function createGameSound(saved: unknown, start?: Partial<Switches>, engin
   const api: GameSound = {
     unlock: () => sound.unlock(),
     hear(events, s, ear, quiet) {
+      // (The Garden's log: only what wasn't there at the last call; on the first call, none.)
+      const log = s.garden?.log ?? [];
+      const first = livedKeys === null;
+      const before = livedKeys ?? new Set<string>();
+      livedKeys = new Set(log.map(happeningKey));
+      const isNew = (e: LivingHappening): boolean => !first && !before.has(happeningKey(e));
       if (quiet || !sound.ready()) return;
       const now = performance.now();
-      for (const cue of heardCues(events, s, on)) {
+      for (const cue of heardCues(events, s, on, isNew)) {
         if (!soundDef(cue.id)) continue;
         if (cue.group === 'voices') {
           const mouth = cue.extras.voice ?? 'mid';

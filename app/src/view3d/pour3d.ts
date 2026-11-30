@@ -15,6 +15,8 @@ const PUFF_SEC = 1.3;
 const STEAM_SEC = 2.2;
 /** GF: the thin wisp of smoke off a fire that burnt down or was blown out. */
 const SMOKE_SEC = 3.2;
+/** HT slice 2: a melon's crack, quick. */
+const CRACK_SEC = 0.7;
 /** How long the gong's faint ring takes to spread to its reach and fade. */
 const RING_SEC = 2.6;
 /** GF step C: how long a watered plant's drop takes to sink into it, and how long the empty can's outlined drop shows. */
@@ -58,6 +60,8 @@ interface Puff {
   sec: number;
   mat: MeshStandardMaterial;
   bits: Mesh[];
+  /** A second material its bits use (HT slice 2: the melon's rind beside its flesh). */
+  also?: MeshStandardMaterial;
 }
 
 export interface Splashes {
@@ -70,6 +74,8 @@ export interface Splashes {
   smoke(x: number, y: number, z: number, time: number): void;
   /** GF step B: one very faint ring spreading over the ground from `from` to `to` (units) and fading (the gong's bong). */
   ring(x: number, y: number, z: number, from: number, to: number, time: number): void;
+  /** HT slice 2: a melon cracking open at (x, y, z), its foot there: a few bits of rind and pale flesh flung low, settling. */
+  crack(x: number, y: number, z: number, time: number): void;
   /**
    * GF step C: a drop at (x, y, z), its foot there. `full`: a filled drop over a plant just watered, sinking down into it;
    * empty: an outlined drop over the empty can, held a moment.
@@ -130,6 +136,21 @@ export function makeSplashes(): Splashes {
       });
       group.add(g);
       puffs.push({ g, at: time, sec: steam ? STEAM_SEC : PUFF_SEC, mat, bits });
+      if (puffs.length > 8) dropPuff(puffs.shift()!);
+    },
+    crack(x, y, z, time) {
+      // (Two lightnesses, rind dark and flesh pale, so it reads in grey; the same small balls as a puff, flung low.)
+      const mat = new MeshStandardMaterial({ color: '#f1cf96', roughness: 0.6, transparent: true, depthWrite: false });
+      const rind = new MeshStandardMaterial({ color: '#5f7d45', roughness: 0.6, transparent: true, depthWrite: false });
+      const g = new Group();
+      g.position.set(x, y, z);
+      const bits = Array.from({ length: 8 }, (_, k) => {
+        const b = new Mesh(ball, k % 3 === 0 ? rind : mat);
+        g.add(b);
+        return b;
+      });
+      group.add(g);
+      puffs.push({ g, at: time, sec: CRACK_SEC, mat, bits, also: rind });
       if (puffs.length > 8) dropPuff(puffs.shift()!);
     },
     smoke(x, y, z, time) {
@@ -230,6 +251,19 @@ export function makeSplashes(): Splashes {
           continue;
         }
         const steam = p.sec === STEAM_SEC;
+        if (p.sec === CRACK_SEC) {
+          // Flung out low and fast, up a little and down onto the ground, fading as they settle.
+          p.bits.forEach((b, k) => {
+            const a = (k / p.bits.length) * Math.PI * 2 + 0.3 * (k % 2);
+            const r = (0.35 + 0.9 * (1 - (1 - t) * (1 - t))) * (0.8 + 0.2 * (k % 3));
+            b.position.set(Math.cos(a) * r, 0.12 + 0.55 * t * (1 - t) * 4 * (0.6 + 0.1 * (k % 4)), Math.sin(a) * r);
+            b.scale.setScalar(0.9 - 0.3 * t);
+          });
+          const o = Math.min(1, t * 10) * (1 - t);
+          p.mat.opacity = o;
+          if (p.also) p.also.opacity = o;
+          continue;
+        }
         if (p.sec === SMOKE_SEC) {
           // A thin wisp: the bits strung up one over another, swaying, the top ones the most, thinning out as it rises.
           p.bits.forEach((b, k) => {
@@ -278,5 +312,6 @@ export function makeSplashes(): Splashes {
   function dropPuff(p: Puff): void {
     group.remove(p.g);
     p.mat.dispose();
+    p.also?.dispose();
   }
 }

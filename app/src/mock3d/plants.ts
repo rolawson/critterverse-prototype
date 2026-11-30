@@ -800,7 +800,8 @@ function roseBush(stage: string): Group {
   const cane = mat('#5b6b3a', 0.8);
   const thorn = mat('#b0946a', 0.8);
   const lm = mat('#3f6a3a', 0.55);
-  const bud = stage === 'buds';
+  // (HT slice 2: 'one', the game's bush in bloom: its one rose open on its first cane, the rest in bud.)
+  const one = stage === 'one';
   const canes: [number, number, number][] = [
     [0.2, 13, 2.5],
     [1.4, 11.5, 4.5],
@@ -829,7 +830,7 @@ function roseBush(stage: string): Group {
       for (let j = -1; j <= 1; j++) p.add(leaf(1.7, 0.95, { lift: -0.2, cup: 0.15 }), lm, tf(c.x, c.y, c.z, 0, -a + j * 0.9 + ci, 0.2));
     }
     const tip = new Matrix4().compose(new Vector3(dx * out, h, dz * out), new Quaternion().setFromEuler(new Euler(dz * 0.3, 0, -dx * 0.3)), new Vector3(1, 1, 1));
-    if (bud) {
+    if (stage === 'buds' || (one && ci > 0)) {
       // A closed bud, a hint of its rose's colour at its tip, held in green.
       const k = ROSES[ci % 3]!;
       p.add(lathe(smooth([[0, 0], [0.55, 0.5], [0.5, 1.1], [0.15, 1.6], [0, 1.7]], 6), 7), mat(k.colour, 0.6), tip);

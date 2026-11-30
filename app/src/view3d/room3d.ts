@@ -27,7 +27,7 @@ import { COURT, DECKS, FENCE, inArc, slideDistance } from '../core/hearth.ts';
 import { chuteY, DECK_SURF } from '../mock3d/hearth.ts';
 import { buildHearthScenery } from './hearth3d.ts';
 import { fireLeft } from '../core/things/fire.ts';
-import { BASKET_DRAWS, BOWL_AT, BOWL_TARGET, LIVING_SHAPES, basketNest, beginGarden, buildBowl, endGarden, groundUnder, noteDry, notePerk, notePour } from './garden3d.ts';
+import { BASKET_DRAWS, BOWL_AT, BOWL_TARGET, LIVING_SHAPES, basketNest, beginGarden, buildBowl, endGarden, groundUnder, heardGarden, noteDry, notePerk, notePour } from './garden3d.ts';
 import { makeSplashes } from './pour3d.ts';
 import { gongLook, noteRang } from './gong3d.ts';
 import { LOUDS } from '../core/louds.ts';
@@ -1117,6 +1117,8 @@ export function buildRoom(s: SimState): Room3D {
       spread(s);
       // (GA: the Garden's looks start the picture empty; each living thing shown adds its instance.)
       beginGarden(time);
+      // (HT slice 2: what happened to the Garden's living things since the last picture: an apple's fall starts there.)
+      const lived = heardGarden(s, time);
       if (bowl) {
         // GF: where the rules have it, or where it is being moved to (lifted, pale if it can't land there).
         const bm = self.bowlMove;
@@ -1416,6 +1418,12 @@ export function buildRoom(s: SimState): Room3D {
       if (scenery) {
         const pot = s.objects.find((o) => o.kind === 'cauldron' && o.present);
         scenery.fire(pot ? fireLeft(s, pot) : 0, time);
+      }
+      // HT slice 2: a whole melon let go or fallen cracks open where it lands: a small burst of rind and flesh.
+      for (const e of lived) {
+        if (e.kind !== 'melon' || !e.what.startsWith('cracked')) continue;
+        const t = spots.get(e.id);
+        if (t) splashes.crack(t.x, t.foot, t.z, time);
       }
       // GF: the can's pour, heard since the last picture: it tips (garden3d.ts), and what the water did.
       for (const e of news) {
