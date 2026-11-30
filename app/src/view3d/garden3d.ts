@@ -12,11 +12,11 @@
 // splits pale. An animal low on life force moves slower and goes paler; a dead fish floats upside down and fades away in
 // a few sparkles.
 
-import { BoxGeometry, BufferGeometry, Camera, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferGeometry, Camera, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 import type { Material } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SimState } from '../core/index.ts';
-import { APPLE, APPLE_SLOTS, BEE, BOWL, FEEDER_DEF, BRASSICA, CORN, CORN_SLOTS, DATULIP, GARDEN_THINGS, GOLDFISH, LIVING_KINDS, MELON, WARB, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK, TOMATO } from '../core/living/kinds.ts';
+import { APPLE, APPLE_SLOTS, BEE, STARFLY, BOWL, FEEDER_DEF, BRASSICA, CORN, CORN_SLOTS, DATULIP, GARDEN_THINGS, GOLDFISH, LIVING_KINDS, MELON, WARB, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK, TOMATO } from '../core/living/kinds.ts';
 import { nightNow } from '../core/things/fruit.ts';
 import type { PlantKind as RulesPlant } from '../core/living/kinds.ts';
 import type { LivingHappening } from '../core/types.ts';
@@ -26,7 +26,8 @@ import { APPLE_TREE, BENCH, FEEDER_SPOT, inRect } from '../core/garden.ts';
 import { PX_PER_UNIT } from '../view/render/stage.ts';
 import { BOWL_INSIDE, animal, bowlStump, bugPeek, bugRock, carried, droopyBug, emptyBowl, fishEgg, flatMound } from '../mock3d/animals.ts';
 import { HEAD_UP, Parts, flies, livePlant, plant as mockPlant, produce, wrap } from '../mock3d/plants.ts';
-import { FEEDER, HONEY_JAR, apple as appleShape, blurWarb, brassicaHead, cornCob, flutterBee, flyingBee, honeyJar, hoveringWarb, sweetMelon, warbFeeder } from '../mock3d/ht-shapes.ts';
+import { DAYFLOWER_HEAD_AT, FEEDER, HONEY_JAR, apple as appleShape, blurWarb, brassicaHead, cornCob, dayflowerHead, flapStarfly, flutterBee, flyingBee, honeyJar, hoveringWarb, starfly as starflyShape, sweetMelon, warbFeeder } from '../mock3d/ht-shapes.ts';
+import { daturaMat } from '../mock3d/plants.ts';
 import { BASKET_FLOOR, GATE_LEAF, POT_SOIL, basket as basketShape, gateLeaf, groundY, pot as potShape, wateringCan } from '../mock3d/garden-things.ts';
 import { FENCE } from '../core/hearth.ts';
 import type { Thing, Thing3D } from './kit3d.ts';
@@ -175,8 +176,32 @@ function put(parent: Object3D | null, key: string, build: () => Object3D, at: Ma
     p = { mesh, n: 0 };
     pools.set(key, p);
   }
+  addTo(p, parent, at, tint);
+  return l;
+}
+
+/**
+ * HT slice 5: a pool of its own geometry and material (one that glows, which a baked look's can't), filled like a look's
+ * each picture: `ownPool` makes it once, `addTo` puts one more in.
+ */
+function ownPool(key: string, make: () => { geo: BufferGeometry; material: Material }, shadows = true): Pool {
+  let p = pools.get(key);
+  if (!p) {
+    const { geo, material } = make();
+    const mesh = new InstancedMesh(geo, material, POOL_MOST);
+    mesh.castShadow = shadows;
+    mesh.receiveShadow = shadows;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.name = `garden:${key}`;
+    p = { mesh, n: 0 };
+    pools.set(key, p);
+  }
+  return p;
+}
+function addTo(p: Pool, parent: Object3D, at: Matrix4, tint?: Color): void {
   if (p.mesh.parent !== parent) parent.add(p.mesh);
-  if (p.n >= POOL_MOST) return l;
+  if (p.n >= POOL_MOST) return;
   p.mesh.setMatrixAt(p.n, at);
   if (tint) p.mesh.setColorAt(p.n, tint);
   else if (p.mesh.instanceColor) p.mesh.setColorAt(p.n, WHITE);
@@ -184,7 +209,6 @@ function put(parent: Object3D | null, key: string, build: () => Object3D, at: Ma
   p.mesh.count = p.n;
   p.mesh.instanceMatrix.needsUpdate = true;
   if (p.mesh.instanceColor) p.mesh.instanceColor.needsUpdate = true;
-  return l;
 }
 const WHITE = new Color(1, 1, 1);
 
@@ -356,8 +380,16 @@ const tomatoFruit = instanced((self, s, o) => {
   self.half = Math.max(0.3, l.half * size);
 });
 
+/** The dayflower's head spinning (radians a second: mock3d/ht-shapes.ts `spinDayflower`'s 0.6) and each one's turn now. */
+const SPIN_PER_SEC = 0.6;
+const spun = new Map<number, { angle: number; at: number }>();
+/** Where the head sits over its plant's foot, in units here (the shape's room-unit matrix, its move scaled). */
+const HEAD_AT_HERE = new Matrix4().makeScale(RU, RU, RU).multiply(DAYFLOWER_HEAD_AT).multiply(new Matrix4().makeScale(1 / RU, 1 / RU, 1 / RU));
+const headM = new Matrix4();
+const spinM = new Matrix4();
+
 /** The dayflower's flower: on its stalk, the head where the stalk holds it, facing the light; picked, a flower on a short stem. */
-const bloom = instanced((self, s, o) => {
+const bloom = instanced((self, s, o, time) => {
   const g = self.group;
   const stem = stemOf(s, o);
   if (stem) {
@@ -365,7 +397,14 @@ const bloom = instanced((self, s, o) => {
     const dx = (stem.plant.x - o.x) * RU;
     const dz = ((stem.plant.z ?? 0) - (o.z ?? 0)) * RU;
     const y = ground(stem.plant);
-    put(g.parent, 'part/bloom', () => livePlant('part', 'bloom'), at(g.position.x + dx, g.position.y + y, g.position.z + dz, 0, stem.size));
+    // HT slice 5: by day the head turns slowly round its face like a propeller (about a turn in 10 s, the shape's own
+    // `spinDayflower` pace); at night it stops where it is.
+    const sp = spun.get(o.id) ?? { angle: o.id * 1.3, at: time };
+    if (!nightNow(s)) sp.angle -= Math.max(0, Math.min(0.2, time - sp.at)) * SPIN_PER_SEC;
+    sp.at = time;
+    spun.set(o.id, sp);
+    headM.copy(at(g.position.x + dx, g.position.y + y, g.position.z + dz, 0, stem.size)).multiply(HEAD_AT_HERE).multiply(spinM.makeRotationZ(sp.angle));
+    put(g.parent, 'dayflower/head', () => dayflowerHead(), headM);
     self.aside = { x: dx, z: dz };
     self.lift = y + (HEAD_UP.flower - 3) * RU * stem.size;
     self.top = 6 * RU * stem.size;
@@ -1542,6 +1581,34 @@ const brassicaHeadThing = instanced((self, s, o) => {
   self.half = Math.max(0.4, l.half);
 });
 
+/** The open datura without its trumpet (`glow` false), or only its trumpet (true): the trumpet is the datura's own material. */
+function daturaPart(glow: boolean): Object3D {
+  const g = mockPlant('datulip', 'datura');
+  const out: Object3D[] = [];
+  g.traverse((o) => {
+    const m = o as Mesh;
+    if (m.isMesh && (m.material === daturaMat) !== glow) out.push(m);
+  });
+  for (const m of out) m.parent?.remove(m);
+  return g;
+}
+
+/**
+ * The datura's trumpets, all in one draw, glowing faintly at night by lightness (the shape's `daturaMat` at night: a cool
+ * pale emissive), so the open flower reads in the dark. The rules say when it's night.
+ */
+function trumpetGlow(parent: Object3D | null, m: Matrix4, night: boolean): void {
+  if (!parent) return;
+  const p = ownPool('datulip/trumpet', () => ({
+    geo: look('datulip/trumpet', () => daturaPart(true)).geo,
+    material: new MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.55, side: DoubleSide, emissive: daturaMat.emissive.clone(), emissiveIntensity: 0 }),
+  }));
+  (p.mesh.material as MeshStandardMaterial).emissiveIntensity = night ? DATURA_NIGHT_GLOW : 0;
+  addTo(p, parent, m);
+}
+/** The datura's glow at night (mock3d/plants.ts's night hook for `daturaMat`). */
+const DATURA_NIGHT_GLOW = 0.45;
+
 /** The datulip's flower as it changes over at dusk and dawn (seconds): the old one shrinks, the new one grows in. */
 const DATULIP_TURN_SEC = 1.2;
 const datulipOpen = new Map<number, { open: boolean; at: number }>();
@@ -1573,9 +1640,11 @@ const datulipPlant = instanced((self, s, o, time) => {
     const k0 = Math.min(1, Math.max(0, (time - st.at) / DATULIP_TURN_SEC));
     const k = open ? k0 : 1 - k0;
     const datura = k >= 0.5;
-    key = datura ? 'datulip/datura' : 'datulip/tulip';
-    build = () => mockPlant('datulip', datura ? 'datura' : 'tulip');
+    key = datura ? 'datulip/datura-rest' : 'datulip/tulip';
+    build = datura ? () => daturaPart(false) : () => mockPlant('datulip', 'tulip');
     size = datura ? 0.8 + 0.2 * (k * 2 - 1) : 1 - 0.2 * Math.min(1, k * 2);
+    // HT slice 5: the open trumpet is its own look, drawn with the datura's faint night glow (a baked look keeps none).
+    if (datura) trumpetGlow(g.parent, perked(at(g.position.x, g.position.y + y, g.position.z, turnOf(o.id) * 0.3, size), perkOf(o.id, time)), nightNow(s));
   }
   const l = put(g.parent, key, build, perked(at(g.position.x, g.position.y + y, g.position.z, turnOf(o.id) * 0.3, size), perkOf(o.id, time)));
   self.top = l.top * size + y;
@@ -1689,6 +1758,162 @@ function flier(kind: 'bee' | 'warb'): () => Thing3D {
     self.half = Math.max(0.35, l.half * size);
   });
 }
+
+// ---------- HT slice 5: the starflies ----------
+
+/**
+ * The starfly's parts as looks: its body without its wings or its tail light (one baked look), one wing (both are drawn
+ * from it, the right one mirrored), and where they join (the shape's `wingL` and `light` nodes, units here).
+ */
+let starParts: { wingAt: Matrix4; lightAt: Matrix4; pose: Group } | null = null;
+function starflyParts(): { wingAt: Matrix4; lightAt: Matrix4; pose: Group } {
+  if (!starParts) {
+    const g = starflyShape();
+    g.updateMatrixWorld(true);
+    const inv = new Matrix4().copy(g.matrixWorld).invert();
+    const wingAt = inv.clone().multiply(g.getObjectByName('wingL')!.matrixWorld);
+    const lightAt = inv.clone().multiply(g.getObjectByName('light')!.matrixWorld);
+    starParts = { wingAt, lightAt, pose: g };
+  }
+  return starParts;
+}
+function starflyBody(): Object3D {
+  const g = starflyShape();
+  for (const n of ['wingL', 'wingR', 'light']) {
+    const o = g.getObjectByName(n);
+    o?.parent?.remove(o);
+  }
+  return g;
+}
+function starflyWing(): Object3D {
+  const w = starflyShape().getObjectByName('wingL')!.clone();
+  w.position.set(0, 0, 0);
+  w.rotation.set(0, 0, 0);
+  // (Left in room units: its joint, `wingAt`, carries the shape's own scale.)
+  return w;
+}
+/** The tail light's ball (the shape's: 0.62 round, longer along the tail), in room units (its joint carries the scale). */
+const BULB = { r: 0.62, x: 0.9, y: 0.9, z: 1.35 } as const;
+/** How the light swells and fades (the shape's `glowStarfly`: about 4 s round): its size, and the halo's, from 0 to 1. */
+const BULB_SWELL = 0.22;
+/** The soft halo round a lit tail, a size of its own (the shape's haze is 1.7 across) and how strong at its fullest. */
+const HALO = { r: 2.2, opacity: 0.9 } as const;
+const STAR_DULL = '#aaa898';
+const STAR_LIT = '#eef4ff';
+const STAR_GLOW = '#cfe1ff';
+const starM = new Matrix4();
+const starW = new Matrix4();
+const starL = new Matrix4();
+const MIRROR_X = new Matrix4().makeScale(-1, 1, 1);
+const swellM = new Matrix4();
+
+/**
+ * The halo's material: light added round the tail, strongest where the ball faces you and fading to nothing at its rim, so
+ * it reads as a soft glow from every side (a sprite's, which can't be instanced).
+ */
+function softBall(): MeshBasicMaterial {
+  const m = new MeshBasicMaterial({ color: STAR_GLOW, transparent: true, opacity: HALO.opacity, depthWrite: false, blending: AdditiveBlending });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('void main() {', 'varying float vFace;\nvoid main() {')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\nvec3 nV = normalize(normalMatrix * mat3(instanceMatrix) * normal);\n#else\nvec3 nV = normalize(normalMatrix * normal);\n#endif\nvFace = abs(dot(nV, normalize(-mvPosition.xyz)));');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', 'varying float vFace;\nvoid main() {')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= vFace * vFace * vFace;');
+  };
+  return m;
+}
+
+/** How big a starfly is drawn: its kind's size for its phase (young is smaller), the rules' own. */
+function starflySize(o: Thing): number {
+  return STARFLY.phases.find((p) => p.id === (o.life?.phase ?? 'adult'))?.size ?? 1;
+}
+
+/**
+ * A starfly where the rules have it, at their height (`Life.up`), turned the way it goes: resting in the tree, still, its
+ * wings spread flat and its tail a dull matte bulb (hard to see by day); flying, its wings beat (`flapStarfly`). Lit (the
+ * rules' ` lit`, every live one at night), its tail glows blue-white and swells and fades slowly by size, each to its own
+ * beat, with a soft halo: the brightest thing in the night. Dead, on the ground on its side, darker. All of them are a
+ * body, a wing and a light: three draws by day, four at night.
+ */
+const starflyThing = instanced((self, _s, o, time) => {
+  const g = self.group;
+  const p = g.position;
+  const dead = o.state === 'dead' || o.life?.fadesAt !== undefined;
+  const lit = !dead && o.state.endsWith(' lit');
+  const flying = !dead && o.state.startsWith('flying');
+  let f = flown.get(o.id);
+  const goal = dead ? 0 : (o.life?.up ?? 0);
+  if (!f || time - f.at > 1) flown.set(o.id, (f = { up: goal, heading: turnOf(o.id), x: p.x, z: p.z, at: time }));
+  const dt = Math.max(0, Math.min(0.1, time - f.at));
+  // (Slower than a bee: it drifts.)
+  f.up += (goal - f.up) * Math.min(1, dt * 3);
+  const dx = p.x - f.x;
+  const dz = p.z - f.z;
+  if (dx * dx + dz * dz > 1e-6) {
+    let d = Math.atan2(dx, dz) - f.heading;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    f.heading += d * Math.min(1, dt * 5);
+  }
+  f.x = p.x;
+  f.z = p.z;
+  f.at = time;
+  const size = starflySize(o);
+  // (Inside the apple tree's crown it would be hidden: there, as the tree's high apples are, it is drawn out on the crown's
+  // surface the same way from its middle, resting on the leaves; tapped there.)
+  let ax = 0;
+  let az = 0;
+  let up = f.up;
+  if (!dead) {
+    const cy = APPLE_TREE.canopyY;
+    const rx = APPLE_TREE.canopy;
+    const tx = o.x - APPLE_TREE.x;
+    const tz = (o.z ?? 0) - APPLE_TREE.z;
+    const n = Math.hypot(tx / rx, (up - cy) / (rx * CROWN_UP), tz / rx);
+    if (n > 0 && n < 1) {
+      const k = 1.03 / n;
+      ax = tx * (k - 1) * RU;
+      az = tz * (k - 1) * RU;
+      up = cy + (up - cy) * k;
+    }
+  }
+  const y = dead ? ground(o) : up * RU;
+  self.aside = ax || az ? { x: ax, z: az } : undefined;
+  starM.copy(at(p.x + ax, p.y + y, p.z + az, f.heading, size));
+  if (dead) starM.multiply(tipM.makeRotationZ(1.35));
+  const parts = starflyParts();
+  const l = put(g.parent, 'starfly/body', starflyBody, starM, dead ? darker(0.55) : undefined);
+  if (!dead) {
+    flapStarfly(parts.pose, time, flying, o.id);
+    const a = parts.pose.getObjectByName('wingL')!.rotation.z;
+    starW.copy(starM).multiply(parts.wingAt).multiply(swellM.makeRotationZ(a));
+    put(g.parent, 'starfly/wing~a60', starflyWing, starW);
+    // (The right wing is the left one mirrored, beating the other way.)
+    starW.copy(starM).multiply(parts.wingAt).multiply(MIRROR_X).multiply(swellM.makeRotationZ(a));
+    put(g.parent, 'starfly/wing~a60', starflyWing, starW);
+  }
+  // The tail light: dull by day; lit, swelling and fading over about 4 s (as `glowStarfly`), its halo with it.
+  const k = 0.5 - 0.5 * Math.cos((time / 4) * Math.PI * 2 + o.id * 1.7);
+  const swell = lit ? 0.9 + BULB_SWELL * k : 1;
+  starL.copy(starM).multiply(parts.lightAt).multiply(swellM.makeScale(BULB.x * swell, BULB.y * swell, BULB.z * swell));
+  if (g.parent) {
+    const bulb = ownPool(lit ? 'starfly/lit' : 'starfly/dull', () => ({
+      geo: new SphereGeometry(BULB.r, 12, 9),
+      material: lit ? new MeshStandardMaterial({ color: STAR_LIT, roughness: 0.6, emissive: new Color(STAR_GLOW), emissiveIntensity: 2.0 }) : new MeshStandardMaterial({ color: STAR_DULL, roughness: 0.75 }),
+    }));
+    addTo(bulb, g.parent, starL, dead ? darker(0.55) : undefined);
+    if (lit) {
+      const halo = ownPool('starfly/halo', () => ({ geo: new SphereGeometry(HALO.r, 16, 12), material: softBall() }), false);
+      halo.mesh.renderOrder = 3;
+      starL.copy(starM).multiply(parts.lightAt).multiply(swellM.makeScale(0.45 + 0.9 * k, 0.45 + 0.9 * k, 0.45 + 0.9 * k));
+      addTo(halo, g.parent, starL);
+    }
+  }
+  self.lift = y;
+  self.top = l.top * size;
+  self.half = Math.max(0.35, l.half * size);
+});
 
 /** The hive on its stool (its door's height is the rules' `HIVE_DOOR_UP`, where the bees go in). */
 const hiveThing = instanced((self, _s, o) => {
@@ -1824,10 +2049,11 @@ export const GARDEN_SHAPES: Record<string, () => Thing3D> = {
   hive: hiveThing,
   honeyjar: honeyJarThing,
   feeder: feederThing,
+  starfly: starflyThing,
 };
 
 /** The kinds that are living things or what they give: they stand where the rules put them, never stepped aside. */
-export const LIVING_SHAPES = new Set(['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'egg', 'goldfish', 'shufflebug', 'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose', 'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip', 'bee', 'warb', 'hive', 'feeder']);
+export const LIVING_SHAPES = new Set(['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'egg', 'goldfish', 'shufflebug', 'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose', 'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip', 'bee', 'warb', 'hive', 'feeder', 'starfly']);
 
 // ---------- The fishbowl (not a thing: the Hearth's own, its water the rules') ----------
 
