@@ -3982,3 +3982,21 @@ The rules half of slice 1 of `research/ht-gp-gw-night.md` ("Rules that cover man
 - hh: the mock-up's stool spot is no longer solid (the stool is a thing, solid where it stands).
 - balance: `world.bedFallShare` is no feeling (unused).
 - New: `ht.test.ts`.
+
+### Balance (`npm run measure -- balance …`, 30 newborns, 20 minutes; deaths left alone / with a light touch)
+
+| Run | Before (b0c9791) | HT slice 1 (7202f81) |
+|---|---|---|
+| hearth | 1 (lonely) / 1 (tired) | 2 (lonely) / 1 (tired) |
+| hearth pair | 0 / 0 | 0 / 0 |
+| full room (balance) | 0 / 0 | 0 / 0 |
+| full pair | 0 / 1 (tired) | 0 / 1 (tired) |
+| roam | 0 / 1 (tired) | 0 / 1 (tired) |
+| roam pair | 0 / 0 | 0 / 0 |
+
+Only the Hearth's first row moved: one more lonely death left alone (lonely low 4.1% of a life, was 3.3%). Checked by taking the stool back out of the Hearth (all else HT): 3 lonely deaths left alone, 0 with a light touch. So it is the run's course moving between seeds (a lone newborn in the Hearth with nobody is the standing lonely case), not the stool. Nobody hungry, sore or scared anywhere. Nothing was tuned. The full room's run is unchanged (0 / 0), and `status/balance-measured.json` was put back as main has it.
+
+### Not checked
+- In the browser: nothing (the page is the other half).
+- `status/looks.test.mjs` (the Hearth picture's one spot per kind) will want the dashboard picture redrawn (`render.mjs`) for the four new kinds: status/ isn't this builder's.
+- `src/view/picref.test.ts` was given the four new kinds' six looks as Hearth-only (no flat picture), as GF did for the gong: a one-line test change outside src/core.
