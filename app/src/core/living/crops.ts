@@ -30,6 +30,8 @@ export function tickBrassica(_s: SimState, o: WorldObject, rate: number, dt: num
       }
     } else l.more = 0;
   }
+  // (HT slice 4: its cut stump goes once it grows its next head.)
+  if (l.phase === 'head') delete l.cut;
   if (l.phase === 'flowering') l.flowers ??= BRASSICA_GROWS.flowers;
   else delete l.flowers;
   const state = l.phase === 'sprout' ? 'sprout' : l.phase === 'flowering' ? ((l.flowers ?? 0) > 0 ? 'flowering' : 'bare') : l.leaves > 0 ? l.phase : 'bare';

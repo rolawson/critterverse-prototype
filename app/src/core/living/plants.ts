@@ -39,9 +39,26 @@ export interface SpotHas {
 }
 
 export function spotHas(s: SimState, x: number, z: number): SpotHas {
+  let m = spotCache.get(s);
+  if (!m) spotCache.set(s, (m = new Map()));
+  const key = Math.round(x * 100) * 1e6 + Math.round(z * 100);
+  const had = m.get(key);
+  if (had && had.night === !!s.night && s.tick >= had.tick && s.tick - had.tick < SPOT_REFRESH_SEC * TICK_HZ) return had.has;
   const place = ROOMS[s.room].place;
-  return { light: lightAt(s, x, z), warmth: airAt(s, worldGenome(s), x, 0, -1, z), bed: !!bedAt(x, z), open: !!place && underOpenSky(place, x, z) };
+  const has = { light: lightAt(s, x, z), warmth: airAt(s, worldGenome(s), x, 0, -1, z), bed: !!bedAt(x, z), open: !!place && underOpenSky(place, x, z) };
+  if (m.size > 400) m.clear();
+  m.set(key, { tick: s.tick, night: !!s.night, has });
+  return has;
 }
+
+/**
+ * HT slice 4, the speed fix: what a spot has (its warmth, and its light with it) is asked again at most once a second.
+ * Nineteen more plants each asking `airAt` and scanning for lamps every tick nearly doubled a Hearth step; a plant grows
+ * over minutes, so a second's lag in feeling a fire's warmth (or a lamp, or the night) reach it changes nothing you
+ * could see. (Day turning to night asks again at once.) Kept beside the state, never saved, so a loaded game asks afresh.
+ */
+export const SPOT_REFRESH_SEC = 1;
+const spotCache = new WeakMap<SimState, Map<number, { tick: number; night: boolean; has: SpotHas }>>();
 
 /** Are a phase's needs met at a spot (PL1)? Water is never one (PL3). */
 export function needsMet(n: PhaseNeeds, has: SpotHas): boolean {
@@ -164,6 +181,9 @@ function tickPlant(s: SimState, k: PlantKind, o: WorldObject, dt: number): numbe
     if (!on && (l.grown ?? 0) === 0) {
       if (hang(s, k, o, p.gives.part, 0)) l.grown = 1;
     } else if (!on && (l.grown ?? 0) > 0 && p.picked) {
+      // (HT slice 4, for the page: a brassica whose head was taken (picked or eaten) keeps its cut stump, saved, until it
+      // grows its next head: `Life.cut`.)
+      if (o.kind === 'brassica') l.cut = true;
       nextPhase(s, k, o, p.picked);
       return rate;
     }

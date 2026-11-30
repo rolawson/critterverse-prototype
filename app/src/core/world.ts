@@ -13,7 +13,7 @@ import { COURT, DECKS, FENCE, GROUND, SLIDE, STONE_HALF, STONES, TORCH_STONE, TR
 import type { RampDef } from './ramp.ts';
 import type { Solid } from './solids.ts';
 import type { Fence } from './fences.ts';
-import { BEDS, PLACE, WATERING_CAN, BASKET, POTS, GARDEN, BENCH } from './garden.ts';
+import { BEDS, PLACE, WATERING_CAN, BASKET, POTS, GARDEN, BENCH, HIVE, HONEY_JAR_SPOT, FEEDER_SPOT } from './garden.ts';
 import { SEATS, SOFTS, type Bounce, type Rest } from './softs.ts';
 import { JAR_LIGHT } from './lanterns.ts';
 import { APPLE_FILL, MOUND_DEF } from './living/kinds.ts';
@@ -55,7 +55,9 @@ export type PhysicalEffect = 'none' | 'consume' | 'roll' | 'kick' | 'nudge' | 'p
   // GF step B: 'ring', it hit the gong and it rang (core/things/gong.ts).
   | 'ring'
   // HT: 'snuff', it hit the lit candle lantern and put it out (core/things/lantern.ts).
-  | 'snuff';
+  | 'snuff'
+  // HT slice 4: 'honey', it ate a honey from the honey jar (core/living/fliers.ts).
+  | 'honey';
 
 export interface Affordance {
   /** One-off drive changes at the moment the action lands. */
@@ -1321,6 +1323,14 @@ export const KIND_DEFS: Record<KindName, KindDef> = {
   brassica: { states: ['sprout', 'leaves', 'head', 'bare', 'flowering'], classFor: (state) => (state === 'flowering' ? 'brassica in flower' : state === 'leaves' || state === 'head' ? 'brassica' : 'bare brassica'), away: true },
   brassicahead: { states: [], classFor: () => 'brassica head', away: true },
   datulip: { states: ['sprout', 'bud', 'grown', 'closed', 'open'], classFor: (state) => (state === 'open' ? 'open datulip' : state === 'grown' || state === 'closed' ? 'datulip' : 'datulip bud'), away: true },
+  // HT slice 4 (core/living/fliers.ts): the hive; the spotted bee and the humming warb (in their home by day, asleep there
+  // at night, hovering to sip, flying, dead); the honey jar (with honey in it, or empty); the warb feeder (empty, food in
+  // it turning, nectar).
+  hive: { states: [], classFor: () => 'beehive' },
+  bee: { states: ['home', 'flying', 'sipping', 'asleep', 'young', 'adult', 'dead'], classFor: () => 'spotted bee', away: true },
+  warb: { states: ['home', 'flying', 'sipping', 'asleep', 'young', 'adult', 'dead'], classFor: () => 'humming warb', away: true },
+  honeyjar: { states: ['empty', 'honey'], classFor: (state) => (state === 'honey' ? 'honey jar' : 'empty honey jar') },
+  feeder: { states: ['empty', 'food', 'nectar'], classFor: () => 'warb feeder' },
 };
 
 export function classIndexFor(kind: KindName, state: string): number {
@@ -1822,6 +1832,12 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       ...gardenPool('brassica', 6),
       ...gardenPool('brassicahead', 4),
       ...gardenPool('datulip', 1),
+      // HT slice 4: the hive and the honey jar beside it, the warb feeder on the fence, the bees' and the warbs' pools.
+      { kind: 'hive', x: HIVE.x, z: HIVE.z },
+      { kind: 'honeyjar', x: HONEY_JAR_SPOT.x, z: HONEY_JAR_SPOT.z },
+      { kind: 'feeder', x: FEEDER_SPOT.x, z: FEEDER_SPOT.z },
+      ...gardenPool('bee', 4),
+      ...gardenPool('warb', 3),
     ],
     hooks: HOOKS,
   },
@@ -1927,14 +1943,18 @@ export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack',
   // (HT slice 2: the sweet melon (heavy, but carried as anything: let go, it cracks), an apple, a picked rose.)
   'melon', 'apple', 'rose',
   // (HT slice 3: a corn cob, a brassica's head.)
-  'cob', 'brassicahead'];
+  'cob', 'brassicahead',
+  // (HT slice 4: the honey jar.)
+  'honeyjar'];
 
 /** GF: things you can't pick up or move: the goldfish (it never leaves its bowl, Rob 11/29) and the gate (it hangs in the fence). */
 export const UNMOVABLE: readonly KindName[] = ['goldfish', 'gate',
   // (GF step B: the gong is heavy: the Move button moves it, `moveGong`, not your hand.)
   'gong',
   // (HT: the potting bench stays where the Garden has it, its pots on it.)
-  'bench'];
+  'bench',
+  // (HT slice 4: the hive on its stool, the feeder on the fence, and the fliers, out of reach in the air.)
+  'hive', 'feeder', 'bee', 'warb'];
 
 /**
  * GF step C (Rob, 11/29, note 13: "moving a plant or bug mound should require the move button, like moving furniture"):

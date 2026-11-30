@@ -19,6 +19,9 @@ import { iceboxOn, inIcebox } from '../things/icebox.ts';
 import { pickOff } from './plants.ts';
 import { nibbleBrassica } from './crops.ts';
 import { animalsOf, bringOut, consumeThing, eggsOf, fromPool, gardenRandom, moundOf, noteLiving, retire } from './state.ts';
+import { nightNow } from '../things/fruit.ts';
+import { bringHome, feederHasNectar, feederOf, feederPorts, flierHome, flowerFor, flowerUp, nectarSeen, pokeHive, sipAt, tickHive, tickNest } from './fliers.ts';
+import type { SimEvent } from '../types.ts';
 
 const DT = 1 / TICK_HZ;
 const sec = (n: number): number => Math.round(n * TICK_HZ);
@@ -28,6 +31,8 @@ const living = (s: SimState): Critter[] => s.critters.filter((c) => !c.pet.dead)
 /** Where an animal's home is: the bowl's middle, or the mound. */
 export function homeOf(s: SimState, k: AnimalKind): { x: number; z: number } {
   if (k.home === 'bowl') return bowlSpot(s);
+  // (HT slice 4: the hive, or the warb's nest on top of the apple tree.)
+  if (k.home === 'hive' || k.home === 'nest') return flierHome(s, k);
   const m = moundOf(s);
   return m ? { x: m.x, z: m.z ?? 0 } : { x: MOUND_DEF.points[0].x, z: MOUND_DEF.points[0].z ?? 0 };
 }
@@ -145,12 +150,30 @@ function senses(s: SimState, k: AnimalKind, o: WorldObject, w: Sense): boolean {
     case 'store':
       // (GF step C: a bug on its own patch doesn't go home to eat: home is only where it carries food.)
       return (!patched(k, o) && moundWhole(s) && (s.garden?.mound.store ?? 0) > 0) === w.has;
+    // (HT slice 4: the fliers.)
+    case 'night':
+      return nightNow(s);
+    case 'nectar':
+      return w.feeder ? feederHasNectar(s) : nectarSeen(s, k, o);
+    case 'laden':
+      return ((l.bears ?? 0) > 0) === w.is;
   }
 }
 
+/** HT slice 4: the warmth where an animal is, asked again at most once a second (the plants' speed fix: plants.ts `spotHas`). */
+const warmthSeen = new WeakMap<WorldObject, { tick: number; t: number }>();
+
 /** The warmth where it is: the fish's water is as warm as its spot. */
 function warmthFor(s: SimState, o: WorldObject, k: AnimalKind): number {
-  if (k.home !== 'bowl') return airAt(s, worldGenome(s), o.x, 0, -1, o.z ?? 0);
+  const had = warmthSeen.get(o);
+  if (had && s.tick >= had.tick && s.tick - had.tick < TICK_HZ) return had.t;
+  const t = warmthNow(s, o, k);
+  warmthSeen.set(o, { tick: s.tick, t });
+  return t;
+}
+
+function warmthNow(s: SimState, o: WorldObject, k: AnimalKind): number {
+  if (k.home !== 'bowl') return airAt(s, worldGenome(s), o.x, o.life?.up ?? 0, -1, o.z ?? 0);
   const b = bowlSpot(s);
   return airAt(s, worldGenome(s), b.x, BOWL.up, -1, b.z);
 }
@@ -214,6 +237,8 @@ function goalFor(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at
   const h = baseOf(s, k, o);
   const mound = homeOf(s, k);
   const l = o.life!;
+  // (HT slice 4: a flier's goals are its own.)
+  if (k.flies) return flierGoal(s, k, o, act, h);
   switch (act) {
     case 'wander':
       // (Bugs: now and then one sets off anywhere in the place, over the fence: Rob's fence note.)
@@ -270,6 +295,72 @@ function goalFor(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at
 }
 
 /**
+ * HT slice 4: where a flier heads, and (`flyTo`, beside it) how high: a flower's nectar or the feeder's ports
+ * to sip, its home's door to rest or to bring nectar, a spot about its home (the bee near the hive, the warb anywhere over
+ * the place) to flit about at its cruising height.
+ */
+function flierGoal(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at home', h: { x: number; z: number }): { x: number; z: number } {
+  const l = o.life!;
+  const home = flierHome(s, k);
+  switch (act) {
+    case 'sip': {
+      // (The warb goes to the feeder first when it has nectar; a bee only ever to flowers.)
+      const feeder = k.id === 'warb' && feederHasNectar(s) ? feederOf(s) : undefined;
+      if (feeder) {
+        const p = feederPorts(s);
+        l.target = feeder.id;
+        flyTo.set(o, p.up);
+        return { x: p.x, z: p.z };
+      }
+      const f = flowerFor(s, k, o);
+      l.target = f?.id ?? -1;
+      if (!f) break;
+      flyTo.set(o, flowerUp(f));
+      return { x: f.x, z: f.z ?? 0 };
+    }
+    case 'carry home':
+    case 'rest at home':
+    case 'eat':
+      flyTo.set(o, home.up);
+      return { x: home.x, z: home.z };
+    case 'wander': {
+      flyTo.set(o, k.flies!.cruise * (0.7 + 0.5 * gardenRandom(s)));
+      const p = k.id === 'warb' ? { x: gardenRandom(s) * PLACE.width, z: gardenRandom(s) * PLACE.depth } : near(s, h.x, h.z, 40);
+      return p;
+    }
+  }
+  flyTo.set(o, l.up ?? k.flies!.cruise);
+  return { x: o.x, z: o.z ?? 0 };
+}
+
+/** A flier's goal's height (not saved: a reload sends it to its goal at its cruising height, then down). */
+const flyTo = new WeakMap<WorldObject, number>();
+
+/**
+ * HT slice 4, flying (the bee, the warb, slice 5's starfly): toward its goal over everything, the fence and the gate
+ * included, at its own slow pace; up at its cruising height while it travels, and down to its goal's height as it comes
+ * within `landWithin`. It climbs and drops at the same pace. True once it is there, at that height.
+ */
+function flyToward(s: SimState, k: AnimalKind, o: WorldObject, speed: number): boolean {
+  const l = o.life!;
+  if (!l.goal) return true;
+  l.goal = { x: clampRoom(s, l.goal.x), z: clampDepth(s, l.goal.z) };
+  const f = k.flies!;
+  const goalUp = flyTo.get(o) ?? f.cruise;
+  const dx = l.goal.x - o.x;
+  const dz = l.goal.z - (o.z ?? 0);
+  const d = Math.hypot(dx, dz);
+  const stepLen = speed * DT;
+  const wantUp = d > f.landWithin ? Math.max(f.cruise, goalUp) : goalUp;
+  const up = l.up ?? goalUp;
+  const dy = wantUp - up;
+  l.up = Math.abs(dy) <= stepLen ? wantUp : up + Math.sign(dy) * stepLen;
+  o.x = clampRoom(s, d <= stepLen ? l.goal.x : o.x + (dx / d) * stepLen);
+  o.z = clampDepth(s, d <= stepLen ? l.goal.z : (o.z ?? 0) + (dz / d) * stepLen);
+  return d <= Math.max(stepLen, 0.5) && Math.abs(l.up - goalUp) < 0.5;
+}
+
+/**
  * One step toward its goal; true once there. A fish stays in its bowl, everything inside the room. GF: a walking animal
  * (the bugs) crosses a fence only by an open gate, as a critter does: first to the gap, and never through the fence
  * elsewhere (Rob, 11/29: "Gate should block shufflebugs from climbing over").
@@ -315,6 +406,8 @@ function stepToward(s: SimState, k: AnimalKind, o: WorldObject, speed: number): 
 function arrive(s: SimState, k: AnimalKind, o: WorldObject): void {
   const l = o.life!;
   const g = s.garden!;
+  // (HT slice 4: the fliers.)
+  if (k.flies) return flierArrive(s, k, o);
   switch (l.act) {
     case 'wander':
     case 'stay near kin':
@@ -396,6 +489,38 @@ function arrive(s: SimState, k: AnimalKind, o: WorldObject): void {
   }
 }
 
+/**
+ * HT slice 4: a flier where it was going. At a flower or the feeder it sips (one sip) and hovers there a moment
+ * (`SIP_SEC`); a bee home with nectar puts it in the hive's store; flitting about, it picks the next spot; at home to
+ * rest, it stays.
+ */
+const SIP_SEC = 3;
+function flierArrive(s: SimState, k: AnimalKind, o: WorldObject): void {
+  const l = o.life!;
+  switch (l.act) {
+    case 'sip': {
+      const at = (l.target ?? -1) >= 0 ? s.objects.find((t) => t.id === l.target) : undefined;
+      l.target = -1;
+      if (!at || !at.present) {
+        l.actUntil = s.tick;
+        break;
+      }
+      const got = sipAt(s, k, o, at);
+      l.actUntil = s.tick + sec(got ? SIP_SEC : 0);
+      break;
+    }
+    case 'carry home':
+      bringHome(s, o);
+      l.actUntil = s.tick;
+      break;
+    case 'wander':
+      l.goal = goalFor(s, k, o, 'wander');
+      break;
+    default:
+      break;
+  }
+}
+
 /** Life force (LF3 to LF5): upkeep, faster outside its warmth; rest at home and the bowl's button give it back. */
 function tickForce(s: SimState, k: AnimalKind, o: WorldObject): void {
   const l = o.life!;
@@ -441,6 +566,8 @@ function tickAnimal(s: SimState, k: AnimalKind, o: WorldObject): void {
     l.sec = 0;
     noteLiving(s, o, 'grew up');
   }
+  // (HT slice 4: a flier has its own looks, and flies.)
+  if (k.flies) return tickFlier(s, k, o);
   // (GF: the shuffle bug playing rock: held, or curled up, it keeps still and its mind waits.)
   const rock = k.id === 'shufflebug' && tickRock(s, k, o);
   // (Its look: young or grown; a grown fish with another in the bowl is 'pair', what two fish do to a critter. GF: a
@@ -464,6 +591,23 @@ function tickAnimal(s: SimState, k: AnimalKind, o: WorldObject): void {
   const speed = k.speed * slow * laden * (l.act === 'flee' ? k.fleeTimes : 1) * (l.phase === 'young' ? 0.8 : 1);
   if (stepToward(s, k, o, speed)) arrive(s, k, o);
   if (k.id === 'shufflebug') fallInBowl(s, o);
+}
+
+/**
+ * HT slice 4: a flier's mind and flight, and its look: 'home' (in the hive, or sitting on the nest), 'asleep' (there at
+ * night), 'sipping' (hovering at a flower or the feeder), else 'flying'. A young one is drawn smaller by its phase.
+ */
+function tickFlier(s: SimState, k: AnimalKind, o: WorldObject): void {
+  const l = o.life!;
+  if (l.up === undefined) l.up = flierHome(s, k).up;
+  decide(s, k, o);
+  const slow = (l.force ?? 0) < k.life.slowBelow ? 0.6 : 1;
+  const there = flyToward(s, k, o, k.speed * slow * (l.phase === 'young' ? 0.8 : 1));
+  if (there) arrive(s, k, o);
+  const home = flierHome(s, k);
+  const atHome = apartFrom(o, home.x, home.z) < 1 && Math.abs((l.up ?? 0) - home.up) < 1;
+  const state = l.act === 'rest at home' && atHome ? (nightNow(s) ? 'asleep' : 'home') : l.act === 'sip' && there ? 'sipping' : 'flying';
+  if (o.state !== state) setState(o, state);
 }
 
 /** A bug that wanders up to the fishbowl (or is put down by it) falls in: the fish's food, IN5. */
@@ -598,6 +742,8 @@ function die(s: SimState, o: WorldObject, k: AnimalKind): void {
   l.fadesAt = s.tick + sec(k.life.deadSec);
   l.act = 'still';
   l.carrying = -1;
+  // (HT slice 4: a flier drops to the ground.)
+  if (l.up !== undefined) l.up = 0;
   setState(o, 'dead');
   noteLiving(s, o, 'died');
 }
@@ -645,6 +791,9 @@ const maxPopOf = (s: SimState, k: AnimalKind): number => (k.id === 'goldfish' ? 
 /** Reproduction and spawn points (RP3, RP5, RP6, RP8), kind by kind. */
 function tickBirths(s: SimState, k: AnimalKind): void {
   const g = s.garden!;
+  // (HT slice 4: the hive's new bees, the nest's eggs: living/fliers.ts.)
+  if (k.home === 'hive') return tickHive(s);
+  if (k.home === 'nest') return tickNest(s);
   const pop = popOf(s, k);
   if (k.id === 'shufflebug') {
     const m = moundOf(s);
@@ -722,8 +871,10 @@ const JUMP = VERBS.indexOf('jump');
  * A critter touched a living thing that answers by itself (physical 'living'): the mound pushed; a bug swatted or poked
  * is hurt, and (GF) curls up into a rock rather than running; a bug curled up and bitten (`eat`) is only hard to bite.
  */
-export function touchedLiving(s: SimState, me: Critter, o: WorldObject, verb?: VerbName): void {
+export function touchedLiving(s: SimState, me: Critter, o: WorldObject, verb?: VerbName, ev: SimEvent[] = []): void {
   if (o.kind === 'mound') return pushMound(s, me.id);
+  // (HT slice 4: the hive knocked: the bees come out, and it is likely stung.)
+  if (o.kind === 'hive') return pokeHive(s, me, o, ev);
   if (o.kind !== 'shufflebug' || !o.life || o.life.fadesAt !== undefined) return;
   const k = SHUFFLEBUG;
   if (verb !== 'eat') {

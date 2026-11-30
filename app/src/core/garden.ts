@@ -75,6 +75,18 @@ export const HIVE = { x: gx(12), z: gz(256), stool: 7 } as const;
 export const MOUND = { x: gx(114), z: gz(260) } as const;
 /** On top of the crown, where a camera from above sees it (inside the crown it would be hidden). */
 export const NEST = { x: gx(40), z: gz(238), y: 64 } as const;
+/**
+ * HT slice 4: the honey jar's first spot, beside the hive (the mock-up's, mock3d/layout.ts), and the hive's entrance height
+ * (on its stool), where a bee goes in and out.
+ */
+export const HONEY_JAR_SPOT = { x: gx(20), z: gz(262) } as const;
+export const HIVE_DOOR_UP = HIVE.stool + 3;
+/**
+ * HT slice 4: the warb feeder hangs on the fence near the Hearth, on the Hearth's side, left of the gate (my pick: by the
+ * path, in sight of the fire's floor, clear of the gate's swing). `hook` is how high its hook is: the feeder hangs `drop`
+ * (mock3d's FEEDER.drop, 7.2) below it, its mouth in a critter's reach from the floor (core/hearth.ts `HOOK_REACH`, 14).
+ */
+export const FEEDER_SPOT = { x: FENCE.gate.x - 26, z: FENCE.z - 2, hook: 14, drop: 7.2 } as const;
 
 /**
  * The Garden's soil (GA, SP2): the beds a plant can take root in. The flower garden (dayflowers along the left hedge), the

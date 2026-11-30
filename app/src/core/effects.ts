@@ -2,6 +2,7 @@
 // ball rolling, the jack popping, the flower eaten, a throw). Disappointment is judged here too (the mind's, 11/21).
 
 import { eatenByCritter, touchedLiving } from './living/animals.ts';
+import { eatHoney } from './living/fliers.ts';
 import { pushGate } from './living/gate.ts';
 import { JACK_HEARD, LOUDS, hearLoud } from './loud.ts';
 import { ringGong } from './things/gong.ts';
@@ -331,7 +332,11 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
       break;
     // (GA, GB: a living thing that answers by itself: a bug swatted, the mound pushed.)
     case 'living':
-      touchedLiving(s, me, obj, verb);
+      touchedLiving(s, me, obj, verb, ev);
+      break;
+    // (HT slice 4: a honey eaten from the honey jar.)
+    case 'honey':
+      eatHoney(s, me, obj);
       break;
     // (GF: the shut gate pushed open, unless it is locked: core/living/gate.ts.)
     case 'gate':

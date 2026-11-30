@@ -12,6 +12,7 @@ import { consumeThing, noteLiving } from './state.ts';
 import { wetAround } from './plants.ts';
 import { potFlower, tickBasket } from './actions.ts';
 import { canPours, pourCan } from './can.ts';
+import { tickFeeder, tickJar } from './fliers.ts';
 
 const heldBy = (s: SimState, o: WorldObject): 'you' | number | undefined => (s.youHold === o.id ? 'you' : s.critters.find((c) => c.pet.holding === o.id)?.id);
 
@@ -97,6 +98,9 @@ export function tickGardenThings(s: SimState, ev: SimEvent[] = []): void {
     consumeThing(s, o);
     g.bowl.meals = Math.min(50, g.bowl.meals + 1);
   }
+  // (HT slice 4: the honey jar fills by the hive; food put down by the feeder goes in, the jar pours a honey in.)
+  tickJar(s);
+  tickFeeder(s, (o) => putDown(s, o));
   // (Forget where things stood that have gone.)
   for (const key of Object.keys(g.last)) {
     const o = s.objects.find((x) => String(x.id) === key);

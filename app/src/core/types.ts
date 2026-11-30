@@ -78,6 +78,9 @@ export const CLASSES = [
   // HT slice 3 (11/30): the corn stalk and its cob, the brassica (with leaves, bare, in flower) and its head, the datulip
   // (in bud, a closed tulip by day, an open trumpet at night).
   'corn stalk', 'corn cob', 'brassica', 'bare brassica', 'brassica in flower', 'brassica head', 'datulip bud', 'datulip', 'open datulip',
+  // HT slice 4 (11/30): the hive, the spotted bee, the humming warb, the honey jar (with honey in it, or empty) and the warb
+  // feeder (core/living/fliers.ts).
+  'beehive', 'spotted bee', 'humming warb', 'honey jar', 'empty honey jar', 'warb feeder',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -191,7 +194,10 @@ export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', '
   // (living things: core/living/).
   'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose',
   // HT slice 3 (11/30): the corn stalks and their cobs, the brassicas and their heads, the datulip (living things).
-  'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip'] as const;
+  'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip',
+  // HT slice 4 (11/30): the hive, the spotted bees and the humming warbs (living things, fliers), the honey jar and the
+  // warb feeder.
+  'hive', 'bee', 'warb', 'honeyjar', 'feeder'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -338,7 +344,7 @@ export interface WorldObject {
  */
 export interface Life {
   /** Its kind (core/living/kinds.ts `LIVING_KINDS`): the plant or animal it is, or whose fruit, seed or egg it is. */
-  of: 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose' | 'corn' | 'brassica' | 'datulip';
+  of: 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose' | 'corn' | 'brassica' | 'datulip' | 'bee' | 'warb';
   /** The phase it is in: a plant's or a seed's, a fruit's ripeness, an animal's (egg, young, adult). */
   phase: string;
   /** Seconds into the phase: of good conditions for a plant, a seed or a fruit on its plant; of time for an animal or an egg. */
@@ -391,6 +397,12 @@ export interface Life {
   flowers?: number;
   /** HT slice 3: a flowering plant's nectar now, in sips (core/nectar.ts). Missing: not flowering. */
   nectar?: number;
+  /** HT slice 4: a flier's height above the ground now (living/animals.ts `flyToward`). Missing: it doesn't fly. */
+  up?: number;
+  /** HT slice 4: a brassica whose head was taken (picked or eaten), until it grows its next head: the page draws a cut stump. */
+  cut?: boolean;
+  /** HT slice 4: a bee's nectar carried home, in sips. Missing: none. */
+  bears?: number;
 }
 
 export type ActionPhase = 'approach' | 'act';
@@ -939,6 +951,16 @@ export interface GardenState {
    * sprouted, hatched, ate, died. Kept here, not as the room's events, so the flat page's log has nothing new to show.
    */
   log: LivingHappening[];
+  /**
+   * HT slice 4 (core/living/fliers.ts). The hive's store, in honeys (0 to `HIVE_DEF.most`, in sixths as the bees bring
+   * nectar). The honey jar's honeys (0 to `HONEY_JAR_DEF.most`) and seconds toward the next while it stands by the hive. The
+   * warb's nest: its eggs (seconds each has been laid) and the tick of the last laid. The feeder: empty, food in it
+   * (`sec` toward turning), or nectar (`sips` left). Each missing in saves from before slice 4: empty.
+   */
+  hive?: { honey: number };
+  jar?: { honeys: number; fill: number };
+  nest?: { eggs: number[]; lastEgg: number };
+  feeder?: { state: 'empty' | 'food' | 'nectar'; sec: number; sips: number };
 }
 
 /** Something that happened to a living thing (GA, GB). */

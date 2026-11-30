@@ -20,7 +20,7 @@ const hearth = (seed = 1): SimState => createSim(seed, noDeath(), 'hearth');
 
 describe('L: one frame for every living thing', () => {
   it('L1: every plant and animal is a kind, and a kind is data', () => {
-    expect(Object.keys(LIVING_KINDS).sort()).toEqual(['apple', 'brassica', 'corn', 'datulip', 'dayflower', 'goldfish', 'melon', 'rose', 'shufflebug', 'tomato']);
+    expect(Object.keys(LIVING_KINDS).sort()).toEqual(['apple', 'bee', 'brassica', 'corn', 'datulip', 'dayflower', 'goldfish', 'melon', 'rose', 'shufflebug', 'tomato', 'warb']);
     for (const k of PLANT_KINDS) {
       // (HT slice 2: the apple tree has two, its seed and the grown tree.)
       expect(k.phases.length).toBeGreaterThan(1);
@@ -130,7 +130,8 @@ describe('saves', () => {
     expect(state.critters).toHaveLength(2);
     expect(state.garden).toBeDefined();
     expect(notes.addedThings).toEqual(expect.arrayContaining(['mound', 'can', 'tomatoplant', 'goldfish']));
-    expect(livingThings(state).filter((v) => v.is === 'animal').length).toBe(4);
+    // (HT slice 4: and the four bees and the warb.)
+    expect(livingThings(state).filter((v) => v.is === 'animal').length).toBe(9);
     // (It runs on, and saves again.)
     const again = deserialize(serialize(state));
     expect(again.garden).toEqual(state.garden);

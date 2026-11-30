@@ -55,7 +55,7 @@ export function eatsThing(k: AnimalKind, kind: KindName): boolean {
 }
 
 /** The living kinds there are (L1). */
-export type LivingKindId = 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose' | 'corn' | 'brassica' | 'datulip';
+export type LivingKindId = 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose' | 'corn' | 'brassica' | 'datulip' | 'bee' | 'warb';
 
 // ---------- Plants: growth phases (PL) ----------
 
@@ -192,10 +192,18 @@ export type Sense =
   /** The warmth where it stands outside its range (or inside it). */
   | { sense: 'warmth'; outside: boolean }
   /** Its home's food store has food (or not): the mound's. */
-  | { sense: 'store'; has: boolean };
+  | { sense: 'store'; has: boolean }
+  /** HT slice 4: it is night (slice 5's button; `nightNow`). */
+  | { sense: 'night' }
+  /** HT slice 4: nectar it can sip within its sight: in a flower, or (`feeder`) in the warb feeder. */
+  | { sense: 'nectar'; feeder?: boolean }
+  /** HT slice 4: carrying nectar home (a bee, from a flower), or not. */
+  | { sense: 'laden'; is: boolean };
 
 /** What an instinct can do (IN4). */
-export type Act = 'wander' | 'go to' | 'eat' | 'pick up' | 'carry home' | 'put down' | 'rest at home' | 'flee' | 'freeze' | 'stay near kin' | 'dig' | 'climb';
+export type Act = 'wander' | 'go to' | 'eat' | 'pick up' | 'carry home' | 'put down' | 'rest at home' | 'flee' | 'freeze' | 'stay near kin' | 'dig' | 'climb'
+  // HT slice 4: a flier sips nectar from a flower or the feeder.
+  | 'sip';
 
 /**
  * An instinct (IN1): *when* every sense in `when` is true, *lean toward* `act`, `weight` strongly. Fixed: it never
@@ -256,8 +264,14 @@ export interface AnimalKind {
     start: number;
   };
   /** Its home (the fishbowl, the mound), how far from it it goes (SP4: unless food draws it), and how fast. */
-  home: 'bowl' | 'mound';
+  home: 'bowl' | 'mound' | 'hive' | 'nest';
   range: number;
+  /**
+   * HT slice 4: it flies (the bee, the warb, and slice 5's starfly): up at `cruise` while it travels, over things and over
+   * the fence, never through a gate; down to what it goes to (a flower's height, the feeder's, its home's door) as it comes
+   * within `landWithin`. It climbs and drops at its own pace. Missing: it walks or swims.
+   */
+  flies?: { cruise: number; landWithin: number };
   speed: number;
   fleeTimes: number;
   /** How far it sees food and critters. */
@@ -267,7 +281,7 @@ export interface AnimalKind {
    * (`eatsThing`). And from where: food in its water, or its home's store.
    */
   eats: readonly FoodKind[];
-  eatsFrom: 'water' | 'store';
+  eatsFrom: 'water' | 'store' | 'nectar';
   /** The most alive in the place at once, eggs included (MP1). */
   maxPop: number;
   /** When none is left (no live ones, no eggs), an egg appears at a spawn point after this (RP6). */
@@ -846,6 +860,156 @@ export function hangsOutOfReach(o: { life?: { of: LivingKindId; stem?: number; s
 /** HT slice 2: a whole sweet melon (small or big, not cracked): no food to anyone, the bugs and the fish included. */
 export const wholeMelon = (o: { kind: string; state: string }): boolean => o.kind === 'melon' && (o.state === 'unripe' || o.state === 'ripe');
 
+// ---------- HT slice 4: the fliers (research/ht-gp-gw-night.md, "The fliers") ----------
+
+/**
+ * The hive (Rob's plan): it holds what the bees bring home, up to `most` honeys; `sipsPerHoney` sips of nectar make one
+ * (my number: four bees on the Garden's flowers bring in about one a minute or two while flowers are out). A new bee comes
+ * out of it, young, `spawnWaitSec` after there are fewer than the bees' most (no eggs to see).
+ */
+export const HIVE_DEF = { most: 6, sipsPerHoney: 6, startHoney: 2 } as const;
+
+/**
+ * A bee isn't usually aggressive (Rob): a critter within `within` of the hive, on the ground and awake, may get stung, by
+ * chance (`perSec`, a chance a second; pushing or hitting the hive, `poked`), only while a bee is home or about it (within
+ * `beesWithin`), and never more than once in `againSec`. Never away from the hive; you never get stung. A sting is the
+ * hot cauldron's pain (genome `heat.cauldronBurn`, 0.3) and a fall's fright (`world.fallScare`), blamed on the hive, so a
+ * Caution starts on it.
+ */
+export const STING = { within: 12, perSec: 0.03, poked: 0.6, beesWithin: 30, againSec: 20 } as const;
+
+/**
+ * The warb's nest, on top of the apple tree's crown (garden.ts `NEST`), out of a critter's reach: up to `most` eggs. An
+ * adult warb at its nest, its life force high, lays one `eggWaitSec` after the last while warbs and eggs together are
+ * fewer than its most; an egg hatches after `hatchSec`, a young warb in the nest.
+ */
+export const NEST_DEF = { most: 3, eggWaitSec: 240, hatchSec: 180, atWithin: 3 } as const;
+
+/**
+ * The warb sings now and then while awake (`everySec` on average): heard within `reach`, fading to nothing at its edge,
+ * it eases loneliness and boredom a little (at its full, `eases`), less than watching the goldfish does. The page gets `sang`
+ * in the Garden's log.
+ */
+export const SONG = { everySec: 30, reach: 60, eases: { loneliness: -0.03, boredom: -0.02 } } as const;
+
+/**
+ * The warb feeder (Rob's plan): you or a critter puts in honey, any sweet, or a small fruit (`takes`: a tomato, the
+ * houseplant's fruit; an apple or a melon is too big). After `turnSec` it is nectar, `sips` sips' worth (one fill feeds a
+ * warb several times); more food put in while it is nectar tops it up by as much, up to `mostSips`. Put in within
+ * `within` of its spot. A critter can't drink from it: it is sized for a warb.
+ */
+export const FEEDER_DEF = { takes: ['tomato', 'fruit'] as readonly KindName[], turnSec: 30, sips: 4, mostSips: 8, within: 7 } as const;
+
+/**
+ * The honey jar (Rob's plan): it fills standing by the hive (within `fillWithin`, not in a critter's paws), the way the
+ * urn fills at the fountain, one honey every `fillSec` (in your hand, `heldFillSec`), but only with what the hive holds;
+ * it holds up to `most`. Eaten from, one honey at a time; put down by the feeder, it pours one honey in.
+ */
+export const HONEY_JAR_DEF = { most: 6, fillWithin: 14, fillSec: 4, heldFillSec: 2 } as const;
+
+export const BEE: AnimalKind = {
+  id: 'bee',
+  type: 'animal',
+  name: 'spotted bee',
+  thing: 'bee',
+  egg: 'egg',
+  phases: [
+    { id: 'egg', sec: 0, upkeepTimes: 0, size: 0.3 },
+    { id: 'young', sec: 120, upkeepTimes: 0.7, size: 0.7 },
+    { id: 'adult', sec: 0, upkeepTimes: 1, size: 1 },
+  ],
+  egging: { warm: [0.5, 0.85], warmTimes: 1, tough: [0.2, 0.9], outsideTimes: 1 },
+  life: {
+    // (Full to empty in about 25 minutes with no nectar; each sip at a flower feeds it; asleep in the hive, slowly back.)
+    upkeepPerSec: 1 / 1500,
+    warmth: [0.2, 0.9],
+    outsideTimes: 2,
+    foodGives: 0.15,
+    restPerSec: 1 / 300,
+    hurt: 0.5,
+    low: 0.3,
+    high: 0.8,
+    slowBelow: 0.2,
+    deadSec: 6,
+    start: 0.7,
+  },
+  home: 'hive',
+  // (Over the whole Garden from the hive by the left hedge, and over the fence into the Hearth.)
+  range: 160,
+  // (Slowly: a quarter of a critter's walk.)
+  speed: 6,
+  fleeTimes: 1,
+  sees: 160,
+  flies: { cruise: 16, landWithin: 10 },
+  eats: ['sweets'],
+  eatsFrom: 'nectar',
+  // (Rob: watching one eases loneliness a little, and boredom a little while it moves.)
+  watch: { lonelyTimes: 1, moves: true },
+  maxPop: 4,
+  spawnWaitSec: 120,
+  instincts: [
+    { when: [{ sense: 'night' }], act: 'rest at home', weight: 1, urgent: true, note: 'night: fly home to the hive and sleep' },
+    { when: [{ sense: 'laden', is: true }], act: 'carry home', weight: 0.9, note: 'carrying nectar: fly it home to the hive' },
+    { when: [{ sense: 'nectar' }], act: 'sip', weight: 0.6, note: 'a flower with nectar: fly to it and sip' },
+    { when: [{ sense: 'life force', is: 'low' }], act: 'rest at home', weight: 0.4, note: 'life force low: rest in the hive' },
+    { when: [], act: 'wander', weight: 0.2, note: 'otherwise: fly about near the hive' },
+  ],
+  chance: 0.15,
+  holdSec: 4,
+};
+
+export const WARB: AnimalKind = {
+  id: 'warb',
+  type: 'animal',
+  name: 'humming warb',
+  thing: 'warb',
+  egg: 'egg',
+  phases: [
+    { id: 'egg', sec: NEST_DEF.hatchSec, upkeepTimes: 0, size: 0.25 },
+    { id: 'young', sec: 300, upkeepTimes: 0.7, size: 0.65 },
+    { id: 'adult', sec: 0, upkeepTimes: 1, size: 1 },
+  ],
+  egging: { warm: [0.5, 0.85], warmTimes: 1, tough: [0.2, 0.9], outsideTimes: 1 },
+  life: {
+    // (Full to empty in about 20 minutes with no nectar; a sip gives a fifth back.)
+    upkeepPerSec: 1 / 1200,
+    warmth: [0.2, 0.9],
+    outsideTimes: 2,
+    foodGives: 0.2,
+    restPerSec: 1 / 300,
+    hurt: 0.5,
+    low: 0.35,
+    high: 0.75,
+    slowBelow: 0.2,
+    deadSec: 6,
+    start: 0.7,
+  },
+  home: 'nest',
+  range: 200,
+  // (It darts, but no faster than a third of a critter's walk.)
+  speed: 8,
+  fleeTimes: 1,
+  sees: 200,
+  flies: { cruise: 22, landWithin: 12 },
+  eats: ['sweets'],
+  eatsFrom: 'nectar',
+  // (Rob: less than the goldfish: the one rule's loneliness, and boredom while it moves; its song besides, `SONG`.)
+  watch: { lonelyTimes: 1, moves: true },
+  maxPop: NEST_DEF.most,
+  spawnWaitSec: 300,
+  instincts: [
+    { when: [{ sense: 'night' }], act: 'rest at home', weight: 1, urgent: true, note: 'night: fly home to the nest and sleep' },
+    { when: [{ sense: 'life force', is: 'low' }, { sense: 'nectar', feeder: true }], act: 'sip', weight: 0.75, note: 'life force low and nectar in the feeder: fly to it and sip' },
+    { when: [{ sense: 'life force', is: 'low' }, { sense: 'nectar' }], act: 'sip', weight: 0.7, note: 'life force low: fly to a flower with nectar and sip' },
+    { when: [{ sense: 'life force', is: 'middle' }, { sense: 'nectar', feeder: true }], act: 'sip', weight: 0.5, note: 'nectar in the feeder: fly to it and sip' },
+    { when: [{ sense: 'life force', is: 'middle' }, { sense: 'nectar' }], act: 'sip', weight: 0.45, note: 'a flower with nectar: fly to it and sip' },
+    { when: [{ sense: 'life force', is: 'high' }, { sense: 'phase', is: 'adult' }], act: 'rest at home', weight: 0.35, note: 'full and grown: sit on the nest (and lay, now and then)' },
+    { when: [], act: 'wander', weight: 0.3, note: 'otherwise: flit about the Garden and the Hearth, singing' },
+  ],
+  chance: 0.15,
+  holdSec: 4,
+};
+
 /** Every living kind, by id. */
 export const LIVING_KINDS: Record<LivingKindId, PlantKind | AnimalKind> = {
   tomato: TOMATO,
@@ -858,9 +1022,11 @@ export const LIVING_KINDS: Record<LivingKindId, PlantKind | AnimalKind> = {
   corn: CORN,
   brassica: BRASSICA,
   datulip: DATULIP,
+  bee: BEE,
+  warb: WARB,
 };
 export const PLANT_KINDS: readonly PlantKind[] = [TOMATO, DAYFLOWER, MELON, APPLE, ROSE_BUSH, CORN, BRASSICA, DATULIP];
-export const ANIMAL_KINDS: readonly AnimalKind[] = [GOLDFISH, SHUFFLEBUG];
+export const ANIMAL_KINDS: readonly AnimalKind[] = [GOLDFISH, SHUFFLEBUG, BEE, WARB];
 
 /** Bugs wandering: now and then one sets off anywhere in the place, over the fence (Rob's fence note): this often a wander. */
 export const ROAMS = { chance: 0.02 } as const;

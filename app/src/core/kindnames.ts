@@ -71,4 +71,10 @@ export const KIND_NAMES: Record<KindName, string> = {
   brassica: 'Brassica',
   brassicahead: 'Brassica head',
   datulip: 'Datulip',
+  // HT slice 4: the hive, the spotted bee, the humming warb, the honey jar, the warb feeder.
+  hive: 'Beehive',
+  bee: 'Spotted bee',
+  warb: 'Humming warb',
+  honeyjar: 'Honey jar',
+  feeder: 'Warb feeder',
 };

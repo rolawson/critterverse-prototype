@@ -102,6 +102,12 @@ export const THING_NAMES: Record<KindName, string> = {
   brassica: 'Brassica',
   brassicahead: 'Brassica head',
   datulip: 'Datulip',
+  // HT slice 4: the hive, the spotted bee, the humming warb, the honey jar, the warb feeder.
+  hive: 'Beehive',
+  bee: 'Spotted bee',
+  warb: 'Humming warb',
+  honeyjar: 'Honey jar',
+  feeder: 'Warb feeder',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -150,6 +156,9 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'datulip bud': 'in bud',
   datulip: 'a closed tulip (by day)',
   'open datulip': 'an open trumpet (at night)',
+  // (HT slice 4.)
+  'honey jar': 'with honey in it',
+  'empty honey jar': 'empty',
   // (GF.)
   gate: 'open',
   'shut gate': 'shut (or locked)',

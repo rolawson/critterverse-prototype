@@ -34,6 +34,10 @@ export const COMMANDS: Record<Command['type'], CritterWay> = {
   water: { critter: 'Putting the full can down by plants pours one of its pours there (GF: you pour by holding it still).' },
   pot: { critter: 'Putting a picked flower (a dayflower, or a fresh rose: HT slice 2) down by an empty pot.' },
   pushMound: { critter: 'Pushing the mound.' },
+  // (HT slice 4: no new commands. What your hand does to the new things, by `move` and `hold`, the critter does by
+  // carrying and putting down: the honey jar put down by the hive fills (not while in its paws); a tomato, a small fruit or
+  // the honey jar put down by the warb feeder goes in; a honey is eaten from the jar by biting it; the hive is knocked by
+  // pushing or hitting it. The bees and the warb are out of everyone's reach in the air; the nest's eggs are out of reach.)
   icebox: { notYet: 'Put a thing down at the ice box to store it; pick from it to take one out.', you: 'Put a thing in the ice box, or take one out' },
   basket: { notYet: 'The same at the basket.', you: 'Put a thing in the basket, or take one out' },
   plant: { notYet: 'Put a seed down on the bed\'s soil.', you: 'Plant a seed' },

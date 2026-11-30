@@ -6,17 +6,22 @@ import type { KindName, SimEvent, SimState, WorldObject } from '../types.ts';
 import { tickAnimals } from './animals.ts';
 import { tickPlants } from './plants.ts';
 import { tickGardenThings } from './things.ts';
-import { BOWL, CLOSED, LIVING_KINDS, type LivingKindId } from './kinds.ts';
+import { BOWL, CLOSED, FEEDER_DEF, HIVE_DEF, HONEY_JAR_DEF, LIVING_KINDS, NEST_DEF, type LivingKindId } from './kinds.ts';
 import { bowlSpot } from '../room.ts';
 import { gateOf, type GateState } from './gate.ts';
 import { canPours } from './can.ts';
 import { keptIn } from './animals.ts';
+import { feederOf, feederStore, hiveOf, hiveStore, jarOf, jarStore, nestStore, tickSong, tickStings } from './fliers.ts';
+import { FEEDER_SPOT, HIVE_DOOR_UP, NEST } from '../garden.ts';
 
 /** The living things' part of a tick: plants, then animals, then the Garden's things (the can, the pots, the bowl). */
 export function tickLiving(s: SimState, ev: SimEvent[] = []): void {
   if (!s.garden) return;
   tickPlants(s);
   tickAnimals(s);
+  // (HT slice 4: the bees' stings by the hive, the warb's song.)
+  tickStings(s, ev);
+  tickSong(s, ev);
   tickGardenThings(s, ev);
 }
 
@@ -68,9 +73,16 @@ export interface LivingView {
   flowers?: number;
   /** HT slice 3: a flowering plant's nectar now, in sips (core/nectar.ts). Missing: not in flower. */
   nectar?: number;
-  /** HT slice 2: an apple on its tree, its spot (kinds.ts `APPLE_SLOTS` index) and how high it hangs there. */
+  /**
+   * HT slice 2: an apple on its tree, its spot (kinds.ts `APPLE_SLOTS` index) and how high it hangs there. HT slice 4: a
+   * flier's (a bee's, a warb's) height now.
+   */
   slot?: number;
   up?: number;
+  /** HT slice 4: a bee carrying nectar home, the sips it bears. */
+  bears?: number;
+  /** HT slice 4: a brassica whose head was taken, until it grows its next one (draw the cut stump). Saved. */
+  cut?: boolean;
 }
 
 /** Every living thing in the room, and what each gives, out or kept (in the basket or the bowl). Empty with no Garden. */
@@ -133,6 +145,9 @@ export function livingThings(s: SimState): LivingView[] {
       ...(l.flowers !== undefined ? { flowers: l.flowers } : {}),
       ...(l.nectar !== undefined ? { nectar: l.nectar } : {}),
       ...(l.slot !== undefined && k.type === 'plant' && k.fruit?.slots?.[l.slot] ? { slot: l.slot, up: k.fruit.slots[l.slot].up } : {}),
+      ...(l.up !== undefined && k.type === 'animal' ? { up: l.up } : {}),
+      ...(l.bears !== undefined ? { bears: l.bears } : {}),
+      ...(l.cut ? { cut: true } : {}),
     });
   }
   return out;
@@ -155,6 +170,16 @@ export function gardenView(s: SimState):
       pots: { id: number; flower: boolean }[];
       /** GF: the gate in the fence: its id, and open, shut or locked. */
       gate: { id: number; state: GateState; x: number; z: number } | undefined;
+      /**
+       * HT slice 4: the hive (its store in honeys, 0 to `most`, in sixths; its door's height), the honey jar (honeys, 0 to
+       * `most`; `filling`, seconds toward the next while it stands by the hive), the warb's nest on top of the apple tree
+       * (its eggs, each 0 to 1 through to hatching) and the feeder on the fence (empty, food turning (`through`, 0 to 1) or
+       * nectar (`sips` left, `level` 0 to 1 of its most); `hook`, its hook's height).
+       */
+      hive: { id: number; x: number; z: number; door: number; honey: number; most: number } | undefined;
+      jar: { id: number; honeys: number; most: number; filling: number } | undefined;
+      nest: { x: number; z: number; up: number; eggs: number[] };
+      feeder: { id: number; x: number; z: number; hook: number; state: 'empty' | 'food' | 'nectar'; through: number; sips: number; level: number } | undefined;
     }
   | undefined {
   const g = s.garden;
@@ -174,6 +199,23 @@ export function gardenView(s: SimState):
     }),
     pots: s.objects.filter((o) => o.kind === 'pot').map((o) => ({ id: o.id, flower: o.state === 'flower' })),
     gate: gateView(s),
+    ...fliersView(s),
+  };
+}
+
+/** HT slice 4: the hive, the jar, the nest and the feeder, for `gardenView`. */
+function fliersView(s: SimState) {
+  const hive = hiveOf(s);
+  const jar = jarOf(s);
+  const feeder = feederOf(s);
+  const fd = feederStore(s);
+  return {
+    hive: hive ? { id: hive.id, x: hive.x, z: hive.z ?? 0, door: HIVE_DOOR_UP, honey: hiveStore(s).honey, most: HIVE_DEF.most } : undefined,
+    jar: jar ? { id: jar.id, honeys: jarStore(s).honeys, most: HONEY_JAR_DEF.most, filling: jarStore(s).fill } : undefined,
+    nest: { x: NEST.x, z: NEST.z, up: NEST.y, eggs: nestStore(s).eggs.map((e) => Math.min(1, e / NEST_DEF.hatchSec)) },
+    feeder: feeder
+      ? { id: feeder.id, x: feeder.x, z: feeder.z ?? 0, hook: FEEDER_SPOT.hook, state: fd.state, through: fd.state === 'food' ? Math.min(1, fd.sec / FEEDER_DEF.turnSec) : 0, sips: fd.sips, level: fd.sips / FEEDER_DEF.mostSips }
+      : undefined,
   };
 }
 

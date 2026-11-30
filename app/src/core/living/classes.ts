@@ -7,7 +7,8 @@
 
 import type { Affordance, ClassDef } from '../world.ts';
 import type { Genome } from '../genome.ts';
-import { APPLE, APPLE_FILL, BRASSICA, BRASSICA_GROWS, CORN, CRITTER_EFFECTS as E, DAYFLOWER, GARDEN_THINGS, GOLDFISH, LIKE_BREAD, MELON, ROSE, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK as ROCK, TOMATO, type AnimalKind } from './kinds.ts';
+import { APPLE, APPLE_FILL, BEE, BRASSICA, BRASSICA_GROWS, CORN, CRITTER_EFFECTS as E, DAYFLOWER, FEEDER_DEF, GARDEN_THINGS, GOLDFISH, HIVE_DEF, HONEY_JAR_DEF, LIKE_BREAD, MELON, NEST_DEF, ROSE, ROSE_BUSH, SHUFFLEBUG, SHUFFLEBUG_ROCK as ROCK, SONG, STING, TOMATO, WARB, type AnimalKind } from './kinds.ts';
+import { SWEET, sweetEat } from '../sweet.ts';
 
 const nudge = (what: string) => ({ push: { physical: 'nudge' as const, note: `nudged the ${what}` }, hit: { physical: 'nudge' as const, note: `knocked the ${what}` } });
 const throwIt = (what: string) => ({ throw: { physical: 'throw' as const, note: `threw the ${what}` } });
@@ -58,7 +59,8 @@ const rindBite = (what: string) => ({ eat: (g: Genome): Affordance => ({ drives:
 export const GARDEN_CLASS_DEFS: Record<
   | 'tomato plant' | 'unripe tomato' | 'tomato' | 'overripe tomato' | 'dayflower' | 'dayflower in flower' | 'dayflower bloom' | 'seed head' | 'seed' | 'watering can' | 'garden basket' | 'flower pot' | 'potted dayflower' | 'goldfish' | 'shuffle bug' | 'egg' | 'mound' | 'gate' | 'shut gate'
   | 'melon vine' | 'small melon' | 'melon' | 'cracked melon' | 'overripe melon' | 'apple tree' | 'unripe apple' | 'apple' | 'overripe apple' | 'rose bush' | 'rose bush in bloom' | 'rose' | 'wilted rose' | 'potted rose'
-  | 'corn stalk' | 'corn cob' | 'brassica' | 'bare brassica' | 'brassica in flower' | 'brassica head' | 'datulip bud' | 'datulip' | 'open datulip',
+  | 'corn stalk' | 'corn cob' | 'brassica' | 'bare brassica' | 'brassica in flower' | 'brassica head' | 'datulip bud' | 'datulip' | 'open datulip'
+  | 'beehive' | 'spotted bee' | 'humming warb' | 'honey jar' | 'empty honey jar' | 'warb feeder',
   ClassDef
 > = {
   // GA. The tomato plant: rooted in its bed, it can't be moved. Its tomatoes hang on it, each a thing of its own.
@@ -340,5 +342,59 @@ export const GARDEN_CLASS_DEFS: Record<
     affordances: { ...flowerLook('open datulip'), ...brushed('datulip'), ...datulipBite },
     senses: { colour: () => E.flowerColour, aroma: datulipAroma, within: () => E.colourSeenWithin },
     extras: (g) => [`open at night, a pale trumpet: looking at it eases upset, and within ${g.world.fountainLullRange} steps its sweet scent helps a critter fall asleep, as the fountain's sound does`, 'bitten, it is bitter and brings on a fever, as spoiled food does'],
+  },
+  // HT slice 4. The hive on its stool: knocked, the bees come out and likely sting; near it, a critter may be stung.
+  beehive: {
+    returnsAfterSec: 0,
+    affordances: { push: { physical: 'living', note: 'knocked the hive' }, hit: { physical: 'living', note: 'thumped the hive' } },
+    extras: () => [
+      `the spotted bees' home: they bring nectar back to it, up to ${HIVE_DEF.most} honeys`,
+      `within ${STING.within} steps of it, while a bee is about, a critter may be stung now and then; knocked, it likely is (a sting hurts like the hot cauldron and frightens, and starts a Caution on the hive); never away from it`,
+    ],
+  },
+  // The bees and the warb: watching them, the one rule (`watchAnimal`): in flight or sipping they move; at home or asleep, only loneliness.
+  'spotted bee': {
+    returnsAfterSec: 0,
+    affordances: {
+      look: (_g, state) =>
+        state === 'dead' ? { note: 'looked at the still bee' } : { drives: watchAnimal(BEE, state === 'flying' || state === 'sipping'), note: state === 'flying' || state === 'sipping' ? 'watched the bee' : 'watched the bee at the hive' },
+    },
+    senses: { moves: 'it flies', within: () => E.bugSeenWithin },
+    extras: () => ['a small round bee with spots (never stripes): it flies from flower to flower sipping nectar and carries it home to the hive; at night it sleeps there'],
+  },
+  'humming warb': {
+    returnsAfterSec: 0,
+    affordances: {
+      look: (_g, state) =>
+        state === 'dead' ? { note: 'looked at the still warb' } : { drives: watchAnimal(WARB, state === 'flying' || state === 'sipping'), note: state === 'flying' || state === 'sipping' ? 'watched the warb' : 'watched the warb on its nest' },
+    },
+    senses: { moves: 'it darts', within: () => E.colourSeenWithin },
+    extras: () => [
+      'a tiny golden bird: it sips flowers and the feeder, and nests on top of the apple tree, out of reach',
+      `its song, now and then, heard within ${SONG.reach} steps, eases loneliness and boredom a little; it lays up to ${NEST_DEF.most} eggs that hatch into more warbs, up to ${WARB.maxPop}`,
+    ],
+  },
+  // The honey jar: carried like anything; eaten from, one honey at a time (a sweet: core/sweet.ts).
+  'honey jar': {
+    returnsAfterSec: 0,
+    affordances: { eat: sweetEat('honey', 'ate a honey from the jar (sweet)'), ...nudge('honey jar') },
+    extras: () => [
+      `honey: a sweet, it eases hunger ${Math.round(SWEET.hungerShare * 100)}% of a bite of bread, and upset and tiredness a little`,
+      `it fills by the hive, a honey every ${HONEY_JAR_DEF.fillSec} s while the hive has one, up to ${HONEY_JAR_DEF.most}; put down by the warb feeder, it pours a honey in`,
+    ],
+  },
+  'empty honey jar': {
+    returnsAfterSec: 0,
+    affordances: { ...nudge('honey jar') },
+    extras: () => ['empty: put down by the hive, it fills with what the bees have made'],
+  },
+  // The warb feeder on the fence: a critter can put food in (by putting it down by it), but can't drink from it.
+  'warb feeder': {
+    returnsAfterSec: 0,
+    affordances: { push: { physical: 'none', note: 'nudged the feeder' }, hit: { physical: 'none', note: 'knocked the feeder' } },
+    extras: () => [
+      `hanging on the fence: honey, a sweet or a small fruit (a tomato) put down by it goes in, and after ${FEEDER_DEF.turnSec} s it is nectar, ${FEEDER_DEF.sips} sips for a warb`,
+      'sized for a warb: a critter can\'t drink from it',
+    ],
   },
 };

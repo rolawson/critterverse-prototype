@@ -1,8 +1,8 @@
 // Nectar (HT slice 3; research/ht-gp-gw-night.md, "The Garden's plants" and "The fliers"): a shared property, one rule for
 // every flowering plant. A plant whose look is in `NECTAR` carries nectar (`Life.nectar`, in sips): a store that refills
 // slowly, `refillSec` a sip, up to `most`. It is full when the plant comes into flower, and gone when it stops flowering.
-// The bees and the warb sip it in slice 4 (`sipNectar`); nothing sips it yet but the tests. A critter never does: it is
-// sized for a bee.
+// The bees and the warb sip it (HT slice 4: living/fliers.ts `sipAt`, a sip at a time). A critter never does: it is sized
+// for a bee.
 
 import type { ClassName, SimState, WorldObject } from './types.ts';
 import { CLASSES } from './types.ts';
@@ -12,14 +12,16 @@ export interface Nectar {
   most: number;
   /** Seconds to make one sip again. */
   refillSec: number;
+  /** HT slice 4: how high its flower is, where a flier hovers to sip (the mock-up's flower heights, roughly). */
+  up: number;
 }
 
 /** Each flowering look's nectar (my numbers: a sip is one bee's visit). */
 export const NECTAR: Partial<Record<ClassName, Nectar>> = {
-  'dayflower in flower': { most: 3, refillSec: 60 },
-  'brassica in flower': { most: 4, refillSec: 45 },
-  'rose bush in bloom': { most: 2, refillSec: 120 },
-  'open datulip': { most: 3, refillSec: 60 },
+  'dayflower in flower': { most: 3, refillSec: 60, up: 24 },
+  'brassica in flower': { most: 4, refillSec: 45, up: 9 },
+  'rose bush in bloom': { most: 2, refillSec: 120, up: 12 },
+  'open datulip': { most: 3, refillSec: 60, up: 10 },
 };
 
 /** This thing's nectar, if its look has any (in flower, now). */

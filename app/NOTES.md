@@ -4115,3 +4115,30 @@ The rules half of slice 4 of `research/ht-gp-gw-night.md` ("The fliers", "Rules 
 - **`gardenView`**: `hive` {id, x, z, door (its door's height), honey (0 to 6, in sixths), most}; `jar` {id, honeys (0 to 6), most, filling (seconds toward the next)}; `nest` {x, z, up (64), eggs: each 0 to 1 through to hatching}; `feeder` {id, x, z, hook (14), state, through (0 to 1 while food turns), sips, level (sips over 8)}.
 - **Events** (`garden.log`, `what`, as every living thing's): bee `sipped nectar`, `brought nectar home`, `stung a critter` (`by` is the critter it stung), `came out of the hive`; hive `made a honey`, `knocked` (`by` the critter); warb `sipped nectar`, `sipped at the feeder`, `sang` (where and how high: its `livingThings` row), `laid an egg`, `hatched`; jar `filled a honey` (`by` you when in your hand), `a honey eaten` (`by` the critter); feeder `tomato put in` / `fruit put in` / `a honey put in` (`by`), `turned to nectar`, `drunk dry`. No new room events (`SimEvent`): the flat page's log has a sample for every one (`src/view/logmap.test.ts`), which isn't this builder's.
 - **Spots**: `HIVE` (its door `HIVE_DOOR_UP`, 10), `HONEY_JAR_SPOT` gx(20), gz(262), `NEST` (y 64), `FEEDER_SPOT` (x = gate − 26 = 100, z = fence − 2 = 167, hook 14, drop 7.2), the flowers' sip heights in `NECTAR`.
+
+### Tests changed (on purpose)
+- New: `ht4.test.ts` (16: slice 4, and the brassica's cut stump).
+- ga: the living kinds are twelve; a Hearth saved before the Garden gets nine animals (the bees and the warb too).
+- ga-plants ("the can fills by the rain barrel") seed 4: with six more classes, with seed 2 the critter picked up the can at the barrel.
+- Under load (the six balance runs at once, load over 100) a dozen long tests timed out in the full run (brain, ga-plants, gfb, h3, habits, health, hh, ninth, tenth, twocritters); each file alone passes.
+- **The step, measured** (1500 steps of a new Hearth game, after 200, the fliers in): 0.70 ms with the once-a-second spot cache, 1.05 ms with it off (`SPOT_REFRESH_SEC` 0, the animals' warmth cache kept). Slice 3's note had 1.57 ms on a busier machine.
+
+### Balance (`npm run measure -- balance …`, 30 newborns, 20 minutes; deaths left alone / with a light touch)
+
+| Run | HT slice 2 (cf36f96) | HT slice 4 |
+|---|---|---|
+| hearth | 11 (lonely) / 0 | **0 / 0** (lonely low 0%, was 25.2%) |
+| hearth pair | 0 / 0 | 0 / 0 |
+| full room (balance) | 0 / 0 | 0 / 0 |
+| full pair | 0 / 1 (tired) | 0 / 0 |
+| roam | 0 / 1 (tired) | 0 / 1 (tired, at 18.9 min) |
+| roam pair | 0 / 0 | 0 / 0 |
+
+Slice 3's own runs (Hearth alone, full pair, roam) didn't finish; these rows stand for slices 3 and 4 together. **The Hearth alone is back to no deaths**: the fliers in view make up the dayflower's loneliness (Rob's rule untouched). In the Hearth runs (both cases together) loneliness was eased by hearing the warb sing 531 times, watching the warb 325 and on its nest 183, watching a bee 342; boredom by the song 718, a bee 548, the warb 450. 25 stings in 60 newborns' 20 minutes; 11 honeys eaten from the jar. `status/balance-measured.json` was put back as git has it.
+
+### Not checked
+- In the browser: nothing (the page is the other half).
+- The hive is not a solid: a critter can stand in it (`solids.ts` isn't touched). The feeder's spot is my pick; the page builder may want it moved (`FEEDER_SPOT`).
+- No loose honey thing (the shapes have one, `honey()`): honey is only in the jar, eaten from it or poured into the feeder.
+- `status/looks.test.mjs` and the dashboard for the five new kinds (status/ isn't this builder's). `src/view/picref.test.ts` needed nothing (it passes).
+- My calls: bees bring 6 sips to a honey (about 0.6 a minute); the jar fills where it starts, beside the hive (as the urn by the fountain); a sting is 3% a second within 12 of the hive while a bee is about, 60% when the hive is knocked, at most once in 20 s; bees respawn from the hive (no eggs), warb eggs are in the nest, not things; the song eases loneliness −0.03 and boredom −0.02 at its full, within 60, about every 30 s; the feeder takes a tomato, the houseplant's fruit or a sweet, 4 sips a fill, up to 8; honey is 0.8 of a bread bite, upset −0.06, tiredness −0.05; events go in the Garden's log, not as room events (logmap.test is the view's); the spot cache covers light too, and asks again at once when night turns.
