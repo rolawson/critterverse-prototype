@@ -1,0 +1,13 @@
+## HD: the harm dial (11/23, merged into main 11/23)
+
+Rob, 11/23: "critters dying is fine, critters dying too quickly is not", then "Yes, build it" to a dial at 75%. One setting for how much of every rise of a feeling lands (`core/harm.ts`, `HARM`).
+
+- **Scaled:** what builds by itself (and the climb of upset and sore once set off), what things and falls do, what being low does, walking's tiredness. Two that aren't harm scale too, and it was left so on purpose: the soup's sleepiness and the doll's tiring.
+- **Not scaled:** anything that eases a feeling, the low and death lines, the death clock (180 s), and how much a hurt teaches (`raiseDrive` releases the punishment it would at 100%).
+- **Where it is set:** the game's entry, `npm run measure` (`HARM=1 npm run measure -- balance` measures without it) and the dashboard's build. The tests never set it, so they run at 100%. Rob's own setting goes in `effects.json` under `Harm dial` (25% to 150%), from the edit bar of the dashboard's The things tab.
+- **On the dashboard:** a line says the percent; the balance scores, totals and build-up lines are with it; the rows, and the number a card or a suggested fix names, are the game's own, before it. A scold's upset is a rise, so it lands at 75% too.
+- **Measured** (stand-in player, 30 newborns, 40 minutes, Rob's committed effects, dial off then at 75%; scratch runner, so not in `npm run measure`): left alone 22 then 5 dead by 20 minutes (the 5 was a lucky set, see below), 30 then 13 by 40; a word every 30 s and care, 1 then 0; taught nonstop with care, half dead at 12 then 16 minutes, 28 then 27 dead. Words learned 8.0 and 7.9, the same at both. The timings session's runs agree (`research/time-and-lifespan.md`). One seed set.
+- **Corrected (11/23):** left alone 20 minutes, 600 newborns at 75% on main's numbers: 136 die, which is 6.8 of 30, just over Rob's target of 2 to 6. Without the dial 118 of 150 (23.6 of 30). One set of 30 swings by 2 or 3 either way, and the first 30 seeds were kind.
+- **Checked:** 732 tests pass (9 new, `harm.test.ts`; one vitest worker timed out reporting under load, `twocritters.test.ts` passes alone). The built game runs as the headless run does at 75% (seed 5: hungry 0.37 at 47 s, 0.48 at 100%). The edit bar at desktop and phone width, in grayscale.
+- **Not:** two critters, a second word set, the save endpoint on a real dev server (its checks are in the tests; the page was tried with a stand-in), above 100% beyond the tests.
+- **Tried by Rob (11/23)** on its own port; then "Yes, merge it". While trying it he tuned 22 other effect numbers in that branch's `effects.json`; 16 of them went into main later that day (next section).

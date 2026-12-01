@@ -1,0 +1,90 @@
+<!-- notes-intro:start -->
+# Critters, Stage 1 prototype: build notes
+<!-- notes-intro:end -->
+
+How to use these notes: read this index, then only the file you need (the sizes are rough tokens, bytes / 4). A new pass writes its own file `app/notes/<pass id>-<slug>.md` starting with a `## ` heading, and adds its line here (or run `node scripts/split-notes.mjs` from `app/`, which rebuilds this list from the folder, keeping the order and adding new files at the end). Don't add to `app/NOTES.md`; it only points here. If a merge brings `## ` sections back into it, run the script again.
+
+- Ten minutes of play (twelfth pass) ([ten-minutes-of-play-twelfth-pass.md](ten-minutes-of-play-twelfth-pass.md)) 0.8k tokens
+- Run it ([run-it.md](run-it.md)) 0.5k tokens
+- The question, and the honest answer ([the-question-and-the-honest-answer.md](the-question-and-the-honest-answer.md)) 0.2k tokens
+- Rob's first play (11/19) and what changed ([rob-s-first-play-11-19-and-what-changed.md](rob-s-first-play-11-19-and-what-changed.md)) 0.4k tokens
+- The health loop (third pass, 11/19) ([the-health-loop-third-pass-11-19.md](the-health-loop-third-pass-11-19.md)) 0.9k tokens
+- How the brain learns (the version to say out loud) ([how-the-brain-learns-the-version-to-say-out-loud.md](how-the-brain-learns-the-version-to-say-out-loud.md)) 0.5k tokens
+- What's in the box ([what-s-in-the-box.md](what-s-in-the-box.md)) 0.2k tokens
+- Decisions, one at a time ([decisions-one-at-a-time.md](decisions-one-at-a-time.md)) 1.3k tokens
+- What I measured ([what-i-measured.md](what-i-measured.md)) 0.7k tokens
+- Review ([review.md](review.md)) 0.5k tokens
+- The eating fix (fifth pass, 11/19) ([the-eating-fix-fifth-pass-11-19.md](the-eating-fix-fifth-pass-11-19.md)) 0.6k tokens
+- Feelings words and cries (sixth pass, 11/19, roadmap rung B1) ([feelings-words-and-cries-sixth-pass-11-19-roadmap.md](feelings-words-and-cries-sixth-pass-11-19-roadmap.md)) 2.2k tokens
+- Tapping the pet: "this is about you" (seventh pass, 11/19) ([tapping-the-pet-this-is-about-you-seventh-pass-11.md](tapping-the-pet-this-is-about-you-seventh-pass-11.md)) 0.9k tokens
+- Voice, and "Name it" (fourth pass, 11/19) ([voice-and-name-it-fourth-pass-11-19.md](voice-and-name-it-fourth-pass-11-19.md)) 0.5k tokens
+- Eighth pass: eating by hand, naming by tap, one input box (11/19) ([eighth-pass-eating-by-hand-naming-by-tap-one.md](eighth-pass-eating-by-hand-naming-by-tap-one.md)) 2.3k tokens
+- Ninth pass: the candle, the jack-in-the-box, comfort, grab and the platform (overnight 11/19 to 11/20) ([ninth-pass-the-candle-the-jack-in-the-box-comfort.md](ninth-pass-the-candle-the-jack-in-the-box-comfort.md)) 2.8k tokens
+- Tenth pass: fixes, sleep, the trampoline, a wider room, your hand (11/20) ([tenth-pass-fixes-sleep-the-trampoline-a-wider.md](tenth-pass-fixes-sleep-the-trampoline-a-wider.md)) 2.5k tokens
+- Eleventh pass: a floating platform, soup, a squeaking doll, candle light (11/20) ([eleventh-pass-a-floating-platform-soup-a.md](eleventh-pass-a-floating-platform-soup-a.md)) 2.7k tokens
+- Twelfth pass: feelings that stay, low states and death, throw, the jambox, room controls (11/20) ([twelfth-pass-feelings-that-stay-low-states-and.md](twelfth-pass-feelings-that-stay-low-states-and.md)) 4.4k tokens
+- Thirteenth pass: small comforts, sight, waking, better sleep, the candle lesson, a plant, a water urn, glimmers, a lamp switch, let-downs, a fun jack, tiring (11/20) ([thirteenth-pass-small-comforts-sight-waking.md](thirteenth-pass-small-comforts-sight-waking.md)) 9.6k tokens
+- The look and screen lab (L1, 11/21) ([the-look-and-screen-lab-l1-11-21.md](the-look-and-screen-lab-l1-11-21.md)) 2.0k tokens
+- C1a: two critters in one room (11/21) ([c1a-two-critters-in-one-room-11-21.md](c1a-two-critters-in-one-room-11-21.md)) 3.6k tokens
+- Code map (11/21) ([code-map-11-21.md](code-map-11-21.md)) 2.2k tokens
+- C1b: the lab's looks in the game (11/21) ([c1b-the-lab-s-looks-in-the-game-11-21.md](c1b-the-lab-s-looks-in-the-game-11-21.md)) 3.1k tokens
+- R1: a bigger room with levels (11/21) ([r1-a-bigger-room-with-levels-11-21.md](r1-a-bigger-room-with-levels-11-21.md)) 3.9k tokens
+- H1: hot and cold (11/21) ([h1-hot-and-cold-11-21.md](h1-hot-and-cold-11-21.md)) 4.3k tokens
+- H2a: food and water from somewhere, sickness defined once (11/21) ([h2a-food-and-water-from-somewhere-sickness.md](h2a-food-and-water-from-somewhere-sickness.md)) 6.0k tokens
+- H2b: fruit, fever and water (11/21) ([h2b-fruit-fever-and-water-11-21.md](h2b-fruit-fever-and-water-11-21.md)) 5.4k tokens
+- Look Pass: the room's things in one soft light (11/22) ([look-pass-the-room-s-things-in-one-soft-light-11.md](look-pass-the-room-s-things-in-one-soft-light-11.md)) 1.8k tokens
+- What feels off ([what-feels-off.md](what-feels-off.md)) 1.6k tokens
+- Next ([next.md](next.md)) 0.7k tokens
+- Mic spelling (11/20) ([mic-spelling-11-20.md](mic-spelling-11-20.md)) 0.5k tokens
+- Near-words (11/21) ([near-words-11-21.md](near-words-11-21.md)) 0.6k tokens
+- Fifteenth pass: fixing a wrong word, praise and scold words (overnight 11/21) ([fifteenth-pass-fixing-a-wrong-word-praise-and.md](fifteenth-pass-fixing-a-wrong-word-praise-and.md)) 2.2k tokens
+- Senses: what each thing gives off (11/21, merged into main 11/21) ([senses-what-each-thing-gives-off-11-21-merged.md](senses-what-each-thing-gives-off-11-21-merged.md)) 1.3k tokens
+- Phone controls and the keyboard (11/22) ([phone-controls-and-the-keyboard-11-22.md](phone-controls-and-the-keyboard-11-22.md)) 1.0k tokens
+- Warmth, light and teaching (11/22) ([warmth-light-and-teaching-11-22.md](warmth-light-and-teaching-11-22.md)) 3.3k tokens
+- Editing the effects in the dashboard (11/22) ([editing-the-effects-in-the-dashboard-11-22.md](editing-the-effects-in-the-dashboard-11-22.md)) 1.9k tokens
+- C2: critters talk to each other (11/22, merged into main 11/22) ([c2-critters-talk-to-each-other-11-22-merged-into.md](c2-critters-talk-to-each-other-11-22-merged-into.md)) 1.3k tokens
+- H3: the ice box, cold water, the fan bot, and the room as a house (11/22, merged into main 11/23) ([h3-the-ice-box-cold-water-the-fan-bot-and-the.md](h3-the-ice-box-cold-water-the-fan-bot-and-the.md)) 2.3k tokens
+- Play reports (11/23, merged into main 11/23) ([play-reports-11-23-merged-into-main-11-23.md](play-reports-11-23-merged-into-main-11-23.md)) 1.9k tokens
+- HD: the harm dial (11/23, merged into main 11/23) ([hd-the-harm-dial-11-23-merged-into-main-11-23.md](hd-the-harm-dial-11-23-merged-into-main-11-23.md)) 0.7k tokens
+- Rob's 22 effect numbers (11/23) ([rob-s-22-effect-numbers-11-23.md](rob-s-22-effect-numbers-11-23.md)) 0.5k tokens
+- SC: the phone screen (11/23, merged into main 11/23) ([sc-the-phone-screen-11-23-merged-into-main-11-23.md](sc-the-phone-screen-11-23-merged-into-main-11-23.md)) 1.2k tokens
+- RS: how far things reach, and sparkles where things go together (11/24, merged into main 11/24) ([rs-how-far-things-reach-and-sparkles-where-things.md](rs-how-far-things-reach-and-sparkles-where-things.md)) 1.2k tokens
+- HC: hot, tepid and cold, part 1 (11/23, merged into main 11/24) ([hc-hot-tepid-and-cold-part-1-11-23-merged-into.md](hc-hot-tepid-and-cold-part-1-11-23-merged-into.md)) 1.0k tokens
+- SL: sleep objects, part 2 of Rob's 11/23 list (11/24, merged into main 11/24) ([sl-sleep-objects-part-2-of-rob-s-11-23-list-11-24.md](sl-sleep-objects-part-2-of-rob-s-11-23-list-11-24.md)) 0.8k tokens
+- TP: taps, Snaps and grabbing by distance; not competing (11/24) ([tp-taps-snaps-and-grabbing-by-distance-not.md](tp-taps-snaps-and-grabbing-by-distance-not.md)) 1.3k tokens
+- TU: tuned to one critter (11/24, merged into main 11/24) ([tu-tuned-to-one-critter-11-24-merged-into-main-11.md](tu-tuned-to-one-critter-11-24-merged-into-main-11.md)) 1.0k tokens
+- WB: Pat, Scold, Snap and Wag without words (11/24) ([wb-pat-scold-snap-and-wag-without-words-11-24.md](wb-pat-scold-snap-and-wag-without-words-11-24.md)) 0.4k tokens
+- FD: food that ages, and the plant as a cure (11/24, merged into main 11/24) ([fd-food-that-ages-and-the-plant-as-a-cure-11-24.md](fd-food-that-ages-and-the-plant-as-a-cure-11-24.md)) 0.7k tokens
+- TE: tea (11/24, merged into main 11/24) ([te-tea-11-24-merged-into-main-11-24.md](te-tea-11-24-merged-into-main-11-24.md)) 0.8k tokens
+- Dashboard: looks, cues and temperatures (Rob, 11/24) ([dashboard-looks-cues-and-temperatures-rob-11-24.md](dashboard-looks-cues-and-temperatures-rob-11-24.md)) 0.2k tokens
+- FL: falls only near the edge (11/24, merged into main 11/24) ([fl-falls-only-near-the-edge-11-24-merged-into.md](fl-falls-only-near-the-edge-11-24-merged-into.md)) 1.1k tokens
+- CN: Caution (11/24, merged into main 11/24) ([cn-caution-11-24-merged-into-main-11-24.md](cn-caution-11-24-merged-into-main-11-24.md)) 1.3k tokens
+- WG: Wag backs it off (11/24, merged into main 11/24) ([wg-wag-backs-it-off-11-24-merged-into-main-11-24.md](wg-wag-backs-it-off-11-24-merged-into-main-11-24.md)) 0.8k tokens
+- RC: reorder the roadmap from the dashboard (11/27) ([rc-reorder-the-roadmap-from-the-dashboard-11-27.md](rc-reorder-the-roadmap-from-the-dashboard-11-27.md)) 0.6k tokens
+- EM: more of the game in edit mode (Rob, 11/27: "Yes, one pass") ([em-more-of-the-game-in-edit-mode-rob-11-27-yes.md](em-more-of-the-game-in-edit-mode-rob-11-27-yes.md)) 1.4k tokens
+- RR: the roaming room, slice 1 (Rob, 11/27: "the most important thing to me is getting to an actual roaming 3D world") ([rr-the-roaming-room-slice-1-rob-11-27-the-most.md](rr-the-roaming-room-slice-1-rob-11-27-the-most.md)) 2.8k tokens
+- AV: what things give off, shown, and hunger half as fast (Rob, 11/27: "Yes, go") ([av-what-things-give-off-shown-and-hunger-half-as.md](av-what-things-give-off-shown-and-hunger-half-as.md)) 1.5k tokens
+- HH: the Hearth (Rob, 11/28 about 02:15: "go ahead and develop HH overnight. Use opus only. delegate as needed") ([hh-the-hearth-rob-11-28-about-02-15-go-ahead-and.md](hh-the-hearth-rob-11-28-about-02-15-go-ahead-and.md)) 2.4k tokens
+- NP: learning from what happened (Rob, 11/28: "Build all of these parts. Use Opus only") ([np-learning-from-what-happened-rob-11-28-build.md](np-learning-from-what-happened-rob-11-28-build.md)) 2.3k tokens
+- LK: affinity, liking that is earned, and what it does (Rob, 11/28: "Build all of these parts. Use Opus only") ([lk-affinity-liking-that-is-earned-and-what-it.md](lk-affinity-liking-that-is-earned-and-what-it.md)) 2.6k tokens
+- BT: teaching: its own name, "no", soothing, and the 11/22 fixes (Rob, 11/28: "Build all of these parts. Use Opus only") ([bt-teaching-its-own-name-no-soothing-and-the-11.md](bt-teaching-its-own-name-no-soothing-and-the-11.md)) 4.5k tokens
+- GA and GB: the Garden's first plants and animals (Rob, 11/28: "yes, delegate and build using opus only") ([ga-and-gb-the-garden-s-first-plants-and-animals.md](ga-and-gb-the-garden-s-first-plants-and-animals.md)) 1.6k tokens
+- HH, third play: drive keys, a brighter Hearth, the cauldron back on the fire (Rob, 11/28: "Yes, build") ([hh-third-play-drive-keys-a-brighter-hearth-the.md](hh-third-play-drive-keys-a-brighter-hearth-the.md)) 0.6k tokens
+- TF: a strong need keeps it on track (Rob, 11/28: "Yes, build") ([tf-a-strong-need-keeps-it-on-track-rob-11-28-yes.md](tf-a-strong-need-keeps-it-on-track-rob-11-28-yes.md)) 1.5k tokens
+- HH, fourth play: look-over keys and a gentle perspective (Rob, 11/28: "Look-over + perspective") ([hh-fourth-play-look-over-keys-and-a-gentle.md](hh-fourth-play-look-over-keys-and-a-gentle.md)) 1.6k tokens
+- Sounds: the sound board (SN, 11/27) ([sounds-the-sound-board-sn-11-27.md](sounds-the-sound-board-sn-11-27.md)) 3.2k tokens
+- ST: the shared dial ([st-the-shared-dial.md](st-the-shared-dial.md)) 0.4k tokens
+- C3a: reading the other (11/28) ([c3a-reading-the-other-11-28.md](c3a-reading-the-other-11-28.md)) 2.2k tokens
+- C3b: catching a feeling, comforting, bringing food (11/28) ([c3b-catching-a-feeling-comforting-bringing-food.md](c3b-catching-a-feeling-comforting-bringing-food.md)) 1.5k tokens
+- C3c: teaching each other (11/28) ([c3c-teaching-each-other-11-28.md](c3c-teaching-each-other-11-28.md)) 1.1k tokens
+- SQ: taming the sounds (Rob, 11/28: "some of the sounds are annoying already. whats the best way to adjust them over time?") ([sq-taming-the-sounds-rob-11-28-some-of-the-sounds.md](sq-taming-the-sounds-rob-11-28-some-of-the-sounds.md)) 0.8k tokens
+- GF: finish the first Garden, step A, the rules (Rob, 11/29: "Ok, do step A and B") ([gf-finish-the-first-garden-step-a-the-rules-rob.md](gf-finish-the-first-garden-step-a-the-rules-rob.md)) 1.8k tokens
+- GF: step B, the rules (loud, the gong, foraging; Rob, 11/29) ([gf-step-b-the-rules-loud-the-gong-foraging-rob-11.md](gf-step-b-the-rules-loud-the-gong-foraging-rob-11.md)) 1.3k tokens
+- GF: step C, the rules (Rob's 17 play notes on v36, 11/29: "ok please build this and the rest"; `research/gf-step-c.md`) ([gf-step-c-the-rules-rob-s-17-play-notes-on-v36-11.md](gf-step-c-the-rules-rob-s-17-play-notes-on-v36-11.md)) 2.0k tokens
+- GF: the cauldron's fire burns on its own; water and air douse it; the torch on its stone; the can holds six (Rob, 11/29) ([gf-the-cauldron-s-fire-burns-on-its-own-water-and.md](gf-the-cauldron-s-fire-burns-on-its-own-water-and.md)) 1.4k tokens
+- GH: the fire's heat, and water calms (Rob, 11/29, after playing GF) ([gh-the-fire-s-heat-and-water-calms-rob-11-29.md](gh-the-fire-s-heat-and-water-calms-rob-11-29.md)) 1.6k tokens
+- HT, slice 1: the rules for the Hearth's toys (Rob, 11/29: "Yes, build tonight") ([ht-slice-1-the-rules-for-the-hearth-s-toys-rob-11.md](ht-slice-1-the-rules-for-the-hearth-s-toys-rob-11.md)) 2.8k tokens
+- HT, slice 2: the rules for the melon, the apples, the rose, aroma, looking at plants and watching animals (Rob, 11/29) ([ht-slice-2-the-rules-for-the-melon-the-apples-the.md](ht-slice-2-the-rules-for-the-melon-the-apples-the.md)) 2.9k tokens
+- HT, slice 3: the rules for corn, the brassica, the datulip and nectar (Rob, 11/29) ([ht-slice-3-the-rules-for-corn-the-brassica-the.md](ht-slice-3-the-rules-for-corn-the-brassica-the.md)) 2.4k tokens
+- HT, slice 4: the rules for the bees, the hive and its honey jar, sweet, the humming warb and the feeder (Rob, 11/29) ([ht-slice-4-the-rules-for-the-bees-the-hive-and.md](ht-slice-4-the-rules-for-the-bees-the-hive-and.md)) 3.0k tokens
+- HT, slice 5: the rules for the night switch, the starflies and a starfly in a jar (Rob, 11/29) ([ht-slice-5-the-rules-for-the-night-switch-the.md](ht-slice-5-the-rules-for-the-night-switch-the.md)) 2.2k tokens
