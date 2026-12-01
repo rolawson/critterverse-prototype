@@ -397,9 +397,9 @@ const EXTRAS: Extra[] = [
   // FR (Rob, 11/29): upset from wanting (wanting.ts), quietly. A need that shows comes round by itself, so it counts, like
   // a low state's drift, at the top of its rate; a try that fails and being woken hang on what happens: listed, not counted.
   {
-    who: 'body', how: 'hungry or tired for a while: a need that shows makes it cranky', per: 'second', quiet: ['distress'],
+    who: 'body', how: 'hungry for a while: a need that shows makes it cranky', per: 'second', quiet: ['distress'],
     changes: (g) => ({ distress: g.chem.wantUpsetPerSec }),
-    when: (g) => `awake, while hungry (past ${g.lang.feelAbove.hunger}) or tired (past ${g.lang.feelAbove.tiredness}): none at that line, all of it at the top, for each need; not while what it does eases that need; never past ${g.chem.wantUpsetUpTo} by wanting alone`,
+    when: (g) => `awake, while hungry (past ${g.lang.feelAbove.hunger}): none at that line, all of it at the top, for each need; not while what it does eases that need; never past ${g.chem.wantUpsetUpTo} by wanting alone`,
   },
   {
     who: 'body', how: 'a try that fails: the thing it went for gone, out of reach, a climb it can’t make, or giving up getting there', per: 'go', modifier: true, quiet: ['distress'],

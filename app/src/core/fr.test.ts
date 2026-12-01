@@ -1,4 +1,4 @@
-// FR (Rob, 11/29: "critters rarely seem to get upset"): upset from wanting. A need that shows (hungry or tired, not lonely)
+// FR (Rob, 11/29: "critters rarely seem to get upset"): upset from wanting. A need that shows (hungry; not lonely or tired)
 // makes it cranky while it is awake; a try that fails upsets it; being woken by anything but itself wakes it cranky. None of
 // it teaches. Every number is read from the genome, never written here.
 
@@ -65,18 +65,13 @@ describe('FR 1: a need that shows makes it cranky, slowly', () => {
     expect(level(me, 'distress')).toBeLessThan(want * 1.05);
   });
 
-  it('tiredness does the same; the further past the line, the faster', () => {
+  it('tired makes it sleepy, not cranky: tiredness at the top with hunger under its line does nothing (11/30)', () => {
     const { s, me } = calm();
     const g = me.genome;
-    const line = g.lang.feelAbove.tiredness;
-    me.chem.drives[D('tiredness')] = line + (1 - line) * 0.25;
+    me.chem.drives[D('tiredness')] = 1;
+    me.chem.drives[D('hunger')] = g.lang.feelAbove.hunger * 0.9;
     wantFor(s, me, 10);
-    const lo = level(me, 'distress');
-    const t = calm();
-    t.me.chem.drives[D('tiredness')] = line + (1 - line) * 0.75;
-    wantFor(t.s, t.me, 10);
-    expect(lo).toBeGreaterThan(0);
-    expect(level(t.me, 'distress')).toBeGreaterThan(lo * 2.5);
+    expect(level(me, 'distress')).toBe(0);
   });
 
   it('wanting alone stops at wantUpsetUpTo', () => {
@@ -288,7 +283,7 @@ describe('FR 5: the balance sheet and the description say so', () => {
   it('feelingEffects has the three new upset rows, with the genome numbers', () => {
     const g = createSim(1).critters[0].genome;
     const rows = feelingEffects(g).filter((e) => e.feeling === 'distress' && e.who === 'body');
-    const wanting = rows.find((e) => e.how.startsWith('hungry or tired for a while'));
+    const wanting = rows.find((e) => e.how.startsWith('hungry for a while'));
     const failed = rows.find((e) => e.how.startsWith('a try that fails'));
     const woken = rows.find((e) => e.how.startsWith('woken up by you'));
     expect(wanting).toMatchObject({ per: 'second', quiet: true });

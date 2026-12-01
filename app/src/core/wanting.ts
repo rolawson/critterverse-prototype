@@ -2,8 +2,8 @@
 // only"): upset from wanting. Before this, nearly everything that upset a critter was something it chose to do (a bite,
 // the jack-in-the-box, the soup knocked over), so it learnt to stop, and left alone it never got upset enough to show.
 // Now upset also comes from wanting something and not getting it:
-//   - a need that shows (hungry or tired past the line where its face shows it) makes it cranky, slowly, while it is
-//     awake: the further past the line, the faster, and not while what it is doing eases that need. Not lonely: lonely
+//   - hunger that shows (past the line where its face shows it) makes it cranky, slowly, while it is awake: the further
+//     past the line, the faster, and not while what it is doing eases it. Not lonely or tired (see `WANTS`): lonely
 //     makes it sad, not cranky (measured, 11/29: a lonely critter alone in the Hearth that got upset as well went for
 //     what calms upset rather than what eases loneliness, and 4 in 20 died of loneliness, none before);
 //   - a try that fails: the thing it went for is gone, out of reach, a climb it can't make, or it gives up getting there;
@@ -16,8 +16,12 @@ import { easedByWhatItDoes } from './language.ts';
 import type { Critter, DriveName, SimState } from './types.ts';
 import { DRIVES, TICK_HZ } from './types.ts';
 
-/** The needs that make it cranky when they go unmet. */
-export const WANTS: readonly DriveName[] = ['hunger', 'tiredness'];
+/**
+ * The needs that make it cranky when they go unmet: hunger alone. Not lonely, not tired (measured, 11/29 and 11/30: cranky and
+ * lonely it went for what calms upset rather than company; cranky and tired, once FW's fountain stopped easing tiredness,
+ * rather than sleep, and with a light touch in the roaming room 3 died tired and 2 of upset).
+ */
+export const WANTS: readonly DriveName[] = ['hunger'];
 
 const UPSET = DRIVES.indexOf('distress');
 

@@ -125,7 +125,7 @@ export interface Genome {
     /**
      * FR (Rob, 11/29: "critters rarely seem to get upset. and a lot of things relieve upset"): upset from wanting, in
      * wanting.ts, quietly (no punishment: it isn't what it was doing that upset it). Awake, a need past the line where it
-     * shows (hungry or tired, `lang.feelAbove`; not lonely, which makes it sad) raises upset by up to `wantUpsetPerSec` a second, by how far past
+     * shows (hungry, `lang.feelAbove`; not lonely or tired: cranky, it went for what calms upset instead of company or sleep) raises upset by up to `wantUpsetPerSec` a second, by how far past
      * (none at the line, all of it at the top), unless what it is doing eases that need, and never past `wantUpsetUpTo`
      * (past where upset shows, short of anger: measured, without it a lonely critter alone got angry, chose worse and died
      * of loneliness). A try that fails (the thing it went for gone, out of reach, a climb it can't make, or giving up
