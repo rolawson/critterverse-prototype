@@ -30,10 +30,14 @@ export const COMMANDS: Record<Command['type'], CritterWay> = {
   forget: { yours: 'Wiping a word is a correction tool for the player.' },
   add: { yours: 'Bringing in another critter is the player\'s.' },
   toggle: { perThing: true },
-  pick: { critter: 'Carrying a fruit, flower or seed head pulls it off the plant.' },
+  pick: { critter: 'Carrying a fruit, flower or seed head pulls it off the plant (HT slice 2: a melon off its vine, a low apple off the tree, a rose off its bush; the high apples are out of its reach and fall as they ripen; HT slice 3: a corn cob off its stalk, every one within its reach, and a brassica head).' },
   water: { critter: 'Putting the full can down by plants pours one of its pours there (GF: you pour by holding it still).' },
-  pot: { critter: 'Putting a picked flower down by an empty pot.' },
+  pot: { critter: 'Putting a picked flower (a dayflower, or a fresh rose: HT slice 2) down by an empty pot.' },
   pushMound: { critter: 'Pushing the mound.' },
+  // (HT slice 4: no new commands. What your hand does to the new things, by `move` and `hold`, the critter does by
+  // carrying and putting down: the honey jar put down by the hive fills (not while in its paws); a tomato, a small fruit or
+  // the honey jar put down by the warb feeder goes in; a honey is eaten from the jar by biting it; the hive is knocked by
+  // pushing or hitting it. The bees and the warb are out of everyone's reach in the air; the nest's eggs are out of reach.)
   icebox: { notYet: 'Put a thing down at the ice box to store it; pick from it to take one out.', you: 'Put a thing in the ice box, or take one out' },
   basket: { notYet: 'The same at the basket.', you: 'Put a thing in the basket, or take one out' },
   plant: { notYet: 'Put a seed down on the bed\'s soil.', you: 'Plant a seed' },
@@ -45,6 +49,10 @@ export const COMMANDS: Record<Command['type'], CritterWay> = {
   moveBowl: { yours: 'Moving it by hand is the player\'s hand.' },
   moveGong: { yours: 'Moving it by hand is the player\'s hand.' },
   patBug: { yours: 'A pat is the player\'s hand.' },
+  // HT slice 5 (11/30): the sun-and-moon button. A starfly is picked up and put down (by `move` and `hold`) like any small
+  // thing: a critter carries one when it flies low enough to reach, and putting it down by an empty starfly jar at night
+  // puts it in, as your hand does.
+  night: { yours: 'The sun-and-moon button is the player\'s, like the harm dial: it is not a thing in the world, so no critter presses it.' },
   gate: { notYet: 'Pushing the open gate shuts it (pushing a shut one opens it today); the latch that locks and unlocks it is up out of its reach.', you: 'Shut, lock or unlock the gate' },
 };
 
@@ -61,6 +69,8 @@ export const TOGGLES: Partial<Record<KindName, CritterWay>> = {
   fan: { outOfReach: 'It hangs in the air; the rope (RO) brings it in reach.' },
   urn: { debug: 'The refill.' },
   soup: { debug: 'The refill.' },
+  // HT (11/29): the candle lantern's button puts it out; lit by bringing a flame near, by you or a critter.
+  lantern: { critter: 'Hitting it while lit puts it out (no burn: the flame is behind glass); carried to a flame, a lit candle or another lit lantern, it lights.' },
 };
 
 /**

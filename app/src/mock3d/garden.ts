@@ -8,7 +8,7 @@ import { createSim, defaultGenome } from '../core/index.ts';
 import { SHAPES } from '../view3d/things3d.ts';
 import { ANIMALS, BENCH, FOUNTAIN, PLANT_STAGES, PLANTS, POTS, PRODUCE } from './layout.ts';
 import { animal } from './animals.ts';
-import { plant, produce } from './plants.ts';
+import { appleTree, plant, produce, wrap } from './plants.ts';
 import { place, tall } from './space.ts';
 import { POT_SOIL, basket, bench, fence, groundY, hedge, path, pot, trellis, wateringCan, ground } from './garden-things.ts';
 
@@ -32,8 +32,11 @@ export interface GardenOptions {
 }
 
 /** What the game draws itself (GA): left out of the Garden's scenery on the game's page. */
-const LIVE_PLANTS = new Set(['tomato', 'dayflower']);
-const LIVE_ANIMALS = new Set(['shufflebug', 'mound', 'bugegg']);
+const LIVE_PLANTS = new Set(['tomato', 'dayflower', 'melon', 'rosebush', 'corn', 'brassica', 'datulip']);
+/** HT slice 2: loose things the game draws itself too (the apples are the rules', on the tree and fallen). */
+const LIVE_PRODUCE = new Set(['tomato', 'dayflower', 'apple', 'cob', 'honey']);
+// (HT slice 4: the hive, its bees, the warb and its nest are the rules' too; the honey by the hive is the rules' jar.)
+const LIVE_ANIMALS = new Set(['shufflebug', 'mound', 'bugegg', 'hive', 'bee', 'warb', 'nest']);
 
 export function buildGarden(opts: GardenOptions = {}): Group {
   const garden = new Group();
@@ -61,7 +64,8 @@ export function buildGarden(opts: GardenOptions = {}): Group {
   // Every plant, each kind with its stages side by side, standing on its bed or ridge.
   PLANTS.forEach((p, i) => {
     if (game && LIVE_PLANTS.has(p.kind)) return;
-    const g = plant(p.kind, p.stage, i);
+    // (HT slice 2: on the game's page the tree is bare: its apples are the rules', drawn where the rules hang them.)
+    const g = game && p.kind === 'appletree' ? wrap(appleTree(false)) : plant(p.kind, p.stage, i);
     garden.add(place(g, p.x, p.z, groundY(p.x, p.z)));
     if (standsTall(p.kind, p.stage)) {
       g.userData.fadeRadius = p.kind === 'appletree' ? 5 : 2;
@@ -70,7 +74,7 @@ export function buildGarden(opts: GardenOptions = {}): Group {
   });
 
   // Loose things: picked, fallen, or in the basket.
-  for (const p of PRODUCE) if (!game || !LIVE_PLANTS.has(p.kind)) garden.add(place(produce(p.kind, p.stage), p.x, p.z, p.y ?? groundY(p.x, p.z)));
+  for (const p of PRODUCE) if (!game || !LIVE_PRODUCE.has(p.kind)) garden.add(place(produce(p.kind, p.stage), p.x, p.z, p.y ?? groundY(p.x, p.z)));
 
   // The animals and their homes.
   ANIMALS.forEach((a, i) => {

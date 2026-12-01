@@ -67,6 +67,22 @@ export const CLASSES = [
   'gate', 'shut gate',
   // GF step B (11/29): the gong, a loud thing (core/loud.ts).
   'gong',
+  // HT (11/29): the mushroom stool and the potting bench (seats: core/soft.ts), the candle lantern (out, and lit) and the
+  // starfly jar (empty, and glowing with a starfly in it: slice 5).
+  'stool', 'bench', 'lantern', 'lit lantern', 'jar', 'glowing jar',
+  // HT slice 2 (11/30): the sweet melon's vine and its melon (small, whole, cracked open, overripe), the apple tree and its
+  // apples (unripe, ripe, overripe), the rose bush (in bud, in bloom), a picked rose (fresh, wilted) and a potted rose.
+  'melon vine', 'small melon', 'melon', 'cracked melon', 'overripe melon',
+  'apple tree', 'unripe apple', 'apple', 'overripe apple',
+  'rose bush', 'rose bush in bloom', 'rose', 'wilted rose', 'potted rose',
+  // HT slice 3 (11/30): the corn stalk and its cob, the brassica (with leaves, bare, in flower) and its head, the datulip
+  // (in bud, a closed tulip by day, an open trumpet at night).
+  'corn stalk', 'corn cob', 'brassica', 'bare brassica', 'brassica in flower', 'brassica head', 'datulip bud', 'datulip', 'open datulip',
+  // HT slice 4 (11/30): the hive, the spotted bee, the humming warb, the honey jar (with honey in it, or empty) and the warb
+  // feeder (core/living/fliers.ts).
+  'beehive', 'spotted bee', 'humming warb', 'honey jar', 'empty honey jar', 'warb feeder',
+  // HT slice 5 (11/30): the starfly (core/living/starflies.ts).
+  'starfly',
 ] as const;
 export type ClassName = (typeof CLASSES)[number];
 
@@ -173,7 +189,19 @@ export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', '
   // GF (11/29): the gate in the Hearth's fence, open, shut or locked (core/living/gate.ts).
   'gate',
   // GF step B (11/29): the gong in the Hearth, a thing now (core/things/gong.ts).
-  'gong'] as const;
+  'gong',
+  // HT (11/29): the stool and the bench, the candle lanterns and the starfly jars (core/things/lantern.ts).
+  'stool', 'bench', 'lantern', 'jar',
+  // HT slice 2 (11/30): the melon vine and its melons, the apple tree and its apples, the rose bushes and their roses
+  // (living things: core/living/).
+  'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose',
+  // HT slice 3 (11/30): the corn stalks and their cobs, the brassicas and their heads, the datulip (living things).
+  'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip',
+  // HT slice 4 (11/30): the hive, the spotted bees and the humming warbs (living things, fliers), the honey jar and the
+  // warb feeder.
+  'hive', 'bee', 'warb', 'honeyjar', 'feeder',
+  // HT slice 5 (11/30): the starflies (living things, fliers; core/living/starflies.ts).
+  'starfly'] as const;
 export type KindName = (typeof KINDS)[number];
 
 /** The two innate cries: when it is hurt (a strong punishment) and when it is delighted (a strong reward). Not words. */
@@ -293,6 +321,14 @@ export interface WorldObject {
    * `fruitRotSec`, then gone. Missing while it is on the plant (away).
    */
   fellAt?: number;
+  /**
+   * HT (Rob, 11/29: "make sure nothing spoils or goes overripe while in the powered ice box or after coming out of it"): a
+   * food in the ice box, the seconds it has been in it switched on this time (`chill`); taken out, the tick it starts aging
+   * again (`graceUntil`), as long after as it was in, up to `ICEBOX_GRACE_MAX_SEC` (things/icebox.ts `agesNow`). Missing:
+   * none.
+   */
+  chill?: number;
+  graceUntil?: number;
   /** The loaf (FD): seconds it has aged since it came out of the box (slower cold, not at all in the ice box switched on). Missing: none. */
   agedSec?: number;
   /** A leaf used up (TE): the tick another has grown on the plant in its place. Missing: it is on the plant, or in the room. */
@@ -312,7 +348,7 @@ export interface WorldObject {
  */
 export interface Life {
   /** Its kind (core/living/kinds.ts `LIVING_KINDS`): the plant or animal it is, or whose fruit, seed or egg it is. */
-  of: 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug';
+  of: 'tomato' | 'dayflower' | 'goldfish' | 'shufflebug' | 'melon' | 'apple' | 'rose' | 'corn' | 'brassica' | 'datulip' | 'bee' | 'warb' | 'starfly';
   /** The phase it is in: a plant's or a seed's, a fruit's ripeness, an animal's (egg, young, adult). */
   phase: string;
   /** Seconds into the phase: of good conditions for a plant, a seed or a fruit on its plant; of time for an animal or an egg. */
@@ -353,6 +389,24 @@ export interface Life {
   patch?: { x: number; z: number };
   /** GF step C: a shuffle bug in your hand last tick (so it knows, put down, that you carried it). Missing: not. */
   inYourHand?: boolean;
+  /** HT slice 2: a cracked sweet melon's eats left (3 when it cracks; the last eaten, it is gone). Missing: not cracked. */
+  left?: number;
+  /** HT slice 2: an apple on its tree, the spot it hangs at (kinds.ts `APPLE_SLOTS`, by index). Missing: not on the tree. */
+  slot?: number;
+  /** HT slice 2: a whole sweet melon last tick: in somebody's hands ('held'), or up on something ('up'). It cracks let go or falling off. */
+  was?: 'held' | 'up';
+  /** HT slice 3: a brassica's leaves on it now (0 to `BRASSICA_GROWS.leavesMost`). Missing: not a brassica, or a sprout. */
+  leaves?: number;
+  /** HT slice 3: a brassica in flower, its flowers left to eat. Missing: not in flower. */
+  flowers?: number;
+  /** HT slice 3: a flowering plant's nectar now, in sips (core/nectar.ts). Missing: not flowering. */
+  nectar?: number;
+  /** HT slice 4: a flier's height above the ground now (living/animals.ts `flyToward`). Missing: it doesn't fly. */
+  up?: number;
+  /** HT slice 4: a brassica whose head was taken (picked or eaten), until it grows its next head: the page draws a cut stump. */
+  cut?: boolean;
+  /** HT slice 4: a bee's nectar carried home, in sips. Missing: none. */
+  bears?: number;
 }
 
 export type ActionPhase = 'approach' | 'act';
@@ -853,6 +907,11 @@ export interface SimState {
   fountain?: { fillSec: number };
   /** GA, GB: the Garden's living things' shared state (core/living/state.ts). Only in a room with a Garden (the Hearth). */
   garden?: GardenState;
+  /**
+   * HT slice 3: night (slice 5's sun-and-moon button sets it: the `night` command, core/night.ts). things/fruit.ts
+   * `growsNow` and `nightNow` read it. Missing: day.
+   */
+  night?: boolean;
 }
 
 /** The Garden's shared state (GA, GB): what belongs to the place, not to one living thing. */
@@ -896,6 +955,21 @@ export interface GardenState {
    * sprouted, hatched, ate, died. Kept here, not as the room's events, so the flat page's log has nothing new to show.
    */
   log: LivingHappening[];
+  /**
+   * HT slice 4 (core/living/fliers.ts). The hive's store, in honeys (0 to `HIVE_DEF.most`, in sixths as the bees bring
+   * nectar). The honey jar's honeys (0 to `HONEY_JAR_DEF.most`) and seconds toward the next while it stands by the hive. The
+   * warb's nest: its eggs (seconds each has been laid) and the tick of the last laid. The feeder: empty, food in it
+   * (`sec` toward turning), or nectar (`sips` left). Each missing in saves from before slice 4: empty.
+   */
+  hive?: { honey: number };
+  jar?: { honeys: number; fill: number };
+  nest?: { eggs: number[]; lastEgg: number };
+  feeder?: { state: 'empty' | 'food' | 'nectar'; sec: number; sips: number };
+  /**
+   * HT slice 5 (core/living/starflies.ts): the starfly jars holding a starfly, the jar's id (as a string) to the starfly's.
+   * A starfly in a jar is away from the room (not present), its life kept; it flies out when day comes. Missing: none.
+   */
+  jarred?: Record<string, number>;
 }
 
 /** Something that happened to a living thing (GA, GB). */
@@ -964,6 +1038,11 @@ export type Command =
   | { type: 'icebox'; id: number; put: boolean }
   /** Pull a leaf or the flower off the plant (TE), by its id. */
   | { type: 'pull'; id: number }
+  /**
+   * HT slice 5: the sun-and-moon button. Night (on) or day, in both worlds, saved with the world (`SimState.night`). Yours
+   * alone, like the harm dial: it is not a thing in the world. It changes no critter's feelings or sleep (Rob, 11/29).
+   */
+  | { type: 'night'; on: boolean }
   /** GA, GB: the Garden's actions, for the page (core/living/actions.ts `gardenCommand`). */
   | GardenCommand;
 
@@ -1048,7 +1127,7 @@ type SimEventOf =
   /** The jambox started playing (or started again), or stopped. */
   | { type: 'music'; tick: number; on: boolean; by: 'you' | 'it' | 'itself' }
   /** The player moved a thing. */
-  | { type: 'moved'; tick: number; kind: KindName; x: number; /** RR: how deep, in a room with depth. */ z?: number; /** Put up on the platform. */ on: boolean; /** Put on a shelf (R1). */ shelf?: 'high' | 'low'; /** Put in a wall spot's ring (H1: the torch). */ wall?: boolean }
+  | { type: 'moved'; tick: number; kind: KindName; x: number; /** RR: how deep, in a room with depth. */ z?: number; /** Put up on the platform. */ on: boolean; /** Put on a shelf (R1). */ shelf?: 'high' | 'low'; /** Put in a wall spot's ring (H1: the torch). */ wall?: boolean; /** HT: hung on this lantern hook (its index in `RoomDef.hooks`), by you or (`by`) a critter. */ hook?: number; by?: number }
   /** The player moved a piece of the room's structure (R1). */
   | { type: 'pieceMoved'; tick: number; piece: PieceName; x: number; z?: number }
   /** The player tapped a thing it can't see from where it is (thirteenth pass): no point was made, and any earlier one is gone. */
@@ -1079,12 +1158,12 @@ type SimEventOf =
   /** Another critter came into the room (C1a): `who` is it. */
   | { type: 'arrived'; tick: number }
   /** It fell (R1: from the ladder or the high shelf too, or it hopped down with no ladder there: a small knock). */
-  | { type: 'fell'; tick: number; from?: 'platform' | 'ladder' | 'high shelf'; /** It landed on the bed (FL). */ onBed?: true }
+  | { type: 'fell'; tick: number; from?: 'platform' | 'ladder' | 'high shelf'; /** It landed on the bed (FL). */ onBed?: true; /** HT: the soft thing it landed on (the bed, the stool): nothing of the fall landed. */ onto?: KindName }
   /**
    * A fire came or went (H1): the lit torch lit a candle or the cauldron close by, or a fire went out. `why` (GF, Rob
    * 11/29), for the cauldron's fire going out: it burnt down, a pour doused it, or the fan's wind blew it out.
    */
-  | { type: 'fire'; tick: number; kind: KindName; lit: boolean; why?: 'burnt out' | 'doused' | 'blown out' | 'lifted off' }
+  | { type: 'fire'; tick: number; kind: KindName; lit: boolean; why?: 'burnt out' | 'doused' | 'blown out' | 'lifted off' | 'knocked' | 'snuffed' }
   /** The cauldron filled the bowl beside it (H1, TE8): hot soup while it is lit, cold while it is not. */
   | { type: 'filled'; tick: number; kind: KindName; hot: boolean; /** (11/22) How warm the soup is: from a cooling cauldron, tepid. */ temp?: number }
   /** It went up the ladder onto the high shelf, or down it to the floor (R1). */

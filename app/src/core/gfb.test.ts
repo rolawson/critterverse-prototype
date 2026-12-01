@@ -270,6 +270,9 @@ describe('GF B4: the shuffle bugs forage', () => {
       s.tick++;
     }
     expect(t.life?.stem).toBeDefined();
+    // (HT: by it again, as it may have wandered off meanwhile: on this seed, after HT's new things, it had gone 27 off.)
+    bug.x = t.x + 4;
+    bug.z = t.z;
     t.state = 'overripe';
     let carried = false;
     for (let i = 0; i < 60 * T && !carried; i++) {

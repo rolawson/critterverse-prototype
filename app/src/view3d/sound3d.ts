@@ -80,7 +80,8 @@ export function makeSound(): Sound3D {
       deep = depth;
       last = f.state;
       lastQuiet = quiet || document.hidden;
-      if (f.events.length) sound.hear(f.events, f.state, ear, lastQuiet);
+      // (Every frame: the Garden's log is read there too, HT slice 2's melon cracking.)
+      sound.hear(f.events, f.state, ear, lastQuiet);
       sound.room(f.state, ear, lastQuiet);
     },
   };

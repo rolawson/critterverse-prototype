@@ -129,12 +129,19 @@ function mergeStatic(root: Group, keep: Set<Object3D>): { from: number; to: numb
 /** GF: below this much fire left, the fire ring shows only its coals and two low tongues (as the cauldron's, things3d.ts). */
 const EMBERS_BELOW = 0.15;
 
+/** The night hooks the shapes' modules added on loading, kept the first time the scenery is built. */
+let moduleHooks: ((night: boolean) => void)[] | null = null;
+
 export function buildHearthScenery(opts: { merge?: boolean; gardenShadows?: boolean } = {}): HearthScenery {
   // (The mock-up's builders hand their roof, tall things and night lights to its page through these lists: the game's
-  // page has its own crown fade and no night yet, so they start empty each time.)
+  // page has its own crown fade, so those start empty each time. HT slice 5: the night hooks the shapes' own modules
+  // added when they loaded (the lanterns', the starflies', the datura's, the jar lanterns') are kept; only what a build
+  // adds is dropped, so building again doesn't pile them up.)
   roofs.length = 0;
   tall.length = 0;
+  moduleHooks ??= nightHooks.slice();
   nightHooks.length = 0;
+  nightHooks.push(...moduleHooks);
 
   const group = new Group();
   group.name = 'hearth-scenery';
@@ -155,7 +162,9 @@ export function buildHearthScenery(opts: { merge?: boolean; gardenShadows?: bool
   }
   group.add(garden);
 
-  // No night yet (pass D1): the mock-up's night lights are taken out.
+  // The mock-up's night lights (point lights at its own fixed spots for the fire, the torch, the candle and the lamp) are
+  // taken out: the game's fire burns down and goes out, and its torch and candle move and go out, so lights at fixed
+  // spots would show warmth that isn't there. (HT slice 5: night is the sky, the moon and the glowing things.)
   const lights: Object3D[] = [];
   group.traverse((o) => {
     if ((o as unknown as { isLight?: boolean }).isLight) lights.push(o);

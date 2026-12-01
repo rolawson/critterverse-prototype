@@ -1,0 +1,7 @@
+## ST: the shared dial
+
+- **What's saved, where.** On the claude.ai copy, the Harm dial fold's setting is also kept in the artifact's own database, one document `dial/harm`: `{ pct, at, updatedAt }` (`at` in ms). Code: `src/view/harmshare.ts`, used by both pages (`view/main.ts`, `view3d/records3d.ts`). Each browser still keeps its own dial under `critters.harm` (GD) and now also when it set it, `critters.harm.at`.
+- **Who can write.** `DB_RULES` (cloud.ts) gains `{ path: 'dial', read: 'view', write: 'admin' }`: everyone on the link reads it; only the owner and editors write it. A viewer's change stays in their browser, and the fold says so ("in this browser only, until the shared one is next changed"); the owner's says "here and on every device that opens this link". No database: the old wording and behaviour.
+- **Newest wins.** At start the page uses its own dial; when the database answers, the shared one replaces it if it was set later. A dial kept before ST has no time, so the shared one wins over it. If the owner's own browser holds a newer dial than the document (or there is none yet), it is written up. Read once at start, not live.
+- **Unchanged.** `effects.json` ("the game's own", set only by `status/apply-dial.mjs` on Rob's word). With no database nothing is read or sent; the only difference is the extra `critters.harm.at` key.
+- **Not checked.** The real claude.ai database and rules, a second device, the 3D link's declared capabilities. Tests use a stand-in (`harmshare.test.ts`).

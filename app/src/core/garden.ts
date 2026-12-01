@@ -47,11 +47,18 @@ export const FOUNTAIN = { x: gx(66), z: gz(134) } as const;
 export const WATERING_CAN = { x: gx(54), z: gz(132) } as const;
 /** Potting bench, with three pots on it and the basket beside it. */
 export const BENCH = { ...gRect(108, 134, 126, 134), y: 8 } as const;
+/**
+ * HT (Rob, 11/29): the bench is a seat. A critter rests on its free end, the left one (toward the stepping stones), while
+ * the pots stay on it: this spot, on its top, 1 in from that end. (The left pot stands 8.4 in from that end.)
+ */
+export const BENCH_SEAT = { x: BENCH.x0 + 1, z: (BENCH.z0 + BENCH.z1) / 2 } as const;
 /** The pots on the bench. `flower` is what the mock-up shows in each (the game's pots start empty). */
 export const POTS: readonly { x: number; z: number; flower: 'none' | 'rose' | 'dayflower' }[] = [
-  { x: gx(112), z: gz(130), flower: 'none' },
-  { x: gx(121), z: gz(130), flower: 'rose' },
-  { x: gx(130), z: gz(130), flower: 'dayflower' },
+  // (HT slice 2: each 2 to the right, and the seat at the bench's very end, so a critter sitting there (4 each side of its
+  // middle) clears the left pot (3 round): 7.4 apart. Were 112, 121, 130.)
+  { x: gx(114), z: gz(130), flower: 'none' },
+  { x: gx(123), z: gz(130), flower: 'rose' },
+  { x: gx(132), z: gz(130), flower: 'dayflower' },
 ];
 export const BASKET = { x: gx(142), z: gz(132) } as const;
 
@@ -68,6 +75,19 @@ export const HIVE = { x: gx(12), z: gz(256), stool: 7 } as const;
 export const MOUND = { x: gx(114), z: gz(260) } as const;
 /** On top of the crown, where a camera from above sees it (inside the crown it would be hidden). */
 export const NEST = { x: gx(40), z: gz(238), y: 64 } as const;
+/**
+ * HT slice 4: the honey jar's first spot, beside the hive (the mock-up's, mock3d/layout.ts), and the hive's entrance height
+ * (on its stool), where a bee goes in and out. HT slice 5 (the page check): 12 forward of the mock-up's gz(262), off
+ * the back hedge that hid it from the usual camera, toward the Garden; still 12.7 from the hive, within its `fillWithin`.
+ */
+export const HONEY_JAR_SPOT = { x: gx(20), z: gz(250) } as const;
+export const HIVE_DOOR_UP = HIVE.stool + 3;
+/**
+ * HT slice 4: the warb feeder hangs on the fence near the Hearth, on the Hearth's side, left of the gate (my pick: by the
+ * path, in sight of the fire's floor, clear of the gate's swing). `hook` is how high its hook is: the feeder hangs `drop`
+ * (mock3d's FEEDER.drop, 7.2) below it, its mouth in a critter's reach from the floor (core/hearth.ts `HOOK_REACH`, 14).
+ */
+export const FEEDER_SPOT = { x: FENCE.gate.x - 26, z: FENCE.z - 2, hook: 14, drop: 7.2 } as const;
 
 /**
  * The Garden's soil (GA, SP2): the beds a plant can take root in. The flower garden (dayflowers along the left hedge), the

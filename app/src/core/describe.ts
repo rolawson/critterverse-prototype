@@ -84,6 +84,32 @@ export const THING_NAMES: Record<KindName, string> = {
   gate: 'Gate',
   // GF step B: the gong.
   gong: 'Gong',
+  // HT: the stool, the bench, the candle lantern and the starfly jar.
+  stool: 'Stool',
+  bench: 'Bench',
+  lantern: 'Candle lantern',
+  jar: 'Starfly jar',
+  // HT slice 2: the melon vine and its melon, the apple tree and its apples, the rose bush and its rose.
+  melonvine: 'Melon vine',
+  melon: 'Sweet melon',
+  appletree: 'Apple tree',
+  apple: 'Garden apple',
+  rosebush: 'Rose bush',
+  rose: 'Rose',
+  // HT slice 3: the corn stalk and its cob, the brassica and its head, the datulip.
+  cornstalk: 'Corn stalk',
+  cob: 'Corn cob',
+  brassica: 'Brassica',
+  brassicahead: 'Brassica head',
+  datulip: 'Datulip',
+  // HT slice 4: the hive, the spotted bee, the humming warb, the honey jar, the warb feeder.
+  hive: 'Beehive',
+  bee: 'Spotted bee',
+  warb: 'Humming warb',
+  honeyjar: 'Honey jar',
+  feeder: 'Warb feeder',
+  // HT slice 5: the starfly.
+  starfly: 'Starfly',
 };
 
 /** The name of each look of a thing, when it has more than one. */
@@ -108,6 +134,33 @@ const STATE_NAMES: Partial<Record<ClassName, string>> = {
   'lit torch': 'lit',
   cauldron: 'unlit (its soup as warm as the pot: tepid left alone, hot a while after the torch, cold under the fan)',
   'lit cauldron': 'lit (heating: hot soup in it once hot)',
+  // (HT.)
+  lantern: 'out',
+  'lit lantern': 'lit (behind glass)',
+  jar: 'empty',
+  'glowing jar': 'with a starfly in it, glowing (at night)',
+  // (HT slice 2.)
+  'small melon': 'small, on its vine',
+  melon: 'big and whole',
+  'cracked melon': 'cracked open (three eats)',
+  'overripe melon': 'cracked and overripe',
+  'unripe apple': 'unripe',
+  apple: 'ripe',
+  'overripe apple': 'overripe',
+  'rose bush': 'in bud',
+  'rose bush in bloom': 'in bloom',
+  rose: 'fresh',
+  'wilted rose': 'wilted',
+  // (HT slice 3.)
+  brassica: 'in leaf',
+  'bare brassica': 'bare (a sprout, or every leaf eaten)',
+  'brassica in flower': 'in flower',
+  'datulip bud': 'in bud',
+  datulip: 'a closed tulip (by day)',
+  'open datulip': 'an open trumpet (at night)',
+  // (HT slice 4.)
+  'honey jar': 'with honey in it',
+  'empty honey jar': 'empty',
   // (GF.)
   gate: 'open',
   'shut gate': 'shut (or locked)',

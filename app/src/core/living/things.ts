@@ -7,11 +7,12 @@ import { FLOOR } from '../world.ts';
 import { bowlSpot, fountainRim, setState } from '../room.ts';
 import { apart, apartFrom } from '../place.ts';
 import { useWater } from '../things/plant.ts';
-import { BOWL, GARDEN_THINGS, GOLDFISH, WETNESS, eatsThing } from './kinds.ts';
+import { BOWL, GARDEN_THINGS, GOLDFISH, WETNESS, eatsThing, wholeMelon } from './kinds.ts';
 import { consumeThing, noteLiving } from './state.ts';
 import { wetAround } from './plants.ts';
 import { potFlower, tickBasket } from './actions.ts';
 import { canPours, pourCan } from './can.ts';
+import { tickFeeder, tickJar } from './fliers.ts';
 
 const heldBy = (s: SimState, o: WorldObject): 'you' | number | undefined => (s.youHold === o.id ? 'you' : s.critters.find((c) => c.pet.holding === o.id)?.id);
 
@@ -78,9 +79,9 @@ export function tickGardenThings(s: SimState, ev: SimEvent[] = []): void {
       noteLiving(s, o, 'watered', down.by);
     }
   }
-  // A picked flower put down by an empty pot stands in it.
+  // A picked flower put down by an empty pot stands in it. (HT slice 2: a fresh picked rose too.)
   for (const b of s.objects) {
-    if (b.kind !== 'bloom' || !b.present || b.life?.stem !== undefined || inBasket(b)) continue;
+    if ((b.kind !== 'bloom' && !(b.kind === 'rose' && b.state !== 'wilted')) || !b.present || b.life?.stem !== undefined || inBasket(b)) continue;
     const down = putDown(s, b);
     if (!down) continue;
     const pot = s.objects.find((p) => p.kind === 'pot' && p.state === 'empty' && p.present && apart(p, b) <= GARDEN_THINGS.potWithin);
@@ -90,13 +91,16 @@ export function tickGardenThings(s: SimState, ev: SimEvent[] = []): void {
   for (const o of s.objects) {
     if (!o.present || o.on !== FLOOR || heldBy(s, o) !== undefined || o.life?.stem !== undefined || inBasket(o)) continue;
     // (GF: by the fish's food kinds. A bug falls in by itself, as it walks: animals.ts.)
-    if (o.kind === 'shufflebug' || !eatsThing(GOLDFISH, o.kind)) continue;
+    if (o.kind === 'shufflebug' || !eatsThing(GOLDFISH, o.kind) || wholeMelon(o)) continue;
     const bw = bowlSpot(s);
     if (apartFrom(o, bw.x, bw.z) > BOWL.catchWithin) continue;
     noteLiving(s, o, 'fell in the bowl');
     consumeThing(s, o);
     g.bowl.meals = Math.min(50, g.bowl.meals + 1);
   }
+  // (HT slice 4: the honey jar fills by the hive; food put down by the feeder goes in, the jar pours a honey in.)
+  tickJar(s);
+  tickFeeder(s, (o) => putDown(s, o));
   // (Forget where things stood that have gone.)
   for (const key of Object.keys(g.last)) {
     const o = s.objects.find((x) => String(x.id) === key);

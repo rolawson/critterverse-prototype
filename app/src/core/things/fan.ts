@@ -62,7 +62,8 @@ export function tickFan(s: SimState, ev: SimEvent[]): void {
     fan.homeX = x;
   }
   for (const o of s.objects) {
-    if (!o.present || o.state !== 'lit' || (o.kind !== 'candle' && o.kind !== 'torch')) continue;
+    // (HT: and a lit candle lantern's.)
+    if (!o.present || o.state !== 'lit' || (o.kind !== 'candle' && o.kind !== 'torch' && o.kind !== 'lantern')) continue;
     if (apart(o, fan) > rangeOf('fan', 'wind', w.fanBlowRange)) continue;
     setState(o, 'out');
     ev.push({ type: 'blownOut', tick: s.tick, kind: o.kind });

@@ -16,6 +16,8 @@ import { letGo } from './movement.ts';
 import { affordanceFor } from './things/affordance.ts';
 import { soothedAt, wakesWithin } from './things/light.ts';
 import { rimOf } from './room.ts';
+import { rangeOf } from './overrides.ts';
+import { SOUP_SMELL_REACH } from './reach.ts';
 import { wokenCranky } from './wanting.ts';
 
 /** A pat while it sleeps: one doesn't wake it, a few in quick succession do (thirteenth pass, Rob). */
@@ -65,6 +67,9 @@ export function lulledAt(s: SimState, me: Critter, atSpot: Spot | number): boole
     if (!o.present) continue;
     const lulls = sensesOf(o.cls).sound?.(me.genome).lulls;
     if (lulls && lulls > 0 && apart(o, at) - rimOf(s, o) <= lulls) return true;
+    // (HT slice 3: an aroma that lulls, the open datulip's, within its reach: core/aroma.ts's reach.)
+    const aroma = sensesOf(o.cls).aroma?.(me.genome);
+    if (aroma?.lulls && apart(o, at) <= rangeOf(o.kind, 'smell', aroma.reach ?? SOUP_SMELL_REACH)) return true;
   }
   return false;
 }

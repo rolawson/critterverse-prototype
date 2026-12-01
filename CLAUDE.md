@@ -3,7 +3,7 @@
 The game's title is **Critterverse**. **Critters** is the codename; existing notes and the app still use it (Rob, 11/20). Don't rename existing files or the app unless Rob asks.
 
 - World bible (the source of truth for the world: continent, biomes, isles, names; Rob, 11/28): `WORLD.md`.
-- Design brief: `DESIGN.md`. Build notes and measurements: `app/NOTES.md`. Run and test from `app/` (`npm run dev`, `npm test`, `npm run measure`).
+- Design brief: `DESIGN.md`. Build notes and measurements: `app/notes/README.md`, an index of one file per pass (read only the file you need). Run and test from `app/` (`npm run dev`, `npm test`, `npm run measure`).
 - Nothing is deployed, published or paid for without Rob's go.
 - Rob writes design notes in SideNotes, in the Critters folder. `/crittersync` (a user skill in `~/.claude/skills/crittersync`) shows what changed there since the last check and how each change compares with the game. It reads no other folder and changes nothing.
 
@@ -19,6 +19,12 @@ The game's title is **Critterverse**. **Critters** is the codename; existing not
    - `critter-lookup` (Haiku, low): read-only lookups.
    Parts that share files go to one agent. Briefs stay narrow: the files, the exact list, and what done looks like.
 4. **Check their work** in this chat before calling it done.
+5. **Keep the cost down (Rob, 11/30: "cut the fat").** HT used about 4M tokens against a 2.1M estimate, mostly from every builder re-reading the same big files. So:
+   - Estimate a build as the number of builders times about 300k for Opus and 200k for Sonnet, plus about 250k for this chat.
+   - Give each builder a brief of about 5k tokens: the spots, the functions to use and the line ranges to read. Builders read the notes index and their pass's file, never the old notes whole, and only line ranges of big source files.
+   - One builder per slice for its rules and page together, unless the slice is big, and one builder at a time, so tests and balance runs don't time out on a busy Mac.
+   - Check cheaply. While working: only the tests for the files touched. Once at the end of a pass: the whole `npm test` and `npm run measure -- balance all --brief`. In the browser: at most three small screenshots, the rest read through `window.critters3d`.
+   - No red-green or grey checks (Rob, 11/30). The design rule still holds: nothing told apart by colour alone.
 
 A hook (`.claude/hooks/delegate-reminder.sh`, run on every message Rob sends) repeats rules 1 to 3 to the model, so they hold however long the chat gets.
 

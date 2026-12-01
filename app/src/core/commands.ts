@@ -2,6 +2,7 @@
 // pressing things. `applyCommand` is the one door; the rest are what each command does to a critter or a thing.
 // (Moving a thing, and holding one up, are in movement.ts.)
 
+import { crackMelon } from './living/plants.ts';
 import { floorFits, gardenCommand } from './living/actions.ts';
 import { solidsAt } from './solids.ts';
 import { driftDrive, injectPunishment, injectReward, raiseDrive, reduceDrive } from './chemistry.ts';
@@ -28,9 +29,11 @@ import { squeak } from './things/doll.ts';
 import { switchLamp } from './things/light.ts';
 import { pressJambox } from './things/music.ts';
 import { toggleTorch } from './things/fire.ts';
+import { putOutLantern } from './things/lantern.ts';
 import { pressBreadBox } from './things/bread.ts';
 import { putInIcebox, switchIcebox, takeFromIcebox } from './things/icebox.ts';
 import { switchFan } from './things/fan.ts';
+import { setNight } from './night.ts';
 import { pull } from './things/tea.ts';
 import { tempOf, youChanges } from './overrides.ts';
 import type { DriveChanges } from './world.ts';
@@ -130,6 +133,11 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
       }
       moveThing(s, c.id, c.x, c.onto, ev, c.z, c.vx, c.vz);
       handledByYou(s, s.objects.find((o) => o.id === c.id), true);
+      // (HT slice 2: a whole sweet melon put down, from any height, cracks: living/plants.ts.)
+      {
+        const o = s.objects.find((t) => t.id === c.id);
+        if (o?.kind === 'melon' && s.youHold !== o.id) crackMelon(s, o, 'put down');
+      }
       break;
     case 'piece':
       movePiece(s, c.piece, c.x, ev, c.z);
@@ -179,6 +187,10 @@ export function applyCommand(s: SimState, c: Command, ev: SimEvent[]): void {
     }
     case 'moveGong':
       if (typeof c.x === 'number' && typeof c.z === 'number') moveGong(s, c.x, c.z, ev);
+      break;
+    // HT slice 5: the sun-and-moon button (core/night.ts).
+    case 'night':
+      if (typeof c.on === 'boolean') setNight(s, c.on);
       break;
   }
 }
@@ -501,6 +513,11 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
   if (o.kind === 'jambox' && o.present) {
     // Pressing the jambox: music on, or off while it plays (Rob, 11/20).
     pressJambox(s, o, 'you', ev);
+    return;
+  }
+  if (o.kind === 'lantern' && o.present) {
+    // (HT: a lit candle lantern's button puts it out. Unlit, it has none: it is lit by bringing a flame near.)
+    putOutLantern(s, o, 'snuffed', ev);
     return;
   }
   if (o.kind === 'torch' && o.present) {

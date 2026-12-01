@@ -27,15 +27,19 @@ import { COURT, DECKS, FENCE, inArc, slideDistance } from '../core/hearth.ts';
 import { chuteY, DECK_SURF } from '../mock3d/hearth.ts';
 import { buildHearthScenery } from './hearth3d.ts';
 import { fireLeft } from '../core/things/fire.ts';
-import { BASKET_DRAWS, BOWL_AT, BOWL_TARGET, LIVING_SHAPES, basketNest, beginGarden, buildBowl, endGarden, groundUnder, noteDry, notePerk, notePour } from './garden3d.ts';
+import { BASKET_DRAWS, BOWL_AT, BOWL_TARGET, LIVING_SHAPES, basketNest, beginGarden, buildBowl, endGarden, fadeGarden, groundUnder, heardGarden, noteDry, notePerk, notePour, showNest } from './garden3d.ts';
 import { makeSplashes } from './pour3d.ts';
 import { gongLook, noteRang } from './gong3d.ts';
 import { LOUDS } from '../core/louds.ts';
-import { HEDGE, PLACE } from '../core/garden.ts';
+import { HEDGE, NEST, PLACE } from '../core/garden.ts';
 import { drawThing, heldLift } from '../view/render/things.ts';
 import { buildCritter } from './critter3d.ts';
 import type { Critter3D } from './critter3d.ts';
 import { SHAPES } from './things3d.ts';
+import { HANG, crook, noteBounce, seatNow, sinceBounce } from './ht3d.ts';
+import { leafPlatform, poseLeaf } from '../mock3d/ht-shapes.ts';
+import { HOOK, hookIndex } from '../core/world.ts';
+import { HOOK_DROP, HOOK_REACH } from '../core/hearth.ts';
 import type { Thing3D } from './things3d.ts';
 
 type Thing = SimState['objects'][number];
@@ -120,6 +124,8 @@ export interface Surface3D {
   post?: boolean;
   /** HH: a floor with an area (the Hearth's bedroom deck), at `a.y`: is this spot (units here) on it? Its line is then unused. */
   area?: (x: number, z: number) => boolean;
+  /** HT: a lantern hook: `a` is its hang point, met by the finger's line passing near it (a lantern or a jar hangs there). */
+  hook?: boolean;
 }
 
 /** Where a carried thing (or a piece being moved) will come down: a spot on what it lies on, and how big round. */
@@ -660,21 +666,25 @@ export function buildRoom(s: SimState): Room3D {
     if (hearthy) pieces.highShelf.g.visible = pieces.ladder.visible = false;
   }
 
-  // The floating platform: a slab that hovers, a little out from the wall. One mesh, slid to where the platform is.
+  // The floating platform (HT): a giant leaf that hovers, a little out from the wall, the mock-up's own (mock3d/ht-shapes.ts),
+  // its walk surface at the platform's top. It bobs, tips a little toward a critter on it, and dips under a bounce.
   const slabW = (2 * PLATFORM_HALF_WIDTH * PX_PER_UNIT) / PX;
   const platformY = PLATFORM_HEIGHT * RU;
-  const slab = new Group();
-  box(slab, matte('#f6f4f0', 0.7), 0, platformY - 0.15, 0, slabW, 0.3, 2.3);
-  const puff = new CylinderGeometry(0.5, 0.2, 0.3, 16);
-  geometries.push(puff);
-  for (const side of [-1, 1]) {
-    const m = new Mesh(puff, matte('#e4e0d8', 0.7));
-    m.position.set(side * slabW * 0.3, platformY - 0.45, 0);
-    m.castShadow = true;
-    slab.add(m);
-  }
+  const slab = leafPlatform();
   slab.visible = false;
   group.add(slab);
+  const leafNode = slab.getObjectByName('leaf');
+  /** How far the leaf's top is drawn off the platform's top `dx` room units along it from its middle, now (units). */
+  const leafDy = (dx: number): number => (leafNode ? (leafNode.position.y + dx * Math.sin(leafNode.rotation.z)) * RU : 0);
+  /** Each critter's jump on the stool or the leaf, while it lasts: which, and how far through. To see it land. */
+  const jumps = new Map<number, { id: number; progress: number }>();
+  // HT: a lantern hook standing on the ground (the fountain's shepherd's crook); the others hang from the scenery.
+  const crooks = hearthy ? (room.hooks ?? []).filter((h) => h.y <= HOOK_REACH).map((h) => {
+    const c = crook(h.y);
+    c.group.position.set(X(h.x), 0, Z(h.z));
+    group.add(c.group);
+    return c;
+  }) : [];
 
   // The things: each the flat game's own drawing, on a card that stands up and turns to face the camera.
   const cardGeo = new PlaneGeometry(CARD.wide / PX, (CARD.up + CARD.down) / PX);
@@ -1019,7 +1029,9 @@ export function buildRoom(s: SimState): Room3D {
     for (const o of s.objects) {
       if (!o.present || o.on !== -1 || o.kind === 'platform' || o.kind === 'hand' || o.kind === 'fan') continue;
       // (GA: living things stand where the rules have them: a fruit by its plant, a row of seedlings, bugs together.)
-      if (LIVING_SHAPES.has(o.kind) || o.kind === 'gate' || o.kind === 'gong') continue;
+      if (LIVING_SHAPES.has(o.kind) || o.kind === 'gate' || o.kind === 'gong' || o.kind === 'bench') continue;
+      // (HT: hung on a hook, it hangs there.)
+      if (hookIndex(o.on) >= 0) continue;
       // (A thing on the bed or the trampoline is on it, where the rules have it: neither it nor what it stands on steps aside.)
       if (standOnUnder(s, o)) continue;
       if (s.critters.some((c) => c.pet.holding === o.id)) continue;
@@ -1105,6 +1117,8 @@ export function buildRoom(s: SimState): Room3D {
       spread(s);
       // (GA: the Garden's looks start the picture empty; each living thing shown adds its instance.)
       beginGarden(time);
+      // (HT slice 2: what happened to the Garden's living things since the last picture: an apple's fall starts there.)
+      const lived = heardGarden(s, time);
       if (bowl) {
         // GF: where the rules have it, or where it is being moved to (lifted, pale if it can't land there).
         const bm = self.bowlMove;
@@ -1112,6 +1126,8 @@ export function buildRoom(s: SimState): Room3D {
         bowl.moveTo(bm ? bm.x : X(at.x), bm ? bm.z : Z(at.z), bm ? LIFT : 0, !!bm && !bm.fits);
         bowl.update(s, time);
       }
+      // (HT slice 4: the warb's nest on top of the apple tree, with the eggs the rules have in it. Not a thing.)
+      if (hearthy && s.garden) showNest(group, X(NEST.x), NEST.y * RU, Z(NEST.z), s.garden.nest?.eggs.length ?? 0);
       const seen = new Set<number>();
       slab.visible = false;
       // GF step C (notes 9, 11): what is in the open basket is drawn by it, small, nestled in over its rim; not loose.
@@ -1122,7 +1138,12 @@ export function buildRoom(s: SimState): Room3D {
         if (o.kind === 'platform') {
           slab.visible = o.present;
           const held = self.carry && self.carry.id === o.id ? self.carry : null;
-          slab.position.set(held ? held.x : X(o.x), (held ? held.y : 0) + 0.05 * Math.sin(time * 1.4), held ? held.z : Z(o.z));
+          slab.position.set(held ? held.x : X(o.x), platformY + (held ? held.y : 0), held ? held.z : Z(o.z));
+          // (HT: tipping toward a critter on it, room units from its middle; a bounce's landing dips it, and it springs back.)
+          const rider = s.critters.find((c) => c.pet.perch === o.id && !c.pet.dead);
+          poseLeaf(slab, time, rider ? { x: rider.pet.x - o.x, z: (rider.pet.z ?? 0) - (o.z ?? 0) } : null);
+          const since = sinceBounce(o.id, time);
+          if (leafNode && since >= 0 && since < 1.6) leafNode.position.y -= 0.9 * Math.exp(-since * 4) * Math.cos(since * 11);
           continue;
         }
         if (!o.present) continue;
@@ -1139,7 +1160,9 @@ export function buildRoom(s: SimState): Room3D {
         // (A thing on the bed stands on the mattress; a critter sinks into it a little, which is where the rules' top is.)
         const onBed = !inHand && !s.critters.some((c) => c.pet.holding === o.id) && standOnUnder(s, o)?.kind === 'bed' ? MATTRESS_OVER : 0;
         // (HH: on the bedroom deck, on its planks, not in them.)
-        const up = inHand ? inHand.y : heldLift(s, o) / PX + onBed + (raisedShelf !== null && o.on === raisedShelf ? LIFT : 0) + (hearthy && o.on === HIGH_SHELF ? deckTop : 0);
+        // (HT: on a lantern hook, its foot the shape's own loop below the hook's hang point.)
+        const hook = hookIndex(o.on) >= 0 ? room.hooks?.[hookIndex(o.on)] : undefined;
+        const up = inHand ? inHand.y : hook ? (hook.y - (HANG[o.kind] ?? HOOK_DROP)) * RU : heldLift(s, o) / PX + onBed + (raisedShelf !== null && o.on === raisedShelf ? LIFT : 0) + (hearthy && o.on === HIGH_SHELF ? deckTop : 0);
         const make = SHAPES[o.kind];
         const at = placeOfThing(o, s);
         if (make) {
@@ -1262,7 +1285,25 @@ export function buildRoom(s: SimState): Room3D {
         // Which way it is going over the floor, from how it just moved (the rules only say left or right).
         const went = Math.hypot(live.x - wasX, live.z - wasZ);
         if (went > 0.004) live.way = Math.atan2(live.x - wasX, live.z - wasZ);
-        stood.push({ me, pose, live, x: live.x, y: ruled ?? onTop ?? stand, z: live.z, r: me.genome.look.size, aside: 0, back: 0, went });
+        // HT: on the stool (its seat squashed by a bounce) or on the leaf (bobbing and tipping), it rides them.
+        let ride = 0;
+        const leaf = me.pet.perch >= 0 ? s.objects.find((o) => o.id === me.pet.perch && o.kind === 'platform') : undefined;
+        if (leaf) ride = leafDy(me.pet.x - leaf.x);
+        const stoolAt = me.pet.perch < 0 && me.pet.up > 0.5 ? s.objects.find((o) => o.kind === 'stool' && o.present && o.on === -1 && apart(o, me.pet) < 3) : undefined;
+        if (stoolAt) ride = ((seatNow.get(stoolAt.id) ?? me.pet.up) - me.pet.up) * RU;
+        // (A bounce on the leaf looks like the bed's: as high. Its landing dips the leaf; on the stool, squashes it.)
+        const jumping = VERBS[me.pet.action] === 'jump' && me.pet.phase === 'act' && !me.pet.dead;
+        if (jumping && leaf) {
+          pose.lift = (pose.lift ?? 0) * 2;
+          pose.puppet.lift = (pose.puppet.lift ?? 0) * 2;
+        }
+        const jumpOn = !jumping ? undefined : leaf ?? (CLASSES[me.pet.attention] === 'stool' ? s.objects.find((o) => o.cls === me.pet.attention && o.present && apart(o, me.pet) < 4) : undefined);
+        const was = jumps.get(me.id);
+        const progress = pose.puppet.progress ?? 0;
+        if (was && was.progress > 0.6 && (!jumpOn || jumpOn.id !== was.id || progress < was.progress - 0.3)) noteBounce(was.id, time);
+        if (jumpOn) jumps.set(me.id, { id: jumpOn.id, progress });
+        else jumps.delete(me.id);
+        stood.push({ me, pose, live, x: live.x, y: (ruled ?? onTop ?? stand) + ride, z: live.z, r: me.genome.look.size, aside: 0, back: 0, went });
       }
       // Two never stand inside each other (Rob, 11/27: "the critters can currently completely overlap each other").
       // The rules can still have both at one place (walking round each other is a later slice), so here each steps
@@ -1380,6 +1421,23 @@ export function buildRoom(s: SimState): Room3D {
         const pot = s.objects.find((o) => o.kind === 'cauldron' && o.present);
         scenery.fire(pot ? fireLeft(s, pot) : 0, time);
       }
+      // HT slice 2: a whole melon let go or fallen cracks open where it lands: a small burst of rind and flesh.
+      for (const e of lived) {
+        if (e.kind !== 'melon' || !e.what.startsWith('cracked')) continue;
+        const t = spots.get(e.id);
+        if (t) splashes.crack(t.x, t.foot, t.z, time);
+      }
+      // HT slice 4: a bee's sting, a quick jolt on the critter it stung (the Caution sign is the rules'); the warb's song,
+      // small arcs spreading from it.
+      for (const e of lived) {
+        if (e.kind === 'bee' && e.what === 'stung a critter' && typeof e.by === 'number') {
+          const live = lives.get(e.by);
+          if (live) splashes.sting(live.at.x, live.at.y - live.at.r * 0.4, live.at.z, time);
+        } else if (e.kind === 'warb' && e.what === 'sang') {
+          const t = spots.get(e.id);
+          if (t) splashes.song(t.x, t.y, t.z, time);
+        }
+      }
       // GF: the can's pour, heard since the last picture: it tips (garden3d.ts), and what the water did.
       for (const e of news) {
         if (e.type === 'rang') {
@@ -1473,6 +1531,8 @@ export function buildRoom(s: SimState): Room3D {
       }
       for (const p of also) keep.push(new Vector3(p.x, p.y, p.z));
       scenery.fade(camera, close, keep, dt, under);
+      // (HT slice 3: and the tall corn, stalk by stalk.)
+      fadeGarden(camera, keep, group);
     },
     roomZ,
     floorZ: Z,
@@ -1534,6 +1594,11 @@ export function buildRoom(s: SimState): Room3D {
       // (A wall spot's line is its ring; a torch on it hangs with its foot at the spot's own height.)
       if (!hearthy) (now.wallSpots ?? []).forEach((x, i) => line(-5 - i, X(x), 0, spotY + 0.2, Z_BACK, 0, spotY, true));
       for (const o of now.objects) if (o.kind === 'platform' && o.present) line(o.id, X(o.x), slabW / 2, platformY, Z(o.z), 1.15, platformY);
+      // HT: the lantern hooks, each its own level (`HOOK - i`), at its hang point.
+      (room.hooks ?? []).forEach((h, i) => {
+        const at = { x: X(h.x), y: h.y * RU, z: Z(h.z) };
+        out.push({ on: HOOK - i, a: at, b: at, half: 0, foot: at.y, wall: false, hook: true });
+      });
       return out;
     },
     targets(): Target[] {
@@ -1554,6 +1619,7 @@ export function buildRoom(s: SimState): Room3D {
         (sh.mesh.material as Material).dispose();
         sh.tex.dispose();
       }
+      for (const c of crooks) c.dispose();
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of textures) t.dispose();

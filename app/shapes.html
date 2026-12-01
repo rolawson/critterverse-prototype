@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>HT Shapes Gallery</title>
+    <style>
+      html, body { margin: 0; background: #efe6d6; font: 13px/1.3 -apple-system, system-ui, sans-serif; color: #3b2a1c; }
+      #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 1; }
+      html.deutan #c, html.deutan #grid, html.deutan header { filter: url(#deutan); }
+      html.gray #c, html.gray #grid, html.gray header { filter: grayscale(1); }
+      header { position: sticky; top: 0; z-index: 2; background: rgba(239, 230, 214, 0.96); padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-bottom: 1px solid #d2c3a8; }
+      header b { font-size: 15px; margin-right: 8px; }
+      header button { font: inherit; padding: 5px 10px; border-radius: 10px; border: 1.5px solid #8a6a48; background: #fff8ec; color: #3b2a1c; }
+      header button[aria-pressed='true'] { background: #3b2a1c; color: #fff8ec; }
+      h2 { margin: 18px 16px 6px; font-size: 15px; }
+      #grid { padding: 0 16px 40px; }
+      .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cell, 300px), 1fr)); gap: 10px; }
+      .cell { background: #fffaf1; border-radius: 10px; overflow: hidden; border: 1px solid #ddcdb2; }
+      .view { position: relative; height: var(--view, 200px); }
+      .view .tag { position: absolute; top: 4px; font-size: 10px; padding: 1px 6px; border-radius: 6px; z-index: 3; }
+      .view .d { left: 4px; background: rgba(255, 255, 255, 0.85); }
+      .view .n { left: calc(50% + 4px); background: rgba(20, 24, 50, 0.8); color: #eef; }
+      .cap { padding: 5px 8px 7px; }
+      .cap b { display: block; }
+      .cap small { opacity: 0.75; font-family: ui-monospace, monospace; font-size: 11px; }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <filter id="deutan" color-interpolation-filters="linearRGB">
+        <feColorMatrix type="matrix" values="0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0" />
+      </filter>
+    </svg>
+    <header>
+      <b>HT shapes</b> every shape in every state, day on the left, night on the right. Draws are counted on the day side, then the night side.
+      <button data-see="normal" aria-pressed="true">Normal</button>
+      <button data-see="deutan" aria-pressed="false">Red-green</button>
+      <button data-see="gray" aria-pressed="false">Grey</button>
+      <button id="still" aria-pressed="false">Still</button>
+    </header>
+    <div id="grid"></div>
+    <canvas id="c"></canvas>
+    <script type="module" src="/src/mock3d/shapes-gallery.ts"></script>
+  </body>
+</html>

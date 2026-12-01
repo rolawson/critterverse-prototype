@@ -10,13 +10,23 @@ import { nextRandom } from '../rng.ts';
 import { biteLoaf } from '../things/bread.ts';
 import { putAway } from '../things/fruit.ts';
 import { usePart } from '../things/tea.ts';
-import { ANIMAL_KINDS, BOWL, LIVING_KINDS, MOUND_DEF, PLANT_KINDS, type AnimalKind, type LivingKindId, type PlantKind } from './kinds.ts';
+import { ANIMAL_KINDS, BEE, BOWL, FEEDER_DEF, HIVE_DEF, HONEY_JAR_DEF, LIVING_KINDS, MOUND_DEF, NEST_DEF, PLANT_KINDS, WARB, type AnimalKind, type LivingKindId, type PlantKind } from './kinds.ts';
+import { HIVE, HIVE_DOOR_UP, NEST } from '../garden.ts';
+import { firstStarflies, jarredOk } from './starflies.ts';
 
 /** How many happenings the Garden keeps for the page (`GardenState.log`). */
 export const LOG_MOST = 30;
 
 /** The kinds of thing that come and go from pools (away until needed). */
-export const POOLED: readonly KindName[] = ['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'goldfish', 'shufflebug', 'egg'];
+export const POOLED: readonly KindName[] = ['tomatoplant', 'tomato', 'dayflower', 'bloom', 'seedhead', 'seed', 'goldfish', 'shufflebug', 'egg',
+  // (HT slice 2.)
+  'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose',
+  // (HT slice 3.)
+  'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip',
+  // (HT slice 4.)
+  'bee', 'warb',
+  // (HT slice 5.)
+  'starfly'];
 
 /** Does this room have a Garden (living things)? */
 export function hasGarden(s: SimState): boolean {
@@ -150,6 +160,11 @@ export function newGarden(s: SimState): void {
     canFill: 0,
     last: {},
     log: [],
+    // (HT slice 4: the hive starts with a little honey, the jar and the feeder empty, the nest bare.)
+    hive: { honey: HIVE_DEF.startHoney },
+    jar: { honeys: 0, fill: 0 },
+    nest: { eggs: [], lastEgg: s.tick },
+    feeder: { state: 'empty', sec: 0, sips: 0 },
   };
   s.garden = g;
   for (const k of PLANT_KINDS) {
@@ -163,6 +178,7 @@ export function newGarden(s: SimState): void {
   // (The first animals: one grown fish in the bowl, three grown bugs round the mound.)
   const start: Record<string, number> = { goldfish: 1, shufflebug: 3 };
   for (const k of ANIMAL_KINDS) {
+    if (k.flies) continue;
     const home = k.home === 'bowl' ? { x: g.bowl.x ?? BOWL.x, z: g.bowl.z ?? BOWL.z } : MOUND_DEF.points[0];
     for (let i = 0; i < (start[k.id] ?? 0); i++) {
       const o = fromPool(s, k.thing);
@@ -172,6 +188,20 @@ export function newGarden(s: SimState): void {
       bringOut(s, o, home.x + Math.cos(a) * r, (home.z ?? 0) + Math.sin(a) * r, { of: k.id, phase: 'adult', sec: 0, force: k.life.start + 0.1, act: 'wander', actUntil: -1, target: -1, carrying: -1 }, 'adult');
     }
   }
+  // (HT slice 4: four bees at the hive, one warb on its nest, all grown and resting at home to start.)
+  const fliers: [AnimalKind, number, { x: number; z: number; up: number }][] = [
+    [BEE, BEE.maxPop, { x: HIVE.x, z: HIVE.z, up: HIVE_DOOR_UP }],
+    [WARB, 1, { x: NEST.x, z: NEST.z, up: NEST.y }],
+  ];
+  for (const [k, n, at] of fliers) {
+    for (let i = 0; i < n; i++) {
+      const o = fromPool(s, k.thing);
+      if (!o) continue;
+      bringOut(s, o, at.x, at.z, { of: k.id, phase: 'adult', sec: 0, force: k.life.start + 0.1, act: 'wander', actUntil: -1, target: -1, carrying: -1, up: at.up }, 'home');
+    }
+  }
+  // (HT slice 5: five starflies resting in the apple tree.)
+  firstStarflies(s);
 }
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -184,9 +214,10 @@ export function lifeOk(o: WorldObject, ids: Set<number>): boolean {
   if (!l || typeof l !== 'object') return false;
   const k = LIVING_KINDS[l.of as LivingKindId];
   if (!k) return false;
+  // (HT slice 2: any plant's fruit, a cracked melon's phases too.)
   const phases: readonly string[] =
-    o.kind === 'tomato' && k.type === 'plant'
-      ? [...(k.fruit?.phases.map((p) => p.id) ?? []), 'rotten']
+    k.type === 'plant' && k.fruit && o.kind === k.fruit.thing
+      ? [...k.fruit.phases.map((p) => p.id), ...(k.fruit.cracked?.phases.map((p) => p.id) ?? []), 'rotten']
       : k.type === 'plant'
         ? [...k.phases.map((p) => p.id), 'part']
         : k.phases.map((p) => p.id);
@@ -212,7 +243,19 @@ export function lifeOk(o: WorldObject, ids: Set<number>): boolean {
     (l.again === undefined || int(l.again)) &&
     // (GF step C: a separated bug's patch, and whether you hold it now.)
     (l.patch === undefined || (o.kind === 'shufflebug' && !!l.patch && fin(l.patch.x) && fin(l.patch.z))) &&
-    (l.inYourHand === undefined || typeof l.inYourHand === 'boolean')
+    (l.inYourHand === undefined || typeof l.inYourHand === 'boolean') &&
+    // (HT slice 2: a cracked melon's eats left, an apple's spot on its tree, a whole melon's last tick.)
+    (l.left === undefined || (int(l.left) && l.left >= 0 && l.left <= 10)) &&
+    (l.slot === undefined || (int(l.slot) && l.slot >= 0 && l.slot < 20)) &&
+    (l.was === undefined || l.was === 'held' || l.was === 'up') &&
+    // (HT slice 3: a brassica's leaves and flowers, a flowering plant's nectar.)
+    (l.leaves === undefined || (int(l.leaves) && l.leaves >= 0 && l.leaves <= 20)) &&
+    (l.flowers === undefined || (int(l.flowers) && l.flowers >= 0 && l.flowers <= 20)) &&
+    (l.nectar === undefined || (fin(l.nectar) && l.nectar >= 0 && l.nectar <= 20)) &&
+    // (HT slice 4: a flier's height.)
+    (l.up === undefined || (fin(l.up) && l.up >= 0 && l.up <= 200)) &&
+    (l.bears === undefined || (fin(l.bears) && l.bears >= 0 && l.bears <= 20)) &&
+    (l.cut === undefined || (o.kind === 'brassica' && l.cut === true))
   );
 }
 
@@ -257,6 +300,13 @@ export function gardenOk(s: SimState): boolean {
     !!g.last &&
     typeof g.last === 'object' &&
     Object.values(g.last).every((p) => !!p && fin(p.x) && fin(p.z) && typeof p.held === 'boolean' && (p.by === undefined || int(p.by))) &&
+    // (HT slice 4: the hive's store, the jar's, the nest's eggs, the feeder; each missing in a save from before.)
+    (g.hive === undefined || (!!g.hive && fin(g.hive.honey) && g.hive.honey >= 0 && g.hive.honey <= HIVE_DEF.most)) &&
+    (g.jar === undefined || (!!g.jar && int(g.jar.honeys) && g.jar.honeys >= 0 && g.jar.honeys <= HONEY_JAR_DEF.most && fin(g.jar.fill) && g.jar.fill >= 0)) &&
+    (g.nest === undefined || (!!g.nest && Array.isArray(g.nest.eggs) && g.nest.eggs.length <= NEST_DEF.most && g.nest.eggs.every((e) => fin(e) && e >= 0) && int(g.nest.lastEgg))) &&
+    (g.feeder === undefined || (!!g.feeder && ['empty', 'food', 'nectar'].includes(g.feeder.state) && fin(g.feeder.sec) && g.feeder.sec >= 0 && fin(g.feeder.sips) && g.feeder.sips >= 0 && g.feeder.sips <= FEEDER_DEF.mostSips)) &&
+    // (HT slice 5: the jars holding a starfly; missing in a save from before.)
+    jarredOk(s, g.jarred) &&
     Array.isArray(g.log) &&
     g.log.length <= LOG_MOST &&
     g.log.every((e) => !!e && int(e.tick) && int(e.id) && typeof e.kind === 'string' && typeof e.what === 'string')

@@ -11,7 +11,7 @@ import { FISHBOWL, WHIMSY_HALF, alongArc, arcSpanX, polar, radiusOf } from './he
 import { rampLength, rampSpot } from './ramp.ts';
 import type { Solid } from './solids.ts';
 import { clearOf, holderAt, inAnySolid, solidsAt } from './solids.ts';
-import { AIR, AIR_HEIGHT, FLOOR, FOOTPRINTS, HIGH_SHELF, KIND_DEFS, LADDER, LADDER_LEAN, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, STOOP_DEPTH_HALF, WALL_SPOT_HALF, WALL_SPOT_HEIGHT, classIndexFor, ROOM_MARGIN, wallSpotIndex } from './world.ts';
+import { AIR, AIR_HEIGHT, FLOOR, FOOTPRINTS, HIGH_SHELF, KIND_DEFS, LADDER, LADDER_LEAN, LOW_SHELF, PIECE_DEFS, PLATFORM_HALF_WIDTH, PLATFORM_HEIGHT, ROOMS, STOOP_DEPTH_HALF, WALL_SPOT_HALF, WALL_SPOT_HEIGHT, classIndexFor, ROOM_MARGIN, wallSpotIndex, hookIndex } from './world.ts';
 
 /** How wide its room is, in room units. */
 export function roomWidth(s: SimState): number {
@@ -179,6 +179,12 @@ export function surfaceOf(s: SimState, id: number): Surface | undefined {
     // (RR: on the back wall, at depth 0. HH: or where the room says, at its own depth and height: the Hearth's stone.)
     const at = ROOMS[s.room].wallSpotsAt?.[spot];
     return typeof x === 'number' ? { id, mid: x, half: WALL_SPOT_HALF, height: at?.height ?? WALL_SPOT_HEIGHT, ...deepAt(s, at?.z ?? 0) } : undefined;
+  }
+  // (HT: a lantern hook, a level of its own as a wall spot is, at its spot and its hang point's height.)
+  const hook = hookIndex(id);
+  if (hook >= 0) {
+    const h = ROOMS[s.room].hooks?.[hook];
+    return h ? { id, mid: h.x, half: WALL_SPOT_HALF, height: h.y, ...deepAt(s, h.z) } : undefined;
   }
   // (HH: the room's up-high level is a floor with an area, in place of the high shelf: the Hearth's bedroom deck.)
   const high = ROOMS[s.room].highFloor;

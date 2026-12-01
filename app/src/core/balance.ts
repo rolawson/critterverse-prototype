@@ -38,7 +38,9 @@
 import { defaultGenome, type Genome } from './genome.ts';
 import { harmDial } from './harm.ts';
 import { KIND_NAMES } from './kindnames.ts';
+import { SONG, STING } from './living/kinds.ts';
 import { LOUDS } from './louds.ts';
+import { JAR_LIGHT } from './lanterns.ts';
 import { deathOf, driftOf, effectKey, howOf, isNearby, isYouAction, rangeOf, type EffectField } from './overrides.ts';
 import { DRIVES, FEELINGS, KINDS, VERBS, type DriveName, type KindName, type VerbName } from './types.ts';
 import { CLASS_DEFS, GRABBABLE, KIND_DEFS, ROOMS, VERB_DEFS, fruitCycleMin, plantFlowerMin, type Affordance, type DriveChanges } from './world.ts';
@@ -62,12 +64,23 @@ export type Lean = 'about even' | 'a little easy' | 'a little hard' | 'too easy'
 export { KIND_NAMES };
 
 /**
+ * HT's new kinds (stool and bench to starfly), which only the Hearth has. They are counted too, so the notes they report
+ * in the Hearth have a source in `uses.ts`; in the full room they are never met, so their ways come round never.
+ */
+const HT_KINDS: readonly KindName[] = [
+  'stool', 'bench', 'lantern', 'jar', 'melonvine', 'melon', 'appletree', 'apple', 'rosebush', 'rose',
+  'cornstalk', 'cob', 'brassica', 'brassicahead', 'datulip', 'hive', 'bee', 'warb', 'honeyjar', 'feeder', 'starfly',
+];
+
+const HT_SOURCES = new Set(HT_KINDS.map((k) => KIND_NAMES[k]));
+
+/**
  * The kinds the score counts: every thing in the room, and your hand. Not the other critter (C1a): it is there only once
  * Rob brings in a second, and the score is of one critter's room until a pass measures two together (`npm run measure --
  * c1` has the pair's numbers). (H2a: the full room's things, so not the apple: the loaf took its place there, and the
  * apple is only in the classic room the tests use.)
  */
-export const SCORED_KINDS = KINDS.filter((k) => k !== 'critter' && ROOMS.full.things.some((t) => t.kind === k));
+export const SCORED_KINDS = KINDS.filter((k) => k !== 'critter' && (ROOMS.full.things.some((t) => t.kind === k) || HT_KINDS.includes(k)));
 
 /** 'itself': what a feeling does on its own. 'body': a situation of the critter's own. 'you': the player. */
 export type Who = 'itself' | 'thing' | 'body' | 'you';
@@ -220,6 +233,22 @@ const EXTRAS: Extra[] = [
     changes: () => ({ fear: LOUDS.gong.fright, tiredness: -LOUDS.gong.perk }),
     when: () => `scared only within ${LOUDS.gong.close}, the perk less farther off, heard to ${LOUDS.gong.reach}; a ring within ${LOUDS.gong.againSec} s adds nothing`, worn: true,
   },
+  // HT slice 2 (prickly.ts): a touch of the rose bush hurts as a fall does; world.ts adds it to the three actions' own
+  // numbers, so the actions' rows (which have none) get it here.
+  ...(['brushed', 'swatted', 'bit'] as const).map((did): Extra => ({
+    who: 'thing', kind: 'rosebush', how: `${did} the rose bush (thorns)`, per: 'go', changes: (g) => ({ pain: g.world.fallHurt }),
+    when: () => 'a push, a swat or a bite of the rose bush: sore as a fall, and it keeps away a while (a Caution)',
+  })),
+  // HT slice 4 (fliers.ts `sting`): the hot cauldron's pain and a fall's fright, only by the hive, not twice within 20 s.
+  {
+    who: 'thing', kind: 'bee', how: 'stung by a bee (ow!)', per: 'go', changes: (g) => ({ pain: g.heat.cauldronBurn, fear: g.world.fallScare }),
+    when: () => `a bee near the hive stings it, not twice within ${STING.againSec} s; it keeps away from the hive a while (a Caution)`,
+  },
+  // HT slice 4 (fliers.ts `tickSong`): the humming warb's song, to the critters awake within its reach, less the farther off.
+  {
+    who: 'thing', kind: 'warb', how: 'heard the warb sing', per: 'go', changes: () => ({ loneliness: SONG.eases.loneliness, boredom: SONG.eases.boredom }),
+    when: () => `a warb sings about every ${SONG.everySec} s: heard within ${SONG.reach}, the less the farther off`, worn: true,
+  },
   // GH (Rob, 11/29): a pour of the watering can on it eases its fear and upset, as a pat does (living/can.ts `pourCalm`).
   {
     who: 'thing', kind: 'can', how: 'poured on it', per: 'go', changes: (g) => ({ fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief }),
@@ -315,6 +344,13 @@ const EXTRAS: Extra[] = [
     quiet: ['tiredness', 'fear', 'distress'], when: (g) => `from ${g.world.candleWakesWithin} to ${g.world.candleLightRange} steps`,
   },
   { who: 'thing', kind: 'candle', how: 'right by the lit flame', per: 'second', changes: (g) => ({ tiredness: -g.world.candlePerkPerSec }), quiet: ['tiredness'], when: (g) => `within ${g.world.candleWakesWithin} steps` },
+  // (HT: a lit candle lantern's glow is the lit candle's; a glowing starfly jar's calm, once slice 5 puts a starfly in it.)
+  {
+    who: 'thing', kind: 'lantern', how: 'in the lit candle lantern’s glow', per: 'second', changes: (g) => ({ tiredness: -g.world.candleRestPerSec, fear: -g.world.candleGlowBravePerSec, distress: -g.world.candleGlowCalmPerSec }),
+    quiet: ['tiredness', 'fear', 'distress'], when: (g) => `from ${g.world.candleWakesWithin} to ${g.world.candleLightRange} steps`,
+  },
+  { who: 'thing', kind: 'lantern', how: 'right by the lit lantern', per: 'second', changes: (g) => ({ tiredness: -g.world.candlePerkPerSec }), quiet: ['tiredness'], when: (g) => `within ${g.world.candleWakesWithin} steps` },
+  { who: 'thing', kind: 'jar', how: 'by a glowing starfly jar (a starfly in it, at night)', per: 'second', changes: () => ({ fear: -JAR_LIGHT.fearPerSec }), quiet: ['fear'], when: () => `within ${JAR_LIGHT.range} steps` },
   { who: 'thing', kind: 'platform', how: 'being up there', per: 'second', changes: (g) => ({ boredom: -g.world.platformFunPerSec }) },
   { who: 'thing', kind: 'platform', how: 'falling off', per: 'go', changes: (g) => ({ pain: g.world.fallHurt, fear: g.world.fallScare, distress: g.world.fallUpset }) },
   // A fright wakes it up (thirteenth pass): tiredness falls by as much as fear rises, quietly.
@@ -326,7 +362,7 @@ const EXTRAS: Extra[] = [
   // FL (11/24): by an edge up high, a small capped scare that is given back as it steps away, so it comes to nothing over a
   // stay; and the bed, which lets only a share of a fall land.
   { who: 'thing', kind: 'platform', how: 'by its edge, or the high shelf’s', per: 'second', modifier: true, quiet: ['fear'], changes: (g) => ({ fear: g.world.edgeScarePerSec }), when: (g) => `within ${g.world.edgeNear} steps of an end, to no more than ${g.world.edgeFearMax}; eases ${g.world.edgeEasePerSec} a second once away` },
-  { who: 'thing', kind: 'bed', how: 'breaking a fall from the platform: what still lands', per: 'go', modifier: true, changes: (g) => ({ pain: g.world.fallHurt * g.world.bedFallShare, fear: g.world.fallScare * g.world.bedFallShare, distress: g.world.fallUpset * g.world.bedFallShare }), when: (g) => `landing within ${g.world.bedCatch} steps of it` },
+  // (HT: the bed is soft, core/soft.ts: nothing of a fall onto it lands, and the stool is the same; `bedFallShare` is unused.)
   { who: 'thing', kind: 'jack', how: 'the pop’s fright wakes it up', per: 'go', changes: (g) => ({ tiredness: -g.world.jackFright * g.world.frightWakes }), quiet: ['tiredness'], when: () => 'less as it gets used to the pop' },
   { who: 'thing', kind: 'doll', how: 'a squeak’s fright wakes it up', per: 'go', changes: (g) => ({ tiredness: -g.world.squeakFright * g.world.frightWakes }), quiet: ['tiredness'], when: () => 'less each time it hears it' },
   // Asleep on the bed with the doll beside it: the best sleep (thirteenth pass).
@@ -626,6 +662,8 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
   return out.map(({ sleep, needsYou, modifier, every, group: _, ...e }, i) => {
     const o = oftenOf({ ...e, sleep, needsYou, modifier, every });
     const sleepsElsewhere = sleep && !counted.has(i) && e.who !== 'you' && !modifier;
+    // (HT's kinds are met only in the Hearth, which the score doesn't count yet: listed, so uses.ts can name their notes, not counted.)
+    if (e.who === 'thing' && HT_SOURCES.has(e.source)) return { ...e, ...(e.field ? { key: effectKey(e.source, e.noteKey ?? e.how, e.feeling, e.field) } : {}), counted: false, often: 0, oftenWhy: 'only in the Hearth, which the score doesn\u2019t count yet' };
     return { ...e, ...(e.field ? { key: effectKey(e.source, e.noteKey ?? e.how, e.feeling, e.field) } : {}), counted: e.who === 'itself' || counted.has(i), often: o.often, oftenWhy: sleepsElsewhere ? `${o.oftenWhy}; it sleeps one place at a time` : o.oftenWhy };
   });
 }
@@ -847,7 +885,7 @@ const EYE_EXTRAS: EyeExtra[] = [
 /** Everything that makes a thing catch its eye, with how much. */
 export function eyeEffects(g: Genome = defaultGenome()): EyeEffect[] {
   const out: EyeEffect[] = [];
-  for (const kind of SCORED_KINDS) {
+  for (const kind of SCORED_KINDS.filter((k) => !HT_KINDS.includes(k))) {
     const who: Who = kind === 'hand' ? 'you' : 'thing';
     const source = who === 'you' ? 'You' : KIND_NAMES[kind];
     const states = KIND_DEFS[kind].states.length ? KIND_DEFS[kind].states : [''];
@@ -864,7 +902,7 @@ export function eyeEffects(g: Genome = defaultGenome()): EyeEffect[] {
       }
       const sound = sn.sound?.(g);
       if (sound) out.push({ who, source, how: 'its sound', pull: round(sound.pull), kind: 'always', sense: 'sound', when: now });
-      const smell = sn.smell?.(g);
+      const smell = sn.aroma?.(g).pull;
       if (smell) out.push({ who, source, how: 'its smell', pull: round(smell), kind: 'always', sense: 'smell', when: now });
       const colour = sn.colour?.(g);
       if (colour) out.push({ who, source, how: 'its colour', pull: round(colour), kind: 'always', sense: 'colour', when: now });

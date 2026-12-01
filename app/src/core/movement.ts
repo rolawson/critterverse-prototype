@@ -6,12 +6,14 @@ import { applyDriveChanges, driftDrive } from './chemistry.ts';
 import { walkEffort } from './body.ts';
 import { lowMods } from './low.ts';
 import { nextRandom } from './rng.ts';
-import type { Critter, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
+import type { Critter, KindName, SimEvent, SimState, VerbName, WorldObject } from './types.ts';
 import { CLASSES, TICK_HZ, VERBS } from './types.ts';
 import type { PieceName } from './world.ts';
+import { HOOK, canHang, hookIndex } from './world.ts';
+import { BENCH, BENCH_SEAT } from './garden.ts';
 import { FLOOR, HIGH_SHELF, LADDER, LOW_SHELF, SLIDE_FROM_BOREDOM, SLIDE_SPEED_TIMES, SLIDING, PIECES, PIECE_DEFS, VERB_DEFS, canGoOnHighFloor, canGoOnPlatform, canGoOnWall, wallSpotIndex, ROOMS, BALL_FRICTION_PER_SEC, BOUNCE_KEEP, ROOM_MARGIN, STOP_SPEED, AIR, BODY_HALF, BY_YOU, CRITTER_FOOTPRINT, FLICK_MAX, ROLLS, STAND_GAP } from './world.ts';
 import { BOREDOM, FEAR, TIREDNESS } from './base.ts';
-import { slideDistance, slideLength, slideSpot } from './hearth.ts';
+import { HOOK_REACH, slideDistance, slideLength, slideSpot } from './hearth.ts';
 import { critterById, eachLiving, living, scheduleRedecide, selectedCritter, tag } from './critters.ts';
 import { exert, finishAction } from './effects.ts';
 import type { Spot } from './place.ts';
@@ -25,6 +27,7 @@ import { affordanceFor } from './things/affordance.ts';
 import { landed, placed } from './things/glimmers.ts';
 import { plantAtWindow } from './things/plant.ts';
 import { rampDistance, rampLength, rampSpot } from './ramp.ts';
+import { restOf, softUnder } from './soft.ts';
 import { fenceVia, fencesOf, keepFenceSide } from './fences.ts';
 import { asCircles, clearOf, exitAlong, inAnySolid, insideSolid } from './solids.ts';
 import type { Surface } from './room.ts';
@@ -82,7 +85,8 @@ export function moveThing(s: SimState, id: number, x: number, ontoId: number | u
   // Put up on the floating platform, or a shelf (R1)? Only a thing that can go up, onto a surface that is there.
   // (A wall spot takes only the torch: H1.)
   // (HH: a floor with an area, the Hearth's deck, takes more than the platform does.)
-  const fits = typeof ontoId === 'number' && ontoId !== FLOOR && (surfaceOf(s, ontoId)?.area ? canGoOnHighFloor(o.kind) : canGoOnPlatform(o.kind)) && (wallSpotIndex(ontoId) < 0 || canGoOnWall(o.kind));
+  // (HT: a lantern hook takes only a candle lantern or a starfly jar, one to a hook.)
+  const fits = typeof ontoId === 'number' && ontoId !== FLOOR && (surfaceOf(s, ontoId)?.area ? canGoOnHighFloor(o.kind) : canGoOnPlatform(o.kind)) && (wallSpotIndex(ontoId) < 0 || canGoOnWall(o.kind)) && (hookIndex(ontoId) < 0 || (canHang(o.kind) && hookFree(s, ontoId, o.id)));
   // (H3: the fan bot stays in the air wherever it is put, and nothing else goes up there.)
   const onto = o.kind === 'fan' ? surfaceOf(s, AIR) : fits && ontoId !== AIR ? surfaceOf(s, ontoId) : undefined;
   eachLiving(s, ev, (me) => takenFrom(s, me, o, ev));
@@ -118,7 +122,7 @@ export function moveThing(s: SimState, id: number, x: number, ontoId: number | u
   }
   if (o.kind === 'platform') surfaceMoved(s, o.id, o.x - was, true);
   const shelf = o.on === HIGH_SHELF ? 'high' : o.on === LOW_SHELF ? 'low' : undefined;
-  ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x, ...(o.z !== undefined ? { z: o.z } : {}), on: o.on >= 0, ...(shelf ? { shelf } : {}), ...(wallSpotIndex(o.on) >= 0 ? { wall: true } : {}) });
+  ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x, ...(o.z !== undefined ? { z: o.z } : {}), on: o.on >= 0, ...(shelf ? { shelf } : {}), ...(wallSpotIndex(o.on) >= 0 ? { wall: true } : {}), ...(hookIndex(o.on) >= 0 ? { hook: hookIndex(o.on) } : {}) });
   // Shown: put down where it can see it, it still counts as shown for a few seconds (fading, like pointing).
   showToTuned(s, o);
   // Put next to a thing it goes with, it glimmers (thirteenth pass); you made the pair, so it pays nothing.
@@ -410,6 +414,8 @@ export function standSpot(s: SimState, me: Critter, obj: WorldObject, verb: Verb
   if (verb === 'climb') return at;
   // Lying or sleeping on the bed, or curled up with the doll: right where it is.
   if ((verb === 'rest' || verb === 'sleep') && (CLASSES[obj.cls] === 'bed' || CLASSES[obj.cls] === 'doll')) return at;
+  // (HT: sitting on a seat, on top of it: the stool's cap, the bench's free end.)
+  if (verb === 'rest' && restOf(obj.kind)) return seatSpot(obj, at);
   // Bouncing on the bed or the trampoline: on top of it.
   if (affordanceFor(s, me, verb, obj)?.onIt) return at;
   const dist = apart(at, here);
@@ -433,6 +439,13 @@ export function standSpot(s: SimState, me: Critter, obj: WorldObject, verb: Verb
   if (verb === 'come') return off(clear(reach * me.genome.body.comeStandOff));
   if (dist <= reach) return here;
   return off(clear(reach * me.genome.body.standOff));
+}
+
+/** HT: where a critter sits on a seat: on its top, the stool's middle; the bench's free end (garden.ts `BENCH_SEAT`). */
+export function seatSpot(obj: WorldObject, at: Spot = { x: obj.x, z: obj.z }): Spot {
+  if (obj.kind !== 'bench') return at;
+  const z = depthOf(at) + BENCH_SEAT.z - (BENCH.z0 + BENCH.z1) / 2;
+  return { x: at.x + BENCH_SEAT.x - (BENCH.x0 + BENCH.x1) / 2, ...(at.z !== undefined ? { z } : {}) };
 }
 
 /**
@@ -741,10 +754,35 @@ export function letGo(s: SimState, me: Critter, ev: SimEvent[], byYou = false): 
   // (HH: never inside a solid piece of the room.)
   else if (o.z !== undefined && groundSolids(s).length) putOnFloor(s, o, o.x, o.z);
   else if (o.z !== undefined) o.z = clampDepth(s, o.z);
+  // (HT: put down by a free lantern hook it reaches from the ground, a candle lantern or a starfly jar is hung there.)
+  const hook = !byYou && me.pet.perch === FLOOR && canHang(o.kind) ? hookInReach(s, me, o.id) : -1;
+  if (hook >= 0) {
+    const h = surfaceOf(s, HOOK - hook)!;
+    putOnSurface(s, h, o, h.mid);
+    o.on = h.id;
+  }
   if (o.kind !== 'food') homeHere(o);
   ev.push({ type: 'holding', tick: s.tick, kind: o.kind, held: false });
+  if (hook >= 0) ev.push({ type: 'moved', tick: s.tick, kind: o.kind, x: o.x, ...(o.z !== undefined ? { z: o.z } : {}), on: false, hook, by: me.id });
   // Put down by a thing it goes with, it glimmers, and pays (thirteenth pass).
   if (!byYou) placed(s, me, o, ev);
+}
+
+/** HT: is this lantern hook free (nothing hangs on it but, perhaps, `but`)? */
+export function hookFree(s: SimState, on: number, but = -1): boolean {
+  return !s.objects.some((t) => t.id !== but && t.present && t.on === on);
+}
+
+/** HT: can a critter on the ground reach what hangs on this hook (its hang point no higher than `HOOK_REACH`)? */
+export function hookReachable(s: SimState, on: number): boolean {
+  const h = ROOMS[s.room].hooks?.[hookIndex(on)];
+  return !!h && h.y <= HOOK_REACH;
+}
+
+/** HT: the free hook a critter on the ground is within reach of, that it reaches (its index), or -1. */
+function hookInReach(s: SimState, me: Critter, but: number): number {
+  const hooks = ROOMS[s.room].hooks ?? [];
+  return hooks.findIndex((h, i) => h.y <= HOOK_REACH && hookFree(s, HOOK - i, but) && apart(me.pet, h) <= me.genome.body.reach);
 }
 
 /**
@@ -843,20 +881,21 @@ function tickUpHigh(s: SimState, me: Critter, ev: SimEvent[]): void {
 }
 
 /**
- * It lands (FL). On the floor the whole fall lands; on the bed, a share of it. What it learns is kept apart, and sticks to
+ * It lands (FL). On the floor the whole fall lands; on a soft thing (HT: the bed, the stool), none of it. What it learns is kept apart, and sticks to
  * the shelf or platform it fell from (`fallLesson`): not to every height, nor to the floor it is on now.
  */
-function landOn(s: SimState, me: Critter, hurt: { pain: number; fear: number; distress?: number }, note: string, ev: SimEvent[]): { onBed?: true } {
-  const w = me.genome.world;
-  const onBed = s.objects.some((o) => o.kind === 'bed' && o.present && o.id !== s.youHold && o.on === FLOOR && apart(o, me.pet) <= w.bedCatch);
+function landOn(s: SimState, me: Critter, hurt: { pain: number; fear: number; distress?: number }, note: string, ev: SimEvent[]): { onBed?: true; onto?: KindName } {
+  // (HT: onto a soft thing, the bed or the stool, nothing of it lands: soft.ts. Until HT the bed let a quarter land.)
+  const soft = softUnder(s, me.genome, me.pet);
+  if (soft) return soft.kind === 'bed' ? { onBed: true, onto: soft.kind } : { onto: soft.kind };
   const fear = me.chem.drives[FEAR];
   const punished = me.chem.punishment;
   me.chem.punishment = 0;
-  applyDriveChanges(s, me, hurt, onBed ? w.bedFallShare : 1, note, ev);
+  applyDriveChanges(s, me, hurt, 1, note, ev);
   me.chem.fallLesson = Math.max(me.chem.fallLesson, me.chem.punishment);
   me.chem.punishment = punished;
   frightWakes(me, me.chem.drives[FEAR] - fear);
-  return onBed ? { onBed: true } : {};
+  return {};
 }
 
 /**

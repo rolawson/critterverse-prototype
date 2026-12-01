@@ -154,7 +154,7 @@ describe('the jack-in-the-box', () => {
     expect(late / 3).toBeLessThan(early / 2 / 1.5);
     // (GA, GB: 40 s, was the default 20. The Garden's 17 new sights make every critter's brain about a third bigger, and
     // this run about a third slower: 22 s alone on the Mac, was 17.)
-  }, 40000);
+  }, 60000); // (HT slice 2: a bigger brain, fourteen more classes: 35 s before, 42 s with them.)
 });
 
 describe('same seed, same run', () => {

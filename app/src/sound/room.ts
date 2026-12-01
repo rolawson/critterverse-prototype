@@ -462,3 +462,103 @@ export function gong(c: Ctx): number {
   tone(c, { type: 'sine', f0: 393 * P, t: t + 0.05, dur: 2.2 * L, peak: 0.02 * c.k.bright, attack: 0.3, to: out });
   return 2.6 * L;
 }
+
+// --- The sweet melon cracking (HT slice 2) ------------------------------------------------------------------------
+
+/**
+ * A whole melon let go cracks open where it lands: soft and quiet to start (Rob tames it in the Sound fold). A muffled
+ * thump of its weight, the rind giving with a short dull split, and its wedges settling. No high, bright crack.
+ */
+export function melonCrack(c: Ctx): number {
+  const { t } = c;
+  const L = c.k.length;
+  const P = c.k.pitch;
+  const out = top(c, 1800);
+  if (c.version === 'A') {
+    // A soft crack: the thump, then a few small dull splits close together.
+    knock(c, { f: 130 * P, t, peak: 0.05, ring: 0.14 * L, to: out, air: 0.3 });
+    for (const [dt, peak] of [[0.012, 0.016], [0.03, 0.011], [0.055, 0.007]] as const) burst(c, { t: t + dt * L, dur: 0.02, peak, type: 'bandpass', f: 1300 * P, q: 1.4, to: out });
+    return 0.2 * L;
+  }
+  if (c.version === 'B') {
+    // Split and settle: a hollow thock, then the wedges falling apart, two soft knocks.
+    knock(c, { f: 210 * P, t, peak: 0.045, ring: 0.09 * L, to: out, air: 0.25 });
+    burst(c, { t: t + 0.03, dur: 0.14 * L, peak: 0.008, type: 'bandpass', f: 900 * P, q: 0.7, attack: 0.02, to: out });
+    knock(c, { f: 170 * P, t: t + 0.11 * L, peak: 0.02, ring: 0.06, to: out, air: 0.2 });
+    knock(c, { f: 190 * P, t: t + 0.19 * L, peak: 0.014, ring: 0.05, to: out, air: 0.2 });
+    return 0.28 * L;
+  }
+  // A juicy thud: low and round, a short wet squelch on it.
+  ping(c, { f: 92 * P, f1: 70 * P, t, peak: 0.06, ring: 0.2 * L, to: out, type: 'triangle' });
+  burst(c, { t: t + 0.01, dur: 0.09 * L, peak: 0.018, type: 'bandpass', f: 650 * P, q: 2.2, attack: 0.008, to: out });
+  return 0.22 * L;
+}
+
+// --- The bees and the warb (HT slice 4) ---------------------------------------------------------------------------
+
+/**
+ * The bees' hum near the hive while bees are out: soft and low to start (Rob tames it in the Sound fold). No saw: a
+ * triangle's buzz is a quick flutter on its level, and the bees' coming and going a slow swell over it.
+ */
+export function beeHum(c: Ctx, clock: Clock): void {
+  const out = top(c, 1400);
+  const P = c.k.pitch;
+  // (One bee's note: a soft triangle, its level fluttering quickly the way wings beat, wandering slowly in pitch.)
+  const bee = (hz: number, level: number, beat: number, to: AudioNode): void => {
+    const osc = c.ac.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = hz * P;
+    const g = gain(c, 0, to);
+    g.gain.setValueAtTime(0, c.t);
+    g.gain.linearRampToValueAtTime(level, c.t + 0.8);
+    wobble(c, { rate: beat, depth: level * 0.45, t: c.t, until: c.t + FOREVER, to: g.gain });
+    wobble(c, { rate: 0.13 + beat * 0.003, depth: hz * P * 0.02, t: c.t, until: c.t + FOREVER, to: osc.frequency });
+    osc.connect(g);
+    osc.start(c.t);
+    c.keep(osc);
+  };
+  if (c.version === 'A') {
+    // A soft buzz: two bees a little apart, and a breath of air off their wings.
+    bee(196, 0.008, 23, out);
+    bee(233, 0.005, 27, out);
+    bed(c, 0.006, (n) => n.connect(filter(c, 'bandpass', 420 * P, 1.2, out)));
+    return;
+  }
+  if (c.version === 'B') {
+    // A drowsy drone: lower and duller, swelling and easing as they come and go.
+    const swell = gain(c, 1, filter(c, 'lowpass', 700 * c.k.bright, 0.4, c.out));
+    wobble(c, { rate: 0.09, depth: 0.4, t: c.t, until: c.t + FOREVER, to: swell.gain });
+    bee(147, 0.009, 19, swell);
+    bee(165, 0.006, 21, swell);
+    return;
+  }
+  // Now and then: one bee passing close, louder for a moment and away, over a faint hum of the rest.
+  bee(208, 0.004, 25, out);
+  clock.every(uneven(c, 0.12), (t) => tone(c, { type: 'triangle', f0: 220 * P, f1: 196 * P, t, dur: 1.6 * c.k.length, peak: 0.01, attack: 0.6, to: out }));
+}
+
+/**
+ * The humming warb singing: a few quick, high, soft notes (a sweet little bird), quiet to start. Sines only, short, and
+ * never as loud as a thing landing.
+ */
+export function warbSong(c: Ctx): number {
+  const { t } = c;
+  const L = c.k.length;
+  const P = c.k.pitch;
+  const out = top(c, 5200);
+  if (c.version === 'A') {
+    // Three rising chirps.
+    [0, 0.13, 0.26].forEach((dt, i) => tone(c, { type: 'sine', f0: (2100 + i * 180) * P, f1: (2700 + i * 220) * P, t: t + dt * L, dur: 0.07, peak: 0.016, attack: 0.008, to: out }));
+    return 0.4 * L;
+  }
+  if (c.version === 'B') {
+    // A trill: two notes in turn, quickly, and a falling one to end.
+    for (let i = 0; i < 6; i++) tone(c, { type: 'sine', f0: (i % 2 ? 2500 : 2900) * P, t: t + i * 0.055 * L, dur: 0.045, peak: 0.012, attack: 0.005, to: out });
+    tone(c, { type: 'sine', f0: 2800 * P, f1: 1900 * P, t: t + 0.36 * L, dur: 0.16, peak: 0.014, attack: 0.01, to: out });
+    return 0.55 * L;
+  }
+  // A soft whistle: two notes, up and down.
+  tone(c, { type: 'sine', f0: 1800 * P, f1: 2400 * P, t, dur: 0.14 * L, peak: 0.015, attack: 0.02, to: out });
+  tone(c, { type: 'sine', f0: 2300 * P, f1: 1700 * P, t: t + 0.2 * L, dur: 0.18 * L, peak: 0.013, attack: 0.02, to: out });
+  return 0.45 * L;
+}

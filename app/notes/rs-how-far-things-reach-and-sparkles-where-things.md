@@ -1,0 +1,23 @@
+## RS: how far things reach, and sparkles where things go together (11/24, merged into main 11/24)
+
+Screen only. The sim, its numbers and the saves are as before (`reach.test.ts` runs a seeded room with and without asking, and gets the same critter).
+
+- **What's drawn, and its true edge** (`app/src/core/reach.ts` says what and how far; `app/src/view/render/reach.ts` draws it, once per frame from `draw()`):
+  - **Music (jambox, while it plays):** thin waves and small notes (a single note, a pair) both ways, fading out to the distance a critter can hear it (`brain.sightShare` of the lived span, the sim's `inEarshot`; 115 steps in the full room). The best distance, `jamNearRange`, keeps them full.
+  - **Smell (soup, while the bowl is full):** rising curls both ways, fading out at **25 steps**. The sim has no distance for smell (a full bowl catches the eye from anywhere), so 25 is only the picture's: `SOUP_SMELL_REACH`. Behaviour is unchanged.
+  - **Light (the lava lamp, while it is on):** four-pointed pink sparkles, fading out at the light's own `range` (35 steps, Rob's override included). The torch and candle show nothing new: board 7 only draws the lamp.
+  - Faint by default; full for 3 s after you tap the thing, or when it starts (not at load). Off, empty, or off the screen: nothing is drawn. Marks past the room's walls aren't drawn.
+- **Sparkles where things go together** (extends the doll-by-the-bed and urn-by-the-plant glimmer, which still pays and still catches the eye): a ring of cream stars with a thin dark edge over both things for 3 s after they come within range of each other. Each pair is read with the sim's own test (`togethers()`): urn and fountain (`fountainFillRange`, urn not full, still, not held), bowl and cauldron (`heat.fillRange`, bowl empty), torch and candle and torch and cauldron (`heat.lightsWithin`, torch lit). Food into the ice box: the ice box sparkles while a thing you are holding is over it (the same test that puts it in). It only hints: it pays nothing and nothing in the sim reads it.
+- **Never told apart by colour**: notes and waves, curls, stars: three shapes, dark ink on the pale wall. Checked at 393 and 1000 wide, in normal colour, grayscale and the red-green filter.
+- **Cost**: a fixed handful of marks per thing, shapes built once (`Path2D`), flat colours, no gradients, off-screen marks skipped. Drawing the whole room at 393 wide with the jambox, lamp and soup going: 0.35 ms a frame with it, 0.34 ms without (400 frames, Chrome; the two cameras: jambox and lamp, soup; JS time of `draw()`, not paint).
+- **Left alone**: whether the music's waves should also reach a critter up high (the sim hears it from the whole room there; the picture stops at the lived range). The fountain's sound and the lights of the torch and candle have no picture yet.
+
+### Rob's first look (11/23, after the merge)
+
+- **Pat and Scold were too big.** Over a critter they are 66 by 28 page pixels now (92 by 44), about a speech bubble; a tap counts within 44. In Actions they are tiles the size of the pictures beside them, so the tray is two rows (128 px; it was about 215), and with it open the feelings still end on the first screen.
+- **"Too much permanent text."** The card over a critter (name and feeling) shows for 4 s when you tap it, when it falls ill (a low state or a fever) and when it can't take much more; with one critter too. The mark over its head is as before, and opens the feeling when tapped.
+- **No words under the things in Actions**, whatever was taught ("lamp" and "fan" were words the critter had learned).
+- **The row under the text box:** only what can be tapped is boxed. A word it knows is a button with a speech bubble that says it; Pat is a button that pats; a word it is trying to work out is plain, beside its face, with a "?". When it knows a name, a thing and an action and wants nothing, the row goes away.
+- **The heat bar's colors are back** (11/24): dark blue (`#1f4e96`) on the too-cold side, orange on the too-hot side, each as wide as its part of the scale (33% and 33%, checked). The side, the dotted lines and the outlined mark say the same without color (looked at in grayscale and under a red-green simulation). Cold is not the blue of a healthy bar (Rob, 11/24): lightness 34 against 72.
+- **Aa is at the foot of the page, at the right**, beside Start over. It sat after "because", whose length changes all the time. That line is one line now, whatever it says (two with Aa on), so nothing under it moves. Watched for about 40 s of play, Aa moved only when the hint row came or went, or while the log was still filling its seven rows.
+- With Aa on, the English in the critter line no longer runs over the picture.

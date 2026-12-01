@@ -53,4 +53,30 @@ export const KIND_NAMES: Record<KindName, string> = {
   gate: 'Gate',
   // GF step B: the gong.
   gong: 'Gong',
+  // HT: the stool, the bench, the candle lantern and the starfly jar.
+  stool: 'Stool',
+  bench: 'Bench',
+  lantern: 'Candle lantern',
+  jar: 'Starfly jar',
+  // HT slice 2: the melon vine and its melon, the apple tree and its apples, the rose bush and its rose.
+  melonvine: 'Melon vine',
+  melon: 'Sweet melon',
+  appletree: 'Apple tree',
+  apple: 'Garden apple',
+  rosebush: 'Rose bush',
+  rose: 'Rose',
+  // HT slice 3: the corn stalk and its cob, the brassica and its head, the datulip.
+  cornstalk: 'Corn stalk',
+  cob: 'Corn cob',
+  brassica: 'Brassica',
+  brassicahead: 'Brassica head',
+  datulip: 'Datulip',
+  // HT slice 4: the hive, the spotted bee, the humming warb, the honey jar, the warb feeder.
+  hive: 'Beehive',
+  bee: 'Spotted bee',
+  warb: 'Humming warb',
+  honeyjar: 'Honey jar',
+  feeder: 'Warb feeder',
+  // HT slice 5: the starfly.
+  starfly: 'Starfly',
 };

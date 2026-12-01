@@ -5,22 +5,24 @@
 
 import type { SimState, WorldObject } from '../types.ts';
 import { TICK_HZ } from '../types.ts';
-import { ROOMS } from '../world.ts';
+import { FLOOR, ROOMS } from '../world.ts';
 import { airAt } from '../heat.ts';
 import { footprintOf, insideFootprint, setState, worldGenome } from '../room.ts';
 import { apart } from '../place.ts';
 import { underOpenSky } from '../zones.ts';
 import { growsNow } from '../things/fruit.ts';
-import { iceboxOn, inIcebox } from '../things/icebox.ts';
+import { agesNow, inIcebox } from '../things/icebox.ts';
 import { bedAt } from '../garden.ts';
-import { LIGHTS, PLANT_KINDS, WETNESS, type PhaseNeeds, type PlantKind, type PlantPhase } from './kinds.ts';
+import { LIGHTS, PLANT_KINDS, ROSE, WETNESS, type FruitDef, type PhaseNeeds, type PlantKind, type PlantPhase } from './kinds.ts';
 import { bringOut, fromPool, gardenRandom, noteLiving, plantsOf, retire, seedsOf } from './state.ts';
+import { tickBrassica, tickDatulip } from './crops.ts';
+import { tickNectar } from '../nectar.ts';
 
 /** The light at a spot (PL2), by kind: the sun or the moon under open sky, a lamp or a fire near. */
 export function lightAt(s: SimState, x: number, z: number): { sun: number; moon: number; lamp: number } {
   const place = ROOMS[s.room].place;
   const open = !!place && underOpenSky(place, x, z);
-  // (Until day and night, D1, the sky is always day: `growsNow`. So a plant that needs moonlight waits.)
+  // (Until slice 5's night button the sky is always day: `growsNow`. So a plant that needs moonlight, the datulip, waits.)
   const day = growsNow(s);
   const lit = s.objects.some(
     (o) => o.present && (((o.kind === 'torch' || o.kind === 'candle' || o.kind === 'cauldron') && o.state === 'lit') || (o.kind === 'lamp' && o.state === 'on')) && apart(o, { x, z }) <= LIGHTS.lampWithin,
@@ -37,9 +39,26 @@ export interface SpotHas {
 }
 
 export function spotHas(s: SimState, x: number, z: number): SpotHas {
+  let m = spotCache.get(s);
+  if (!m) spotCache.set(s, (m = new Map()));
+  const key = Math.round(x * 100) * 1e6 + Math.round(z * 100);
+  const had = m.get(key);
+  if (had && had.night === !!s.night && s.tick >= had.tick && s.tick - had.tick < SPOT_REFRESH_SEC * TICK_HZ) return had.has;
   const place = ROOMS[s.room].place;
-  return { light: lightAt(s, x, z), warmth: airAt(s, worldGenome(s), x, 0, -1, z), bed: !!bedAt(x, z), open: !!place && underOpenSky(place, x, z) };
+  const has = { light: lightAt(s, x, z), warmth: airAt(s, worldGenome(s), x, 0, -1, z), bed: !!bedAt(x, z), open: !!place && underOpenSky(place, x, z) };
+  if (m.size > 400) m.clear();
+  m.set(key, { tick: s.tick, night: !!s.night, has });
+  return has;
 }
+
+/**
+ * HT slice 4, the speed fix: what a spot has (its warmth, and its light with it) is asked again at most once a second.
+ * Nineteen more plants each asking `airAt` and scanning for lamps every tick nearly doubled a Hearth step; a plant grows
+ * over minutes, so a second's lag in feeling a fire's warmth (or a lamp, or the night) reach it changes nothing you
+ * could see. (Day turning to night asks again at once.) Kept beside the state, never saved, so a loaded game asks afresh.
+ */
+export const SPOT_REFRESH_SEC = 1;
+const spotCache = new WeakMap<SimState, Map<number, { tick: number; night: boolean; has: SpotHas }>>();
 
 /** Are a phase's needs met at a spot (PL1)? Water is never one (PL3). */
 export function needsMet(n: PhaseNeeds, has: SpotHas): boolean {
@@ -130,15 +149,20 @@ function nextPhase(s: SimState, k: PlantKind, o: WorldObject, to: string | null)
   noteLiving(s, o, to);
 }
 
-/** Hang a fruit or a part on a plant, from its pool. */
-function hang(s: SimState, k: PlantKind, plant: WorldObject, thing: WorldObject['kind'], i: number): WorldObject | undefined {
+/** Hang a fruit or a part on a plant, from its pool. (HT slice 2: on a tree with spots, `slot` is the spot.) */
+function hang(s: SimState, k: PlantKind, plant: WorldObject, thing: WorldObject['kind'], i: number, slot?: number): WorldObject | undefined {
   const o = fromPool(s, thing);
   if (!o) return undefined;
   const r = k.fruit && thing === k.fruit.thing ? k.fruit.hangR : 1.5;
   const a = (i * 2 * Math.PI) / 3 + 0.5;
   const fruit = k.fruit && thing === k.fruit.thing;
-  bringOut(s, o, plant.x + Math.cos(a) * r, (plant.z ?? 0) + Math.sin(a) * r * 0.5, { of: k.id, phase: fruit ? k.fruit!.phases[0].id : 'part', sec: 0, stem: plant.id }, fruit ? k.fruit!.phases[0].id : '');
-  noteLiving(s, o, fruit ? 'set fruit' : thing === 'bloom' ? 'flowered' : 'went to seed');
+  const at = slot !== undefined && k.fruit?.slots?.[slot];
+  const x = at ? plant.x + at.dx : plant.x + Math.cos(a) * r;
+  const z = at ? (plant.z ?? 0) + at.dz : (plant.z ?? 0) + Math.sin(a) * r * 0.5;
+  // (HT slice 3: a corn cob grows with its bites in it, `Life.left`.)
+  const bites = fruit ? k.fruit!.bites : undefined;
+  bringOut(s, o, x, z, { of: k.id, phase: fruit ? k.fruit!.phases[0].id : 'part', sec: 0, stem: plant.id, ...(at ? { slot } : {}), ...(bites ? { left: bites } : {}) }, fruit ? k.fruit!.phases[0].id : '');
+  noteLiving(s, o, fruit ? 'set fruit' : thing === 'bloom' || thing === 'rose' ? 'flowered' : thing === 'brassicahead' ? 'grew a head' : 'went to seed');
   return o;
 }
 
@@ -157,12 +181,28 @@ function tickPlant(s: SimState, k: PlantKind, o: WorldObject, dt: number): numbe
     if (!on && (l.grown ?? 0) === 0) {
       if (hang(s, k, o, p.gives.part, 0)) l.grown = 1;
     } else if (!on && (l.grown ?? 0) > 0 && p.picked) {
+      // (HT slice 4, for the page: a brassica whose head was taken (picked or eaten) keeps its cut stump, saved, until it
+      // grows its next head: `Life.cut`.)
+      if (o.kind === 'brassica') l.cut = true;
       nextPhase(s, k, o, p.picked);
       return rate;
     }
   }
   // (Fruiting: a fruit every so often, up to its most; done once they are all off it, then back to flowering.)
   const fruit = p.gives?.fruit;
+  // (HT slice 2, the apple tree: it keeps up to `most` on it, one more every `everySec` of growth while it has fewer, each
+  // at a free spot of its own.)
+  if (fruit?.steady && k.fruit) {
+    l.sec += grow;
+    const on = hangingOn(s, o).filter((x) => x.kind === k.fruit!.thing);
+    const slots = k.fruit.slots ?? [];
+    const free = slots.findIndex((_, i) => !on.some((x) => x.life?.slot === i));
+    if (on.length < fruit.most && l.sec >= fruit.everySec) {
+      l.sec = 0;
+      hang(s, k, o, k.fruit.thing, on.length, free >= 0 ? free : undefined);
+    }
+    return rate;
+  }
   if (fruit && k.fruit) {
     l.sec += grow;
     const grown = l.grown ?? 0;
@@ -187,10 +227,23 @@ function tickFruit(s: SimState, k: PlantKind, o: WorldObject, dt: number, rates:
   if (l.stem !== undefined && !plant) l.stem = undefined;
   // (Taken off it, by a critter's paw or your hand, or moved: picked, PL6.)
   if (l.stem !== undefined && (heldByAnyone(s, o) || (plant && apart(o, plant) > f.hangR + 3))) pickOff(s, o, s.youHold === o.id ? 'you' : (s.critters.find((c) => c.pet.holding === o.id)?.id ?? 'you'), false);
+  // (HT slice 2: a whole sweet melon let go, or falling off something, cracks.)
+  if (f.cracked) watchWhole(s, o);
   // (GF step C, Rob 11/29: "putting in ice box and taking out should dramatically extend shelf life": in the ice box,
   // switched on, its clock stands still; taken out, it carries on from where it was.)
-  if (inIcebox(s, o.id) && iceboxOn(s)) return;
+  // (HT: and in its grace once out, as long as it was in, up to ten minutes: things/icebox.ts `agesNow`.)
+  if (!agesNow(s, o)) return;
   const onPlant = l.stem !== undefined;
+  // (HT slice 3, the corn cob: lying loose on the ground `goneSec`, it is gone. Held or in the basket, it waits.)
+  if (f.goneSec !== undefined && !onPlant) {
+    if (heldByAnyone(s, o) || !o.present || s.garden?.basket.includes(o.id)) return;
+    l.more = (l.more ?? 0) + dt;
+    if (l.more >= f.goneSec) {
+      noteLiving(s, o, 'gone');
+      retire(s, o);
+    }
+    return;
+  }
   l.sec += dt * (onPlant ? (rates.get(l.stem!) ?? 0) : 1);
   // (GF step C: rotten, `rotSec`, then it rots away.)
   if (l.phase === 'rotten') {
@@ -198,15 +251,20 @@ function tickFruit(s: SimState, k: PlantKind, o: WorldObject, dt: number, rates:
     rotAway(s, k, o);
     return;
   }
-  const i = f.phases.findIndex((p) => p.id === l.phase);
-  const ph = f.phases[i];
+  // (HT slice 2: a cracked melon goes through its cracked phases.)
+  const list = phasesOf(f, l.phase);
+  const i = list.findIndex((p) => p.id === l.phase);
+  const ph = list[i];
   if (!ph) return;
   if (l.sec < ph.sec) return;
-  if (i < f.phases.length - 1) {
-    l.phase = f.phases[i + 1].id;
+  if (i < list.length - 1) {
+    l.phase = list[i + 1].id;
     l.sec = 0;
     setState(o, l.phase);
     noteLiving(s, o, l.phase);
+    // (HT slice 2, the apple tree: one hanging out of a critter's reach falls as it ripens; a low one, as it goes past
+    // `fallsAfter`, and goes on ripening on the ground.)
+    if (onPlant && l.slot !== undefined && ((l.phase === 'ripe' && (f.slots?.[l.slot]?.up ?? 0) > (f.reachUp ?? Infinity)) || ph.id === f.fallsAfter)) fallOff(s, o);
     return;
   }
   // (Overripe to its end: on the plant, it falls beside it; either way it is rotten now, GF step C.)
@@ -219,6 +277,51 @@ function tickFruit(s: SimState, k: PlantKind, o: WorldObject, dt: number, rates:
   l.sec = 0;
   setState(o, 'rotten');
   noteLiving(s, o, 'rotten');
+}
+
+/** A fruit's ripeness phases, whole or (HT slice 2, the melon) cracked open: the list its phase is in. */
+function phasesOf(f: FruitDef, phase: string): readonly { id: string; sec: number }[] {
+  return f.cracked?.phases.some((p) => p.id === phase) ? f.cracked.phases : f.phases;
+}
+
+/** HT slice 2: a fruit falls off its plant (or tree) to the ground below where it hung. */
+function fallOff(s: SimState, o: WorldObject): void {
+  const l = o.life!;
+  l.stem = undefined;
+  delete l.slot;
+  o.on = FLOOR;
+  noteLiving(s, o, 'fell');
+}
+
+/**
+ * HT slice 2 (the sweet melon): a whole one, let go by you or a critter (put down, dropped or thrown, from any height) or
+ * falling off something it stood on, cracks open (`crackMelon`). It keeps, each tick, whether it was in somebody's hands
+ * or up on something (`Life.was`). Not in the ice box or the basket: put in, it is put, not dropped.
+ */
+function watchWhole(s: SimState, o: WorldObject): void {
+  const l = o.life!;
+  const held = heldByAnyone(s, o);
+  const kept = !o.present || !!s.garden?.basket.includes(o.id) || inIcebox(s, o.id);
+  if (!kept && !held && l.stem === undefined && (l.was === 'held' || (l.was === 'up' && o.on === FLOOR))) crackMelon(s, o, 'dropped');
+  const was = kept || l.stem !== undefined ? undefined : held ? 'held' : o.on !== FLOOR ? 'up' : undefined;
+  if (was) l.was = was;
+  else delete l.was;
+}
+
+/** HT slice 2: a whole sweet melon cracks open: `cracked.eats` eats in it, and it spoils from now as a fruit does. */
+export function crackMelon(s: SimState, o: WorldObject, why: 'dropped' | 'put down'): boolean {
+  const l = o.life;
+  const k = l ? PLANT_KINDS.find((p) => p.id === l.of) : undefined;
+  const c = k?.fruit?.cracked;
+  if (!l || !c || o.kind !== k!.fruit!.thing || l.phase !== 'ripe') return false;
+  if (l.stem !== undefined) pickOff(s, o, 'you', false);
+  delete l.was;
+  l.phase = c.phases[0].id;
+  l.sec = 0;
+  l.left = c.eats;
+  setState(o, l.phase);
+  noteLiving(s, o, `cracked (${why})`);
+  return true;
 }
 
 /** A rotten fruit's end (GF step C): it rots away; rotting on bed soil, it sometimes leaves a seed (RP2). */
@@ -270,6 +373,19 @@ function tickPart(s: SimState, k: PlantKind, o: WorldObject, dt: number): void {
   const plant = l.stem !== undefined ? s.objects.find((x) => x.id === l.stem && x.present) : undefined;
   if (l.stem !== undefined && !plant) l.stem = undefined;
   if (l.stem !== undefined && (heldByAnyone(s, o) || (plant && apart(o, plant) > 4))) pickOff(s, o, s.youHold === o.id ? 'you' : (s.critters.find((c) => c.pet.holding === o.id)?.id ?? 'you'), false);
+  // (HT slice 2: a picked rose wilts after `ROSE.wiltSec`, in a paw or not, unless it is put in a pot (then it is the
+  // pot's, and gone from here); wilted, it is gone `ROSE.goneSec` later.)
+  if (l.stem === undefined && o.kind === 'rose' && o.present) {
+    l.more = (l.more ?? 0) + dt;
+    if (o.state !== 'wilted' && l.more >= ROSE.wiltSec) {
+      setState(o, 'wilted');
+      noteLiving(s, o, 'wilted');
+    } else if (o.state === 'wilted' && l.more >= ROSE.wiltSec + ROSE.goneSec && !heldByAnyone(s, o)) {
+      noteLiving(s, o, 'rotted');
+      retire(s, o);
+    }
+    return;
+  }
   if (l.stem !== undefined || o.kind !== 'seedhead' || !o.present || heldByAnyone(s, o)) return;
   l.more = (l.more ?? 0) + dt;
   if (l.more >= k.seedKeepsSec) {
@@ -305,7 +421,14 @@ export function tickPlants(s: SimState, ticks = 1): void {
   const dt = ticks / TICK_HZ;
   const rates = new Map<number, number>();
   for (const k of PLANT_KINDS) {
-    for (const o of plantsOf(s, k)) rates.set(o.id, tickPlant(s, k, o, dt));
+    for (const o of plantsOf(s, k)) {
+      const rate = tickPlant(s, k, o, dt);
+      rates.set(o.id, rate);
+      // (HT slice 3: the brassica's leaves and flowers, the datulip open at night.)
+      if (!o.life) continue;
+      if (k.id === 'brassica') tickBrassica(s, o, rate, dt);
+      else if (k.id === 'datulip') tickDatulip(s, o);
+    }
   }
   for (const o of s.objects) {
     const l = o.life;
@@ -313,13 +436,16 @@ export function tickPlants(s: SimState, ticks = 1): void {
     const k = PLANT_KINDS.find((p) => p.id === l.of);
     if (!k) continue;
     // (GF step C: a tomato in the ice box ticks too, so switched off it ripens on; switched on, its clock stands still.)
-    const kept = s.garden.basket.includes(o.id) || (o.kind === 'tomato' && inIcebox(s, o.id));
+    // (HT slice 2: and every plant's fruit, the melon and the apples too.)
+    const kept = s.garden.basket.includes(o.id) || (o.kind === k.fruit?.thing && inIcebox(s, o.id));
     if (!o.present && !kept) continue;
     if (k.fruit && o.kind === k.fruit.thing) tickFruit(s, k, o, dt, rates);
     else if (o.kind === k.seed) tickSeed(s, k, o, dt);
     else if (o.kind !== k.thing) tickPart(s, k, o, dt);
   }
   for (const k of PLANT_KINDS) tickRespawn(s, k);
+  // (HT slice 3: the flowering plants' nectar, for slice 4's bees and warb: core/nectar.ts.)
+  tickNectar(s, dt);
 }
 
 /**
@@ -332,6 +458,8 @@ export function pickOff(s: SimState, o: WorldObject, by: 'you' | number, place =
   const plant = s.objects.find((x) => x.id === l.stem);
   l.stem = undefined;
   l.more = 0;
+  // (Off its tree, an apple's spot there is free again.)
+  delete l.slot;
   if (place && plant && by === 'you') {
     o.x = plant.x + 3;
     o.z = plant.z;

@@ -105,6 +105,12 @@ describe('H3: the ice box (the basket and the ice box are one thing: Rob, 11/22)
     expect(age()).toBeCloseTo(kept, 0);
     step(s, [{ type: 'icebox', id: f.id, put: false }]);
     still(s);
+    // (HT: first its grace, as long as it was in, up to ten minutes: it doesn't age meanwhile.)
+    const grace = (f.graceUntil! - s.tick) / 10;
+    expect(grace).toBeGreaterThan(0);
+    expect(grace).toBeLessThanOrEqual(600);
+    run(s, ticks(grace));
+    expect(age()).toBeCloseTo(kept, 0);
     run(s, ticks(w.fruitRipeSec - kept + 2));
     expect(f.state).toBe('overripe');
     // Off: a kept fruit ripens on.

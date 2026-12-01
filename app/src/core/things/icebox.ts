@@ -35,11 +35,28 @@ export function iceboxOn(s: SimState): boolean {
   return iceboxOf(s)?.state === 'on';
 }
 
+/**
+ * HT (Rob, 11/29: "add a grace period of max 10 minutes after a food comes out. Determined by how long the food was in.
+ * During that time, food does not age. then it can go back to aging normally"): the longest grace, in seconds.
+ */
+export const ICEBOX_GRACE_MAX_SEC = 600;
+
+/**
+ * Does this food age now (HT)? Not in the ice box switched on, and not in the grace after it comes out: as long as it was
+ * in, switched on, up to `ICEBOX_GRACE_MAX_SEC`. Every food that ages asks this: the room's fruit (things/fruit.ts), the
+ * Garden's tomatoes (living/plants.ts) and the loaf (things/bread.ts). Then it ages on from where it was.
+ */
+export function agesNow(s: SimState, o: WorldObject): boolean {
+  if (inIcebox(s, o.id) && iceboxOn(s)) return false;
+  return !(typeof o.graceUntil === 'number' && s.tick < o.graceUntil);
+}
+
 /** Can this kind of thing go in the ice box? Anything small enough to pick up, and the soup bowl (H3: soup turns cold). */
 export function canGoInIcebox(kind: KindName): boolean {
   // (GF step C, note 15: a shuffle bug too, kept as a rock till it fades: "Ice boxing--another way to reduce population".
   // Not the Garden basket: what is in it stays in the room, living/actions.ts.)
-  return (GRABBABLE.includes(kind) && kind !== 'basket') || kind === 'soup';
+  // (HT slice 5: nor a starfly: "nothing stays shut in", Rob.)
+  return (GRABBABLE.includes(kind) && kind !== 'basket' && kind !== 'starfly') || kind === 'soup';
 }
 
 /**
@@ -51,6 +68,8 @@ export function putInIcebox(s: SimState, id: number, ev: SimEvent[]): boolean {
   const o = s.objects.find((t) => t.id === id);
   if (!box || !box.present || !o || !o.present || o === box || !canGoInIcebox(o.kind)) return false;
   if (o.kind === 'candle' && o.state === 'lit') return false;
+  // (HT: nor a lit candle lantern, nor a starfly jar with its starfly: Rob, "nothing stays shut in".)
+  if ((o.kind === 'lantern' && o.state === 'lit') || (o.kind === 'jar' && o.state !== 'empty')) return false;
   const inside = s.icebox ?? [];
   if (inside.includes(id) || inside.length >= worldGenome(s).world.iceboxHolds) return false;
   eachLiving(s, ev, (me) => takenFrom(s, me, o, ev));
@@ -65,6 +84,9 @@ export function putInIcebox(s: SimState, id: number, ev: SimEvent[]): boolean {
   // (A bowl waiting at the cauldron isn't waiting any more.)
   delete o.fillsAt;
   delete o.byFire;
+  // (HT: its time in the cold starts again; a grace still running from before ends: in the box, it ages only switched off.)
+  o.chill = 0;
+  delete o.graceUntil;
   s.icebox = [...inside, id];
   ev.push({ type: 'icebox', tick: s.tick, kind: o.kind, put: true });
   return true;
@@ -93,6 +115,10 @@ export function takeFromIcebox(s: SimState, id: number, ev: SimEvent[]): boolean
   setDepth(s, o, box.z);
   homeHere(o);
   o.on = FLOOR;
+  // (HT: as long a grace as it was in, switched on, up to ten minutes.)
+  const chill = Math.min(o.chill ?? 0, ICEBOX_GRACE_MAX_SEC);
+  delete o.chill;
+  if (chill > 0) o.graceUntil = s.tick + Math.round(chill * TICK_HZ);
   catchEye(s, o, worldGenome(s).world.dropCatch);
   ev.push({ type: 'icebox', tick: s.tick, kind: o.kind, put: false });
   return true;
@@ -105,9 +131,10 @@ export function switchIcebox(s: SimState, box: WorldObject, ev: SimEvent[]): voi
 }
 
 /**
- * One tick of what is in the ice box. On: food and drink go toward its cold, and a kept fruit's clock stops (the tick it
- * fell moves on with the clock, so its age stands still). Off: food and drink go toward the room's air, as on the floor
- * (the box is shut, so no fire or fan reaches in), and a kept fruit ripens as it would anywhere.
+ * One tick of what is in the ice box. On: food and drink go toward its cold, and each thing's time in the cold grows
+ * (HT: its grace once out, `agesNow`; a kept food's clock stands still meanwhile, where each food ages). Off: food and
+ * drink go toward the room's air, as on the floor (the box is shut, so no fire or fan reaches in), and a kept food ages as
+ * it would anywhere.
  */
 export function tickIcebox(s: SimState): void {
   const box = iceboxOf(s);
@@ -120,6 +147,6 @@ export function tickIcebox(s: SimState): void {
     const o = s.objects.find((t) => t.id === id);
     if (!o) continue;
     if (typeof o.temp === 'number') o.temp = clampTemp(target + (Number.isFinite(o.temp) ? o.temp - target : 0) * keep);
-    if (on && o.kind === 'fruit' && typeof o.fellAt === 'number' && o.fellAt < s.tick) o.fellAt += 1;
+    if (on) o.chill = (o.chill ?? 0) + 1 / TICK_HZ;
   }
 }

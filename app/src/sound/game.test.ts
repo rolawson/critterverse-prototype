@@ -6,7 +6,7 @@ import { createSim } from '../core/sim.ts';
 import { DRIVES, TICK_HZ } from '../core/types.ts';
 import type { SimEvent, SimState } from '../core/types.ts';
 import { CATALOG } from './catalog.ts';
-import { DUCK, FLOOR_SEC, GROUPS, MADE_OF, OBJECTS_ONLY, SHOWN_GROUPS, VARY_LOUD, VARY_PITCH, createGameSound, cuesFor, dropOf, heardCues, loopsFor, pickOf } from './game.ts';
+import { DUCK, FLOOR_SEC, GROUPS, MADE_OF, OBJECTS_ONLY, SHOWN_GROUPS, VARY_LOUD, VARY_PITCH, createGameSound, cuesFor, dropOf, heardCues, livingCues, loopsFor, pickOf } from './game.ts';
 import { loudness } from './kit.ts';
 import { HOT, traitOf } from '../core/heat.ts';
 import { DEFAULT_KNOBS, VERSIONS } from './types.ts';
@@ -20,6 +20,32 @@ function room(): SimState {
 const at = (s: SimState, e: Record<string, unknown>): SimEvent => ({ tick: s.tick, who: s.critters[0].id, ...e }) as unknown as SimEvent;
 
 describe('what the game plays for what happened', () => {
+  it('HT slice 2: a melon cracking open (the Garden log) plays the crack once, where it is, and not when stale', () => {
+    const s = createSim(1, undefined, 'hearth');
+    s.tick = 500;
+    const melon = s.objects.find((o) => o.kind === 'melon')!;
+    s.garden!.log.push({ tick: 499, id: melon.id, kind: 'melon', what: 'cracked (dropped)' });
+    expect(livingCues(s, () => true)).toEqual([{ id: 'melon-crack', group: 'things', x: melon.x, extras: {}, delay: 0 }]);
+    expect(livingCues(s, () => false)).toEqual([]);
+    s.tick = 499 + 2 * TICK_HZ;
+    expect(livingCues(s, () => true)).toEqual([]);
+    expect(dropOf('melon')).toBe('drop-food');
+  });
+
+  it('HT slice 4: the warb singing (the Garden log) plays its song where it is; the bees hum at the hive only while one is out', () => {
+    const s = createSim(1, undefined, 'hearth');
+    s.tick = 500;
+    const warb = s.objects.find((o) => o.kind === 'warb' && o.present)!;
+    s.garden!.log.push({ tick: 499, id: warb.id, kind: 'warb', what: 'sang' });
+    expect(livingCues(s, () => true)).toEqual([{ id: 'warb-song', group: 'things', x: warb.x, extras: {}, delay: 0 }]);
+    const hive = s.objects.find((o) => o.kind === 'hive')!;
+    const bees = s.objects.filter((o) => o.kind === 'bee');
+    for (const b of bees) b.state = 'home';
+    expect(loopsFor(s).some((l) => l.id === 'bee-hum')).toBe(false);
+    bees[0]!.state = 'flying';
+    expect(loopsFor(s)).toContainEqual({ id: 'bee-hum', x: hive.x });
+  });
+
   it('a critter that says a word says it in its own voice, where it stands', () => {
     const s = room();
     const [cue] = cuesFor([at(s, { type: 'said', text: 'babu' })], s);

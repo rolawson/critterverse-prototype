@@ -19,7 +19,9 @@
 
 import { AmbientLight, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
 import { TICK_HZ, canGoInIcebox, inIcebox, living, meaningOf } from '../core/index.ts';
-import { MOVE_BUTTON, ROLLS, UNMOVABLE, canGoOnHighFloor, canGoOnWall } from '../core/world.ts';
+import { MOVE_BUTTON, ROLLS, UNMOVABLE, canGoOnHighFloor, canGoOnWall, canHang } from '../core/world.ts';
+import { hookFree } from '../core/movement.ts';
+import { hangDrop } from './ht3d.ts';
 import { BASKET_TAKES as RULES_BASKET_TAKES, bowlFits, floorFits } from '../core/living/actions.ts';
 import { WHIMSY_HALF } from '../core/hearth.ts';
 import { bowlSpot, solidsOf } from '../core/room.ts';
@@ -54,6 +56,7 @@ import { GARDEN_THINGS } from '../core/living/kinds.ts';
 import { apartFrom } from '../core/place.ts';
 import { step as stepSim } from '../core/index.ts';
 import { buildRoom } from './room3d.ts';
+import { nightHooks } from '../mock3d/space.ts';
 import { makeSound } from './sound3d.ts';
 import type { Shell } from './shell3d.ts';
 import type { Frame } from '../view/client.ts';
@@ -95,6 +98,10 @@ function keep(look: LookGenes): void {
   }
 }
 
+/** HT slice 5: the night button's two pictures, no words: a sun with its rays by day, a crescent moon at night. */
+const SUN_ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="4.6" fill="currentColor" /><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2.2v2.6M12 19.2v2.6M2.2 12h2.6M19.2 12h2.6M5.1 5.1l1.8 1.8M17.1 17.1l1.8 1.8M5.1 18.9l1.8-1.8M17.1 6.9l1.8-1.8" /></g></svg>';
+const MOON_ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15.5 3.2a9 9 0 1 0 5.3 14.6A7.4 7.4 0 0 1 15.5 3.2z" fill="currentColor" /></svg>';
+
 function start(): void {
   let renderer: WebGLRenderer;
   try {
@@ -133,11 +140,41 @@ function start(): void {
   // (HH: outdoors, the mock-up's day: a pale sky, the shade filled from warm earth, a high sun from the upper left.)
   // (HH, Rob 11/28: "the world is a bit dark, esp in the hearth area": more sky light, and the shade under the tree's
   // crown and the deck lighter, so the courtyard under them reads in the open; the sun's own strength and way are kept.)
-  scene.add(hearthRoom ? new HemisphereLight('#eaf4ff', '#d6c08e', 1.75) : new HemisphereLight('#fff4e2', '#e8b890', 1.6));
-  scene.add(new AmbientLight('#fff3e6', hearthRoom ? 0.2 : 0.34));
+  const hemi = hearthRoom ? new HemisphereLight('#eaf4ff', '#d6c08e', 1.75) : new HemisphereLight('#fff4e2', '#e8b890', 1.6);
+  scene.add(hemi);
+  const ambient = new AmbientLight('#fff3e6', hearthRoom ? 0.2 : 0.34);
+  scene.add(ambient);
   const sun = new DirectionalLight(hearthRoom ? '#fff0d4' : '#ffe9c8', hearthRoom ? 2.5 : 2.35);
   /** Where the sun is from what the camera looks at; how far its shadows reach round that (the Hearth is bigger). */
   const SUN_FROM = hearthRoom ? new Vector3(-18, 34, 14).multiplyScalar(0.62) : new Vector3(-7, 12, 6);
+  // HT slice 5: the day as set up here, and the mock-up's night (mock3d/main.ts NIGHT, setNight): a deep blue sky, the
+  // shade filled from cool dark ground, the moon pale blue and from the other side, higher. The Room gets the same night
+  // through its window (its own day's strengths kept in proportion).
+  const DAY_LIGHT = { sky: scene.background.getHexString(), hemiSky: hemi.color.getHexString(), hemiGround: hemi.groundColor.getHexString(), hemi: hemi.intensity, ambient: ambient.intensity, sun: sun.color.getHexString(), sunI: sun.intensity, from: SUN_FROM.clone() };
+  const dim = hearthRoom ? 1 : 1.6 / 1.75;
+  const NIGHT_LIGHT = { sky: '1b2340', hemiSky: '53609a', hemiGround: '272c44', hemi: 0.55 * dim, ambient: DAY_LIGHT.ambient * 0.5, sun: 'a9bcff', sunI: 0.55 * dim, from: hearthRoom ? new Vector3(16, 40, -6).multiplyScalar(0.62) : new Vector3(6, 14, -3) };
+  let nightShown: boolean | null = null;
+  /** Day or night on the page (the rules' `s.night`, saved with the world): the sky, the light, the moon and the night hooks. */
+  function showNight(on: boolean): void {
+    if (on === nightShown) return;
+    nightShown = on;
+    const t = on ? NIGHT_LIGHT : DAY_LIGHT;
+    (scene.background as Color).set(`#${t.sky}`);
+    hemi.color.set(`#${t.hemiSky}`);
+    hemi.groundColor.set(`#${t.hemiGround}`);
+    hemi.intensity = t.hemi;
+    ambient.intensity = t.ambient;
+    sun.color.set(`#${t.sun}`);
+    sun.intensity = t.sunI;
+    SUN_FROM.copy(t.from);
+    for (const f of nightHooks) f(on);
+    const b = document.getElementById('night');
+    if (b) {
+      b.innerHTML = on ? MOON_ICON : SUN_ICON;
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', on ? 'Night: tap for day' : 'Day: tap for night');
+    }
+  }
   const SHADE = hearthRoom ? 31 : 13;
   sun.position.copy(SUN_FROM);
   sun.castShadow = true;
@@ -814,15 +851,26 @@ function start(): void {
     // post what a platform takes.)
     const onPlatform = o.kind !== 'platform' && canGoUp(o.kind);
     const onHighFloor = canGoOnHighFloor(o.kind);
-    if (onPlatform || onHighFloor) {
+    // (HT: a candle lantern or a starfly jar hangs on a free lantern hook, held near it.)
+    const hangs = canHang(o.kind);
+    if (onPlatform || onHighFloor || hangs) {
       let nearest = Infinity;
       for (const sf of room.surfaces()) {
         if (sf.on === o.id) continue;
-        if (!(sf.area ? onHighFloor : onPlatform)) continue;
+        if (sf.hook ? !hangs || !hookFree(latest, sf.on, o.id) : !(sf.area ? onHighFloor : onPlatform)) continue;
         let k: number;
         let hx: number;
         let hz = sf.a.z;
-        if (sf.post) {
+        if (sf.hook) {
+          // (Where the line passes nearest its hang point, near enough it: drawn hanging from it, its loop on the hook.)
+          const to = new Vector3(sf.a.x - from.x, sf.a.y - from.y, sf.a.z - from.z);
+          k = to.dot(way);
+          if (to.addScaledVector(way, -k).length() > 1.3 || k >= nearest) continue;
+          nearest = k;
+          const foot = sf.a.y - hangDrop(o.kind);
+          land = { x: sf.a.x, z: sf.a.z, onto: sf.on, y: sf.a.y, wall: false, draw: { x: sf.a.x, y: foot, z: sf.a.z }, fed: null, inBox: false };
+          continue;
+        } else if (sf.post) {
           // (HH: the torch's post out in the courtyard: where the line passes nearest its ring, near enough it.)
           if (!canGoOnWall(o.kind)) continue;
           const to = new Vector3(sf.a.x - from.x, sf.a.y - from.y, sf.a.z - from.z);
@@ -1115,7 +1163,10 @@ function start(): void {
       if (o) client.send({ type: 'point', cls: o.cls });
       // GA: a ripe (or overripe) fruit, or a flower or a seed head, still on its plant comes off at a tap (PL6), into
       // your hand to carry. An unripe one stays: it is only pointed at.
-      if (o && o.life?.stem !== undefined && (o.kind === 'bloom' || o.kind === 'seedhead' || (o.kind === 'tomato' && o.life.phase !== 'unripe'))) client.send({ type: 'pick', id: o.id });
+      // (HT slice 2: and the same for the sweet melon, the apples and the rose bush's rose.)
+      // (HT slice 3: and a corn cob on its stalk, and the brassica's head.)
+      const pickable = o?.kind === 'bloom' || o?.kind === 'seedhead' || o?.kind === 'rose' || o?.kind === 'cob' || o?.kind === 'brassicahead' || ((o?.kind === 'tomato' || o?.kind === 'melon' || o?.kind === 'apple') && o.life?.phase !== 'unripe');
+      if (o && o.life?.stem !== undefined && pickable) client.send({ type: 'pick', id: o.id });
       // (What it gives off shows stronger for a moment, as in the flat game.)
       if (o) noteTap(hit.id);
     }
@@ -1268,7 +1319,8 @@ function start(): void {
     }
     if (o.kind === 'shufflebug' && o.state !== 'dead') put(bPat, clamp(at.x, 28, wrap.clientWidth - 28), Math.max(30, onScreen(t.x, t.top, t.z).y - 34));
     // Its own button, over it, if it has one right now and no critter is holding it.
-    const badge = alive && !latest.critters.some((c) => c.pet.holding === o.id) ? badgeSpot(latest, o, roomToPx(o.x)) : null;
+    // (HT: a lit candle lantern's button puts it out, the candle's own drawing; unlit, it has none: light it by bringing a flame.)
+    const badge = alive && !latest.critters.some((c) => c.pet.holding === o.id) ? (o.kind === 'lantern' ? (o.state === 'lit' ? { icon: 'blow' as const } : null) : badgeSpot(latest, o, roomToPx(o.x))) : null;
     const top = onScreen(t.x, t.top, t.z);
     const where = { x: at.x, y: at.y, top: top.y };
     if (!badge) return where;
@@ -1542,6 +1594,12 @@ function start(): void {
   el('worldroom').addEventListener('click', () => goTo(false));
   el('worldhearth').addEventListener('click', () => goTo(true));
 
+  // HT slice 5: day or night, yours alone (core/night.ts; saved with the world, so the page opens on what it was). The
+  // picture says which it is now: the sun by day, the moon (pressed) at night.
+  el('night').addEventListener('click', () => {
+    if (latest) client.send({ type: 'night', on: !latest.night });
+  });
+
   // The keys (HH, Rob 11/28: "perhaps I wanted the arrows to move forward, back, left, and right, like a vehicle"): ↑
   // goes forward over the ground the way the camera faces, ↓ back; ← → turn the view round the point it looks at, about
   // a quarter turn a second while held; with Shift they slide sideways instead. Each eases in and out. Moving is the same
@@ -1726,6 +1784,8 @@ function start(): void {
     for (const e of document.querySelectorAll<HTMLElement>('.labonly')) e.hidden = !inLab || (e.id === 'genes' && el('genesbtn').getAttribute('aria-expanded') !== 'true') || (e.id === 'flatbox' && grouped);
     lab.visible = inLab;
     if (room) room.group.visible = !inLab;
+    // (The lab is always by day; the room shows the world's own day or night again on its next picture.)
+    if (inLab) showNight(false);
     el('mode').textContent = inLab ? 'Room' : 'Lab';
     el('mode').setAttribute('aria-label', inLab ? 'Go to the room' : 'Go to the lab');
     span = inLab ? (grouped ? SPANS.five : SPANS.one) : SPANS.room;
@@ -1856,6 +1916,7 @@ function start(): void {
         }
       }
       if (room && latest) {
+        showNight(!!latest.night);
         const shownNow = tried(latest);
         const sel = shownNow.critters.length ? selectedOf(shownNow) : null;
         room.listening = listening || (!!sel && sel.lang.listening.tick >= 0 && shownNow.tick - sel.lang.listening.tick < TICK_HZ);

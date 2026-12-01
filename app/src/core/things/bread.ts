@@ -15,7 +15,7 @@ import { TICK_HZ } from '../types.ts';
 import { FLOOR, ROOM_MARGIN } from '../world.ts';
 import { clampRoom, onSurfaceX, putOnSurface, roomWidth, setState, surfaceOf, worldGenome, setDepth } from '../room.ts';
 import { catchEye } from '../sight.ts';
-import { iceboxOn, inIcebox } from './icebox.ts';
+import { agesNow, inIcebox } from './icebox.ts';
 import { tempOf } from '../overrides.ts';
 
 /** The room's first loaf, if it has one (the full room, H2a). Out or not. */
@@ -120,7 +120,8 @@ export function tickBread(s: SimState, ev: SimEvent[]): void {
     const kept = inIcebox(s, o.id);
     if (!o.present && !kept) continue;
     const was = staleLoaf(g, o);
-    if (was || (kept && iceboxOn(s))) continue;
+    // (HT: nor in its grace once out of the ice box: `agesNow`.)
+    if (was || !agesNow(s, o)) continue;
     const cold = typeof o.temp === 'number' && o.temp < g.heat.bandLow;
     o.agedSec = (o.agedSec ?? 0) + (cold ? g.world.breadColdAges : 1) / TICK_HZ;
     if (staleLoaf(g, o)) ev.push({ type: 'stale', tick: s.tick });

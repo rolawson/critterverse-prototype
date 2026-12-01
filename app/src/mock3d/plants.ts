@@ -35,7 +35,7 @@ import {
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { PlantKind, ProduceKind } from './layout.ts';
-import { RU } from './space.ts';
+import { RU, nightHooks } from './space.ts';
 
 // ---------- The kit (animals.ts uses it too) ----------
 
@@ -325,7 +325,8 @@ function tomatoFruit(p: Parts, at: Matrix4, state: 'green' | 'ripe' | 'overripe'
 /** The apple's profile (the game's own, view3d/shapes-food.ts), its foot at 0, about 1 across and 0.77 tall. */
 const APPLE = smooth([[0, 0.07], [0.1, 0.035], [0.22, 0], [0.36, 0.04], [0.47, 0.15], [0.52, 0.32], [0.5, 0.5], [0.43, 0.65], [0.3, 0.75], [0.17, 0.77], [0.07, 0.72], [0, 0.68]], 16);
 const APPLE_LOW = smooth([[0, 0.07], [0.22, 0], [0.47, 0.15], [0.52, 0.32], [0.5, 0.5], [0.3, 0.75], [0.07, 0.72], [0, 0.68]], 9);
-function appleFruit(p: Parts, at: Matrix4, state: 'unripe' | 'ripe' | 'overripe', leafToo = true): void {
+/** An apple, its foot at `at` (HT: exported for ht-shapes.ts; `leafToo` false is the tree's lighter shape). */
+export function appleFruit(p: Parts, at: Matrix4, state: 'unripe' | 'ripe' | 'overripe', leafToo = true): void {
   // (On the tree, a lighter shape: there are many, and they are far.)
   const prof = leafToo ? APPLE : APPLE_LOW;
   const segs = leafToo ? 14 : 10;
@@ -361,8 +362,8 @@ const PETAL_GOLD = '#f2b632';
 const SEED_FACE = '#4a3324';
 const SEED_FACE_LIGHT = '#6e4d2e';
 
-/** The dayflower's head, its face toward +z and its back (where the stalk joins) at the origin. */
-function dayHead(p: Parts, at: Matrix4, wilt = false, size = 1): void {
+/** The dayflower's head, its face toward +z and its back (where the stalk joins) at the origin. (HT: exported, for its spin.) */
+export function dayHead(p: Parts, at: Matrix4, wilt = false, size = 1): void {
   const a = mul(at, tf(0, 0, 2.4 * size, 0, 0, 0, size));
   const face = mul(a, turnX(Math.PI / 2));
   p.add(lathe(smooth([[3.7, 0], [3.2, 0.4], [1.8, 0.8], [0, 0.95]], 8), 16), mat(wilt ? '#3a2a1e' : SEED_FACE, 0.95), face);
@@ -456,7 +457,8 @@ function dayflower(stage: string): Group {
 }
 
 /** Where the dayflower's head is on its stalk, in flower (facing the light) and gone to seed (hanging). */
-const FLOWER_HEAD = mul(tf(-1.0, 26.8, 0.6), turnY(-0.45), turnX(-0.5));
+/** Where the dayflower's open head sits over its foot (HT: exported, for its spin). */
+export const FLOWER_HEAD = mul(tf(-1.0, 26.8, 0.6), turnY(-0.45), turnX(-0.5));
 const SEED_HEAD = mul(tf(0.6, 24.2, 5.0), turnX(1.4));
 /** How high the head is over the plant's foot (room units), in flower and gone to seed: where a tap finds it. */
 export const HEAD_UP = { flower: 26.8, seedhead: 24.2 } as const;
@@ -545,16 +547,32 @@ function tomato(stage: string): Group {
 
 const BRASSICA_LEAF = '#5f8c74';
 
+/**
+ * The brassica. Stages: 'leaves', 'head', 'flowering'; HT adds 'leaves-1' to 'leaves-6' (that many big leaves picked, a
+ * pale cut stub where each was) and 'cut' (the head picked: its leaves round a pale cut stump).
+ */
 function brassica(stage: string): Group {
+  if (stage.includes(':')) return brassicaCount(stage);
   const p = new Parts();
   soil(p, 2.8);
   const lm = mat(BRASSICA_LEAF, 0.7);
-  p.add(tube([[0, 0, 0], [0, 3.5, 0]], 0.9, 0.7, 8), mat('#9db884', 0.8));
+  const pale = mat('#9db884', 0.8);
+  p.add(tube([[0, 0, 0], [0, 3.5, 0]], 0.9, 0.7, 8), pale);
+  const picked = stage.startsWith('leaves-') ? Math.min(6, Math.max(0, Number(stage.slice(7)) || 0)) : 0;
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;
-    p.add(leaf(6.4, 4.4, { lift: 1.4, cup: 0.8, round: 0.22, thick: 0.18 }), lm, tf(0, 1.4 + (i % 3) * 0.6, 0, 0, a, 0.22));
+    // (Picked leaves go round the plant, every other one first, so what is left stays even.)
+    const gone = picked > 0 && [0, 3, 5, 1, 4, 6, 2].indexOf(i) < picked;
+    if (gone) p.add(tube([[0, 0, 0], [0.9, 0.25, 0]], 0.42, 0.34, 6, 2), mat('#d9e3bf', 0.8), tf(0, 1.4 + (i % 3) * 0.6, 0, 0, a, 0.22));
+    else p.add(leaf(6.4, 4.4, { lift: 1.4, cup: 0.8, round: 0.22, thick: 0.18 }), lm, tf(0, 1.4 + (i % 3) * 0.6, 0, 0, a, 0.22));
   }
-  if (stage === 'leaves') {
+  if (stage === 'cut') {
+    // A short stalk cut flat, its pale round face up, the small inner leaves still round it.
+    p.add(lathe([[0.8, 3.2], [1.3, 3.9], [1.25, 4.2], [0, 4.2]], 12), mat('#e4ebcf', 0.85));
+    for (let i = 0; i < 4; i++) p.add(leaf(3.0, 2.0, { lift: 1.4, cup: 0.5, round: 0.22 }), lm, tf(0, 3.0, 0, 0, i * 1.6 + 0.5, 0.9));
+    return p.group();
+  }
+  if (stage === 'leaves' || picked > 0) {
     for (let i = 0; i < 4; i++) p.add(leaf(3.6, 2.4, { lift: 1.6, cup: 0.5, round: 0.22 }), lm, tf(0, 3.0, 0, 0, i * 1.6 + 0.5, 0.9));
     return p.group();
   }
@@ -575,6 +593,55 @@ function brassica(stage: string): Group {
     const top: [number, number, number] = [Math.cos(a) * (r + 0.8), 8.2 + (i % 3) * 0.7, Math.sin(a) * (r + 0.8)];
     p.add(tube([[Math.cos(a) * r * 0.6, 5.6, Math.sin(a) * r * 0.6], top], 0.12, 0.08, 5), st);
     for (let j = 0; j < 3; j++) p.add(ball(0.42, 5, 4), fl, tf(top[0] + Math.cos(j * 2.1) * 0.45, top[1] + (j % 2) * 0.35, top[2] + Math.sin(j * 2.1) * 0.45));
+  }
+  return p.group();
+}
+
+/**
+ * HT slice 3, the game's page: the brassica by the rules' own counts. Stage `base:leaves:flowers`, base 'leaves' (its
+ * small inner leaves at the top, where a head grows: a head hung on it is drawn on its own), 'cut' (the head taken: a
+ * pale cut stump) or 'flowering' (the loosened head, with `flowers` of its four sprays left). Six big leaves round it,
+ * `leaves` of them still on and a pale stub where each was eaten (every other one first, so what is left stays even).
+ */
+function brassicaCount(stage: string): Group {
+  const [base, nl, nf] = stage.split(':');
+  const leaves = Math.max(0, Math.min(6, Number(nl) || 0));
+  const flowers = Math.max(0, Math.min(4, Number(nf) || 0));
+  const p = new Parts();
+  soil(p, 2.8);
+  const lm = mat(BRASSICA_LEAF, 0.7);
+  p.add(tube([[0, 0, 0], [0, 3.5, 0]], 0.9, 0.7, 8), mat('#9db884', 0.8));
+  const order = [0, 3, 1, 4, 2, 5];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const on = order.indexOf(i) < leaves;
+    const t = tf(0, 1.4 + (i % 3) * 0.6, 0, 0, a, 0.22);
+    if (on) p.add(leaf(6.4, 4.4, { lift: 1.4, cup: 0.8, round: 0.22, thick: 0.18 }), lm, t);
+    else p.add(tube([[0, 0, 0], [0.9, 0.25, 0]], 0.42, 0.34, 6, 2), mat('#d9e3bf', 0.8), t);
+  }
+  if (base === 'cut') {
+    p.add(lathe([[0.8, 3.2], [1.3, 3.9], [1.25, 4.2], [0, 4.2]], 12), mat('#e4ebcf', 0.85));
+    for (let i = 0; i < 4; i++) p.add(leaf(3.0, 2.0, { lift: 1.4, cup: 0.5, round: 0.22 }), lm, tf(0, 3.0, 0, 0, i * 1.6 + 0.5, 0.9));
+    return p.group();
+  }
+  if (base !== 'flowering') {
+    for (let i = 0; i < 4; i++) p.add(leaf(3.6, 2.4, { lift: 1.6, cup: 0.5, round: 0.22 }), lm, tf(0, 3.0, 0, 0, i * 1.6 + 0.5, 0.9));
+    return p.group();
+  }
+  // In flower: the loosened head, and a tall spray of small pale flowers for each flower left (four round it).
+  p.add(lathe(smooth([[0.8, 3.2], [2.2, 4.0], [2.6, 4.8], [0, 5.4]], 8), 12), mat('#a9c08a', 0.8));
+  const floret = mat('#5a8446', 1);
+  const spots: [number, number, number][] = [[0, 0, 6.0]];
+  for (let i = 0; i < 7; i++) spots.push([(i / 7) * Math.PI * 2, 2.4, 5.0]);
+  spots.forEach(([a, r, y], i) => p.add(lumpy(ball(1, 8, 6), 0.12, 5, i), floret, tf(Math.cos(a) * r, y, Math.sin(a) * r, 0, 0, 0, 0.9)));
+  const fl = mat('#f2d653', 0.7);
+  const st = mat('#86a35a', 0.8);
+  for (let i = 0; i < flowers; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.3;
+    const r = 1.6;
+    const top: [number, number, number] = [Math.cos(a) * (r + 0.9), 8.4 + (i % 2) * 0.8, Math.sin(a) * (r + 0.9)];
+    p.add(tube([[Math.cos(a) * r * 0.6, 5.6, Math.sin(a) * r * 0.6], top], 0.13, 0.09, 5), st);
+    for (let j = 0; j < 4; j++) p.add(ball(0.46, 5, 4), fl, tf(top[0] + Math.cos(j * 1.6) * 0.5, top[1] + (j % 2) * 0.4, top[2] + Math.sin(j * 1.6) * 0.5));
   }
   return p.group();
 }
@@ -699,7 +766,26 @@ function corn(stage: string): Group {
 
 // ---------- Apple tree ----------
 
-function appleTree(): Group {
+/**
+ * Where the tree's apples hang (room units over its foot), as the tree draws them: 16 out on the crown, out of reach, and 4
+ * low under it on stalks (`low`), below 18, in a critter's reach. HT: exported so the page can hang the rules' apples there.
+ */
+export const APPLE_SPOTS: readonly { x: number; y: number; z: number; turn: number; low: boolean; state: 'ripe' | 'unripe' }[] = (() => {
+  const out: { x: number; y: number; z: number; turn: number; low: boolean; state: 'ripe' | 'unripe' }[] = [];
+  const rr = rand(7);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + rr() * 0.3;
+    const up = -0.55 + rr() * 1.15;
+    const d = new Vector3(Math.cos(a) * Math.cos(up), Math.sin(up) * 0.9, Math.sin(a) * Math.cos(up));
+    out.push({ x: d.x * 24.5, y: 39 + d.y * 23, z: d.z * 24.5, turn: rr() * 6, low: false, state: i % 5 === 2 ? 'unripe' : 'ripe' });
+  }
+  const low: [number, number, number, 'ripe' | 'unripe'][] = [[9, 14.2, 13, 'ripe'], [-12, 13.6, 9, 'ripe'], [14, 15.2, -4, 'unripe'], [-4, 14.8, 15.5, 'ripe']];
+  for (const [x, y, z, state] of low) out.push({ x, y, z, turn: 0, low: true, state });
+  return out;
+})();
+
+/** The apple tree; HT: `withApples` false leaves its apples off, for a page that hangs the rules' own (APPLE_SPOTS). */
+export function appleTree(withApples = true): Group {
   const p = new Parts();
   const bark = mat('#7a5a40', 0.95);
   p.add(lumpy(lathe(smooth([[4.6, 0], [3.4, 0.9], [2.8, 3], [2.5, 10], [2.4, 18], [2.0, 25]], 10), 12), 0.12, 1.5), bark);
@@ -723,21 +809,13 @@ function appleTree(): Group {
   }
   lobes.push([0, 56, 0, 9]);
   lobes.forEach(([x, y, z, r], i) => p.add(lumpy(ball(1, 14, 10), 0.035, 3, i), y > 45 ? crownLight : crown, tf(x, y, z, 0, 0, 0, [r, r * 0.88, r])));
-  // Apples in the crown, out on its surface, mostly ripe, a few still small and hard.
-  const rr = rand(7);
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2 + rr() * 0.3;
-    const up = -0.55 + rr() * 1.15;
-    const d = new Vector3(Math.cos(a) * Math.cos(up), Math.sin(up) * 0.9, Math.sin(a) * Math.cos(up));
-    const at = tf(d.x * 24.5, 39 + d.y * 23, d.z * 24.5, 0, rr() * 6, 0);
-    appleFruit(p, at, i % 5 === 2 ? 'unripe' : 'ripe', false);
-  }
-  // Low apples, hanging under the crown on their stalks, where a critter can reach (below 18).
+  if (!withApples) return p.group();
+  // Apples in the crown, out on its surface, mostly ripe, a few still small and hard; and the low ones under it, on their
+  // stalks, where a critter can reach (below 18).
   const stalk = mat('#5e4630', 0.9);
-  const low: [number, number, number, 'ripe' | 'unripe'][] = [[9, 14.2, 13, 'ripe'], [-12, 13.6, 9, 'ripe'], [14, 15.2, -4, 'unripe'], [-4, 14.8, 15.5, 'ripe']];
-  for (const [x, y, z, s] of low) {
-    p.add(tube([[x, y + 2.2, z], [x, y + 4.6, z]], 0.1), stalk);
-    appleFruit(p, tf(x, y, z), s, false);
+  for (const a of APPLE_SPOTS) {
+    if (a.low) p.add(tube([[a.x, a.y + 2.2, a.z], [a.x, a.y + 4.6, a.z]], 0.1), stalk);
+    appleFruit(p, tf(a.x, a.y, a.z, 0, a.turn, 0), a.state, false);
   }
   return p.group();
 }
@@ -751,8 +829,8 @@ const ROSES = [
   { colour: '#8a2b36', rings: [{ n: 5, tilt: 1.35, long: 1.9 }], heart: false },
 ] as const;
 
-/** A rose facing +y, its foot at the origin. */
-function rose(p: Parts, at: Matrix4, kind: number): void {
+/** A rose facing +y, its foot at the origin. (HT: exported, for the potted rose.) */
+export function rose(p: Parts, at: Matrix4, kind: number): void {
   const k = ROSES[kind % 3]!;
   const pm = mat(k.colour, 0.6, { two: true });
   p.add(lathe(smooth([[0, 0], [0.5, 0.2], [0.45, 0.5], [0, 0.6]], 4), 6), mat(LEAF_DEEP, 0.8), at);
@@ -772,7 +850,8 @@ function roseBush(stage: string): Group {
   const cane = mat('#5b6b3a', 0.8);
   const thorn = mat('#b0946a', 0.8);
   const lm = mat('#3f6a3a', 0.55);
-  const bud = stage === 'buds';
+  // (HT slice 2: 'one', the game's bush in bloom: its one rose open on its first cane, the rest in bud.)
+  const one = stage === 'one';
   const canes: [number, number, number][] = [
     [0.2, 13, 2.5],
     [1.4, 11.5, 4.5],
@@ -801,7 +880,7 @@ function roseBush(stage: string): Group {
       for (let j = -1; j <= 1; j++) p.add(leaf(1.7, 0.95, { lift: -0.2, cup: 0.15 }), lm, tf(c.x, c.y, c.z, 0, -a + j * 0.9 + ci, 0.2));
     }
     const tip = new Matrix4().compose(new Vector3(dx * out, h, dz * out), new Quaternion().setFromEuler(new Euler(dz * 0.3, 0, -dx * 0.3)), new Vector3(1, 1, 1));
-    if (bud) {
+    if (stage === 'buds' || (one && ci > 0)) {
       // A closed bud, a hint of its rose's colour at its tip, held in green.
       const k = ROSES[ci % 3]!;
       p.add(lathe(smooth([[0, 0], [0.55, 0.5], [0.5, 1.1], [0.15, 1.6], [0, 1.7]], 6), 7), mat(k.colour, 0.6), tip);
@@ -817,9 +896,17 @@ function roseBush(stage: string): Group {
 
 const DATULIP = '#d4b8e0';
 const DATURA = '#f2ebdc';
+/**
+ * The datura's own pale material (HT): by day just pale, as it always was; at night a faint cool glow of its own, so the
+ * opened trumpet reads by lightness in the dark (the night hook below).
+ */
+export const daturaMat = new MeshStandardMaterial({ color: DATURA, roughness: 0.55, side: DoubleSide, emissive: '#e6e2ff', emissiveIntensity: 0 });
+nightHooks.push((night) => {
+  daturaMat.emissiveIntensity = night ? 0.45 : 0;
+});
 
 /** The datura's trumpet: long and narrow, flaring to a five-pointed rim. Its foot at the origin, along +y. */
-function trumpet(): BufferGeometry {
+export function trumpet(): BufferGeometry {
   const g = lathe(smooth([[0.35, 0], [0.42, 1.5], [0.6, 3.0], [1.0, 4.3], [1.9, 5.1], [3.0, 5.45]], 14), 20);
   return bend(g, (q) => {
     const a = Math.atan2(q.z, q.x);
@@ -851,7 +938,7 @@ function datulip(stage: string): Group {
   p.add(tube([[0, 0, 0], [0.1, 5, 0], [0.5, 8.6, 0.1], [1.3, 9.4, 0.3]], 0.3, 0.22), stem);
   const at = mul(tf(1.3, 9.4, 0.3), turnY(-0.55), turnZ(-1.6));
   p.add(lathe(smooth([[0.3, -0.2], [0.55, 0.6], [0.5, 1.6], [0.42, 2.0]], 6), 8), mat(LEAF_DEEP, 0.8), at);
-  p.add(trumpet(), mat(DATURA, 0.55, { two: true }), at);
+  p.add(trumpet(), daturaMat, at);
   p.add(lathe([[0, 0.6], [0.3, 0.8], [0.3, 3.6], [0, 3.8]], 6), mat('#c9a8d8', 0.7), at);
   return p.group();
 }

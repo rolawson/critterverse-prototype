@@ -278,7 +278,8 @@ describe('GF step C 4: rotten food, and bugs prefer it', () => {
 });
 
 describe('GF step C 5: the ice box stops a tomato ripening', () => {
-  it('switched on, its clock stands; switched off, it ripens; taken out, it carries on from where it was', () => {
+  // (HT: taken out, it first has a grace as long as it was in, switched on: 60 s here, ht.test.ts.)
+  it('switched on, its clock stands; switched off, it ripens; taken out, after its grace it carries on from where it was', () => {
     const s = hearth();
     away(s);
     const t = tomatoAt(s, 60, 250);
@@ -296,6 +297,9 @@ describe('GF step C 5: the ice box stops a tomato ripening', () => {
     const at = t.life!.sec;
     cmd(s, { type: 'icebox', id: t.id, put: false });
     // (Out, by the pantry: only the plants' tick, so no critter eats it first.)
+    tickPlants(s, 10 * T);
+    expect(t.life!.sec).toBe(at);
+    s.tick = t.graceUntil!;
     tickPlants(s, 10 * T);
     expect(t.life!.sec).toBeGreaterThan(at + 5);
   });

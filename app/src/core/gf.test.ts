@@ -445,18 +445,22 @@ describe('GF 6: the fountain', () => {
     expect(apart(plant, f)).toBeGreaterThan(FOUNTAIN_SPOT.half + 10);
   });
 
-  it('a critter drinks from it, in every room: the cold drink of the urn, it never runs dry, and it cools a little', () => {
+  it('a critter drinks from it, in every room: the urn\'s water numbers but no refreshing (FW), it never runs dry, and it cools a little', () => {
     for (const room of ['hearth', 'full'] as const) {
       const s = createSim(1, noDeath(), room);
       const me = s.critters[0];
       const f = thing(s, 'fountain');
       const a = affordanceFor(s, me, 'eat', f)!;
       expect(a.note).toBe(FOUNTAIN_DRINK);
-      expect(a.drives).toEqual({ hunger: -me.genome.world.waterFill * FOUNTAIN_FILL_TIMES, distress: -me.genome.world.waterCalm, fear: -me.genome.world.waterSoothe, tiredness: -me.genome.world.waterRefresh });
+      expect(a.drives).toEqual({ hunger: -me.genome.world.waterFill * FOUNTAIN_FILL_TIMES, distress: -me.genome.world.waterCalm, fear: -me.genome.world.waterSoothe });
+      // (FW, Rob 11/30: its drink no longer eases tiredness, however cold.)
+      expect(a.drives!.tiredness).toBeUndefined();
       me.chem.drives[0] = 0.7;
+      me.chem.drives[1] = 0.7;
       me.pet.temp = 0.5;
       for (let i = 0; i < 5; i++) applyEffect(s, me, 'eat', f, affordanceFor(s, me, 'eat', f)!, []);
       expect(me.chem.drives[0]).toBeLessThan(0.7);
+      expect(me.chem.drives[1]).toBeGreaterThanOrEqual(0.7);
       expect(me.pet.temp).toBeLessThan(0.5);
       expect(f.present).toBe(true);
     }

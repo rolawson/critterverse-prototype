@@ -1,4 +1,4 @@
-// Measurements for NOTES.md. Run with: npm run measure
+// Measurements for the build notes (notes/README.md). Run with: npm run measure
 // Needs Node 23.6 or newer (it runs the TypeScript files directly).
 //
 // Everything here uses the scripted player in src/core/testkit.ts, which only does
@@ -1748,10 +1748,15 @@ const TEACH_ON: Partial<Record<string, string>> = {};
  * `npm run measure -- balance roam` (RR) prints the same for the roaming room and writes nothing. Add `pair` (`-- balance roam pair`)
  * for a second newborn beside each (the first is still the one measured).
  *
+ * `--brief` prints one line a run (the room, deaths left alone and with a light touch, with causes) and writes nothing unless
+ * `--write` is also given. `balance all` runs the six rooms (hearth, hearth pair, full, full pair, roam, roam pair) and, with
+ * `--brief`, prints them as a table.
+ *
  * `npm run measure -- balance` prints it and writes `status/balance-measured.json`, which is committed: measuring takes
  * too long for the commit hook, so `status/build.mjs` only reads it. Not part of the full run, which writes no files.
  */
-function measuredBalance(room: 'full' | 'roam' | 'hearth' = 'full', pair = false): void {
+function measuredBalance(room: 'full' | 'roam' | 'hearth' = 'full', pair = false, brief = false, write = false): string {
+  const log = brief ? (..._a: unknown[]): void => {} : console.log;
   const SEC = 1200;
   const HUNGER = DRIVES.indexOf('hunger');
   const g = defaultGenome();
@@ -1824,27 +1829,36 @@ function measuredBalance(room: 'full' | 'roam' | 'hearth' = 'full', pair = false
   const { rates, unmatched } = useRates({ alone: useCase(cases.alone), touch: useCase(cases.touch) }, effects);
   const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 
-  console.log(`\n== The balance score, measured (${room === 'roam' ? 'the roaming room' : room === 'hearth' ? 'the Hearth' : 'full room'}${pair ? ', each with a second newborn beside it' : ''}, 30 newborns, ${SEC / 60} minutes) ==`);
+  log(`\n== The balance score, measured (${room === 'roam' ? 'the roaming room' : room === 'hearth' ? 'the Hearth' : 'full room'}${pair ? ', each with a second newborn beside it' : ''}, 30 newborns, ${SEC / 60} minutes) ==`);
   for (const [k, title] of [['alone', 'left alone'], ['touch', 'a light touch']] as const) {
     const x = deaths(cases[k]);
-    console.log(`${title}: died ${x.died}/30${x.died ? `, median at ${x.died_median_min} min` : ''}`);
-    console.log(`  share of its life each feeling was low (above ${g.low.above}) / at its worst (${deathOf('deathAt', g.low.deathAt)}+) / deaths: ` + feelings.map((f) => `${FEELINGS[f.feeling as (typeof DRIVES)[number]]} ${f[`${k}_low_pct`]}% / ${f[`${k}_worst_pct`]}% / ${f[`${k}_died`]}`).join(', '));
+    log(`${title}: died ${x.died}/30${x.died ? `, median at ${x.died_median_min} min` : ''}`);
+    log(`  share of its life each feeling was low (above ${g.low.above}) / at its worst (${deathOf('deathAt', g.low.deathAt)}+) / deaths: ` + feelings.map((f) => `${FEELINGS[f.feeling as (typeof DRIVES)[number]]} ${f[`${k}_low_pct`]}% / ${f[`${k}_worst_pct`]}% / ${f[`${k}_died`]}`).join(', '));
   }
 
-  console.log(`\nHow often the strongest ease (and raise) of each feeling really came round, a minute (the code's guess, then left alone, then a light touch; each use moved it by):`);
+  log(`\nHow often the strongest ease (and raise) of each feeling really came round, a minute (the code's guess, then left alone, then a light touch; each use moved it by):`);
   for (const b of feelingBalance(g, effects)) {
     for (const side of ['eases', 'raises'] as const) {
       const e = strongestWay(effects, b.feeling, side);
       const r = e && rates.find((x) => x.side === side && wayKey(x.feeling, x.side, x.source, x.how) === wayKey(e.feeling, side, e.source, e.how));
       if (!e || !r) continue;
       const play = (k: 'alone' | 'touch'): string => `${fmt(r.perMin[k], 2)}/min (${fmt(r.size[k], 2)} each)`;
-      console.log(`  ${b.label} ${side}: ${e.source}, ${e.how}: code ${fmt(e.often, 2)}/min of ${fmt(Math.abs(e.dose), 2)}; alone ${play('alone')}; touch ${play('touch')}`);
+      log(`  ${b.label} ${side}: ${e.source}, ${e.how}: code ${fmt(e.often, 2)}/min of ${fmt(Math.abs(e.dose), 2)}; alone ${play('alone')}; touch ${play('touch')}`);
     }
   }
-  if (unmatched.length) console.log(`  NOT MATCHED to a source in balance.ts (map them in uses.ts): ${unmatched.map((u) => `${u.feeling} ${u.side} "${u.note}" x${u.uses}`).join('; ')}`);
+  if (unmatched.length) log(`  NOT MATCHED to a source in balance.ts (map them in uses.ts): ${unmatched.map((u) => `${u.feeling} ${u.side} "${u.note}" x${u.uses}`).join('; ')}`);
 
   // (RR: the roaming room's numbers are printed only. The file is the flat game's, which the dashboard reads.)
-  if (room !== 'full' || pair) return;
+  // (--brief: one line, the room, then the deaths and their causes, for each case.)
+  const causes = (rs: Run[]): string => {
+    const n = rs.filter((r) => r.diedOf).length;
+    const by = new Map<string, number>();
+    for (const r of rs) if (r.diedOf) by.set(r.diedOf, (by.get(r.diedOf) ?? 0) + 1);
+    return `${n}${n ? ` (${[...by].map(([d, c]) => `${FEELINGS[d as (typeof DRIVES)[number]]} ${c}`).join(', ')})` : ''}`;
+  };
+  const line = `${(room === 'hearth' ? 'hearth' : room === 'roam' ? 'roam' : 'full') + (pair ? ' pair' : '')}`.padEnd(12) + `alone ${causes(cases.alone)}  touch ${causes(cases.touch)}`;
+  if (brief && !write) return line;
+  if (room !== 'full' || pair) return line;
   const git = (args: string[]): string => childProcess.spawnSync('git', args, { encoding: 'utf8' }).stdout.trim();
   const root = git(['rev-parse', '--show-toplevel']);
   const out = {
@@ -1876,7 +1890,8 @@ function measuredBalance(room: 'full' | 'roam' | 'hearth' = 'full', pair = false
   };
   const file = path.join(root, 'status', 'balance-measured.json');
   fs.writeFileSync(file, JSON.stringify(out, null, 1) + '\n');
-  console.log(`wrote ${file} (at ${out.commit}${out.uncommitted_code ? ', with uncommitted changes in app/src' : ''})`);
+  log(`wrote ${file} (at ${out.commit}${out.uncommitted_code ? ', with uncommitted changes in app/src' : ''})`);
+  return line;
 }
 
 /**
@@ -2415,7 +2430,18 @@ else if (onlySection === 'eleventh') eleventhPass();
 else if (onlySection === 'twelfth') twelfthPass((globalThis as { process?: { argv?: string[] } }).process?.argv?.[3]);
 else if (onlySection === 'balance') {
   const args = (globalThis as { process?: { argv?: string[] } }).process?.argv?.slice(3) ?? [];
-  measuredBalance(args.includes('hearth') ? 'hearth' : args.includes('roam') ? 'roam' : 'full', args.includes('pair'));
+  const brief = args.includes('--brief');
+  const write = args.includes('--write');
+  if (args.includes('all')) {
+    const rows: string[] = [];
+    for (const [room, pair] of [['hearth', false], ['hearth', true], ['full', false], ['full', true], ['roam', false], ['roam', true]] as const) {
+      rows.push(measuredBalance(room, pair, brief, write));
+    }
+    if (brief) console.log(rows.join('\n'));
+  } else {
+    const line = measuredBalance(args.includes('hearth') ? 'hearth' : args.includes('roam') ? 'roam' : 'full', args.includes('pair'), brief, write);
+    if (brief) console.log(line);
+  }
 }
 else if (onlySection === 'c1') c1Pass();
 else if (onlySection === 'r1') r1Pass();
