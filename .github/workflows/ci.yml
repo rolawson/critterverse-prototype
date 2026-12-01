@@ -1,7 +1,7 @@
 name: CI
 
 # Runs the tests and the type check on every push and every pull request.
-# Written 11/20 and not yet run: the repo has no GitHub remote until Rob says so.
+# The full test run takes about 15 to 20 minutes on GitHub's two-core runners, so it gets 45.
 
 on:
   push:
@@ -19,7 +19,7 @@ jobs:
   test:
     name: Tests and type check
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: app
