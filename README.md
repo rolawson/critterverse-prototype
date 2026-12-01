@@ -2,11 +2,9 @@
 
 A small virtual pet that is born knowing no words, and learns yours.
 
-[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+[![CI](https://github.com/rolawson/critterverse-prototype/actions/workflows/ci.yml/badge.svg)](https://github.com/rolawson/critterverse-prototype/actions/workflows/ci.yml)
 
-<!-- Replace OWNER/REPO with the real GitHub path once the repo exists. -->
-
-**Play it:** [PLAY LINK GOES HERE. Added once the page is live.]
+**Play it:** [https://rolawson.github.io/critterverse-prototype/](https://rolawson.github.io/critterverse-prototype/)
 **Watch it (30 to 60 seconds):** [CLIP LINK GOES HERE]
 **Read the one-page write-up:** [write-up/one-page.md](write-up/one-page.md)
 
@@ -69,9 +67,10 @@ Add `?seed=7` to the address to start the same newborn every time. A page opened
 | `write-up/` | The one-page write-up. |
 | `DESIGN.md` | Where the game is going, and why. |
 | `.github/workflows/` | Tests on every push, and the play-link build. |
+| `LICENSE` | The licence. |
 
 "Critters" is the codename. Some files and folders still use it.
 
 ## Licence
 
-[LICENCE GOES HERE. Not chosen yet.]
+Copyright (c) 2026 Robert Lawson. Released under the [PolyForm Noncommercial License 1.0.0](LICENSE): you may use, change and share it for any noncommercial purpose. Commercial use needs my permission.
