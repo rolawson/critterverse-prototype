@@ -89,3 +89,4 @@ How to use these notes: read this index, then only the file you need (the sizes 
 - HT, slice 4: the rules for the bees, the hive and its honey jar, sweet, the humming warb and the feeder (Rob, 11/29) ([ht-slice-4-the-rules-for-the-bees-the-hive-and.md](ht-slice-4-the-rules-for-the-bees-the-hive-and.md)) 3.0k tokens
 - HT, slice 5: the rules for the night switch, the starflies and a starfly in a jar (Rob, 11/29) ([ht-slice-5-the-rules-for-the-night-switch-the.md](ht-slice-5-the-rules-for-the-night-switch-the.md)) 2.2k tokens
 - FW: the fountain's drink no longer eases tiredness (11/30) ([fw-the-fountain-s-drink-no-longer-eases-tiredness.md](fw-the-fountain-s-drink-no-longer-eases-tiredness.md)) 0.9k tokens
+- FR: upset from wanting (Rob, 11/29) ([fr-upset-from-wanting-11-29.md](fr-upset-from-wanting-11-29.md)) 1.5k tokens

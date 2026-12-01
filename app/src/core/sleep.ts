@@ -18,6 +18,7 @@ import { soothedAt, wakesWithin } from './things/light.ts';
 import { rimOf } from './room.ts';
 import { rangeOf } from './overrides.ts';
 import { SOUP_SMELL_REACH } from './reach.ts';
+import { wokenCranky } from './wanting.ts';
 
 /** A pat while it sleeps: one doesn't wake it, a few in quick succession do (thirteenth pass, Rob). */
 export function patWhileAsleep(s: SimState, me: Critter, ev: SimEvent[]): void {
@@ -130,6 +131,8 @@ export function wakeUp(s: SimState, me: Critter, ev: SimEvent[], by: 'itself' | 
   pet.patsAsleep = [];
   pet.wordsAsleep = [];
   ev.push({ type: 'sleep', tick: s.tick, asleep: false, by });
+  // (FR: woken by anything but itself, it wakes cranky, by how tired it still is.)
+  if (by !== 'itself') wokenCranky(me);
   pet.previousAction = pet.action;
   pet.action = WAKE_UP;
   me.brain.redecideAt = -1;

@@ -394,6 +394,28 @@ const EXTRAS: Extra[] = [
     changes: (g) => ({ distress: g.chem.upsetWithHurt }),
     when: (g) => `upset rises ${Math.round(g.chem.upsetWithHurt * 100)}% of whatever sore or scared rose (a hurt, a fright, sore climbing by itself, a stranger close by)`,
   },
+  // FR (Rob, 11/29): upset from wanting (wanting.ts), quietly. A need that shows comes round by itself, so it counts, like
+  // a low state's drift, at the top of its rate; a try that fails and being woken hang on what happens: listed, not counted.
+  {
+    who: 'body', how: 'hungry for a while: a need that shows makes it cranky', per: 'second', quiet: ['distress'],
+    changes: (g) => ({ distress: g.chem.wantUpsetPerSec }),
+    when: (g) => `awake, while hungry (past ${g.lang.feelAbove.hunger}): none at that line, all of it at the top, for each need; not while what it does eases that need; never past ${g.chem.wantUpsetUpTo} by wanting alone`,
+  },
+  {
+    who: 'body', how: 'a try that fails: the thing it went for gone, out of reach, a climb it can’t make, or giving up getting there', per: 'go', modifier: true, quiet: ['distress'],
+    changes: (g) => ({ distress: g.chem.thwartUpset }),
+    when: () => 'only when a go ends before it gets there',
+  },
+  {
+    who: 'body', how: 'hungry, it ate something that eases no hunger (the lamp, the empty bowl or urn)', per: 'go', modifier: true, quiet: ['distress'],
+    changes: (g) => ({ distress: g.chem.thwartUpset }),
+    when: (g) => `hungry past ${g.lang.feelAbove.hunger}: all of it from ${Math.round((g.lang.feelAbove.hunger + g.lang.feelRamp) * 100) / 100}, less just past the line; not a drink`,
+  },
+  {
+    who: 'body', how: 'woken up by you, the other critter or a sound', per: 'go', modifier: true, quiet: ['distress'],
+    changes: (g) => ({ distress: g.chem.wokenUpset }),
+    when: (g) => `${g.chem.wokenUpset} times how tired it still is; not when it wakes by itself`,
+  },
   // The fountain's sound lulls it (H3, Rob 11/22): a sleep near it eases tiredness faster, and is that much shorter.
   {
     who: 'thing', kind: 'fountain', how: 'sleeping near the fountain: tiredness eases faster', per: 'second', modifier: true,

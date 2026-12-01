@@ -70,6 +70,10 @@ describe('disappointment (Rob, 11/21)', () => {
     const g = stillGenome();
     // (LK: a let-down is upsetting by default since 11/28; this is the lesson-only setting, 0. lk.test.ts has the default.)
     g.mind.disappointUpset = 0;
+    // (FR off: this test is about the let-down's own upset, and hunger 0.7 is past its line.)
+    g.chem.wantUpsetPerSec = 0;
+    g.chem.thwartUpset = 0;
+    g.chem.wokenUpset = 0;
     const s = createSim(2, g, 'full');
     s.critters[0].chem.drives[D('hunger')] = 0.7;
     oneGo(s, 'soup', 'eat');
@@ -99,7 +103,13 @@ describe('disappointment (Rob, 11/21)', () => {
   });
 
   it('as upset, if the genome says so: upset rises by the dip', () => {
-    const g = stillGenome((x) => (x.mind.disappointUpset = 1));
+    const g = stillGenome((x) => {
+      x.mind.disappointUpset = 1;
+      // (FR off: this test is about the let-down's own upset, and hunger 0.7 is past its line.)
+      x.chem.wantUpsetPerSec = 0;
+      x.chem.thwartUpset = 0;
+      x.chem.wokenUpset = 0;
+    });
     const s = createSim(2, g, 'full');
     s.critters[0].chem.drives[D('hunger')] = 0.7;
     oneGo(s, 'soup', 'eat');

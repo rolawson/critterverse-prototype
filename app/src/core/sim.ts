@@ -19,6 +19,7 @@ import { maybeSayFeeling, tickAim, tickCryWords, tickYelp } from './cries.ts';
 import { eachLiving, living, newborn, selectedCritter } from './critters.ts';
 import { decide } from './decide.ts';
 import { tickLow } from './health.ts';
+import { tickWanting } from './wanting.ts';
 import { tickFading, tickLearning, tickTraces } from './learning.ts';
 import { keepOutOfThings, tickHolding, tickObjects, tickPerch } from './movement.ts';
 import { buildUpShare, tickSocial } from './pair.ts';
@@ -143,6 +144,8 @@ export function step(s: SimState, commands: readonly Command[] = []): SimEvent[]
     tickFever(s, me, ev);
     // (EM: close to the other critter its loneliness doesn't build up at all.)
     tickChemistry(me, buildUpShare(s, me));
+    // (FR: a need that shows makes it cranky, slowly.)
+    tickWanting(s, me);
     tickBareView(s, me);
     tickLow(s, me, ev);
   });

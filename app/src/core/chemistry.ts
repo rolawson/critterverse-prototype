@@ -137,6 +137,14 @@ export function driftDrive(me: Critter, drive: number, amount: number): void {
   if (drive === SCARED || drive === SORE) upsetFollows(me, me.chem.drives[drive] - before);
 }
 
+/**
+ * FR: upset from wanting (wanting.ts): a rise that teaches nothing, like a drift (so, like LK's upset with a hurt, the
+ * measure's watcher isn't told). The harm dial scales it like any rise.
+ */
+export function frustrate(me: Critter, amount: number): void {
+  if (amount > 0) me.chem.drives[UPSET] = clamp01(me.chem.drives[UPSET] + amount * harmDial());
+}
+
 /** `driftDrive` for a set of changes (feeling name to amount), each times `scale`. */
 export function driftChanges(me: Critter, changes: DriveChanges, scale: number): void {
   for (let d = 0; d < DRIVES.length; d++) {

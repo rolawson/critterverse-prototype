@@ -122,6 +122,22 @@ export interface Genome {
      * 0 turns it off.
      */
     upsetWithHurt: number;
+    /**
+     * FR (Rob, 11/29: "critters rarely seem to get upset. and a lot of things relieve upset"): upset from wanting, in
+     * wanting.ts, quietly (no punishment: it isn't what it was doing that upset it). Awake, a need past the line where it
+     * shows (hungry, `lang.feelAbove`; not lonely or tired: cranky, it went for what calms upset instead of company or sleep) raises upset by up to `wantUpsetPerSec` a second, by how far past
+     * (none at the line, all of it at the top), unless what it is doing eases that need, and never past `wantUpsetUpTo`
+     * (past where upset shows, short of anger: measured, without it a lonely critter alone got angry, chose worse and died
+     * of loneliness). A try that fails (the thing it went for gone, out of reach, a climb it can't make, or giving up
+     * getting there) raises it `thwartUpset`, and so (Rob, 11/30) does eating something that eases no hunger while hungry
+     * past the line (the lamp, the empty bowl or urn; not a drink), by how plainly it feels hungry. Woken by anything but itself (you, the other critter, a sound), `wokenUpset`
+     * times how tired it still is. 0 turns each off. (Tried and taken out, 11/29: a want met easing upset as much as the
+     * need; 40 newborns alone in the Hearth starved and tired more with it, 2 of hunger.)
+     */
+    wantUpsetPerSec: number;
+    wantUpsetUpTo: number;
+    thwartUpset: number;
+    wokenUpset: number;
   };
 
   /**
@@ -1634,6 +1650,11 @@ export function defaultGenome(): Genome {
       boredomBusyAt: 10,
       // (LK, 11/28: HQ's default, for Rob to check.)
       upsetWithHurt: 0.5,
+      // (FR, 11/29: HQ's numbers, measured, for Rob to try.)
+      wantUpsetPerSec: 0.01,
+      wantUpsetUpTo: 0.45,
+      thwartUpset: 0.15,
+      wokenUpset: 0.4,
     },
 
     low: {
