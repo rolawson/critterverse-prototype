@@ -445,7 +445,7 @@ describe('C1a: saves', () => {
 
 // Fixes after the review of C1a (11/21).
 describe('C1a review: two critters never hold the same thing', () => {
-  it('a pair left alone for 10 minutes in the full room never holds one thing twice, and every second\'s save loads', () => {
+  it('a pair left alone for 10 minutes in the full room never holds one thing twice, and every second\'s save loads', async () => {
     // (Before the fix 24 of 40 seeds had both holding one thing within 10 minutes, and the save was then refused.)
     const seeds = Array.from({ length: 12 }, (_, i) => i + 1);
     for (const seed of seeds) {
@@ -453,13 +453,16 @@ describe('C1a review: two critters never hold the same thing', () => {
       run(s, ticks(3));
       addCritter(s);
       for (let sec = 0; sec < 600; sec++) {
+        // Every 10 simulated seconds (well under a second of wall time on GitHub's runners), let
+        // vitest's own messages through, or a long run blocks them past its 60 s limit.
+        if (sec % 10 === 0) await new Promise((r) => setImmediate(r));
         run(s, ticks(1));
         const held = s.critters.map((c) => c.pet.holding).filter((h) => h >= 0);
         expect(new Set(held).size, `seed ${seed}, second ${sec}`).toBe(held.length);
         expect(() => deserialize(serialize(s)), `seed ${seed}, second ${sec}`).not.toThrow();
       }
     }
-  }, 120_000);
+  }, 240_000);
 
   it('it will not grab, carry, throw or eat what the other critter holds; your hand takes it from the other\'s mouth', () => {
     const s = pair(3, noDeath());

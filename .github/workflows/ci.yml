@@ -40,6 +40,4 @@ jobs:
         run: npm run typecheck
 
       - name: Tests
-        # One test worker: with two on a two-core runner, the busy workers starve vitest's own
-        # messages ("Timeout calling onTaskUpdate") and fail a run whose tests all passed.
-        run: npm test -- --maxWorkers=1 --minWorkers=1
+        run: npm test
