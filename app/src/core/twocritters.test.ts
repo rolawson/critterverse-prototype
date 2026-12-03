@@ -455,7 +455,7 @@ describe('C1a review: two critters never hold the same thing', () => {
       for (let sec = 0; sec < 600; sec++) {
         // Every 10 simulated seconds (well under a second of wall time on GitHub's runners), let
         // vitest's own messages through, or a long run blocks them past its 60 s limit.
-        if (sec % 10 === 0) await new Promise((r) => setImmediate(r));
+        if (sec % 10 === 0) await new Promise((r) => setTimeout(r, 0));
         run(s, ticks(1));
         const held = s.critters.map((c) => c.pet.holding).filter((h) => h >= 0);
         expect(new Set(held).size, `seed ${seed}, second ${sec}`).toBe(held.length);
