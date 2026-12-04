@@ -279,7 +279,7 @@ describe('TP: two critters and one thing', () => {
     expect(takenByOther(s, b, fountain)).toBe(false);
   });
 
-  it('left alone, two critters are seldom at the same thing (6% of the time both are busy; 17% before)', () => {
+  it('left alone, two critters are seldom at the same thing (6% of the time both are busy; 17% before)', async () => {
     let both = 0;
     let same = 0;
     // (20 seeds since NP, not 6: what it learns from what didn't work moves play about, and on seeds 1 to 6 alone this
@@ -288,6 +288,8 @@ describe('TP: two critters and one thing', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const s = room(seed, true);
       for (let t = 0; t < ticks(300); t++) {
+        // (Every 10 simulated seconds, let vitest's own messages through: see src/vitest-setup.ts.)
+        if (t % ticks(10) === 0) await new Promise((r) => setTimeout(r, 0));
         step(s);
         const at = s.critters.map((c) => {
           if (c.pet.asleep || c.pet.attention < 0) return null;

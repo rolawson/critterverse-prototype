@@ -284,7 +284,7 @@ describe('C1a: affinity (MC3)', () => {
     expect(a.social.affinity).toBe(0.05);
   });
 
-  it('a meeting raises it, a swat or a nip from the other lowers it (and the C2 hooks are there)', () => {
+  it('a meeting raises it, a swat or a nip from the other lowers it (and the C2 hooks are there)', async () => {
     const me = pair(13).critters[0];
     me.social.affinity = 0.5;
     warmTo(me, 0.1);
@@ -304,6 +304,8 @@ describe('C1a: affinity (MC3)', () => {
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]) {
       const s = pair(seed, swatty);
       for (let t = 0; t < ticks(600) && seen < 3; t++) {
+        // (Every 10 simulated seconds, let vitest's own messages through: see src/vitest-setup.ts.)
+        if (t % ticks(10) === 0) await new Promise((r) => setTimeout(r, 0));
         // (GF step B: the doll's squeak no longer upsets the whole room, which was what set them swatting; keep them
         // upset, 0.7, so they do.)
         if (t % 50 === 0) for (const c of s.critters) c.chem.drives[DRIVES.indexOf('distress')] = Math.max(c.chem.drives[DRIVES.indexOf('distress')], 0.7);
@@ -326,7 +328,7 @@ describe('C1a: affinity (MC3)', () => {
       }
     }
     expect(seen).toBeGreaterThan(0);
-  }, 60_000);
+  }, 180_000);
 
   it('at first a stranger close by frightens it a little; later, one it likes close by does not frighten it (and its loneliness does not build up close by, EM)', () => {
     const s = pair(14);

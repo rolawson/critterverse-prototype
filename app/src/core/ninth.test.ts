@@ -134,7 +134,7 @@ describe('the jack-in-the-box', () => {
     expect(ev.some((e) => e.type === 'toggled')).toBe(false);
   });
 
-  it('a pet whose jack is shut again after each pop learns to leave it alone', () => {
+  it('a pet whose jack is shut again after each pop learns to leave it alone', async () => {
     let early = 0;
     let late = 0;
     // (40 seeds, were 10: since CN it touches it less from the first fright on, so there are fewer touches to count.)
@@ -144,6 +144,8 @@ describe('the jack-in-the-box', () => {
       const j = jackOf(s);
       let shutAt = -1;
       for (let t = 0; t < ticks(600); t++) {
+        // (Every 10 simulated seconds, let vitest's own messages through: see src/vitest-setup.ts.)
+        if (t % ticks(10) === 0) await new Promise((r) => setTimeout(r, 0));
         const ev = step(s, t === shutAt ? [{ type: 'toggle', id: j.id }] : []);
         if (j.state === 'open' && shutAt < t) shutAt = t + ticks(4);
         const n = touches(ev, ['jack']);
@@ -154,7 +156,7 @@ describe('the jack-in-the-box', () => {
     expect(late / 3).toBeLessThan(early / 2 / 1.5);
     // (GA, GB: 40 s, was the default 20. The Garden's 17 new sights make every critter's brain about a third bigger, and
     // this run about a third slower: 22 s alone on the Mac, was 17.)
-  }, 60000); // (HT slice 2: a bigger brain, fourteen more classes: 35 s before, 42 s with them.)
+  }, 180_000); // (HT slice 2: a bigger brain, fourteen more classes: 35 s before, 42 s with them.)
 });
 
 describe('same seed, same run', () => {
