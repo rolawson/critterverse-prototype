@@ -117,7 +117,7 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     environment: 'node',
     setupFiles: ['src/vitest-setup.ts'],
-    // Several tests run a pet for minutes of game time; with every file running at once, 5 s was too tight (twelfth pass).
-    testTimeout: 20000,
+    // Several tests run a pet for minutes of game time; with every file running at once, 5 s was too tight (twelfth pass), and 20 s on GitHub's two-core runners.
+    testTimeout: 60_000,
   },
 });

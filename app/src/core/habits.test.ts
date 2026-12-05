@@ -160,7 +160,7 @@ describe('getting used to things, one rule', () => {
       }
     }
     expect(bad).toEqual([]);
-  }, 40000); // (HT slice 2: fourteen more classes to go through; it ran 19 s before, 27 s with them.)
+  }, 120_000); // (HT slice 2: fourteen more classes to go through; it ran 19 s before, 27 s with them, and up to 58 s on GitHub's runners.)
 
   it('company and needs don\'t wear thin: the jack\'s company, the doll\'s squeak, the urn\'s refreshment', () => {
     const g = defaultGenome();
