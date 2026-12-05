@@ -1,6 +1,6 @@
 # Critterverse: a pet that learns your words from nothing
 
-**Try it:** [rolawson.github.io/critterverse-prototype](https://rolawson.github.io/critterverse-prototype/) **Clip:** [CLIP LINK GOES HERE]
+**Try it:** [rolawson.github.io/critterverse-prototype](https://rolawson.github.io/critterverse-prototype/)
 
 **What it is.** Critterverse is a game about a small virtual pet, born knowing no words, that learns them from me. You teach it by typing or speaking and by pointing with the mouse. Its brain is a small learning network of its own.
 

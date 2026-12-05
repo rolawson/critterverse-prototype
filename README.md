@@ -5,7 +5,6 @@ A small virtual pet that is born knowing no words, and learns yours.
 [![CI](https://github.com/rolawson/critterverse-prototype/actions/workflows/ci.yml/badge.svg)](https://github.com/rolawson/critterverse-prototype/actions/workflows/ci.yml)
 
 **Play it:** [https://rolawson.github.io/critterverse-prototype/](https://rolawson.github.io/critterverse-prototype/)
-**Watch it (30 to 60 seconds):** [CLIP LINK GOES HERE]
 **Read the one-page write-up:** [write-up/one-page.md](write-up/one-page.md)
 
 You don't need to install anything to play. Open the link, read the hint under the room, and follow it.
