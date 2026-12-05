@@ -1,4 +1,4 @@
-// Loud (GF step B, research/ht-hearth-toys.md "Loud: one rule for loud things"; Rob 11/28: "I wonder if we should have
+// Loud (GF step B: "I wonder if we should have
 // a 'loud' property so we can copy these combinations of effects to different objects"). A thing that makes a loud
 // burst of sound carries `reach`, `close` and `strength`, and every loud sound does the same to each critter in reach:
 // - very close (within `close`): it is scared, and a sleeper wakes;

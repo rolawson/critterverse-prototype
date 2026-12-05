@@ -62,7 +62,7 @@ export interface Thinking {
   /** It has died, and of what. */
   dead: { drive: DriveName; feeling: string } | null;
   /**
-   * What keeps it from going to sleep on the bed by itself (Rob, 11/20: only somewhere dark and quiet): the lava lamp's
+   * What keeps it from going to sleep on the bed by itself (only somewhere dark and quiet): the lava lamp's
    * or the candle's light, the music, a window. Null when the bed is fine (or there is none).
    */
   /** A thing whose light or sound reaches the bed (its kind), or a window. */
@@ -94,7 +94,7 @@ export interface Thinking {
   /**
    * Its body temperature (H1, TE1): 0 the cold end, 1 the hot end; the comfortable band; the air where it stands; whether
    * it is hot or cold (past the band) or neither; and how many times as fast each feeling climbs by itself now (1 in the
-   * band: Rob's table).
+   * band: the table).
    */
   temperature: { value: number; air: number; bandLow: number; bandHigh: number; trait: TraitName | null; climbs: { drive: DriveName; times: number }[]; fever: { secLeft: number; pace: number } | null; /** (11/22) How much a warm thing (or the bed) is warming it, 0 to 1; and whether it lies on the bed. */ warming: number; onBed: boolean };
   /** How well it is taught (11/22): its words against the test critters, and how often lately it did what it was told. */

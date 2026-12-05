@@ -1,6 +1,6 @@
 // The Hearth's scenery on the game's 3D page (pass HH; research/hearth-garden.md, sections 11 and 12a): the fire-ring
 // courtyard under its living tree, its whimsy, the fence and gate, and the Garden beyond (look only), all from the
-// mock-up's own builders (mock3d/), so the game looks like the mock-up Rob liked. The game's things and critters are
+// mock-up's own builders (mock3d/), so the game looks like the mock-up that was liked. The game's things and critters are
 // not in it: room3d.ts draws them where the rules put them.
 //
 // Phone cost: every fixed piece is merged by material into one mesh each (the mock-up merges the Hearth's structure;
@@ -40,7 +40,7 @@ export interface HearthScenery {
 
 /** How faded the crown gets: enough to see the deck and the critters through it, still plainly a canopy. */
 const FADED = 0.22;
-/** How faded the platforms get (HH, Rob: "platforms don't turn translucent to show what's beneath them"). */
+/** How faded the platforms get (HH: "platforms don't turn translucent to show what's beneath them"). */
 const PLATFORM_FADED = 0.25;
 
 /** A plain material (no picture on it): its colour can ride in the vertices, so every such piece of one finish merges. */

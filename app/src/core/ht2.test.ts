@@ -1,4 +1,4 @@
-// HT, slice 2 (Rob, 11/29; research/ht-gp-gw-night.md, "Rules that cover many things" and "The Garden's plants"): the
+// HT, slice 2: the
 // sweet melon, the apple tree's apples, the rose bush and its rose, aroma, looking at plants and watching animals.
 
 import { describe, expect, it } from 'vitest';
@@ -270,7 +270,7 @@ describe('HT slice 2: aroma', () => {
   });
 });
 
-describe('HT slice 2: looking at plants and watching animals (Rob, 11/29)', () => {
+describe('HT slice 2: looking at plants and watching animals', () => {
   it('no plant eases boredom; flowering ones ease upset, the dayflower more by day; potted ones a bit of loneliness', () => {
     for (const cls of ['dayflower in flower', 'dayflower bloom', 'rose bush in bloom', 'rose', 'potted dayflower', 'potted rose', 'plant in flower'] as const) {
       const s = hearth();

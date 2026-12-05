@@ -1,6 +1,6 @@
 ## SC: the phone screen (11/23, merged into main 11/23)
 
-Rob's play notes of 11/23, layout 1 of the mockups with his changes, then "Yes, build it" and "Yes, merge it". The plan is `research/play-notes-plan.md`; the mockups are a private canvas ([private link]). Nothing a critter does changed.
+My play notes of 11/23, layout 1 of the mockups with my changes, then "Yes, build it" and "Yes, merge it". The plan is `research/play-notes-plan.md`; the mockups are a private canvas ([private link]). Nothing a critter does changed.
 
 ### Try it (about 6 minutes, on the phone)
 
@@ -38,6 +38,6 @@ Rob's play notes of 11/23, layout 1 of the mockups with his changes, then "Yes, 
 
 ### Not checked
 
-- Rob's own phone: the keyboard's dictation key, 1Password, and how the page feels on the claude.ai page itself.
+- My own phone: the keyboard's dictation key, 1Password, and how the page feels on the claude.ai page itself.
 - The mic on claude.ai: it isn't in the list of things a page there may ask for (read again 11/23, contract 0.2.47), though that guide's own summary mentions one, so a newer contract may have it. Until then the mic hides itself after the first refused tap, and comes back with the next load.
 - `npm run measure` beyond the balance.

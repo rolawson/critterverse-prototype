@@ -380,7 +380,7 @@ describe('GF 5: the watering can', () => {
     step(s);
     expect(pot.state).toBe('lit');
     full(s);
-    // (GF, Rob 11/29: the pour douses the cauldron's own fire; the lit torch on its stone is left alone.)
+    // (GF: the pour douses the cauldron's own fire; the lit torch on its stone is left alone.)
     const ev = cmd(s, { type: 'water', x: pot.x, z: pot.z! });
     expect(pot.state).toBe('out');
     expect(torch.state).toBe('lit');
@@ -417,7 +417,7 @@ describe('GF 6: the fountain', () => {
     const s = hearth();
     const f = thing(s, 'fountain');
     expect({ x: f.x, z: f.z }).toEqual({ x: FOUNTAIN_SPOT.x, z: FOUNTAIN_SPOT.z });
-    // (GF step C, Rob 11/29: "in the open field outside of the garden on the west side": behind the fence, left of the path.)
+    // (GF step C: "in the open field outside of the garden on the west side": behind the fence, left of the path.)
     expect(underOpenSky(ROOMS.hearth.place!, f.x, f.z!)).toBe(true);
     expect(f.z!).toBeGreaterThan(FENCE.z);
     expect(f.x).toBeLessThan(FENCE.gate.x - 30);
@@ -453,7 +453,7 @@ describe('GF 6: the fountain', () => {
       const a = affordanceFor(s, me, 'eat', f)!;
       expect(a.note).toBe(FOUNTAIN_DRINK);
       expect(a.drives).toEqual({ hunger: -me.genome.world.waterFill * FOUNTAIN_FILL_TIMES, distress: -me.genome.world.waterCalm, fear: -me.genome.world.waterSoothe });
-      // (FW, Rob 11/30: its drink no longer eases tiredness, however cold.)
+      // (FW: its drink no longer eases tiredness, however cold.)
       expect(a.drives!.tiredness).toBeUndefined();
       me.chem.drives[0] = 0.7;
       me.chem.drives[1] = 0.7;

@@ -1,4 +1,4 @@
-// FD (Rob, 11/23): bread goes stale, cold bread more slowly; the fruit and the flower heal every ailment a little over time,
+// FD: bread goes stale, cold bread more slowly; the fruit and the flower heal every ailment a little over time,
 // at any temperature; hot bread makes it happier.
 
 import { describe, expect, it } from 'vitest';

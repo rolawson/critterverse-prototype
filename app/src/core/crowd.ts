@@ -1,4 +1,4 @@
-// TP (Rob, 11/24): "reduce multiple critters doing the exact same thing at the same time, especially when that means
+// TP: "reduce multiple critters doing the exact same thing at the same time, especially when that means
 // competing for objects like food". What the other critter is using, or is nearer to on its way there, pulls less.
 
 import { apart } from './place.ts';

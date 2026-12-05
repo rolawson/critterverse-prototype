@@ -1,8 +1,8 @@
-// Sounds (SN, Rob 11/27): what the sound board and, later, the game ask the sound engine for.
+// Sounds (SN): what the sound board and, later, the game ask the sound engine for.
 // Every sound is made on the spot from numbers (no sound files), like the doll's squeak and the jambox's tune.
 // Nothing here touches the page or the simulation: the board (src/soundboard) and the game call `createSound()`.
 
-/** Rob's five families of sound. */
+/** The five families of sound. */
 export const FAMILIES = ['critter', 'action', 'ambient', 'impact', 'alert'] as const;
 export type Family = (typeof FAMILIES)[number];
 
@@ -102,7 +102,7 @@ export interface Sound {
 }
 
 /**
- * Rob's picks, as the board saves them and the game will read them: for each sound the version he kept, his sliders,
+ * The picks, as the board saves them and the game will read them: for each sound the version kept, its sliders,
  * and a note. A sound he hasn't picked isn't here.
  */
 export interface Pick {

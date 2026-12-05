@@ -1,6 +1,6 @@
 ## Feelings words and cries (sixth pass, 11/19, roadmap rung B1)
 
-What Rob asked for (long-term goal 4: "expressions of feelings", "exclamations"): the pet should be able to say how it feels ("spot hungry"), and make a sound when it is hurt or delighted that the player can then put a word on ("ouch").
+What I asked for (long-term goal 4: "expressions of feelings", "exclamations"): the pet should be able to say how it feels ("spot hungry"), and make a sound when it is hurt or delighted that the player can then put a word on ("ouch").
 
 **What it is, in plain words**
 - **A feeling word.** Say a word while the pet is plainly feeling something (nothing clicked), then pat straight away. The word becomes its word for that feeling. Panel: "lonely = feeling lonely". Log: `It learned "lonely" = feeling lonely`.

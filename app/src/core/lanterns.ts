@@ -1,4 +1,4 @@
-// The lanterns' numbers (HT, Rob 11/29), plain data with no imports, so world.ts can read them. The rules are
+// The lanterns' numbers (HT), plain data with no imports, so world.ts can read them. The rules are
 // core/things/lantern.ts. A candle lantern's light is the lit candle's (the genome's `world.candle*`): only the starfly
 // jar has numbers of its own.
 

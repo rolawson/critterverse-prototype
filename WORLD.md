@@ -3,9 +3,9 @@
 
 **Version 1.3 | 2026-11-29 | Game Development Reference**
 
-This is the source of truth for the world of the game (Rob, 11/28). `DESIGN.md` is the source of truth for how the game plays; where the two meet, each points at the other.
+This is the source of truth for the world of the game (11/28). `DESIGN.md` is the source of truth for how the game plays; where the two meet, each points at the other.
 
-**How to read the marks.** Text is Rob's v1.0 unless marked. *(v1.1: ...)* marks a change made in the 11/28 review, and every one is listed in section 21. *(v1.2: ...)* marks Rob's answers to that review, the same day. *(v1.3: ...)* marks Rob's new description of Hearthstead, 11/29, and what it changed elsewhere. Nothing marked v1.1 adds new geography: each is a naming fix, a fact already settled elsewhere in the project, or a question moved into section 18.
+**How to read the marks.** Text is my v1.0 unless marked. *(v1.1: ...)* marks a change made in the 11/28 review, and every one is listed in section 21. *(v1.2: ...)* marks my answers to that review, the same day. *(v1.3: ...)* marks my new description of Hearthstead, 11/29, and what it changed elsewhere. Nothing marked v1.1 adds new geography: each is a naming fix, a fact already settled elsewhere in the project, or a question moved into section 18.
 
 ---
 
@@ -23,7 +23,7 @@ Although the world is playful and inviting, it is not uniformly safe or cheerful
 
 The natural world is enormous relative to its inhabitants. Trees tower above villages, cliffs create formidable obstacles, mountains stretch into the clouds, and ancient structures conceal secrets.
 
-*(v1.2: **the world is called Vala** (Rob, 11/28). **Critterverse** is the game's title. v1.0 used Critterverse for both; every use that meant the world now says Vala.)*
+*(v1.2: **the world is called Vala** (11/28). **Critterverse** is the game's title. v1.0 used Critterverse for both; every use that meant the world now says Vala.)*
 
 ### Core World Principles
 
@@ -87,7 +87,7 @@ The continent contains exactly nine major biomes.
 
 **Arctic is the smallest biome.**
 
-*(v1.3: v1.0 also said "Hearthstead is the largest biome". It no longer is: "it should feel quite intimate" (Rob, 11/29). Rule 3 now says so.)*
+*(v1.3: v1.0 also said "Hearthstead is the largest biome". It no longer is: "it should feel quite intimate" (11/29). Rule 3 now says so.)*
 
 The Jungle is expansive *(v1.3: was "also expansive", beside Hearthstead)*, extending directly beneath both Savanna and Desert rather than occupying a narrow coastal strip.
 
@@ -123,7 +123,7 @@ This creates one of the world's most dramatic transitions: travelers must descen
 
 The escarpment is continuous across the southern mainland. It should read as one coherent geographic feature.
 
-*(v1.2: **Savanna and Desert climb toward the south, and the escarpment's rim is their high point** (Rob, 11/28). That is how western Savanna can meet the sea at the delta while the Jungle lies far below the rim and still stands above the ocean at Canopy Falls.)*
+*(v1.2: **Savanna and Desert climb toward the south, and the escarpment's rim is their high point** (11/28). That is how western Savanna can meet the sea at the delta while the Jungle lies far below the rim and still stands above the ocean at Canopy Falls.)*
 
 ## 2.4 Accessibility and Progression
 
@@ -163,21 +163,21 @@ The complete set of available boat services and progression requirements has not
 
 **Position:** Central-western mainland, from the western ocean coast to the central bay *(v1.3: the treehouse puts the land across the Great River in Hearthstead; see 3.6)*
 
-**Relative size:** Small and intimate *(v1.3: was "largest biome". Rob, 11/29: "Hearthstead no longer needs to be the largest biome. In fact it should feel quite intimate.")*
+**Relative size:** Small and intimate *(v1.3: was "largest biome". 11/29: "Hearthstead no longer needs to be the largest biome. In fact it should feel quite intimate.")*
 
-*(v1.3: Rob rewrote Hearthstead on 11/29. His words are marked "Rob, 11/29". The rest of section 3, and every mention of Hearthstead elsewhere, now agrees with them. The biggest change: **Hearthstead has no village.** It is one homestead, and the Hearth is the critters' home. Every change is listed in section 21.)*
+*(v1.3: I rewrote Hearthstead on 11/29. My words are marked with the date 11/29. The rest of section 3, and every mention of Hearthstead elsewhere, now agrees with them. The biggest change: **Hearthstead has no village.** It is one homestead, and the Hearth is the critters' home. Every change is listed in section 21.)*
 
-## 3.1 Geography and Landscape *(v1.3: Rob, 11/29)*
+## 3.1 Geography and Landscape *(v1.3: 11/29)*
 
 Hearthstead is the gentlest region of Vala, a peaceful homestead nestled among wide green meadows, verdant trees and winding stone paths.
 
 The Great River descends from Valley Falls, curving around Metro's eastern and southern walls before winding south along Hearthstead's western side and continuing into The Wood. To the north, a bridge spans the river and leads directly through Metro's blue-walled entrance.
 
-To the east, Pebble Beach overlooks Tropical Isle, while the Headland, a tall, forested ridge, rises north of the beach, concealing Lagoon Isle and its secluded cove. *(v1.3: Rob wrote "a tall, forested escarpment". Named the Headland on his ask the same day; see 13.4.)*
+To the east, Pebble Beach overlooks Tropical Isle, while the Headland, a tall, forested ridge, rises north of the beach, concealing Lagoon Isle and its secluded cove. *(v1.3: I wrote "a tall, forested escarpment". Named the Headland on my ask the same day; see 13.4.)*
 
 Shallow Brook, a little pebbly stream crossed by a wooden footbridge, marks Hearthstead's southern boundary. While it has a bridge, critters can cross Shallow Brook's waters directly.
 
-## 3.2 The Hearth, the Garden and the Farm *(v1.3: Rob, 11/29. Replaces v1.0's "The Main Village")*
+## 3.2 The Hearth, the Garden and the Farm *(v1.3: 11/29. Replaces v1.0's "The Main Village")*
 
 At the centre of Hearthstead stands the Hearth, the communal home of the critters. Built around an enormous living tree, it is an entirely open-air dwelling with a stone fire ring, pantry, playroom and elevated sleeping quarters sheltered beneath the tree's broad crown. A sweeping spiral ramp and a slide connect its levels.
 
@@ -185,7 +185,7 @@ Immediately south lies the fenced Garden, where flowers, fruits and veggies grow
 
 Beyond the Garden is the Farm, a small pasture where farm animals graze and farm veggies grow. The path continues south to Shallow Brook and the entrance to The Wood.
 
-*(v1.3)* **The farm animals** (Rob, 11/29):
+*(v1.3)* **The farm animals** (11/29):
 
 | Animal | What it is |
 |---|---|
@@ -222,7 +222,7 @@ The beach should feel relatively modest rather than like a sprawling resort coas
 
 **Important visibility rule:** Tropical Isle is visible from Pebble Beach. Lagoon Isle is not.
 
-*(v1.3: Rob, 11/29: the Headland, tall and forested, rises north of the beach and hides Lagoon Isle and its cove (4.5, 12.3). The Grove lies on the way from the Hearth to the beach.)*
+*(v1.3: 11/29: the Headland, tall and forested, rises north of the beach and hides Lagoon Isle and its cove (4.5, 12.3). The Grove lies on the way from the Hearth to the beach.)*
 
 ## 3.5 Shallow Brook
 
@@ -230,16 +230,16 @@ Shallow Brook is a narrow, shallow stream that crosses the southern portion of H
 
 It branches from the Great River and flows eastward toward the coast.
 
-Its bed is shallow and pebbly. A wooden footbridge crosses it to The Wood, and critters can also cross its water directly *(v1.3: Rob, 11/29; was "a small pedestrian bridge provides access to The Wood")*.
+Its bed is shallow and pebbly. A wooden footbridge crosses it to The Wood, and critters can also cross its water directly *(v1.3: 11/29; was "a small pedestrian bridge provides access to The Wood")*.
 
 The brook should feel approachable and easy to cross, unlike the substantial Great River.
 
-## 3.6 Regional Boundaries *(v1.3: from Rob's 11/29 text)*
+## 3.6 Regional Boundaries *(v1.3: from my 11/29 text)*
 
 - **North:** the Great River, running along Metro's southern wall. A bridge crosses it straight into Metro's blue-walled entrance
 - **North-east:** the Headland, tall and forested, north of Pebble Beach, with Lagoon Cove hidden behind it
 - **South:** Shallow Brook and The Wood
-- **West:** the Great River, and across it a strip of west bank down to the ocean coast, where the treehouse stands. A footbridge by the windmill crosses to it (Rob, 11/29). Light Isle lies offshore
+- **West:** the Great River, and across it a strip of west bank down to the ocean coast, where the treehouse stands. A footbridge by the windmill crosses to it (11/29). Light Isle lies offshore
 - **East:** Pebble Beach and the central bay
 
 *(v1.3: v1.0's western boundary was the Great River alone. With the treehouse across it, Hearthstead reaches the western coast, so Light Isle is off Hearthstead's own coast, as rule 29 always said.)*
@@ -252,7 +252,7 @@ It should communicate security, belonging, and the joy of small everyday discove
 
 Its natural beauty and comfortable scale create a strong contrast with the more remote and challenging regions.
 
-It is a place of comfort, play, cultivation and curiosity, where every critter begins its adventure and can always return home. *(v1.3: Rob, 11/29)*
+It is a place of comfort, play, cultivation and curiosity, where every critter begins its adventure and can always return home. *(v1.3: 11/29)*
 
 ## 3.8 Level-Design Implications
 
@@ -262,9 +262,9 @@ The Hearth's levels, the Garden and the Farm, the Park, the Grove, the windmill,
 
 The exact tutorial structure, activity systems, and progression mechanics remain open design decisions.
 
-## 3.9 Places of Hearthstead *(v1.1; v1.3: rewritten from Rob's 11/29 text)*
+## 3.9 Places of Hearthstead *(v1.1; v1.3: rewritten from my 11/29 text)*
 
-Rob, 11/29:
+11/29:
 
 The surrounding grounds offer little destinations for the critters to discover as their world expands. North of the Hearth, the Park features flowering trees, benches and a small lily-pad pond along the path to Metro. To the east, the Grove provides a shady woodland retreat on the way to Pebble Beach. To the west stands a large, open-air, multilevel windmill overlooking the Great River. Across the river, between its western bank and the ocean coast, a towering treehouse offers elevated platforms and sweeping views of the surrounding landscape.
 
@@ -295,16 +295,16 @@ Light Isle  Treehouse   ≈ Windmill ── HEARTH ── Grove ── Pebble Be
 |---|---|---|---|
 | **The Hearth** | The centre | The critters' home: open-air, round an enormous living tree. A fire ring, pantry, playroom and raised sleeping quarters under the crown; a spiral ramp and a slide (3.2) | On main (HH): the fire ring, the pantry, the playroom under the bedroom deck, the spiral ramp and the slide |
 | **The Garden** | South of the Hearth, fenced | Flowers, fruits and veggies; an apple tree with a bird's nest, a beehive, a mound of shuffle bugs (3.2) | On main (GA, GB): the first plants and the shuffle bugs. Its finish (GF) is on its own branch and the 3D link. The game's Garden still has a farm corner of its own (18.5) |
-| **The Farm** | South of the Garden, on the path to Shallow Brook | A small pasture where farm animals graze (the cew, the pony, the pibbit and the henster, 3.2) and farm veggies grow. Corn moves here once the Farm exists; brassica stays in the Garden for now (Rob, 11/29) | Not built |
+| **The Farm** | South of the Garden, on the path to Shallow Brook | A small pasture where farm animals graze (the cew, the pony, the pibbit and the henster, 3.2) and farm veggies grow. Corn moves here once the Farm exists; brassica stays in the Garden for now (11/29) | Not built |
 | **The Park** | North of the Hearth, on the path to Metro | Flowering trees, benches and Park Pond (3.3) | Not built |
 | **The Grove** | East of the Hearth, on the way to Pebble Beach | A shady woodland retreat | Not built |
 | **The windmill** | West of the Hearth, above the Great River | Large, open-air, on several levels. The footbridge to the treehouse starts beside it | Not built |
 | **The treehouse** | Across the Great River, between the west bank and the ocean coast, over the footbridge by the windmill | Towering, with raised platforms and sweeping views | Not built |
 | **Shallow Brook** | The southern boundary | 3.5 | Not built |
 | **Pebble Beach** | The east coast, facing Tropical Isle | 3.4 | Not built |
-| **The Headland** | North of Pebble Beach, running out into the bay | Tall and forested; hides Lagoon Cove from all of Hearthstead. Rob's text called it an escarpment, and the 11/27 map calls it Cliffs (13.4) | Not built |
+| **The Headland** | North of Pebble Beach, running out into the bay | Tall and forested; hides Lagoon Cove from all of Hearthstead. My text called it an escarpment, and the 11/27 map calls it Cliffs (13.4) | Not built |
 
-*(v1.3: the Farm and the windmill are new. The Hearth is "entirely open-air", where v1.1 said "indoors and outdoors at once". Cliffs, a place on the 11/27 map, is the Headland (Rob, 11/29). v1.1's question of where the Hearth sits relative to the main village is settled: there is no village.)*
+*(v1.3: the Farm and the windmill are new. The Hearth is "entirely open-air", where v1.1 said "indoors and outdoors at once". Cliffs, a place on the 11/27 map, is the Headland (11/29). v1.1's question of where the Hearth sits relative to the main village is settled: there is no village.)*
 
 ---
 
@@ -320,7 +320,7 @@ Metro occupies a Mediterranean-like landscape of varied elevation, pale limeston
 
 It is more heavily developed than the other biomes but remains integrated with its surrounding natural geography.
 
-The Great River flows through the region along the eastern side of the principal city. *(v1.3: it curves round the city's eastern and southern walls, then turns south along Hearthstead (Rob, 11/29).)*
+The Great River flows through the region along the eastern side of the principal city. *(v1.3: it curves round the city's eastern and southern walls, then turns south along Hearthstead (11/29).)*
 
 Dramatic cliffs line the western coast.
 
@@ -356,7 +356,7 @@ A beautiful, imposing **blue defensive wall** protects the southern approach to 
 
 It is one of the city's most recognizable features.
 
-Travelers arriving from Hearthstead enter Metro via a bridge across the Great River and the protected southern approach. *(v1.3: the bridge leads straight through the wall's entrance (Rob, 11/29). The river also runs along an eastern wall; whether that is the same blue wall is open, 18.5.)*
+Travelers arriving from Hearthstead enter Metro via a bridge across the Great River and the protected southern approach. *(v1.3: the bridge leads straight through the wall's entrance (11/29). The river also runs along an eastern wall; whether that is the same blue wall is open, 18.5.)*
 
 The wall is a major visual and geographic landmark and should be treated as part of the city's identity.
 
@@ -382,7 +382,7 @@ Southeast of Metro, near the Highlands coastline, lies a sheltered crescent-shap
 
 The cove is surrounded by pale limestone cliffs and brilliant white sand.
 
-A substantial, elevated, forested mainland headland extends into the central bay, concealing the cove from Hearthstead. *(v1.3: this is **the Headland** (13.4). Seen from Hearthstead, it rises tall and forested north of Pebble Beach (3.4); the 11/27 map calls it Cliffs (Rob, 11/29).)*
+A substantial, elevated, forested mainland headland extends into the central bay, concealing the cove from Hearthstead. *(v1.3: this is **the Headland** (13.4). Seen from Hearthstead, it rises tall and forested north of Pebble Beach (3.4); the 11/27 map calls it Cliffs (11/29).)*
 
 Lagoon Isle is therefore geographically hidden from the starting region, even though it is visible from the elevated perspective of the world map.
 
@@ -1067,7 +1067,7 @@ A substantial forested headland projects southeast into the central bay, blockin
 
 The cove's entrance faces primarily east or southeast.
 
-A Critter standing in Hearthstead's Park, the Hearth or Pebble Beach cannot see Lagoon Isle or its buildings. *(v1.3: was "park, village"; Hearthstead has no village. It stays hidden from everywhere in Hearthstead, the high places included: the treehouse, the windmill and the Hearth's sleeping quarters (Rob, 11/29).)*
+A Critter standing in Hearthstead's Park, the Hearth or Pebble Beach cannot see Lagoon Isle or its buildings. *(v1.3: was "park, village"; Hearthstead has no village. It stays hidden from everywhere in Hearthstead, the high places included: the treehouse, the windmill and the Hearth's sleeping quarters (11/29).)*
 
 This is a physical line-of-sight restriction created by the actual shape and elevation of the land.
 
@@ -1161,7 +1161,7 @@ Vala contains two separate major river systems.
 
 **Source:** Valley Falls
 
-**Course:** round Metro's eastern and southern walls → western Hearthstead → western The Wood → western Savanna *(v1.3: was "Metro →"; Rob, 11/29)*
+**Course:** round Metro's eastern and southern walls → western Hearthstead → western The Wood → western Savanna *(v1.3: was "Metro →"; 11/29)*
 
 **Termination:** Southwestern delta and ocean
 
@@ -1219,7 +1219,7 @@ Valley Falls is a separate waterfall in the northern mainland.
 
 Still unnamed: the ancient structure Canopy River comes from, the remote cabin, and the west-bank land the treehouse stands on. *(v1.3: "the main village" is gone, because there is none.)*
 
-*(v1.3)* The forested ridge north of Pebble Beach that hides Lagoon Cove is **the Headland**. Rob asked for the most fitting of the three words he and the map had used (escarpment, headland, Cliffs), and headland is it: a headland is high land running out into the sea, which is how this ridge hides the cove, and it is the only one of the three not already in use. "Escarpment" means only the Southern Escarpment, and "cliffs" stays a plain description.
+*(v1.3)* The forested ridge north of Pebble Beach that hides Lagoon Cove is **the Headland**. I asked for the most fitting of the three words the map and I had used (escarpment, headland, Cliffs), and headland is it: a headland is high land running out into the sea, which is how this ridge hides the cove, and it is the only one of the three not already in use. "Escarpment" means only the Southern Escarpment, and "cliffs" stays a plain description.
 
 ---
 
@@ -1239,7 +1239,7 @@ Avoid relying exclusively on symbolic map icons to explain traversal.
 |---|---|
 | Hearthstead ↔ Metro | Bridge across the Great River, straight through the entrance in Metro's blue southern wall *(v1.3)* |
 | Hearthstead ↔ The Wood | Wooden footbridge across Shallow Brook, or straight across its water *(v1.3)* |
-| Hearthstead's east bank ↔ the treehouse | A footbridge across the Great River by the windmill *(v1.3: Rob, 11/29)* |
+| Hearthstead's east bank ↔ the treehouse | A footbridge across the Great River by the windmill *(v1.3: 11/29)* |
 | The Wood ↔ Savanna | Tall rolling hills |
 | Savanna ↔ Desert | Red Rock Garden and Salt Flats transition |
 | Metro ↔ Highlands | Valley Falls crossing followed by vertical lift |
@@ -1450,8 +1450,8 @@ These rules should remain fixed unless deliberately revised.
 
 1. The continent is C-shaped and opens eastward around The Isles.
 2. There are exactly nine major biomes.
-3. Hearthstead is small and intimate. *(v1.3: was "Hearthstead is the largest biome"; Rob, 11/29)*
-4. Arctic is the smallest biome. *(v1.3: confirmed, smaller than Hearthstead; Rob, 11/29)*
+3. Hearthstead is small and intimate. *(v1.3: was "Hearthstead is the largest biome"; 11/29)*
+4. Arctic is the smallest biome. *(v1.3: confirmed, smaller than Hearthstead; 11/29)*
 5. Arctic spans directly north of Highlands, canyon, and Mountains.
 6. Jungle extends directly south of both Savanna and Desert.
 7. Jungle is significantly lower than the two biomes above it.
@@ -1474,7 +1474,7 @@ These rules should remain fixed unless deliberately revised.
 24. Volcano Isle is the largest island.
 25. Lagoon Isle is the second-largest island.
 26. Lagoon Isle is concealed inside a sheltered cove by the Headland, a forested mainland ridge that projects into the bay. *(v1.3: named)*
-27. Lagoon Isle cannot be seen from anywhere in Hearthstead, its high places included. *(v1.3: was "Hearthstead's park, village, or Pebble Beach"; Rob, 11/29)*
+27. Lagoon Isle cannot be seen from anywhere in Hearthstead, its high places included. *(v1.3: was "Hearthstead's park, village, or Pebble Beach"; 11/29)*
 28. Tropical Isle can be seen from Pebble Beach.
 29. Light Isle is a separate lighthouse island off Hearthstead's western coast.
 30. All inhabited architecture is designed at Critter scale.
@@ -1509,7 +1509,7 @@ The following topics are not yet settled and should be developed intentionally r
 - Are Critters distributed throughout the continent or concentrated in particular settlements?
 - How do Critters travel, trade, and communicate between regions?
 - Which environments contain permanent settlements versus temporary outposts?
-- ~~What distinguishes wild animals from Critters?~~ **Settled (Rob, 11/28).** A critter has **life** and learns: words, and what to eat. An animal has **life force**, one feeling that stands for all its needs, and only instincts: it never learns and has no words. A plant has neither, only growth phases. "Critter eating a bug is learned. Animal eating a bug is instinct." Rules in `research/ga-gb-rules.md` (branch `claude/hearth`); not built.
+- ~~What distinguishes wild animals from Critters?~~ **Settled (11/28).** A critter has **life** and learns: words, and what to eat. An animal has **life force**, one feeling that stands for all its needs, and only instincts: it never learns and has no words. A plant has neither, only growth phases. "Critter eating a bug is learned. Animal eating a bug is instinct." Rules in `research/ga-gb-rules.md` (branch `claude/hearth`); not built.
 - *(v1.1)* Are Critters magical? Section 20 says "tiny magical creatures"; nothing else here or in `DESIGN.md` does.
 - *(v1.1)* Who lives on Lagoon Isle: critters the player doesn't raise? `DESIGN.md` has only the player's own. *(v1.3: v1.1 also asked about the main village, which is gone. Every critter begins at the Hearth, 3.7.)*
 
@@ -1523,7 +1523,7 @@ The following topics are not yet settled and should be developed intentionally r
 - Can Critters swim, climb, glide, or use transportation devices?
 - Can players revisit regions freely once they have discovered them?
 - *(v1.1)* Who travels? In the game the player is a hand that raises and teaches critters, not a character. This document says both "Critters explore" and "players explore".
-- *(v1.1)* How does principle 6 (one connected continent, not disconnected levels) fit the build plan's default that every place is its own small diorama, joined to the next by an exit and a camera cut (`research/hearth-garden.md`, section 5)? **Rob, 11/28: one connected continent is "ultimately preferred", but this is "a deeper conversation about overall gameplay, time passage, etc."** His questions, all open: if you have a critter in the Mountains and a critter in the Jungle, how do they operate? How do you jump between them? Is everything real-time? It belongs with the older open call on whether time passes while the game is closed, and is a gameplay decision for `DESIGN.md`, not a geographic one.
+- *(v1.1)* How does principle 6 (one connected continent, not disconnected levels) fit the build plan's default that every place is its own small diorama, joined to the next by an exit and a camera cut (`research/hearth-garden.md`, section 5)? **11/28: one connected continent is "ultimately preferred", but this is "a deeper conversation about overall gameplay, time passage, etc."** My questions, all open: if you have a critter in the Mountains and a critter in the Jungle, how do they operate? How do you jump between them? Is everything real-time? It belongs with the older open call on whether time passes while the game is closed, and is a gameplay decision for `DESIGN.md`, not a geographic one.
 - *(v1.1)* How does a traveler get from the Highlands plateau down to the Highlands Canyon dock?
 - *(v1.1)* What is the crossing at Valley Falls: a bridge, a ford, stepping stones?
 
@@ -1533,7 +1533,7 @@ The following topics are not yet settled and should be developed intentionally r
 - Which environments encourage gathering, crafting, exploration, puzzles, or social interactions?
 - What resources, plants, and materials are unique to each region?
 - Which activities can take place across multiple elevations?
-- How do day, night, and weather influence each biome? *(v1.1: part settled. A day is 20 minutes (Rob, 11/23; `research/time-and-lifespan.md`; not built). The build plan's default is that the world, not the place, owns the clock, the season and the weather. What each biome does with them is still open.)*
+- How do day, night, and weather influence each biome? *(v1.1: part settled. A day is 20 minutes (11/23; `research/time-and-lifespan.md`; not built). The build plan's default is that the world, not the place, owns the clock, the season and the weather. What each biome does with them is still open.)*
 
 ## 18.5 Geographic Details
 
@@ -1546,31 +1546,31 @@ The following topics are not yet settled and should be developed intentionally r
 
 *(v1.1: found in the 11/28 review.)*
 
-- ~~**Savanna's tilt.**~~ **Settled (Rob, 11/28):** yes, Savanna and Desert climb toward the south and the escarpment's rim is the high point. See 2.3 and rule 32.
+- ~~**Savanna's tilt.**~~ **Settled (11/28):** yes, Savanna and Desert climb toward the south and the escarpment's rim is the high point. See 2.3 and rule 32.
 - **Where the escarpment meets the west coast.** How does it end between the delta and the Jungle?
 - **The west bank.** What is the land west of the Great River beside Savanna? Only the Bayou, beside The Wood, is described. *(v1.3: beside Hearthstead it is settled: Hearthstead's own land, with the treehouse, 3.6.)*
 - **North of Metro.** Arctic caps Highlands, the canyon and Mountains only. What is Metro's northern coast, and what is the high country above Valley Falls?
 - **Metro Cove.** Is the "Metro Cove" dock in Lagoon Cove, or is it a different cove?
 - **Savanna Beach.** Which coast is it on: the central bay, north-east of the grasslands, or the western ocean near the delta?
 - **The Jungle dock.** "Southeastern Jungle" is on the open ocean, outside the bay. How does a boat from the bay reach it?
-- **Hearthstead's Cliffs.** The 11/27 map has a place called Cliffs. Where, in a biome described as gentle? **Settled (Rob, 11/29):** the Cliffs are the Headland, the tall, forested ridge north of Pebble Beach that hides Lagoon Cove.
-- ~~**The village and the Hearth.** Is the Hearth in the main village, beside it, or apart? Is its living tree the "main village tree" of 16.1?~~ **Settled (Rob, 11/29):** there is no village. The Hearth is the critters' home, and its living tree is the landmark of 16.1.
+- **Hearthstead's Cliffs.** The 11/27 map has a place called Cliffs. Where, in a biome described as gentle? **Settled (11/29):** the Cliffs are the Headland, the tall, forested ridge north of Pebble Beach that hides Lagoon Cove.
+- ~~**The village and the Hearth.** Is the Hearth in the main village, beside it, or apart? Is its living tree the "main village tree" of 16.1?~~ **Settled (11/29):** there is no village. The Hearth is the critters' home, and its living tree is the landmark of 16.1.
 - **What else shows from Hearthstead.** Tropical Isle shows and Lagoon Isle doesn't. Volcano Isle, the largest by far, and Wild Isle are unstated.
 - **Animal scale.** Critters are tiny and an ordinary tree towers over them. How big are an elephant, a giraffe and a giant tortoise beside one? *(v1.3: the cew is cow-sized, so the same question covers it.)*
 
-*(v1.3: raised by Rob's new Hearthstead, 11/29. HQ's pick is given where there is one.)*
+*(v1.3: raised by my new Hearthstead, 11/29. HQ's pick is given where there is one.)*
 
-- ~~**The escarpment, the headland and the Cliffs.** Is the escarpment north of Pebble Beach (3.4) the same land as the headland that runs out into the bay (4.5, 12.3), and is it the 11/27 map's Cliffs?~~ **Settled (Rob, 11/29): yes to both.** One forested ridge rises behind the beach and runs out into the bay. It is named **the Headland** (13.4).
-- ~~**Lagoon Isle from up high.** The treehouse has sweeping views, the windmill has several levels and the Hearth's sleeping quarters are raised. Is Lagoon Isle hidden from them too?~~ **Settled (Rob, 11/29): yes.** It is hidden from everywhere in Hearthstead, so finding the cove means going there (rule 27).
-- ~~**Crossing to the treehouse.** The Great River is substantial (3.5), and the only bridge named goes to Metro. How do critters reach the treehouse?~~ **Settled (Rob, 11/29):** a footbridge across the river by the windmill (3.6, 14.2).
-- **The Farm and the game's Garden.** Which farm animals graze there, and which veggies are the Farm's rather than the Garden's? The game's Garden today has a farm corner of its own (corn and brassica rows, with the shuffle bugs' mound at its far corner: `app/src/core/garden.ts`). The new text puts the Farm beyond the Garden and keeps the mound in the Garden. Moving the farm out is a game change, for `DESIGN.md` and the roadmap; nothing in the game is changed here. **Part settled (Rob, 11/29):** corn moves to the Farm once there is a Farm. Until then it stays planned for the Garden's farm corner (roadmap item GR). **Settled (Rob, 11/29):** the farm animals are the cew, the pony, the pibbit and the henster (3.2), and brassica stays in the Garden for now.
-- **Metro's eastern wall.** The river curves round Metro's eastern and southern walls, but 4.3 describes only the blue southern one. Does the blue wall wrap round the east side too? **Rob, 11/29:** how far the wall runs is still to be decided.
-- ~~**Still the largest biome?** Rule 3 kept Hearthstead the largest, and the new text calls it "single, intimate".~~ **Settled (Rob, 11/29): no.** It should feel quite intimate; rule 3 now says so.
-- ~~**Smaller than the Arctic?** Rule 4 keeps the Arctic the smallest biome. Now that Hearthstead is small and intimate, is the Arctic still smaller?~~ **Settled (Rob, 11/29): yes.** The Arctic is smaller; rule 4 stands.
+- ~~**The escarpment, the headland and the Cliffs.** Is the escarpment north of Pebble Beach (3.4) the same land as the headland that runs out into the bay (4.5, 12.3), and is it the 11/27 map's Cliffs?~~ **Settled (11/29): yes to both.** One forested ridge rises behind the beach and runs out into the bay. It is named **the Headland** (13.4).
+- ~~**Lagoon Isle from up high.** The treehouse has sweeping views, the windmill has several levels and the Hearth's sleeping quarters are raised. Is Lagoon Isle hidden from them too?~~ **Settled (11/29): yes.** It is hidden from everywhere in Hearthstead, so finding the cove means going there (rule 27).
+- ~~**Crossing to the treehouse.** The Great River is substantial (3.5), and the only bridge named goes to Metro. How do critters reach the treehouse?~~ **Settled (11/29):** a footbridge across the river by the windmill (3.6, 14.2).
+- **The Farm and the game's Garden.** Which farm animals graze there, and which veggies are the Farm's rather than the Garden's? The game's Garden today has a farm corner of its own (corn and brassica rows, with the shuffle bugs' mound at its far corner: `app/src/core/garden.ts`). The new text puts the Farm beyond the Garden and keeps the mound in the Garden. Moving the farm out is a game change, for `DESIGN.md` and the roadmap; nothing in the game is changed here. **Part settled (11/29):** corn moves to the Farm once there is a Farm. Until then it stays planned for the Garden's farm corner (roadmap item GR). **Settled (11/29):** the farm animals are the cew, the pony, the pibbit and the henster (3.2), and brassica stays in the Garden for now.
+- **Metro's eastern wall.** The river curves round Metro's eastern and southern walls, but 4.3 describes only the blue southern one. Does the blue wall wrap round the east side too? **11/29:** how far the wall runs is still to be decided.
+- ~~**Still the largest biome?** Rule 3 kept Hearthstead the largest, and the new text calls it "single, intimate".~~ **Settled (11/29): no.** It should feel quite intimate; rule 3 now says so.
+- ~~**Smaller than the Arctic?** Rule 4 keeps the Arctic the smallest biome. Now that Hearthstead is small and intimate, is the Arctic still smaller?~~ **Settled (11/29): yes.** The Arctic is smaller; rule 4 stands.
 
 ## 18.6 The Document Itself *(v1.1: new)*
 
-- ~~**The world's name.**~~ **Settled (Rob, 11/28):** the world is called Vala. See 1.1 and rule 31.
+- ~~**The world's name.**~~ **Settled (11/28):** the world is called Vala. See 1.1 and rule 31.
 - **The master map.** Section 19.1 calls an approved map the source of truth, but no map is in the repo (`concept art/` has five pictures from 11/19, none a map). Add it there and name the file here.
 - **Borrowed names.** *Kirby*, *Super Mario*, the Shire and the Fortress of Solitude are other people's worlds. Fine as private shorthand; they should come out, or become plain descriptions, before any copy of this goes public (the public GitHub plan).
 - **Living cultures.** Highlands borrows from Tibet and Bhutan, including prayer flags, and Statue Isle from Rapa Nui. Worth a deliberate look before art is made, so they read as tribute and not costume.
@@ -1627,7 +1627,7 @@ Certain relationships should be checked in the actual game camera, not only on t
 
 The clearest example is Lagoon Isle's concealment from Hearthstead.
 
-The world geometry should preserve that concealment from every viewpoint in Hearthstead, including the treehouse, the windmill and the Hearth's sleeping quarters *(v1.3: was "in the park, village, and Pebble Beach"; Rob, 11/29)*.
+The world geometry should preserve that concealment from every viewpoint in Hearthstead, including the treehouse, the windmill and the Hearth's sleeping quarters *(v1.3: was "in the park, village, and Pebble Beach"; 11/29)*.
 
 Similarly, prominent cliffs, waterfalls, temples, and mountains can be deliberately framed to guide exploration.
 
@@ -1665,9 +1665,9 @@ Every mountain, river, canyon, forest, cove, and cliff should contribute to the 
 
 # 21. Change Log
 
-## v1.3, 2026-11-29 (Rob's new description of Hearthstead)
+## v1.3, 2026-11-29 (my new description of Hearthstead)
 
-Rob's text is in 3.1, 3.2, 3.7 and 3.9, with two fixes: "verdent" is spelled "verdant", and a missing word in "critters can ___ Shallow Brook's waters directly" is read as "cross".
+My text is in 3.1, 3.2, 3.7 and 3.9, with two fixes: "verdent" is spelled "verdant", and a missing word in "critters can ___ Shallow Brook's waters directly" is read as "cross".
 
 1. **No village.** Hearthstead is one homestead, and the Hearth is the critters' communal home. v1.0's main village (3.2) is gone, and so is every mention of it (2.2, 3, 3.8, 12.3, 13.4, 15.4, 16.1, 16.2, 18.2, 19.4, rules 27 and 33).
 2. **New places:** the Farm, south of the Garden, and the windmill, west of the Hearth. The Park, the Grove and the treehouse now have places and descriptions (3.9, with a sketch).
@@ -1681,11 +1681,11 @@ Rob's text is in 3.1, 3.2, 3.7 and 3.9, with two fixes: "verdent" is spelled "ve
 
 **Raised (18.5):** six questions: the escarpment and the Cliffs, Lagoon Isle from high places, crossing to the treehouse, the Farm and the game's Garden, Metro's eastern wall, and whether Hearthstead is still the largest biome.
 
-**Settled the same day (Rob, 11/29),** the first three, all as HQ picked: the escarpment, the Lagoon Cove headland and the map's Cliffs are one ridge (3.4, 3.9, 4.5, 13.4, 18.5); Lagoon Isle is hidden from everywhere in Hearthstead, high places included (12.3, 19.4, rule 27); and a footbridge by the windmill crosses the Great River to the treehouse (3.6, 3.9, 14.2, rule 35, the sketch). Three stay open: the Farm, Metro's eastern wall and the largest biome.
+**Settled the same day (11/29),** the first three, all as HQ picked: the escarpment, the Lagoon Cove headland and the map's Cliffs are one ridge (3.4, 3.9, 4.5, 13.4, 18.5); Lagoon Isle is hidden from everywhere in Hearthstead, high places included (12.3, 19.4, rule 27); and a footbridge by the windmill crosses the Great River to the treehouse (3.6, 3.9, 14.2, rule 35, the sketch). Three stay open: the Farm, Metro's eastern wall and the largest biome.
 
-**Settled later the same day (Rob, 11/29):**
+**Settled later the same day (11/29):**
 
-- **The ridge is the Headland.** Rob asked for the most fitting of escarpment, headland and Cliffs; headland it is, because it says how the ridge hides the cove and no other place uses it (3.1, 3.4, 3.6, 3.9, 4.5, 12.3, 13.4, 18.5, rule 26, the sketch). Rob's own "escarpment" in 3.1 now reads "the Headland", marked.
+- **The ridge is the Headland.** I asked for the most fitting of escarpment, headland and Cliffs; headland it is, because it says how the ridge hides the cove and no other place uses it (3.1, 3.4, 3.6, 3.9, 4.5, 12.3, 13.4, 18.5, rule 26, the sketch). My own "escarpment" in 3.1 now reads "the Headland", marked.
 - **Hearthstead is small and intimate,** no longer the largest biome (2.2, 3, 16.4, rule 3).
 - **Corn moves to the Farm** once there is a Farm (3.9, 18.5).
 - **The farm animals** are the cew, the pony, the pibbit and the henster (3.2, 3.9). Brassica stays in the Garden for now (18.5).
@@ -1693,13 +1693,13 @@ Rob's text is in 3.1, 3.2, 3.7 and 3.9, with two fixes: "verdent" is spelled "ve
 
 Open now from this pass: how far Metro's wall runs, which is to be decided (18.5).
 
-## v1.2, 2026-11-28 (Rob's answers to the v1.1 review)
+## v1.2, 2026-11-28 (my answers to the v1.1 review)
 
 1. **The world is called Vala.** Critterverse is the game. Every use of Critterverse that meant the world now says Vala (1.1, rule 31). Two uses that mean the game's look (7.6, 8.7) stay.
 2. **Savanna and Desert climb toward the south;** the escarpment's rim is their high point (2.3, 6.6, 8.6, rule 32).
 3. **One connected continent is "ultimately preferred",** but how places join is part of a deeper conversation about gameplay and the passage of time, still open (18.3).
 
-## v1.1, 2026-11-28 (HQ review, on Rob's "review, update, and save")
+## v1.1, 2026-11-28 (HQ review, on my "review, update, and save")
 
 Checked: every position, boundary, route, dock and name against every other mention in the document, and the whole against `DESIGN.md`, the Hearth and Garden plan, the living-things rules and the time spec. Not checked: the maps themselves, which are not in the repo.
 
@@ -1723,7 +1723,7 @@ Checked: every position, boundary, route, dock and name against every other ment
 
 ## v1.0
 
-Rob's first version: the continent, nine biomes, The Isles, two river systems, travel, art direction and 30 canonical rules.
+My first version: the continent, nine biomes, The Isles, two river systems, travel, art direction and 30 canonical rules.
 
 ---
 

@@ -1,17 +1,17 @@
 ## Ninth pass: the candle, the jack-in-the-box, comfort, grab and the platform (overnight 11/19 to 11/20)
 
-Rob's brief: see whether the pet can learn to leave lit candles and jack-in-the-boxes alone, and test scolding against a lit candle; then a doll and something cool to look at, grab and move, and a platform to jump on. Five commits, plus one with the review's fixes. All numbers below are from `npm run measure` with the final code (30 pets each).
+My brief: see whether the pet can learn to leave lit candles and jack-in-the-boxes alone, and test scolding against a lit candle; then a doll and something cool to look at, grab and move, and a platform to jump on. Five commits, plus one with the review's fixes. All numbers below are from `npm run measure` with the final code (30 pets each).
 
 ### What was built
 
-- **Things with a state the pet can see.** A lit candle and an unlit one are two different sights to the pet (two attention cells), and so are a shut and a popped jack-in-the-box. That is how it can learn to avoid one and not the other. Rob lights and blows out the candle, and shuts the jack, with two buttons under the room.
+- **Things with a state the pet can see.** A lit candle and an unlit one are two different sights to the pet (two attention cells), and so are a shut and a popped jack-in-the-box. That is how it can learn to avoid one and not the other. I light and blow out the candle, and shut the jack, with two buttons under the room.
 - **Pain and fear are drives** (the sixth and seventh). Touching a lit candle raises pain; the jack popping raises fear. Each rise releases punishment, exactly as a yuck bite does. Nothing about the candle is special-cased in the brain. A burn is strong enough to make it yelp, so "ouch" can be taught on it.
-- **The jack pops because of what the pet did**: pushing it (turning the handle), hitting it or picking it up. Rob can only shut it, never set it off, so the fright always follows the pet's own action.
+- **The jack pops because of what the pet did**: pushing it (turning the handle), hitting it or picking it up. I can only shut it, never set it off, so the fright always follows the pet's own action.
 - **The doll**: lying down with it (rest) or holding it eases loneliness. **The lava lamp**: watching it (look) eases boredom, and its blobs catch the eye. Shapes only, animated.
 - **Grab, carry, drop**: three new actions, taught by word like the others. Holding something is a state it perceives ("holding something" in the readout). It never chooses an action it can't do: drop with nothing held, grab the bed or the lamp. Told to push the thing it holds, it puts it down first.
-- **Rob can drag any thing** to a new place; it belongs there now. The food dropped on the pet still feeds it.
+- **I can drag any thing** to a new place; it belongs there now. The food dropped on the pet still feeds it.
 - **The platform**: climb (jump up) and get down are two more actions. Being up there is a state it perceives ("up on the platform"). Up there it can't walk anywhere; it can wait, look, jump, lie down, drop or get down.
-- Every new number is in the genome (`genome.world`, and a few in `genome.body`). Same seed, same run (tested). Saves now carry the names their arrays are laid out by and are upgraded by name, so Rob's eighth-pass pet loads into the new room with every word and every learned weight where it was, and gets the new things (tested on a real save from the earlier build, and by the review). A save from a newer build is refused, not half-loaded.
+- Every new number is in the genome (`genome.world`, and a few in `genome.body`). Same seed, same run (tested). Saves now carry the names their arrays are laid out by and are upgraded by name, so my eighth-pass pet loads into the new room with every word and every learned weight where it was, and gets the new things (tested on a real save from the earlier build, and by the review). A save from a newer build is refused, not half-loaded.
 
 ### The candle: can it learn to leave a lit candle alone?
 
@@ -20,9 +20,9 @@ Touches (push, hit, bite, grab or carry) per pet per minute.
 | | Minutes 1-2 | Minutes 8-10 |
 |---|---|---|
 | Lit, pain only | 2.5 | 0.9 |
-| Lit, pain, and Rob scolds each touch | 2.1 | 0.4 |
-| Unlit, Rob scolds each touch (no pain at all) | 1.3 | 0.5 |
-| Unlit, Rob pats each touch | 4.9 | 18.5 |
+| Lit, pain, and I scold each touch | 2.1 | 0.4 |
+| Unlit, I scold each touch (no pain at all) | 1.3 | 0.5 |
+| Unlit, I pat each touch | 4.9 | 18.5 |
 | Unlit, nobody does anything | 1.9 | 0.8 |
 
 - **Pain alone teaches it something, but not to leave the flame alone.** Until its third burn it touches the lit candle 4.1 times a minute; after it, 1.1. By minutes 8-10 it touches the lit candle about as often as an unburned pet touches an unlit one. All 30 pets were burned at least three times.
@@ -34,13 +34,13 @@ Touches (push, hit, bite, grab or carry) per pet per minute.
 
 ### The jack-in-the-box
 
-Rob shuts it 4 seconds after each pop.
+I shut it 4 seconds after each pop.
 
 | | Minutes 1-2 | Minutes 8-10 |
 |---|---|---|
 | Fright only | 1.4 | 0.4 |
-| Fright, and Rob scolds each touch | 1.2 | 0.5 |
-| Rob scolds each touch, no fright (`jackFright` set to 0) | 1.3 | 0.5 |
+| Fright, and I scold each touch | 1.2 | 0.5 |
+| I scold each touch, no fright (`jackFright` set to 0) | 1.3 | 0.5 |
 | No fright, nobody does anything | 1.5 | 1.2 |
 
 - **The fright works: a third as many touches as an unfrightened pet by the end.** It works better than the candle because the box gives no reason to hang about (no flame drawing the eye). 27 of 30 pets had three pops; touches fell from 0.9 a minute before the third pop to 0.5 after.
@@ -74,11 +74,11 @@ The doll came good once the pet could pick it up: before grab, only 14 of 30 pet
 | climb, said bare while it looks at the platform | | 69 s, 2 of 30 failed |
 | get down, said while it is up there | | 4.6 s, 6 of 30 failed |
 
-About 12% slower overall. What kept it close: it never guesses an action that makes no sense right now, so drop, climb and get down only join the guessing when they could happen. The lesson for Rob: **name the platform first**, then "climb platform".
+About 12% slower overall. What kept it close: it never guesses an action that makes no sense right now, so drop, climb and get down only join the guessing when they could happen. The lesson for me: **name the platform first**, then "climb platform".
 
 ### Things that moved, honestly
 
-- **The busier room brings back the health loop.** Left alone for 10 minutes in the full room, 7 of 30 newborns fall ill (first meal at a median of 111 s, 10 meals each). In the old three-thing room it is 1 of 30 (24 meals each). There is more to look at and do, so it eats less. That is what DESIGN.md said the health loop needed, but it is a change Rob will notice.
+- **The busier room brings back the health loop.** Left alone for 10 minutes in the full room, 7 of 30 newborns fall ill (first meal at a median of 111 s, 10 meals each). In the old three-thing room it is 1 of 30 (24 meals each). There is more to look at and do, so it eats less. That is what DESIGN.md said the health loop needed, but it is a change I will notice.
 - An old pet born before the eating fix, reloaded: feeds itself within 3 minutes 18 of 30 (27 of 30 before tonight). New pet is still the clean fix.
 - Some classic-room tests re-rolled their seeds (more actions change the random draws). Each change is noted in the test with the before and after rate. One real one: a pet holding the ball sometimes needs a second "push" (1 pet in 10).
 - The play mat is narrower (it ended at 68, now 60) so the jack has a spot beside it. An old ball beyond the new edge is put back on the mat when it loads.
@@ -86,7 +86,7 @@ About 12% slower overall. What kept it close: it never guesses an action that ma
 ### Review (same night)
 
 An independent read-only review took a real eighth-pass save, loaded it with this build and found all 1620 old weights in the right new cells. It also fuzzed six pets for 10 minutes each with random toggles, moves, feeds and words: no NaNs, and every save round-tripped. It found one learning bug and some gaps, all fixed, with tests:
-- Lighting a candle the pet held burned it, and punished whatever it happened to be doing. Now Rob's hand puts it down first, with no burn.
+- Lighting a candle the pet held burned it, and punished whatever it happened to be doing. Now my hand puts it down first, with no burn.
 - A save naming something this build doesn't have was loaded with that part thrown away. Now it is refused.
 - A save could hold the bed, or the platform it stood on. Now refused.
 - Dragging the food away mid-bite still let the bite land. Now moving a thing cuts short what the pet was doing to it.

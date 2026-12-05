@@ -105,7 +105,7 @@ export function moveThing(s: SimState, id: number, x: number, ontoId: number | u
   }
   o.on = onto ? onto.id : FLOOR;
   // Put down in front of it, a thing catches its eye (twelfth pass; before, a thing you moved landed unseen).
-  // (TP, Rob: set down by the hand that carried it, it doesn't. Dropped or thrown by a critter, it still does.)
+  // (TP: set down by the hand that carried it, it doesn't. Dropped or thrown by a critter, it still does.)
   if (!carried) catchEye(s, o, g.world.dropCatch);
   // (The apple's plate stays on the floor: an apple put up there comes back on its plate once eaten.)
   if (!(onto && o.kind === 'food')) homeHere(o);
@@ -177,7 +177,7 @@ export function holdByHand(s: SimState, id: number, x: number | undefined, ev: S
   putOnFloor(s, o, x, typeof z === 'number' && Number.isFinite(z) ? z : undefined);
   stopRolling(o);
   if (o.kind === 'platform') surfaceMoved(s, o.id, o.x - was, false);
-  // (TP, Rob: moving in your hand it no longer catches the eye, and the last thing that made it do so is over.)
+  // (TP: moving in your hand it no longer catches the eye, and the last thing that made it do so is over.)
   o.catchPull = 0;
   showToTuned(s, o);
 }
@@ -807,7 +807,7 @@ export function tickHolding(s: SimState, me: Critter, ev: SimEvent[]): void {
     letGo(s, me, ev);
     return;
   }
-  // Holding or carrying the doll passes the time, and tires it (twelfth pass: it no longer eases loneliness, Rob 11/20;
+  // Holding or carrying the doll passes the time, and tires it (twelfth pass: it no longer eases loneliness;
   // that comes from its squeak). Holding the ball passes the time too.
   const w = me.genome.world;
   if (o.kind === 'doll') {
@@ -856,7 +856,7 @@ function tickUpHigh(s: SimState, me: Critter, ev: SimEvent[]): void {
   const shelf = pet.perch === HIGH_SHELF;
   // (HH: a floor with an area, the Hearth's deck, is a floor, not a perch: no fun in being up there, railed, no falls.)
   if (perchOf(s, me)?.area) return;
-  // Being up there is fun in itself, for as long as it stays: so it lingers (Rob, 11/20). (Up on the high shelf too.)
+  // Being up there is fun in itself, for as long as it stays: so it lingers. (Up on the high shelf too.)
   applyDriveChanges(s, me, { boredom: -w.platformFunPerSec }, 1 / TICK_HZ, shelf ? 'up on the high shelf' : 'up on the platform', ev);
   // (FL: away from the edges, it never falls.)
   if (!atEdge(s, me)) return;

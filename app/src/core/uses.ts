@@ -1,4 +1,4 @@
-// How often each thing really raised or eased each feeling, in play (Rob, 11/20, NEXT-PASS section 16).
+// How often each thing really raised or eased each feeling, in play (NEXT-PASS section 16).
 //
 // `balance.ts` says how often each source COULD come round (`often`: once a minute, a sleep about every 10 minutes, the
 // soup not without you). This counts how often it DID, so the dashboard can show the two side by side. Where they

@@ -11,7 +11,7 @@ import { GIVE, canGive } from '../helping.ts';
 import { critterOfBody } from '../others.ts';
 import { growsNow } from './fruit.ts';
 
-/** What the verb does to the thing for this critter, with Rob's own numbers from the dashboard's edit mode swapped in last (overrides.ts). */
+/** What the verb does to the thing for this critter, with the tuned numbers from the dashboard's edit mode swapped in last (overrides.ts). */
 export function affordanceFor(s: SimState, me: Critter, verb: VerbName, obj: WorldObject | null): Affordance | null {
   return withOverrides(resolveAffordance(s, me, verb, obj), obj?.kind ?? null, obj?.state ?? '', verb);
 }
@@ -20,10 +20,10 @@ function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldO
   const a = likeBread(me, byDay(s, affordanceFrom(me.genome, verb, obj, me.pet.squeaksHeard > 0)));
   // (C3b: holding food, not very hungry, a put-down while it looks at the other critter is a gift: it takes it over.)
   if (verb === 'drop' && obj?.kind === 'critter' && canGive(s, me, critterOfBody(s, obj))) return GIVE;
-  // Asleep on the bed with the doll beside it (within its reach), it sleeps best of all (thirteenth pass, Rob). The doll
+  // Asleep on the bed with the doll beside it (within its reach), it sleeps best of all (thirteenth pass). The doll
   // just has to be there: you can drag it over.
   if (a && verb === 'sleep' && obj?.kind === 'bed' && a.drivesPerSec && dollBeside(s, me)) {
-    // (SL, Rob 11/23: and the doll's comfort too: scared, upset, and lonely once it has heard it squeak, as with the doll
+    // (SL: and the doll's comfort too: scared, upset, and lonely once it has heard it squeak, as with the doll
     // alone.)
     const w = me.genome.world;
     const per = a.drivesPerSec;
@@ -41,7 +41,7 @@ function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldO
   }
   // (The jack's pop frightening it less each time was its own rule here until 11/21: getting used to things is the mind's
   // one rule now, in applyEffect.)
-  // Eating the flower (thirteenth pass, Rob): while it is low, each feeling it is low in eases a little at once (a
+  // Eating the flower (thirteenth pass): while it is low, each feeling it is low in eases a little at once (a
   // reward, so it can learn the flower helps; the rest of the cure follows, quietly). While it is well, it's bitter.
   if (a && verb === 'eat' && a.physical === 'flower') {
     const w = me.genome.world;
@@ -58,7 +58,7 @@ function resolveAffordance(s: SimState, me: Critter, verb: VerbName, obj: WorldO
   if (a && verb === 'eat' && obj?.kind === 'soup' && a.physical === 'empty') return soupByWarmth(me, obj, a);
   // Water by how warm it is (H2b, TE18): tepid only fills (the row as it is); cold eases tiredness too, warm tires it.
   if (a && verb === 'eat' && obj?.kind === 'urn' && a.physical === 'drink') return waterByWarmth(me, obj, a);
-  // Bread by how warm it is (11/22, Rob: "let's add warm bread"): warm, a small comfort; otherwise it just fills.
+  // Bread by how warm it is ("let's add warm bread"): warm, a small comfort; otherwise it just fills.
   if (a && verb === 'eat' && obj?.kind === 'bread' && a.physical === 'bite') return breadByWarmth(me, obj, a);
   return a;
 }
@@ -73,7 +73,7 @@ function byDay(s: SimState, a: Affordance | null): Affordance | null {
 
 /**
  * HT slice 3: something eaten like a bite of bread (a corn cob's bite, a brassica leaf): its hunger is the bread's bite's,
- * Rob's own number for it when he set one, times its share (`likeBread`). Its own row can still be set apart by Rob (the
+ * the tuned number for it when one is set, times its share (`likeBread`). Its own row can still be set apart (the
  * overrides come last).
  */
 function likeBread(me: Critter, a: Affordance | null): Affordance | null {
@@ -90,7 +90,7 @@ export const BREAD_WARM = 'ate a bite of the warm bread (warm and cosy)';
 /** The note a bite of stale bread reports under, at any warmth (FD). */
 export const BREAD_STALE = 'ate a bite of the stale bread';
 
-/** A bite of stale bread (FD): a share of what a fresh bite fills, by Rob's own number for that if he set one, and no more. */
+/** A bite of stale bread (FD): a share of what a fresh bite fills, by the tuned number for that if one is set, and no more. */
 function staleBite(me: Critter, obj: WorldObject, a: Affordance): Affordance {
   const share = me.genome.world.breadStaleShare;
   const fresh = withOverrides(a, obj.kind, obj.state, 'eat') ?? a;
@@ -116,7 +116,7 @@ export const TEA_COLD = 'drank the cold tea (soothing)';
 export function waterByWarmth(me: Critter, obj: WorldObject, a: Affordance): Affordance {
   const h = me.genome.heat;
   const t = typeof obj.temp === 'number' ? obj.temp : tempOf('fountainWater', h.fountainWater);
-  // (TE, Rob 11/23: "cold tea soothes sore a little less but upset and boredom more".)
+  // (TE: "cold tea soothes sore a little less but upset and boredom more".)
   if (obj.state === 'tea') {
     const w = me.genome.world;
     return t < h.bandLow ? { ...a, drives: { ...a.drives, pain: -w.teaColdSore, distress: -w.teaColdCalm, boredom: -w.teaColdFun }, note: TEA_COLD } : a;
@@ -136,7 +136,7 @@ export function soupByWarmth(me: Critter, obj: WorldObject, a: Affordance): Affo
   const h = me.genome.heat;
   const t = typeof obj.temp === 'number' ? obj.temp : 0.5;
   if (t > h.bandHigh) return a;
-  // (HC, Rob 11/23: "hot soup is medicinal". Only hot heals soreness and fear and mends; the rest fill, with a small calm.)
+  // (HC: "hot soup is medicinal". Only hot heals soreness and fear and mends; the rest fill, with a small calm.)
   const plain = { hunger: a.drives?.hunger ?? 0, distress: -h.soupPlainCalm };
   if (t < h.bandLow) return { ...a, drives: { ...plain, boredom: h.soupColdBored, tiredness: -h.soupColdRefresh }, sleepy: 0, mends: 0, note: SOUP_COLD };
   return { ...a, drives: plain, sleepy: 0, mends: 0, note: SOUP_TEPID };

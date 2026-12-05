@@ -1,12 +1,12 @@
 ## Twelfth pass: feelings that stay, low states and death, throw, the jambox, room controls (11/20)
 
-From `NEXT-PASS.md` (Rob's notes and answers, 11/20), sections 1 to 10, the tenth (exercise) added mid-pass. `npm run measure -- twelfth` prints the new numbers. Save version 11.
+From `NEXT-PASS.md` (my notes and answers, 11/20), sections 1 to 10, the tenth (exercise) added mid-pass. `npm run measure -- twelfth` prints the new numbers. Save version 11.
 
 ### What was built
 
 - **Feelings that stay (section 1).** Upset, sore and scared no longer fade by themselves. Upset and sore climb once they are past 0.3, faster the higher they are. Scared holds. What eases each: scared, a pat or your hand, a cuddle with the doll, sleep, soup; sore, soup (best), resting on the bed; upset, soup, a squeak, the trampoline, climbing, a cuddle, music.
 - **Six low states (section 2)**, in place of "ill". Above 0.7 a feeling puts it in its low state; it leaves 20 s after the feeling drops below 0.6 (soup speeds that up). Stupor (hungry): slow, tired, sore, upset, does less. Languor (tired): slow, sleeps longer, looks about less. Depression (bored): tired, feels less, and tries fewer new things. Depression (lonely): does less, sobs. Anger (upset): reckless, and pats, scolds, pointing and your hand count half. Handicapped (sore): slow, tired, upset, scared, does less. Trauma (scared): habits count for less, you count 1.5 times as much, it keeps away from things more, upset, less tired. Each has its look, and the corner meter names them. All the numbers are in the genome (`low.states`).
-- **Death (section 3, Rob's rule).** A feeling at 0.95 or more for 3 minutes kills it: it fades into sparkles, and a notice offers a new pet. The clock counts only while the game is in view, and runs back down, twice as fast, while the feeling is below 0.95. The meter shows the life left, and "N s left" when it is dying.
+- **Death (section 3, my rule).** A feeling at 0.95 or more for 3 minutes kills it: it fades into sparkles, and a notice offers a new pet. The clock counts only while the game is in view, and runs back down, twice as fast, while the feeling is below 0.95. The meter shows the life left, and "N s left" when it is dying.
 - **Things in the room (section 4).** Soup is medicine (sore −0.25, scared −0.15, upset, and 50% nearer the end of each low state), and its smell catches the eye. A pat also eases tiredness (−0.1) and fear (−0.15), unrewarded, and no longer wakes it. Holding the doll passes the time and tires it a little; it is no longer company. A cuddle no longer makes it sleepy and now eases fear. The squeak eases upset, and the fright it has got used to creeps back in quiet spells (half-life 90 s). The jack's pop raises upset too. The candle's glow makes it drowsy; right by the flame it perks up. Throwing the apple or the ball passes the time; the ball tires it.
 - **Throw (section 5)**, a taught action for anything it can pick up. The thing flies the way it faces, rolls, and stays where it stops.
 - **What catches the eye (section 6):** a thing dropped (by you or by it), thrown, popped, filled, bounced on, or music starting. Each fades with a 2.5 s half-life.
@@ -14,7 +14,7 @@ From `NEXT-PASS.md` (Rob's notes and answers, 11/20), sections 1 to 10, the tent
 - **Room controls (section 7).** The candle, jack, doll, soup and jambox are small pictures with tooltips. A thing's round button shows only after you tap the thing, for 6 s; pressing it takes back the point the tap made. Tap the pet: a Pat button over it.
 - **Rest and sleep (section 8).** A short rest pays only once it is tired (above 0.3), anywhere, and makes it a little bored; the bed eases soreness too. Sleep is the way to sleep tiredness off (bed 0.03 a second, doll 0.024, floor 0.018), at least 20 s (was 30), and it calms fear. A rest looks different from sleep: eyes half open, no z's.
 - **The jambox (section 9)**, at the far right. You or the pet (a push or a hit) presses it: a short tune plays for a minute (made in the browser, no sound files); pressing again restarts the minute. Within its reach it is too loud (scared +0.01 a second, nothing good); up to 30 steps it is at its best (tiredness −0.004, boredom −0.008, upset −0.006 a second); farther it fades to nothing at the edge of sight. Once it has played more than 3 of the last 10 minutes, more bores and upsets it instead.
-- **Exercise (section 10, Rob mid-pass).** Every jump, throw and climb, and pushing or hitting the ball, costs hunger +0.005 and tiredness +0.005 a go, unpunished.
+- **Exercise (section 10, mine, mid-pass).** Every jump, throw and climb, and pushing or hitting the ball, costs hunger +0.005 and tiredness +0.005 a go, unpunished.
 - **The game tells the simulation when it is in view.** A hidden tab: the browser stops the page's frames, so the simulation doesn't run at all while the tab is hidden, and there is no catching up after (each frame steps at most 250 ms). So a hidden pet neither lives on nor dies. In the desktop app's browser pane, when the pane is hidden the page stays "visible" but gets very few frames: the game nearly stops.
 
 What each exercise now costs, in all (one go):
@@ -99,7 +99,7 @@ P2 holds: a thing's name takes one go 98% of the time. P4 holds within 5%, with 
 | Drop it in front of it (eye-catch only) | 0/330 | 31/330 | 275 | 0/30 | |
 | Wait until it looks at it, then say the word | 0/330 | 13/330 | 174 | 0/30 | |
 
-Eye-catches alone can't replace tapping: the word lands on whatever else is in its head, mostly the action. Holding a thing up works as well as a tap, a little slower. Pointing stays; Rob decides.
+Eye-catches alone can't replace tapping: the word lands on whatever else is in its head, mostly the action. Holding a thing up works as well as a tap, a little slower. Pointing stays; I decide.
 
 **Older numbers that moved** (`npm run measure`, every section): anything that leaves a pet alone for minutes now includes low states and deaths, so the old rates fall to zero once pets die. "Fell ill" now means any low state: 30 of 30 left alone fall into one. A newborn bites the wrong thing more (2.8 in its first two minutes, was 2.1). "lonely" as a feeling word is learned by 15 of 30 (was 27; loneliness builds slower, and upset that stays gets in the way). "eat" said to a hungry pet with the apple back: 52 of 90 ate it within 8 s (was 73): more of them eat what they are looking at, often the bed or the ball. "sleep" taught by saying it to a tired pet: 21 of 30 (was 30): a pat no longer wakes a pet that fell asleep before the word, and patting it in its sleep names the thing it is sleeping on. In the full room, newborns find the apple sooner (first meal 84 s, was 138 s).
 
@@ -109,12 +109,12 @@ Eye-catches alone can't replace tapping: the word lands on whatever else is in i
 
 ### Checked in the browser, and what wasn't
 
-- **Checked** (a test server on another port with `?seed=7` and a made-up save, never Rob's): the room, the five icon buttons and their tooltips, the jambox drawn at the far right with notes while it plays, "You pressed the jambox: music!" in the log, a thing's round button appearing only after a tap (the jambox), a pet loaded in stupor, depression and anger (red, steaming, sweating, scowling) with the life bar nearly empty and the states named in the corner; no console errors.
-- **Not checked:** the tune's sound (the pane plays no sound to me), death itself on screen (the pane was hidden, so the game barely ran), the sparkles and the "Start again" notice, the rest pose against sleep, dragging to show, phone width, and Rob's own saved pet.
+- **Checked** (a test server on another port with `?seed=7` and a made-up save, never mine): the room, the five icon buttons and their tooltips, the jambox drawn at the far right with notes while it plays, "You pressed the jambox: music!" in the log, a thing's round button appearing only after a tap (the jambox), a pet loaded in stupor, depression and anger (red, steaming, sweating, scowling) with the life bar nearly empty and the states named in the corner; no console errors.
+- **Not checked:** the tune's sound (the pane plays no sound to me), death itself on screen (the pane was hidden, so the game barely ran), the sparkles and the "Start again" notice, the rest pose against sleep, dragging to show, phone width, and my own saved pet.
 
 ### After the review (11/20)
 
-Rob's on/off buttons, and five fixes from an independent review. Not touched (Rob decides): how harsh the world is, the word-learning drops ("lonely", "sleep", "eat"), the death clock running in sim time at 4x.
+My on/off buttons, and five fixes from an independent review. Not touched (I decide): how harsh the world is, the word-learning drops ("lonely", "sleep", "eat"), the death clock running in sim time at 4x.
 
 - **The jambox is on/off.** A press while it plays turns it off (by you or by the pet's push or hit); it no longer starts again. Log: "You turned the jambox off." / "It turned the jambox off." The overuse log counts only the time it played. **Default I set:** the pet turning it off earns no fun (the `playing jambox` affordances have no drive change), so it isn't rewarded for it.
 - **Toggles show their state.** Toolbar: the candle has a wick always and its flame only while lit; the jambox has sound waves only while it plays (`aria-pressed` drives both in CSS). In the room, the jambox badge is a play triangle when off and a stop square while playing. Each toggle keeps one constant `aria-label` ("Candle flame", "Jambox music") with `aria-pressed`; the tooltip says what a press does ("Light the candle" / "Blow the candle out", "Play music for a minute" / "Turn the music off").

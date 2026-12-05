@@ -52,7 +52,7 @@ function calm(me: Critter): void {
 describe('H2b, TE14: the plant fruits after the flower, and starts again from the bud', () => {
   it('the fruit come from the plant, not from nowhere (X3): away at the start, and in no other room', () => {
     const s = full();
-    // (Two on the plant, and since H3 three more, so it fruits on while Rob keeps some in the ice box.)
+    // (Two on the plant, and since H3 three more, so it fruits on while the player keeps some in the ice box.)
     expect(fruits(s)).toHaveLength(5);
     expect(fruits(s).every((o) => !o.present && o.fellAt === undefined)).toBe(true);
     expect(ROOMS.classic.things.some((t) => t.kind === 'fruit')).toBe(false);

@@ -1,4 +1,4 @@
-// Tea (TE, Rob 11/23: "hot water can be made into very medicinal tea"). You pull a leaf (up to three at a time) or the flower
+// Tea (TE: "hot water can be made into very medicinal tea"). You pull a leaf (up to three at a time) or the flower
 // off the plant; a leaf, a ripe fruit or a flower put down at the urn while its water is hot is used up, and the water is
 // tea: the best remedy for soreness. Cold (the ice box cools it) it soothes soreness a little less, upset and boredom more.
 // The leaf and the flower are things of their own, away on the plant until pulled (the fruit's pattern, things/fruit.ts).

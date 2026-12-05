@@ -46,7 +46,7 @@ interface GardenItem {
 type GardenIcon = 'unripe' | 'ripe' | 'overripe' | 'rotten' | 'bloom' | 'seedbag' | 'seed' | 'egg' | 'bread' | 'fruit' | 'fruitOver' | 'fruitRotten' | 'rock' | 'leaf' | 'flower' | 'food' | 'topup' | 'push' | 'gateAjar' | 'gateShut' | 'lockShut' | 'lockOpen' | 'ring';
 
 /**
- * A food's or a Garden thing's own small picture (GF step C, Rob's note 14), the same in the Garden basket and the ice box:
+ * A food's or a Garden thing's own small picture (GF step C, note 14), the same in the Garden basket and the ice box:
  * each told from the others by its shape. Null for a thing with none (the ice box draws those from the flat page).
  */
 function thingIcon(t: SimState['objects'][number]): GardenIcon | null {

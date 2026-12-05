@@ -37,7 +37,7 @@ export interface LoadNotes {
   eased: boolean;
   /** H2a: its apple became the loaf (the full room's food comes from the bread box now). Missing means no. */
   breadForApple?: boolean;
-  /** H3: the full room was laid out in Rob's areas, and its basket became the ice box. Missing means no. */
+  /** H3: the full room was laid out in its areas, and its basket became the ice box. Missing means no. */
   house?: boolean;
 }
 
@@ -100,7 +100,7 @@ export function deserializeWithNotes(json: string): { state: SimState; notes: Lo
   if ((s.version as number) === 16) upgradeToFruit(s);
   // (Version 17, before 11/22: the cauldron as warm as its fire, the loaf as warm as the room; no commands counted yet.)
   if ((s.version as number) === 17) upgradeToWarmth(s);
-  // (Version 18, before H3: the basket becomes the ice box, the fountain's water cold, the full room in Rob's areas.)
+  // (Version 18, before H3: the basket becomes the ice box, the fountain's water cold, the full room in its areas.)
   const house = (s.version as number) === 18 && s.room === 'full';
   if ((s.version as number) === 18) upgradeToIceBox(s);
   // (Version 19, before HC: the cauldron's warmth was 0 left alone, where tepid is the middle now; some numbers retuned.)

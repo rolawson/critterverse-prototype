@@ -1,4 +1,4 @@
-// The three reaches Rob can set in edit mode (AV, 11/27): `Fan bot|wind|range`, `Fountain|lull|range`, `<Thing>|smell|range`.
+// The three reaches that can be set in edit mode (AV, 11/27): `Fan bot|wind|range`, `Fountain|lull|range`, `<Thing>|smell|range`.
 // Each is read where the game uses the number; with none set the game's own plays.
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -19,7 +19,7 @@ const full = (): SimState => createSim(1, noDeath(defaultGenome()), 'full');
 afterEach(() => setEffectOverrides({}));
 
 describe('reach keys', () => {
-  it('the keys are the names Rob sees, with limits 0 to 230', () => {
+  it('the keys are the names edit mode shows, with limits 0 to 230', () => {
     expect(rangeKey('fan', 'wind')).toBe(`${KIND_NAMES.fan}|wind|range`);
     expect(rangeKey('fountain', 'lull')).toBe('Fountain|lull|range');
     for (const k of ['Fan bot|wind|range', 'Fountain|lull|range', 'Soup|smell|range']) expect(numberLimits(k)).toEqual({ min: 0, max: 230 });

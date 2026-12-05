@@ -101,7 +101,7 @@ describe('H1, TE2 and TE5: heat is a sense, and the body drifts toward the air',
   });
 });
 
-describe('H1, TE3 (Rob\'s table): how fast each feeling climbs by itself', () => {
+describe('H1, TE3 (the table): how fast each feeling climbs by itself', () => {
   it('x1 inside the band, up to x1.5 or x0.5 at the ends, the right way round for each feeling', () => {
     const g = defaultGenome();
     for (const d of DRIVES) expect(climbTimes(g, 0.5, d)).toBe(1);
@@ -198,7 +198,7 @@ describe('H1, TE6: food carries its temperature', () => {
 });
 
 describe('H1, TE7 and TE8: the torch and the cauldron', () => {
-  it('Rob lights the torch; on the first wall spot it lights the candle; on the second, the cauldron, whose fire burns on when the torch goes (GF)', () => {
+  it('the player lights the torch; on the first wall spot it lights the candle; on the second, the cauldron, whose fire burns on when the torch goes (GF)', () => {
     const s = full();
     const torch = thing(s, 'torch');
     const candle = thing(s, 'candle');
@@ -218,7 +218,7 @@ describe('H1, TE7 and TE8: the torch and the cauldron', () => {
     expect(pot.state).toBe('lit');
     step(s, [{ type: 'move', id: torch.id, x: 40 }]);
     run(s, 2);
-    // (GF, Rob 11/29: "that fire should go out over time": it burns on by itself, burning down, `cauldronBurnSec`.)
+    // (GF: "that fire should go out over time": it burns on by itself, burning down, `cauldronBurnSec`.)
     expect(pot.state).toBe('lit');
     expect(fireLeft(s, pot)).toBeLessThan(1);
   });

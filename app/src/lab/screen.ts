@@ -38,7 +38,7 @@ const FEELING_LABEL: Record<Feeling, string> = {
 
 interface Word {
   w: string;
-  /** Where it came from: Rob, or the other critter's name. */
+  /** Where it came from: the player, or the other critter's name. */
   from: string;
 }
 
@@ -68,11 +68,11 @@ function makeMo(): Mock {
     doing: 'looking at the ball',
     because: 'it is hungry and the ball is nearest',
     words: [
-      { w: 'ball', from: 'Rob' },
-      { w: 'candle', from: 'Rob' },
-      { w: 'no', from: 'Rob' },
-      { w: 'eat', from: 'Rob' },
-      { w: 'pip', from: 'Rob' },
+      { w: 'ball', from: 'you' },
+      { w: 'candle', from: 'you' },
+      { w: 'no', from: 'you' },
+      { w: 'eat', from: 'you' },
+      { w: 'pip', from: 'you' },
       { w: 'jump', from: 'Pip' },
     ],
     affinity: 0.42,
@@ -97,10 +97,10 @@ function makePip(newborn = false): Mock {
       : [
           { w: 'ball', from: 'Mo' },
           { w: 'candle', from: 'Mo' },
-          { w: 'jump', from: 'Rob' },
-          { w: 'mo', from: 'Rob' },
-          { w: 'sleep', from: 'Rob' },
-          { w: 'soup', from: 'Rob' },
+          { w: 'jump', from: 'you' },
+          { w: 'mo', from: 'you' },
+          { w: 'sleep', from: 'you' },
+          { w: 'soup', from: 'you' },
         ],
     affinity: newborn ? 0.05 : 0.18,
     said: null,
@@ -451,9 +451,9 @@ export function mountScreen(root: HTMLElement, ctx: Ctx): void {
     const aimed = about && about.until > performance.now() && about.id === target.id;
     addLog('You', text, aimed ? `about ${target.name}` : '');
     about = null;
-    // The selected critter hears it and says it back; the word goes on its list as Rob's.
+    // The selected critter hears it and says it back; the word goes on its list as the player's.
     for (const word of text.split(/\s+/)) {
-      if (!target.words.some((w) => w.w === word)) target.words.push({ w: word, from: 'Rob' });
+      if (!target.words.some((w) => w.w === word)) target.words.push({ w: word, from: 'you' });
     }
     setTimeout(() => say(target, text), 650);
     refreshAll();

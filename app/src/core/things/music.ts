@@ -18,14 +18,14 @@ export function musicPlayedSec(s: SimState): number {
   return s.jam.log.reduce((a, b) => a + b, 0);
 }
 
-/** Has it had too much music lately? Then more of it bores and upsets it instead (Rob, 11/20). */
+/** Has it had too much music lately? Then more of it bores and upsets it instead. */
 export function tooMuchMusic(s: SimState): boolean {
   return musicPlayedSec(s) > worldGenome(s).world.jamTooMuchSec;
 }
 
 /**
  * The jambox is pressed (by the player, or the pet pushes or hits it): it plays for a minute, or, while it plays, turns
- * off (Rob, 11/20: on/off, not "start again"). Turning it off catches no eye. The overuse log has only what it played.
+ * off (on/off, not "start again"). Turning it off catches no eye. The overuse log has only what it played.
  */
 export function pressJambox(s: SimState, o: WorldObject, by: 'you' | 'it', ev: SimEvent[]): void {
   const w = worldGenome(s).world;
@@ -39,7 +39,7 @@ export function pressJambox(s: SimState, o: WorldObject, by: 'you' | 'it', ev: S
   s.jam.until = s.tick + secToTicks(w.jamSec);
   catchEye(s, o, w.musicCatch);
   ev.push({ type: 'music', tick: s.tick, on: true, by });
-  // Music coming on within earshot wakes it (thirteenth pass, Rob; earshot is its sight, the music's own range).
+  // Music coming on within earshot wakes it (thirteenth pass; earshot is its sight, the music's own range).
   eachLiving(s, ev, (me) => {
     if (me.pet.asleep && inEarshot(s, me, o)) wakeUp(s, me, ev, by === 'it' ? 'other' : 'you');
   });

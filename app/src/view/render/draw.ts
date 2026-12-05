@@ -199,7 +199,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: SimState, opt: DrawOption
       drawPill(ctx, b.wag, 'wag', hot(b.wag));
     }
   }
-  // A small card over a critter for a moment, when you tap it or it falls ill (Rob, 11/23; with two, it was always there):
+  // A small card over a critter for a moment, when you tap it or it falls ill (with two, it was always there):
   // its name and its strongest feeling, as a printed mark and a word (C1b, UI6 layout c). The selected one's is dark, and it has the ring at its feet as well (C1a, UI2). Then the Pat
   // and Scold buttons over the critter you tapped (UI3).
   shownCards.list = opt.cards?.size ? layoutCards(ctx, s, poses, opt.names ?? {}, opt.cards) : [];

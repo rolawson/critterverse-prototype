@@ -46,7 +46,7 @@ import { wlPass } from './wl.ts';
 import { facesPass } from './faces.ts';
 import { c3bPass } from './c3b.ts';
 import { c3cPass } from './c3c.ts';
-// (Rob's own effect numbers from the dashboard's edit mode: measure uses them, the tests never do.)
+// (the tuned effect numbers from the dashboard's edit mode: measure uses them, the tests never do.)
 import { companyOf, deathOf, setEffectOverrides, strangerFearPerSec } from '../src/core/overrides.ts';
 import { HARM_KEY, harmDial, harmFrom, setHarmDial } from '../src/core/harm.ts';
 
@@ -64,7 +64,7 @@ function useEffectChanges(): void {
   setHarmDial(asked ? Number(asked) : harmFrom(map));
   console.log(`Harm dial: ${Math.round(harmDial() * 100)}% of every rise lands${asked ? ' (from HARM, not the game)' : ''}.`);
   const keys = Object.keys(map).filter((k) => k !== HARM_KEY);
-  console.log(keys.length ? `Using ${keys.length} of Rob's effect change${keys.length === 1 ? '' : 's'} (effects.json): ${keys.map((k) => `${k.split('|').slice(0, 3).join(' / ')} = ${map[k]}`).join('; ')}` : "Effects: no changes (the game's own numbers).");
+  console.log(keys.length ? `Using ${keys.length} tuned effect change${keys.length === 1 ? '' : 's'} (effects.json): ${keys.map((k) => `${k.split('|').slice(0, 3).join(' / ')} = ${map[k]}`).join('; ')}` : "Effects: no changes (the game's own numbers).");
 }
 useEffectChanges();
 
@@ -1221,7 +1221,7 @@ function tenthPass(): void {
   console.log(`"sleep" (said while it is tired, pat when it curls up): learned ${SEEDS.length - sleepFailed}/${SEEDS.length}, median ${fmt(median(sleepSecs))} s`);
 }
 
-// 13. Tenth pass: the player's hand in the room. Rob's worry: it could take too much of the pet's attention.
+// 13. Tenth pass: the player's hand in the room. The worry: it could take too much of the pet's attention.
 function hand(): void {
   console.log('\n== Tenth pass: the hand (full room, newborn, nobody teaching, 30 pets, 10 minutes) ==');
   const LONELY = DRIVES.indexOf('loneliness');
@@ -1739,7 +1739,7 @@ function namingTest(): void {
 const TEACH_ON: Partial<Record<string, string>> = {};
 
 /**
- * The balance score, measured (Rob, 11/20, for the dashboard). `src/core/balance.ts` weighs each feeling from the
+ * The balance score, measured (for the dashboard). `src/core/balance.ts` weighs each feeling from the
  * numbers in the code; this is how it goes in play. 30 newborns in the full room for 20 minutes, left alone, and 30
  * with the twelfth pass's light touch (a pat every 30 s, the apple held out when it is hungry, the soup refilled 10 s
  * after it empties). For each feeling: the share of the time it was alive that the feeling was low (above
@@ -2050,7 +2050,7 @@ function c1Pass(): void {
     console.log(`a name in one go (tap the second, say "pip", pat it): it knows its name ${itself}/30, the first knows it for the other ${other}/30 (it could see the second when tapped ${couldSee}/30), both ${both}/30`);
   }
 
-  // 4. Rob's teaching time with a second critter in the room: Pat in the bar, and Pat over the moving critter.
+  // 4. The player's teaching time with a second critter in the room: Pat in the bar, and Pat over the moving critter.
   {
     const verbs = VERBS.filter((v) => !['wait', 'sleep', 'wake up', 'climb', 'descend', 'throw'].includes(v)) as VerbName[];
     const teach = (label: string, opts: { two: boolean; patWho?: number; patAimSec?: number }): void => {
@@ -2266,10 +2266,10 @@ function h1Pass(): void {
     console.log(`  the air, the torch over the cauldron: at the cauldron (244) ${air(s, 244)}, 10 steps off ${air(s, 234)}, 25 off ${air(s, 219)}, on the high shelf (322) ${air(s, 322, PIECE_DEFS.highShelf.height)}, at the candle (167) ${air(s, 167)}, the bed (14) ${air(s, 14)}`);
   }
 
-  // 2. How fast each feeling climbs by itself at each end (Rob's table), and in play: held at the cold end, the middle and
+  // 2. How fast each feeling climbs by itself at each end (the table), and in play: held at the cold end, the middle and
   // the hot end for 10 minutes, death off, a second at a time.
   {
-    console.log("how many times as fast each feeling climbs by itself (Rob's table: x1 in the middle third):");
+    console.log("how many times as fast each feeling climbs by itself (the table: x1 in the middle third):");
     for (const t of [0, 1 / 6, 1 / 3, 0.5, 2 / 3, 5 / 6, 1]) console.log(`  at ${fmt(t, 2)}: ${DRIVES.map((d) => `${FEELINGS[d]} x${fmt(climbTimes(g0, t, d), 2)}`).join(', ')}`);
     const rates = (temp: number): number[] => {
       const up = DRIVES.map(() => 0);

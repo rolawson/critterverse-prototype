@@ -1,4 +1,4 @@
-// Getting used to things, one rule (Rob, 11/21): a familiarity count per source (what it did, to what). Each repeat
+// Getting used to things, one rule: a familiarity count per source (what it did, to what). Each repeat
 // counts 75% of the last; the count is forgotten by half about every 90 s. Fun and frights wear thin; needs and company
 // don't. It replaces the jack's, the squeak's and the glimmer's own rules.
 
@@ -114,7 +114,7 @@ function cases(g: Genome, which: (d: DriveName, v: number) => boolean): { kind: 
   return out;
 }
 
-describe('getting used to things, one rule (Rob, 11/21)', () => {
+describe('getting used to things, one rule', () => {
   it('the rule: 100%, 75%, 56%, 42%, 32%; half forgotten every 90 s; fun and frights wear thin, needs and company never', () => {
     const g = defaultGenome();
     expect([0, 1, 2, 3, 4].map((n) => Math.round(freshness(g, n) * 100))).toEqual([100, 75, 56, 42, 32]);

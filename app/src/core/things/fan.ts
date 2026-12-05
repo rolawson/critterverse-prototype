@@ -1,8 +1,8 @@
-// The fan bot (H3, 11/22; Rob's TE11). An orb with two propellers that hangs in the air (its own level, `AIR`), out of
+// The fan bot (H3, 11/22; TE11). An orb with two propellers that hangs in the air (its own level, `AIR`), out of
 // every critter's reach. Its button cycles it off, on (turning where it hangs) and flying (turning, and going slowly to
 // the end of the room and back). Turning, it cools the air below it (its senses' heat, with a negative strength: a body
 // under it drifts cooler, a feverish one faster) and blows out a lit candle, the lit torch or the cauldron's fire it comes
-// over (the cauldron's since GF, Rob 11/29: "the fire can be doused by water or air"; fire.ts). Rob can drag it anywhere along the room; it stays in the air.
+// over (the cauldron's since GF: "the fire can be doused by water or air"; fire.ts). The player can drag it anywhere along the room; it stays in the air.
 
 import { apart } from '../place.ts';
 import { rangeOf } from '../overrides.ts';

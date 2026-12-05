@@ -1,6 +1,6 @@
 ## WG: Wag backs it off (11/24, merged into main 11/24)
 
-Rob, 11/24: "wagging didn't seem to do much when i tapped the cauldron. the critters literally gathered as close to the cauldron as they could and kept touching it." Then "Yes, back away", and "Only the tuned one".
+11/24: "wagging didn't seem to do much when i tapped the cauldron. the critters literally gathered as close to the cauldron as they could and kept touching it." Then "Yes, back away", and "Only the tuned one".
 
 **What was wrong:** Wag worked, but weakly. It taught the tuned critter not to touch the thing, for that look of it only (the lit pot and the cold pot are two lessons). One Wag held touching back by 0.08, 0.04 a minute later, against 0.22 of noise in every choice. Nothing in it said "move off", and a Snap's "come" went on after it. Caution didn't help: a Wag raised neither scared nor sore.
 
@@ -24,11 +24,11 @@ Rob, 11/24: "wagging didn't seem to do much when i tapped the cauldron. the crit
 | ... touches a minute | 0.40 | 0.28 |
 | Six Wags, 10 s apart: near it, by quarter minute | 35, 14, 8, 9% | 9, 1, 0, 4% |
 | ... touches a minute | 0.27 | 0.10 |
-| Rob's save (hungry 0.64, soup 3 steps from the pot), one Wag: near in 6 s; 15 s | 41%; 49% | 19%; 41% |
+| My save (hungry 0.64, soup 3 steps from the pot), one Wag: near in 6 s; 15 s | 41%; 49% | 19%; 41% |
 | ... six Wags, by quarter minute | 48, 32, 21, 32% | 20, 13, 5, 27% |
 
-Nothing done, the newborn touches the pot 0.49 times a minute; tapped and not wagged at, 0.75. The other critter is unchanged (it stays near 23 to 27% of the time), as Rob chose. In Rob's save it comes back for the soup beside the pot after the 6 s. 20 s or 40 s in all made almost no difference there. Six Wags hold "leave" back by 0.013 (touching by 0.22), so the lesson doesn't teach it to stay.
+Nothing done, the newborn touches the pot 0.49 times a minute; tapped and not wagged at, 0.75. The other critter is unchanged (it stays near 23 to 27% of the time), as I chose. In my save it comes back for the soup beside the pot after the 6 s. 20 s or 40 s in all made almost no difference there. Six Wags hold "leave" back by 0.013 (touching by 0.22), so the lesson doesn't teach it to stay.
 
-**For Rob to call:** 40 s (`genome.ts`, `caution.toldSec`; 0: off); the sign on the scared bar when it isn't scared.
+**For me to call:** 40 s (`genome.ts`, `caution.toldSec`; 0: off); the sign on the scared bar when it isn't scared.
 
 **Checked:** in the running game at phone size, a newborn at the plant, Wag tapped: it walked off, "cautious, 40 seconds left" on the scared bar with the solid sign. **Not seen:** a real phone, and the outlined sign after a Wag (the same drawing as CN's). New tests: 8 in `caution.test.ts`. A critter that is never wagged at plays exactly as before.

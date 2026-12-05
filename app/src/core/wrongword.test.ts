@@ -1,4 +1,4 @@
-// Fixing a wrong word (pass 15, Rob, 11/20: let it play out, make it easy to spot, let the player fix it with pat and
+// Fixing a wrong word (pass 15: let it play out, make it easy to spot, let the player fix it with pat and
 // scold; the game never corrects it on its own). A scolding right after it acts on a word it knows weakens that word's
 // link to what it did, less than for a word it is still learning, and puts the word in doubt: heard again, it tilts its
 // head, asks, and waits for a yes or a no, so a pat for the right thing moves the meaning over.

@@ -1,4 +1,4 @@
-// TE (Rob, 11/23): "hot water can be made into very medicinal tea". A leaf, fruit or flower put down at hot water is used up
+// TE: "hot water can be made into very medicinal tea". A leaf, fruit or flower put down at hot water is used up
 // with it and makes tea, the best remedy for soreness; cold tea soothes soreness a little less, upset and boredom more.
 
 import { describe, expect, it } from 'vitest';

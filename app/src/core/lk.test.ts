@@ -1,4 +1,4 @@
-// LK (Rob, 11/25): affinity, liking that is earned, and what it does. Liking comes from what happens between them; the
+// LK: affinity, liking that is earned, and what it does. Liking comes from what happens between them; the
 // other catches its eye less as it gets to know it; company wears thin and then tires it; one it doesn't like it walks
 // away from, pushes only when upset, swats only when very upset; jealous when the other takes what it was going for;
 // upset comes with sore and scared, and with a let-down; bodies ease apart.

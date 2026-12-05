@@ -1,4 +1,4 @@
-// The plant's fruit (H2b, 11/21; Rob's TE14, on HQ's defaults; the numbers are the genome's `world.fruit*`). After the
+// The plant's fruit (H2b, 11/21; TE14, on HQ's defaults; the numbers are the genome's `world.fruit*`). After the
 // flower, the plant grows a fruit, then a second; one falls, then the other, and the flower goes; then it is a bud again
 // and flowers again (HQ's default for "after stage 9"). A fallen fruit is ripe for a while, then overripe (wrinkled, dark,
 // smelly: a different sight to the critter, so it can learn "no" for it), then gone. Things come from somewhere (X3):
@@ -17,7 +17,7 @@ import { catchEye } from '../sight.ts';
 import { agesNow, inIcebox } from './icebox.ts';
 
 /**
- * Does the plant grow right now? Rob: only by day. There is no day and night until D1, so for now it is always day.
+ * Does the plant grow right now? Only by day. There is no day and night until D1, so for now it is always day.
  * (D1: read the time of day here; the plant's growing and fruiting both wait on it.)
  */
 export function growsNow(s: SimState): boolean {

@@ -83,7 +83,7 @@ export function hintFor(t: Thinking): string {
   if (level('tiredness') >= (t.ill ? 0.5 : 0.75) && !(t.doing === 'rest' || t.doing === 'sleep')) {
     const sleep = wordFor('verb', 'sleep') ?? wordFor('verb', 'rest');
     const bed = wordFor('noun', 'bed');
-    // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet. Say what is keeping it off the bed.)
+    // (by itself it only goes to sleep somewhere dark and quiet. Say what is keeping it off the bed.)
     if (t.bedKeptAwakeBy) {
       const [reason, fix] = keptAwake(t.bedKeptAwakeBy);
       const tell = sleep ? `tell it *${sleep}${bed ? ` ${bed}` : ''}*` : 'teach it a word for sleeping';
@@ -145,7 +145,7 @@ const REMEDY: Record<string, string> = {
 };
 
 /**
- * What to do about a feeling. For tiredness, when something keeps it from going to sleep on the bed by itself (Rob,
+ * What to do about a feeling. For tiredness, when something keeps it from going to sleep on the bed by itself (
  * 11/20: it only sleeps by itself somewhere dark and quiet), name it and say how to fix it.
  */
 function remedy(t: Thinking, drive: string, sleepWord: string | null): string {
@@ -176,7 +176,7 @@ const capFirst = (text: string): string => text.replace(/^(\*?)(.)/, (_, star: s
 
 /**
  * One step of a hint: an icon, a picture, a word of the player's own, a feeling's label (feelings keep their English), or a
- * button: `say` says the words, `press` is Pat or Scold (Rob, 11/23: words below the box looked like buttons and weren't).
+ * button: `say` says the words, `press` is Pat or Scold (words below the box looked like buttons and weren't).
  */
 export type HintItem = { icon: IconName } | { pic: PicRef } | { word: string } | { label: string } | { say: string } | { press: 'pat' | 'scold' };
 

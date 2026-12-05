@@ -1,6 +1,6 @@
 ## Fifteenth pass: fixing a wrong word, praise and scold words (overnight 11/21)
 
-Built on branch `claude/pass-15-7d26d9` (cut from main at `dfd5f80`) and merged into main on 11/21 (`a6e4f41`), at Rob's ask to finish passes 13 to 15 that night. The plan is `NEXT-PASS.md`, "when a critter learns the wrong word" and "praise and scold words". Rob was asleep, so every open choice took the plan's default, and the calls are listed below.
+Built on branch `claude/pass-15-7d26d9` (cut from main at `dfd5f80`) and merged into main on 11/21 (`a6e4f41`), at my ask to finish passes 13 to 15 that night. The plan is `NEXT-PASS.md`, "when a critter learns the wrong word" and "praise and scold words". I was asleep, so every open choice took the plan's default, and the calls are listed below.
 
 ### Try it (about 5 minutes)
 
@@ -19,7 +19,7 @@ Built on branch `claude/pass-15-7d26d9` (cut from main at `dfd5f80`) and merged 
 - **A new card, "How it learns words"**, under the thing cards, shows every number of both parts.
 - **A wrong word never kills it by itself**: its urge to bite when hungry and feeding by hand still feed it (measured below).
 
-**Part 2: praise and scold words** (`2582e00`). Rob's call (11/21): they are its words for its two cries.
+**Part 2: praise and scold words** (`2582e00`). My call (11/21): they are its words for its two cries.
 - **Teaching:** say a word within 6 s of a cry (`yelpWordWindowSec`), with no pat. Each time counts as 47% of a pat's yes (`cryPairShare`), so it knows the word after 3. The pat route still works, now in one go (was two).
 - **Hearing it later brings back a little of the feeling:** reward 0.2 for its praise word (`praiseWordReward`, about half a pat's), punishment 0.25 for its scold word (`scoldWordPunishment`), times the word's pull. No feeling changes: loneliness, fear and tiredness still need your hand.
 - **It answers like the buttons** for a word already on its mind: "good" means yes, "no" means no. Only a word from before the sentence: in "jump good", "good" doesn't answer "jump". "no" also fixes a known word it just carried out, as the Scold does in part 1.
@@ -28,9 +28,9 @@ Built on branch `claude/pass-15-7d26d9` (cut from main at `dfd5f80`) and merged 
 - **It says them too:** "no!" when hurt, "good!" when delighted, as for any cry word.
 - **Save version 13**; a version 12 save loads (tested). `completeGenome` fills the new numbers. All 14 numbers are in the genome and on the "How it learns words" card.
 
-### Calls I made (Rob was asleep)
+### Calls made while I was asleep
 
-1. **A spoken "no" (Rob's open call): the plan's default.** "no" scolds only once it is its word for its hurt cry, taught by saying it after the yelp three times. Then, said while it does something, it works like a small Scold: punishment 0.25 for what it is doing, "no" to a word on its mind, and the wrong-word fix. Before that, "no" is an ordinary word, as in What feels off 23. Why: the critter knows no English (Rob's rule), and leaving the feelings alone keeps the Scold button the stronger tool.
+1. **A spoken "no" (my open call): the plan's default.** "no" scolds only once it is its word for its hurt cry, taught by saying it after the yelp three times. Then, said while it does something, it works like a small Scold: punishment 0.25 for what it is doing, "no" to a word on its mind, and the wrong-word fix. Before that, "no" is an ordinary word, as in What feels off 23. Why: the critter knows no English (my rule), and leaving the feelings alone keeps the Scold button the stronger tool.
 2. **Pairing counts 47% of a pat, not "about a third".** A third took 4 or 5 pairings; the target was 3.
 3. **A word in doubt learns no feelings.** Without this, 5 of 30 wrong "eat"s drifted to meaning "upset", because scolding upsets it.
 4. **Right after a cry, a word mostly about the cry waits only a moment for a pat** (`feelHoldSec`), instead of 20 s of guessing. Otherwise the next Scold landed as an answer to the word, and the next cry never came.

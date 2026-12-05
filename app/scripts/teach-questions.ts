@@ -1,4 +1,4 @@
-// Scratch experiments for Rob's teaching questions (11/22). Run: node scripts/teach-questions.ts
+// Scratch experiments for the teaching questions. Run: node scripts/teach-questions.ts
 import { defaultGenome } from '../src/core/genome.ts';
 import { meaningOf } from '../src/core/language.ts';
 import { createSim, run, step } from '../src/core/sim.ts';

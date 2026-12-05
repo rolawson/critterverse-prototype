@@ -20,7 +20,7 @@ import { rangeOf } from './overrides.ts';
 import { SOUP_SMELL_REACH } from './reach.ts';
 import { wokenCranky } from './wanting.ts';
 
-/** A pat while it sleeps: one doesn't wake it, a few in quick succession do (thirteenth pass, Rob). */
+/** A pat while it sleeps: one doesn't wake it, a few in quick succession do (thirteenth pass). */
 export function patWhileAsleep(s: SimState, me: Critter, ev: SimEvent[]): void {
   const b = me.genome.body;
   const since = s.tick - secToTicks(b.patWakeWindowSec);
@@ -30,7 +30,7 @@ export function patWhileAsleep(s: SimState, me: Critter, ev: SimEvent[]): void {
 }
 
 /**
- * Would it go to sleep here by itself (Rob, 11/20)? Not close to a lit candle (SL: `candleWakesWithin`), not
+ * Would it go to sleep here by itself? Not close to a lit candle (SL: `candleWakesWithin`), not
  * within the lit torch's light or the lava lamp's while it is on, not near the jambox while it plays, and not near a window. (Told "sleep", it sleeps anywhere: see `canDo`.)
  */
 export function quietForSleep(s: SimState, me: Critter, at: Spot | number): boolean {
@@ -58,7 +58,7 @@ export function whyNoSleep(s: SimState, me: Critter, atSpot: Spot | number): Kin
 }
 
 /**
- * Is this spot within a sound that lulls it (H3, Rob 11/22: near the fountain it sleeps more easily)? Along the room, as
+ * Is this spot within a sound that lulls it (H3: near the fountain it sleeps more easily)? Along the room, as
  * a sound that keeps it awake is.
  */
 export function lulledAt(s: SimState, me: Critter, atSpot: Spot | number): boolean {
@@ -93,13 +93,13 @@ export function lulled(perSec: DriveChanges, times: number): DriveChanges {
   return times !== 1 && (perSec.tiredness ?? 0) < 0 ? { ...perSec, tiredness: (perSec.tiredness ?? 0) * times } : perSec;
 }
 
-/** What the fountain's sound gives a sleeper a second (SL, Rob 11/23: "sleeping by fountain should reduce tiredness and upset faster"). */
+/** What the fountain's sound gives a sleeper a second (SL: "sleeping by fountain should reduce tiredness and upset faster"). */
 export function lullCalm(s: SimState, me: Critter): DriveChanges | undefined {
   const calm = me.genome.world.lullCalmPerSec;
   return calm > 0 && lulledAt(s, me, me.pet) ? { distress: -calm } : undefined;
 }
 
-/** A fright wakes it up (thirteenth pass, Rob): tiredness falls by as much as fear rose, quietly (no reward). */
+/** A fright wakes it up (thirteenth pass): tiredness falls by as much as fear rose, quietly (no reward). */
 export function frightWakes(me: Critter, rise: number): void {
   if (rise > 0) driftDrive(me, TIREDNESS, -rise * me.genome.world.frightWakes);
 }
@@ -139,7 +139,7 @@ export function wakeUp(s: SimState, me: Critter, ev: SimEvent[], by: 'itself' | 
   beginAction(s, me, ev);
 }
 
-/** Too hungry to sleep: asleep, it wakes; awake, it won't go to sleep by itself (Rob, 11/21). */
+/** Too hungry to sleep: asleep, it wakes; awake, it won't go to sleep by itself. */
 export function tooHungryToSleep(me: Critter): boolean {
   const above = me.genome.body.hungerWakesAbove;
   return above > 0 && me.chem.drives[DRIVES.indexOf('hunger')] > above;

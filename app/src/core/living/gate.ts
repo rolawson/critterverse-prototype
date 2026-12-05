@@ -1,6 +1,6 @@
 // The gate in the Hearth's fence (GF, research/gf-garden-finish.md section 5): open, shut or locked, saved as the gate
 // thing's state, open to start with. Open, the fence's gap is a gap (fences.ts `fencesOf`); shut or locked, nobody
-// crosses, critters and shuffle bugs alike (bugs no longer climb the fence: Rob, 11/29, "Gate should block shufflebugs
+// crosses, critters and shuffle bugs alike (bugs no longer climb the fence: "Gate should block shufflebugs
 // from climbing over"). You open, shut, lock and unlock it with its two picture buttons; a critter at a shut gate can
 // push it open (classes.ts 'shut gate', learned as it learns any push), but a locked one's latch is up out of its reach.
 

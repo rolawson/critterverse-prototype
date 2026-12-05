@@ -1,4 +1,4 @@
-// Sound board (SN): try the game's sounds, compare versions, keep the ones Rob likes.
+// Sound board (SN): try the game's sounds, compare versions, keep the ones you like.
 // Built from CATALOG, so a sound added to the engine shows up here by itself.
 
 import {

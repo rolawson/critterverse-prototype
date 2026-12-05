@@ -21,7 +21,7 @@ function holdStill(s: SimState, sec: number): void {
   s.critters[0].brain.redecideAt = s.tick + ticks(sec);
 }
 
-describe('the jambox is an on/off button (Rob, 11/20)', () => {
+describe('the jambox is an on/off button', () => {
   it('a press by you while it plays turns it off, and it is not started again', () => {
     const s = createSim(1, undefined, 'full');
     const box = thing(s, 'jambox');

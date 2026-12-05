@@ -1,4 +1,4 @@
-// The Sound fold's list of sounds heard lately (pass SQb; Rob, 11/28: "some of the sounds are annoying already. whats the
+// The Sound fold's list of sounds heard lately (pass SQb: "some of the sounds are annoying already. whats the
 // best way to adjust them over time?", and "Shared, like the dial"). One row for each sound heard in the last five minutes,
 // newest first, then any other sound that has a tweak: the thing's own picture, how many times it was heard, how quiet and
 // how seldom it is now, and four buttons: quieter, less often, off, and back to as made. The rules are sound/tweaks.ts; where

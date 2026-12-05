@@ -384,7 +384,7 @@ function voicePart(): void {
 }
 
 /**
- * "no candle" (Rob: "no" and a thing aims at the thing). Full room, jack taken out, death off, the candle unlit, as in
+ * "no candle" ("no" and a thing aims at the thing). Full room, jack taken out, death off, the candle unlit, as in
  * section 6's burn measure. The pet first learns "candle" (point, say, pat) and "no" (by pairing). Then 10 minutes in
  * which, each time it touches the candle, the player says "no candle" (or presses Scold, or says plain "no") a second
  * later. Against a pet taught the same and never told.

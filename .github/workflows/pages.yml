@@ -1,8 +1,8 @@
 name: Play link (GitHub Pages)
 
 # Builds app/ and publishes app/dist as the play link.
-# Written 11/20 and not yet run. It does nothing until Rob (1) pushes the repo to GitHub and
-# (2) turns Pages on: Settings, Pages, Source: "GitHub Actions". Nothing is published before that.
+# It runs on every push to main, and by hand from the Actions tab, and publishes to GitHub Pages
+# (Settings, Pages, Source: "GitHub Actions").
 # The build uses base './' (app/vite.config.ts), so it works from the project's sub-path,
 # e.g. https://<user>.github.io/<repo>/.
 

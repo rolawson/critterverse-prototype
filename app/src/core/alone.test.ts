@@ -1,4 +1,4 @@
-// Section 1's levers (Rob, 11/21: "the hunger/loneliness levers make sense to me"): a hungry pet wakes up, and a little
+// Section 1's levers ("the hunger/loneliness levers make sense to me"): a hungry pet wakes up, and a little
 // company it can find alone (a cuddle with the doll, the grown plant).
 
 import { describe, expect, it } from 'vitest';
@@ -27,7 +27,7 @@ function asleepOnBed(s: SimState): void {
   s.critters[0].chem.drives[D('tiredness')] = 0.7;
 }
 
-describe('a hungry pet wakes up (Rob, 11/21)', () => {
+describe('a hungry pet wakes up', () => {
   it('asleep, it wakes once hunger passes the line, and not before', () => {
     const g = defaultGenome();
     const s = createSim(2, g, 'full');
@@ -60,7 +60,7 @@ describe('a hungry pet wakes up (Rob, 11/21)', () => {
   });
 });
 
-describe('a little company it can find alone (Rob, 11/21)', () => {
+describe('a little company it can find alone', () => {
   it('a cuddle with the doll eases loneliness, once it has heard it squeak; the grown plant more than before', () => {
     const g = defaultGenome();
     const s = createSim(3, g, 'full');

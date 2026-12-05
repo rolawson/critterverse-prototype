@@ -1,4 +1,4 @@
-// How balanced each feeling is (Rob, 11/20, for the dashboard). A read of the numbers in the code, not of play:
+// How balanced each feeling is (for the dashboard). A read of the numbers in the code, not of play:
 // how a critter actually fares is measured by `npm run measure`.
 //
 // For each feeling this lists everything that can raise it and everything that can ease it, with the size of each,
@@ -18,7 +18,7 @@
 //
 // You (pats, scolds, your voice, your hand) are listed but not counted: the score is for a critter on its own.
 //
-// How often it comes round (Rob, 11/20: Lonely read "easy" but died alone). The build-up never stops, so each source
+// How often it comes round (Lonely read "easy" but died alone). The build-up never stops, so each source
 // counts for as often as it can happen in a minute on its own, at most once:
 //   - a sleep comes round once it is tired enough again: from waking to sleepy at its own build-up, plus the sleep
 //     (about 10 minutes), and it sleeps in one place at a time, so only its best sleep counts for each feeling;
@@ -31,7 +31,7 @@
 // The score is the smaller side as a share of the bigger, 0 to 100: 100 is even, 50 is one side twice the other.
 // From 80 it reads "about even"; from 50 "a little" easy or hard; below 50, "too" easy or hard.
 //
-// Each feeling that isn't even gets one suggested fix (Rob, 11/20): the one number that evens it with the smallest
+// Each feeling that isn't even gets one suggested fix: the one number that evens it with the smallest
 // change, raised or lowered, aiming for a score of 85. A fix is kept to 3× or a third; when no single number gets
 // there within that, it says so and gives the nearest.
 
@@ -76,7 +76,7 @@ const HT_SOURCES = new Set(HT_KINDS.map((k) => KIND_NAMES[k]));
 
 /**
  * The kinds the score counts: every thing in the room, and your hand. Not the other critter (C1a): it is there only once
- * Rob brings in a second, and the score is of one critter's room until a pass measures two together (`npm run measure --
+ * the player brings in a second, and the score is of one critter's room until a pass measures two together (`npm run measure --
  * c1` has the pair's numbers). (H2a: the full room's things, so not the apple: the loaf took its place there, and the
  * apple is only in the classic room the tests use.)
  */
@@ -109,7 +109,7 @@ export interface FeelingEffect {
   often: number;
   /** Why it comes round less than once a minute, or isn't counted. Empty when it's once a minute. */
   oftenWhy: string;
-  /** The effect page's key for this row, when it is an affordance number Rob can change (overrides.ts). */
+  /** The effect page's key for this row, when it is an affordance number the dashboard can change (overrides.ts). */
   key?: string;
   /** The number as the affordance gives it, before the getting-used-to wear, in the unit of `field`. */
   given?: number;
@@ -189,7 +189,7 @@ interface Extra {
   /** It empties and needs you to refill it, as the urn's own row does (H2b: the water's cold and warm rows). */
   empties?: boolean;
   /**
-   * It is an action's own variant by warmth (things/affordance.ts), under this note: Rob can change its numbers as he can
+   * It is an action's own variant by warmth (things/affordance.ts), under this note: its numbers can be changed as
    * an action's. `sleepy` is the feeling that is its sleepiness.
    */
   variant?: { note: string; sleepy?: DriveName };
@@ -249,7 +249,7 @@ const EXTRAS: Extra[] = [
     who: 'thing', kind: 'warb', how: 'heard the warb sing', per: 'go', changes: () => ({ loneliness: SONG.eases.loneliness, boredom: SONG.eases.boredom }),
     when: () => `a warb sings about every ${SONG.everySec} s: heard within ${SONG.reach}, the less the farther off`, worn: true,
   },
-  // GH (Rob, 11/29): a pour of the watering can on it eases its fear and upset, as a pat does (living/can.ts `pourCalm`).
+  // GH: a pour of the watering can on it eases its fear and upset, as a pat does (living/can.ts `pourCalm`).
   {
     who: 'thing', kind: 'can', how: 'poured on it', per: 'go', changes: (g) => ({ fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief }),
     when: () => 'a pour of the full can on it, by you or another critter; it cools it too',
@@ -331,7 +331,7 @@ const EXTRAS: Extra[] = [
     changes: (g) => Object.fromEntries(DRIVES.map((d) => [d, (g.sick.fever.climbs[d] - 1) * driftOf(d, g.chem.drives[d].driftPerSec)])) as DriveChanges,
     when: (g) => `for about ${Math.round(g.sick.fever.lastsSec / 60)} min (${g.sick.fever.restTimes} times as fast while it rests); its body warms ${g.sick.fever.warmShare} of the way to hot too`,
   },
-  // H1, TE3: how hot or cold it is speeds or slows how fast each feeling climbs by itself (Rob's table). It changes how
+  // H1, TE3: how hot or cold it is speeds or slows how fast each feeling climbs by itself (the table). It changes how
   // fast the feelings build up, rather than doing anything itself: listed, not counted. At the hot end; the cold end is
   // the other way round.
   {
@@ -376,7 +376,7 @@ const EXTRAS: Extra[] = [
     lastsSec: (g) => g.body.actSeconds.sleep, changes: (g) => ({ tiredness: g.world.sleepBedPerSec * (1 - g.world.candleSleepShare) }),
     when: (g) => `within ${g.world.candleWakesWithin} steps: ${Math.round(g.world.candleSleepShare * 100)}% of the rate (here, a sleep on the bed); farther in its light, ${g.body.lullSleepTimes} times the rate`,
   },
-  // Disappointment (Rob, 11/21; it took over the let-down): an action that paid before pays nothing now. Sized by what
+  // Disappointment (it took over the let-down): an action that paid before pays nothing now. Sized by what
   // it expected; shown with a bounce on the bed that pays nothing. As upset only if the genome says so: by default it is a
   // lesson that changes no feeling (like a yuck's), so it counts for nothing here.
   {
@@ -387,14 +387,14 @@ const EXTRAS: Extra[] = [
     },
     when: (g) => `only once it has come to expect something of it (at least ${g.mind.disappointAbove}); ${g.mind.disappointUpset > 0 ? 'as upset' : 'a lesson only, no feeling'}`,
   },
-  // LK (Rob, 11/25): upset comes with sore and scared. Every rise in either raises upset by a share of it, quietly. It
+  // LK: upset comes with sore and scared. Every rise in either raises upset by a share of it, quietly. It
   // changes how much each hurt and fright upsets it rather than coming round by itself: listed, not counted.
   {
     who: 'body', how: 'a rise in sore or scared: upset rises with it', per: 'go', modifier: true, quiet: ['distress'],
     changes: (g) => ({ distress: g.chem.upsetWithHurt }),
     when: (g) => `upset rises ${Math.round(g.chem.upsetWithHurt * 100)}% of whatever sore or scared rose (a hurt, a fright, sore climbing by itself, a stranger close by)`,
   },
-  // FR (Rob, 11/29): upset from wanting (wanting.ts), quietly. A need that shows comes round by itself, so it counts, like
+  // FR: upset from wanting (wanting.ts), quietly. A need that shows comes round by itself, so it counts, like
   // a low state's drift, at the top of its rate; a try that fails and being woken hang on what happens: listed, not counted.
   {
     who: 'body', how: 'hungry for a while: a need that shows makes it cranky', per: 'second', quiet: ['distress'],
@@ -416,13 +416,13 @@ const EXTRAS: Extra[] = [
     changes: (g) => ({ distress: g.chem.wokenUpset }),
     when: (g) => `${g.chem.wokenUpset} times how tired it still is; not when it wakes by itself`,
   },
-  // The fountain's sound lulls it (H3, Rob 11/22): a sleep near it eases tiredness faster, and is that much shorter.
+  // The fountain's sound lulls it (H3): a sleep near it eases tiredness faster, and is that much shorter.
   {
     who: 'thing', kind: 'fountain', how: 'sleeping near the fountain: tiredness eases faster', per: 'second', modifier: true,
     lastsSec: (g) => g.body.actSeconds.sleep, changes: (g) => ({ tiredness: -g.world.sleepBedPerSec * (g.body.lullSleepTimes - 1) }),
     when: (g) => `within ${rangeOf('fountain', 'lull', g.world.fountainLullRange)} steps: ${g.body.lullSleepTimes} times the rate, and it can go to sleep there at ${Math.round(g.body.lullSleepShare * 100)}% of the tiredness it needs elsewhere (here, a sleep on the bed, which is 18 steps from the fountain)`,
   },
-  // (SL, Rob 11/23: and upset.)
+  // (SL: and upset.)
   {
     who: 'thing', kind: 'fountain', how: 'slept by the fountain', per: 'second', lastsSec: (g) => g.body.actSeconds.sleep, sleep: true,
     changes: (g) => ({ distress: -g.world.lullCalmPerSec }), when: (g) => `within ${rangeOf('fountain', 'lull', g.world.fountainLullRange)} steps, on top of what the sleep itself eases`,
@@ -461,7 +461,7 @@ const EXTRAS: Extra[] = [
     who: 'thing', kind: 'urn', how: 'put down by the plant: a glimmer (it waters it)', per: 'go', changes: (g) => ({ boredom: -g.world.glimmerPay }),
     when: () => 'only when it put it there, with water in it, and the plant wasn’t already watered', worn: true,
   },
-  // (Getting about is effort, through the body's one converter: Rob, 11/21. Each action's own effort is in part 3 below.)
+  // (Getting about is effort, through the body's one converter. Each action's own effort is in part 3 below.)
   { who: 'body', how: 'walking', per: 'second', changes: (g) => exertion(g, g.body.walkEffortPerUnit * g.body.walkSpeed), quiet: ['tiredness', 'hunger'] },
   {
     who: 'body', how: 'carrying something about', per: 'second', changes: (g) => exertion(g, g.body.carryEffortPerUnit * g.body.walkSpeed * g.body.carrySpeed),
@@ -474,7 +474,7 @@ const EXTRAS: Extra[] = [
     when: (g) => `within ${g.world.fountainSoundRange} steps, awake; less as it gets used to it (one more go every ${g.world.fountainUsedEverySec} s it hears it)`,
   },
   { who: 'you', how: 'seeing your hand', per: 'second', changes: (g) => ({ loneliness: -g.world.handSeePerSec, fear: -g.world.handSeePerSec }), floors: (g) => ({ loneliness: g.world.handComfortAbove }) },
-  // (BT, Rob 11/23: a pat soothes sore, lonely, bored, scared and upset, no longer tired; your voice, said to it, lonely,
+  // (BT: a pat soothes sore, lonely, bored, scared and upset, no longer tired; your voice, said to it, lonely,
   // bored, tired, scared and upset, never sore; a scolding eases tired. Each no lower than the teaching floor but
   // loneliness.)
   {
@@ -482,7 +482,7 @@ const EXTRAS: Extra[] = [
     changes: (g) => ({ loneliness: -g.chem.patLonelinessRelief, tiredness: -g.chem.patTirednessRelief, fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief, pain: -g.chem.patSoreRelief, boredom: -g.chem.patBoredomRelief }),
     quiet: ['tiredness', 'fear', 'distress', 'pain', 'boredom'], floors: (g) => soothedFloors(g),
   },
-  // (C3b, Rob 11/28: catching a feeling from the other's face, comforting and giving. Only with two critters in the room,
+  // (C3b: catching a feeling from the other's face, comforting and giving. Only with two critters in the room,
   // which the score doesn't count yet, so these are listed, not counted.)
   ...c3bExtras(),
   { who: 'you', how: 'a scolding', per: 'go', changes: (g) => ({ distress: g.chem.scoldDistress, tiredness: -g.chem.scoldTirednessRelief }), quiet: ['tiredness'], floors: (g) => soothedFloors(g) },
@@ -516,7 +516,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
     for (const d of DRIVES) {
       const given = changes[d];
       if (typeof given !== 'number' || given === 0) continue;
-      // (Fun and frights wear thin with repeats, Rob 11/21: counted as worn as they'd be coming round once a minute.)
+      // (Fun and frights wear thin with repeats: counted as worn as they'd be coming round once a minute.)
       const worn = often.worn && wears(g, d, given);
       // (NP: a thing that wears thin more slowly, the trampoline, says so.)
       const wornTo = often.wears !== undefined && often.wears !== 1 ? wornAtPace(g, 60, often.wears) : WORN;
@@ -601,7 +601,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
     if (a.sleepy) add('body', 'Its own body', a.note, { tiredness: a.sleepy }, 'go', 0, ['tiredness'], '', undefined, { ...often, field: 'sleepy' });
     add('body', 'Its own body', a.note, a.drifts, 'second', length, DRIVES, '', undefined, { ...often, field: 'drifts' });
   }
-  // What each action takes out of it, by its effort row (Rob, 11/21). One source between them, the way exercise was: it
+  // What each action takes out of it, by its effort row. One source between them, the way exercise was: it
   // does one thing at a time, so the strongest counts.
   for (const verb of VERBS) {
     const effort = effortOf(g, verb);
@@ -619,7 +619,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
       const raw = x.changes(g);
       for (const r of out.slice(before)) if (typeof raw[r.feeling] === 'number') Object.assign(r, { field: 'drives', given: raw[r.feeling] });
     }
-    // What Rob can change under a key (overrides.ts's NEARBY): the game's number as its genome gives it, before any wear.
+    // What can be changed under a key (overrides.ts's NEARBY): the game's number as its genome gives it, before any wear.
     if (isNearby(source, how)) {
       const raw = x.changes(g);
       for (const r of out.slice(before)) if (typeof raw[r.feeling] === 'number') Object.assign(r, { field: 'nearby', given: raw[r.feeling] });
@@ -670,7 +670,7 @@ export function feelingEffects(g: Genome = defaultGenome()): FeelingEffect[] {
 
 /**
  * Minutes between sleeps: from waking to sleepy, plus a sleep of middling length. Since the thirteenth pass it gets
- * tired as a busy critter does (Rob: getting about tires it): by itself, plus walking half the time and a jump a minute.
+ * tired as a busy critter does (getting about tires it): by itself, plus walking half the time and a jump a minute.
  */
 export function sleepCycleMin(g: Genome = defaultGenome()): number {
   const t = g.chem.drives.tiredness;
@@ -715,7 +715,7 @@ function buildLine(g: Genome, d: DriveName, pace: number): { curve: number[]; bu
 /** One row per feeling: the two sides, the score, and the strongest of each. */
 export function feelingBalance(g: Genome = defaultGenome(), given: FeelingEffect[] = feelingEffects(g)): FeelingBalance[] {
   // The harm dial (harm.ts) scales every rise, so the score, the totals and the build-up are what lands. The rows of
-  // `feelingEffects`, and the one number a card names, stay the game's own: the ones Rob edits.
+  // `feelingEffects`, and the one number a card names, stay the game's own: the ones edit mode changes.
   const dial = harmDial();
   const effects = dial === 1 ? given : given.map((e) => (e.dose > 0 ? { ...e, dose: round(e.dose * dial), amount: round(e.amount * dial) } : e));
   return DRIVES.map((d) => {
@@ -767,7 +767,7 @@ function fixFor(natural: number, up: FeelingEffect[], down: FeelingEffect[], rai
   // `size`: what it counts for in a minute; `shown`: one go, as the dashboard lists it (the same change in ×).
   type Lever = { label: string; size: number; shown: number; raises: boolean; natural: boolean };
   const levers: Lever[] = [
-    // (A raise is shown as the game's own number, the one Rob edits, not what the dial lets land.)
+    // (A raise is shown as the game's own number, the one edit mode changes, not what the dial lets land.)
     ...up.map((e) => ({ label: what(e), size: e.dose * e.often, shown: e.dose / harmDial(), raises: true, natural: false })),
     ...down.map((e) => ({ label: what(e), size: -e.dose * e.often, shown: -e.dose, raises: false, natural: false })),
   ];
@@ -806,14 +806,14 @@ function fixFor(natural: number, up: FeelingEffect[], down: FeelingEffect[], rai
   return { fix, fixScore: best.score };
 }
 
-// --- What catches its eye (Rob, 11/20: the dashboard should show visibility too) --------------------------------
+// --- What catches its eye (the dashboard should show visibility too) --------------------------------
 //
 // Where it looks is chosen from what it feels and hears, plus how much each thing catches its eye right now
 // (`visibility` in sim.ts): nearness, moving, what a thing gives off (its `senses` in world.ts: light, sound, smell,
 // colour, moving by itself), the light of other things on it, and something that just happened to it (dropped, popped,
 // filled). These are those numbers, read from the same places. Each says which sense it is about.
 
-/** Which sense a way of catching the eye is about (Rob, 11/21). 'near' is nearness and how far it sees; 'you', what you do. */
+/** Which sense a way of catching the eye is about. 'near' is nearness and how far it sees; 'you', what you do. */
 export type EyeSense = 'near' | 'motion' | 'light' | 'sound' | 'smell' | 'colour' | 'you';
 
 export interface EyeEffect {
@@ -944,7 +944,7 @@ export interface GridRow {
 /** One row per source (each thing, then its own body, the feelings by themselves, and you), one cell per feeling. */
 export function effectGrid(effects: FeelingEffect[] = feelingEffects(), eyes: EyeEffect[] = eyeEffects()): GridRow[] {
   const things = SCORED_KINDS.filter((k) => k !== 'hand').map((k) => KIND_NAMES[k]);
-  // Its own body gets a row per thing it does (Rob, 11/20: walking and exercise were lost in one row).
+  // Its own body gets a row per thing it does (walking and exercise were lost in one row).
   const bodyRow = (e: FeelingEffect): string => (/^being in /.test(e.how) ? 'Being low' : /^exercise/.test(e.how) ? 'Exercise (jump, throw, climb)' : cap(e.how.replace(/, when it eases nothing$/, '')));
   const bodyRows = [...new Set(effects.filter((e) => e.source === 'Its own body').map(bodyRow))];
   const sources: { source: string; who: Who; pick: (e: FeelingEffect) => boolean }[] = [

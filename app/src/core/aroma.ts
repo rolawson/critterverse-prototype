@@ -2,7 +2,7 @@
 // thing that has one (world.ts `Senses.aroma` says which, with its numbers). A smell that reaches: it catches the eye
 // (`pull`, as smells always did: world.ts `givesOffPull`), and within its reach it eases or raises a feeling `perSec` a
 // second, quietly (a drift, as the starfly jar's glow: nothing is learned from it). The reach is the page's
-// `<Thing>|smell|range` when Rob sets one, else the aroma's own `reach`, else `SOUP_SMELL_REACH`: the drawing's and the
+// `<Thing>|smell|range` when one is set, else the aroma's own `reach`, else `SOUP_SMELL_REACH`: the drawing's and the
 // rule's are the same number. Where two aromas reach it, the stronger counts, feeling by feeling. The soup's and the
 // overripe fruit's aromas only catch the eye; the rose's eases upset (kinds.ts `CRITTER_EFFECTS.roseScent`).
 

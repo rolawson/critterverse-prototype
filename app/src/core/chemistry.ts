@@ -44,7 +44,7 @@ const SORE = DRIVES.indexOf('pain');
 const UPSET = DRIVES.indexOf('distress');
 
 /**
- * LK (Rob, 11/25: "upset should often come with scared and sore"): sore or scared rose by `rise` (after the harm dial), so
+ * LK ("upset should often come with scared and sore"): sore or scared rose by `rise` (after the harm dial), so
  * upset rises by `chem.upsetWithHurt` of it, quietly: the hurt or the fright has taught already.
  */
 function upsetFollows(me: Critter, rise: number): void {
@@ -175,11 +175,11 @@ export function tickChemistry(me: Critter, loneBuilds = 1): void {
   const dial = harmDial();
   for (let d = 0; d < DRIVES.length; d++) {
     const gene = g.drives[DRIVES[d] as DriveName];
-    // How hot or cold it is speeds or slows how fast each feeling climbs by itself (H1, Rob's table: heat.ts). Only the
+    // How hot or cold it is speeds or slows how fast each feeling climbs by itself (H1, the table: heat.ts). Only the
     // climb: a fade, and what things add or take away, are as they were. 1 inside the comfortable band.
     // (A fever, H2b: sore and tired climb faster by themselves too, on top of what its heat does.)
     const times = climbTimesFor(me, d) * feverClimbTimes(me, d);
-    // (EM: Rob's own build-up for the feeling, if he set one, over the gene's.)
+    // (EM: the tuned build-up for the feeling, if one is set, over the gene's.)
     const drift = driftOf(DRIVES[d] as DriveName, gene.driftPerSec);
     let level = me.chem.drives[d] + (drift > 0 ? drift * times * dial * (d === LONELY ? loneBuilds : 1) : drift) / TICK_HZ;
     // Once set off, upset and sore keep rising by themselves until something eases them (twelfth pass).

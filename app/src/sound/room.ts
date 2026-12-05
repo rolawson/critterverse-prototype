@@ -1,6 +1,6 @@
-// Sounds (SN part 3, Rob 11/28: finish SN "excluding Critter sounds"): what the room's things do when they are used,
+// Sounds (SN part 3: finish SN "excluding Critter sounds"): what the room's things do when they are used,
 // and what they give off all the time. Like the squeak and the fountain (things.ts), every one is made on the spot from
-// numbers. Rob's picks so far went lower, duller and quieter, so these are soft, rounded and short: struck sines and
+// numbers. The picks so far went lower, duller and quieter, so these are soft, rounded and short: struck sines and
 // filtered hiss, no square or saw waves, nothing above a few thousand Hz that is not quiet, and none louder than a thing
 // landing. A loop is built to run for an hour: its notes come at uneven moments, its hums never restart, and its hiss is
 // two lengths of noise that drift against each other, so no stretch repeats that an ear could catch.
@@ -466,7 +466,7 @@ export function gong(c: Ctx): number {
 // --- The sweet melon cracking (HT slice 2) ------------------------------------------------------------------------
 
 /**
- * A whole melon let go cracks open where it lands: soft and quiet to start (Rob tames it in the Sound fold). A muffled
+ * A whole melon let go cracks open where it lands: soft and quiet to start (the player tames it in the Sound fold). A muffled
  * thump of its weight, the rind giving with a short dull split, and its wedges settling. No high, bright crack.
  */
 export function melonCrack(c: Ctx): number {
@@ -497,7 +497,7 @@ export function melonCrack(c: Ctx): number {
 // --- The bees and the warb (HT slice 4) ---------------------------------------------------------------------------
 
 /**
- * The bees' hum near the hive while bees are out: soft and low to start (Rob tames it in the Sound fold). No saw: a
+ * The bees' hum near the hive while bees are out: soft and low to start (the player tames it in the Sound fold). No saw: a
  * triangle's buzz is a quick flutter on its level, and the bees' coming and going a slow swell over it.
  */
 export function beeHum(c: Ctx, clock: Clock): void {

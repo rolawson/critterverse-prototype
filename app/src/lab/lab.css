@@ -1,4 +1,4 @@
-/* The look and screen lab. Colour rules (Rob is red-green colour blind): nothing is told apart by colour alone, red is
+/* The look and screen lab. Colour rules (for red-green colour blindness): nothing is told apart by colour alone, red is
    never paired with green, blue against orange is fine, an empty bar is an outline, and stripes are not used for
    anything in the interface. */
 :root {

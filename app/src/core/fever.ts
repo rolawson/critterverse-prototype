@@ -1,4 +1,4 @@
-// Fever (H2b, 11/21; Rob's SK3, on HQ's defaults): the first external sickness, wired. Eating overripe fruit brings it
+// Fever (H2b, 11/21; SK3, on HQ's defaults): the first external sickness, wired. Eating overripe fruit brings it
 // on (the fruit's `sickens` in world.ts). While it lasts, its body warms toward the hot end, sore and tired climb faster
 // by themselves and it aches a little, it walks slower and does a little less. Rest helps it pass sooner; a fire makes it
 // last longer, and (H3) a cold spot will help. When it ends, the warmth it brought goes again: the fever breaks. It hurts

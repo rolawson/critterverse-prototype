@@ -1,6 +1,6 @@
 ## TE: tea (11/24, merged into main 11/24)
 
-Rob, 11/23: "hot water can be made into very medicinal tea". His calls: a leaf, fruit or flower dropped on hot water is used up with the water and makes tea; the best remedy for soreness; leaves are pulled off the plant, up to 3; plant parts and tea go in the ice box; cold tea soothes soreness a little less but upset and boredom more.
+11/23: "hot water can be made into very medicinal tea". My calls: a leaf, fruit or flower dropped on hot water is used up with the water and makes tea; the best remedy for soreness; leaves are pulled off the plant, up to 3; plant parts and tea go in the ice box; cold tea soothes soreness a little less but upset and boredom more.
 
 **Try it (4 minutes):** stand the urn by the lit torch until it steams. Tap the plant (leafy or bigger), then the leaf over it: a leaf comes off beside the pot. Drag it onto the urn: dark tea with leaves floating in it. Put it in the ice box, on, for cold tea (frost).
 
@@ -16,7 +16,7 @@ Rob, 11/23: "hot water can be made into very medicinal tea". His calls: a leaf, 
 | Cold tea | soreness −0.45, upset −0.2, boredom −0.15; it doesn't refresh as cold water does, and hot tea doesn't tire it as hot water does |
 | Once it's tea | the fountain adds nothing, it doesn't water the plant, it stays tea until drunk or spilled |
 
-- **The best remedy:** one drink of hot tea (−0.6) beats everything else in one go, with Rob's own numbers too: cold tea 0.45, the flower while low 0.3, hot soup 0.25.
+- **The best remedy:** one drink of hot tea (−0.6) beats everything else in one go, with my own numbers too: cold tea 0.45, the flower while low 0.3, hot soup 0.25.
 - **To the critter:** three new sights (leaf, picked flower, tea), each with its own word.
 - **Saves:** still version 20. The new things come into a saved room, away on the plant (12 rooms of 1 and 2 critters saved by HC's build loaded and ran on). An older build can't read a save made since.
 - **Code:** `things/tea.ts`; `waterByWarmth` in `things/affordance.ts`; the buttons are `iceboxItemSpots` in `render/overlays.ts`; art in `render/garden.ts`. Tests: `te.test.ts` (16).

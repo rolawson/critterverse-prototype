@@ -1,4 +1,4 @@
-// C3b: catching a feeling, comforting and bringing food, measured (11/28). `npm run measure -- c3b` (Rob's effect numbers
+// C3b: catching a feeling, comforting and bringing food, measured (11/28). `npm run measure -- c3b` (the tuned effect numbers
 // and the harm dial, as the rest of `measure`). The same 30 pairs of newborns in the full room for 20 minutes, left alone
 // and with a light touch (as the faces measure: a pat every 30 s, food held out or the bread box pressed when either is
 // hungry, the soup refilled 10 s after it empties), with C3b on and switched off (`faces.help` 0). The harm check: pair

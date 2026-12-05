@@ -1,6 +1,6 @@
 ## Tenth pass: fixes, sleep, the trampoline, a wider room, your hand (11/20)
 
-From Rob's play notes on the ninth pass (`Agents/Drafts/Critters Play Notes 2026-11-20.md` in the vault). Three commits: fixes (A), body and world (B), the hand (C). `npm run measure -- tenth` and `-- hand` print the new numbers.
+From my play notes on the ninth pass (`Agents/Drafts/Critters Play Notes 2026-11-20.md` in the vault). Three commits: fixes (A), body and world (B), the hand (C). `npm run measure -- tenth` and `-- hand` print the new numbers.
 
 ### What was built
 
@@ -13,7 +13,7 @@ From Rob's play notes on the ninth pass (`Agents/Drafts/Critters Play Notes 2026
 - **A wider room** (170 wide, was 100), things spread out, scrolling sideways: drag the empty floor, use a trackpad or Shift+wheel, or drag the strip under the room. The window follows the pet, and pauses for 6 s after you scroll. On a phone the window shows less of the room so things stay big enough to tap.
 - **Your hand.** The pointer over the room is a thing the pet can see, look at, walk to, nuzzle and paw. Seeing it eases loneliness a little (0.01 a second), coming to it more (0.05), nuzzling or pawing it more again (0.12), but only while loneliness is above 0.4: like food when it isn't hungry, the hand does nothing for a pet that isn't lonely, so it earns no extra pull. Calling its name with your hand in the room brings it to the hand; without it, it stops and looks up as before. It can't be moved, picked up or carried.
 
-### Choices I made for Rob
+### Choices made for me
 
 - **When the hand is "in the room":** while the pointer is over the room (a mouse hovering, a finger touching), and for 8 s after it leaves, longer while you keep typing. Why: to call the pet you type its name in the box, which is outside the room; without the 8 s the hand would vanish every time. A saved pet always loads with the hand away.
 - **The platform:** retired, not turned into the trampoline. On loading an older pet, the platform, "climb", "get down" and "on platform" are dropped; any word whose main meaning was one of them is forgotten, and a notice names them. A pet saved up on the platform loads on the floor. Every other word and weight is kept (checked on two real saves made with the ninth-pass build). Why not map "climb" to jumping on the trampoline: it's a different action, and weights learned for one would mislead the other. Forgetting and saying so is honest and easy to re-teach ("jump trampoline" is learned in seconds).
@@ -57,8 +57,8 @@ So it lies down about as long in total, but in one long sleep every five minutes
 
 ### Checked in the browser, and what wasn't
 
-- **Checked** (on the test server, never on Rob's save at 5173): the candle's button lights and blows out the candle without pointing at it; the jack button is greyed with its note; the room scrolls by dragging and by the strip; the trampoline draws; a name typed "Mochi" shows as "Mochi" in the log and in its speech; the info card; the hand follows the mouse; after a (simulated) finger lifts it stays a few seconds and then goes; after the pointer leaves, typing keeps it in the room (still there at 12 s, gone by 21 s); a sleeping pet (from a made-up save) is drawn lying on the bed, eyes shut, with z's, and the hint explains "wake up"; phone width (375 px) lays out; no console errors.
-- **Not checked:** a real phone and a real finger (touch was simulated), the mic, the stretch when it wakes, a pet nuzzling the hand on screen, and Rob's own saved pet (two real ninth-pass saves stand in for it, in the tests).
+- **Checked** (on the test server, never on my save at 5173): the candle's button lights and blows out the candle without pointing at it; the jack button is greyed with its note; the room scrolls by dragging and by the strip; the trampoline draws; a name typed "Mochi" shows as "Mochi" in the log and in its speech; the info card; the hand follows the mouse; after a (simulated) finger lifts it stays a few seconds and then goes; after the pointer leaves, typing keeps it in the room (still there at 12 s, gone by 21 s); a sleeping pet (from a made-up save) is drawn lying on the bed, eyes shut, with z's, and the hint explains "wake up"; phone width (375 px) lays out; no console errors.
+- **Not checked:** a real phone and a real finger (touch was simulated), the mic, the stretch when it wakes, a pet nuzzling the hand on screen, and my own saved pet (two real ninth-pass saves stand in for it, in the tests).
 
 ### Review
 

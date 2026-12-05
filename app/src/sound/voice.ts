@@ -1,8 +1,8 @@
-// Sounds (SN): the critters' voices. A word is a short melody of syllables, always the same for that word, so Rob can
+// Sounds (SN): the critters' voices. A word is a short melody of syllables, always the same for that word, so the player can
 // come to know a word by ear; asked, the last syllable rises. Each critter has its own voice (in the game it will come
 // from the genome), and how it feels colours it: sore is lower and slower, scared is higher and shaky.
 // The three versions are three kinds of voice: A coo (a rounded note through a mouth shape), B ocarina, C thumb piano.
-// Rob, 11/27, on the first voices: "grating to listen to. not cute." His own picks had turned them lower, duller and
+// On the first voices: "grating to listen to. not cute." His own picks had turned them lower, duller and
 // quieter. So every voice is now rounder (no buzz), comes in gently, scoops up into each note, sits lower and is quieter;
 // the cries no longer climb as high, and a scared voice trembles less.
 

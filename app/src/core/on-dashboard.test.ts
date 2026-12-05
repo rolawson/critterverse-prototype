@@ -1,4 +1,4 @@
-// YB (Rob, 11/29): every thing goes on the dashboard, or on a list for later.
+// YB: every thing goes on the dashboard, or on a list for later.
 
 import { describe, expect, it } from 'vitest';
 import { NOT_THINGS, ON_DASHBOARD_LATER, SHOWN_WITH, dashboardKinds, notOnDashboard } from './on-dashboard.ts';
@@ -12,7 +12,7 @@ describe('every kind is on the dashboard or on a list for later', () => {
   it('has a place for every kind', () => {
     const on = dashboardKinds();
     const missing = all.filter((k) => !on.has(k) && !(k in SHOWN_WITH) && !(k in NOT_THINGS) && !(k in ON_DASHBOARD_LATER));
-    expect(missing, `${missing.join(', ')}: Rob, 11/29: every thing goes on the dashboard. Put it in the full room so status/build.mjs shows it, or add it to ON_DASHBOARD_LATER in on-dashboard.ts with the pass that brings it`).toEqual([]);
+    expect(missing, `${missing.join(', ')}: every thing goes on the dashboard. Put it in the full room so status/build.mjs shows it, or add it to ON_DASHBOARD_LATER in on-dashboard.ts with the pass that brings it`).toEqual([]);
   });
 
   it('has no kind in two places, and no stale or unknown entries', () => {

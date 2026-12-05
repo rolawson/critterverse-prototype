@@ -74,14 +74,14 @@ function foodSeen(s: SimState, k: AnimalKind, o: WorldObject, where: 'ground' | 
     if (f.kind === 'shufflebug' || f.kind === 'goldfish') continue;
     // (HT slice 2: a whole melon is no food to a bug, nor is it carried: it eats one cracked open.)
     if (wholeMelon(f)) continue;
-    // (GF step C: what is in the open basket is kept, not dropped: Rob's "picked things in the basket don't" still holds.)
+    // (GF step C: what is in the open basket is kept, not dropped: "picked things in the basket don't" still holds.)
     if (s.garden?.basket.includes(f.id)) continue;
     const up = hanging || f.on === LOW_SHELF || f.on === HIGH_SHELF || f.on >= 0;
     if ((where === 'up high') !== up || (f.on !== FLOOR && !up)) continue;
     // (Not what another of its kind is carrying.)
     if (s.objects.some((a) => a !== o && a.life?.carrying === f.id)) continue;
     const d = apart(o, f);
-    // (GF step C, Rob 11/29: "I love the idea of bugs preferring overripe/rotten food": in sight, a spoiled one comes
+    // (GF step C: "I love the idea of bugs preferring overripe/rotten food": in sight, a spoiled one comes
     // first, however far; then the nearest.)
     const rank = (spoiled(f) ? 0 : k.sees + 1) + d;
     if (d <= k.sees && rank < bestD) {
@@ -247,7 +247,7 @@ function goalFor(s: SimState, k: AnimalKind, o: WorldObject, act: Act | 'rest at
   if (k.flies) return flierGoal(s, k, o, act, h);
   switch (act) {
     case 'wander':
-      // (Bugs: now and then one sets off anywhere in the place, over the fence: Rob's fence note.)
+      // (Bugs: now and then one sets off anywhere in the place, over the fence: the fence note.)
       if (k.home === 'mound' && gardenRandom(s) < ROAMS.chance) return { x: gardenRandom(s) * PLACE.width, z: gardenRandom(s) * PLACE.depth };
       // (GF step B: foraging. The store not full and no food in sight, out over a bed within its range, looking.)
       if (k.home === 'mound' && moundWhole(s) && (s.garden?.mound.store ?? 0) < MOUND_DEF.storeMost && !foodSeen(s, k, o, 'ground') && !foodSeen(s, k, o, 'up high') && gardenRandom(s) < FORAGE.chance) return forageSpot(s, k, h);
@@ -375,7 +375,7 @@ function flyToward(s: SimState, k: AnimalKind, o: WorldObject, speed: number): b
 /**
  * One step toward its goal; true once there. A fish stays in its bowl, everything inside the room. GF: a walking animal
  * (the bugs) crosses a fence only by an open gate, as a critter does: first to the gap, and never through the fence
- * elsewhere (Rob, 11/29: "Gate should block shufflebugs from climbing over").
+ * elsewhere ("Gate should block shufflebugs from climbing over").
  */
 function stepToward(s: SimState, k: AnimalKind, o: WorldObject, speed: number): boolean {
   const l = o.life!;
@@ -439,7 +439,7 @@ function arrive(s: SimState, k: AnimalKind, o: WorldObject): void {
         noteLiving(s, o, 'ate');
         l.actUntil = s.tick;
       } else if (moundWhole(s) && g.mound.store > 0) {
-        // (The colony eats together: one meal from the store feeds every bug at home that isn't full: Rob, "feeding all of them at once".)
+        // (The colony eats together: one meal from the store feeds every bug at home that isn't full: "feeding all of them at once".)
         g.mound.store -= 1;
         const h = homeOf(s, k);
         for (const b of animalsOf(s, k)) {
@@ -458,7 +458,7 @@ function arrive(s: SimState, k: AnimalKind, o: WorldObject): void {
         l.actUntil = s.tick;
         break;
       }
-      // (Up high it climbs to it, and carries it down: Rob, "Can crawl up things and carry things down". Off its plant, too.)
+      // (Up high it climbs to it, and carries it down: "Can crawl up things and carry things down". Off its plant, too.)
       if (f.life?.stem !== undefined) pickOff(s, f, o.id, false);
       if (f.on !== FLOOR) f.on = FLOOR;
       l.carrying = f.id;
@@ -471,7 +471,7 @@ function arrive(s: SimState, k: AnimalKind, o: WorldObject): void {
       const f = (l.carrying ?? -1) >= 0 ? s.objects.find((t) => t.id === l.carrying) : undefined;
       l.carrying = -1;
       if (!f) break;
-      // (GF step C, Rob 11/29: "shuffle bug took bread to its mound but that didn't seem to restore their life force":
+      // (GF step C: "shuffle bug took bread to its mound but that didn't seem to restore their life force":
       // home with it, it eats a bite first, its life force filling by `BUG_KEEP.biteMeals`; the rest goes in the store,
       // as before. A rotten one is `rottenMeals` to the store. Then, if it has a patch, it goes back out to it.)
       const meals = f.state === 'rotten' && spoiled(f) ? BUG_KEEP.rottenMeals : 1;
@@ -540,7 +540,7 @@ function tickForce(s: SimState, k: AnimalKind, o: WorldObject): void {
   const warmth = warmthFor(s, o, k);
   const outside = warmth < k.life.warmth[0] || warmth > k.life.warmth[1];
   let f = (l.force ?? 0) - k.life.upkeepPerSec * (ph?.upkeepTimes ?? 1) * (outside ? k.life.outsideTimes : 1) * DT;
-  // (The bowl's food button keeps a fish full for a long while: Rob, "satiates the fish for a long time".)
+  // (The bowl's food button keeps a fish full for a long while: "satiates the fish for a long time".)
   if (k.home === 'bowl' && (s.garden?.bowl.fedUntil ?? -1) > s.tick) f = Math.max(f, Math.min(1, f + k.life.foodGives * DT));
   // (Resting in its hole at home: after the digging, a slow rise.)
   if (l.act === 'rest at home' && s.tick >= (l.actUntil ?? 0) - sec(k.holdSec)) {
@@ -839,7 +839,7 @@ function tickBirths(s: SimState, k: AnimalKind): void {
       noteLiving(s, m, 'built');
       return;
     }
-    // (The colony lays an egg when its store is full: RP3, Rob: "Needs a good amount of food".)
+    // (The colony lays an egg when its store is full: RP3: "Needs a good amount of food".)
     const adults = animalsOf(s, k).filter((a) => a.life!.phase === 'adult' && (a.life!.force ?? 0) > k.life.high);
     if (m && m.state === 'whole' && g.mound.store >= MOUND_DEF.layAt && pop < k.maxPop && adults.length > 0 && s.tick - g.mound.lastEgg >= sec(MOUND_DEF.eggWaitSec)) {
       g.mound.store -= MOUND_DEF.layCost;

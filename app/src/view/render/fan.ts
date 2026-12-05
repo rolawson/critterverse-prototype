@@ -1,4 +1,4 @@
-// The fan bot (H3, Rob's TE11): an orb with two propellers, hanging in the air. Each state reads by shape, not colour:
+// The fan bot (H3, TE11): an orb with two propellers, hanging in the air. Each state reads by shape, not colour:
 // off, the blades stand still and it hangs level; on, the blades turn (a blurred disc each) and cool air falls from it in
 // wavy lines; flying, it also tilts the way it goes and trails speed lines. In the room's soft light (finish.ts), with no
 // ink outlines.

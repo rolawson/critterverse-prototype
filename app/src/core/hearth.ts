@@ -5,7 +5,7 @@
 // x runs 0 to 252, left to right as seen from the front. z runs from the back (0) toward the front fence (about 168).
 // y is height above the ground. A critter is about 12 high and 12 across.
 //
-// (Rob, 11/28, after playing it: "the entire hearth area feels cramped, given the size of the critters". So the courtyard
+// (after playing it: "the entire hearth area feels cramped, given the size of the critters". So the courtyard
 // is 1.4 times its first size each way, 252 by 168 (was 180 by 120), scaled round its new middle: the floor ring, the
 // decks, the ground areas, the tree, the fence, the whimsy's spots. Heights are not scaled (0, 14, 28 then), and nor
 // is anything critter-sized: the fire ring round the cauldron, the trunk's thickness, posts, stools, the gate. The ramp
@@ -14,7 +14,7 @@
 // Angles are in degrees round the fire, seen from above: 0 is +x (right), 90 is +z (the front, toward the Garden),
 // 180 is left, 270 the back. A spot at angle a and radius r is x = cx + r cos a, z = cz + r sin a (`polar`).
 
-/** The heights of the Hearth's levels: the ground, the ramp's landing, the bedroom deck. (Rob, 11/28, second play: "the
+/** The heights of the Hearth's levels: the ground, the ramp's landing, the bedroom deck. (second play: "the
  *  upper level is a bit low. if it's higher, it doesn't obscure things as much. raise it". So 20 and 40, were 14 and 28.) */
 export const LEVELS = { ground: 0, landing: 20, bed: 40 } as const;
 /** The heights the Hearth's levels had before that, which a save from then was written at (`load.ts` lifts it). */
@@ -51,7 +51,7 @@ export const GROUND = {
   pantry: { from: -40, to: 40, r0: 34, r1: 81 },
 } as const;
 
-/** Standing stones, out of the walking area (HH, Rob's "cramped"): one in each corner of the courtyard, about 10 in from
+/** Standing stones, out of the walking area (HH, "cramped"): one in each corner of the courtyard, about 10 in from
  *  its sides, and the tall one behind the back wall. Angle and distance from the fire; height above the ground. */
 export const STONES: readonly { at: number; r: number; high: number }[] = [
   { at: 33, r: 136, high: 22 },
@@ -68,12 +68,12 @@ export const STONE_R = 91;
 export const TREE = { x: 126, z: 12.6, trunk: 7, crownX: 126, crownZ: 42, crownR: 70, crownY: 64 } as const;
 
 /** A low woven fence right across the front of the courtyard, hedge to hedge, with a gate on the path, so walking
- *  animals stay in the Garden and out of the pantry (Rob, 11/28). The gate is shut for now. */
+ *  animals stay in the Garden and out of the pantry. The gate is shut for now. */
 export const FENCE = { z: 169, x0: 4, x1: 248, high: 8, gate: { x: 126, wide: 16 } } as const;
 
 /**
- * The fishbowl on a stump (Rob, 11/28: "that fishbowl cant block the path"). GF: where it starts; the bowl and its stump
- * move as one with the Move button (`GardenState.bowl.x`, `z`). GF step C (Rob, 11/29: "forward, to the right of the
+ * The fishbowl on a stump ("that fishbowl cant block the path"). GF: where it starts; the bowl and its stump
+ * move as one with the Move button (`GardenState.bowl.x`, `z`). GF step C ("forward, to the right of the
  * onramp, but still out of the way"): out of the playroom's back, inside the ramp's curve to the right of its band
  * (polar 135, 50 from the fire), off the walking floor round the fire, the ramp's way on and the path to the gate.
  */
@@ -147,7 +147,7 @@ export function stoneSpot(st: { at: number; r?: number }): { x: number; z: numbe
 }
 
 /**
- * The torch's standing stone (GF, Rob 11/29: "torch: ... it should light the fire under the cauldron, and that fire
+ * The torch's standing stone (GF: "torch: ... it should light the fire under the cauldron, and that fire
  * should go out over time"): the front-right stone, `STONES[0]`, at the courtyard's front corner, in plain view. The
  * torch stands on its top (a wall spot `high` up, world.ts), out of every critter's reach. It no longer has to keep the
  * cauldron lit from beside it: carried there lit, it lights the fire, which then burns on its own (things/fire.ts).
@@ -167,9 +167,9 @@ export function torchSpot(): { x: number; z: number } {
 export const OLD_TORCH_POSTS: readonly { x: number; z: number }[] = [polar(45, 11), polar(115, 11)];
 
 /**
- * Whimsy (Rob, 11/28): the mock-up's and the 3D page's look-only pieces, at the spots they are drawn (mock3d/hearth.ts
+ * Whimsy: the mock-up's and the 3D page's look-only pieces, at the spots they are drawn (mock3d/hearth.ts
  * and whimsy.ts read them from here). The ones that stand up on the ground are solid pieces of the Hearth too
- * (`WHIMSY_SOLIDS`), so critters walk round them. HH, Rob's "cramped": one stool, not three, and each standing piece
+ * (`WHIMSY_SOLIDS`), so critters walk round them. HH, "cramped": one stool, not three, and each standing piece
  * placed off the paths critters use (round the fire, the ramp's foot to the pantry, through the playroom), at least two
  * critters' width (`OPEN_PATH`) from the next solid thing. The slide is no longer whimsy: it is a way down (`SLIDE`).
  */
@@ -206,7 +206,7 @@ export const WHIMSY_HALF = { stool: 5, gong: 7.2, stump: 4.2, barrel: 4.5, pulle
 export const OPEN_PATH = 24;
 
 /**
- * GF step C (Rob, 11/29: "fountain should be in the open field outside of the garden on the west side"): the fountain,
+ * GF step C ("fountain should be in the open field outside of the garden on the west side"): the fountain,
  * three times as wide (`half` 12 each way: world.ts `RoomDef.footprints`), out on the open grass on the Garden's left
  * (seen from the front), west of the stepping-stone path, between the flower beds and the apple tree. Critters go through
  * the gate to drink. The urn stands beside it, near enough to fill (`world.fountainFillRange` from its rim), at its front
@@ -219,12 +219,12 @@ export const FOUNTAIN_SPOT = { x: 80, z: 248, half: 12 } as const;
 export const URN_SPOT = { x: 90, z: 260 } as const;
 /**
  * GF step B: the gong, a thing now. Its foot reaches `WHIMSY_HALF.gong` round (its A-frame), its footprint. GF step C
- * (Rob, 11/29: "close to the campfire"): front right of the fire, just off the open floor round it, `OPEN_PATH` clear of
+ * ("close to the campfire"): front right of the fire, just off the open floor round it, `OPEN_PATH` clear of
  * every solid piece, the fence and the path to the gate. (Was 210, 131.)
  */
 export const GONG_SPOT = { x: 166, z: 122 } as const;
 /**
- * GF step C (Rob, 11/29, note 16): the platform "outside, between the slide and the garden", at the courtyard's front
+ * GF step C (note 16): the platform "outside, between the slide and the garden", at the courtyard's front
  * right under open sky; the trampoline "near the platform"; the jambox and the lamp "on the platform" (its top holds
  * things: they stand on it, `along` from its middle). The doll "near the bed", up on the deck; the candle "upstairs, not
  * near the bed", at the deck's far end short of the slide's mouth; the jack and the ball "near the tree trunk", in the
@@ -263,7 +263,7 @@ export const OLD_URN_SPOTS: readonly { x: number; z: number }[] = [{ x: 176, z: 
 export const OLD_PLANT_SPOT = { x: 157, z: 137 } as const;
 
 /**
- * HT (Rob, 11/29; research/ht-hearth-toys.md): the mushroom stool, a thing now (world.ts, kind `stool`), solid by its
+ * HT: the mushroom stool, a thing now (world.ts, kind `stool`), solid by its
  * footprint and stood on like the bed. "Close enough to the fire that its warmth reaches it": the fire's heat reaches
  * `heat.cauldronRange` (25) from the pot, inside the open floor round the fire (`COURT.floor`, 34), so the stool stands on
  * that floor, 18 from the fire at its back (polar 250), toward the playroom under the deck: the walk round the fire
@@ -310,7 +310,7 @@ export function whimsySolids(): { x: number; z: number; r: number }[] {
 }
 
 /**
- * A slide (HH, Rob 11/28: "do critters slide down it? doesn't it lower boredom?"): a straight chute, one way down from the
+ * A slide (HH: "do critters slide down it? doesn't it lower boredom?"): a straight chute, one way down from the
  * room's high floor. Its `top` is on the high floor's edge (its mouth, the one gap in the deck's rails there), `up` high;
  * its `foot` on the ground, where a critter sliding down lands. `wide` is the chute across. Room data (`RoomDef.slide`).
  */

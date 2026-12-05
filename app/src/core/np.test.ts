@@ -1,4 +1,4 @@
-// NP: learning from what happened (Rob, 11/26: "a habit is learned for the feeling it had at the time"). What didn't work
+// NP: learning from what happened ("a habit is learned for the feeling it had at the time"). What didn't work
 // drops (unpaid.ts), what paid well sticks (the trampoline), and a strong need keeps it on track (TF: decide.ts, `needCalm`).
 
 import { describe, expect, it } from 'vitest';
@@ -132,7 +132,7 @@ describe('NP 1: what didn\'t work drops', () => {
     expect(holdBack(s, 'hunger', 'empty bowl', 'eat')).toBeGreaterThan(0.2);
     s.critters[0].chem.drives[D('hunger')] = 0.7;
     oneGo(s, 'fountain', 'eat');
-    // (GF: the fountain is a drink now, Rob 11/29: it eased hunger, so nothing is held back.)
+    // (GF: the fountain is a drink now: it eased hunger, so nothing is held back.)
     expect(holdBack(s, 'hunger', 'fountain', 'eat')).toBeLessThan(0.05);
   });
 
@@ -319,7 +319,7 @@ describe('NP 3 and TF: a strong need keeps it on track, strong boredom widens it
     expect(needCalm(me)).toBeCloseTo(1 - me.genome.brain.needFocus * strength(me, 0.75), 9);
   });
 
-  it("Rob's Reduced States: in trauma, fear keeps it on track no more; in depression, boredom keeps it on track instead of widening", () => {
+  it("the Reduced States: in trauma, fear keeps it on track no more; in depression, boredom keeps it on track instead of widening", () => {
     const s = createSim(1, stillGenome(), 'full');
     const me = s.critters[0];
     calm0(me);

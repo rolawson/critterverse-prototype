@@ -1,4 +1,4 @@
-// Near-words (11/21, Rob): a word it doesn't know that is one sound off a word it does ("bad" for "bed") is taken for
+// Near-words: a word it doesn't know that is one sound off a word it does ("bad" for "bed") is taken for
 // that word, unsure. It says "bed?" and acts on it at half strength; a pat makes the spelling another way to say the
 // word, a scolding keeps the two apart for good.
 

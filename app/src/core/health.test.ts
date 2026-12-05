@@ -32,7 +32,7 @@ function starveUntilIll(s: SimState, maxSec: number): SimEvent[] {
 describe('health', () => {
   it('a newborn is well, and stays well for the first 100 seconds even if ignored', () => {
     // (Twelfth pass: 100 s, was two minutes. A newborn that hasn't eaten is at hunger 0.63 by two minutes from the drift
-    // alone, and playing with the ball now makes it a little hungrier (exercise, Rob 11/20), so it can tip into a stupor
+    // alone, and playing with the ball now makes it a little hungrier (exercise), so it can tip into a stupor
     // just before then.)
     for (const seed of SEEDS) {
       const s = createSim(seed);
@@ -158,7 +158,7 @@ describe('health', () => {
       expect(events.some((e) => e.type === 'sleep' && e.asleep), `seed ${seed}`).toBe(true);
       if (s.critters[0].chem.drives[TIRED] >= 0.7) over++;
     }
-    // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet, and the classic room's window is in its
+    // (by itself it only goes to sleep somewhere dark and quiet, and the classic room's window is in its
     // middle, so a tired pet sometimes has to go and find a spot. Over 30 pets, 1 is past 0.7 after six minutes; 0 before.
     // SL: a nap may be 12 s, was 20: over 90 pets, 14 are past 0.7 then, and 11 with 20 s naps.)
     expect(over).toBeLessThanOrEqual(2);
@@ -187,7 +187,7 @@ describe('health', () => {
       run(s, ticks(8));
       expect(teachCareWords(s, WORDS), `seed ${seed}`).toBe(true);
       const care = careFor(s, 480, WORDS);
-      // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet, and the classic room's window is in its
+      // (by itself it only goes to sleep somewhere dark and quiet, and the classic room's window is in its
       // middle. Told "sleep" (a rest, here) once it is past 0.7, a pet can still slip into languor for a while: 15 of 30
       // do, for 8 to 171 s (about half a minute, typically; 1 of 30 before). Never into a stupor from hunger.)
       const lowFor = (drive: string): number => {
@@ -250,7 +250,7 @@ describe('health', () => {
     expect(fedItself).toBeGreaterThanOrEqual(8);
     // ...but since the thirteenth pass not always enough. 3, was 8: getting about tires it (section 15), it sleeps
     // through more of its hungry spells, and 7 of 10 fall into a stupor from hunger in the five minutes (2 of 10 before).
-    // Kept as a floor and reported to Rob; recorded in NOTES.md.
+    // Kept as a floor and reported; recorded in NOTES.md.
     expect(stayedWell).toBeGreaterThanOrEqual(3);
     expect(commands / SEEDS.length).toBeLessThanOrEqual(4);
   });

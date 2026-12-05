@@ -1,4 +1,4 @@
-// The candle lanterns and the starfly jars (HT, Rob 11/29: "candle lanterns can light each other and candles"; "make sure
+// The candle lanterns and the starfly jars (HT: "candle lanterns can light each other and candles"; "make sure
 // the candle lantern and starfly lantern look substantially different"; research/ht-gp-gw-night.md, the Hearth table).
 //
 // A candle lantern is a candle behind glass. Lit, it gives the lit candle's light (its class's `senses`, world.ts), and

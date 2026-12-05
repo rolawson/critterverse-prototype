@@ -1,6 +1,6 @@
 // Plants (GA, research/ga-gb-rules.md sections 4 to 7): growth phases on their needs (PL1, PL2, PL4), wetness (PL3),
 // fruit with phases of its own (PL5), picking (PL6), spacing (SP1 to SP3), max pop (MP1, MP2), seeds and spawn points
-// (RP2, RP5, RP6). Plants have phases and nothing else: no life force, and nothing wilts or dies of neglect (PL4, Rob
+// (RP2, RP5, RP6). Plants have phases and nothing else: no life force, and nothing wilts or dies of neglect (PL4,
 // 11/28: "there's no rain"). A plant knows nothing about the time of day: it asks its spot what it has (PL2).
 
 import type { SimState, WorldObject } from '../types.ts';
@@ -229,7 +229,7 @@ function tickFruit(s: SimState, k: PlantKind, o: WorldObject, dt: number, rates:
   if (l.stem !== undefined && (heldByAnyone(s, o) || (plant && apart(o, plant) > f.hangR + 3))) pickOff(s, o, s.youHold === o.id ? 'you' : (s.critters.find((c) => c.pet.holding === o.id)?.id ?? 'you'), false);
   // (HT slice 2: a whole sweet melon let go, or falling off something, cracks.)
   if (f.cracked) watchWhole(s, o);
-  // (GF step C, Rob 11/29: "putting in ice box and taking out should dramatically extend shelf life": in the ice box,
+  // (GF step C: "putting in ice box and taking out should dramatically extend shelf life": in the ice box,
   // switched on, its clock stands still; taken out, it carries on from where it was.)
   // (HT: and in its grace once out, as long as it was in, up to ten minutes: things/icebox.ts `agesNow`.)
   if (!agesNow(s, o)) return;
@@ -481,7 +481,7 @@ export function wetAround(s: SimState, x: number, z: number): number[] {
   return ids;
 }
 
-/** Pour the full watering can on a spot (PL3, Rob: "watering plants helps them grow faster"): it is empty after. */
+/** Pour the full watering can on a spot (PL3: "watering plants helps them grow faster"): it is empty after. */
 export function pour(s: SimState, can: WorldObject, x: number, z: number, by: 'you' | number): void {
   if (can.state !== 'full' || !s.garden) return;
   wetAround(s, x, z);

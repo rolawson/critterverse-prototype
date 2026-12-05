@@ -54,7 +54,7 @@ async function open(store: SoundStore) {
   return { share, applied, kinds };
 }
 
-describe('the shared sound tweaks (SQ; Rob, 11/28: "Shared, like the dial")', () => {
+describe('the shared sound tweaks (SQ: "Shared, like the dial")', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('everyone may read them, only the owner and editors may write them, clear of the play reports and the dial', () => {

@@ -1,4 +1,4 @@
-// The body: what an action costs (Rob, 11/21: "each effect has one home").
+// The body: what an action costs ("each effect has one home").
 //
 // Each action has a row of effort in the genome (`body.effort`, by verb, a go; walking and carrying a room unit). Effort is
 // how hard the action is on the body, not what it costs. One converter, `exertion`, turns effort into what it costs:

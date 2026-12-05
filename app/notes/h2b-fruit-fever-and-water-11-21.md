@@ -1,6 +1,6 @@
 ## H2b: fruit, fever and water (11/21)
 
-From `research/critters-temperature-time.md` (H2's second half: TE14, TE18, SK3, SK4, and SK1 and SK5 for fever). Branch `h2b-fruit-fever`, on main after the H1/H2a review fixes. `npm run measure -- h2b` prints the numbers below (about 3 minutes; not part of the full run). **Save version 17.** Rob said go on HQ's defaults: after stage 9 the plant starts again from the bud; overripe fruit is its own class, told apart by shape and smell; a fever hurts only through feelings (TE4) and doesn't spread (SK5); "sick" is taught by tapping it while it has a fever; water cooler than tepid waits for H3's ice box.
+From `research/critters-temperature-time.md` (H2's second half: TE14, TE18, SK3, SK4, and SK1 and SK5 for fever). Branch `h2b-fruit-fever`, on main after the H1/H2a review fixes. `npm run measure -- h2b` prints the numbers below (about 3 minutes; not part of the full run). **Save version 17.** I said go on HQ's defaults: after stage 9 the plant starts again from the bud; overripe fruit is its own class, told apart by shape and smell; a fever hurts only through feelings (TE4) and doesn't spread (SK5); "sick" is taught by tapping it while it has a fever; water cooler than tepid waits for H3's ice box.
 
 ### Try it (5 minutes)
 
@@ -108,13 +108,13 @@ Resting halves it; by the fire it lasts twice as long, but the fire's burns are 
 
 ### Checked in the browser, and what wasn't
 
-Port 5188, `?seed=7`, in my own tab, with the states set through `window.__critters.state()`: the plant with two plums hanging, the spent plant's bare stalk, a ripe plum, an overripe one (slumped, wrinkled, spots, dead leaf, flies, stink lines), the warm urn with steam over it; all of them told apart in grayscale. The feverish face (spiral eyes, thermometer) and the panel's "fever, about N s left"; the log line when a fruit goes overripe. At 375 px: no sideways scroll, the text box sits just under the map strip. No console errors. **Not checked:** waiting the 20 minutes for a real first fruit (the hidden pane runs the sim at a crawl), a real phone, Rob's own saved pet.
+Port 5188, `?seed=7`, in my own tab, with the states set through `window.__critters.state()`: the plant with two plums hanging, the spent plant's bare stalk, a ripe plum, an overripe one (slumped, wrinkled, spots, dead leaf, flies, stink lines), the warm urn with steam over it; all of them told apart in grayscale. The feverish face (spiral eyes, thermometer) and the panel's "fever, about N s left"; the log line when a fruit goes overripe. At 375 px: no sideways scroll, the text box sits just under the map strip. No console errors. **Not checked:** waiting the 20 minutes for a real first fruit (the hidden pane runs the sim at a crawl), a real phone, my own saved pet.
 
-### Shaky, or for Rob to call
+### Shaky, or for me to call
 
-- **Overripe fruit barely matters to a newborn alone**: the first fruit falls at 19.8 minutes and most rot untouched. If Rob wants fever to be part of early play, the plant could start further on, or fruit sooner. A default, not tuned.
+- **Overripe fruit barely matters to a newborn alone**: the first fruit falls at 19.8 minutes and most rot untouched. If I want fever to be part of early play, the plant could start further on, or fruit sooner. A default, not tuned.
 - **Spoken "no" doesn't teach "no rotten"** (0.90 against the 0.53 target); Scold does. Same shape as pass 15's "no candle", which just missed.
-- **A fruit in the basket keeps its clock**: it can go overripe and rot away in there (it disappears from the basket). Simple, but Rob may want the basket to keep it.
+- **A fruit in the basket keeps its clock**: it can go overripe and rot away in there (it disappears from the basket). Simple, but I may want the basket to keep it.
 - **Water cools only to the room's air** (tepid): nothing makes it cold until H3. Cold water's row is built and tested by setting the urn cold.
 - **Teaching time** is 12.7 s against 9.5, as on main: H2b didn't move it, but the miss is still there (since H1 and H2a met).
 - The fever's numbers are HQ's defaults (180 s, rest ×2, by a fire ×0.5, half way to hot, climbs ×1.5). Untuned.

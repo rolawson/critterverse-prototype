@@ -16,7 +16,7 @@ function bodyFrom(start: string): string {
 function missingAndExtra(found: Set<string>, listed: string[]): string {
   const missing = [...found].filter((k) => !listed.includes(k));
   const extra = listed.filter((k) => !found.has(k));
-  return `missing: [${missing.join(', ')}], extra: [${extra.join(', ')}]. Rob's rule (11/28): add it to COMMANDS in your-actions.ts with the critter's way to do it (a merging session: if a new Command came in from another branch, add its line to COMMANDS before you merge)`;
+  return `missing: [${missing.join(', ')}], extra: [${extra.join(', ')}]. The rule: add it to COMMANDS in your-actions.ts with the critter's way to do it (a merging session: if a new Command came in from another branch, add its line to COMMANDS before you merge)`;
 }
 
 describe('YA: every player action has the critter\'s way', () => {
@@ -54,7 +54,7 @@ describe('YA: every player action has the critter\'s way', () => {
   it('every look says what the critter can do with it', () => {
     const empty = Object.entries(CLASS_DEFS).filter(([, d]) => Object.keys(d.affordances).length === 0).map(([k]) => k);
     const unsaid = empty.filter((k) => !(k in NOTHING_TO_DO));
-    expect(unsaid, `no affordances and no reason: [${unsaid.join(', ')}]. Rob's rule (11/28): give it affordances in CLASS_DEFS (what the critter can do with it), or add it to NOTHING_TO_DO in your-actions.ts with why`).toEqual([]);
+    expect(unsaid, `no affordances and no reason: [${unsaid.join(', ')}]. The rule: give it affordances in CLASS_DEFS (what the critter can do with it), or add it to NOTHING_TO_DO in your-actions.ts with why`).toEqual([]);
     const stale = Object.keys(NOTHING_TO_DO).filter((k) => !(k in CLASS_DEFS) || !empty.includes(k));
     expect(stale, `in NOTHING_TO_DO but not a class, or it has affordances now: take it off NOTHING_TO_DO: [${stale.join(', ')}]`).toEqual([]);
   });

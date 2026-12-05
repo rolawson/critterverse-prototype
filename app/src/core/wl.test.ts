@@ -1,6 +1,6 @@
-// Warmth, light and the teaching report (11/22, Rob's notes from his play that day): warm things warm a cold critter,
+// Warmth, light and the teaching report (notes from a play-test): warm things warm a cold critter,
 // lights widen what it sees (not what it hears), warmed things cool gradually (the cauldron), warm bread, and how well
-// a critter is taught. Saves are version 18; Rob's own version 17 saves load and carry on.
+// a critter is taught. Saves are version 18; version 17 saves load and carry on.
 
 import { putOutCauldron } from './things/fire.ts';
 import { describe, expect, it } from 'vitest';
@@ -41,7 +41,7 @@ const backFromCold = (s: SimState, x: number, asleep = false, maxSec = 600): num
   return Infinity;
 };
 
-describe('warming things (Rob: torch a good amount, candle less, bed a good amount)', () => {
+describe('warming things (torch a good amount, candle less, bed a good amount)', () => {
   it('the lit torch on its wall spot warms a good stretch of floor: clearly warm under it, 40 steps off still warmer than the room', () => {
     const s = full();
     const g = s.critters[0].genome;
@@ -119,7 +119,7 @@ describe('warming things (Rob: torch a good amount, candle less, bed a good amou
   });
 });
 
-describe('light makes the room more visible (Rob: lit torch, candle and lamp)', () => {
+describe('light makes the room more visible (lit torch, candle and lamp)', () => {
   it('each light that is on widens how far every critter sees from the floor: the torch the most, the lamp next, the candle least; all three, the whole room', () => {
     const g = defaultGenome();
     const s = full();
@@ -193,7 +193,7 @@ describe('light makes the room more visible (Rob: lit torch, candle and lamp)', 
   });
 });
 
-describe('the cauldron stays warm a while (Rob: "things warmed by the torch should not immediately be cold")', () => {
+describe('the cauldron stays warm a while ("things warmed by the torch should not immediately be cold")', () => {
   it('it heats to full in about 30 s by the lit torch, and once the torch goes it stays hot about 5 minutes, then goes tepid (HC); its soup, its heat and its trait follow', () => {
     const s = full();
     const pot = thing(s, 'cauldron');
@@ -207,7 +207,7 @@ describe('the cauldron stays warm a while (Rob: "things warmed by the torch shou
     expect(s.tick / TICK_HZ).toBeGreaterThan(28);
     expect(traitOf(s, pot)).toBe(HOT);
     const hotAir = airAt(s, g, pot.x, 0, torch.id);
-    // The torch goes. (GF, Rob 11/29: its fire burns on by itself now; put out, as a pour or the fan would, the pot is
+    // The torch goes. (GF: its fire burns on by itself now; put out, as a pour or the fan would, the pot is
     // still hot.)
     step(s, [{ type: 'move', id: torch.id, x: 60 }]);
     run(s, 2);
@@ -241,7 +241,7 @@ describe('the cauldron stays warm a while (Rob: "things warmed by the torch shou
   });
 });
 
-describe('warm bread (Rob: "let\'s add warm bread")', () => {
+describe('warm bread ("let\'s add warm bread")', () => {
   it('a fresh loaf is as warm as the room; by the lit torch it warms (hot to it), and away it cools in a couple of minutes', () => {
     const s = full();
     const loaf = thing(s, 'bread');
@@ -293,7 +293,7 @@ describe('warm bread (Rob: "let\'s add warm bread")', () => {
   });
 });
 
-describe('the teaching report (Rob: can my teaching be assessed?)', () => {
+describe('the teaching report (can my teaching be assessed?)', () => {
   it('each word it knows, what it means, how sure, and how fast it learned it against the test critters', () => {
     const s = full(3);
     run(s, ticks(5));
@@ -377,7 +377,7 @@ describe('saves (version 18)', () => {
     }
   });
 
-  it('Rob\'s version 17 saves load and carry on: the cauldron as warm as its fire, the loaf as the room, nothing counted yet, today\'s torch', () => {
+  it('version 17 saves load and carry on: the cauldron as warm as its fire, the loaf as the room, nothing counted yet, today\'s torch', () => {
     for (const lit of [false, true]) {
       const s = full(5);
       run(s, ticks(5));

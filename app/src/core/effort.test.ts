@@ -1,4 +1,4 @@
-// Effort rows and one converter (Rob, 11/21: each effect has one home; charging twice is a mistake).
+// Effort rows and one converter (each effect has one home; charging twice is a mistake).
 // The body charges what an action costs, by its effort row; a thing only says what is special about it.
 
 import { describe, expect, it } from 'vitest';
@@ -48,7 +48,7 @@ function oneGo(cls: string, verb: string, setup?: (s: SimState) => void): { tire
 const resolve = (g: ReturnType<typeof defaultGenome>, a: AffordanceSource | undefined, state?: string): Affordance | null =>
   !a ? null : typeof a === 'function' ? a(g, state) : a;
 
-describe('effort rows and one converter (Rob, 11/21)', () => {
+describe('effort rows and one converter', () => {
   it('the converter turns effort into tiredness and hunger, by plain multiplication', () => {
     const g = defaultGenome();
     expect(exertion(g, 2)).toEqual({ tiredness: 2 * g.body.tirePerEffort, hunger: 2 * g.body.hungerPerEffort });

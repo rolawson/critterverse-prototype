@@ -1,4 +1,4 @@
-// The mind: rules about experience in general (Rob, 11/21: "each effect has one home").
+// The mind: rules about experience in general ("each effect has one home").
 //
 // Getting used to things. The critter keeps a familiarity count for each source: what it did, and to what (bouncing on
 // the bed, pushing the ball, popping the jack, hearing the squeak, a pair's glimmer). Each repeat counts for less, by

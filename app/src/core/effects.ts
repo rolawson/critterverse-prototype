@@ -43,7 +43,7 @@ import { ateGift, helpLands } from './helping.ts';
 import { ateForNothing } from './wanting.ts';
 
 /**
- * What let it down just now, if anything, while its frown shows (Rob, 11/21: the let-down is a disappointment now). The
+ * What let it down just now, if anything, while its frown shows (the let-down is a disappointment now). The
  * thing (null for an action on nothing, a jump on the spot) and the feeling it expected most of.
  */
 export function letDownBy(s: SimState, me: Critter): { kind: KindName | null; drive: DriveName } | null {
@@ -53,7 +53,7 @@ export function letDownBy(s: SimState, me: Critter): { kind: KindName | null; dr
 }
 
 /**
- * Disappointment (Rob, 11/21; the genome's `mind`). It expects of each thing what doing that to it gave it before, worn
+ * Disappointment (the genome's `mind`). It expects of each thing what doing that to it gave it before, worn
  * thin as it is used to it. A go that pays nothing when it expected something is a dip, sized by what it expected: a
  * lesson that changes no feeling, or a rise in upset (`disappointUpset`). A go that does nothing at all (pushing the bed)
  * is judged against what that action has paid on anything. A thing with its own when-nothing-to-ease effect (a tummy
@@ -156,7 +156,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   const fearBefore = me.chem.drives[FEAR];
   const painBefore = me.chem.drives[PAIN];
   const before = me.chem.drives.slice();
-  // Fun and frights wear thin with repeats of the same thing done to the same thing (Rob, 11/21: mind.ts).
+  // Fun and frights wear thin with repeats of the same thing done to the same thing (mind.ts).
   const source = sourceOf(verb, obj ? CLASSES[obj.cls] : null, aff);
   const count = usedTo(me, source);
   let relief = applyDriveChanges(s, me, felt(me.genome, aff.drives, count), scaleBy, aff.note, ev, aff.floors);
@@ -181,7 +181,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   // The jack's pop is a fright: it wakes it up (thirteenth pass).
   if (aff.physical === 'pop') frightWakes(me, me.chem.drives[FEAR] - fearBefore);
   // What the action takes out of it: the body's effort row, times what the thing says about it, through the body's one
-  // converter (Rob, 11/21). Unpunished, the way walking tires it.
+  // converter. Unpunished, the way walking tires it.
   exert(me, effortOf(me.genome, verb, aff.effortTimes));
   // Sleepy-making (the soup, a cuddle with the doll): what the thing does, not a cost. Unpunished.
   if (aff.sleepy) driftDrive(me, TIREDNESS, aff.sleepy);
@@ -191,7 +191,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
   // It makes it sick (H2b: overripe fruit brings on a fever). Nothing shows at the time: the fever comes on by itself.
   if (aff.sickens) catchSickness(s, me, aff.sickens, ev);
   if (aff.ifNoRelief && relief < (aff.worthwhileAbove ?? NO_RELIEF_BELOW)) applyDriveChanges(s, me, aff.ifNoRelief, 1, `${aff.note}, for nothing`, ev);
-  // An action that paid before and pays nothing now is a disappointment (Rob, 11/21: the mind's).
+  // An action that paid before and pays nothing now is a disappointment (the mind's).
   // ("Nothing at all": no feeling moved, nothing moved, and nothing to come while it lasts: watching the plant pays a second.)
   expectAndJudge(s, me, verb, obj, aff, count, before, got, relief, !moved && (!aff.physical || aff.physical === 'none') && !aff.drivesPerSec, ev);
   // (NP: a try that paid nothing while it needed something is a lesson against it, for that feeling: unpaid.ts.)
@@ -306,7 +306,7 @@ export function applyEffect(s: SimState, me: Critter, verb: VerbName, obj: World
     case 'drink':
       // (TE: tea starts the plant's slow cure.)
       if (obj.state === 'tea') startPlantCure(s, me);
-      // (GF: the fountain never runs dry: Rob, "it always replenishes".)
+      // (GF: the fountain never runs dry: "it always replenishes".)
       if (obj.kind !== 'fountain') useWater(s, obj);
       break;
     case 'spill':

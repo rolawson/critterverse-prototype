@@ -1,6 +1,6 @@
 ## TP: taps, Snaps and grabbing by distance; not competing (11/24)
 
-Rob, 11/24: "critters still walk directly up to any object I merely tap". TU had left a lone critter's tap as it was and only nudged the tuned one, and its tests counted the other critter. His rules: a tap is significantly weaker than a Snap; a grab (tap and hold) causes no looking at all; both work by distance; neither works out of line of sight; neither works every time unless it's really close; fewer critters doing the same thing at once, food most of all.
+11/24: "critters still walk directly up to any object I merely tap". TU had left a lone critter's tap as it was and only nudged the tuned one, and its tests counted the other critter. My rules: a tap is significantly weaker than a Snap; a grab (tap and hold) causes no looking at all; both work by distance; neither works out of line of sight; neither works every time unless it's really close; fewer critters doing the same thing at once, food most of all.
 
 **What changed** (numbers in `genome.ts`; save version still 20, `brain.drawn` filled in on load):
 
@@ -16,7 +16,7 @@ Rob, 11/24: "critters still walk directly up to any object I merely tap". TU had
 | A word with a tap | | as before, in full (`spokenTo`), whether or not it noticed the tap, so naming is untouched |
 | What the other critter has (`crowd.ts`) | no difference | pulls 0.5 less on its eye and is 0.4 less worth touching (`takenEye`, `takenDo`), for the one further from it. Not for `SHARED` things (fountain, lamp, jambox, hand, critter, torch, cauldron, platform, fan, plant), not when told; in full at 0.3 of its worst feeling, gone by 0.7 (`takenCalm`, `takenDesperate`), so a hungry one competes. When one sets off, the other, walking to the same thing from further off, thinks again |
 
-**Measured** (Rob's effect numbers and the 75% dial; main 24b90c3 against this; walks up within 10 s, the tap sent with your hand as on screen):
+**Measured** (my effect numbers and the 75% dial; main 24b90c3 against this; walks up within 10 s, the tap sent with your hand as on screen):
 
 | | nothing | tap, main | tap, now | Snap, main | Snap, now |
 |---|---|---|---|---|---|
@@ -44,7 +44,7 @@ Rob, 11/24: "critters still walk directly up to any object I merely tap". TU had
 | Hungry newborn, bread 60 steps off, eats within 20 s: nothing; tap; Snap | 35%; 72%; 56% | 35%; 40%; 48% |
 | A newborn left alone 20 min, 6 seeds | | exactly the same, to the last random number |
 
-**Shaky, or for Rob:**
+**Shaky, or for me:**
 
 - **Tapping bread no longer feeds it** (72% to 40% within 20 s; Snap 48%). Handing it over works every time.
 - A Snap that isn't answered shows nothing on screen.

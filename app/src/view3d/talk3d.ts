@@ -251,7 +251,7 @@ export function mountTalk(shell: Shell): Talk {
     input.focus({ preventScroll: true });
   });
   // Pat, Scold, the buttons a tap opens over the picture and a tap in the picture don't take the cursor from the box, so on
-  // a phone the keyboard stays up (flat glue, Rob 11/22; ↻ and its list do the same in again.ts). On an iPhone it is the
+  // a phone the keyboard stays up (flat glue; ↻ and its list do the same in again.ts). On an iPhone it is the
   // mouse press Safari makes up after a tap that moves the cursor, so both are held back.
   for (const id of ['stage3d', 'taps', 'pat', 'scold']) {
     const area = document.getElementById(id);

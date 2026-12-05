@@ -114,7 +114,7 @@ export class CritterUI {
 
   /**
    * C3c: its urge to teach the other, under the liking: its portrait, the speech mark, the other's portrait, then a track
-   * from 0 to 1 with a mark at the middle, where the urge stops (Rob, 11/28: never past the middle), and the number. It is
+   * from 0 to 1 with a mark at the middle, where the urge stops (never past the middle), and the number. It is
    * no bar among the feelings. Empty, the track is an outline with nothing in it; the fill is as long as the number.
    * Hidden while there is no other critter.
    */

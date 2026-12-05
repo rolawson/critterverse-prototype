@@ -1,4 +1,4 @@
-// HT, slice 4 (Rob, 11/29; research/ht-gp-gw-night.md, "The fliers"): the spotted bees and their hive, the honey jar,
+// HT, slice 4: the spotted bees and their hive, the honey jar,
 // honey and `sweet`, the humming warb with its nest and eggs, the warb feeder; and the plants' speed fix.
 
 import { describe, expect, it } from 'vitest';

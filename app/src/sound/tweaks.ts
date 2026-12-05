@@ -1,5 +1,5 @@
-// Taming the sounds (pass SQ; Rob, 11/28: "some of the sounds are annoying already. whats the best way to adjust them over
-// time?"). Each game sound can be made quieter, heard less often, or turned off, while playing. Rob chose to set it in the
+// Taming the sounds (pass SQ: "some of the sounds are annoying already. whats the best way to adjust them over
+// time?"). Each game sound can be made quieter, heard less often, or turned off, while playing. The choice was to set it in the
 // game, "Shared, like the dial": what the player chooses is kept in this browser and, on the claude.ai link, in the
 // artifact's database (view/soundshare.ts); HQ copies it into sounds.json ("the game's own", `tweaks`) when the phone copies
 // are rebuilt. This file is only the rules for a tweak. Nothing here needs a browser.
@@ -85,7 +85,7 @@ export function sanitizeTweaks(raw: unknown): Tweaks {
 /**
  * The tweaks that play: the player's set, once they have chosen anything; until then (null) the game's own. The player's
  * set is the whole of it, so a sound they put back is as made, even where the game's own has a tweak for it (the Sound fold
- * starts a player's first set from the game's own, so nothing changes until they change it). Rob is the one player who
+ * starts a player's first set from the game's own, so nothing changes until they change it). The owner is the one player who
  * sets these, and HQ copies his set into sounds.json, so for him the game's own and his own are the same set.
  */
 export function layer(baked: Tweaks, chosen: Tweaks | null): Tweaks {

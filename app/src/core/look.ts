@@ -2,10 +2,10 @@
 // small functions, no drawing and no use of the simulation's random stream: a look is never rolled with `nextRandom`,
 // only from a hash of numbers the run already has, so adding a look changes no number in any run.
 //
-// The game set only (Rob, 11/21): no fins, wings, leaves, petals or sprouts. Those parts are drawn by the puppet
+// The game set only: no fins, wings, leaves, petals or sprouts. Those parts are drawn by the puppet
 // (`view/puppet.ts`) for the lab's "later" switch and are never rolled and never loaded.
 
-// The game set: the options a critter can be born with. None of them reads as a plant or a fin (Rob, 11/21).
+// The game set: the options a critter can be born with. None of them reads as a plant or a fin.
 export const EAR_SHAPES = ['lobe', 'round', 'pointed', 'floppy'] as const;
 export const TAIL_SHAPES = ['curl', 'puff', 'whip', 'none'] as const;
 export const TOP_SHAPES = ['tuft', 'cowlick', 'bun', 'bare'] as const;

@@ -1,4 +1,4 @@
-// The fountain (H2a, 11/21; Rob's W3, on its defaults). Water that spills and splashes, always on (it can't be switched
+// The fountain (H2a, 11/21; W3, on its defaults). Water that spills and splashes, always on (it can't be switched
 // off for now). It fills the water urn put by it with tepid water, from empty to full in about `fountainFillSec`. It is
 // something to watch and hear too: in senses terms it moves by itself and makes a sound. Watching it eases boredom, like
 // the lava lamp (its `look`, in world.ts); its sound makes it a little sleepy, like the candle's glow (here). Both wear
@@ -28,7 +28,7 @@ export function tickFountain(s: SimState, ev: SimEvent[]): void {
   const urn = s.objects.find((o) => o.kind === 'urn');
   if (!urn) return;
   const fountain = s.objects.find((o) => o.kind === 'fountain' && o.present && o.on === urn.on && apart(o, urn) - fountainRim(s) <= w.fountainFillRange);
-  // (HC, Rob 11/23: in your hand, held by it, it fills sooner, and a full urn gone warm is swapped for fresh.)
+  // (HC: in your hand, held by it, it fills sooner, and a full urn gone warm is swapped for fresh.)
   const yours = s.youHold === urn.id;
   const held = s.critters.some((c) => !c.pet.dead && c.pet.holding === urn.id);
   const water = tempOf('fountainWater', worldGenome(s).heat.fountainWater);

@@ -97,7 +97,7 @@ export function oldFeelings(g: Genome = defaultGenome()): Genome {
   }
   g.low.above = 1.01;
   g.low.deathAfterSec = 0;
-  // (And exercise costs nothing extra, as before Rob's rule of 11/20; nor does getting about tire it more than before the
+  // (And exercise costs nothing extra, as before the rule of 11/20; nor does getting about tire it more than before the
   // thirteenth pass: walking at its old rate, picking up and carrying for nothing.)
   // (Since 11/21 that is the body's effort rows: no action takes any effort, walking 0.0001 tiredness a unit, carrying
   // nothing on top, and effort costs no hunger, as walking didn't.)
@@ -648,7 +648,7 @@ export function lightEverything(s: SimState, x = 205): void {
 }
 
 /**
- * Say a word at a thing, the way Rob teaches a name: tap the thing (point at it), wait for it to look, say the word, and
+ * Say a word at a thing, the way the player teaches a name: tap the thing (point at it), wait for it to look, say the word, and
  * pat. One go. Returns false if it couldn't see the thing.
  */
 export function sayAt(s: SimState, cls: ClassName, word: string, opts: { pat?: boolean; events?: SimEvent[] } = {}): boolean {
@@ -728,7 +728,7 @@ export function asR1Save(s: SimState): string {
  * no warmth, words with links for hot and cold only, and the plant no further than its flower.
  */
 /**
- * Where everything was in the full room before H3 laid it out in Rob's areas (R1 to H2b; the fan bot, new in H3, off
+ * Where everything was in the full room before H3 laid it out in its areas (R1 to H2b; the fan bot, new in H3, off
  * over the middle, and away). For tests of how things work that were written against that layout: the lamp by the bed, the jambox
  * on the floor, the fountain far from the bed. The play mat stays where H3 put it (it is the room's, not the save's).
  */

@@ -322,7 +322,7 @@ export function upgradeOneCritterSave(flat: OneCritterSave): { respread: boolean
   // Version 10 (the eleventh pass) had one "ill" state from hunger and tiredness, nothing died, upset, sore and scared
   // faded, and there was no jambox, throwing, showing or eye-catches. A pet from then: no low state or death clock yet;
   // a feeling at its worst is brought down to just inside its low state, so the pet shows it first and has time
-  // (Rob: a save from before must not die the moment it loads); and the numbers whose meaning changed take today's values.
+  // (a save from before must not die the moment it loads); and the numbers whose meaning changed take today's values.
   let capped = false;
   if ((s.version as number) === 10) {
     (s as { version: number }).version = 11;
@@ -492,7 +492,7 @@ export function fillCritter(s: SimState, me: Critter): void {
 }
 
 /**
- * A version 19 save (SC and before) up to version 20 (HC, Rob 11/23): the cauldron's warmth ran from cold, where it
+ * A version 19 save (SC and before) up to version 20 (HC): the cauldron's warmth ran from cold, where it
  * settled, to hottest; now tepid, the middle, is where it settles. One still cooling carries on as hot as it was; one
  * gone cold is tepid. Each critter gets today's numbers for what HC retuned.
  */
@@ -508,10 +508,10 @@ export function upgradeToTepid(s: SimState): void {
 }
 
 /**
- * A version 18 save (11/22) up to version 19 (H3, Rob 11/22). The basket is the ice box now: the same thing (its class
+ * A version 18 save (11/22) up to version 19 (H3). The basket is the ice box now: the same thing (its class
  * renamed, so what the critter learned about it carries over: RENAMED in types.ts), switched off, keeping what was in it;
  * it holds 3, so a fourth thing comes out on the floor beside it. The fountain's water is cold, in a saved genome too,
- * unless someone changed it by hand. And the full room is laid out in Rob's areas: every thing goes to its new place (a
+ * unless someone changed it by hand. And the full room is laid out in its areas: every thing goes to its new place (a
  * thing a critter holds stays in its paws; what is in the ice box stays in it), the stoop, the ladder, the shelves and the
  * wall spots too, and a critter up on something comes down where it is (asleep, it is put by what it sleeps by). The fan
  * bot and the spare loaves and fruit come in with the room's other new things on load.
@@ -586,7 +586,7 @@ export function upgradeToIceBox(s: SimState): void {
 export function upgradeToWarmth(s: SimState): void {
   (s as { version: number }).version = 18;
   // (A saved genome keeps its own numbers: the torch's and the candle's warmth as they were before 11/22 go to today's,
-  // so Rob's own critters get the torch that warms a good stretch. A number someone changed by hand stays.)
+  // so critters already alive get the torch that warms a good stretch. A number someone changed by hand stays.)
   const now = defaultGenome().heat;
   for (const me of Array.isArray(s.critters) ? s.critters : []) {
     const h = me?.genome?.heat;

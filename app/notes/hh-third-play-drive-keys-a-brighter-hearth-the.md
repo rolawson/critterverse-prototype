@@ -1,6 +1,6 @@
-## HH, third play: drive keys, a brighter Hearth, the cauldron back on the fire (Rob, 11/28: "Yes, build")
+## HH, third play: drive keys, a brighter Hearth, the cauldron back on the fire (11/28: "Yes, build")
 
-Rob: "perhaps I wanted the arrows to move forward, back, left, and right, like a vehicle"; "when I take the cauldron off the fire, I can't put it back on"; "the world is a bit dark, esp in the hearth area". Built on claude/garden by a critter-builder (Opus) for the page and the GA rules builder for the core fix.
+I wrote: "perhaps I wanted the arrows to move forward, back, left, and right, like a vehicle"; "when I take the cauldron off the fire, I can't put it back on"; "the world is a bit dark, esp in the hearth area". Built on claude/garden by a critter-builder (Opus) for the page and the GA rules builder for the core fix.
 
 - **Keys drive like a vehicle** (view3d/main.ts): ↑ or W moves forward along the ground the way the camera faces, ↓ or S back; ← → or A D turn round the point being looked at, about a quarter turn a second, eased; Shift with them slides sideways. Q, E and the ↺ ↻ buttons are gone; at 375 px the button row is Pat, Scold, Pause, Sight and ☰ on one line. The old rules hold: ignored while typing or with Cmd, Ctrl or Alt held, cleared on blur, the pan limits, a key move holds the camera until a critter is tapped.
 - **Trackpad:** a pinch (a wheel event with ctrlKey) zooms; a two-finger swipe (deltaMode 0) slides the view, as in a map; a mouse wheel (line steps, or whole steps of 50 or more with no sideways part) still zooms. For a second after a sideways swipe everything counts as trackpad.

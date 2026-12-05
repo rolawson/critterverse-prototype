@@ -1,8 +1,8 @@
-// The shared sound tweaks (pass SQ; Rob, 11/28: "Shared, like the dial"). How quiet, how often and whether each game sound
+// The shared sound tweaks (pass SQ: "Shared, like the dial"). How quiet, how often and whether each game sound
 // plays (sound/tweaks.ts) is set in the game's Sound fold while playing. Each browser keeps its own set (SOUND_LOCAL_KEY: a
 // TweakSet as JSON, with when it was set). On the claude.ai copy the owner's (or an editor's) set is also kept in the
 // artifact's own database, one document `sound/tweaks`: { tweaks, at, updatedAt }. Every browser opening that link reads it
-// at start, so a sound tamed on Rob's phone is tamed on the Mac app and any other device on the link.
+// at start, so a sound tamed on one phone is tamed on the Mac app and any other device on the link.
 //
 // The same rules as the harm dial (harmshare.ts, copied rather than shared, so neither can break the other): the newest of
 // this browser's set and the shared one wins; only the owner and editors write (DB_RULES in cloud.ts: `sound`, read view,

@@ -51,7 +51,7 @@ export function secToTicks(sec: number): number {
 /** How many one-minute buckets the jambox keeps of how much it has played. */
 export const JAM_MINUTES = 10;
 
-/** No more than two critters for now (Rob, 11/21). */
+/** No more than two critters for now. */
 export const MAX_CRITTERS = 2;
 
 /** How many sources it can be used to at once, and how long a source's name can be (so a broken save can't be huge). */

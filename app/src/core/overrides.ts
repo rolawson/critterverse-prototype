@@ -1,4 +1,4 @@
-// Rob's own numbers for what things do to the critter's feelings (the dashboard's edit mode).
+// The tuned numbers for what things do to the critter's feelings (the dashboard's edit mode).
 //
 // An effect is one number of one affordance: "Apple / ate the food / hunger / drives". `effectKey` names it, the same way
 // for balance.ts's rows (so the page matches the dashboard's "By thing") and for the game, which swaps the number in at
@@ -30,7 +30,7 @@ export function howOf(kind: KindName, state: string, verb: VerbName, note: strin
 }
 
 /**
- * The nearby effects Rob can change: what a thing does to the feelings by being near (its sound, glow, music, squeak),
+ * The nearby effects edit mode can change: what a thing does to the feelings by being near (its sound, glow, music, squeak),
  * under the same source and words balance.ts lists them by. `nearbyChanges` is the one hook the game's code calls
  * with its own numbers: a feeling he set takes his number (0 takes it away), one the effect doesn't touch yet is added.
  * The caller applies its own wear and distance fall-off afterwards, so an added feeling fades like the main one.
@@ -43,7 +43,7 @@ export const NEARBY = {
   musicClose: ['Jambox', 'its music, too close'],
   musicMuch: ['Jambox', 'too much music'],
   fountain: ['Fountain', 'hearing the fountain'],
-  // (GH, Rob 11/29: "pouring water on critter should decrease scared and upset": a pour of the watering can on it.)
+  // (GH: "pouring water on critter should decrease scared and upset": a pour of the watering can on it.)
   pouredOn: ['Watering can', 'poured on it'],
 } as const;
 export type NearbyName = keyof typeof NEARBY;
@@ -54,7 +54,7 @@ export function nearbyChanges(which: NearbyName, base: DriveChanges): DriveChang
   const [source, how] = NEARBY[which];
   return changesFor(source, how, 'nearby', base);
 }
-/** The feelings Rob set on one effect of one source (a feeling he set takes his number, 0 takes it away, one it doesn't touch is added). */
+/** The feelings set on one effect of one source (a feeling set takes the tuned number, 0 takes it away, one it doesn't touch is added). */
 function changesFor(source: string, how: string, field: EffectField, base: DriveChanges): DriveChanges {
   if (!any) return base;
   let out: DriveChanges | null = null;
@@ -69,7 +69,7 @@ function changesFor(source: string, how: string, field: EffectField, base: Drive
 }
 
 /**
- * What you do that isn't an action of the hand (EM, Rob 11/27): a pat, a scold and each thing you say, under the source `You`
+ * What you do that isn't an action of the hand (EM): a pat, a scold and each thing you say, under the source `You`
  * beside "came to your hand". Keys `You|a pat|loneliness|drives`, a minus easing and a plus raising, as for any action. The
  * game's own numbers are the genome's (`chem.patLonelinessRelief` and so on); commands.ts reads them through `youChanges`.
  */
@@ -84,14 +84,14 @@ export function youChanges(which: YouName, base: DriveChanges): DriveChanges {
 }
 
 /**
- * The other critter's company (EM). Its two actions (coming to it, nuzzling it) are the class's own, so they take Rob's
+ * The other critter's company (EM). Its two actions (coming to it, nuzzling it) are the class's own, so they take the tuned
  * numbers like any action's; the nuzzled one's relief and the stranger's fear are the same kind of key under the same source.
  */
 export const COMPANY_SOURCE = KIND_NAMES.critter;
 export const NUZZLED_HOW = 'nuzzled by the other critter';
 export const STRANGER_HOW = 'a stranger close by';
 export const nuzzledChanges = (base: DriveChanges): DriveChanges => changesFor(COMPANY_SOURCE, NUZZLED_HOW, 'drives', base);
-/** How fast a stranger close by frightens it, a second (the genome's `strangerFearPerSec`), from Rob's number if he set one. */
+/** How fast a stranger close by frightens it, a second (the genome's `strangerFearPerSec`), from the tuned number if one is set. */
 export function strangerFearPerSec(given: number): number {
   return any ? overrides[effectKey(COMPANY_SOURCE, STRANGER_HOW, 'fear', 'drivesPerSec')] ?? given : given;
 }
@@ -107,7 +107,7 @@ export const COMPANY_GIVEN: Record<CompanyName, number> = { strangerFearMax: 0.2
 export const COMPANY_LIMITS = { min: 0, max: 1 };
 export const companyKey = (name: CompanyName): string => `Company|${name}`;
 export const companyKeyName = (key: string): CompanyName | null => COMPANY_NAMES.find((n) => companyKey(n) === key) ?? null;
-/** Rob's number for the company if he set one, else the game's (`given`). */
+/** The tuned number for the company if one is set, else the game's (`given`). */
 export function companyOf(name: CompanyName, given: number): number {
   if (!any) return given;
   const v = overrides[companyKey(name)];
@@ -123,7 +123,7 @@ export const buildUpKey = (d: DriveName): string => `Build-up|${d}`;
 export function buildUpKeyFeeling(key: string): DriveName | null {
   return DRIVES.find((d) => buildUpKey(d) === key) ?? null;
 }
-/** Rob's build-up for a feeling if he set one, else the game's (`given`, the gene's `driftPerSec`). */
+/** The tuned build-up for a feeling if one is set, else the game's (`given`, the gene's `driftPerSec`). */
 export function driftOf(d: DriveName, given: number): number {
   if (!any) return given;
   const v = overrides[buildUpKey(d)];
@@ -145,7 +145,7 @@ export function deathOf(name: DeathName, given: number): number {
   return typeof v === 'number' ? v : given;
 }
 /**
- * How far a reach goes: Rob's number if set, else the game's (`given`). Keys `<Thing>|<what>|range`: `nearby` (Fountain,
+ * How far a reach goes: the tuned number if set, else the game's (`given`). Keys `<Thing>|<what>|range`: `nearby` (Fountain,
  * Jambox: where their sound does something), `wind` (Fan bot: where it blows out a flame), `lull` (Fountain: where it
  * lulls to sleep), `smell` (Soup, Fruit: how far the smell is drawn; the sim has no smell range).
  */
@@ -156,7 +156,7 @@ export function rangeOf(kind: KindName, what: ReachWhat, given: number): number 
   const v = overrides[rangeKey(kind, what)];
   return typeof v === 'number' ? v : given;
 }
-/** How near a thing's nearby effect reaches: Rob's number if set. (Key `Fountain|nearby|range`.) */
+/** How near a thing's nearby effect reaches: the tuned number if set. (Key `Fountain|nearby|range`.) */
 export function nearRangeOf(kind: 'fountain' | 'jambox', given: number): number {
   return rangeOf(kind, 'nearby', given);
 }
@@ -164,14 +164,14 @@ export function nearRangeOf(kind: 'fountain' | 'jambox', given: number): number 
 let overrides: Readonly<Record<string, number>> = {};
 let any = false;
 
-/** Use Rob's numbers (a map of effect key to number). Pass `{}` to go back to the game's own. */
+/** Use the tuned numbers (a map of effect key to number). Pass `{}` to go back to the game's own. */
 export function setEffectOverrides(map: Readonly<Record<string, number>>): void {
   overrides = map;
   any = Object.keys(map).length > 0;
   version++;
 }
 
-/** What Rob can set on what a thing gives off (its `senses`): key `Lava lamp|light|range`. The same map and file as the feelings. */
+/** What edit mode can set on what a thing gives off (its `senses`): key `Lava lamp|light|range`. The same map and file as the feelings. */
 export type SenseField = 'range' | 'restShare' | 'keepsAwake' | 'strength';
 export const SENSE_LIMITS: Record<SenseField, { min: number; max: number }> = {
   range: { min: 0, max: 230 },
@@ -188,18 +188,18 @@ export function senseKeyField(key: string): SenseField | null {
   const f = key.split('|');
   return f.length === 3 && f[2] in SENSE_LIMITS ? (f[2] as SenseField) : null;
 }
-/** Rob's number for a sense of a thing, if he set one. */
+/** The tuned number for a sense of a thing, if one is set. */
 export function senseOverride(kind: KindName, sense: 'light' | 'sound' | 'heat', field: SenseField): number | undefined {
   if (!any) return undefined;
   const v = overrides[senseKey(kind, sense, field)];
   return typeof v === 'number' ? v : undefined;
 }
-/** How far a thing's light reaches (Rob's number if set, else the game's): for the glow drawn and the candle's soothing glow. */
+/** How far a thing's light reaches (the tuned number if set, else the game's): for the glow drawn and the candle's soothing glow. */
 export function lightRangeOf(kind: KindName, given: number): number {
   return senseOverride(kind, 'light', 'range') ?? given;
 }
 /**
- * How hot things are (Rob, 11/24: the temperatures should be editable), 0 coldest to 1 hottest: key `Temperature|hotSoup`.
+ * How hot things are (the temperatures should be editable), 0 coldest to 1 hottest: key `Temperature|hotSoup`.
  * The game's own numbers are the genome's (`heat`, and `sick.fever` for a fever); these are swapped in where they're read,
  * so they reach saved critters too.
  */
@@ -213,13 +213,13 @@ export const tempKey = (name: TempName): string => `Temperature|${name}`;
 export function tempKeyName(key: string): TempName | null {
   return TEMP_NAMES.find((n) => tempKey(n) === key) ?? null;
 }
-/** Rob's temperature if he set one, else the game's. */
+/** The tuned temperature if one is set, else the game's. */
 export function tempOf(name: TempName, given: number): number {
   if (!any) return given;
   const v = overrides[tempKey(name)];
   return typeof v === 'number' ? v : given;
 }
-/** How far from the middle to hot a fever warms the body (`warmShare`), from Rob's temperature if he set one. */
+/** How far from the middle to hot a fever warms the body (`warmShare`), from the tuned temperature if one is set. */
 export function feverShare(given: number): number {
   return (tempOf('fever', 0.5 + given * 0.5) - 0.5) / 0.5;
 }
@@ -241,9 +241,9 @@ export function newFeelingField(a: Affordance): 'drives' | 'drivesPerSec' {
 }
 
 /**
- * The affordance with Rob's numbers in, for this thing doing this verb. Same object back when there are none.
+ * The affordance with the tuned numbers in, for this thing doing this verb. Same object back when there are none.
  * Any of the seven feelings can be set on an action, not only the ones it has (in its `newFeelingField`). A 0 means none:
- * the feeling is taken out, so nothing else reads a "change of 0" (and an action whose only easing Rob zeroed isn't
+ * the feeling is taken out, so nothing else reads a "change of 0" (and an action whose only easing was zeroed isn't
  * judged as having eased nothing, unless he set its own "when it eases nothing" numbers).
  */
 export function withOverrides(a: Affordance | null, kind: KindName | null, state: string, verb: VerbName): Affordance | null {
@@ -282,7 +282,7 @@ export function withOverrides(a: Affordance | null, kind: KindName | null, state
     const v = lookup('sleepy', 'tiredness');
     if (v !== undefined) out = { ...(out ?? a), sleepy: v };
   }
-  // Rob took away the only thing that eased: that is "no easing", not "it ate and it didn't help".
+  // The tuned numbers took away the only thing that eased: that is "no easing", not "it ate and it didn't help".
   const now = out as Affordance | null;
   if (now && a.ifNoRelief && now.ifNoRelief === a.ifNoRelief) {
     const eased = (x: Affordance): boolean => Object.values(x.drives ?? {}).some((v) => v < 0);

@@ -45,7 +45,7 @@ export const SQUEAK_BURST_SEC = 1.2;
  * lava lamp's light. Null when it is off, empty or away. (RS's three; `givesOffAll` has every one.)
  * - Music: the sim's `inEarshot`, as far as a critter sees in the dark room (`brain.sightShare` of the lived span; the
  *   widest of the living critters), with its best distance `jamNearRange` (music.ts `hearMusic`).
- * - Light: the light's own `range` (light.ts), with Rob's override.
+ * - Light: the light's own `range` (light.ts), with the tuned override.
  */
 export function givesOff(s: SimState, o: WorldObject): Gives | null {
   if (o.kind !== 'jambox' && o.kind !== 'lamp' && o.kind !== 'soup') return null;
@@ -60,9 +60,9 @@ function lastSqueak(s: SimState): number {
 }
 
 /**
- * Everything this thing gives off right now (AV, Rob 11/27: "these help me understand the range of influence"), each to
+ * Everything this thing gives off right now (AV: "these help me understand the range of influence"), each to
  * the rules' own distance and only while the rules apply it. Nothing in the sim reads it. Empty when it gives off nothing.
- * - Sound: the jambox's music as `givesOff`; the fountain's water out to `fountainSoundRange` (with Rob's override: where
+ * - Sound: the jambox's music as `givesOff`; the fountain's water out to `fountainSoundRange` (with the tuned override: where
  *   it makes a critter drowsy and catches its eye, fountain.ts and `senses.within`; its lull, `fountainLullRange`, is
  *   for sleeping by it); the doll's squeak for `SQUEAK_BURST_SEC` after it squeaks, out to the far wall (every living
  *   critter hears a squeak, wherever it is).

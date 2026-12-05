@@ -1,4 +1,4 @@
-// Senses (Rob, 11/21): what each thing gives off (moving by itself, light, sound, smell, colour) is one set of
+// Senses: what each thing gives off (moving by itself, light, sound, smell, colour) is one set of
 // properties, and the rules read it the same way for every thing that has it. And a thing whose comfort is in looking
 // at it helps a little just by being in its eyes.
 

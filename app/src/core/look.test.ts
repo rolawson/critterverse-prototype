@@ -210,7 +210,7 @@ describe('the second critter differs by shape (LK3)', () => {
   });
 });
 
-describe('no later part is ever rolled (Rob, 11/21: no fins, leaves or sprouts)', () => {
+describe('no later part is ever rolled (no fins, leaves or sprouts)', () => {
   it('rolls only game options, in range', () => {
     const rng = makeRng(12);
     for (let i = 0; i < 2000; i++) {

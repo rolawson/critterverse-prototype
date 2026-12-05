@@ -1,4 +1,4 @@
-// `npm run measure -- wl`: warmth, light and teaching (Rob's notes of 11/22). Not part of the full run.
+// `npm run measure -- wl`: warmth, light and teaching. Not part of the full run.
 //
 // 1. How cold critters get in ordinary 20-minute lives (alone, and with the light touch), and how long they spend below
 //    the comfortable band. 2. How long a critter gone cold (0.2) takes to get back into the band by each warm thing, and

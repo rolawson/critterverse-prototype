@@ -53,7 +53,7 @@ import {
 import type { Rect } from './layout.ts';
 import { RU, place } from './space.ts';
 
-// ---------- Colours: told apart by lightness as well as hue (Rob is red-green colourblind) ----------
+// ---------- Colours: told apart by lightness as well as hue (for red-green colourblindness) ----------
 
 const GRASS = '#93bf6c'; // mid
 const HEDGE_LEAF = '#4f8749'; // darker than the grass

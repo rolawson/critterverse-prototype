@@ -1,7 +1,7 @@
-// The bread box and the loaf (H2a, 11/21; Rob's W2 and TE13: things come from somewhere). In the full room the loaf takes
+// The bread box and the loaf (H2a, 11/21; W2 and TE13: things come from somewhere). In the full room the loaf takes
 // the apple's place. Only one loaf is out at a time: pressed while none is out, the box puts one out beside itself,
 // whole; pressed while one is out (even half eaten), the box clunks and gives nothing. A loaf is three bites; the last
-// bite finishes it, and the box is ready again. (H3, Rob 11/22: a loaf kept in the ice box isn't out, so the box can make
+// bite finishes it, and the box is ready again. (H3: a loaf kept in the ice box isn't out, so the box can make
 // another. The room has four loaves, always the same things, each out, kept or away: one out and three kept at most.)
 //
 // The critter sees the box as one thing whether a loaf is out or not (it can't see inside): what tells it a press will
@@ -40,7 +40,7 @@ export function breadBoxOf(s: SimState): WorldObject | undefined {
 
 /**
  * Is a loaf out right now: in the room (held, on a shelf, half eaten)? Only one ever is. (H3: one kept in the ice box
- * doesn't count, Rob 11/22: "bread in ice box means breadbox can make more bread".)
+ * doesn't count: "bread in ice box means breadbox can make more bread".)
  */
 export function loafExists(s: SimState): boolean {
   return !!loafOut(s);
@@ -110,7 +110,7 @@ export function staleLoaf(g: Genome, o: WorldObject): boolean {
 }
 
 /**
- * One tick of every loaf that is out or kept (FD, Rob 11/23: "cold bread stays fresher longer before going bad"): it ages,
+ * One tick of every loaf that is out or kept (FD: "cold bread stays fresher longer before going bad"): it ages,
  * a cold one more slowly, and one in the switched-on ice box not at all, as a kept fruit. Stale, it stays until it is eaten.
  */
 export function tickBread(s: SimState, ev: SimEvent[]): void {

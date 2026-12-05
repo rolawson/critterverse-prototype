@@ -1,4 +1,4 @@
-// CN: Caution (Rob, 11/24): a jolt away from what hurt or scared it, then a fading wariness of it.
+// CN: Caution: a jolt away from what hurt or scared it, then a fading wariness of it.
 
 import { describe, expect, it } from 'vitest';
 import { awayFrom, blamePlace, blameThing, cautionNow, cautionWalk, cameDownFrom, fleeing, tickCaution, wary, waryDo, waryLook } from './caution.ts';
@@ -327,7 +327,7 @@ describe('CN: saves', () => {
   });
 });
 
-describe('WG: a Wag starts it (Rob, 11/24: "Yes, back away"; "Only the tuned one")', () => {
+describe('WG: a Wag starts it ("Yes, back away"; "Only the tuned one")', () => {
   /** By the cauldron with nothing else on its mind, looking at it, wagged at. */
   function byPot(seed: number, with2 = false): { s: SimState; me: Critter; pot: WorldObject } {
     const s = createSim(seed, noDeath(), 'full');

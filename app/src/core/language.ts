@@ -483,7 +483,7 @@ function tappedForName(me: Critter): boolean {
 }
 
 /**
- * BT (Rob 11/25: a new name took dozens of pats): the word being heard or confirmed now was said tapped a moment ago
+ * BT (a new name took dozens of pats): the word being heard or confirmed now was said tapped a moment ago
  * (within `renameWithinSec`), and is said tapped again. You are insisting it is about the critter itself, so it counts as its name whatever it feels, as
  * before it had a name. Set only while one word's links are worked out (`hear`, `confirmPending`).
  */
@@ -610,7 +610,7 @@ export function presenceNow(s: SimState, me: Critter, kind: MeaningKind, index: 
   if (kind === 'who') {
     if (index !== SELF) return 0;
     const byName = Math.min(1, me.brain.called * g.pointingGain);
-    // (BT, Rob 11/25: tapped while it plainly feels something, a word still counts toward its name, at `renameShare`: a
+    // (BT: tapped while it plainly feels something, a word still counts toward its name, at `renameShare`: a
     // new name said tapped over a few moments lands whatever it feels; a feeling word still goes to the feeling.)
     const byTap = tappedForName(me) || innerStrongest(s, me) < g.selectedNameBelow ? selectedNow(me) : selectedNow(me) * g.renameShare;
     return Math.max(byName, byTap);
@@ -888,14 +888,14 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
   const naming = singledOut(me) > g.namingAbove;
   // (BT fixes, 11/28: what was said, for a Scold a moment later.)
   if (!overheard) me.lang.lastSaid = { texts: [...units], tick: s.tick };
-  // (BT fixes, Rob 11/28: "no eat fountain" is not "eat". In a sentence that holds its scold word, a word for an action
+  // (BT fixes: "no eat fountain" is not "eat". In a sentence that holds its scold word, a word for an action
   // is heard and learned from as ever, but it isn't a command: what it was told to do before stays as it was.)
   const scolding = !overheard && units.some((u) => {
     const w = findWord(me, u);
     return !!w && cryOf(w) === HURT_CRY;
   });
   const verbsBefore = scolding ? [...me.brain.heardVerb] : null;
-  // (BT fixes, Rob 11/28: "there doesn't seem to be a pat word at all". Said within `patPairSec` after a Pat, a word is
+  // (BT fixes: "there doesn't seem to be a pat word at all". Said within `patPairSec` after a Pat, a word is
   // its praise word's, as one said before a Scold is its scold word's: a go at `cryPairShare`, settled, not learned as
   // what it is doing, so the next Pat doesn't take it for an action. Not when you tap, call, point or name, nor asleep
   // (a word then is about sleeping); not a word still on its mind; and not after a Pat that answered a word ("yes, that"
@@ -1091,7 +1091,7 @@ export function hear(s: SimState, me: Critter, text: string, ev: SimEvent[], ove
 
   // The words it knew in this, so a scolding right after it acts on one can be about the word (pass 15).
   if (knownNow.length > 0) me.lang.lastKnown = { texts: knownNow, tick: s.tick };
-  // It answered to its name (BT, Rob 11/25): a scolding straight after is about the name, as for a word it carried out.
+  // It answered to its name (BT): a scolding straight after is about the name, as for a word it carried out.
   if (nameCall > 0) {
     const names = knownNow.filter((t) => {
       const w = findWord(me, t);
@@ -1334,7 +1334,7 @@ function settleCry(s: SimState, me: Critter, w: WordEntry, cry: number, before: 
 }
 
 /**
- * "no" as a scold (BT, Rob 11/25: "no" couldn't be taught as a scold). A word said within `scoldPairSec` before the Scold
+ * "no" as a scold (BT: "no" couldn't be taught as a scold). A word said within `scoldPairSec` before the Scold
  * button counts toward its scold word (its word for the hurt cry) at `cryPairShare` a go, as a word said straight after
  * the cry does, and never toward a feeling, a thing or an action: those links fall. BT fixes (11/28): every go counts, its
  * scold word's too, so it firms with repeats; a word it knows for something else moves over with repeats (`pairsWithCry`).

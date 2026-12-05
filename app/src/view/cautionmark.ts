@@ -1,4 +1,4 @@
-// The mark for Caution (CN) on the sore and scared bars: a yield sign with a "!" (Rob, 11/24). Solid ink while the critter
+// The mark for Caution (CN) on the sore and scared bars: a yield sign with a "!". Solid ink while the critter
 // moves away from what hurt or scared it; outlined while it is only wary. Ink and the card's own color, a shape and not a
 // color, with a halo so it reads over the fill. To change the drawing, change `SIGN` and `bang`.
 

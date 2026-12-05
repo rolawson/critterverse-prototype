@@ -1,4 +1,4 @@
-// The harm dial in the game itself (pass GD; Rob, 11/26: "option 1 is what I want for now"). Set on the phone, it
+// The harm dial in the game itself (pass GD: "option 1 is what I want for now"). Set on the phone, it
 // works at once, and only in that browser: the other copies, the Mac and the dashboard keep the shared one (effects.json,
 // pass DD). Kept as a whole percent, 25 to 150 in steps of 5, like the dashboard's.
 import { HARM_MAX, HARM_MIN } from '../core/harm.ts';

@@ -1,4 +1,4 @@
-// Soft things and seats (HT, Rob 11/29: "big leaf is 'soft'"; research/ht-gp-gw-night.md "Rules that cover many things"),
+// Soft things and seats (HT: "big leaf is 'soft'"),
 // plain data with type imports only, so world.ts can build the things' rows from it. The rule is core/soft.ts.
 //
 // A kind that is soft says so here, with its own numbers: how far from its middle a fall lands on it (`catch`), and, when
@@ -32,7 +32,7 @@ export interface Soft {
 
 /**
  * The stool's sit (research/ht-hearth-toys.md): tiredness −0.022 a second, between the floor's 0.015 and the bed's 0.03.
- * The leaf's rest and the bench's are the same sit (Rob's table: "Rest like the stool's sit").
+ * The leaf's rest and the bench's are the same sit (the table: "Rest like the stool's sit").
  */
 export const SIT: Rest = { perSec: () => 0.022 };
 

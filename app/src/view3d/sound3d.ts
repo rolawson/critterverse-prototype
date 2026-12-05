@@ -1,6 +1,6 @@
-// Sound for the 3D page (SN, objects only: Rob, 11/28). The flat game's own sounds, from the one engine (sound/game.ts):
+// Sound for the 3D page (SN, objects only). The flat game's own sounds, from the one engine (sound/game.ts):
 // the same cues for what just happened, the same loops for the room (the jambox, the fountain, fire, the cauldron, the
-// hums), in the versions and with the sliders Rob kept on the sound board (sounds.json). This page only says where a
+// hums), in the versions and with the sliders kept on the sound board (sounds.json). This page only says where a
 // place in the room is for the player (its `Ear`), from the camera: left or right of the middle of the picture, and
 // farther the more it is off to a side, as the flat game's middle of the window. The Room and the Hearth both.
 //
@@ -50,7 +50,7 @@ export interface Sound3D {
 
 export function makeSound(): Sound3D {
   const sound = createGameSound(soundPicks, savedSwitches());
-  // (Rob, 11/27: heard on the Mac and not on his iPhone. iPhones count the end of a touch, not its start, as the
+  // (heard on the Mac and not on an iPhone. iPhones count the end of a touch, not its start, as the
   // player's own act, so it is switched on there too: a guess, not checked on a phone. The ring switch also silences it.)
   for (const on of ['pointerdown', 'touchend', 'click'] as const) document.addEventListener(on, () => sound.unlock(), { capture: true });
   onMicChange((on) => sound.listening(on));

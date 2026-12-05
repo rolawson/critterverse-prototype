@@ -359,7 +359,7 @@ function lampPart(): void {
   );
 }
 
-/** The ways disappointment can be (Rob, 11/21): none, a lesson with no feeling (today), or a rise in upset. */
+/** The ways disappointment can be: none, a lesson with no feeling (today), or a rise in upset. */
 const DISAPPOINT: [string, (g: Genome) => void][] = [
   ['no disappointment', (g) => { g.mind.disappointment = 0; }],
   ['disappointment as a lesson, no feeling (today)', (g) => { g.mind.disappointUpset = 0; }],
@@ -386,7 +386,7 @@ function letdownPart(): void {
 }
 
 /**
- * Disappointment as a lesson or as upset (Rob, 11/21: measure both, pick one). Newborns 20 minutes, death off: jumps a
+ * Disappointment as a lesson or as upset (measure both, pick one). Newborns 20 minutes, death off: jumps a
  * minute by 5-minute block, disappointments a minute, mean upset, time angry (upset low), and deaths alone and with a
  * light touch (death on).
  */
@@ -492,7 +492,7 @@ function urnPart(): void {
 }
 
 /**
- * Section 1 isn't met (left alone, all 30 die, of loneliness and hunger). Not changed without Rob: what single change
+ * Section 1 isn't met (left alone, all 30 die, of loneliness and hunger). Not changed without a design call: what single change
  * would it take? Each line is one change on its own, left alone 20 minutes.
  */
 function harsh(): void {
@@ -515,7 +515,7 @@ function harsh(): void {
 }
 
 /**
- * Rob's rule (11/20): by itself it doesn't go to sleep within a light (the lit candle's, the lava lamp's while on), near
+ * The rule: by itself it doesn't go to sleep within a light (the lit candle's, the lava lamp's while on), near
  * the jambox while it plays, or near a window. Before (anywhere, once tired) and today; where it fell asleep.
  */
 function quietSleepPart(): void {
@@ -541,7 +541,7 @@ function quietSleepPart(): void {
 }
 
 /**
- * Jumping and scolding (Rob, 11/20: "it's constantly tired then sleeping then jumping"). A newborn alone 20 minutes,
+ * Jumping and scolding ("it's constantly tired then sleeping then jumping"). A newborn alone 20 minutes,
  * death off: jumps a minute by 5-minute block, never scolded, and scolded a little after each bounce.
  */
 function jumpsPart(): void {

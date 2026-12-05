@@ -1,5 +1,5 @@
 // The actions tray (SC): the chosen critter, Pat and Scold, then a picture for each thing in this room that has a button, all
-// one size. Each is the game's own drawing of the thing in the look it has, and no word (Rob, 11/23); a thing that is on has
+// one size. Each is the game's own drawing of the thing in the look it has, and no word; a thing that is on has
 // a thick outline and a dot, never colour alone.
 
 import type { KindName, SimState } from '../core/index.ts';

@@ -6,7 +6,7 @@
 // merged into one mesh per material, so a row of plants is a few draw calls each. Each kind and stage is built once;
 // later calls return a clone, which shares its geometry and materials.
 //
-// Ripeness reads first by size, shape, lightness and gloss, and colour goes on top (Rob is red-green colourblind):
+// Ripeness reads first by size, shape, lightness and gloss, and colour goes on top (for red-green colourblindness):
 // unripe fruit is small, faceted and matte, and darker; ripe is full, smooth, glossy, lighter and hangs lower; overripe
 // slumps, splits pale, is darkest, and has a few tiny flies.
 

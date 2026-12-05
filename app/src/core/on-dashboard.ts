@@ -1,4 +1,4 @@
-// YB (Rob, 11/29: "how can we ensure that, for any new object, it gets put into the dashboard"). Which kinds the dashboard
+// YB ("how can we ensure that, for any new object, it gets put into the dashboard"). Which kinds the dashboard
 // shows, and where the others are on purpose. on-dashboard.test.ts fails for a kind that is in none of these.
 
 import type { KindName } from './types.ts';

@@ -491,7 +491,7 @@ body {
 }
 
 /* GF: a tapped fish's or bug's life force: its phase's picture, then a bar that is an outline emptying (no grey fill), on
-   a pale card. Centred under the thing. GF step C (Rob, 11/29: "very in-your-face"): thin, a 4 px track with a 1 px
+   a pale card. Centred under the thing. GF step C ("very in-your-face"): thin, a 4 px track with a 1 px
    border and an 18 x 14 picture, on a smaller card. */
 .lifebar {
   position: absolute;
@@ -530,7 +530,7 @@ body {
   background: var(--blue2);
 }
 
-/* GF: on a Mac, a soft light outline round what the pointer is over (no ink, no fill). GF step C (Rob, 11/29: "too
+/* GF: on a Mac, a soft light outline round what the pointer is over (no ink, no fill). GF step C ("too
    bright"): a 1 px ring at about 35%, with a faint 3 px glow. */
 .hovermark {
   position: absolute;
@@ -849,7 +849,7 @@ body {
 
 .hcold {
   left: 0;
-  /* Much darker than --blue, which means "well" on the bars beside it (Rob, 11/24). */
+  /* Much darker than --blue, which means "well" on the bars beside it. */
   background: #1f4e96;
   border-radius: 5.5px 0 0 5.5px;
 }

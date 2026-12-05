@@ -1,6 +1,6 @@
-// The Hearth for the look-only mock-up, as a fire-ring courtyard (research/hearth-garden.md, section 12a; Rob, 11/28:
+// The Hearth for the look-only mock-up, as a fire-ring courtyard (HH:
 // "Fire-ring courtyard"). An open stone fire ring is the very middle, with the game's lit cauldron hung over it from a
-// wooden tripod. The back is hollow (Rob, 11/28: "directly behind the hearth could be more scaffolded, and the entire
+// wooden tripod. The back is hollow ("directly behind the hearth could be more scaffolded, and the entire
 // area below the bedroom could then be utilized"): plank decks and ramps on lashed branch poles spiral up the left side
 // to the bedroom, a deck wrapped round the living tree whose crown is the roof, and the playroom is on the ground under
 // it, like a den. The pantry is paved on the ground at the right. Natural things only: stone, lashed poles, planks,
@@ -88,7 +88,7 @@ function polar(a: number, r: number): [number, number] {
   return [COURT.cx + r * Math.cos(a * D2R), COURT.cz + r * Math.sin(a * D2R)];
 }
 /** The way out from the fire at an angle, on the ground. */
-/** A spot from the first (180 by 120) layout, scaled round the middle to the Hearth's size now (HH, Rob's "cramped"). */
+/** A spot from the first (180 by 120) layout, scaled round the middle to the Hearth's size now (HH, "cramped"). */
 const OLD = 1.4;
 const ox = (x: number): number => COURT.cx + (x - 90) * OLD;
 const oz = (z: number): number => COURT.cz + (z - 60) * OLD;
@@ -140,7 +140,7 @@ const FLAG_TOP = 0.1;
 // ---------- The tree's trunk, which the bedroom deck wraps round ----------
 
 /** The trunk's line, foot to fork (leaning a little toward the courtyard as it rises), and how it thins. */
-// (HH, 11/28, Rob: "the upper level is a bit low... raise it". The trunk passes the landing's and the bedroom deck's
+// (HH: "the upper level is a bit low... raise it". The trunk passes the landing's and the bedroom deck's
 // levels, and everything over the deck (the fork, the branches, the ropes' branches, the crown) stands as high over the
 // deck as it was first drawn over a deck at 28, so the crown stays well above the deck however high the rules put it.)
 /** The height the tree's crown is drawn at: the rules' (TREE.crownY), or higher if the deck has risen under it. */
@@ -695,7 +695,7 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     crown: new Bin(clay(0.88)),
     iron: new Bin(clay(0.6)),
     glow: new Bin(new MeshBasicMaterial({ color: '#ffffff', vertexColors: true }), false, false),
-    // The platforms (HH, Rob's "platforms don't turn translucent"): the decks' planks, the logs right under them, their
+    // The platforms (HH, "platforms don't turn translucent"): the decks' planks, the logs right under them, their
     // rails and the slide, in their own meshes, so the game's page can fade them apart from the rest.
     deck: new Bin(clay(0.88)),
     deckBeam: new Bin(clay(0.9)),
@@ -1186,7 +1186,7 @@ export function buildHearth(opts: HearthOptions = {}): Group {
     bins.stone.add(standGeo(s.high, k * 5, holds), (p, n, out) => lit(base, own + n.y * 0.04 + 0.035 * wave(p.y * 0.9, p.x + p.z), out).lerp(moss, smoothstep(2.6, 0.2, p.y) * 0.55), m);
   });
 
-  // GF (Rob 11/29): the torch stands in an iron bracket on top of the front-right standing stone (core/hearth.ts
+  // GF: the torch stands in an iron bracket on top of the front-right standing stone (core/hearth.ts
   // TORCH_STONE, torchSpot): a round iron plate on the stone's level top, held by four straps bent down over its edge, and a
   // short open socket up from it, banded at its rim, that the torch's handle stands in. Drawn on the game's page too.
   {
@@ -1376,7 +1376,7 @@ function dress(hearth: Group, gameDraws: boolean): Box[] {
   const bodies: { group: Object3D; dispose(): void }[] = [];
   const shapes: { dispose(): void }[] = [];
 
-  // (HH, 11/28, Rob: "remove the play rug. no longer needed." The ball has no mat in the Hearth.)
+  // (HH: "remove the play rug. no longer needed." The ball has no mat in the Hearth.)
   // (GA: on the game's page the bowl, its water and its fish are the game's own: view3d/garden3d.ts draws them.)
   if (!gameDraws) {
     const bowl = animal('fishbowl', { fish: FISHBOWL.fish });

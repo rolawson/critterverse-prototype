@@ -1,6 +1,6 @@
 ## FL: falls only near the edge (11/24, merged into main 11/24)
 
-Rob, 11/23: players' critters die too fast, worst while being taught; "before we do falls". Falls off the high shelf were what killed taught critters.
+11/23: players' critters die too fast, worst while being taught; "before we do falls". Falls off the high shelf were what killed taught critters.
 
 **What changed (save version unchanged; old saves load and get the new pulls; numbers in `genome.ts`, `world`):**
 
@@ -14,7 +14,7 @@ Rob, 11/23: players' critters die too fast, worst while being taught; "before we
 
 **Staying high, worked out first (HQ's point 5).** Up there boredom falls 0.03 a second and nothing calls it down (-0.6 against coming down), so staying outpaid falls 2 to 9 times. With no falls in the middle, staying costs nothing at all: left alone, time up high went from 6% to 15%, and they starved up there (7.6 of 30 dead by 20 minutes; 5.9 before, on TU alone). So hunger now calls it down. What is left: while taught it's up high 60% of the time (41% before), and one stayed 37 minutes. Why that one stayed wasn't checked (an earlier version of this note said it was hand-fed there: a guess).
 
-**Measured** (full room, harm dial 75%, Rob's effect numbers, same seeds 1 to 300; before is main dad897a, with TP in; `node scripts/fl.ts`). The stand-in player teaches twelve words nonstop and cares 25 s after a feeling goes low.
+**Measured** (full room, harm dial 75%, my effect numbers, same seeds 1 to 300; before is main dad897a, with TP in; `node scripts/fl.ts`). The stand-in player teaches twelve words nonstop and cares 25 s after a feeling goes low.
 
 | | before | FL |
 |---|---|---|
@@ -23,14 +23,14 @@ Rob, 11/23: players' critters die too fast, worst while being taught; "before we
 | ... falls a critter (high shelf, platform, ladder) | 9.1 | 3.2 over twice the life |
 | ... up high / near an edge, of its life | 41% / 17% | 60% / 6% |
 | Alone: half are dead at | just over 40 min | 39.2 min |
-| ... dead by 10 / 20 / 40 min, of 30 (Rob's target: 2 to 6 by 20) | 1.9 / 5.2 / 14.2 | 1.3 / **5.5** / 15.5 |
+| ... dead by 10 / 20 / 40 min, of 30 (my target: 2 to 6 by 20) | 1.9 / 5.2 / 14.2 | 1.3 / **5.5** / 15.5 |
 | ... falls a critter | 2.7 | 0.5 |
 | ... up high | 6.5% | 5.4% |
 | Six words, a critter on its own, n = 100 | 599 of 600, 6.6 s median (push 7.6, jump 7.7, come 12.9) | 599 of 600, 6.4 s (push 9.8, jump 5.4, come 13.7) |
 
 Alone, FL changes nothing worth the name: they starve, as before. Taught, what kills now is soreness (11.7 of 30 in 40 minutes, 21.9 before) and boredom (8.5, 6.9 before). Soreness has no natural healing: that is the soothing pass.
 
-**Defaults for Rob to check:**
+**Defaults for me to check:**
 
 | Number | Default |
 |---|---|

@@ -1,8 +1,8 @@
-// Hot and cold (H1, 11/21; Rob's TE1 to TE6, on HQ's defaults; the numbers are the genome's `heat`).
+// Hot and cold (H1, 11/21; TE1 to TE6, on HQ's defaults; the numbers are the genome's `heat`).
 //
 // Heat is a sense: a thing that gives off heat (its `senses.heat`) warms the air around it, less the further away, along
 // the room and in height. Each critter's body drifts slowly toward the air where it stands; exercise and hot food warm it,
-// cold food cools it. Inside the comfortable band (the middle third) its temperature changes nothing. Outside it, Rob's
+// cold food cools it. Inside the comfortable band (the middle third) its temperature changes nothing. Outside it, the
 // table speeds or slows how fast each feeling climbs by itself, up to ×1.5 or ×0.5 at the very ends. It never kills by
 // itself (TE4). Food and drink carry their own temperature and drift toward the air where they stand.
 //
@@ -65,7 +65,7 @@ export function cauldronSoup(s: SimState, o: WorldObject): number {
 }
 
 /**
- * How much of the lit cauldron's heat its fire gives off now (GH, Rob 11/29: "being near the fire should increase hot"):
+ * How much of the lit cauldron's heat its fire gives off now (GH: "being near the fire should increase hot"):
  * 0 while it is out; lit, 1 when fresh and down to `fireEmbers` as embers, by how much fire is left (fire.ts `fireLeft`).
  * Without a room to read the fire's clock from, a lit fire is full.
  */
@@ -90,7 +90,7 @@ export function cauldronHeatShare(g: Genome, o: WorldObject, s?: SimState): numb
 
 /**
  * The heat a thing gives off now: its senses' (by its class), but the cauldron's by its fire and its pot (GH,
- * `cauldronHeatShare`): lit or not, the lit cauldron's heat (Rob's `Cauldron|heat|strength` and `range`) times that share.
+ * `cauldronHeatShare`): lit or not, the lit cauldron's heat (the tuned `Cauldron|heat|strength` and `range`) times that share.
  * The ice box cools the air only while it is on. Pass the room so the fire's burn-down counts.
  */
 export function heatOf(g: Genome, o: WorldObject, s?: SimState): Heat | undefined {
@@ -191,7 +191,7 @@ export function clampTemp(t: number): number {
 
 /**
  * One tick of its body's temperature (TE2, TE5): toward the air where it stands, slowly (half the slowest feeling's own
- * climb, at most). Exercise and food warm it where they happen (`warmBy`). And (11/22, Rob's warming
+ * climb, at most). Exercise and food warm it where they happen (`warmBy`). And (warming
  * things) a cold body in a warm thing's heat, or lying on the bed, warms faster, up to the middle (`warmPerSec`).
  */
 export function tickBodyHeat(s: SimState, me: Critter): void {
@@ -206,13 +206,13 @@ export function tickBodyHeat(s: SimState, me: Critter): void {
     const share = warmedBy(s, me);
     if (share > 0) me.pet.temp = toward(me.pet.temp, upTo, h.warmPerSec * share, h.bodyFullGap);
   }
-  // (HC, Rob 11/23: "fan should be great at cooling down". A hot body in a cold thing's cold cools as fast, to the middle.)
+  // (HC: "fan should be great at cooling down". A hot body in a cold thing's cold cools as fast, to the middle.)
   const downTo = Math.max(air, h.warmUpTo);
   if (me.pet.temp > downTo && h.warmPerSec > 0) {
     const share = cooledBy(s, me);
     if (share > 0) me.pet.temp = toward(me.pet.temp, downTo, h.warmPerSec * share, h.bodyFullGap);
   }
-  // (GH, Rob 11/29: "being near the fire should increase hot". By the cauldron's lit fire it warms `fireWarmsPerSec` a
+  // (GH: "being near the fire should increase hot". By the cauldron's lit fire it warms `fireWarmsPerSec` a
   // second faster at full (`warmFull` of the fire's heat where it stands; less, the less), up to the air there: so one
   // lingering at the ring's edge goes hot within a minute. Away from it, it cools back at the plain pace.)
   if (me.pet.temp < air && h.fireWarmsPerSec > 0) {
@@ -228,7 +228,7 @@ export function warmBy(me: Critter, amount: number): void {
   me.pet.temp = clampTemp((me.pet.temp ?? MIDDLE) + amount);
 }
 
-/** GF: how warm the fountain's water is (its own, with Rob's override if he set one). */
+/** GF: how warm the fountain's water is (its own, with the tuned override if one is set). */
 export function fountainWaterTemp(g: Genome): number {
   return tempOf('fountainWater', g.heat.fountainWater);
 }
@@ -251,7 +251,7 @@ export function pastBand(g: Genome, temp: number): number {
 }
 
 /**
- * Rob's table (TE3): how many times as fast this feeling climbs by itself at this temperature. 1 inside the band; at the
+ * The table (TE3): how many times as fast this feeling climbs by itself at this temperature. 1 inside the band; at the
  * hot end 1 + `endTimes` for a feeling that climbs faster when hot (tiredness, upset, soreness, fear) and 1 − `endTimes`
  * for one that climbs slower (hunger, boredom, loneliness); the other way round at the cold end.
  */

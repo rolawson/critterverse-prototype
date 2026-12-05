@@ -12,7 +12,7 @@ export interface Loud {
  * (`world.squeakFright`, `squeakWakes`, `squeakDrawsEye`, `jackFright`); the gong has its own numbers here.
  * - squeak: heard 80 off, fading (it reached every critter in full before); very close within 20.
  * - pop: heard 60 off by the others (only the one popping it felt it before); very close within 15.
- * - gong (Rob's plan): heard 160 off, the whole Hearth and the near Garden; very close within 15, scared +0.3 there;
+ * - gong (the plan): heard 160 off, the whole Hearth and the near Garden; very close within 15, scared +0.3 there;
  *   tiredness eases up to 0.05 near; a second ring within `againSec` adds nothing; a critter that hits it gets `fun`.
  */
 export const LOUDS = {

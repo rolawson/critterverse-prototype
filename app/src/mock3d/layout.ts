@@ -26,10 +26,10 @@ const hx = (x: number): number => COURT.cx + (x - OLD.width / 2) * STRETCH;
 const hz = (z: number): number => COURT.cz + (z - OLD.hearthDepth / 2) * STRETCH;
 
 
-// ---------- The Hearth: a fire-ring courtyard (Rob, 11/28: "Fire-ring courtyard") ----------
+// ---------- The Hearth: a fire-ring courtyard ("Fire-ring courtyard") ----------
 //
 // An open stone courtyard with the fire ring at its very middle, under a living tree whose crown is the roof. The back
-// is hollow (Rob, 11/28: "directly behind the hearth could be more scaffolded, and the entire area below the bedroom
+// is hollow ("directly behind the hearth could be more scaffolded, and the entire area below the bedroom
 // could then be utilized"): the bedroom is a deck on lashed branch poles wrapped round the trunk, and the playroom is on
 // the ground underneath it. A plank ramp on poles climbs the left side to a landing (where the slide starts) and on up
 // to the bedroom deck. The pantry is on the ground at the right. The front is open toward the Garden, which a low fence
@@ -102,7 +102,7 @@ export const HEARTH_THINGS: readonly Spot[] = [
   { kind: 'candle', ...gameSpot('candle'), y: LEVELS.bed, on: true },
 ];
 
-// (Whimsy, Rob 11/28, drawn by whimsy.ts: its spots are rules data now, core/hearth.ts, so the solid pieces the critters
+// (Whimsy, drawn by whimsy.ts: its spots are rules data now, core/hearth.ts, so the solid pieces the critters
 // walk round stand where it is drawn. Re-exported above.)
 
 // ---------- The Garden ----------

@@ -126,7 +126,7 @@
   height: 36px;
 }
 
-/* Words on their own are plain: only what can be tapped is boxed (Rob, 11/23). */
+/* Words on their own are plain: only what can be tapped is boxed. */
 #lane-critter .hint .hw {
   font-weight: 700;
   font-size: 16px;

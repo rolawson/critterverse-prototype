@@ -87,7 +87,7 @@ describe('R1: every place is a spot along the room and a level', () => {
 });
 
 describe('R1: the full room is wider, with a stoop, a ladder, two shelves and two wall spots', () => {
-  it('is 340 wide, with the stoop, the ladder at the high shelf, the low shelf and two wall spots (H3 laid it out in Rob\'s areas: h3.test.ts)', () => {
+  it('is 340 wide, with the stoop, the ladder at the high shelf, the low shelf and two wall spots (H3 laid it out in its areas: h3.test.ts)', () => {
     const s = createSim(1, noDeath(), 'full');
     expect(roomWidth(s)).toBe(340);
     expect(s.structure).toEqual(ROOMS.full.structure);
@@ -270,7 +270,7 @@ describe('R1: a thing on the high shelf is out of reach without the ladder', () 
   });
 });
 
-describe('R1: Rob can drag the stoop, the ladder and the shelves', () => {
+describe('R1: the player can drag the stoop, the ladder and the shelves', () => {
   it('each moves, inside the walls; a shelf takes what is on it along, a critter up there too', () => {
     const s = full(10);
     const me = s.critters[0];
@@ -321,7 +321,7 @@ describe('R1: saves', () => {
     const loaded = deserialize(asVersion14(s));
     expect(loaded.version).toBe(20);
     expect(loaded.structure).toEqual(ROOMS.full.structure);
-    // (H3, Rob 11/22: an old save is laid out in the new areas, so a critter up on something comes down where it is.)
+    // (H3: an old save is laid out in the new areas, so a critter up on something comes down where it is.)
     expect(loaded.critters[0].pet.perch).toBe(FLOOR);
     // (Standing where it was: on H3's stoop, if that is where it is now.)
     const st = loaded.structure!;

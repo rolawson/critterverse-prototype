@@ -1,8 +1,8 @@
-// GF step C (11/29, research/gf-step-c.md, Rob's go: "ok please build this and the rest"): food pulls a hungry critter;
+// GF step C ("ok please build this and the rest"): food pulls a hungry critter;
 // a hungry critter tries eating what is new to its mouth; a bug's bite at home; rotten food, which bugs prefer; longer
 // ripening, and the ice box stopping it; the cauldron's reach; the open basket; bugs separated, kept in the basket or the
 // ice box; the Move button for the pot, the plant and the mound; the can's pours (six since GF); the new spots; old saves.
-// GF (Rob 11/29): the cauldron's fire burns on its own and burns down; water and air douse it; the torch on its stone.
+// GF: the cauldron's fire burns on its own and burns down; water and air douse it; the torch on its stone.
 
 import { describe, expect, it } from 'vitest';
 import { createSim, step } from './sim.ts';
@@ -513,7 +513,7 @@ describe('GF step C 9: the Move button for the pot, the plant and the mound', ()
   });
 });
 
-describe('GF step C 10: the can holds six pours (GF, Rob 11/29: "double the water can\'s capacity"; was three)', () => {
+describe('GF step C 10: the can holds six pours (GF: "double the water can\'s capacity"; was three)', () => {
   it('each water uses one; filled again it has all six; let go, it only sets down', () => {
     const s = hearth();
     away(s);
@@ -545,7 +545,7 @@ describe('GF step C 10: the can holds six pours (GF, Rob 11/29: "double the wate
     expect(gardenView(s)!.can!.pours).toBe(6);
   });
 
-  it('a critter that puts the full can down by planted spots pours one of its pours there (Rob\'s rule, 11/28)', () => {
+  it('a critter that puts the full can down by planted spots pours one of its pours there (the rule)', () => {
     const s = hearth();
     away(s);
     const me = s.critters[0];
@@ -637,7 +637,7 @@ describe('GF step C 11: the new spots', () => {
     expect(clear(tr.x, tr.z!, 6.4)).toBe(true);
   });
 
-  it('the torch starts on the front-right standing stone, out of the fire ring (GF, Rob 11/29)', () => {
+  it('the torch starts on the front-right standing stone, out of the fire ring (GF)', () => {
     const s = hearth();
     const torch = thing(s, 'torch');
     expect(TORCH_STONE).toBe(STONES[0]);
@@ -724,7 +724,7 @@ describe('GF step C 11: the new spots', () => {
   });
 });
 
-describe('GF: the cauldron\'s fire burns on its own (Rob 11/29: "it should light the fire under the cauldron, and that fire should go out over time")', () => {
+describe('GF: the cauldron\'s fire burns on its own ("it should light the fire under the cauldron, and that fire should go out over time")', () => {
   /** A Hearth whose cauldron's fire burns `burn` seconds, the critters out of the way. */
   const quick = (burn = 20): SimState => {
     const g = noDeath();
@@ -825,7 +825,7 @@ describe('GF: the cauldron\'s fire burns on its own (Rob 11/29: "it should light
     expect(pot.state).toBe('lit');
   });
 
-  it('lifted off the fire ring, it goes out (why: lifted off); off the ring a lit torch can\'t light it; back on, it can (Rob 11/29: "Yes, put it out")', () => {
+  it('lifted off the fire ring, it goes out (why: lifted off); off the ring a lit torch can\'t light it; back on, it can ("Yes, put it out")', () => {
     const s = quick(600);
     const pot = thing(s, 'cauldron');
     const home = { x: pot.x, z: pot.z! };

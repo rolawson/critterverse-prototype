@@ -48,7 +48,7 @@ export const WATERING_CAN = { x: gx(54), z: gz(132) } as const;
 /** Potting bench, with three pots on it and the basket beside it. */
 export const BENCH = { ...gRect(108, 134, 126, 134), y: 8 } as const;
 /**
- * HT (Rob, 11/29): the bench is a seat. A critter rests on its free end, the left one (toward the stepping stones), while
+ * HT: the bench is a seat. A critter rests on its free end, the left one (toward the stepping stones), while
  * the pots stay on it: this spot, on its top, 1 in from that end. (The left pot stands 8.4 in from that end.)
  */
 export const BENCH_SEAT = { x: BENCH.x0 + 1, z: (BENCH.z0 + BENCH.z1) / 2 } as const;

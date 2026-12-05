@@ -61,7 +61,7 @@ function dashboardEdit(): Plugin {
               for (const r of [...m.senseRows(), ...m.tempRows(), m.harmRow()]) rows.push({ key: r.key, given: r.given, genes: false });
               // (EM: the company's, each feeling's build-up and the death clock: with their own limits where the page's -2 to 2 doesn't fit.)
               for (const r of m.emRows()) rows.push({ key: r.key, given: r.given, genes: false, ...(r.min !== undefined ? { min: r.min, max: r.max } : {}), ...(r.full !== undefined ? { full: r.full } : {}) });
-              // A feeling Rob added to an action is a key with no game number (0); the page makes the others up as he adds them.
+              // A feeling added to an action is a key with no game number (0); the page makes the others up as they are added.
               const more = m.actionEffectKeys();
               const have = new Set(rows.map((r: any) => r.key));
               for (const k of Object.keys(saved)) if (!have.has(k) && more.has(k)) rows.push({ key: k, given: more.get(k), genes: false });

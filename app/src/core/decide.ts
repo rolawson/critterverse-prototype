@@ -51,9 +51,9 @@ export function maybeSpeak(s: SimState, me: Critter, ev: SimEvent[]): void {
 export const FOCUS_NEEDS = [HUNGER, TIREDNESS, FEAR, PAIN, LONELINESS];
 
 /**
- * What drives its eye right now (TF; Rob, 11/28, widening NP's "tired, it stays on track"): the strongest of its feelings
+ * What drives its eye right now (TF, widening NP's "tired, it stays on track"): the strongest of its feelings
  * that bear on attention. `need` is the strongest need (`FOCUS_NEEDS`), or -1 when boredom is stronger than every need
- * (then `level` is the boredom), or when it feels nothing. Upset is neither (Rob's "Reduced States": anger is reduced
+ * (then `level` is the boredom), or when it feels nothing. Upset is neither ("Reduced States": anger is reduced
  * discernment, handled by its low state). Two lines of that note change the rule in a low state: scared that has become
  * trauma is "reduced habit", so fear no longer keeps it on track; bored that has become depression is "reduced looking,
  * increased habit", so boredom no longer widens its eye but keeps it on track like a need.
@@ -77,11 +77,11 @@ export function strongestFeeling(me: Critter): { need: number; bored: boolean; l
 }
 
 /**
- * A strong need keeps it on track (TF; NP for tiredness, Rob 11/25 and 11/28): awake, what catches its eye (near,
+ * A strong need keeps it on track (TF; NP for tiredness): awake, what catches its eye (near,
  * moving, giving off, just happening, a tap) and where its eye wanders by chance count for 1 − `brain.needFocus` × how
  * strong its strongest need is (`strength`: from `brain.strongFrom` up). Bored more than it needs anything, they count for
  * 1 + `brain.boredWiden` × how strong its boredom is: it looks
- * about for the new. Your words aren't damped: being asked beats it. Nothing pulls it to a thing (Rob, 11/23): what it
+ * about for the new. Your words aren't damped: being asked beats it. Nothing pulls it to a thing: what it
  * keeps to is what it learned (see `focusedInputs`).
  */
 export function needCalm(me: Critter): number {
@@ -95,7 +95,7 @@ export function needCalm(me: Critter): number {
 }
 
 /**
- * The needs a thing can ease that draw the eye to it (GF step C, Rob 11/29: "'A strong need makes critters notice things
+ * The needs a thing can ease that draw the eye to it (GF step C: "'A strong need makes critters notice things
  * less' doesn't make any sense to me if the critter is hungry and not noticing food"). Hungry, what it can eat that
  * fills it; tired, what it can sleep or lie down on that rests it (a bed, not a refreshing drink). Each need with the
  * actions that serve it. (Not fear, pain or loneliness: what eases those it keeps to by what it learned, as before.)
@@ -125,7 +125,7 @@ export function easesNeed(me: Critter, obj: WorldObject, need: number): boolean 
 }
 
 /**
- * How much what catches its eye about this thing counts (GF step C, Rob 11/29, changing TF): a strong need damps only
+ * How much what catches its eye about this thing counts (GF step C, changing TF): a strong need damps only
  * what doesn't ease it (`needCalm`); a thing that eases its strongest need (`PULL_NEEDS`, `easesNeed`) pulls harder, its
  * eye-catches (smell, colour, near, moving) times 1 + `brain.needPull` × how strong the need is: up to twice at its
  * fullest. `eye` is for the eye-catches, `noise` for where its eye wanders by chance (undamped on such a thing).
@@ -227,7 +227,7 @@ export function decide(s: SimState, me: Critter, ev: SimEvent[]): void {
   // 2. Decision: one cell per action. Experience for this situation, minus boredom with
   //    repeating itself, plus a little randomness. Strongest wins.
   const xd = decisionInputs(s, me);
-  // (TU, TP, Rob: "a tap shouldn't force" it over. A tap it noticed, with nothing said, is "look at this"; Snap is "come".)
+  // (TU, TP: "a tap shouldn't force" it over. A tap it noticed, with nothing said, is "look at this"; Snap is "come".)
   const looking = guessing || !justLooking(s, me) ? 0 : g.lookAtTap;
   // (TP: what the other critter has got is less worth touching.)
   const eyed = objectOfClass(s, me, pet.attention);

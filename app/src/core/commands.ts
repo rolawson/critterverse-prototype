@@ -41,7 +41,7 @@ import type { DriveChanges } from './world.ts';
 /**
  * What the player did, for every critter it reaches (C1a, MC9): every critter hears words, and anything done to the room
  * (a thing moved, lit, squeezed) reaches every critter whose own senses catch it. A pat, a scolding, a tap, "Name it" and
- * feeding by hand go to one: the one the command names, or the selected one. So do your gestures (TU, Rob 11/23: "tuned
+ * feeding by hand go to one: the one the command names, or the selected one. So do your gestures (TU: "tuned
  * to the last one tapped"): pointing, holding a thing up, Snap and Wag. And only the selected one acts on your words
  * (`forIt`); the other overhears them.
  */
@@ -215,7 +215,7 @@ function forIt(s: SimState, me: Critter, text: string): boolean {
 }
 
 /**
- * What a pat, a scolding or your voice does to the feelings (EM: the numbers Rob can set, `youChanges`; at the game's own, the
+ * What a pat, a scolding or your voice does to the feelings (EM: the numbers edit mode can set, `youChanges`; at the game's own, the
  * genome's). The one feeling each is about goes through the body's reward or punishment, as it always did: loneliness eased
  * (a pat, your voice, `lead`), upset raised (a scolding). Every other feeling, and a sign the other way, is quiet, like a
  * drift. `answers` is how much it counts in a low state. Returns the reward or punishment released by the lead feeling.
@@ -239,8 +239,8 @@ function applyYou(s: SimState, me: Critter, changes: DriveChanges, answers: numb
 }
 
 /**
- * Your voice is company, whoever the words were for (EM: its numbers are Rob's if he set them). Said to it, it is being
- * taught (BT, Rob 11/23): it soothes lonely, bored, tired, scared and upset, never sore. Overheard, only the company.
+ * Your voice is company, whoever the words were for (EM: its numbers are the tuned ones if they are set). Said to it, it is being
+ * taught (BT): it soothes lonely, bored, tired, scared and upset, never sore. Overheard, only the company.
  */
 function voiceCompany(s: SimState, me: Critter, toIt = false): void {
   const c = me.genome.chem;
@@ -295,7 +295,7 @@ function heardSaid(s: SimState, me: Critter, text: string, ev: SimEvent[]): void
   if (me.pet.tiltUntil > s.tick) scheduleRedecide(s, me, (me.pet.tiltUntil - s.tick) / TICK_HZ);
 }
 
-/** What a pat does to the feelings: Rob's numbers if he set them, else the genome's (BT: no longer tiredness). */
+/** What a pat does to the feelings: the tuned numbers if they are set, else the genome's (BT: no longer tiredness). */
 export function patChanges(g: Critter['genome']): DriveChanges {
   const c = g.chem;
   return youChanges('pat', { loneliness: -c.patLonelinessRelief, tiredness: -c.patTirednessRelief, fear: -c.patFearRelief, distress: -c.patUpsetRelief, pain: -c.patSoreRelief, boredom: -c.patBoredomRelief });
@@ -325,8 +325,8 @@ function patted(s: SimState, me: Critter, ev: SimEvent[]): void {
   // Since the twelfth pass a pat also eases tiredness and fear. That part is quiet: no reward of its own, so a pat
   // teaches as strongly as before and a calm pat still doesn't make it squeal.
   const answers = lowMods(me).answers;
-  // (EM: Rob's own numbers for what a pat does, over the genome's, each feeling he set or added: loneliness eased is the
-  // reward and the rest is quiet, as it was. The game's own since BT, Rob 11/23: sore, lonely, bored, scared and upset, a
+  // (EM: the tuned numbers for what a pat does, over the genome's, each feeling set or added: loneliness eased is the
+  // reward and the rest is quiet, as it was. The game's own since BT: sore, lonely, bored, scared and upset, a
   // pat soothes; tired, no longer.)
   const fromDrive = applyYou(s, me, patChanges(g), answers, 'a pat');
   injectReward(me, g.chem.patRewardFloor * answers);
@@ -337,8 +337,8 @@ function patted(s: SimState, me: Critter, ev: SimEvent[]): void {
   backCryWords(s, me, DELIGHTED);
   ev.push({ type: 'reward', tick: s.tick, amount: fromDrive + g.chem.patRewardFloor * answers, source: 'a pat' });
   if (answering) say(s, me, echoFor(confirmed), ev);
-  // (One pat doesn't stir a sleeping pet: Rob, 11/20. It sleeps on, a little less tired. A few in quick succession
-  // do wake it: thirteenth pass, Rob.)
+  // (One pat doesn't stir a sleeping pet. It sleeps on, a little less tired. A few in quick succession
+  // do wake it: thirteenth pass.)
   if (me.pet.asleep) patWhileAsleep(s, me, ev);
 }
 
@@ -347,14 +347,14 @@ function scolded(s: SimState, me: Critter, ev: SimEvent[]): void {
   const g = me.genome;
   if (pendingLive(s, me)) quietYelps(s, me);
   const answers = lowMods(me).answers;
-  // (EM: Rob's own numbers for what a scolding does: upset raised is the punishment, the rest is quiet. BT, Rob 11/23: a
+  // (EM: the tuned numbers for what a scolding does: upset raised is the punishment, the rest is quiet. BT: a
   // scold eases tired.)
   const fromDrive = applyYou(s, me, youChanges('scold', { distress: g.chem.scoldDistress, tiredness: -g.chem.scoldTirednessRelief }), answers, 'a scolding', DISTRESS);
   injectPunishment(me, g.chem.scoldPunishmentFloor * answers);
   me.pet.lastScoldedAt = s.tick;
   backCryWords(s, me, HURT);
   ev.push({ type: 'punishment', tick: s.tick, amount: fromDrive + g.chem.scoldPunishmentFloor * answers, source: 'a scolding' });
-  // A word said just before the scolding counts toward its scold word (BT, "no": Rob 11/25), and is settled: it doesn't
+  // A word said just before the scolding counts toward its scold word (BT, "no"), and is settled: it doesn't
   // go off guessing what it means. (It is "no, not that" to whatever else it was taken for.)
   const paired = pairScoldWord(s, me, ev);
   // If a word is still on its mind, the scolding also means "no, that's not what it means",
@@ -372,7 +372,7 @@ function scolded(s: SimState, me: Critter, ev: SimEvent[]): void {
 /** The player tapped a thing in the room: for this critter, a point at it, if it can see it. */
 function pointedAt(s: SimState, me: Critter, cls: number, ev: SimEvent[], how: 'tap' | 'snap' | 'name' = 'name'): void {
   const g = me.genome;
-  // You can only point at something that is there, and (thirteenth pass, Rob) that it can see from where it is. A tap
+  // You can only point at something that is there, and (thirteenth pass) that it can see from where it is. A tap
   // on a thing out of its sight makes no point and takes back any earlier one; the page says it can't see that.
   const target = Number.isInteger(cls) && cls >= 0 && cls < CLASSES.length ? objectOfClass(s, me, cls) : null;
   if (target && !inSight(s, me, target)) {
@@ -414,7 +414,7 @@ const SAME_GESTURE = 0.63;
 const STILL_COMING = 0.2;
 
 /**
- * Snap on a thing (TU, TP, Rob): "come to this". A point at it, and, if it answers (by how far off it is: `rollGesture`),
+ * Snap on a thing (TU, TP): "come to this". A point at it, and, if it answers (by how far off it is: `rollGesture`),
  * the call "come", as if it knew the word. No reward in it: pat it for coming. Asleep, or out of its sight, it does nothing.
  */
 function snapped(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void {
@@ -423,7 +423,7 @@ function snapped(s: SimState, me: Critter, cls: number, ev: SimEvent[]): void {
 }
 
 /**
- * Wag on a thing (TU, Rob): "stay off this". The lesson "no candle" teaches (`tickAim`): about that thing only, whether or
+ * Wag on a thing (TU): "stay off this". The lesson "no candle" teaches (`tickAim`): about that thing only, whether or
  * not it is touching it, with no word needed. The tap that opened the button was not "look at this", so that goes, and so
  * do a Snap's "come" and any word still going with it. Then it backs off and keeps away for a while (WG: Caution).
  */
@@ -511,7 +511,7 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
     return;
   }
   if (o.kind === 'jambox' && o.present) {
-    // Pressing the jambox: music on, or off while it plays (Rob, 11/20).
+    // Pressing the jambox: music on, or off while it plays.
     pressJambox(s, o, 'you', ev);
     return;
   }
@@ -521,7 +521,7 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
     return;
   }
   if (o.kind === 'torch' && o.present) {
-    // The torch (H1, TE7): Rob lights it, or puts it out. Lit, it lights a candle close by, and the cauldron.
+    // The torch (H1, TE7): The player lights it, or puts it out. Lit, it lights a candle close by, and the cauldron.
     toggleTorch(s, o, ev);
     return;
   }
@@ -531,7 +531,7 @@ function toggleThing(s: SimState, id: number, ev: SimEvent[]): void {
     return;
   }
   if (o.kind === 'icebox' && o.present) {
-    // The ice box's switch (H3, Rob 11/22): on, it cools what is in it; off, it only keeps things.
+    // The ice box's switch (H3): on, it cools what is in it; off, it only keeps things.
     switchIcebox(s, o, ev);
     return;
   }

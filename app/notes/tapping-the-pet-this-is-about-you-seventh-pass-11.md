@@ -1,6 +1,6 @@
 ## Tapping the pet: "this is about you" (seventh pass, 11/19)
 
-Rob's idea after the feelings build: tap the critter to tell it the next word is about the critter itself (its name, how it feels), not an outside thing. It fixes the weakest part of the feelings work, so I built it.
+My idea after the feelings build: tap the critter to tell it the next word is about the critter itself (its name, how it feels), not an outside thing. It fixes the weakest part of the feelings work, so I built it.
 
 **How it works**
 - **Tap the pet, say a word, press Pat.** The tap sets a "selected" state that fades like a click on a thing. Things and actions are muted, as when you point at the ball. The pat can come late: a feeling no longer needs the 1.5-second "straight away".

@@ -105,7 +105,7 @@ export function createSim(seed: number, genome: Genome = defaultGenome(), room: 
     // (HH6: the save names the place, in a room that is one.)
     ...(ROOMS[room].place ? { place: ROOMS[room].place.id } : {}),
   };
-  // (GF, Rob 11/29: a thing the room starts lit, the Hearth's cauldron, has its fire full.)
+  // (GF: a thing the room starts lit, the Hearth's cauldron, has its fire full.)
   ROOMS[room].things.forEach((r, i) => {
     if (r.lit && objects[i].kind === 'cauldron') lightCauldron(state, objects[i]);
   });

@@ -400,7 +400,7 @@ function cauldron(): Thing3D {
       const lit = o.state === 'lit';
       bark.color.set(lit ? '#7a5234' : '#6a625c');
       cut.color.set(lit ? '#d9b17c' : '#9d958d');
-      // GF (Rob 11/29: the fire "should go out over time"): the flames by how much fire is left (fire.ts `fireLeft`),
+      // GF (the fire "should go out over time"): the flames by how much fire is left (fire.ts `fireLeft`),
       // told by size and how many: fresh, all five tall; burning down, lower and fewer; near the end (`EMBERS_BELOW`),
       // only two low tongues over the coals and a faint glow; out, none.
       const left = fireLeft(s, o);

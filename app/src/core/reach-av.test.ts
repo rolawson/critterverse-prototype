@@ -1,4 +1,4 @@
-// Ambient visuals (AV, Rob 11/27): every range the rules give a thing is drawn, to the rules' own distance, while and
+// Ambient visuals (AV): every range the rules give a thing is drawn, to the rules' own distance, while and
 // only while the rules apply it. These check `givesOffAll` against the rules' own senses and genome numbers.
 
 import { describe, expect, it } from 'vitest';

@@ -1,6 +1,6 @@
 ## H3: the ice box, cold water, the fan bot, and the room as a house (11/22, merged into main 11/23)
 
-Rob's notes of 11/22, planned in `research/critters-temperature-time.md` ("H3"). His two calls: the ice box is his alone (the critter can't open it), and the areas run bedroom, lounge, hearth, play area, left to right.
+My notes of 11/22, planned in `research/critters-temperature-time.md` ("H3"). My two calls: the ice box is mine alone (the critter can't open it), and the areas run bedroom, lounge, hearth, play area, left to right.
 
 ### Try it (about 5 minutes)
 
@@ -8,10 +8,10 @@ Open a saved critter: the room is relaid as a house and a notice says so (its sa
 
 ### What was built
 
-- **The ice box (IB1 to IB9), `core/things/icebox.ts`.** The basket of H2a, renamed (`RENAMED.classes.basket`): holds 3 (`world.iceboxHolds`, was 4), off or on (its power button). On, soup and water in it go to cold (`heat.iceboxCold` 0.1) with a half-life of 17 s, so cold in about 30 s; off, they go toward the room's air as on the floor. A plum kept while it's on stops ageing (its `fellAt` moves on with the clock) and carries on where it left off. Soup can go in now (bowl and all). A loaf in it isn't out in the room, so the bread box makes another: the full room has four loaves, one out and three spare. Each kept thing has its own button above the open ice box (its picture and name); a press takes it out onto the floor beside the box. The critter can't open it (Rob): it can nudge it or chew it, as before.
+- **The ice box (IB1 to IB9), `core/things/icebox.ts`.** The basket of H2a, renamed (`RENAMED.classes.basket`): holds 3 (`world.iceboxHolds`, was 4), off or on (its power button). On, soup and water in it go to cold (`heat.iceboxCold` 0.1) with a half-life of 17 s, so cold in about 30 s; off, they go toward the room's air as on the floor. A plum kept while it's on stops ageing (its `fellAt` moves on with the clock) and carries on where it left off. Soup can go in now (bowl and all). A loaf in it isn't out in the room, so the bread box makes another: the full room has four loaves, one out and three spare. Each kept thing has its own button above the open ice box (its picture and name); a press takes it out onto the floor beside the box. The critter can't open it (my call): it can nudge it or chew it, as before.
 - **Cold water (WA1 to WA3).** The fountain fills the urn cold (`heat.fountainWater` 0.1, was tepid 0.5); it goes tepid toward the room's air in about 2 minutes, the ice box makes it cold again, the lit cauldron or torch hot.
 - **Sleeping by the fountain (WA3).** The lamp's rule turned round, as a sound number (`Sound.lulls`, `world.fountainLullRange` 30): within it, the critter goes to sleep by itself at 0.8 of its usual line (`body.lullSleepShare`) and sleep rests it ×1.25 (`body.lullSleepTimes`). A light or a window still stops it. The bed is inside the lull.
-- **The fan bot (TE11), `core/things/fan.ts`, `view/render/fan.ts`.** An orb with two propellers on a new level, `AIR` (24 px up, out of reach). One button cycles off, on, flying. Turning, it cools the air below it (`heat.fanCold` 0.5 within `heat.fanRange` 45: the floor right under it reads cold, so a feverish critter there cools faster); flying, it goes 6 steps a second to the end of the room and back; within 10 steps it blows out a lit candle or the lit torch (a `blownOut` event), not the cauldron. Rob can drag it along the room; it stays in the air.
+- **The fan bot (TE11), `core/things/fan.ts`, `view/render/fan.ts`.** An orb with two propellers on a new level, `AIR` (24 px up, out of reach). One button cycles off, on, flying. Turning, it cools the air below it (`heat.fanCold` 0.5 within `heat.fanRange` 45: the floor right under it reads cold, so a feverish critter there cools faster); flying, it goes 6 steps a second to the end of the room and back; within 10 steps it blows out a lit candle or the lit torch (a `blownOut` event), not the cauldron. I can drag it along the room; it stays in the air.
 - **The room as a house.** Bedroom (bed, candle), lounge (fountain, plant, the urn, the torch on the wall ring at 85), hearth (cauldron, soup, bread box on the stoop, the ice box on the low shelf), play area (trampoline, ball, jack, doll, the platform), the high shelf at the right with the lamp and jambox and the ladder beside it, the fan in the air over the hearth. The room is 340 wide as before; the structure moved (stoop 155, low shelf 180, ladder 309, high shelf 322, wall rings 85 and 130).
 - **Saves.** Version 19. A version 18 save: the basket becomes the off ice box with what it held (a fourth thing goes on the floor beside it), the fountain's water default moves to cold, and a full room is relaid in the new places (the "house" notice; critters back on the floor, a sleeper moved to the bed). Each missing thing is added (the fan, three spare loaves, more plums) and the notice names only what is new.
 - **The pictures** (`status/pictures/`) draw each kind once; 49 pictures, with the ice box on and off and the fan bot in each state.
@@ -38,7 +38,7 @@ On the floor, no bed in the room, left free (a scratch run on 11/23, 30 newborns
 
 The ice box's numbers are in `h3.test.ts` (soup and water cold in about 30 s, a plum kept 20 minutes comes out as it went in, a fourth thing refused, the water tepid in about 2 minutes).
 
-`npm run measure -- h2b`, main against this branch (with Rob's 26 effect changes in both):
+`npm run measure -- h2b`, main against this branch (with my 26 effect changes in both):
 
 | Check | main | H3 |
 |---|---|---|
@@ -52,7 +52,7 @@ Which part of H3 does it isn't known. Two scratch runs (the same 30 seeds, pairs
 
 | Pair deaths of 60 | H3 as built | the lull taken out | the old layout |
 |---|---|---|---|
-| with Rob's effect changes (as in the table above) | 50 | 42 | 43 |
+| with my effect changes (as in the table above) | 50 | 42 | 43 |
 | without them (the game's own numbers) | 45 | 54 | 47 |
 
 For a newborn alone the same variants give 24, 25, 23 (with) and 26, 26, 30 (without). The gaps between variants are about the size of chance at 60 critters (one standard deviation of a difference is about 5, more since a pair's two deaths aren't independent). The 50 against main's 39 is a bit over two of those: likely real, not certain. The newborn alone dies as often as on main, but of hunger nearly twice as often (19, was 10) and of loneliness less (3, was 12).
@@ -62,7 +62,7 @@ For a newborn alone the same variants give 24, 25, 23 (with) and 26, 26, 30 (wit
 - The lull works where it can: a little tired, the critter drops off at once in the bed by the fountain (0.7 s, against 7 s). It doesn't make sleep longer or deeper in practice: sleeps last 20 to 60 s by the genome's limits, and a newborn's first sleep hits the 20 s floor fully rested either way.
 - The fan bot is a real fever cure: held under it, a fever lasts two thirds as long (120 s against 180).
 - The new layout puts the plant under a window (it stands at 54, the window is 42 to 58; on main it stood at 97, under none), so it fruits twice as early (the first plum at 10 minutes, was 20); with five plums a fruiting can leave more on the floor, so a newborn alone now meets a fever in 20 minutes (5 fevers in 30 runs, was 0).
-- Left alone, a pair starves more often (50 of 60, was 39; why isn't known, see above). Not tuned: Rob's call, with the bread box question from H2a.
+- Left alone, a pair starves more often (50 of 60, was 39; why isn't known, see above). Not tuned: My call, with the bread box question from H2a.
 
 ### Calls I made
 

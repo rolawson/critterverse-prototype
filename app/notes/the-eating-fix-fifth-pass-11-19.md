@@ -1,8 +1,8 @@
 ## The eating fix (fifth pass, 11/19)
 
-Rob after playing the health loop: "it won't eat! I don't think it has the basic instinct to eat food. And I can't seem to teach it 'eat' unless it eats, a catch-22."
+Me after playing the health loop: "it won't eat! I don't think it has the basic instinct to eat food. And I can't seem to teach it 'eat' unless it eats, a catch-22."
 
-He was right, and the cause was my design. To make his words matter I had removed the eating instinct and made the pet wary of biting. That left "eat" as the one action it almost never did, so it was the hardest word to teach at the moment it was most needed.
+The complaint was fair, and the cause was my design. To make my words matter I had removed the eating instinct and made the pet wary of biting. That left "eat" as the one action it almost never did, so it was the hardest word to teach at the moment it was most needed.
 
 **What changed**
 - **A hungry pet has the urge to put things in its mouth.** It does not know which thing is food. So it bites the ball and the bed (yuck) as well as the food, and finds out the hard way.

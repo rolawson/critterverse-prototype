@@ -293,7 +293,7 @@ describe('C1a: affinity (MC3)', () => {
     expect(me.social.affinity).toBeCloseTo(0.4, 9);
     coolTo(me, 2);
     expect(me.social.affinity).toBe(0);
-    // Real swats, left together: each one costs the swatted critter `hitDrop` of its affinity, and (Rob, 11/21) does it
+    // Real swats, left together: each one costs the swatted critter `hitDrop` of its affinity, and does it
     // no harm: no soreness, no fright.
     let seen = 0;
     // (LK: calm critters no longer swat or nip by themselves, only very upset ones; here that line is 0, so they do.)
@@ -365,7 +365,7 @@ describe('C1a: affinity (MC3)', () => {
   });
 });
 
-describe("C1a: Rob's teaching time holds with a second critter in the room", () => {
+describe("C1a: the player's teaching time holds with a second critter in the room", () => {
   it('teaches the first an action with the second about, Pat in the bar and Pat over the critter', () => {
     for (const opts of [{}, { patWho: 0, patAimSec: 0.2 }]) {
       let learned = 0;
@@ -480,7 +480,7 @@ describe('C1a review: two critters never hold the same thing', () => {
     b.pet.holding = food.id;
     a.pet.attention = CLASSES.indexOf('food');
     expect(canDo(s, a, VERBS.indexOf('eat'))).toBe(false);
-    // Rob's hand feeds the first: the other lets go of it.
+    // The player's hand feeds the first: the other lets go of it.
     const ev = step(s, [{ type: 'feed', who: 0 }]);
     expect(b.pet.holding).toBe(-1);
     expect(a.pet.holding === food.id && b.pet.holding === food.id).toBe(false);

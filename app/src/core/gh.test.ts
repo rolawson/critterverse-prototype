@@ -1,4 +1,4 @@
-// GH (Rob, 11/29, after playing GF): "being near the fire should increase hot. I should be able to adjust that in the
+// GH (after playing GF): "being near the fire should increase hot. I should be able to adjust that in the
 // dashboard", and "pouring water on critter should decrease scared and upset. I should be able to adjust that in the
 // dashboard".
 
@@ -93,7 +93,7 @@ describe("GH 1: the cauldron's heat follows its fire", () => {
     expect(airFor(s, me)).toBeGreaterThan(me.genome.heat.bandHigh);
   });
 
-  it("Rob's strength and range for it change it (the Temperature tab's Cauldron|heat rows)", () => {
+  it("the tuned strength and range for it change it (the Temperature tab's Cauldron|heat rows)", () => {
     const { s, pot } = byTheFire();
     const g = s.critters[0].genome;
     const at13 = airOff(s, pot, 13);
@@ -141,7 +141,7 @@ describe('GH 2: a pour on a critter calms it', () => {
     }
   });
 
-  it("the water command does it too, and Rob's numbers change it (Watering can|poured on it)", () => {
+  it("the water command does it too, and the tuned numbers change it (Watering can|poured on it)", () => {
     setEffectOverrides({ 'Watering can|poured on it|fear|nearby': -0.3, 'Watering can|poured on it|distress|nearby': -0.2 });
     const { before, after } = pourOn('you');
     expect(before[FEAR] - after[FEAR]).toBeCloseTo(0.3);

@@ -91,45 +91,45 @@ export interface Genome {
     patFearRelief: number;
     /** A pat eases upset this much too (thirteenth pass). Quiet, like the pat's tiredness and fear relief. */
     patUpsetRelief: number;
-    /** BT (Rob, 11/23): a pat soothes sore and bored too, quietly. (It no longer eases tired: `patTirednessRelief` 0.) */
+    /** BT: a pat soothes sore and bored too, quietly. (It no longer eases tired: `patTirednessRelief` 0.) */
     patSoreRelief: number;
     patBoredomRelief: number;
     /**
-     * BT (Rob, 11/23: being taught soothes lonely, bored, tired, scared and upset, never sore): each thing said to it eases
+     * BT (being taught soothes lonely, bored, tired, scared and upset, never sore): each thing said to it eases
      * these, quietly, besides `voiceLonelinessRelief`. Not for words aimed at the other critter.
      */
     voiceBoredomRelief: number;
     voiceTirednessRelief: number;
     voiceFearRelief: number;
     voiceUpsetRelief: number;
-    /** BT (Rob, 11/23: a scold eases tired): a scolding eases tiredness this much, quietly. */
+    /** BT (a scold eases tired): a scolding eases tiredness this much, quietly. */
     scoldTirednessRelief: number;
     /**
-     * BT, the teaching floor (Rob, 11/23: "a teaching floor is good"; HQ: "so nothing is soothed to zero", about 30): a pat,
+     * BT, the teaching floor ("a teaching floor is good"; HQ: "so nothing is soothed to zero", about 30): a pat,
      * your voice and a scolding soothe a feeling no lower than this. Not loneliness, whose easing is the pat's reward.
      */
     soothedFloor: number;
     /**
-     * Boredom builds faster in a bare view (thirteenth pass, Rob): awake, seeing `boredomBusyAt` things or more it builds
+     * Boredom builds faster in a bare view (thirteenth pass): awake, seeing `boredomBusyAt` things or more it builds
      * at its own rate; seeing none, `boredomBareTimes` as fast; in a straight line between. Asleep, as before.
      */
     boredomBareTimes: number;
     boredomBusyAt: number;
     /**
-     * LK (Rob, 11/25: "critters never get very upset; upset should often come with scared and sore"). Whatever raises
+     * LK ("critters never get very upset; upset should often come with scared and sore"). Whatever raises
      * sore or scared (a hurt, a fright, sore climbing by itself, a stranger close by) raises upset by this share of the
      * rise, quietly (no punishment of its own: the hurt or fright has taught). The rise has had the harm dial already.
      * 0 turns it off.
      */
     upsetWithHurt: number;
     /**
-     * FR (Rob, 11/29: "critters rarely seem to get upset. and a lot of things relieve upset"): upset from wanting, in
+     * FR ("critters rarely seem to get upset. and a lot of things relieve upset"): upset from wanting, in
      * wanting.ts, quietly (no punishment: it isn't what it was doing that upset it). Awake, a need past the line where it
      * shows (hungry, `lang.feelAbove`; not lonely or tired: cranky, it went for what calms upset instead of company or sleep) raises upset by up to `wantUpsetPerSec` a second, by how far past
      * (none at the line, all of it at the top), unless what it is doing eases that need, and never past `wantUpsetUpTo`
      * (past where upset shows, short of anger: measured, without it a lonely critter alone got angry, chose worse and died
      * of loneliness). A try that fails (the thing it went for gone, out of reach, a climb it can't make, or giving up
-     * getting there) raises it `thwartUpset`, and so (Rob, 11/30) does eating something that eases no hunger while hungry
+     * getting there) raises it `thwartUpset`, and so does eating something that eases no hunger while hungry
      * past the line (the lamp, the empty bowl or urn; not a drink), by how plainly it feels hungry. Woken by anything but itself (you, the other critter, a sound), `wokenUpset`
      * times how tired it still is. 0 turns each off. (Tried and taken out, 11/29: a want met easing upset as much as the
      * need; 40 newborns alone in the Hearth starved and tired more with it, 2 of hunger.)
@@ -172,10 +172,10 @@ export interface Genome {
     decisionNoise: number;
     attentionNoise: number;
     /**
-     * A strong need keeps it on track (TF; NP for tiredness; Rob, 11/25 and 11/28): awake, what catches its eye (things
+     * A strong need keeps it on track (TF; NP for tiredness): awake, what catches its eye (things
      * near, moving, giving off, just happening, a tap), the randomness of where it looks and the learned pulls of its
      * other feelings count for 1 − `needFocus` × its strongest need (hungry, tired, scared, sore, lonely), so what it
-     * learned to look at for that need counts for more. Nothing pulls it to a thing itself (Rob, 11/23). 0 turns it off.
+     * learned to look at for that need counts for more. Nothing pulls it to a thing itself. 0 turns it off.
      */
     needFocus: number;
     /**
@@ -184,13 +184,13 @@ export interface Genome {
      */
     boredWiden: number;
     /**
-     * GF step C (Rob, 11/29): a thing that eases its strongest need (hungry, food; tired, a bed) isn't damped by
+     * GF step C: a thing that eases its strongest need (hungry, food; tired, a bed) isn't damped by
      * `needFocus` but pulls harder: what catches its eye about it counts for 1 + `needPull` × how strong the need is
      * (up to twice at the fullest). 0: it counts as it is, undamped. See decide.ts `needCalmFor`.
      */
     needPull: number;
     /**
-     * GF step C (Rob, 11/29: "hungry critters should obviously try eating when presented with an unfamiliar object"):
+     * GF step C ("hungry critters should obviously try eating when presented with an unfamiliar object"):
      * hungrier than this, with the thing it looks at within `tryNewWithin` and new to its mouth (it has never tried
      * eating that kind: `pet.tasted`), the input "is: hungry by a new thing" is on, and its instinct leans to eat.
      */
@@ -229,7 +229,7 @@ export interface Genome {
     movementPull: number;
     /**
      * A thing whose comfort is in looking at it (its look eases a feeling a second: the plant, the lava lamp) helps a
-     * little just by being in its eyes (Rob, 11/21): while its eyes are on it and it isn't stopping to look, this share
+     * little just by being in its eyes: while its eyes are on it and it isn't stopping to look, this share
      * of what a look gives a second. A proper look still gives all of it. 0 turns it off.
      */
     seenShare: number;
@@ -239,7 +239,7 @@ export interface Genome {
     /** A tap it noticed, with nothing said, is "look at this": for that moment looking counts this much more (TU, TP). */
     lookAtTap: number;
     /**
-     * TP (Rob, 11/24): a tap or a Snap on a thing works by how far the critter is from it and how far it sees now, and
+     * TP: a tap or a Snap on a thing works by how far the critter is from it and how far it sees now, and
      * never out of its sight. Within `gestureNear` of the thing it is the `Near` chance, falling in a straight line to the
      * `Far` chance at the edge of its sight (which the lights move out). `snapCome`: it comes. `snapLook`: it looks, at
      * least. `tapGo`: the tap draws it as a Snap does (no "come" in it). `tapSee`: it looks, at least. A tap makes no
@@ -348,14 +348,14 @@ export interface Genome {
     /** A near-word it takes for a word it knows acts on that word at this share of full strength, until a pat or scolding settles it. */
     nearStrength: number;
     /**
-     * Fixing a wrong word (pass 15, Rob: let it play out, fix it with pat and scold). A scolding within `wrongWordSec` of
+     * Fixing a wrong word (pass 15: let it play out, fix it with pat and scold). A scolding within `wrongWordSec` of
      * starting an action that carried out a word it knows ("jump", and it jumped) also weakens that word's link to what
      * it did, by this share: less than `denyDown` for a word it is still learning, because old habits stick.
      */
     wrongWordDown: number;
     wrongWordSec: number;
     /**
-     * Its teaching report (11/22, Rob: "can my teaching be assessed?"): a word for an action it knows, heard as a command,
+     * Its teaching report ("can my teaching be assessed?"): a word for an action it knows, heard as a command,
      * counts as done if it starts that action within `obeyWithinSec`, and as not done otherwise. The latest `obeyKeep`
      * count as "recently".
      */
@@ -375,7 +375,7 @@ export interface Genome {
     tornAt: number;
     tiltSec: number;
     /**
-     * Praise and scold words (pass 15, Rob: they are its words for its two cries). A word said within `yelpWordWindowSec`
+     * Praise and scold words (pass 15: they are its words for its two cries). A word said within `yelpWordWindowSec`
      * of a cry, with no pat, counts as this share of a pat's "yes" straight away, so a few pairings teach it. (The plan's
      * default was a third. Measured, a third left 5 to 7 pets in 30 never learning it in 8 goes: the pats reward what it
      * is doing, so it does it again and the word goes to that; and a pet scolded four times is too upset to yelp. At 0.47,
@@ -466,7 +466,7 @@ export interface Genome {
     /** Each time the pet uses a word itself, its link firms up by this share of what is left. */
     rehearsal: number;
     /**
-     * BT, its own name (Rob, 11/25). Tapped while it plainly feels something, a word counts toward its name at this share
+     * BT, its own name. Tapped while it plainly feels something, a word counts toward its name at this share
      * of the tap (before BT: none, the word went to the feeling alone), so a new name lands over a few rounds whatever it
      * feels, while a feeling word still lands in one go.
      */
@@ -484,20 +484,20 @@ export interface Genome {
      */
     mutualExclusivityPat: number;
     /**
-     * BT, "no" (Rob, 11/25): a word said this soon before the Scold button is its scold word's (its hurt cry's), at
+     * BT, "no": a word said this soon before the Scold button is its scold word's (its hurt cry's), at
      * `cryPairShare` a go, as a word said straight after the cry is. (BT fixes, 11/28: every go, its scold word too, so
      * it firms with repeats; 3 s, was 2, as typing on a phone and the mic are slow.)
      */
     scoldPairSec: number;
     /**
-     * BT fixes (Rob 11/28: "there doesn't seem to be a pat word at all"): a word said this soon after the Pat button is its
+     * BT fixes ("there doesn't seem to be a pat word at all"): a word said this soon after the Pat button is its
      * praise word's (its delighted cry's), at `cryPairShare` a go, and settled: not learned as what it is doing. Not a word
      * still on its mind, its name, or one it knows for an action (that is the command); and not after a Pat that answered
      * a word (that Pat ended a lesson, and the next word is the next lesson).
      */
     patPairSec: number;
     /**
-     * BT fixes (Rob 11/28: "scold word is slowly working but wont commit"): a word it knows for something else (a feeling,
+     * BT fixes ("scold word is slowly working but wont commit"): a word it knows for something else (a feeling,
      * a thing, or before a Scold an action), said alone before a Scold or after a Pat this many goes running, moves over to
      * that cry from this go on. The goes before are what they always were: one word-then-Scold on a word it carried out
      * is the correction ("wrong word for what you did"). Never its name.
@@ -523,7 +523,7 @@ export interface Genome {
     /** Where it stands when told to come: closer than for acting. */
     comeStandOff: number;
     /**
-     * Effort (Rob, 11/21: one home for what an action costs): how hard each action is on the body, a go. 1 is a jump, a
+     * Effort (one home for what an action costs): how hard each action is on the body, a go. 1 is a jump, a
      * short burst of hard effort. A thing that makes an action harder or easier gives a multiplier on the row
      * (`effortTimes` in world.ts); it never charges a cost of its own. See body.ts.
      */
@@ -555,14 +555,14 @@ export interface Genome {
     /** It can only fall asleep once it is at least this tired. Below that, lying down is a short rest. */
     sleepAbove: number;
     /**
-     * Where it goes to sleep by itself (Rob, 11/20): not within a lit candle's light, the lava lamp's while it is on, near
+     * Where it goes to sleep by itself: not within a lit candle's light, the lava lamp's while it is on, near
      * the jambox while it plays (within `jamNearRange`), or within `sleepWindowNear` steps of a window. Told "sleep", it
      * sleeps anywhere. 1 is on; 0 is the old rule (anywhere, once tired enough).
      */
     sleepNeedsQuiet: number;
     sleepWindowNear: number;
     /**
-     * Near the fountain it sleeps more easily (H3, Rob 11/22: "much like proximity to lamp makes it harder to sleep"):
+     * Near the fountain it sleeps more easily (H3: "much like proximity to lamp makes it harder to sleep"):
      * within a sound's `lulls` steps (the fountain's), it can go to sleep once it is `lullSleepShare` of `sleepAbove` tired,
      * and sleep there eases tiredness `lullSleepTimes` as fast. A light or a window still keeps it from going to sleep
      * there by itself.
@@ -572,7 +572,7 @@ export interface Genome {
     /** A sleep lasts until it has slept off its tiredness down to this level, but at least and at most these long. */
     sleepWakeBelow: number;
     /**
-     * A hungry pet wakes up (Rob, 11/21, for NEXT-PASS section 1): asleep, it wakes once hunger is above this, and by
+     * A hungry pet wakes up (for NEXT-PASS section 1): asleep, it wakes once hunger is above this, and by
      * itself it won't go to sleep that hungry (told "sleep", it does, and wakes). 0 turns it off.
      */
     hungerWakesAbove: number;
@@ -580,7 +580,7 @@ export interface Genome {
     sleepMaxSec: number;
     /** A thrown thing leaves its paws this fast (room units a second), then rolls to a stop. */
     throwSpeed: number;
-    /** Asleep, one pat doesn't wake it; this many within this many seconds do (thirteenth pass, Rob). */
+    /** Asleep, one pat doesn't wake it; this many within this many seconds do (thirteenth pass). */
     patsToWake: number;
     patWakeWindowSec: number;
     /**
@@ -613,7 +613,7 @@ export interface Genome {
     bedChew: number;
     bedHit: number;
     /**
-     * A yuck's lesson (thirteenth pass, NEXT-PASS section 7, Rob's yes on 11/20), as a multiple of the punishment its
+     * A yuck's lesson (thirteenth pass, NEXT-PASS section 7), as a multiple of the punishment its
      * upset gives. It reaches only the connections about the thing (looking at it, and seeing it, alone and with each
      * feeling), so it learns "not that", not "don't eat". It changes no feeling. 0 is the old lesson, the upset alone.
      */
@@ -621,7 +621,7 @@ export interface Genome {
     /** The jack-in-the-box popping out raises fear this much. */
     jackFright: number;
     /**
-     * The jack-in-the-box is scary and fun, and a little company (thirteenth pass, Rob). Its pop eases boredom
+     * The jack-in-the-box is scary and fun, and a little company (thirteenth pass). Its pop eases boredom
      * `jackFun` and loneliness `jackCompany`; boinging the open jack eases boredom `jackBoingFun` and loneliness
      * `jackBoingCompany`. (It gets used to the pop, its fright and its fun, by the mind's one rule: `mind` below.)
      */
@@ -631,13 +631,13 @@ export interface Genome {
     jackBoingCompany: number;
     /**
      * Lying down with the doll (cuddling it) eases upset and boredom this much a second, and makes it sleepy (tiredness
-     * up once, unpunished, like walking). Rob, 11/20 (eleventh pass). Until then a cuddle eased loneliness (0.08, then
+     * up once, unpunished, like walking). Eleventh pass. Until then a cuddle eased loneliness (0.08, then
      * 0.02 from the tenth pass) and tiredness (0.03 a second): the squeak and the hug are the doll's company now.
      */
     dollCuddleCalmPerSec: number;
     dollCuddleFunPerSec: number;
     /**
-     * ...and since 11/21 (Rob, for NEXT-PASS section 1: company it can find alone) a little loneliness a second, once it
+     * ...and since 11/21 (for NEXT-PASS section 1: company it can find alone) a little loneliness a second, once it
      * has heard the doll squeak, like sleeping with it.
      */
     dollCuddleCompanyPerSec: number;
@@ -647,7 +647,7 @@ export interface Genome {
     /** The lava lamp's slow blobs catch the eye this much (while it is on: thirteenth pass). */
     lampDrawsEye: number;
     /**
-     * The lava lamp turns on and off (thirteenth pass, Rob). Switched on (by you, or the critter pushing or hitting it),
+     * The lava lamp turns on and off (thirteenth pass). Switched on (by you, or the critter pushing or hitting it),
      * it catches the eye this much as the blobs start, fading. On, it lights up what is near it: things within
      * `lampLightRange` catch the eye up to `lampLightPull` more, and within its light rest and sleep ease tiredness at
      * `lampSleepShare` of the rate (where it and a lit candle's light overlap, the stronger counts). Unlike the candle's
@@ -671,7 +671,7 @@ export interface Genome {
     ballHoldFunPerSec: number;
     /**
      * A short lie-down on the bed eases tiredness this much a second (0.13 until the tenth pass, 0.05 until the
-     * twelfth); anywhere else, the other. Both below sleep on the bed, which is the best way (Rob, 11/20). A lie-down only
+     * twelfth); anywhere else, the other. Both below sleep on the bed, which is the best way. A lie-down only
      * eases tiredness above `restPaysAbove`; below it the boredom it costs is all it gets.
      */
     bedRestPerSec: number;
@@ -692,22 +692,22 @@ export interface Genome {
     sleepBedPerSec: number;
     /**
      * Asleep on the bed with the doll beside it (within its reach), tiredness eased per second: the best sleep of all
-     * (thirteenth pass, Rob: "quite effective, especially with the doll").
+     * (thirteenth pass: "quite effective, especially with the doll").
      */
     sleepBedDollPerSec: number;
     /** Asleep anywhere else (on the floor, or curled up with the doll), tiredness eased per second. */
     sleepFloorPerSec: number;
     /**
-     * Asleep with the doll, loneliness eased per second too, and (SL, Rob 11/23) upset, and fear more than any sleep does;
+     * Asleep with the doll, loneliness eased per second too, and (SL) upset, and fear more than any sleep does;
      * on the bed with the doll beside it, the same.
      */
     dollSleepPerSec: number;
     dollSleepCalmPerSec: number;
     dollSleepBravePerSec: number;
-    /** Asleep where the fountain lulls it, upset eased per second too (SL, Rob 11/23). */
+    /** Asleep where the fountain lulls it, upset eased per second too (SL). */
     lullCalmPerSec: number;
     /**
-     * Jumping on the bed: boredom and upset it eases, and how many times a plain jump's effort it takes (HC, Rob 11/23:
+     * Jumping on the bed: boredom and upset it eases, and how many times a plain jump's effort it takes (HC:
      * a jump tires it "a little tiny bit" unless an object is involved).
      */
     bedJumpFun: number;
@@ -720,12 +720,12 @@ export interface Genome {
     trampolineSore: number;
     trampolineScare: number;
     /**
-     * NP (Rob, 11/25: "a bored critter should come back to it"): a bounce counts this much of a repeat toward getting used
+     * NP ("a bored critter should come back to it"): a bounce counts this much of a repeat toward getting used
      * to it (the mind's one rule, `mind.getsUsed`), so its fun wears thin more slowly than other things'. 1 is like any.
      */
     trampolineWears: number;
     /**
-     * Things that make an action harder (Rob, 11/21: a multiplier on the body's row, never a cost of their own). Jumping on
+     * Things that make an action harder (a multiplier on the body's row, never a cost of their own). Jumping on
      * the trampoline goes higher: `trampolineJumpEffort` times a jump. Rolling or kicking the ball about is a game of ball,
      * running after it: `ballPlayEffort` times a push or a hit. Pushing something heavy that doesn't move (the bed, the
      * trampoline, the platform) is straining: `heavyPushEffort` times a push.
@@ -810,7 +810,7 @@ export interface Genome {
     candleLightPull: number;
     candleLightRange: number;
     /**
-     * The lit candle (SL, Rob 11/23: "it should make it harder to sleep when it's close. but it should reduce tiredness
+     * The lit candle (SL: "it should make it harder to sleep when it's close. but it should reduce tiredness
      * and scared and upset when it's a little farther"). Within `candleWakesWithin` steps it keeps it awake and perks it up:
      * tiredness down this much a second. Farther, within its light, its glow soothes: tiredness down `candleRestPerSec`,
      * fear `candleGlowBravePerSec` and upset `candleGlowCalmPerSec` a second, and a sleep there eases faster
@@ -852,7 +852,7 @@ export interface Genome {
     jamNearRange: number;
     /**
      * While it plays, the music catches the eye this much (its sound: see `Senses` in world.ts). 0 since the music came
-     * in: only its start catches the eye (`musicCatch`, fading). Rob, 11/21: here so it can be tuned.
+     * in: only its start catches the eye (`musicCatch`, fading). Here so it can be tuned.
      */
     musicDrawsEye: number;
     jamTiredPerSec: number;
@@ -862,7 +862,7 @@ export interface Genome {
     jamStartFun: number;
     jamTooMuchSec: number;
     /**
-     * Small comforts for upset (thirteenth pass, Rob): eating the apple (a bite), pushing, hitting or throwing the ball
+     * Small comforts for upset (thirteenth pass): eating the apple (a bite), pushing, hitting or throwing the ball
      * (a go), resting or sleeping on the bed (a second), watching the lava lamp (a second), nuzzling or pawing your hand.
      * The critter's own doing, so each is a reward: it can learn to calm itself. Sitting in a lit candle's glow (within
      * its light, beyond its reach) eases it too, a second, quietly (no reward), so the flame doesn't draw it.
@@ -874,14 +874,14 @@ export interface Genome {
     handCalm: number;
     candleGlowCalmPerSec: number;
     /**
-     * A lit candle's light spoils sleep (thirteenth pass, Rob: "like sleeping with the lights on"): close to it (SL: within
+     * A lit candle's light spoils sleep (thirteenth pass: "like sleeping with the lights on"): close to it (SL: within
      * `candleWakesWithin`, was its whole light), a rest or a sleep eases tiredness at this share of the rate. The sleep is no longer for it, so it wakes less rested.
      */
     candleSleepShare: number;
     /** Lit, its light widens how far every critter sees from the floor by this share of the lived span each way (11/22). */
     candleSight: number;
     /**
-     * The plant (thirteenth pass, Rob). Five stages, sprout to flower; the first step takes `plantFirstStageSec` of game
+     * The plant (thirteenth pass). Five stages, sprout to flower; the first step takes `plantFirstStageSec` of game
      * time and each one after `plantStageGrows` times as long. Under a window it grows `plantWindowTimes` as fast, and
      * for `plantWaterSec` after it is watered `plantWaterTimes` as fast (both: their product).
      */
@@ -909,7 +909,7 @@ export interface Genome {
     flowerCureFloor: number;
     flowerBitter: number;
     /**
-     * The glass urn of water (thirteenth pass, Rob): a drink eases hunger, upset and fear this much, and (since H2b, TE18)
+     * The glass urn of water (thirteenth pass): a drink eases hunger, upset and fear this much, and (since H2b, TE18)
      * tiredness `waterRefresh` only when the water is cold; warm water tires it a little (`heat.waterWarmTires`). It holds
      * `urnDrinks` drinks; a drink or a watering uses one.
      */
@@ -919,7 +919,7 @@ export interface Genome {
     waterSoothe: number;
     urnDrinks: number;
     /**
-     * H2a (11/21, Rob: things come from somewhere). The bread box: pressed (by you, or it pushes or hits it) while no loaf
+     * H2a (things come from somewhere). The bread box: pressed (by you, or it pushes or hits it) while no loaf
      * is out, a loaf comes out `breadOutSide` steps beside it, and the press is a little fun (`breadboxFun`, so a clunk
      * later is a let-down). Pressed while a loaf is out, even half eaten, it clunks and gives nothing. A loaf is three
      * bites, each a third of the apple (`breadBiteFill` of hunger, a third of `appleCalm` of upset), and each eases
@@ -944,23 +944,23 @@ export interface Genome {
     fountainDrowsyPerSec: number;
     fountainUsedEverySec: number;
     fountainSoundPull: number;
-    /** The ice box (H2a's basket; H3): how many things it holds (Rob, 11/22: 3). */
+    /** The ice box (H2a's basket; H3): how many things it holds (3). */
     iceboxHolds: number;
     /** Within this many steps of the fountain, it sleeps more easily (H3: its sound's `lulls`; `body.lullSleepShare`). */
     fountainLullRange: number;
     /**
-     * The fan bot (H3, Rob's TE11). Flying (its move setting), it goes `fanSpeed` steps a second along the room and back.
+     * The fan bot (H3, TE11). Flying (its move setting), it goes `fanSpeed` steps a second along the room and back.
      * On or flying, it blows out a lit candle or the lit torch within `fanBlowRange` steps along the room. Its cold is
      * `heat.fanCold`.
      */
     fanSpeed: number;
     fanBlowRange: number;
     /**
-     * The plant's fruit (H2b, Rob's TE14). After the flower, `fruitStageSec[0]` later a fruit grows on it, `[1]` later a
+     * The plant's fruit (H2b, TE14). After the flower, `fruitStageSec[0]` later a fruit grows on it, `[1]` later a
      * second, `[2]` later one falls, `[3]` later the other falls and the flower goes, and `[4]` later it is a bud again
      * (HQ's default for "after stage 9": it starts again from the bud). Each step goes faster under a window or watered,
      * as its growing does. A fruit falls `fruitFallSide` steps from the pot. On the floor it is ripe for `fruitRipeSec`,
-     * then overripe for `fruitRotSec`, then rotten for `fruitRottenSec` (GF step C, Rob 11/29: "should take a pretty long
+     * then overripe for `fruitRotSec`, then rotten for `fruitRottenSec` (GF step C: "should take a pretty long
      * time": a day ripe, half a day overripe, half a day rotten, at a 20-minute day), then gone. Rotten is overripe to a
      * critter (the same sight and the same fever), and a bigger meal for a bug. Ripe, eating it fills `fruitFill` (more than a whole loaf) and calms
      * `fruitCalm`, and its colour catches the eye `fruitDrawsEye`. Overripe, it fills `overripeFill`, it smells (catching
@@ -976,15 +976,15 @@ export interface Genome {
     fruitCalm: number;
     fruitDrawsEye: number;
     /**
-     * FD (Rob, 11/23; the numbers are HQ's defaults). Bread goes stale `breadStaleSec` after it came out of the box; a cold
+     * FD (the numbers are HQ's defaults). Bread goes stale `breadStaleSec` after it came out of the box; a cold
      * loaf ages `breadColdAges` times as fast, and one kept in the ice box, switched on, not at all (as a fruit). Stale, a
-     * bite fills `breadStaleShare` of what a fresh one does (Rob's own number for it, if he set one) and eases nothing else.
+     * bite fills `breadStaleShare` of what a fresh one does (the tuned number for it, if one is set) and eases nothing else.
      */
     breadStaleSec: number;
     breadColdAges: number;
     breadStaleShare: number;
     /**
-     * FD (Rob, 11/23: fruit and flower "heal all ailments over time, regardless of their temp"). For `plantCureSec` after
+     * FD (fruit and flower "heal all ailments over time, regardless of their temp"). For `plantCureSec` after
      * eating a ripe fruit or a flower: every feeling eases `plantCurePerSec`, no lower than `plantCureFloor` (quiet), each
      * low state comes `plantCureMends` a second nearer its end, and a fever's clock runs `plantCureFeverTimes` as fast. The
      * flower's own cure while low (above) is on top.
@@ -995,7 +995,7 @@ export interface Genome {
     plantCureMends: number;
     plantCureFeverTimes: number;
     /**
-     * TE (Rob, 11/23; the numbers are HQ's defaults). A leaf used up grows back on the plant after `leafGrowsSec`; eaten raw
+     * TE (the numbers are HQ's defaults). A leaf used up grows back on the plant after `leafGrowsSec`; eaten raw
      * it fills `leafFill`. A leaf, ripe fruit or flower put down within `teaRange` steps of the urn's hot water makes tea. A
      * drink of it fills as water does (`waterFill`, `waterSoothe`), mends a low state `teaMends` and starts the plant's slow
      * cure; hot or tepid, soreness −`teaSore`, upset −`teaCalm` and boredom −`teaFun`; cold, soreness −`teaColdSore`, upset
@@ -1014,7 +1014,7 @@ export interface Genome {
     overripeFill: number;
     overripeSmell: number;
     /**
-     * Glimmers (thirteenth pass, Rob): two things that go together, put next to each other by the critter, sparkle and
+     * Glimmers (thirteenth pass): two things that go together, put next to each other by the critter, sparkle and
      * ease boredom `glimmerPay` at once (0 turns the payoff off). The sparkle lasts `glimmerSec` and catches the eye
      * `glimmerCatch`. It gets used to a pair's glimmer by the mind's one rule (`mind` below). The doll and the bed pay once,
      * then not until they've been apart `glimmerApartSec`.
@@ -1026,13 +1026,13 @@ export interface Genome {
     // (The let-down, `letDownPerSec`, was here: upset a second while it looked at the empty bowl, the empty urn or the
     // plant out of flower, needing what it gave before. Since 11/21 that is the mind's disappointment: `mind` below.)
     /**
-     * A fright wakes it up (thirteenth pass, Rob): tiredness falls by this share of what fear rose (the jack's pop, a
+     * A fright wakes it up (thirteenth pass): tiredness falls by this share of what fear rose (the jack's pop, a
      * squeak, a fall from the platform, music too close). Quiet, so it doesn't learn to scare itself awake.
      */
     frightWakes: number;
   };
 
-  /** Rules about experience in general (Rob, 11/21: the mind's home). */
+  /** Rules about experience in general (the mind's home). */
   mind: {
     /**
      * Getting used to things: it keeps a count for each thing it does to each thing (bouncing on the bed, popping the
@@ -1045,7 +1045,7 @@ export interface Genome {
     forgetHalfLifeSec: number;
     wearsThin: Record<DriveName, number>;
     /**
-     * Disappointment (Rob, 11/21: in place of "tired for nothing" and the let-down). It expects of each thing what doing
+     * Disappointment (in place of "tired for nothing" and the let-down). It expects of each thing what doing
      * that to it gave it before, feeling by feeling, worn thin as it is used to it, and only what it feels now where the
      * thing only pays above a level (your hand, a rest). A go that pays nothing (less than the thing's worthwhile amount)
      * when it expected at least `disappointAbove` is a dip of `disappointment` times what it expected. A go that does
@@ -1061,7 +1061,7 @@ export interface Genome {
     disappointUpset: number;
     disappointShowSec: number;
     /**
-     * What didn't work drops (NP; Rob, 11/26: "a habit is learned for the feeling it had at the time"). A try at a thing
+     * What didn't work drops (NP: "a habit is learned for the feeling it had at the time"). A try at a thing
      * that eases nothing and makes nothing happen (a nip at the other critter, licking the empty bowl, lapping at the
      * fountain, a clunk of the empty bread box), while a feeling was at `unpaidNeedAbove` or more, is a lesson against that
      * try for that feeling: the hold-back from "that feeling, seeing that thing" to the action grows by `unpaidLesson`
@@ -1082,7 +1082,7 @@ export interface Genome {
   };
 
   /**
-   * Getting on with the other critter (C1a, MC3; Rob, 11/21). Each has an affinity for the other, 0 to 1, starting at
+   * Getting on with the other critter (C1a, MC3). Each has an affinity for the other, 0 to 1, starting at
    * `affinityStart`. Close (within `closeRange` steps), it rises `closePerSec` a second, a share of what is left to 1, and
    * each meeting (coming to it, nuzzling it, being nuzzled) adds `meetRise` of what is left. A swat or a nip from the
    * other takes `hitDrop` off, as a fright it caused. Apart, it fades back to `affinityStart` by half every
@@ -1117,7 +1117,7 @@ export interface Genome {
     swatScare: number;
     voiceCatch: number;
     /**
-     * TU (Rob, 11/24: "if they dont like each other they shouldnt be following each other"). How much of its pull the
+     * TU ("if they dont like each other they shouldnt be following each other"). How much of its pull the
      * other has on its eye, by how much it likes it: none at `pullFrom`, all of it at `pullFull`, up to `pullMost` times
      * above that. Under `followFrom` it doesn't go to the other by itself at all, only when you tap, name or tell it.
      */
@@ -1126,7 +1126,7 @@ export interface Genome {
     pullMost: number;
     followFrom: number;
     /**
-     * TP (Rob, 11/24): what the other critter is using, or is nearer to on its way there, catches its eye this much less
+     * TP: what the other critter is using, or is nearer to on its way there, catches its eye this much less
      * and is this much less worth touching, so the two don't do the same thing at once or fight over food. Not for what
      * shares well (`SHARED`), and not when you told it. In full while its strongest feeling is at `takenCalm` or less, not at
      * all at `takenDesperate` or more.
@@ -1150,7 +1150,7 @@ export interface Genome {
     callEverySec: number;
     followSec: number;
     /**
-     * C3c (MC6; Rob, 11/28, research/c3-others.md "Rob's answers" 4): the urge to teach. A number of its own, 0 to
+     * C3c (MC6): the urge to teach. A number of its own, 0 to
      * `urgeCap` (the middle, never past it), not one of the seven feelings: it never kills, has no low state and moves no
      * feeling. It builds `urgePerSec` a second while both are awake and close (`closeRange`), and eases `urgeEase` each
      * time the other follows a word it taught. At `teachAbove` or more, at most every `teachEverySec` (0 switches teaching
@@ -1165,7 +1165,7 @@ export interface Genome {
     teachEverySec: number;
     yesShare: number;
     /**
-     * LK: liking that is earned (Rob, 11/25: they follow each other endlessly whatever their liking). Being close only
+     * LK: liking that is earned (they follow each other endlessly whatever their liking). Being close only
      * raises it a little (`closePerSec`, above, was 0.003). Good moments raise it, as a share of what is left to 1: coming to
      * it `comeRise` (a nuzzle, either way, `meetRise`), and playing or resting side by side, `sideBySidePerSec` a second
      * while both are close and both rest or sleep, or both are busy at things (not each other, and not eating). Bad ones
@@ -1217,7 +1217,7 @@ export interface Genome {
   };
 
   /**
-   * Hot and cold (H1, 11/21: Rob's TE1 to TE8, TE15 to TE17, on HQ's defaults). Temperatures run 0 (the cold end) to 1 (the
+   * Hot and cold (H1, 11/21: TE1 to TE8, TE15 to TE17, on HQ's defaults). Temperatures run 0 (the cold end) to 1 (the
    * hot end), 0.5 the middle; the comfortable band is `bandLow` to `bandHigh` (the middle third), where it changes nothing.
    *
    * Heat is a sense (TE5): a thing that gives off heat (its `senses.heat` in world.ts: the lit torch, the lit cauldron, the
@@ -1229,7 +1229,7 @@ export interface Genome {
    * closes. Exercise warms it `perEffort` a unit of effort (the third output of the body's converter, body.ts). Eating
    * moves it `foodWarms` of the food's own warmth past the middle (hot soup warms it, cold soup cools it).
    *
-   * Rob's table (TE3), `climbs`, by feeling: +1 climbs faster when hot (and slower when cold), -1 slower when hot (and
+   * The table (TE3), `climbs`, by feeling: +1 climbs faster when hot (and slower when cold), -1 slower when hot (and
    * faster when cold). Past the band it scales how fast each feeling climbs by itself (its own drift and its own climb, the
    * genome's `chem.drives`), up to 1 ± `endTimes` at the very end; never what things add or take away. It never kills by
    * itself (TE4): it hurts only through the feelings it speeds up.
@@ -1237,12 +1237,12 @@ export interface Genome {
    * Food and drink carry their temperature (TE6): a bowl drifts toward the air where it is, the gap halving every
    * `foodHalfLifeSec` (hot soup is tepid in about 2 minutes, unless it stands by a fire). The cauldron's soup is `hotSoup`
    * while it is lit and `coldSoup` while it is not. Soup by its warmth (TE17): hot is today's soup and also eases boredom
-   * `soupHotFun`, and (HC, Rob 11/23: "hot soup is medicinal") only hot soup heals soreness and fear and mends a low state.
+   * `soupHotFun`, and (HC: "hot soup is medicinal") only hot soup heals soreness and fear and mends a low state.
    * Tepid and cold fill as much, with a small calm (`soupPlainCalm`), and cold also bores it `soupColdBored` and refreshes
    * it (tiredness −`soupColdRefresh`).
    *
    * The torch (TE7) and the cauldron (TE8): a lit torch within `lightsWithin` steps along the room lights a candle as it
-   * comes close. The cauldron's fire (GF, Rob 11/29: "it should light the fire under the cauldron, and that fire should go
+   * comes close. The cauldron's fire (GF: "it should light the fire under the cauldron, and that fire should go
    * out over time"): a lit torch coming within `lightsWithin` lights it, and it burns `cauldronBurnSec` on its own, then
    * goes out; a lit torch that stays close keeps it at full. A pour from the can or the turning fan's wind puts it out.
    * An empty bowl within `fillRange` of the cauldron is filled
@@ -1274,7 +1274,7 @@ export interface Genome {
     cauldronHeat: number;
     cauldronRange: number;
     /**
-     * GH (Rob, 11/29: "being near the fire should increase hot"): the cauldron's heat follows its fire, not its pot. Lit,
+     * GH ("being near the fire should increase hot"): the cauldron's heat follows its fire, not its pot. Lit,
      * it gives off `cauldronHeat`, all of it fresh and down to `fireEmbers` of it as embers (fire.ts `fireLeft`); out,
      * only the pot's leftover warmth, at `potWarmShare` of it (a chilled pot still cools the air by all of its cold, HC).
      * By the fire a body warms `fireWarmsPerSec` a second faster (heat.ts `tickBodyHeat`), up to the air where it stands.
@@ -1295,13 +1295,13 @@ export interface Genome {
     /** Lit, its light widens how far every critter sees from the floor by this share of the lived span each way (11/22). */
     torchSight: number;
     lightsWithin: number;
-    /** How long the cauldron's fire burns once lit, with no lit torch near (GF, Rob 11/29: "that fire should go out over time"). */
+    /** How long the cauldron's fire burns once lit, with no lit torch near (GF: "that fire should go out over time"). */
     cauldronBurnSec: number;
     fillRange: number;
     fillSec: number;
     feelRamp: number;
     /**
-     * Water by its warmth (H2b, Rob's TE18): every drink fills the same (`world.waterFill`); cold water eases tiredness
+     * Water by its warmth (H2b, TE18): every drink fills the same (`world.waterFill`); cold water eases tiredness
      * (`world.waterRefresh`), tepid water only fills (and its small calm), warm water tires it `waterWarmTires`. The
      * fountain's water is `fountainWater` (cold since H3); in the urn it drifts toward the air where it stands, as the soup does,
      * so an urn by the lit torch or the lit cauldron warms.
@@ -1309,7 +1309,7 @@ export interface Genome {
     waterWarmTires: number;
     fountainWater: number;
     /**
-     * The ice box, switched on (H3, Rob 11/22): what is in it cools toward `iceboxCold`, the gap halving every
+     * The ice box, switched on (H3): what is in it cools toward `iceboxCold`, the gap halving every
      * `iceboxHalfLifeSec` (hot soup cold in about 30 s; TE10). Switched off, what is in it goes toward the room's air, as
      * food does (`foodHalfLifeSec`).
      */
@@ -1322,7 +1322,7 @@ export interface Genome {
     fanCold: number;
     fanRange: number;
     /**
-     * Warm things warm it (Rob, 11/22: "it would be nice to have warming elements"). Beside the plain drift toward the air,
+     * Warm things warm it ("it would be nice to have warming elements"). Beside the plain drift toward the air,
      * a critter in a warm thing's heat (the heat its things add to the air where it stands, past the room's own) warms
      * `warmPerSec` a second faster at full warmth (`warmFull` of heat or more; less, the less), but only up to `warmUpTo`
      * (the middle): a warm thing takes the chill off quickly, and staying by it still makes it hot only at the plain pace.
@@ -1333,8 +1333,8 @@ export interface Genome {
     warmUpTo: number;
     bedBlanket: number;
     /**
-     * The cauldron has a temperature of its own (Rob, 11/22: "the cauldron should stay warm for quite a while"): its
-     * warmth, 0 cold to 1 at its hottest. Left alone it is as warm as the room, tepid (HC, Rob 11/23: "unlit pot is tepid.
+     * The cauldron has a temperature of its own ("the cauldron should stay warm for quite a while"): its
+     * warmth, 0 cold to 1 at its hottest. Left alone it is as warm as the room, tepid (HC: "unlit pot is tepid.
      * but the fan should make it go cold, just as the torch makes it go hot"; `potRest`). While its fire is lit (since GF
      * burning on its own once the torch lights it, `cauldronBurnSec`) it heats to full in `cauldronHeatSec`; while the turning fan is within `fanChillsWithin` steps it cools to
      * its coldest as fast; both at once, it stays as it is. Once they go, the gap to the room halves every
@@ -1346,7 +1346,7 @@ export interface Genome {
     /** How near along the room the turning fan chills the cauldron (HC): as near as the torch heats it. */
     fanChillsWithin: number;
     /**
-     * You hold the bowl by the cauldron, or the urn by the fountain (HC, Rob 11/23: "dispensers should work when i'm
+     * You hold the bowl by the cauldron, or the urn by the fountain (HC: "dispensers should work when i'm
      * holding an object"): it fills in this many seconds, and a full one is swapped for fresh.
      */
     heldFillSec: number;
@@ -1354,10 +1354,10 @@ export interface Genome {
     iceboxChill: number;
     iceboxChillRange: number;
     /**
-     * Warm bread (Rob, 11/22). The loaf carries a temperature like the soup (a fresh one from the box is the room's air) and
+     * Warm bread. The loaf carries a temperature like the soup (a fresh one from the box is the room's air) and
      * warms by the torch or the cauldron. A bite of warm bread (past the band) is a small comfort, like hot soup but less:
      * upset −`hotBreadCalm` and boredom −`hotBreadFun`
-     * (FD, Rob 11/23: "hot bread makes critters more happy"; they were `warmBreadCalm` 0.02 and `warmBreadFun` 0.03, and
+     * (FD: "hot bread makes critters more happy"; they were `warmBreadCalm` 0.02 and `warmBreadFun` 0.03, and
      * a new name gives every saved critter the new numbers); and, like all food, it warms the body. Tepid or cold, it just fills.
      */
     hotBreadCalm: number;
@@ -1365,7 +1365,7 @@ export interface Genome {
   };
 
   /**
-   * Sickness (H2b, Rob's SK1 and SK3). Fever, the first external sickness: from eating overripe fruit. It lasts
+   * Sickness (H2b, SK1 and SK3). Fever, the first external sickness: from eating overripe fruit. It lasts
    * `lastsSec` of its own clock, which runs `restTimes` as fast while it rests or sleeps, `byFireTimes` as fast where the
    * air is hot (past the comfortable band: by a fire) and `coolTimes` as fast where it is cold (H3's fan and ice box).
    * While it lasts its body warms `warmPerSec` a second, up to `warmShare` of the way from the middle to the hot end
@@ -1390,7 +1390,7 @@ export interface Genome {
   };
 
   /**
-   * Caution (CN, Rob 11/24: "Adrenaline + Wariness perhaps can be a single 'thing', Caution"; caution.ts). It starts when
+   * Caution (CN: "Adrenaline + Wariness perhaps can be a single 'thing', Caution"; caution.ts). It starts when
    * scared rises `fearJolt`, or sore `painJolt`, in about a second, or when a rise of `crossJolt` takes either over its low
    * line, or it falls. For `fleeSec` it moves away from what it came from (`flee` added to leaving, `walk` times as fast);
    * over `lastsSec` in all, fading, it looks at it less (`look` off its pull on the eye), acts on it less (`act` off the
@@ -1416,7 +1416,7 @@ export interface Genome {
   };
 
   /**
-   * C3a (MC11, Rob 11/28: "faces are learned, not known"): reading the other's face by lift (HQ, 11/28; faces.ts). While
+   * C3a (MC11: "faces are learned, not known"): reading the other's face by lift (HQ, 11/28; faces.ts). While
    * awake, with the other in sight and within `social.hearRange`, each time it sees the other show a face (at most once
    * per face every `everySec`) it counts the moment, and each of its own feelings at `strongAbove` or more (content: none
    * is), for that face and over all faces. A feeling that rose by `riseBy` or more within `riseSec` counts 2. A cry or a
@@ -1424,7 +1424,7 @@ export interface Genome {
    * `fadeHalfLifeSec`. It reads a face as a feeling once it has seen it `minSeen` times, with that feeling `minBoth` times,
    * and the feeling's lift for that face (how much more often it felt it with that face than with any) is `liftAbove` or
    * more and the highest. `learn` 0 switches it off (and C3b with it).
-   * Born reading (Rob, 11/28): the faces in `innate` (and their low states) it reads from birth as their own feeling; those
+   * Born reading: the faces in `innate` (and their low states) it reads from birth as their own feeling; those
    * are never counted, never fade and are never learned over.
    */
   faces: {
@@ -1440,7 +1440,7 @@ export interface Genome {
     minBoth: number;
     liftAbove: number;
     /**
-     * C3b (Rob, 11/28; helping.ts). `help` 0 switches all of C3b off. At a moment it reads the other's face (as above):
+     * C3b (helping.ts). `help` 0 switches all of C3b off. At a moment it reads the other's face (as above):
      * read as scared, its fear rises `catchShare` times the other's fear; read as upset, angry, sore, lonely or hungry (or
      * their low states), its upset rises `catchShare` times the other's strongest feeling; never past `catchCap`. Read as
      * content, its upset eases `contentEase`. A face it reads as sore, scared, upset, lonely or hungry catches its eye
@@ -1526,7 +1526,7 @@ export const RETUNED_V11: readonly string[] = [
 ];
 
 /**
- * Numbers retuned in the thirteenth pass (Rob's answers, 11/20): rest and sleep rest it more. A pet saved before gets
+ * Numbers retuned in the thirteenth pass: rest and sleep rest it more. A pet saved before gets
  * today's values for these on load, so it sleeps as a newborn does now. (More join this list as the pass goes on.)
  */
 export const RETUNED_V12: readonly string[] = [
@@ -1540,8 +1540,8 @@ export const RETUNED_V12: readonly string[] = [
 ];
 
 /**
- * Numbers retuned by HC (Rob, 11/23: hot, tepid and cold, and what tires it). A critter saved before gets today's values
- * for these on load, so Rob's own critters live by them too.
+ * Numbers retuned by HC (hot, tepid and cold, and what tires it). A critter saved before gets today's values
+ * for these on load, so critters already alive live by them too.
  */
 export const RETUNED_V19: readonly string[] = [
   'heat.foodWarms',
@@ -1556,7 +1556,7 @@ export const RETUNED_V19: readonly string[] = [
 ];
 
 /**
- * Numbers retuned by SL (Rob, 11/23: what helps it sleep), from what they were. A saved critter that still has the old
+ * Numbers retuned by SL (what helps it sleep), from what they were. A saved critter that still has the old
  * number takes today's on load; one someone changed by hand stays. (By value, not by save version: another pass was being
  * built at the same time.)
  */
@@ -1575,7 +1575,7 @@ export const RETUNED_NP: readonly (readonly [string, number])[] = [['world.tramp
 /** Numbers retuned by LK (11/28: liking that is earned; a let-down is upsetting), from what they were. */
 export const RETUNED_LK: readonly (readonly [string, number])[] = [['social.closePerSec', 0.003], ['mind.disappointUpset', 0]];
 
-/** Numbers retuned by BT (11/28: a pat no longer eases tiredness, Rob 11/23), from what they were. */
+/** Numbers retuned by BT (11/28: a pat no longer eases tiredness), from what they were. */
 export const RETUNED_BT: readonly (readonly [string, number])[] = [
   ['chem.patTirednessRelief', 0.1],
   // (BT fixes, 11/28: the window before a Scold, 3 s, was 2.)
@@ -1619,7 +1619,7 @@ export function defaultGenome(): Genome {
         tiredness: { start: 0.1, driftPerSec: 0.001, halfLifeSec: 0, climbShare: 0, climbsAbove: 0 },
         boredom: { start: 0.4, driftPerSec: 0.006, halfLifeSec: 0, climbShare: 0, climbsAbove: 0 },
         loneliness: { start: 0.3, driftPerSec: 0.0015, halfLifeSec: 0, climbShare: 0, climbsAbove: 0 },
-        // Twelfth pass (Rob, 11/20): upset and sore no longer fade. Once something sets them off they keep rising until
+        // Twelfth pass: upset and sore no longer fade. Once something sets them off they keep rising until
         // something eases them; scared holds where it is. (Until then upset halved every 12 s, sore every 4 s, scared every 6 s.)
         distress: { start: 0, driftPerSec: 0, halfLifeSec: 0, climbShare: 0.0015, climbsAbove: 0.3 },
         pain: { start: 0, driftPerSec: 0, halfLifeSec: 0, climbShare: 0.001, climbsAbove: 0.3 },
@@ -1634,7 +1634,7 @@ export function defaultGenome(): Genome {
       scoldDistress: 0.25,
       scoldPunishmentFloor: 0.15,
       voiceLonelinessRelief: 0.04,
-      // (BT: a pat no longer eases tiredness, Rob 11/23. Was 0.1.)
+      // (BT: a pat no longer eases tiredness. Was 0.1.)
       patTirednessRelief: 0,
       patFearRelief: 0.15,
       patUpsetRelief: 0.04,
@@ -1648,9 +1648,9 @@ export function defaultGenome(): Genome {
       soothedFloor: 0.3,
       boredomBareTimes: 2,
       boredomBusyAt: 10,
-      // (LK, 11/28: HQ's default, for Rob to check.)
+      // (LK, 11/28: HQ's default, to check.)
       upsetWithHurt: 0.5,
-      // (FR, 11/29: HQ's numbers, measured, for Rob to try.)
+      // (FR, 11/29: HQ's numbers, measured, to try.)
       wantUpsetPerSec: 0.01,
       wantUpsetUpTo: 0.45,
       thwartUpset: 0.15,
@@ -1690,7 +1690,7 @@ export function defaultGenome(): Genome {
       slowWeightKeep: 0.25,
       decisionNoise: 0.22,
       attentionNoise: 0.2,
-      // (NP, TF: HQ's defaults for Rob to check.)
+      // (NP, TF: HQ's defaults, to check.)
       needFocus: 0.6,
       boredWiden: 0.5,
       needPull: 1,
@@ -1780,7 +1780,7 @@ export function defaultGenome(): Genome {
         // Hungry: try eating whatever it is looking at. Not hungry: leave things out of its mouth.
         { tract: 'decision', input: 'feel:hunger', output: 'eat', weight: 0.35 },
         { tract: 'decision', input: 'bias', output: 'eat', weight: -0.5 },
-        // GF step C (Rob, 11/29: "hungry critters should obviously try eating when presented with an unfamiliar object"):
+        // GF step C ("hungry critters should obviously try eating when presented with an unfamiliar object"):
         // hungry, with a thing new to its mouth in front of it, it leans hard to try it. A food, it learns it; not a food,
         // it learns that, and once tried the kind isn't new any more (brain.ts `hungryByNew`).
         { tract: 'decision', input: 'is:hungry by a new thing', output: 'eat', weight: 1.2 },
@@ -1790,7 +1790,7 @@ export function defaultGenome(): Genome {
         { tract: 'decision', input: 'feel:tiredness', output: 'sleep', weight: 0.8 },
         { tract: 'decision', input: 'is:asleep', output: 'sleep', weight: 0.3 },
         { tract: 'decision', input: 'is:asleep', output: 'wake up', weight: 0.5 },
-        // Up on the platform it likes it there, and is in no hurry to come down (Rob, 11/20: "make it linger"). (+0.2,
+        // Up on the platform it likes it there, and is in no hurry to come down ("make it linger"). (+0.2,
         // a pull to come down, in the first round of the eleventh pass: it stayed about 2 s.)
         { tract: 'decision', input: 'is:on platform', output: 'descend', weight: -0.6 },
         // FL: by an edge up high, a pull to step back from it (`leave`, up there, is stepping back).
@@ -1816,7 +1816,7 @@ export function defaultGenome(): Genome {
         { tract: 'attention', input: 'hear:picked flower', output: 'picked flower', weight: 0.9 },
         { tract: 'attention', input: 'hear:tea', output: 'tea', weight: 0.9 },
         // GA, GB: a word for any of the Garden's living things or things turns its head to it (the usual instinct, nothing
-        // more: it isn't born knowing a tomato is food, and eating a bug is learned, never instinct: Rob, 11/28).
+        // more: it isn't born knowing a tomato is food, and eating a bug is learned, never instinct).
         ...GARDEN_HEARS.map((c) => ({ tract: 'attention' as const, input: `hear:${c}`, output: c, weight: 0.9 })),
       ],
     },
@@ -1918,7 +1918,7 @@ export function defaultGenome(): Genome {
       reach: 9,
       standOff: 0.8,
       comeStandOff: 0.4,
-      // (Rob, 11/21: one row each, folding in the thirteenth pass's tiring numbers. With the converter at 0.03 tiredness
+      // (one row each, folding in the thirteenth pass's tiring numbers. With the converter at 0.03 tiredness
       // and 0.005 hunger a unit, a jump, a climb, and pushing or hitting the ball cost what exercise did, 0.03 and 0.005;
       // a throw 0.05, as it did with its own +0.02 on top; a pick-up 0.01; walking 0.0002 a unit and carrying 0.0001 on
       // top. Pushing or hitting anything else is light, 0.006; eating, looking and lying down cost nothing.)
@@ -1930,7 +1930,7 @@ export function defaultGenome(): Genome {
         hit: 0.2,
         eat: 0,
         rest: 0,
-        // (HC, 11/23: was 1. 19 of 20 jumps in Rob's room were at nothing bouncy, and were half of all its tiredness.)
+        // (HC, 11/23: was 1. 19 of 20 jumps in the tuned room were at nothing bouncy, and were half of all its tiredness.)
         jump: 0.15,
         look: 0,
         grab: 1 / 3,
@@ -1977,12 +1977,12 @@ export function defaultGenome(): Genome {
       sleepAbove: 0.6,
       sleepNeedsQuiet: 1,
       sleepWindowNear: 5,
-      // (H3, HQ's defaults for Rob's "promote sleep": the lamp's rule turned round.)
+      // (H3, HQ's defaults for "promote sleep": the lamp's rule turned round.)
       lullSleepShare: 0.8,
       lullSleepTimes: 1.25,
       sleepWakeBelow: 0.06,
       hungerWakesAbove: 0.8,
-      // (SL, Rob 11/23: "critters should sleep less on average". Was 20: a nap that had slept its tiredness off in 10 s
+      // (SL: "critters should sleep less on average". Was 20: a nap that had slept its tiredness off in 10 s
       // went on to 20.)
       sleepMinSec: 12,
       sleepMaxSec: 60,
@@ -2010,7 +2010,7 @@ export function defaultGenome(): Genome {
       dollCuddleCalmPerSec: 0.03,
       dollCuddleFunPerSec: 0.03,
       dollCuddleCompanyPerSec: 0.02,
-      // (0.04 in the eleventh pass: Rob, 11/20, "cuddling with the doll doesn't make it sleepy".)
+      // (0.04 in the eleventh pass: "cuddling with the doll doesn't make it sleepy".)
       dollCuddleSleepy: 0,
       lampLookPerSec: 0.1,
       lampDrawsEye: 0.15,
@@ -2018,14 +2018,14 @@ export function defaultGenome(): Genome {
       lampLightPull: 0.35,
       lampLightRange: 35,
       lampSleepShare: 0.33,
-      // (11/22, Rob: lights make the room more visible. The torch the most, the lamp next, the candle least; all three on
+      // (lights make the room more visible. The torch the most, the lamp next, the candle least; all three on
       // and it sees the whole room: 0.5 + 0.3 + 0.2 + 0.1.)
       lampSight: 0.2,
       dollHoldFunPerSec: 0.02,
       dollHoldTirePerSec: 0.002,
       dollCuddleFearPerSec: 0.03,
       ballHoldFunPerSec: 0.01,
-      // (Thirteenth pass, Rob: rest and sleep rest it more, so a sleep is shorter. Were bed rest 0.018, floor rest 0.01,
+      // (Thirteenth pass: rest and sleep rest it more, so a sleep is shorter. Were bed rest 0.018, floor rest 0.01,
       // asleep with the doll 0.024, on the bed 0.03, on the floor 0.018.)
       bedRestPerSec: 0.03,
       floorRestPerSec: 0.015,
@@ -2074,7 +2074,7 @@ export function defaultGenome(): Genome {
       // (R1: half the platform's fall, and no upset: "a small knock".)
       knockHurt: 0.1,
       knockScare: 0.12,
-      // (FL: every number here is a default for Rob to check.)
+      // (FL: every number here is a default, to check.)
       edgeNear: 4,
       edgeClear: 1.5,
       edgeScarePerSec: 0.05,
@@ -2138,7 +2138,7 @@ export function defaultGenome(): Genome {
       plantWaterTimes: 2,
       plantWaterSec: 300,
       plantLookCalmPerSec: 0.015,
-      // (0.01 until 11/21: Rob, company it can find alone, NEXT-PASS section 1.)
+      // (0.01 until 11/21: company it can find alone, NEXT-PASS section 1.)
       plantLookCompanyPerSec: 0.08,
       plantStageShares: [0.2, 0.4, 0.6, 0.8, 1],
       flowerDrawsEye: 0.08,
@@ -2157,7 +2157,7 @@ export function defaultGenome(): Genome {
       breadBiteRest: 0.05,
       breadboxFun: 0.08,
       breadOutSide: 13,
-      // (The fountain fills the urn in about 10 s (Rob's default); its look is the lava lamp's, its sound the candle glow's
+      // (The fountain fills the urn in about 10 s (the default); its look is the lava lamp's, its sound the candle glow's
       // drowsiness.)
       fountainFillSec: 10,
       fountainFillRange: 10,
@@ -2166,7 +2166,7 @@ export function defaultGenome(): Genome {
       fountainDrowsyPerSec: 0.002,
       fountainUsedEverySec: 10,
       fountainSoundPull: 0.05,
-      // (H3, Rob 11/22: 3; the basket held 4.)
+      // (H3: 3; the basket held 4.)
       iceboxHolds: 3,
       fountainLullRange: 30,
       // (H3 defaults: end to end and back in about 2 minutes; it blows out a flame it comes right over.)
@@ -2176,7 +2176,7 @@ export function defaultGenome(): Genome {
       // minutes on the floor, overripe 3, then gone. After the flower, about 3.5 minutes to the first fallen fruit.)
       fruitStageSec: [90, 60, 60, 60, 120],
       fruitFallSide: 6,
-      // (GF step C, Rob 11/29: "hopefully fruits/veggies dont rot/overripen too quickly": ripe a day, overripe half a day,
+      // (GF step C: "hopefully fruits/veggies dont rot/overripen too quickly": ripe a day, overripe half a day,
       // rotten half a day, at a 20-minute day. Were 120 and 180, and no rotten.)
       fruitRipeSec: 1200,
       fruitRotSec: 600,
@@ -2213,7 +2213,7 @@ export function defaultGenome(): Genome {
       frightWakes: 1,
     },
 
-    // (Rob, 11/21. It replaces the jack's, the squeak's and the glimmer's own: 0.8, 0.8 and 0.7 a repeat, forgotten by half
+    // (It replaces the jack's, the squeak's and the glimmer's own: 0.8, 0.8 and 0.7 a repeat, forgotten by half
     // every 90, 90 and 120 s.)
     mind: {
       getsUsed: 0.75,
@@ -2222,10 +2222,10 @@ export function defaultGenome(): Genome {
       disappointment: 0.15,
       disappointAbove: 0.02,
       expectLearns: 0.5,
-      // (LK, 11/28: 1, a let-down raises upset; it was 0, a lesson only. HQ's default, for Rob to check.)
+      // (LK, 11/28: 1, a let-down raises upset; it was 0, a lesson only. HQ's default, to check.)
       disappointUpset: 1,
       disappointShowSec: 3,
-      // (NP: HQ's defaults for Rob to check.)
+      // (NP: HQ's defaults, to check.)
       unpaidLesson: 6,
       unpaidNeedAbove: 0.3,
       unpaidGrows: 1,
@@ -2235,7 +2235,7 @@ export function defaultGenome(): Genome {
     },
 
     // (C1a, 11/21: defaults, not tuned. Company numbers as your hand's; close is a little over three reaches.)
-    // (CN: every number here is a default for Rob to check.)
+    // (CN: every number here is a default, to check.)
     caution: {
       fearJolt: 0.12,
       painJolt: 0.12,
@@ -2250,11 +2250,11 @@ export function defaultGenome(): Genome {
       near: 25,
       blameSec: 3,
       least: 0.25,
-      // (WG, 11/24: HQ's default, not Rob's number.)
+      // (WG, 11/24: HQ's default, not the tuned number.)
       toldSec: 40,
     },
 
-    // (C3a, 11/28: Rob's 0.6, his innate faces and his hour-long half-life; the lift rule and its other numbers are HQ's, not tuned.)
+    // (C3a, 11/28: the tuned 0.6, innate faces and hour-long half-life; the lift rule and its other numbers are HQ's, not tuned.)
     faces: {
       innate: ['scared', 'sore'],
       learn: 1,
@@ -2267,7 +2267,7 @@ export function defaultGenome(): Genome {
       minSeen: 6,
       minBoth: 2,
       liftAbove: 1.5,
-      // (C3b, 11/28: Rob's a tenth, the middle and half a pat; HQ's 0.6 for "very hungry". The content ease, the eye-catch
+      // (C3b, 11/28: a tenth, the middle and half a pat, as tuned; HQ's 0.6 for "very hungry". The content ease, the eye-catch
       // (a cry's) and the minute a gift waits are HQ's defaults, not tuned.)
       help: 1,
       catchShare: 0.1,
@@ -2295,7 +2295,7 @@ export function defaultGenome(): Genome {
       nuzzleRelief: 0.12,
       comfortAbove: 0.4,
       swatShove: 6,
-      // Rob, 11/21: swats and nips do no harm for now (they still shove, wake and lower affinity). They were 0.1 and
+      // Swats and nips do no harm for now (they still shove, wake and lower affinity). They were 0.1 and
       // 0.15, and a pair left alone 20 minutes lost 47 of 60; at 0, 28 of 60 (41 of 60 with the C1a review fixes). C2 may bring the harm back.
       swatHurt: 0,
       swatScare: 0,
@@ -2317,7 +2317,7 @@ export function defaultGenome(): Genome {
       callAbove: 0.5,
       callEverySec: 20,
       followSec: 8,
-      // (C3c, 11/28: Rob's middle and half a pat; the rest HQ's defaults, not tuned. About 75 s close before the first
+      // (C3c, 11/28: the tuned middle and half a pat; the rest HQ's defaults, not tuned. About 75 s close before the first
       // teaching, about 4 minutes to the cap; one followed word takes off what 50 s close puts on.)
       urgeCap: 0.5,
       urgePerSec: 0.002,
@@ -2325,7 +2325,7 @@ export function defaultGenome(): Genome {
       teachAbove: 0.15,
       teachEverySec: 12,
       yesShare: 0.5,
-      // (LK, 11/28: HQ's defaults, for Rob to check. `closePerSec` was 0.003.)
+      // (LK, 11/28: HQ's defaults, to check. `closePerSec` was 0.003.)
       comeRise: 0.02,
       sideBySidePerSec: 0.01,
       takenDrop: 0.06,
@@ -2345,7 +2345,7 @@ export function defaultGenome(): Genome {
       spacePerSec: 4,
     },
 
-    // (H1, 11/21: HQ's defaults, not tuned. Rob's table in `climbs`; the body a quarter of tiredness's own 0.001 a second.)
+    // (H1, 11/21: HQ's defaults, not tuned. The table in `climbs`; the body a quarter of tiredness's own 0.001 a second.)
     heat: {
       roomAir: 0.5,
       bandLow: 1 / 3,
@@ -2391,13 +2391,13 @@ export function defaultGenome(): Genome {
       torchSleepShare: 0.4,
       torchSight: 0.3,
       lightsWithin: 12,
-      // (GF, Rob 11/29: "that fire should go out over time": half of a 20-minute day.)
+      // (GF: "that fire should go out over time": half of a 20-minute day.)
       cauldronBurnSec: 600,
-      // (GF step C, Rob 11/29: "cauldron soup refill area can be wider so I dont have to put the bowl nearly in the fire". Was 14.)
+      // (GF step C: "cauldron soup refill area can be wider so I dont have to put the bowl nearly in the fire". Was 14.)
       fillRange: 24,
       fillSec: 8,
       feelRamp: 0.1,
-      // (H2b: warm water tires it a little, as hot soup's sleepiness does. H3, Rob 11/22: the fountain's water is cold, as
+      // (H2b: warm water tires it a little, as hot soup's sleepiness does. H3: the fountain's water is cold, as
       // cold as the cauldron's cold soup; it is tepid in about 2 minutes in the room's air.)
       waterWarmTires: 0.05,
       fountainWater: 0.1,
@@ -2408,7 +2408,7 @@ export function defaultGenome(): Genome {
       // cold: `sick.fever.coolTimes`.)
       fanCold: 0.5,
       fanRange: 45,
-      // (11/22, Rob's warming things: a cold critter (0.2) is back in the band in about 1.5 minutes by the lit torch or
+      // (Warming things: a cold critter (0.2) is back in the band in about 1.5 minutes by the lit torch or
       // asleep on the bed; away from every warm thing, at the plain pace, about 5 to 9 minutes.)
       warmPerSec: 0.0012,
       warmFull: 0.25,

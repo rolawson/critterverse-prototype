@@ -1,4 +1,4 @@
-// BT: teaching (Rob, 11/25 and 11/23; the 11/22 plan). Its own name given anew; "no" taught as a scold; scold, then pat,
+// BT: teaching (the 11/22 plan). Its own name given anew; "no" taught as a scold; scold, then pat,
 // to fix a wrong word; two words for one thing; "sleep" taught while it sleeps; and being taught, patted or scolded
 // soothes, no lower than the teaching floor.
 
@@ -40,7 +40,7 @@ function tapSayPat(s: SimState, text: string): void {
   run(s, ticks(2));
 }
 
-describe('its own name, given anew (Rob, 11/25)', () => {
+describe('its own name, given anew', () => {
   it('its name, said to it, is answered and not worn away', () => {
     const s = named(1);
     const before = word(s, 'mochi')!.who[0];
@@ -98,7 +98,7 @@ describe('its own name, given anew (Rob, 11/25)', () => {
   });
 });
 
-describe('"no" as a scold (Rob, 11/25)', () => {
+describe('"no" as a scold', () => {
   it('a word and then the Scold button make it its scold word in a few goes, never a feeling or the other cry', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const s = createSim(seed, noDeath(defaultGenome()), 'full');
@@ -249,7 +249,7 @@ describe('"sleep" taught while it sleeps (the 11/22 plan, change 1)', () => {
   });
 });
 
-describe('soothing (Rob, 11/23)', () => {
+describe('soothing', () => {
   /** A critter with every feeling at `at`, held still. */
   function level(at: number): SimState {
     const s = createSim(3, undefined, 'full');
@@ -338,7 +338,7 @@ describe('saves', () => {
   });
 });
 
-// BT fixes (Rob, 11/28, after trying BT on his phone: "scold word is slowly working but wont commit", "there doesn't seem
+// BT fixes (after trying BT on a phone: "scold word is slowly working but wont commit", "there doesn't seem
 // to be a pat word at all").
 const DELIGHT = YELPS.indexOf('delighted');
 
@@ -360,7 +360,7 @@ function patThenGood(s: SimState, gapSec: number, text = 'good'): void {
   run(s, ticks(gapSec));
 }
 
-describe('BT fixes: the scold word keeps firming (Rob, 11/28)', () => {
+describe('BT fixes: the scold word keeps firming', () => {
   it('"no" then Scold climbs past where it used to stop (0.587) with every go', () => {
     for (const seed of [1, 2, 3]) {
       const s = createSim(seed, noDeath(defaultGenome()), 'full');

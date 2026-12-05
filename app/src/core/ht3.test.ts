@@ -1,4 +1,4 @@
-// HT, slice 3 (Rob, 11/29; research/ht-gp-gw-night.md, "The Garden's plants"): corn, the brassica, the datulip, and
+// HT, slice 3: corn, the brassica, the datulip, and
 // nectar on the flowering plants for slice 4's fliers.
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -90,7 +90,7 @@ describe('HT slice 3: corn', () => {
     expect(livingThings(s).find((v) => v.id === cobs[0].id)?.left).toBe(4);
   }, 90_000);
 
-  it('a bite is a bite of bread (Rob\'s number when he set one); four bites eat it up; the stalk grows another', () => {
+  it('a bite is a bite of bread (the tuned number when one is set); four bites eat it up; the stalk grows another', () => {
     const s = hearth();
     const everySec = CORN.phases.find((p) => p.id === 'tall')!.gives!.fruit!.everySec;
     run(s, everySec + 0.5);

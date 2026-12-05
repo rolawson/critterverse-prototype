@@ -1,6 +1,6 @@
 // Fences (GA): a low fence across a room at one depth, that a critter can't step over and only goes through by a gap in
 // it (the Hearth's fence between the courtyard and the Garden). Room data (`RoomDef.fences`). GF (11/29): a gap can be a
-// gate's, open only while the gate is (`fencesOf`), and the shuffle bugs keep to fences as critters do (Rob: "Gate should
+// gate's, open only while the gate is (`fencesOf`), and the shuffle bugs keep to fences as critters do ("Gate should
 // block shufflebugs from climbing over"); fliers will fly over. A room without the field has none, and nothing here
 // changes anything there.
 

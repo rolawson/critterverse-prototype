@@ -261,7 +261,7 @@ describe('C3a: learning a face by lift (MC11; HQ 11/28)', () => {
     expect(seen(a, 'stupor')).toBe(1);
   });
 
-  it('born reading scared and sore, and their low states: never counted, never faded, never learned over (Rob, 11/28)', () => {
+  it('born reading scared and sore, and their low states: never counted, never faded, never learned over', () => {
     const s = pair();
     const [a, b] = face2face(s);
     expect(a.genome.faces.innate).toEqual(['scared', 'sore']);
@@ -322,7 +322,7 @@ describe('C3a: reading by itself changes nothing (C3b, which acts on it, switche
     const noHelp = (): Genome => {
       const g = noDeath(defaultGenome());
       g.faces.help = 0;
-      // (C3c, teaching, switched off too: Rob's brief, 11/28.)
+      // (C3c, teaching, switched off too: the brief.)
       g.social.teachEverySec = 0;
       return g;
     };

@@ -1,5 +1,5 @@
-// How well it is taught (11/22, Rob: "can my teaching of a critter be assessed?"). The report on each critter's panel,
-// and what the page writes for Claude to read from Rob's phone (view/cloud.ts): each word it knows, what it means and how
+// How well it is taught ("can my teaching of a critter be assessed?"). The report on each critter's panel,
+// and what the page writes for Claude to read from the owner's phone (view/cloud.ts): each word it knows, what it means and how
 // sure it is, how fast it was learned against the game's test critters; the words it has wrong or is unsure of; and how
 // often, lately, it did what it was told.
 //

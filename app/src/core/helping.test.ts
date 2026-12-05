@@ -1,4 +1,4 @@
-// C3b (Rob, 11/28): catching a feeling from the other's face, comforting, and bringing food (helping.ts).
+// C3b: catching a feeling from the other's face, comforting, and bringing food (helping.ts).
 
 import { describe, expect, it } from 'vitest';
 import { beginAction } from './action.ts';

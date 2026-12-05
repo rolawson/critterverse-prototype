@@ -1,14 +1,14 @@
-// Fire (H1, 11/21): the torch and the cauldron (Rob's TE7, TE8, TE15, on HQ's defaults; numbers in the genome's `heat`).
+// Fire (H1, 11/21): the torch and the cauldron (TE7, TE8, TE15, on HQ's defaults; numbers in the genome's `heat`).
 //
-// Rob lights the torch with its button; nothing else lights it. A lit torch lights a candle that comes within
+// The player lights the torch with its button; nothing else lights it. A lit torch lights a candle that comes within
 // `lightsWithin` steps of it along the room (once, as it comes close: blown out with the torch still there, the candle
-// stays out until the torch goes and comes back). The cauldron's fire (GF, Rob 11/29: "torch: ... it should light the fire
+// stays out until the torch goes and comes back). The cauldron's fire (GF: "torch: ... it should light the fire
 // under the cauldron, and that fire should go out over time. the fire can be doused by water or air"): a lit torch coming
 // that close lights it, the same way; lit, it burns `heat.cauldronBurnSec` on its own and goes out, and a lit torch that
 // stays close keeps it at full. A pour from the can (living/can.ts) or the turning fan's wind (fan.ts `fanBlowsOn`) puts
 // it out. The cauldron fills an empty soup bowl standing beside it, and never runs out: hot soup while it is lit, cold while it is not.
-// Since 11/22 (Rob: "the cauldron should stay warm for quite a while") it has a warmth of its own: it heats while lit and
-// cools slowly once its fire is out, and its soup, its heat and its look follow that warmth, not the fire. HC (Rob, 11/23):
+// Since 11/22 ("the cauldron should stay warm for quite a while") it has a warmth of its own: it heats while lit and
+// cools slowly once its fire is out, and its soup, its heat and its look follow that warmth, not the fire. HC:
 // left alone it settles at tepid, not cold; the turning fan chills it as the torch heats it; and the bowl fills in your
 // hand, held by it.
 
@@ -39,7 +39,7 @@ export function fanNear(s: SimState, o: WorldObject): boolean {
 }
 
 /**
- * How much of the cauldron's fire is left (GF, Rob 11/29): 0 when it is out, 1 when fresh (just lit, or the lit torch
+ * How much of the cauldron's fire is left (GF): 0 when it is out, 1 when fresh (just lit, or the lit torch
  * near), falling evenly over `heat.cauldronBurnSec` as it burns. The page sizes the flames from it.
  */
 export function fireLeft(s: SimState, o: WorldObject): number {
@@ -56,7 +56,7 @@ export function lightCauldron(s: SimState, o: WorldObject): void {
 }
 
 /**
- * Does the cauldron stand on its fire (GF, Rob 11/29, asked whether lifting the pot off the ring should put its fire out:
+ * Does the cauldron stand on its fire (GF, asked whether lifting the pot off the ring should put its fire out:
  * "Yes, put it out")? In a room with a fire ring (a solid piece that holds the cauldron), only while it stands in the ring;
  * in a room with none, its fire is wherever it stands, as before.
  */
@@ -74,7 +74,7 @@ export function putOutCauldron(s: SimState, o: WorldObject, why: 'burnt out' | '
   ev.push({ type: 'fire', tick: s.tick, kind: o.kind, lit: false, why });
 }
 
-/** Rob lights the torch, or puts it out (its button). */
+/** The player lights the torch, or puts it out (its button). */
 export function toggleTorch(s: SimState, o: WorldObject, ev: SimEvent[]): void {
   setState(o, o.state === 'lit' ? 'out' : 'lit');
   if (o.state === 'lit') catchEye(s, o, worldGenome(s).world.lampOnCatch);
@@ -99,11 +99,11 @@ export function tickFire(s: SimState, ev: SimEvent[]): void {
       if (near) o.byFire = true;
       else delete o.byFire;
     } else if (o.kind === 'cauldron') {
-      // (GF, Rob 11/29: lit as the torch comes close, kept at full while it stays, burnt down `cauldronBurnSec` after it
+      // (GF: lit as the torch comes close, kept at full while it stays, burnt down `cauldronBurnSec` after it
       // goes; the turning fan's wind blows it out, and it can't be lit under it.)
       const near = torchNear(s, o);
       const blown = fanBlowsOn(s, o);
-      // (Lifted off the fire ring, its fire goes out, and off it a torch can't light it: Rob, 11/29, "Yes, put it out".)
+      // (Lifted off the fire ring, its fire goes out, and off it a torch can't light it: "Yes, put it out".)
       const onFire = onItsFire(s, o);
       if (o.state === 'lit' && !onFire) putOutCauldron(s, o, 'lifted off', ev);
       // (A fire lit before it burnt down, in a save from before GF, is full.)

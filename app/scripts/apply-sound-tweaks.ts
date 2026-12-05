@@ -1,5 +1,5 @@
 // Copies the shared sound tweaks (pass SQ, view/soundshare.ts) into sounds.json, so they become "the game's own" in every
-// copy built from here on. HQ runs it whenever the phone copies are rebuilt (Rob, 11/28: "Shared, like the dial").
+// copy built from here on. HQ runs it whenever the phone copies are rebuilt ("Shared, like the dial").
 //
 //   node scripts/apply-sound-tweaks.ts <doc.json> [sounds.json]
 //

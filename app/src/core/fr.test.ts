@@ -1,4 +1,4 @@
-// FR (Rob, 11/29: "critters rarely seem to get upset"): upset from wanting. A need that shows (hungry; not lonely or tired)
+// FR ("critters rarely seem to get upset"): upset from wanting. A need that shows (hungry; not lonely or tired)
 // makes it cranky while it is awake; a try that fails upsets it; being woken by anything but itself wakes it cranky. None of
 // it teaches. Every number is read from the genome, never written here.
 

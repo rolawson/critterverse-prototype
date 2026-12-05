@@ -1,12 +1,12 @@
-## TF: a strong need keeps it on track (Rob, 11/28: "Yes, build")
+## TF: a strong need keeps it on track (11/28: "Yes, build")
 
-Rob asked whether narrowing focus belongs to tiredness alone. It doesn't, so NP's `tiredFocus`, and the narrow patch after it (hunger 0.6 to 0.9 loosening the tired focus, f3d86e1), are replaced by one rule (`decide.ts`, `strongestFeeling`, `needCalm`, `strength`, `focusedInputs`).
+I asked whether narrowing focus belongs to tiredness alone. It doesn't, so NP's `tiredFocus`, and the narrow patch after it (hunger 0.6 to 0.9 loosening the tired focus, f3d86e1), are replaced by one rule (`decide.ts`, `strongestFeeling`, `needCalm`, `strength`, `focusedInputs`).
 
 - **Any strong need** (hungry, tired, scared, sore, lonely: `FOCUS_NEEDS`) makes it less distractible. Awake, what catches its eye (near, moving, giving off, just happening, a tap) and where its eye wanders by chance count for 1 − `needFocus` × how strong its strongest need is. Your words aren't damped.
 - **The strongest need decides, and it keeps to what helped that need.** Damping the eye-catchers alone wasn't enough. It lets what it learned for every feeling count for more, the bed's pull included when it is starving. In the Hearth that left 16 of 90 dying, against 5 with the next step. So, only for scoring where it looks, the strongest need's learned pulls (its feeling's inputs to the attention tract) count in full and every other feeling's count for the same 1 − `needFocus` × strength. A critter hungrier than it is tired keeps to where it learned food is, not the bed. Learning still sees every feeling as it is (`attentionInputs` is unchanged), and nothing pulls it to any thing. What it keeps to is only what it learned.
 - **Boredom works the other way.** Bored more than it needs anything, the eye-catchers count for 1 + `boredWiden` × how strong its boredom is, so it is drawn to the new.
 - **Upset is neither.** Its low state (anger: reduced discernment) already does its part.
-- **Rob's "Reduced States" note, where it bears on attention.** Scared that has become trauma is "reduced habit", so fear no longer keeps it on track. Bored that has become depression is "reduced looking, increased habit", so boredom no longer widens its eye and keeps it on track like a need instead. Both follow his note over the plain rule.
+- **My "Reduced States" note, where it bears on attention.** Scared that has become trauma is "reduced habit", so fear no longer keeps it on track. Bored that has become depression is "reduced looking, increased habit", so boredom no longer widens its eye and keeps it on track like a need instead. Both follow my note over the plain rule.
 - **Strong means strong** (differs from the brief, which kept NP's straight line from 0). Below `strongFrom` nothing changes. From there to 1, the focus or the widening grows in a straight line. With a straight line from 0, a newborn's everyday hunger (0.15), loneliness (0.3) and boredom (0.4) were always narrowing or widening its eye. Flat pairs lost 16 of 120, against 8 with the rule off, and ten teaching tests broke. From 0.4, flat pairs lose 8 of 120 and roaming pairs 5.
 
 | Number (`genome.ts`, `brain`) | Default |
@@ -19,7 +19,7 @@ An old save's `tiredFocus` is ignored, and the new numbers load as the defaults.
 
 **Never its name, however far the name wore (`language.ts`).** `pairsWithCry` refused a word that was its name, or still carried a little of it (`who[SELF] > quietBelow`). A scolding could wear a name below that, and then the old name could become the scold word. Now a word remembers it was once its name (`wasName`, saved; old saves load without it), and an old name never pairs with a cry. A new bt test scolds a name below `quietBelow` and twelve times more, on three seeds. It failed before the fix and passes now.
 
-### Measured (Rob's effect numbers, 75% dial, left alone, 20 minutes)
+### Measured (my effect numbers, 75% dial, left alone, 20 minutes)
 
 "Before" here is the branch with the narrow patch and the name fix. "Main" is the brief's figures.
 

@@ -335,7 +335,7 @@ function effortLine(g: Genome, effort: number, times = 1): string {
 }
 
 /**
- * The critter's own card (Rob, 11/21): what each action takes out of it, by its effort, and the one converter that
+ * The critter's own card: what each action takes out of it, by its effort, and the one converter that
  * turns effort into tiredness and hunger. Things that make an action harder say so on their own cards.
  */
 export function bodyCard(g: Genome): ThingCard {
@@ -351,7 +351,7 @@ export function bodyCard(g: Genome): ThingCard {
   const none = VERBS.filter((v) => !(effortOf(g, v) > 0)).map((v) => BODY_VERB[v] ?? v);
   if (none.length) lines.push(`no effort: ${none.join(', ')}`);
   if (b.hungerWakesAbove > 0) lines.push(`hungrier than ${b.hungerWakesAbove}, it wakes up, and won't go to sleep by itself (told "sleep", it does)`);
-  // The mind's rules (Rob, 11/21).
+  // The mind's rules.
   const m = g.mind;
   const thin = (sign: number) => DRIVES.filter((d) => Math.sign(m.wearsThin[d]) === sign).map((d) => DRIVE_WORD[d]);
   const eases = thin(-1);

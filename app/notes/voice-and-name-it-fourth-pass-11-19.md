@@ -1,6 +1,6 @@
 ## Voice, and "Name it" (fourth pass, 11/19)
 
-Rob after playing: "I really need mic functionality, there's too much typing", and "I'm confused by Call".
+Me after playing: "I really need mic functionality, there's too much typing", and "I'm confused by Call".
 
 _(The eighth pass merged Say, Mic and Name it into one box with a mic icon inside it, and tapping the pet replaced Name it. See "Eighth pass".)_
 
@@ -12,4 +12,4 @@ _(The eighth pass merged Say, Mic and Name it into one box with a mic icon insid
   - In Chrome the browser sends the audio to Google to be turned into text. That is the browser's doing, not the game's, but it is worth knowing.
   - It only knows real words. A made-up word like "blorp" will come back as something else. Typing still works for those.
   - Short words get misheard ("eat" as "it"). The pet doesn't care what the word is as long as it comes back the same each time, but if the browser hears it two ways the pet learns two words.
-- **Checked with a stand-in microphone, not a real voice.** I can't speak into the page. I replaced the browser's recogniser with a fake one and fed it "ba…" then "Ball.": the pet heard "ball" and learned it, the name was taught by voice, a blocked microphone turned the button off with a message. Whether real speech is quick and accurate enough is Rob's to find out.
+- **Checked with a stand-in microphone, not a real voice.** I can't speak into the page. I replaced the browser's recogniser with a fake one and fed it "ba…" then "Ball.": the pet heard "ball" and learned it, the name was taught by voice, a blocked microphone turned the button off with a message. Whether real speech is quick and accurate enough is mine to find out.

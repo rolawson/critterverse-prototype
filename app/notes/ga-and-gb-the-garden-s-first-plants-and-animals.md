@@ -1,4 +1,4 @@
-## GA and GB: the Garden's first plants and animals (Rob, 11/28: "yes, delegate and build using opus only")
+## GA and GB: the Garden's first plants and animals (11/28: "yes, delegate and build using opus only")
 
 These are the rules side of the spec in research/ga-gb-rules.md, built by one Opus critter-builder on `claude/garden`. Every rule id below is that note's. The page (src/view3d, src/mock3d, 3d.html) is another builder's half.
 
@@ -36,7 +36,7 @@ These are the rules side of the spec in research/ga-gb-rules.md, built by one Op
 ### Changed from the spec, and why
 
 - **"A day's worth" while closed** is read as a game day: 1200 s (`CLOSED.capSec`).
-- **Picked flowers and pots keep for good.** Rob's "nothing wilts" covers them too, until rain.
+- **Picked flowers and pots keep for good.** my "nothing wilts" covers them too, until rain.
 - **A picked dayflower is no food.** Bugs don't take it. In the first balance run, critters nibbled it 78 times in 30 lives and starved.
 - **Bug fleeing, 26 a second.** A critter walks 24, so bugs at 11 were all eaten within three minutes.
 - **The Garden's colours, smells and moving things catch a critter's eye only from near:** 60 for colours and smells, 40 for a bug, 30 for the fish. From 150 away they drew critters out of the Hearth, away from its food.

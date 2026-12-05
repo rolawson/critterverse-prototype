@@ -1,4 +1,4 @@
-// EM (Rob, 11/27): the numbers that sat in the genome, editable from the dashboard's edit mode: what you do (a pat, a scolding,
+// EM: the numbers that sat in the genome, editable from the dashboard's edit mode: what you do (a pat, a scolding,
 // your voice), the other critter's company and the new rule that close by its loneliness does not build up, how fast each
 // feeling builds up by itself, and the death clock. Each is read through the overrides at the point of use, so a critter
 // already alive (or loaded from a save) uses it and clearing it brings the game's own number back.
@@ -48,7 +48,7 @@ const near = (x: number, y: number): void => expect(x).toBeCloseTo(y, 4);
 
 describe('EM: what you do (a pat, a scolding, your voice)', () => {
   it('the game\'s own numbers are what they were, with no overrides', () => {
-    // (BT, Rob 11/23: a pat soothes sore and bored too and no longer tired; a scolding eases tired; your voice, said to it,
+    // (BT: a pat soothes sore and bored too and no longer tired; a scolding eases tired; your voice, said to it,
     // soothes lonely, bored, tired, scared and upset. Everything here is at 0.5, above the teaching floor's 0.3.)
     const m = moved([{ type: 'pat' }]);
     near(m.loneliness, 0.25);
@@ -89,7 +89,7 @@ describe('EM: what you do (a pat, a scolding, your voice)', () => {
     expect(() => cleanEffects({ 'You|a pat|pain|drives': 3 })).toThrow();
   });
 
-  it('a pat takes Rob\'s numbers: loneliness still rewards, another feeling is added quietly, 0 takes one away', () => {
+  it('a pat takes the tuned numbers: loneliness still rewards, another feeling is added quietly, 0 takes one away', () => {
     setEffectOverrides({ 'You|a pat|loneliness|drives': -0.4, 'You|a pat|hunger|drives': -0.2, 'You|a pat|tiredness|drives': 0, 'You|a pat|boredom|drives': 0.1 });
     const m = moved([{ type: 'pat' }]);
     near(m.loneliness, 0.4);
@@ -106,7 +106,7 @@ describe('EM: what you do (a pat, a scolding, your voice)', () => {
     expect(a.critters[0].chem.reward).toBeGreaterThan(b.critters[0].chem.reward);
   });
 
-  it('a scolding takes Rob\'s numbers: upset still punishes, the rest is quiet', () => {
+  it('a scolding takes the tuned numbers: upset still punishes, the rest is quiet', () => {
     setEffectOverrides({ 'You|a scolding|distress|drives': 0.5, 'You|a scolding|fear|drives': -0.1 });
     const sc = moved([{ type: 'scold' }]);
     expect(sc.distress).toBeCloseTo(-0.5, 3); // (upset climbs on by itself from 0.5, a hair each tick)
@@ -119,7 +119,7 @@ describe('EM: what you do (a pat, a scolding, your voice)', () => {
     expect(a.critters[0].chem.punishment).toBeGreaterThan(b.critters[0].chem.punishment);
   });
 
-  it('what you say takes Rob\'s numbers, for words meant for it and words it only overhears', () => {
+  it('what you say takes the tuned numbers, for words meant for it and words it only overhears', () => {
     setEffectOverrides({ 'You|your voice (anything you say)|loneliness|drives': -0.15, 'You|your voice (anything you say)|boredom|drives': -0.05 });
     const v = moved([{ type: 'say', text: 'hello' }]);
     near(v.loneliness, 0.15);
@@ -252,7 +252,7 @@ describe('EM: the other critter\'s company', () => {
     for (const d of DRIVES) for (const how of ['came to the other critter', 'nuzzled the other critter', 'nuzzled by the other critter']) expect(more.has(`The other critter|${how}|${d}|drives`), `${how} ${d}`).toBe(true);
   });
 
-  it('its two actions take Rob\'s numbers, and a feeling added to one', () => {
+  it('its two actions take the tuned numbers, and a feeling added to one', () => {
     const s = createSim(7, undefined, 'full');
     addCritter(s);
     const other = { kind: 'critter', cls: CLASSES.indexOf(KIND_DEFS.critter.classFor('')), state: '' } as WorldObject;
@@ -266,7 +266,7 @@ describe('EM: the other critter\'s company', () => {
     expect(withOverrides(a, 'critter', '', 'come')).toBe(a);
   });
 
-  it('the nuzzled one\'s relief is Rob\'s number, above the floor that stays', () => {
+  it('the nuzzled one\'s relief is the tuned number, above the floor that stays', () => {
     for (const [overrides, eased] of [[{}, 0.12], [{ 'The other critter|nuzzled by the other critter|loneliness|drives': -0.3 }, 0.3]] as const) {
       setEffectOverrides(overrides);
       const s = createSim(7, undefined, 'full');
@@ -275,14 +275,14 @@ describe('EM: the other critter\'s company', () => {
       setLevel(other, 'loneliness', 0.8);
       touchOther(s, me, other, 'nuzzle', 0, [] as SimEvent[]);
       near(0.8 - level(other, 'loneliness'), eased);
-      // (The floor, `comfortAbove` 0.4, is not for Rob to move: it eases nothing below it.)
+      // (The floor, `comfortAbove` 0.4, is not for edit mode to move: it eases nothing below it.)
       setLevel(other, 'loneliness', 0.41);
       touchOther(s, me, other, 'nuzzle', 0, [] as SimEvent[]);
       expect(level(other, 'loneliness')).toBeGreaterThanOrEqual(0.4 - 1e-9);
     }
   });
 
-  it('a stranger\'s fear is Rob\'s rate and most, on critters already alive', () => {
+  it('a stranger\'s fear is the tuned rate and most, on critters already alive', () => {
     const g = defaultGenome().social;
     const fear = (): number => {
       const s = pair(true);
@@ -371,7 +371,7 @@ describe('EM: the death clock', () => {
     return null;
   }
 
-  it('how long it takes is Rob\'s number, for a critter already alive and one loaded from a save', () => {
+  it('how long it takes is the tuned number, for a critter already alive and one loaded from a save', () => {
     const s = createSim(2, undefined, 'full');
     const saved = serialize(s);
     expect(secondsToDie(s, 1, 60)).toBeNull();
@@ -384,7 +384,7 @@ describe('EM: the death clock', () => {
     expect(secondsToDie(deserialize(saved), 1, 60)).toBeNull();
   });
 
-  it('the level it counts from is Rob\'s number', () => {
+  it('the level it counts from is the tuned number', () => {
     expect(secondsToDie(createSim(2, undefined, 'full'), 0.8, 45)).toBeNull();
     setEffectOverrides({ 'Death clock|deathAt': 0.75, 'Death clock|deathAfterSec': 30 });
     const t = secondsToDie(createSim(2, undefined, 'full'), 0.8, 45);

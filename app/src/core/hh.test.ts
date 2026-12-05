@@ -401,7 +401,7 @@ describe('HH: the working pairs work by distance in the Hearth', () => {
     const torch = thing(s, 'torch');
     step(s, [{ type: 'toggle', id: torch.id }]);
     expect(torch.state).toBe('lit');
-    // (GF, Rob 11/29: the torch stands on its stone, far from the cauldron; carried lit to the ring's edge, it lights it.)
+    // (GF: the torch stands on its stone, far from the cauldron; carried lit to the ring's edge, it lights it.)
     const pot = thing(s, 'cauldron');
     expect(torchNear(s, pot)).toBe(false);
     putOutCauldron(s, pot, 'doused', []);
@@ -409,7 +409,7 @@ describe('HH: the working pairs work by distance in the Hearth', () => {
     expect(torchNear(s, pot)).toBe(true);
     expect(pot.state).toBe('lit');
   });
-  it('the cauldron, lifted off the fire and put back on the ring, stands on the fire again and heats as before (Rob, 11/28)', () => {
+  it('the cauldron, lifted off the fire and put back on the ring, stands on the fire again and heats as before', () => {
     const s = hearth(16);
     const pot = thing(s, 'cauldron');
     const torch = thing(s, 'torch');
@@ -421,7 +421,7 @@ describe('HH: the working pairs work by distance in the Hearth', () => {
     step(s, [{ type: 'move', id: pot.id, x: COURT.cx + 30, z: COURT.cz + 10 }]);
     expect(inAnySolid(solids, pot.x, pot.z!)).toBe(false);
     expect(torchNear(s, pot)).toBe(false);
-    // (GF, Rob 11/29: "Yes, put it out": lifted off the fire ring, its fire goes out.)
+    // (GF: "Yes, put it out": lifted off the fire ring, its fire goes out.)
     for (let i = 0; i < ticks(5); i++) step(s, []);
     expect(pot.state).toBe('out');
     pot.warmth = 0.5;
@@ -453,7 +453,7 @@ describe('HH: the working pairs work by distance in the Hearth', () => {
     expect(at('fountain').z!).toBeGreaterThan(FENCE.z);
     expect(apart(at('jambox'), bed)).toBeGreaterThan(g.world.jamNearRange);
     expect(apart(at('lamp'), bed)).toBeGreaterThan(g.world.lampLightRange);
-    // (GF step C, Rob 11/29: the candle "upstairs, not near the bed": at the deck's far end, its glow off the bed.)
+    // (GF step C: the candle "upstairs, not near the bed": at the deck's far end, its glow off the bed.)
     const candle = apart(at('candle'), bed);
     expect(candle).toBeGreaterThan(g.world.candleWakesWithin);
     expect(candle).toBeGreaterThan(g.world.candleLightRange);
@@ -550,12 +550,12 @@ describe('HH: a thing on the deck stays on the deck (rails on every edge)', () =
   });
 });
 
-describe('HH (Rob, 11/28: "cramped"): the Hearth 1.4 times bigger, less cluttered, with a wider ramp and a slide', () => {
+describe('HH ("cramped"): the Hearth 1.4 times bigger, less cluttered, with a wider ramp and a slide', () => {
   it('is 252 by 168, its ramp wide enough for two critters to pass', () => {
     // (GA: the courtyard is 252 by 168 inside its fence; the room runs on through the Garden behind it.)
     expect([ROOMS.hearth.width, FENCE.z - 1]).toEqual([252, 168]);
     for (const a of ramp.arcs) expect(a.r1 - a.r0).toBeGreaterThanOrEqual(22);
-    // (The heights are not scaled. Since Rob's second play they are higher: 20 and 40, were 14 and 28.)
+    // (The heights are not scaled. Since the second play-test they are higher: 20 and 40, were 14 and 28.)
     expect([LEVELS.ground, LEVELS.landing, LEVELS.bed]).toEqual([0, 20, 40]);
   });
 
@@ -638,7 +638,7 @@ describe('HH (Rob, 11/28: "cramped"): the Hearth 1.4 times bigger, less cluttere
   });
 });
 
-describe('HH: the slide, a one-way way down from the deck (Rob, 11/28: "do critters slide down it? doesn\'t it lower boredom?")', () => {
+describe('HH: the slide, a one-way way down from the deck ("do critters slide down it? doesn\'t it lower boredom?")', () => {
   const sl = ROOMS.hearth.slide!;
   /** Watch one critter go down from the deck at this boredom, doing this; what happened on the way. */
   function goDown(seed: number, boredom: number, cls: string, verb: VerbName) {
@@ -769,7 +769,7 @@ describe('HH: the slide, a one-way way down from the deck (Rob, 11/28: "do critt
   });
 });
 
-describe('HH, second play (Rob, 11/28: "the upper level is a bit low ... raise it", "remove the play rug")', () => {
+describe('HH, second play ("the upper level is a bit low ... raise it", "remove the play rug")', () => {
   const mid = (a: { r0: number; r1: number }): number => (a.r0 + a.r1) / 2;
   const slope = (a: (typeof ramp.arcs)[number]): number => (a.y1 - a.y0) / ((mid(a) * Math.abs(a.to - a.from) * Math.PI) / 180);
 

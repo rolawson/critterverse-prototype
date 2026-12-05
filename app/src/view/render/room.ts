@@ -97,7 +97,7 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, s: SimState, camX: nu
   const total = worldWidthPx(s);
   const scale = w / total;
   ctx.clearRect(0, 0, w, h);
-  // It lies on the front of the floor (Rob, 11/22): a pale strip, outlined, so it reads as a map and not as floor.
+  // It lies on the front of the floor: a pale strip, outlined, so it reads as a map and not as floor.
   ctx.fillStyle = 'rgba(255, 250, 242, 0.78)';
   ctx.strokeStyle = 'rgba(160, 128, 88, 0.55)';
   ctx.lineWidth = 1;

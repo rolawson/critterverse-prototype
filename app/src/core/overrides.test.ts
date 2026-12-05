@@ -1,4 +1,4 @@
-// The dashboard edit mode's layer: Rob's numbers swap in by the same key the dashboard carries, and are off unless something sets them.
+// The dashboard edit mode's layer: the tuned numbers swap in by the same key the dashboard carries, and are off unless something sets them.
 
 import { lightCauldron } from './things/fire.ts';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -299,7 +299,7 @@ describe('nearby effects', () => {
   });
 });
 
-describe('how hot things are (Rob, 11/24: editable)', () => {
+describe('how hot things are (editable)', () => {
   afterEach(() => setEffectOverrides({}));
   it('each temperature is a known key with the game\'s own number, kept in its limits', () => {
     expect(tempRows().map((r) => r.key)).toEqual(TEMP_NAMES.map(tempKey));

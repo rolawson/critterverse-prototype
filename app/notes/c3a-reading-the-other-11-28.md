@@ -1,6 +1,6 @@
 ## C3a: reading the other (11/28)
 
-Rob's design (research/c3-others.md, "Rob's answers" and "C3a"; MC7, MC10, MC11). Branch `claude/c3-others`. Reading changes nothing yet: catching and comforting are C3b.
+My design (research/c3-others.md, "my answers" and "C3a"; MC7, MC10, MC11). Branch `claude/c3-others`. Reading changes nothing yet: catching and comforting are C3b.
 
 **What shows is a rule now.** `faceOf(s, me)` in `src/core/faces.ts` picks the face a critter shows: asleep, then the deepest low state, then a fever, then hot or cold, then the feeling it plainly has (`SHOW_FEELING_ABOVE`, 0.5), else content. It is the page's old `stateOf`, moved unchanged. The flat page's `stateOf` (`view/render/critter.ts`) now just calls it, and `poseFor` uses that, so the flat stage, its cards and the 3D page (`room3d.ts` poses its critters with `poseFor`) all draw what the rules pick. `faces.test.ts` checks 4000 random mixes (feelings, low states, sleep, fever, heat, selected, acting) against a copy of the old function: every face comes up, all the same.
 
@@ -14,7 +14,7 @@ Rob's design (research/c3-others.md, "Rob's answers" and "C3a"; MC7, MC10, MC11)
 | Number (`genome.ts`, `faces`) | Default |
 |---|---|
 | `learn`: 0 switches it off | 1 |
-| `strongAbove`: its own feeling this strong counts | 0.6 (Rob) |
+| `strongAbove`: its own feeling this strong counts | 0.6 (mine) |
 | `everySec`: a face is counted at most this often | 3 s |
 | `riseBy`, `riseSec`: a rise this big this recently counts 2 | 0.15, 5 s |
 | `cryWeight`: a cry or feeling word counts as this many moments | 3 |
@@ -28,7 +28,7 @@ Rob's design (research/c3-others.md, "Rob's answers" and "C3a"; MC7, MC10, MC11)
 
 **Changes nothing:** a two-critter run (seed 11, 5 minutes, a pat every 30 s) is the same tick by tick, feelings, actions, place and the random stream, with learning on and with `learn` 0. One critter: no table is ever made.
 
-#### Measured (`npm run measure -- faces`: 30 pairs, full room, 20 minutes, Rob's effect numbers, 75% dial; `FACES_SET="liftAbove=2,minSeen=10"` tries other numbers)
+#### Measured (`npm run measure -- faces`: 30 pairs, full room, 20 minutes, my effect numbers, 75% dial; `FACES_SET="liftAbove=2,minSeen=10"` tries other numbers)
 
 "Wrong" means the feeling it reads isn't the other's strongest feeling (content when none shows) most of the times it saw that face. Rules: **A**, content = 1 minus its strongest feeling (eb10881); **B**, content only from the other's words (ef0a843); **C**, lift at 1.5 and 6; **D**, lift at 2 and 10.
 
@@ -63,7 +63,7 @@ Only a face that shows a feeling (`showsFeeling`) is counted or read: content, t
 
 Reading doesn't catch up with time. Over an hour the counts fade (900 s half-life), a fright's scared face is forgotten (7 read at 20 minutes with care, none at 60), and the faces that keep coming back are the low ones: stupor was read by 22 alone at 60 minutes, 14 of them as tired (it shows with hunger's stupor, but the watcher is often tired then too). With a light touch the other is rarely in a strong feeling for long, so almost nothing reaches `minSeen`.
 
-#### Born reading scared and sore (Rob, 11/28)
+#### Born reading scared and sore (11/28)
 
 A critter is born reading the faces in `faces.innate` (`['scared', 'sore']`) and their low states (trauma, handicapped) as their own feeling (`innateReading`). Those are never counted, never fade and are never learned over, and they come from the genome, so an older save reads them too. Every other face is learned by lift as above, and learned counts now halve every `fadeHalfLifeSec` = 3600 s (was 900). The card's face row shows the innate faces read from the start, while there is another critter. The measure scores only faces the critter saw the other show.
 

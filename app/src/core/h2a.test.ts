@@ -114,7 +114,7 @@ describe('H2a: the bread box (W2)', () => {
     expect(ev.some((e) => e.type === 'disappointed' && e.target === 'bread box')).toBe(true);
   });
 
-  it('a loaf kept in the ice box is not out: the box gives another (H3, Rob 11/22)', () => {
+  it('a loaf kept in the ice box is not out: the box gives another (H3)', () => {
     const s = createSim(4, stillGenome(), 'full');
     const loaf = thing(s, 'bread');
     step(s, [{ type: 'icebox', id: loaf.id, put: true }]);
@@ -244,7 +244,7 @@ describe('H2a: the fountain (W3)', () => {
     const before = me.chem.drives[D('tiredness')];
     run(s, ticks(10));
     expect(me.chem.drives[D('tiredness')] - before).toBeLessThan(first);
-    // Its sound keeps it awake nowhere (Rob's default).
+    // Its sound keeps it awake nowhere (the default).
     const sound = sensesSoundOf(g);
     expect(sound.keepsAwake).toBe(0);
   });

@@ -1,4 +1,4 @@
-// C3c (Rob, 11/28): critters teach each other words. The urge to teach (MC6), the teaching word, and the teacher's "yes"
+// C3c: critters teach each other words. The urge to teach (MC6), the teaching word, and the teacher's "yes"
 // (talk.ts). The measured part is in scripts/c3c.ts.
 
 import { describe, expect, it } from 'vitest';

@@ -1,4 +1,4 @@
-// Catching a feeling, comforting, and bringing food (C3b, Rob 11/28: research/c3-others.md, "Rob's answers" 2 and 3).
+// Catching a feeling, comforting, and bringing food (C3b).
 //
 // Catching ("a little"). At a moment it reads the other's face (faces.ts: at most once per face every `faces.everySec`,
 // while it is awake and the other is in sight and within hearing):

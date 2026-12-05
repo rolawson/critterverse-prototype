@@ -1,4 +1,4 @@
-// HC (Rob, 11/23): hot, tepid and cold. The pot is tepid left alone, hot from the torch, cold from the fan; tepid food
+// HC: hot, tepid and cold. The pot is tepid left alone, hot from the torch, cold from the fan; tepid food
 // changes no body; hot and cold food have their own good; a thing you hold fills; and a jump on nothing tires it little.
 
 import { describe, expect, it } from 'vitest';

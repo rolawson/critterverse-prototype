@@ -7,7 +7,7 @@
 // into one geometry with its colours in its vertices, and every thing showing that look is one instance of it, so a row
 // of plants is one draw whatever its length. The animals, few, are a mesh each: each fades and pales on its own.
 //
-// Ripeness and life read by shape, size, lightness and gloss, with colour on top (Rob is red-green colourblind): unripe
+// Ripeness and life read by shape, size, lightness and gloss, with colour on top (for red-green colourblindness): unripe
 // fruit is small, faceted, matte and dark; ripe is full, smooth, glossy and lighter, hanging lower; overripe slumps and
 // splits pale. An animal low on life force moves slower and goes paler; a dead fish floats upside down and fades away in
 // a few sparkles.
@@ -223,7 +223,7 @@ function at(x: number, y: number, z: number, turn: number, size: number): Matrix
   return m4.compose(v.set(x, y, z), q, sc.set(size, size, size));
 }
 /**
- * GF step C (Rob 11/29: "I also need to visually see that a plant is receiving water"): a plant the rules just watered
+ * GF step C ("I also need to visually see that a plant is receiving water"): a plant the rules just watered
  * perks up: its leaves lift a little, for `PERK_SEC`. room3d.ts calls `notePerk` for each plant a pour wet.
  */
 const perkedAt = new Map<number, number>();
@@ -349,7 +349,7 @@ const dayflowerPlant = instanced((self, s, o, time) => {
 });
 
 /**
- * The soil round a planted spot, a little darker the wetter it is (lightness, not colour: watering shows). GF step C (Rob
+ * The soil round a planted spot, a little darker the wetter it is (lightness, not colour: watering shows). GF step C (
  * 11/29: "it looks like i'm spilling water into a puddle"): dry it is the bed's own soil, wet only somewhat darker, matte.
  */
 function wetSoil(parent: Object3D | null, p: Vector3, o: Thing, y: number): void {
@@ -418,7 +418,7 @@ const bloom = instanced((self, s, o, time) => {
   self.half = Math.max(0.35, l.half);
 });
 
-/** The seed head: hanging heavy on its stalk; picked, a bag of seeds (Rob). */
+/** The seed head: hanging heavy on its stalk; picked, a bag of seeds. */
 const seedhead = instanced((self, s, o) => {
   const g = self.group;
   const stem = stemOf(s, o);
@@ -880,7 +880,7 @@ const POUR_SEC = 1.5;
 export function notePour(time: number): void {
   pouredAt = time;
 }
-/** GF step C (Rob 11/29: "the empty watering can isn't working because it's empty"): held still over something empty, it tips, gives two dry shakes and rights itself, in `DRY_SEC`; nothing comes out. */
+/** GF step C ("the empty watering can isn't working because it's empty"): held still over something empty, it tips, gives two dry shakes and rights itself, in `DRY_SEC`; nothing comes out. */
 let driedAt = -1e9;
 const DRY_SEC = 1.0;
 export function noteDry(time: number): void {

@@ -15,7 +15,7 @@ import { brew } from './tea.ts';
 export const GLIMMER_PAIRS: readonly GlimmerPair[] = ['doll and bed', 'water and plant'];
 
 /**
- * Two things that go together glimmer (Rob): a sparkle over both for a moment, which catches its eye. When a critter
+ * Two things that go together glimmer: a sparkle over both for a moment, which catches its eye. When a critter
  * made the pair (`maker`; null when you did) and it does something, it eases that critter's boredom at once (a reward), a
  * little less each time, forgotten slowly.
  */

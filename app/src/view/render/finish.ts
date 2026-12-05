@@ -1,7 +1,7 @@
 // How the room's things are finished (the Look Pass, 11/22): one way of colouring every thing, so they read as one set.
-// Rob chose "soft light" of three (soft flat, two-tone, soft light; the sheet is in status/pictures/look-pass): smooth
+// "Soft light" was chosen of three (soft flat, two-tone, soft light; the sheet is in status/pictures/look-pass): smooth
 // light and shade, lit from the upper left, nearest the concept art. No ink outlines and no comic marks: a shape is told
-// from the wall by its own light and dark, and a state by shape and lightness, never by a colour alone (Rob is red-green
+// from the wall by its own light and dark, and a state by shape and lightness, never by a colour alone (for red-green
 // colour blind).
 
 import { ellipse } from './stage.ts';

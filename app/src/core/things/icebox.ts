@@ -1,11 +1,11 @@
-// The ice box (H3, Rob 11/22: the basket of H2a and the ice box are one thing). It keeps up to three things
+// The ice box (H3: the basket of H2a and the ice box are one thing). It keeps up to three things
 // (`iceboxHolds`), switched on or off. What is in it is out of the room as far as the critter can tell: not seen, not
-// smelled, not reachable (`present` false), and it can't open it (Rob, 11/22: his alone). Only you put things in, by
+// smelled, not reachable (`present` false), and it can't open it (the player's alone). Only you put things in, by
 // dragging, and take them out, by dragging the last one or with each thing's own button. It starts on the low shelf,
 // where the critter reaches it from the floor (it can nudge it, or chew it).
 //
 // Switched on, it cools what is in it: soup and water go cold in about 30 s (`heat.iceboxCold`, `heat.iceboxHalfLifeSec`),
-// and a kept fruit neither ripens on nor spoils, carrying on where it left off once it is out (Rob: "so I can collect
+// and a kept fruit neither ripens on nor spoils, carrying on where it left off once it is out ("so I can collect
 // more fruit"). Switched off, it only keeps things: what is in it goes toward the room's air, as food does, and a kept
 // fruit ripens as it would on the floor. A loaf kept in it isn't out in the room, so the bread box can make another
 // (things/bread.ts). It cools only what is in it, not the air around it: it is a closed box (HQ's default).
@@ -36,7 +36,7 @@ export function iceboxOn(s: SimState): boolean {
 }
 
 /**
- * HT (Rob, 11/29: "add a grace period of max 10 minutes after a food comes out. Determined by how long the food was in.
+ * HT ("add a grace period of max 10 minutes after a food comes out. Determined by how long the food was in.
  * During that time, food does not age. then it can go back to aging normally"): the longest grace, in seconds.
  */
 export const ICEBOX_GRACE_MAX_SEC = 600;
@@ -55,7 +55,7 @@ export function agesNow(s: SimState, o: WorldObject): boolean {
 export function canGoInIcebox(kind: KindName): boolean {
   // (GF step C, note 15: a shuffle bug too, kept as a rock till it fades: "Ice boxing--another way to reduce population".
   // Not the Garden basket: what is in it stays in the room, living/actions.ts.)
-  // (HT slice 5: nor a starfly: "nothing stays shut in", Rob.)
+  // (HT slice 5: nor a starfly: "nothing stays shut in".)
   return (GRABBABLE.includes(kind) && kind !== 'basket' && kind !== 'starfly') || kind === 'soup';
 }
 
@@ -68,7 +68,7 @@ export function putInIcebox(s: SimState, id: number, ev: SimEvent[]): boolean {
   const o = s.objects.find((t) => t.id === id);
   if (!box || !box.present || !o || !o.present || o === box || !canGoInIcebox(o.kind)) return false;
   if (o.kind === 'candle' && o.state === 'lit') return false;
-  // (HT: nor a lit candle lantern, nor a starfly jar with its starfly: Rob, "nothing stays shut in".)
+  // (HT: nor a lit candle lantern, nor a starfly jar with its starfly: "nothing stays shut in".)
   if ((o.kind === 'lantern' && o.state === 'lit') || (o.kind === 'jar' && o.state !== 'empty')) return false;
   const inside = s.icebox ?? [];
   if (inside.includes(id) || inside.length >= worldGenome(s).world.iceboxHolds) return false;

@@ -3,7 +3,7 @@
 // home, its max pop, how it reproduces, where it spawns, and (animals) its instincts. Every number lives here, in the
 // kind, so the dashboard can edit it later. A new plant or animal is a new entry; new code only for something truly new.
 //
-// Three different words, never mixed (L2a, Rob 11/28): a critter has **life** (its own, elsewhere, unchanged); an animal
+// Three different words, never mixed (L2a): a critter has **life** (its own, elsewhere, unchanged); an animal
 // has **life force** (one feeling, 0 to 1: LF1); a plant has **phases** and neither of the other two (LF2, PL4).
 //
 // Nothing here draws and nothing here runs: plants.ts grows the plants, animals.ts and instincts.ts run the animals.
@@ -14,7 +14,7 @@ import { FISHBOWL, HOOK_REACH, WHIMSY, WHIMSY_HALF } from '../hearth.ts';
 import { APPLE_TREE, FARM, MOUND, TRELLIS, gx, gz } from '../garden.ts';
 
 /**
- * GF: food kinds (Rob, 11/29: "mayb ewe do broad food categories instead"; "make sure the food kinds are one word"). Every
+ * GF: food kinds ("mayb ewe do broad food categories instead"; "make sure the food kinds are one word"). Every
  * food belongs to one, and each animal eats the kinds that suit it (`AnimalKind.eats`), never its own kind. Critters' own
  * eating doesn't read these: they learn by trying, as before.
  */
@@ -22,14 +22,14 @@ export type FoodKind = 'fruit' | 'greens' | 'grains' | 'meat' | 'sweets' | 'drin
 export const FOOD_KINDS: readonly FoodKind[] = ['fruit', 'greens', 'grains', 'meat', 'sweets', 'drinks'];
 
 /**
- * Which food kind each thing is (Rob's table, 11/29). The apple (`food`) is fruit, as the plant's fruit is. A picked
+ * Which food kind each thing is (the table). The apple (`food`) is fruit, as the plant's fruit is. A picked
  * dayflower (`bloom`) is greens to an animal and still no food to a critter (GA). Sweets: none yet (nectar, honey later).
  */
 export const FOOD_OF: Partial<Record<KindName, FoodKind>> = {
   fruit: 'fruit',
   tomato: 'fruit',
   food: 'fruit',
-  // (HT slice 2: the sweet melon is a fruit, Rob 11/29, "sweet melon has to be a fruit"; and the apple tree's apples.)
+  // (HT slice 2: the sweet melon is a fruit, "sweet melon has to be a fruit"; and the apple tree's apples.)
   melon: 'fruit',
   apple: 'fruit',
   // (HT slice 3: a corn cob is grains, a brassica's head greens. The brassica itself and the datulip are rooted: no
@@ -67,7 +67,7 @@ export type SoilKind = 'bed' | 'pot' | 'any';
 
 /**
  * What a phase needs (PL1). While every need is met the phase moves on; while one isn't, it only stalls (PL4). Water is
- * never a need (PL3, Rob 11/28: "there's no rain"): `water` is how wet its soil has to be to go `wetTimes` as fast.
+ * never a need (PL3: "there's no rain"): `water` is how wet its soil has to be to go `wetTimes` as fast.
  */
 export interface PhaseNeeds {
   /** Light of one of these kinds, at least this much (the sun is 1, a lamp or a fire near `LIGHTS.lampAt`). Missing: any, or none. */
@@ -239,8 +239,8 @@ export interface AnimalKind {
   egg: KindName;
   phases: readonly AnimalPhase[];
   /**
-   * An egg hatches sooner when warm (RP4, Rob: "Hatches more quickly when left alone in a warm area"), and is tough: cold or
-   * heat only slows it (Rob: "resilient"). Warmth inside `warm`: `warmTimes` as fast; outside `tough`: `outsideTimes`.
+   * An egg hatches sooner when warm (RP4: "Hatches more quickly when left alone in a warm area"), and is tough: cold or
+   * heat only slows it ("resilient"). Warmth inside `warm`: `warmTimes` as fast; outside `tough`: `outsideTimes`.
    */
   egging: { warm: readonly [number, number]; warmTimes: number; tough: readonly [number, number]; outsideTimes: number };
   /** Its one feeling (LF1 to LF5), from 0 to 1. */
@@ -290,7 +290,7 @@ export interface AnimalKind {
   /** When none is left (no live ones, no eggs), an egg appears at a spawn point after this (RP6). */
   spawnWaitSec: number;
   /**
-   * HT slice 2 (Rob, 11/29: "All animals ease loneliness"): watching it, as every animal (`ANIMAL_WATCH`): loneliness
+   * HT slice 2 ("All animals ease loneliness"): watching it, as every animal (`ANIMAL_WATCH`): loneliness
    * eased `lonelyTimes` the one rule's; one that moves about (`moves`) eases boredom too. `more`: its own besides.
    */
   watch: { lonelyTimes: number; moves: boolean; more?: Partial<Record<DriveName, number>> };
@@ -345,7 +345,7 @@ export const TOMATO: PlantKind = {
     thing: 'tomato',
     phases: [
       { id: 'unripe', sec: 240 },
-      // (GF step C, Rob 11/29: "should take a pretty long time": ripe a day, overripe half a day, rotten half a day, at a
+      // (GF step C: "should take a pretty long time": ripe a day, overripe half a day, rotten half a day, at a
       // 20-minute day. Were 360, 240 and 120.)
       { id: 'ripe', sec: 1200 },
       { id: 'overripe', sec: 600 },
@@ -398,7 +398,7 @@ export const DAYFLOWER: PlantKind = {
 // ---------- HT slice 2 (11/30): the sweet melon, the apple tree, the rose bush ----------
 
 /**
- * The sweet melon (Rob 11/29: "sweet melon has to be a fruit"; research/ht-gp-gw-night.md, "The Garden's plants"). Its
+ * The sweet melon ("sweet melon has to be a fruit"). Its
  * vine grows on the ground at the mock-up's four melon spots in the vine garden (mock3d/layout.ts, 18 apart in front of
  * the trellis): seed, sprout, vine, then one melon on it, small (unripe) and then big and whole (ripe). Whole, it never
  * spoils and can't be eaten. Picked and let go, dropped from any height or falling off something, it cracks: three eats,
@@ -445,7 +445,7 @@ export const MELON: PlantKind = {
 };
 
 /**
- * The apple tree's apples (Rob's list, 11/29): up to eight on it at once, one more every two minutes of growth while it has
+ * The apple tree's apples (the list): up to eight on it at once, one more every two minutes of growth while it has
  * fewer. Unripe, ripe, overripe, rotten, like the tomato. The three low ones hang within a critter's reach from the
  * ground (`HOOK_REACH`, as the low lantern hook); the five high ones fall as they ripen. A low one left on the tree falls
  * as it goes overripe. The spots are round the trunk (garden.ts `APPLE_TREE`), under and in its crown.
@@ -497,7 +497,7 @@ export const APPLE: PlantKind = {
 };
 
 /**
- * The rose bushes (Rob's list, 11/29), at the mock-up's two (mock3d/layout.ts): in bud, then in bloom with a rose on it to
+ * The rose bushes (the list), at the mock-up's two (mock3d/layout.ts): in bud, then in bloom with a rose on it to
  * pick. Picked, the bush is back in bud and blooms again after `buds`. A picked rose wilts after `ROSE.wiltSec` unless it
  * is put in a pot, where it keeps. Touching the bush hurts (prickly: core/prickly.ts).
  */
@@ -538,7 +538,7 @@ const rows = (xs: readonly number[], z0: number, z1: number, n: number): Spot[] 
  * stalk, then tall, with up to `CORN_SLOTS.length` cobs on it, one more every `everySec` of growth while it has fewer (as
  * the apple tree keeps its apples). A cob never spoils on the stalk; it hangs low enough for a critter to reach
  * (`reachUp`, the low lantern hook's), so a critter picks one as you do. A cob is eaten in `bites` bites, each a go of its
- * own and each a bite of bread's hunger (`LIKE_BREAD.cob`). Left on the ground `goneSec`, it is gone (Rob:
+ * own and each a bite of bread's hunger (`LIKE_BREAD.cob`). Left on the ground `goneSec`, it is gone (
  * "A cob on the ground will eventually disappear"); shuffle bugs may carry it home first (grains, the GF food rule).
  * Popcorn is CK's.
  */
@@ -635,7 +635,7 @@ export const BRASSICA: PlantKind = {
 const MOONLIGHT = { from: ['moon'] as const, at: LIGHTS.moonAt };
 
 /**
- * The datulip (Rob, 11/29: "Your datulip reqs are great"): one, at the mock-up's datulip bed (mock3d/layout.ts, the middle
+ * The datulip ("Your datulip reqs are great"): one, at the mock-up's datulip bed (mock3d/layout.ts, the middle
  * of its three, gx(47), gz(161)). It grows only by moonlight (its phases need the moon: plants.ts `lightAt`, night by
  * things/fruit.ts `nightNow`), and starts grown, so it is in the Garden from the first play. Grown, by day it is a closed
  * tulip; at night an open, pale trumpet, with an aroma that helps a critter nearby fall asleep as the fountain's sound does
@@ -669,11 +669,11 @@ export const BOWL = {
   /** How high its water is, and how wide inside. */
   up: FISHBOWL.stand + 3,
   r: 3,
-  /** Food put down this near it falls in (Rob: "any food dropped on the fish tank"); a bug that wanders this near falls in too. */
+  /** Food put down this near it falls in ("any food dropped on the fish tank"); a bug that wanders this near falls in too. */
   catchWithin: 7,
-  /** Its two water levels: 1, and 2 once topped up with the can (Rob: "Max two fish"). */
+  /** Its two water levels: 1, and 2 once topped up with the can ("Max two fish"). */
   levels: 2,
-  /** The food button keeps a fish full this long (Rob: "satiates the fish for a long time"). */
+  /** The food button keeps a fish full this long ("satiates the fish for a long time"). */
   buttonSec: 600,
 } as const;
 
@@ -739,7 +739,7 @@ export const MOUND_DEF = {
   pushWindowSec: 60,
   /** How near it a critter's jump has to land to flatten it. */
   jumpWithin: 6,
-  /** Flattened, a new-mound egg appears at another of its spawn points after this (Rob: "randomly appears elsewhere in the garden"). */
+  /** Flattened, a new-mound egg appears at another of its spawn points after this ("randomly appears elsewhere in the garden"). */
   newMoundSec: 20,
   /** Its spawn points: where it is, and a few marked spots in the farm. */
   points: [
@@ -787,7 +787,7 @@ export const SHUFFLEBUG: AnimalKind = {
   speed: 5,
   fleeTimes: 5.2,
   sees: 32,
-  // (Fallen fruit, seeds and dropped bread all count; picked things in the basket don't: Rob, "Eats plants from the ground".
+  // (Fallen fruit, seeds and dropped bread all count; picked things in the basket don't: "Eats plants from the ground".
   // GF: fruit, greens and grains, by its food kinds: so a pulled leaf, the plant's picked flower and a picked dayflower too.)
   eats: ['fruit', 'greens', 'grains'],
   eatsFrom: 'store',
@@ -810,7 +810,7 @@ export const SHUFFLEBUG: AnimalKind = {
 };
 
 /**
- * GF: the shuffle bug plays rock (Rob, 11/29 defaults). Far off, a critter coming at it still makes it flee; once it is
+ * GF: the shuffle bug plays rock. Far off, a critter coming at it still makes it flee; once it is
  * too late to run (a critter coming at it within `within`), or it is pushed, hit, patted, picked up or carried, it curls
  * up: still, head and legs in, catching no critter's eye. Bitten, it is hard: upset as chewing a toy (`world.toyBite`),
  * and not eaten. After `peekSec` it peeks out: nothing within `closeWithin`, it runs; something there, it stays a rock,
@@ -827,7 +827,7 @@ export const SHUFFLEBUG_ROCK = {
 } as const;
 
 /**
- * GF step C (Rob, 11/29, note 15: "I should be able to easily separate them like ants. Id also like to be able to basket
+ * GF step C (note 15: "I should be able to easily separate them like ants. Id also like to be able to basket
  * them ... Ice boxing--another way to reduce population"; and note 3, the bite at home; and note 12, rotten food).
  * - `patchFrom`: a bug you carry this far or more from its mound and put down takes where it landed as its patch; put
  *   down nearer, its patch clears. `carrySlow`: patched, it carries food home at this share of its pace, ant-like.
@@ -868,14 +868,14 @@ export const wholeMelon = (o: { kind: string; state: string }): boolean => o.kin
 // ---------- HT slice 4: the fliers (research/ht-gp-gw-night.md, "The fliers") ----------
 
 /**
- * The hive (Rob's plan): it holds what the bees bring home, up to `most` honeys; `sipsPerHoney` sips of nectar make one
+ * The hive (the plan): it holds what the bees bring home, up to `most` honeys; `sipsPerHoney` sips of nectar make one
  * (my number: four bees on the Garden's flowers bring in about one a minute or two while flowers are out). A new bee comes
  * out of it, young, `spawnWaitSec` after there are fewer than the bees' most (no eggs to see).
  */
 export const HIVE_DEF = { most: 6, sipsPerHoney: 6, startHoney: 2 } as const;
 
 /**
- * A bee isn't usually aggressive (Rob): a critter within `within` of the hive, on the ground and awake, may get stung, by
+ * A bee isn't usually aggressive: a critter within `within` of the hive, on the ground and awake, may get stung, by
  * chance (`perSec`, a chance a second; pushing or hitting the hive, `poked`), only while a bee is home or about it (within
  * `beesWithin`), and never more than once in `againSec`. Never away from the hive; you never get stung. A sting is the
  * hot cauldron's pain (genome `heat.cauldronBurn`, 0.3) and a fall's fright (`world.fallScare`), blamed on the hive, so a
@@ -898,7 +898,7 @@ export const NEST_DEF = { most: 3, eggWaitSec: 240, hatchSec: 180, atWithin: 3 }
 export const SONG = { everySec: 30, reach: 60, eases: { loneliness: -0.03, boredom: -0.02 } } as const;
 
 /**
- * The warb feeder (Rob's plan): you or a critter puts in honey, any sweet, or a small fruit (`takes`: a tomato, the
+ * The warb feeder (the plan): you or a critter puts in honey, any sweet, or a small fruit (`takes`: a tomato, the
  * houseplant's fruit; an apple or a melon is too big). After `turnSec` it is nectar, `sips` sips' worth (one fill feeds a
  * warb several times); more food put in while it is nectar tops it up by as much, up to `mostSips`. Put in within
  * `within` of its spot. A critter can't drink from it: it is sized for a warb.
@@ -906,7 +906,7 @@ export const SONG = { everySec: 30, reach: 60, eases: { loneliness: -0.03, bored
 export const FEEDER_DEF = { takes: ['tomato', 'fruit'] as readonly KindName[], turnSec: 30, sips: 4, mostSips: 8, within: 7 } as const;
 
 /**
- * The honey jar (Rob's plan): it fills standing by the hive (within `fillWithin`, not in a critter's paws), the way the
+ * The honey jar (the plan): it fills standing by the hive (within `fillWithin`, not in a critter's paws), the way the
  * urn fills at the fountain, one honey every `fillSec` (in your hand, `heldFillSec`), but only with what the hive holds;
  * it holds up to `most`. Eaten from, one honey at a time; put down by the feeder, it pours one honey in.
  */
@@ -948,7 +948,7 @@ export const BEE: AnimalKind = {
   flies: { cruise: 16, landWithin: 10 },
   eats: ['sweets'],
   eatsFrom: 'nectar',
-  // (Rob: watching one eases loneliness a little, and boredom a little while it moves.)
+  // (watching one eases loneliness a little, and boredom a little while it moves.)
   watch: { lonelyTimes: 1, moves: true },
   maxPop: 4,
   spawnWaitSec: 120,
@@ -998,7 +998,7 @@ export const WARB: AnimalKind = {
   flies: { cruise: 22, landWithin: 12 },
   eats: ['sweets'],
   eatsFrom: 'nectar',
-  // (Rob: less than the goldfish: the one rule's loneliness, and boredom while it moves; its song besides, `SONG`.)
+  // (less than the goldfish: the one rule's loneliness, and boredom while it moves; its song besides, `SONG`.)
   watch: { lonelyTimes: 1, moves: true },
   maxPop: NEST_DEF.most,
   spawnWaitSec: 300,
@@ -1018,7 +1018,7 @@ export const WARB: AnimalKind = {
 // ---------- HT slice 5: the starflies (research/ht-gp-gw-night.md, "Night") ----------
 
 /**
- * The starflies (Rob, 11/29: "When it's night, the starflies light up like fireflies"; "starflies are sometimes out during
+ * The starflies ("When it's night, the starflies light up like fireflies"; "starflies are sometimes out during
  * the day. they like water (fountain)"). `count` of them, solitary and slow. By day each rests still at its own spot in the
  * apple tree's crown (`perchR` from the trunk, `perchBelow` under the canopy's height), out of reach; now and then
  * (`visitChance` each time it weighs what to do, about every `STARFLY.holdSec`) one drifts over to the fountain and hovers
@@ -1026,7 +1026,7 @@ export const WARB: AnimalKind = {
  * the fountain (within `fountainWithin`, `lowUp` high), the rest anywhere over the Garden (`highUp`). They glow at night
  * only (moonlight): nothing else about them changes by day. Held, one is at `heldUp` (in a critter's paws).
  *
- * A starfly in a jar (Rob, "correct"): put down (by you, or a critter that carried it) within `jarWithin` of an empty
+ * A starfly in a jar ("correct"): put down (by you, or a critter that carried it) within `jarWithin` of an empty
  * starfly jar, at night, it goes in; by day it flies straight out. When day comes, every one in a jar flies out. A jar
  * hung on a hook holds it at the hook's height (hearth.ts `HOOKS`, less `HOOK_DROP`); on the ground, `jarUp`.
  * Fewer than `count` (in the room and in jars), one comes out at its spot in the tree `STARFLY.spawnWaitSec` later.
@@ -1083,7 +1083,7 @@ export const STARFLY: AnimalKind = {
   flies: { cruise: 8, landWithin: 8 },
   eats: [],
   eatsFrom: 'nectar',
-  // (Rob's plan: watching one eases loneliness and boredom a little, the one rule's.)
+  // (the plan: watching one eases loneliness and boredom a little, the one rule's.)
   watch: { lonelyTimes: 1, moves: true },
   maxPop: STARFLY_DEF.count,
   spawnWaitSec: 60,
@@ -1117,15 +1117,15 @@ export const LIVING_KINDS: Record<LivingKindId, PlantKind | AnimalKind> = {
 export const PLANT_KINDS: readonly PlantKind[] = [TOMATO, DAYFLOWER, MELON, APPLE, ROSE_BUSH, CORN, BRASSICA, DATULIP];
 export const ANIMAL_KINDS: readonly AnimalKind[] = [GOLDFISH, SHUFFLEBUG, BEE, WARB, STARFLY];
 
-/** Bugs wandering: now and then one sets off anywhere in the place, over the fence (Rob's fence note): this often a wander. */
+/** Bugs wandering: now and then one sets off anywhere in the place, over the fence (the fence note): this often a wander. */
 export const ROAMS = { chance: 0.02 } as const;
 
 /**
- * GF step B: the shuffle bugs forage (Rob, 11/29: they felt half-done; left alone they carried nothing in 20 or 60
+ * GF step B: the shuffle bugs forage (they felt half-done; left alone they carried nothing in 20 or 60
  * minutes, staying by the mound). While the colony's store isn't full and a bug sees no food, this share of its wanders
  * go out over the Garden's beds, within its range of the mound, looking; once there, food in sight draws it as before.
  * `overripeOnPlant`: an overripe tomato still hanging (about to fall) is food up high it climbs to and carries down
- * (Rob: "Can crawl up things and carry things down"); ripe and unripe ones it leaves, so it doesn't strip the plants.
+ * ("Can crawl up things and carry things down"); ripe and unripe ones it leaves, so it doesn't strip the plants.
  */
 export const FORAGE = { chance: 0.8, overripeOnPlant: true } as const;
 
@@ -1139,8 +1139,8 @@ export const GARDEN_THINGS = {
   /**
    * GF: poured (let go full), it waters the plants within `WETNESS.wetsWithin`, cools a critter within `pourWithin` (by as
    * much as a cold drink of the fountain's water does: heat.ts `foodHeat`), and puts out a lit torch, a lit candle or the
-   * cauldron's fire (its own, GF) within `pourWithin`; none of those, it runs out onto the ground. GF step C (Rob 11/29,
-   * note 4): a full can holds `pours` pours (6, GF, Rob 11/29: "double the water can's capacity"; was 3), one each time it is poured (the page's hold to pour sends `water`); filled at
+   * cauldron's fire (its own, GF) within `pourWithin`; none of those, it runs out onto the ground. GF step C (
+   * note 4): a full can holds `pours` pours (6, GF: "double the water can's capacity"; was 3), one each time it is poured (the page's hold to pour sends `water`); filled at
    * the fountain or the barrel, it has all of them again. Poured within `BOWL.catchWithin` of the fishbowl, it tops the
    * bowl up, as its button does. Let go, it just sets down.
    */
@@ -1160,7 +1160,7 @@ export const GARDEN_THINGS = {
 } as const;
 
 /**
- * HT slice 3: what's eaten like a bite of bread, as a share of the bread's bite (its hunger, Rob's own number for it when he
+ * HT slice 3: what's eaten like a bite of bread, as a share of the bread's bite (its hunger, the tuned number for it when they
  * set one: things/affordance.ts `likeBread`): a corn cob's bite is one; a brassica leaf, and a brassica flower, half.
  */
 export const LIKE_BREAD = { cob: 1, leaf: 0.5, flower: 0.5 } as const;
@@ -1170,15 +1170,15 @@ export const APPLE_FILL = 0.45;
 
 /**
  * What living things do to a critter (L3, section 8), by its sight of them (`CLASS_DEFS` in world.ts reads these). Eating
- * a bug is learned, never instinct (IN6, Rob 11/28): nothing here makes it want to.
+ * a bug is learned, never instinct (IN6): nothing here makes it want to.
  */
 export const CRITTER_EFFECTS = {
-  /** Tomatoes: ripe, "Great hunger reduction" (Rob); unripe, sour; overripe, a fever, as the plant's fruit does. */
+  /** Tomatoes: ripe, "Great hunger reduction"; unripe, sour; overripe, a fever, as the plant's fruit does. */
   unripeTomato: { hunger: -0.1, distress: 0.08 },
   ripeTomato: { hunger: -0.6, distress: -0.05 },
   overripeTomato: { hunger: -0.3 },
   /**
-   * HT slice 2, looking at plants (Rob, 11/29: "Looking at a rose bush (or any plant) should not ease boredom. Only potted
+   * HT slice 2, looking at plants ("Looking at a rose bush (or any plant) should not ease boredom. Only potted
    * plants ease a bit of loneliness"; "dayflowers ease a little more upset by day"). A flowering plant (the dayflower in
    * flower or picked, the rose bush in bloom, a picked rose) eases upset when looked at, `flowerLook`; the dayflower by day
    * `dayflowerByDay` more (by day it is the dayflower's −0.1 of before). A potted one, the houseplant's numbers instead
@@ -1186,13 +1186,13 @@ export const CRITTER_EFFECTS = {
    */
   flowerLook: { distress: -0.07 },
   dayflowerByDay: { distress: -0.03 },
-  /** The seed head: "Eating it slightly increases hungry" (Rob). */
+  /** The seed head: "Eating it slightly increases hungry". */
   seedheadEat: { hunger: 0.03 },
   seedEat: { hunger: -0.01 },
   /**
-   * HT slice 2, watching animals (Rob, 11/29: "All animals ease loneliness"): every animal eases loneliness this much when
+   * HT slice 2, watching animals ("All animals ease loneliness"): every animal eases loneliness this much when
    * a critter watches it, times its kind's `watch.lonelyTimes`; one that moves about eases boredom this much too. The
-   * goldfish: 4 times, and its own upset −0.04 and hunger +0.01 (as before); two fish double it (Rob).
+   * goldfish: 4 times, and its own upset −0.04 and hunger +0.01 (as before); two fish double it.
    */
   animalWatch: { loneliness: -0.05, boredom: -0.04 },
   /** HT slice 2: a cracked sweet melon's eat (each of three) is a ripe tomato's; a whole one bitten is hard rind (a toy's bite). */
@@ -1208,7 +1208,7 @@ export const CRITTER_EFFECTS = {
   brassicaHead: { hunger: -0.6, distress: -0.05 },
   /** HT slice 3: the datulip bitten: bitter (the fruits' upset when a food eases nothing), and a fever, as spoiled food. */
   datulipBitter: { distress: 0.05 },
-  /** A shuffle bug eaten: a small snack, and the bug dies (Rob). */
+  /** A shuffle bug eaten: a small snack, and the bug dies. */
   bugEat: { hunger: -0.08 },
   /** Small things: their moving catches its eye only this near (a bug scuttling, a fish swimming), not across the place. */
   bugSeenWithin: 40,

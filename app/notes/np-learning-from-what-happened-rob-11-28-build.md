@@ -1,10 +1,10 @@
-## NP: learning from what happened (Rob, 11/28: "Build all of these parts. Use Opus only")
+## NP: learning from what happened (11/28: "Build all of these parts. Use Opus only")
 
-Rob, 11/26: a habit is learned for the feeling it had at the time. Built in one pass (Opus): what didn't work drops, what paid well sticks, tired it stays on track. Code: `core/unpaid.ts` (new), `effects.ts` (`judgeTry` after each landing), `learning.ts` (`tickJudged` before it learns), `decide.ts` (`tiredCalm`), `used.ts` and `mind.ts` (a repeat can count less than one), the trampoline in `world.ts`. Measures: `node scripts/np.ts rates|trace [seeds] [minutes]` (new; `NP_SET="mind.unpaidLesson=3"` tries other numbers). Tests: `core/np.test.ts` (18).
+11/26: a habit is learned for the feeling it had at the time. Built in one pass (Opus): what didn't work drops, what paid well sticks, tired it stays on track. Code: `core/unpaid.ts` (new), `effects.ts` (`judgeTry` after each landing), `learning.ts` (`tickJudged` before it learns), `decide.ts` (`tiredCalm`), `used.ts` and `mind.ts` (a repeat can count less than one), the trampoline in `world.ts`. Measures: `node scripts/np.ts rates|trace [seeds] [minutes]` (new; `NP_SET="mind.unpaidLesson=3"` tries other numbers). Tests: `core/np.test.ts` (18).
 
 ### The trace (step 0, on main 666940a, before any change)
 
-`node scripts/np.ts trace 30 20`: 30 pairs, flat room, 20 minutes, left alone, Rob's effect numbers and the 75% dial. A nip changes no feeling of the one that nips (reward 0.001 and punishment 0.001 in its blood as it lands), and a let-down only comes once a try has paid before, so at the time a nip teaches nothing. **The reward Rob saw comes after it.** Every connection that led to the nip stays marked "responsible" for a few seconds (`responsibleHalfLifeSec` 3), and whatever pays next strengthens those marks. Over the 309 nips, the push from "seeing the critter" and "a feeling with seeing it" into eating grew 10.2 (hold-back 2.3). What paid, by share: the fountain in its eyes 2.6, a good look 1.4, watching the fountain 0.9, a jump 0.9, the soup 0.9, sleeping on the floor 0.6, the squeak 0.3. So a nip was rewarded by the next nice thing, not by the nip. The same holds for every try that never paid: the fountain, the empty bowl, the bed. Not loneliness from the meeting: a nip isn't a meeting, and close by, loneliness doesn't build up at all (EM), so nothing eases.
+`node scripts/np.ts trace 30 20`: 30 pairs, flat room, 20 minutes, left alone, my effect numbers and the 75% dial. A nip changes no feeling of the one that nips (reward 0.001 and punishment 0.001 in its blood as it lands), and a let-down only comes once a try has paid before, so at the time a nip teaches nothing. **The reward I saw comes after it.** Every connection that led to the nip stays marked "responsible" for a few seconds (`responsibleHalfLifeSec` 3), and whatever pays next strengthens those marks. Over the 309 nips, the push from "seeing the critter" and "a feeling with seeing it" into eating grew 10.2 (hold-back 2.3). What paid, by share: the fountain in its eyes 2.6, a good look 1.4, watching the fountain 0.9, a jump 0.9, the soup 0.9, sleeping on the floor 0.6, the squeak 0.3. So a nip was rewarded by the next nice thing, not by the nip. The same holds for every try that never paid: the fountain, the empty bowl, the bed. Not loneliness from the meeting: a nip isn't a meeting, and close by, loneliness doesn't build up at all (EM), so nothing eases.
 
 After NP, the same trace: 144 nips; push 1.2, hold-back 24.1.
 
@@ -16,7 +16,7 @@ After NP, the same trace: 144 nips; push 1.2, hold-back 24.1.
 - **Tired, it stays on track.** Awake, what catches its eye (near, moving, giving off, just happening, a tap) and its eye's wandering count 1 − 0.6 × tiredness. Your words aren't damped. Nothing new pulls it to the bed: what it keeps to is what it learned (and the old instinct, tired → look at the bed 0.5, which was there before NP).
 - **Saves:** still version 20. `pet.unpaid` and `pet.judged` are filled in on load and checked. The card "Its body and mind" says both rules.
 
-| Number (`genome.ts`) | Default (HQ's, for Rob to check) |
+| Number (`genome.ts`) | Default (HQ's, for me to check) |
 |---|---|
 | `mind.unpaidLesson`: the lesson, at the learning rate, per feeling at the line | 6 (0: off) |
 | `mind.unpaidNeedAbove`: a feeling this high counts as needing something | 0.3 |
@@ -30,7 +30,7 @@ After NP, the same trace: 144 nips; push 1.2, hold-back 24.1.
 
 Tried and dropped: a share of the lesson to the feeling alone ("eating doesn't pay when hungry", 0.25 and 0.5): failed tries fell further (0.73 a minute) but meals came slower and 6 to 11 of 30 died. Lessons of 2, 4, 8 and 10: 1.12 to 0.97 a minute; it levels off.
 
-### Measured (`node scripts/np.ts rates 30 20`, 30 newborns, 20 minutes, left alone, Rob's numbers, 75% dial; a minute alive)
+### Measured (`node scripts/np.ts rates 30 20`, 30 newborns, 20 minutes, left alone, my numbers, 75% dial; a minute alive)
 
 | | flat | roaming | roaming pair | flat pair |
 |---|---|---|---|---|
@@ -48,9 +48,9 @@ Tried and dropped: a share of the lesson to the feeling alone ("eating doesn't p
 
 `npm run measure -- balance` (the dashboard's): left alone 0 of 30 died (2 at main); `-- balance roam` 2 of 30 (1 at main; np.ts's run of the same room had 0 of 30, so this is the spread of 30); `-- balance roam pair` 0 of 30 (8 at main). A light touch: none died in any.
 
-**Short of the aim.** Failed eat tries fell to about half, not a third. The repeats fell to about a quarter (1.54 a minute to 0.38, flat), but the first try at each thing (0.65 a minute) can't be taught by what happened at that thing, since nothing has happened there yet; that alone is near the third (0.73). Under it would take a lesson that reaches "eating" itself, which cost meals (above), or 30% of tries made while no feeling is at 0.3 (left alone, by chance). Rob's call.
+**Short of the aim.** Failed eat tries fell to about half, not a third. The repeats fell to about a quarter (1.54 a minute to 0.38, flat), but the first try at each thing (0.65 a minute) can't be taught by what happened at that thing, since nothing has happened there yet; that alone is near the third (0.73). Under it would take a lesson that reaches "eating" itself, which cost meals (above), or 30% of tries made while no feeling is at 0.3 (left alone, by chance). My call.
 
-**Bounces barely moved**, and wouldn't: left alone it is hardly ever bored (boredom averages 0.05, at 0.4 or more 0.6% of the time), a bounce only eases what boredom there is, and its eye is on the trampoline 1.8% of the time. With boredom building twice as fast (`NP_SET=chem.drives.boredom.driftPerSec=0.012`): 0.07 a minute before, 0.06 after (died 5 and 9 of 30). Twice the pay can't land on a critter that isn't bored, and a good bounce once in a while leaves little lasting (a quarter of the lesson). Making it come back would need either a stronger pull of its look (Rob, 11/25: "doesn't draw the eye much") or a payoff that sticks harder; not built, for Rob.
+**Bounces barely moved**, and wouldn't: left alone it is hardly ever bored (boredom averages 0.05, at 0.4 or more 0.6% of the time), a bounce only eases what boredom there is, and its eye is on the trampoline 1.8% of the time. With boredom building twice as fast (`NP_SET=chem.drives.boredom.driftPerSec=0.012`): 0.07 a minute before, 0.06 after (died 5 and 9 of 30). Twice the pay can't land on a critter that isn't bored, and a good bounce once in a while leaves little lasting (a quarter of the lesson). Making it come back would need either a stronger pull of its look (11/25: "doesn't draw the eye much") or a payoff that sticks harder; not built, for me.
 
 **Pairs find food a little slower** (median 63 and 76 s, from 50 and 63) though they eat more often and fewer die; the medians are of 51 to 80 meals.
 

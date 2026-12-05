@@ -235,7 +235,7 @@ export function buildRoom(s: SimState): Room3D {
     return m;
   };
 
-  // --- The room itself (Rob, 11/27: "update the aesthetics of the room itself so that it doesn't look so drab", with
+  // --- The room itself ("update the aesthetics of the room itself so that it doesn't look so drab", with
   // his concept picture of a warm corner room). A tiled floor on a thick base, peach walls with a darker band below a
   // rail and a pale cap on top, windows that look out on sky and hills with a patch of sun on the floor, a soft rug with
   // a stitched line, and a string of lights under the high shelf. All of it is looks: nothing here is a thing in the game.
@@ -385,7 +385,7 @@ export function buildRoom(s: SimState): Room3D {
 
   // The windows, in the back wall (stage pixels 50 to 160 down): a deep pale frame with a cross in it and a sill, and
   // through it the sky, a few clouds and green hills.
-  // (The patch of sun on the floor under each is gone: Rob, 11/27, "blank window pane artifacts on the floor that look
+  // (The patch of sun on the floor under each is gone: "blank window pane artifacts on the floor that look
   // strange". On his phone they were hard white squares: Safari doesn't soften a painted picture's edges.)
   const frameMat = glowing('#fffaf2', 0.25);
   const outside = paint(256, 192, (c) => {
@@ -542,7 +542,7 @@ export function buildRoom(s: SimState): Room3D {
     }
   };
 
-  // The room's structure (R1): the wall spots, the two shelves, the stoop and the ladder. Rob can move them in the flat
+  // The room's structure (R1): the wall spots, the two shelves, the stoop and the ladder. The player can move them in the flat
   // game, so each is a group that is slid to where the game says it is.
   const wood = matte(WOOD);
   const woodDark = matte(WOOD_DARK);
@@ -808,7 +808,7 @@ export function buildRoom(s: SimState): Room3D {
     x: number;
     z: number;
     heading: number;
-    /** Sideways and front to back, for looks: what keeps it from standing inside the other one (Rob, 11/27). */
+    /** Sideways and front to back, for looks: what keeps it from standing inside the other one. */
     aside: number;
     back: number;
     /** Which way it last went over the floor (an angle, 0 toward the front of the room); none before it has moved. */
@@ -872,7 +872,7 @@ export function buildRoom(s: SimState): Room3D {
   /** GF step B: how long a critter standing still turns toward a loud sound it just heard (seconds). */
   const HEARD_TURN_SEC = 2.5;
 
-  // Where a carried thing will come down (Rob, 11/27: "needs a UI element on the landing point to make clear where the
+  // Where a carried thing will come down ("needs a UI element on the landing point to make clear where the
   // object will drop"): a soft dark disc the size of its foot, with a clear pale rim and a thin dark edge round that, so
   // it reads on the light floor and on wood alike. Filled, so it is never taken for the rings above, which are all open.
   const landing = new Group();
@@ -890,7 +890,7 @@ export function buildRoom(s: SimState): Room3D {
   landing.visible = false;
   group.add(landing);
 
-  // What a carried thing goes with (Rob, 11/27: "need proximity indicator for: urn is close to fountain, ..."): a thin
+  // What a carried thing goes with ("need proximity indicator for: urn is close to fountain, ..."): a thin
   // blue ring round each such thing, as far out as it has to be put; thicker, and with a second ring inside it, while
   // the carried thing would land inside it. And a row of small dots from one thing to the other for every pair that is
   // close enough and working now, with a slow twinkle running along it. Built once and reused: rings kept by size.
@@ -1305,7 +1305,7 @@ export function buildRoom(s: SimState): Room3D {
         else jumps.delete(me.id);
         stood.push({ me, pose, live, x: live.x, y: (ruled ?? onTop ?? stand) + ride, z: live.z, r: me.genome.look.size, aside: 0, back: 0, went });
       }
-      // Two never stand inside each other (Rob, 11/27: "the critters can currently completely overlap each other").
+      // Two never stand inside each other ("the critters can currently completely overlap each other").
       // The rules can still have both at one place (walking round each other is a later slice), so here each steps
       // half the shortfall away from the other, along the line between them. For looks: the rules don't know.
       for (let i = 0; i < stood.length; i++) {
@@ -1392,7 +1392,7 @@ export function buildRoom(s: SimState): Room3D {
       attend.visible = !!under;
       pointRing.visible = false;
       if (under && sel) {
-        // (GF, Rob 11/23: "should be around the object". A thing hanging up on a plant is ringed round its middle, at its
+        // (GF: "should be around the object". A thing hanging up on a plant is ringed round its middle, at its
         // own size; the rest on what they stand on: the floor, a shelf, the deck, the torch's post.)
         const r = under.hangs ? Math.min(0.9, Math.max(0.32, under.r * 1.15)) : Math.min(1.25, Math.max(0.62, under.r * 0.95));
         const ringY = under.hangs ? under.y : under.foot + OVER;
@@ -1461,7 +1461,7 @@ export function buildRoom(s: SimState): Room3D {
         }
         if (e.type !== 'poured') continue;
         notePour(time);
-        // GF step C (Rob 11/29: "visually see that a plant is receiving water"): each plant the pour wet (the rules' own
+        // GF step C ("visually see that a plant is receiving water"): each plant the pour wet (the rules' own
         // reach, `WETNESS.wetsWithin`) perks up, and a filled drop sinks into it.
         // (The rules name what took water, `watered`: the beds' plants and the Hearth's houseplant.)
         for (const id of e.watered ?? []) {

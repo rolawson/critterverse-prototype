@@ -1,6 +1,6 @@
 ## Phone controls and the keyboard (11/22)
 
-Rob, playing on his iPhone inside the claude.ai page: the keyboard pushed the room out of view, Pat and Scold took up room, the page was awkward to scroll with the room off screen, and every word had to be typed again.
+Me, playing on my iPhone inside the claude.ai page: the keyboard pushed the room out of view, Pat and Scold took up room, the page was awkward to scroll with the room off screen, and every word had to be typed again.
 
 ### Try it (5 minutes, on the phone)
 
@@ -34,5 +34,5 @@ In plain Safari and inside a stand-in for the claude.ai page (a 52 px header ove
 
 ### Not checked
 
-- Rob's real phone, and the real claude.ai page (the simulator isn't signed in). The stand-in frame is a guess at its shape.
+- My real phone, and the real claude.ai page (the simulator isn't signed in). The stand-in frame is a guess at its shape.
 - The microphone, dragging food to the pet with a real finger, and phones smaller than the iPhone 17.

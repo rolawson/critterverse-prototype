@@ -513,7 +513,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
   if (!ok) bad();
   // (How high each critter stands follows from its place: R1.)
   for (const me of s.critters) settleUp(s, me);
-  // (HH, Rob's second play: the Hearth's deck is at 40, was 28, and the landing at 20, was 14. On the deck it stands at
+  // (HH, second play-test: the Hearth's deck is at 40, was 28, and the landing at 20, was 14. On the deck it stands at
   // the deck's height already, by its place. On the ramp or the slide it is as high as the ramp or the slide is where it
   // is, so one saved at the old heights comes in at the new, not inside the planks or floating under them.)
   for (const me of s.critters) {
@@ -572,7 +572,7 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
     }
     stepCSpots(s);
   }
-  // (GF, Rob 11/29: a cauldron saved lit, before its fire burnt down by itself, has a full fire.)
+  // (GF: a cauldron saved lit, before its fire burnt down by itself, has a full fire.)
   for (const o of s.objects) if (o.kind === 'cauldron' && o.state === 'lit' && typeof o.burnsOutAt !== 'number') lightCauldron(s, o);
 
   // A pet born before the 5th pass has no urge to eat when hungry, so it would never feed itself however long it
@@ -611,12 +611,12 @@ export function loadRoom(s: SimState, savedVersion: number, respread: boolean, c
 }
 
 /**
- * GF step C (Rob, 11/29: "a thing still where the last build put it moves to its new spot; a thing Rob moved himself
+ * GF step C ("a thing still where the last build put it moves to its new spot; a thing the player moved
  * stays where he put it"): in a Hearth, each of the things that moved in step C, still at its step B spot (hearth.ts
  * `OLD_STEP_B_SPOTS`, on its level), goes to its new one: the gong, the platform, the trampoline, the doll and the candle
  * up on the deck, the jack and the ball by the tree; the lamp and the jambox onto the platform, if it is at its new spot.
  * The torch and its wall spot, still at either old post by the fire ring (45 degrees before step C, 115 after), go to
- * the front-right standing stone (GF, Rob 11/29; hearth.ts `TORCH_STONE`, `OLD_TORCH_POSTS`); a torch carried
+ * the front-right standing stone (GF; hearth.ts `TORCH_STONE`, `OLD_TORCH_POSTS`); a torch carried
  * elsewhere stays, its wall spot with it. The fishbowl, still at its first spot,
  * moves with its fish (`placeBowl`). (The fountain and the urn: `OLD_FOUNTAIN_SPOTS`, above.)
  */

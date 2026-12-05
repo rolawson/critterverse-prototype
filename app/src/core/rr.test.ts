@@ -97,7 +97,7 @@ describe('RR: a new roaming room', () => {
   });
 });
 
-describe('RR: the floor plan Rob agreed', () => {
+describe('RR: the agreed floor plan', () => {
   const s = roam();
   const me = s.critters[0];
   const g = defaultGenome();
@@ -483,7 +483,7 @@ describe('RR: what a carried thing goes with', () => {
   });
 });
 
-// --- The rules lane (RR, Rob's play notes, 11/27): solid things, the bed and the trampoline stood on, walking round, the
+// --- The rules lane (RR, the play notes): solid things, the bed and the trampoline stood on, walking round, the
 // ball both ways and the flick. ---------------------------------------------------------------------------------------
 
 const insideRaw = (_s: SimState, o: WorldObject, x: number, z: number): boolean => {
@@ -537,7 +537,7 @@ describe('RR rules lane: walking round solid things', () => {
     step(s, [{ type: 'move', id: ball.id, x: bed.x + 2, z: bed.z! + 1 }]);
     expect(heightOf(s, ball)).toBe(FOOTPRINTS.bed!.top);
     expect(heightOf(s, bed)).toBe(0);
-    // (Rob, 11/27: "the doll goes right through the bed". The bed's top is a rectangle: a thing at its corner is on it too,
+    // ("the doll goes right through the bed". The bed's top is a rectangle: a thing at its corner is on it too,
     // and `standOnUnder` says which thing it stands on, so the picture doesn't step it aside.)
     const doll = thing(s, 'doll');
     step(s, [{ type: 'move', id: doll.id, x: bed.x - 7, z: bed.z! + 4 }]);

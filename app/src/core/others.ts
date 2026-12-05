@@ -112,13 +112,13 @@ export function tickAffinity(me: Critter, close: boolean, fade: number, tickHz: 
 
 /**
  * C2 hook: it did what the other critter told it to. Affinity "rises most when it follows the other's instruction"
- * (MC3, Rob): twice a meeting, as a default to tune then. Nothing calls it yet.
+ * (MC3): twice a meeting, as a default to tune then. Nothing calls it yet.
  */
 export function followedOther(me: Critter): void {
   warmTo(me, 2 * me.genome.social.meetRise);
 }
 
-/** C2 hook: the other critter scolded it. It likes it less, as for a swat (MC3, Rob 11/21). Nothing calls it yet. */
+/** C2 hook: the other critter scolded it. It likes it less, as for a swat (MC3). Nothing calls it yet. */
 export function scoldedByOther(me: Critter): void {
   coolTo(me, me.genome.social.hitDrop);
 }

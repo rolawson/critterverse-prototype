@@ -3,7 +3,7 @@
 // the dashboard edits them in one place. Read by world.ts `CLASS_DEFS`.
 //
 // A critter isn't born knowing a tomato is food: it finds out by eating one (IN6). Eating a bug is learned, never
-// instinct (Rob, 11/28): nothing here, and nothing in the genome, gives it an urge to.
+// instinct: nothing here, and nothing in the genome, gives it an urge to.
 
 import type { Affordance, ClassDef } from '../world.ts';
 import type { Genome } from '../genome.ts';
@@ -15,7 +15,7 @@ const throwIt = (what: string) => ({ throw: { physical: 'throw' as const, note: 
 const mins = (sec: number): string => `${Math.round((sec / 60) * 10) / 10} minutes`;
 
 /**
- * HT slice 2, looking at plants (Rob, 11/29): a flowering plant eases upset (`flowerLook`), the dayflower a little more by
+ * HT slice 2, looking at plants: a flowering plant eases upset (`flowerLook`), the dayflower a little more by
  * day (`byDay`); no plant eases boredom. A potted one eases a bit of loneliness too: the houseplant in flower's numbers,
  * each second it looks (world.ts 'plant in flower').
  */
@@ -25,7 +25,7 @@ const pottedLook = (what: string) => ({
 });
 
 /**
- * HT slice 2, watching animals (Rob, 11/29: "All animals ease loneliness"): one rule for every animal, the bee, the warb
+ * HT slice 2, watching animals ("All animals ease loneliness"): one rule for every animal, the bee, the warb
  * and the starfly to come. Watching it eases loneliness (`E.animalWatch`, times its kind's `watch.lonelyTimes`); if it
  * moves about, and is moving (not curled up, not dead), boredom too; then its own `watch.more`. `times`: two fish, twice.
  */
@@ -41,7 +41,7 @@ const roseAroma = () => ({ pull: E.overripeSmell, reach: E.roseScentReach, perSe
 
 /**
  * HT slice 3: something eaten like a bite of bread (`LIKE_BREAD`): things/affordance.ts makes its hunger the bread bite's
- * (Rob's −0.31) times its share. The genome's own bread bite stands in until then. Not worth it barely hungry: the bread's
+ * (the tuned −0.31) times its share. The genome's own bread bite stands in until then. Not worth it barely hungry: the bread's
  * line, a tummy ache.
  */
 const breadLike = (share: number, note: string) => ({

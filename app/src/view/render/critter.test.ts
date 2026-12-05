@@ -142,7 +142,7 @@ describe('which face a critter wears (C1b)', () => {
     expect(cards.filter((c) => c.selected)).toHaveLength(1);
     for (const c of cards) drawCard(ctx, c, 1);
     expect(stats.bad).toBe(0);
-    // (Rob, 11/23: a card shows only for a moment, so only the one that was tapped or fell ill.)
+    // (a card shows only for a moment, so only the one that was tapped or fell ill.)
     expect(layoutCards(ctx, s, poses, { 0: 'Mo', 1: 'Pip' }, new Set([1])).map((c) => c.name)).toEqual(['Pip']);
   });
 

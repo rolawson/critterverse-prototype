@@ -216,7 +216,7 @@ function beeAtHive(s: SimState, hive: WorldObject): WorldObject | undefined {
 const lastSting = new WeakMap<Critter, number>();
 
 /**
- * A bee stings a critter (Rob: "sore and a fright, and starts a Caution that keeps it away from the hive"): the hot
+ * A bee stings a critter ("sore and a fright, and starts a Caution that keeps it away from the hive"): the hot
  * cauldron's pain and a fall's fright, blamed on the hive. Only by the hive, never twice within `STING.againSec`.
  */
 export function sting(s: SimState, me: Critter, hive: WorldObject, bee: WorldObject, ev: SimEvent[]): boolean {
@@ -278,7 +278,7 @@ export function tickSong(s: SimState, ev: SimEvent[]): void {
 // ---------- The honey jar ----------
 
 /**
- * The jar each tick (Rob: "fills, the way the urn fills at the fountain, but only with as much as the hive has"): standing
+ * The jar each tick ("fills, the way the urn fills at the fountain, but only with as much as the hive has"): standing
  * by the hive on the ground, or in your hand there, not in a critter's paws, a honey every `fillSec` (in your hand
  * `heldFillSec`) while the hive has a whole one and the jar has room.
  */
@@ -315,7 +315,7 @@ export function eatHoney(s: SimState, me: Critter, jar: WorldObject): void {
 
 // ---------- The feeder ----------
 
-/** Can this go in the feeder (Rob: honey, any sweet, or a small fruit: a tomato yes, an apple or a melon no)? */
+/** Can this go in the feeder (honey, any sweet, or a small fruit: a tomato yes, an apple or a melon no)? */
 export function feederTakes(o: WorldObject): boolean {
   if (o.kind === 'tomato' || o.kind === 'fruit') return FEEDER_DEF.takes.includes(o.kind) && o.state !== 'rotten';
   return isSweetKind(o.kind);

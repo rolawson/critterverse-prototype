@@ -1,6 +1,6 @@
 ## C3c: teaching each other (11/28)
 
-Rob's answer 4 (research/c3-others.md): the urge to teach shows on the card only, never past the middle, never kills, no low state. Rules in `core/talk.ts`, numbers in the genome's `social` block, the yes's learning in `language.ts` (`yesFromOther`).
+My answer 4 (research/c3-others.md): the urge to teach shows on the card only, never past the middle, never kills, no low state. Rules in `core/talk.ts`, numbers in the genome's `social` block, the yes's learning in `language.ts` (`yesFromOther`).
 
 - **The urge** (`social.urge`, saved, optional): builds `urgePerSec` while both are awake and within `closeRange`, capped at `urgeCap`. Not one of the seven feelings: it moves no feeling, has no low state, can't kill.
 - **Teaching** (in `tellOther`, after "no candle" and the lonely call): urge at `teachAbove` or more, at most every `teachEverySec`, the other awake, in sight, within `hearRange`, looking at a thing (not the critter, not nothing) it has a known word for: it says that word to the other (`said` with `taught`). C2 does the rest: the pupil learns the name of what it looks at at `hearShare`, or, knowing the word, takes it as from you. It names whatever the other looks at, words the other has too (MC7).
@@ -10,12 +10,12 @@ Rob's answer 4 (research/c3-others.md): the urge to teach shows on the card only
 
 | gene | value |
 |---|---|
-| `urgeCap` (Rob: the middle) | 0.5 |
+| `urgeCap` (mine: the middle) | 0.5 |
 | `urgePerSec` (HQ) | 0.002 (about 75 s close to `teachAbove`, 4 min to the cap) |
 | `urgeEase` (HQ) | 0.1 |
 | `teachAbove` (HQ) | 0.15 |
 | `teachEverySec` (0 switches teaching off) | 12 s |
-| `yesShare` (Rob: half a pat) | 0.5 |
+| `yesShare` (mine: half a pat) | 0.5 |
 
 #### Measured (`npm run measure -- c3c`: 30 seeds, full room, 75% dial; the first critter taught 4 nouns alone, tap, say, Pat, before the second arrives; then 20 minutes)
 
@@ -33,4 +33,4 @@ Deaths didn't rise. With teaching off, hearing alone (C2's chatter) gave the sec
 
 **Browser** (own dev server, port 5211, stopped after): a pair save with the urge up on the flat page and the 3D page: the urge track on the card, a teaching row ("Critter 1 taught Critter 2 'dimi': the doll") and yes rows in both logs; grayscale and a red-green (deuteranopia) filter on the flat card; 375 px with Aa off and on, no sideways scroll; no console errors.
 
-**Not checked:** the nuzzle is a log row and a liking/company change, not a drawn body movement (the teacher doesn't walk over or animate a nuzzle); a real phone; Rob's play; the Hearth or Garden, or an hour. Under the full suite while measures run, `habits`, `ninth` (jack) and `twocritters` (affinity) time out; each passes alone with a long limit.
+**Not checked:** the nuzzle is a log row and a liking/company change, not a drawn body movement (the teacher doesn't walk over or animate a nuzzle); a real phone; my play; the Hearth or Garden, or an hour. Under the full suite while measures run, `habits`, `ninth` (jack) and `twocritters` (affinity) time out; each passes alone with a long limit.

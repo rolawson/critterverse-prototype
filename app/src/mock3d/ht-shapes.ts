@@ -8,7 +8,7 @@
 // share geometry and materials. A part that moves (a flame, wings, a glow, a spinning head) is its own named group, so
 // the page finds it with getObjectByName and turns or sizes it; the pose functions here do that.
 //
-// Soft matte clay, no outlines, whole all the way round, lit from the upper left. Rob is red-green colourblind: every
+// Soft matte clay, no outlines, whole all the way round, lit from the upper left. For red-green colourblindness: every
 // state reads by shape, size, lightness, gloss or motion first, colour last. Nothing is striped. An empty jar is clear.
 
 import {

@@ -1,4 +1,4 @@
-// HT, slice 1 (Rob, 11/29: "Yes, build tonight"; research/ht-gp-gw-night.md, research/ht-hearth-toys.md): soft, the leaf,
+// HT, slice 1 ("Yes, build tonight"): soft, the leaf,
 // the mushroom stool, the bench, the candle lanterns, the starfly jars and the ice box keeping every food.
 
 import { describe, expect, it } from 'vitest';
@@ -570,7 +570,7 @@ describe('HT 7: the ice box keeps every food, with a grace once out', () => {
   });
 });
 
-describe('HT 8: the lists (Rob\'s rule)', () => {
+describe('HT 8: the lists (the rule)', () => {
   it('the lantern\'s button has the critter\'s way; the new things are on the list for later', () => {
     expect('critter' in TOGGLES.lantern!).toBe(true);
     for (const k of ['stool', 'bench', 'lantern', 'jar'] as const) expect(k in ON_DASHBOARD_LATER).toBe(true);

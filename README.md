@@ -34,6 +34,10 @@ There is no language model inside the pet. Its brain is a small learning network
 
 The decisions, the measurements and what I still don't know are in the [one-page write-up](write-up/one-page.md). The full build log is in [app/NOTES.md](app/NOTES.md).
 
+## How it was built
+
+I designed it, played it, and made every call on how it plays. AI coding agents wrote most of the code from my notes, and about 1,500 tests check the rules.
+
 ## Run it on your computer
 
 You need Node 22.12 or newer.

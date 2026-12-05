@@ -72,7 +72,7 @@ function fishbowl(n: number, water = true): Group {
 
 // ---------- Shuffle bug ----------
 
-// GF (Rob, 11/29): a clear mid blue body, gold antennae and teal legs. The shell is darker than the antennae and the
+// GF: a clear mid blue body, gold antennae and teal legs. The shell is darker than the antennae and the
 // legs lighter than it, so the three read apart in grey and under red-green too (lightness, not hue alone).
 const SHELL = '#3d78c6';
 const SHELL_DEEP = '#24467e';

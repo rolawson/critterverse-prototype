@@ -9,7 +9,7 @@ import { harmDial, harmFrom, setHarmDial } from '../core/harm.ts';
 import { HARM_LOCAL_KEY, harmAtMax, harmAtMin, readHarmPct, stepHarmPct } from './harmlocal.ts';
 import { HARM_WHERE, saveLocalDial, startSharedDial } from './harmshare.ts';
 import type { SharedDial } from './harmshare.ts';
-// Rob's own effect numbers, saved from the dashboard's edit mode (/dashboard/ on the dev server). Vite reloads this tab when the file changes.
+// The tuned effect numbers, saved from the dashboard's edit mode (/dashboard/ on the dev server). Vite reloads this tab when the file changes.
 import effectNumbers from '../../effects.json';
 import soundPicks from '../../sounds.json';
 import { GROUPS, SHOWN_GROUPS, createGameSound } from '../sound/game.ts';
@@ -51,7 +51,7 @@ import { canGoInIcebox, inIcebox } from '../core/index.ts';
 const SAVE_KEY = 'critters.save.v2';
 /** Set by vite.config.ts: which code this page was built from. */
 declare const __BUILD__: string;
-/** The build, and a mark for Rob's tuned effect numbers: what each life's record says it was played on. */
+/** The build, and a mark for the tuned effect numbers: what each life's record says it was played on. */
 const BUILD = `${__BUILD__} effects ${hashText(JSON.stringify(effectNumbers))}`;
 
 function el<T extends HTMLElement>(id: string): T {
@@ -304,7 +304,7 @@ minimap.addEventListener('pointermove', (e) => {
 
 const input = el<HTMLInputElement>('say');
 
-// On a phone (Rob, 11/21): the keyboard comes up whenever the box gets the cursor (a tap on a thing puts it there), and
+// On a phone: the keyboard comes up whenever the box gets the cursor (a tap on a thing puts it there), and
 // the phone scrolls the box into view. The box sits just under the map strip there (style.css), so scroll the room back
 // to the top of what is visible, with the box below it.
 const narrowScreen = window.matchMedia('(max-width: 880px)');
@@ -318,7 +318,7 @@ input.addEventListener('focus', () => {
   keepRoomInView();
   window.setTimeout(keepRoomInView, 350); // again once the keyboard is up and the phone has done its own scroll
 });
-// A tap on the box on a phone (Rob, 11/22): scroll the room to the top first, then give the box the cursor without
+// A tap on the box on a phone: scroll the room to the top first, then give the box the cursor without
 // letting Safari scroll to it. Left to itself, Safari puts the box in the middle of what the keyboard leaves, and inside
 // a frame (the claude.ai page) it moves the whole page to do it, so the top of the room went under the clock.
 let boxTouch: { x: number; y: number } | null = null;
@@ -427,7 +427,7 @@ el<HTMLFormElement>('talk').addEventListener('submit', (e) => {
   if (narrowScreen.matches ? document.activeElement === input : true) input.focus();
 });
 
-// --- Say it again (Rob, 11/22: "I'm constantly retyping"; SC: the last word sits in the text box) -------------------------
+// --- Say it again ("I'm constantly retyping"; SC: the last word sits in the text box) -------------------------
 // What you said lately, newest first, kept in this browser. The box's ↻ says the newest again (tap) or offers the last six
 // (hold): again.ts. Up and Down in the box step through them. A word said again keeps its place; saying it by typing brings
 // it to the front.
@@ -481,7 +481,7 @@ input.addEventListener('keydown', (e) => {
 });
 
 // Pat, Scold, the things' pictures and a tap in the room (and the box's own ↻, in again.ts) don't take the cursor from the box, so
-// on a phone the keyboard stays up and nothing on the page moves (Rob, 11/22: every Pat closed the keyboard and the page
+// on a phone the keyboard stays up and nothing on the page moves (every Pat closed the keyboard and the page
 // jumped). On an iPhone it is the mouse press Safari makes up after a tap that moves the cursor, so both are held back.
 for (const area of [el('tray'), el('hint'), canvas]) {
   for (const type of ['pointerdown', 'mousedown'] as const) {
@@ -643,7 +643,7 @@ el('addcritter').addEventListener('click', () => {
   else client.send({ type: 'add' });
 });
 
-// --- Buttons in the room: a thing's button shows once you tap the thing (Rob, 11/20) ---------------------------------
+// --- Buttons in the room: a thing's button shows once you tap the thing ---------------------------------
 
 /** The thing whose button is showing, and when it goes away by itself. */
 let openBadge: { id: number; until: number } | null = null;
@@ -654,7 +654,7 @@ let gestureBadge: { id: number; until: number } | null = null;
 const BADGE_MS = 6000;
 /**
  * The card over a critter (its name and how it feels) shows for a moment: when you tap it, when it falls ill, and when it
- * can't take much more (Rob, 11/23: "too much permanent text"). Until when, by critter.
+ * can't take much more ("too much permanent text"). Until when, by critter.
  */
 const cardUntil = new Map<number, number>();
 const CARD_MS = 4000;
@@ -736,7 +736,7 @@ function updateCard(): void {
   const kind = cardKind ?? looking ?? 'food';
   if (!(KINDS as readonly string[]).includes(kind)) return;
   const card = thingCard(sel.genome, kind);
-  // (And the critter's own card, folded up under it: what its actions take out of it. Rob, 11/21.)
+  // (And the critter's own card, folded up under it: what its actions take out of it.)
   const body = bodyCard(sel.genome);
   // (And how it learns words, pass 15.)
   const words = wordsCard(sel.genome);
@@ -765,7 +765,7 @@ function updateCard(): void {
 /** Where a pointer is, in room pixels (the window's left edge added). */
 /**
  * Point or tap, then type. With a mouse, the cursor goes to the box so the word can follow straight away. With a finger
- * the keyboard is left as it was (Rob, 11/22): it no longer pops up over the page at every tap, and if you were typing it
+ * the keyboard is left as it was: it no longer pops up over the page at every tap, and if you were typing it
  * stays up.
  */
 function cursorAfterTap(e: PointerEvent): void {
@@ -783,7 +783,7 @@ function pressesSomething(p: { x: number; y: number }): boolean {
   return hitTest(latest, p.x, p.y) !== null;
 }
 
-// A finger on the empty floor or wall can scroll the page up and down (Rob, 11/22: with the room half off the screen
+// A finger on the empty floor or wall can scroll the page up and down (with the room half off the screen
 // there was nowhere to swipe); sideways it still scrolls the room. A finger on a thing, a critter or a button holds the
 // page still, so a drag works in any direction. (The canvas lets the browser have only up-and-down: style.css.)
 canvas.addEventListener(
@@ -822,7 +822,7 @@ let press: {
   /** Pressed beside the thing, not on it: a tap still finds it, but it can't be dragged from there. */
   beside?: boolean;
 } | null = null;
-/** A press this long on a thing is a grab (Rob, 11/24: "tap and hold"): let go without moving it, nothing was tapped. */
+/** A press this long on a thing is a grab ("tap and hold"): let go without moving it, nothing was tapped. */
 const GRAB_MS = 400;
 /** On a touch screen, hold a piece this long before dragging it; a quicker swipe over it scrolls the room (R1 review). */
 const PIECE_HOLD_MS = 300;
@@ -880,7 +880,7 @@ canvas.addEventListener('pointerdown', (e) => {
   handAt(p);
   // The button that is showing (on the thing you tapped) does its thing: light or blow out the candle, shut the jack,
   // squeeze the doll, refill the soup, press the jambox. The tap that opened it was about the button, not about naming
-  // the thing, so its pointing is taken back. (Rob, 11/20: a thing's button shows only once you tap it.)
+  // the thing, so its pointing is taken back. (A thing's button shows only once you tap it.)
   if (openBadge && performance.now() > openBadge.until) openBadge = null;
   // (H3: a button for one of the things in the ice box takes that thing out, and the buttons stay up.)
   const kept = iceboxItemAt(latest, p.x, p.y, openBadge?.id);
@@ -1068,7 +1068,7 @@ function onBadge(s: SimState, x: number, y: number): boolean {
   return who !== null && patBadgeAt(s, who, x, y) !== null;
 }
 
-// While you drag a thing it is in your hand in the room, and it moves with the hand. No critter's eye follows it (TP, Rob);
+// While you drag a thing it is in your hand in the room, and it moves with the hand. No critter's eye follows it (TP);
 // a word said while you hold it up in its sight is about it. Only news is sent: a hand at rest needs none.
 let heldSent: { id: number; x: number; at: number } | null = null;
 function holdAt(id: number, px: number): void {
@@ -1138,7 +1138,7 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
   // A click on a thing: point at it, so the next word is its name, and show its button if it has one. (And its card,
   // if the numbers are on.)
   if (wasHeld) client.send({ type: 'hold', id: -1 });
-  // (TP, Rob: held, it was a grab, and a grab tells no critter anything.)
+  // (TP: held, it was a grab, and a grab tells no critter anything.)
   if (done.at !== undefined && performance.now() - done.at >= GRAB_MS) {
     closeBadges();
     return;
@@ -1351,7 +1351,7 @@ let unseenHintUntil = 0;
 let unseenKind: KindName = 'food';
 
 /**
- * A tap on the empty soup bowl or the empty urn (11/22, Rob couldn't find how to refill them): the hint says where to take
+ * A tap on the empty soup bowl or the empty urn (it wasn't clear how to refill them): the hint says where to take
  * it, for a few seconds, as picture, arrow, picture. Their refill buttons are for debugging.
  */
 const REFILL_HINT_MS = 7000;
@@ -1369,7 +1369,7 @@ const thrownAt = new Map<number, number>();
 // --- Sound (SN) ------------------------------------------------------------------------------------------------
 
 /**
- * The game's sounds (sound/game.ts): made on the spot, with no sound files, in the versions Rob kept on the sound board
+ * The game's sounds (sound/game.ts): made on the spot, with no sound files, in the versions kept on the sound board
  * (sounds.json). Browsers (Safari on a phone most of all) only let a page make sound once the player has touched it,
  * from inside that touch: so sound is switched on at the first press anywhere on the page, and anything before is silent.
  * The switches (the critters' voices, the things, the room's own sounds) are kept in this browser. Objects only for now:
@@ -1698,7 +1698,7 @@ el('deathcopy').hidden = lives === null;
 
 fitCanvas();
 window.addEventListener('resize', fitCanvas);
-// The death clock counts only while the game is in view (Rob, 11/20). (And while the tab is hidden the browser stops
+// The death clock counts only while the game is in view. (And while the tab is hidden the browser stops
 // the page's frames altogether, so the simulation doesn't run then: see "Twelfth pass" in NOTES.md.)
 client.send({ type: 'seen', on: !document.hidden });
 

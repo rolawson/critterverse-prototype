@@ -1,4 +1,4 @@
-// NP: learning from what happened. Run from app/ (Rob's effect numbers and the harm dial, as `npm run measure` does):
+// NP: learning from what happened. Run from app/ (the tuned effect numbers and the harm dial, as `npm run measure` does):
 //   node scripts/np.ts rates [seeds] [minutes] [full,roam,roam-pair,full-pair]   eat tries that are not meals, meals, bounces, deaths: flat and roaming,
 //                                                 alone and in a pair, left alone
 //   node scripts/np.ts trace [seeds] [minutes]    where the eat-the-other-critter habit gets its push from (pairs, flat)

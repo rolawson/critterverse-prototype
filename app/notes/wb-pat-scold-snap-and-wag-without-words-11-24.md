@@ -1,6 +1,6 @@
 ## WB: Pat, Scold, Snap and Wag without words (11/24)
 
-Rob, 11/24: "can you mockup ways Snap, Wag, Pat, and Scold might look with clearer icons and without words". Three rounds of mockups (his grades for the old ones: Pat B, Scold A-, Snap C, Wag D; no lightning for a scold), then "Build with Scold B".
+11/24: "can you mockup ways Snap, Wag, Pat, and Scold might look with clearer icons and without words". Three rounds of mockups (my grades for the old ones: Pat B, Scold A-, Snap C, Wag D; no lightning for a scold), then "Build with Scold B".
 
 | Button | Drawing | What it says |
 |---|---|---|

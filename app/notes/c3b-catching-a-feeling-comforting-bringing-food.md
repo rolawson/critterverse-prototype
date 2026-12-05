@@ -1,6 +1,6 @@
 ## C3b: catching a feeling, comforting, bringing food (11/28)
 
-Rob's design (research/c3-others.md, "Rob's answers" 2 and 3, "C3b"). Branch `claude/c3-others`, on top of C3a and main at b2cf535. The rules are in `src/core/helping.ts`; the numbers are in the genome's `faces` block (`help` 0 switches all of C3b off).
+My design (research/c3-others.md, "my answers" 2 and 3, "C3b"). Branch `claude/c3-others`, on top of C3a and main at b2cf535. The rules are in `src/core/helping.ts`; the numbers are in the genome's `faces` block (`help` 0 switches all of C3b off).
 
 **Catching** ("a little"). At the moments C3a already uses (once per face every `everySec`, awake, the other in sight and within `social.hearRange`; `readMoment`, called from `tickFaces`, now for the innate faces too):
 - read as scared: its fear rises `catchShare` × the other's fear;
@@ -16,11 +16,11 @@ The rises go through `applyDriveChanges` (harm dial, punishment, the use-countin
 | Number (`genome.ts`, `faces`) | Default |
 |---|---|
 | `help`: 0 switches C3b off | 1 |
-| `catchShare` (Rob: a tenth) | 0.1 |
-| `catchCap` (Rob: never past the middle) | 0.5 |
+| `catchShare` (mine: a tenth) | 0.1 |
+| `catchCap` (mine: never past the middle) | 0.5 |
 | `contentEase` (HQ) | 0.02 |
 | `helpCatch`: a needy face's eye-catch (a cry's) | 0.5 |
-| `comfortShare` (Rob: half a pat) | 0.5 |
+| `comfortShare` (mine: half a pat) | 0.5 |
 | `giveBelow`: "very hungry" (HQ) | 0.6 |
 | `giftSec`: a gift eaten counts this long (HQ) | 60 s |
 
@@ -30,7 +30,7 @@ The rises go through `applyDriveChanges` (harm dial, punishment, the use-countin
 
 **Balance and uses.** Six notes join `SIM_NOTES`; their rows are in balance.ts (`c3bExtras`) under "The other critter", listed with "only with two critters in the room" (`every` 0), so the one-critter score doesn't change.
 
-#### Measured (`npm run measure -- c3b`: the same 30 pairs, full room, 20 minutes, Rob's effect numbers, 75% dial; `C3B_SET`, `C3B_MIN` try others)
+#### Measured (`npm run measure -- c3b`: the same 30 pairs, full room, 20 minutes, my effect numbers, 75% dial; `C3B_SET`, `C3B_MIN` try others)
 
 | | alone, off | alone, on | light touch, off | light touch, on |
 |---|---|---|---|---|
@@ -47,6 +47,6 @@ Pair deaths didn't rise (fewer starved alone), so `catchShare` stays 0.1: no wea
 
 **Browser** (own dev server, port 5207): a pair saved a moment before a comfort (seed 1, from the measure's setup) loaded on the flat page and on the 3D page: "Critter 2 nuzzled Critter 1 and comforted it" in both logs, the row as icons and portraits with Aa off, in grayscale and a red-green filter; no console errors. A gift was not seen in the browser (tests only).
 
-**`npm run measure -- balance`** (one critter, so C3b doesn't run): left alone 1 of 30 died (hunger), a light touch 0 of 30. Its unmatched notes are the fountain's and the ball's from Rob's effect numbers, none of C3b's.
+**`npm run measure -- balance`** (one critter, so C3b doesn't run): left alone 1 of 30 died (hunger), a light touch 0 of 30. Its unmatched notes are the fountain's and the ball's from my effect numbers, none of C3b's.
 
-**Not checked:** a real phone; Rob's play; how it fares in the Hearth or the Garden, or over an hour; whether catching makes a Caution flee from the other (a caught fright goes through the jolt like any fright).
+**Not checked:** a real phone; my play; how it fares in the Hearth or the Garden, or over an hour; whether catching makes a Caution flee from the other (a caught fright goes through the jolt like any fright).

@@ -23,19 +23,19 @@ const NOT_FEELINGS = [
   'world.urnDrinks',
   // (A yuck's lesson, as a multiple of its upset's punishment: it teaches, but changes no feeling. Thirteenth pass, section 7.)
   'world.yuckLesson',
-  // (Where it goes to sleep by itself, not how much a sleep eases: Rob, 11/20.)
+  // (Where it goes to sleep by itself, not how much a sleep eases.)
   'body.sleepNeedsQuiet', 'body.sleepWindowNear', 'world.candleWakesWithin',
-  // (Disappointment's when and how fast, and how long its frown shows: not how much. Rob, 11/21.)
+  // (Disappointment's when and how fast, and how long its frown shows: not how much.)
   'mind.expectLearns', 'mind.disappointShowSec',
   // (NP: what didn't work drops. A lesson that changes no feeling, like a yuck's: how big, when, how fast forgotten.)
   'mind.unpaidLesson', 'mind.unpaidNeedAbove', 'mind.unpaidGrows', 'mind.unpaidMost', 'mind.unpaidForgetSec', 'mind.unpaidSpread',
-  // (Whether a go counts as exercise: a label for cards, worked out from the effort. Rob, 11/21.)
+  // (Whether a go counts as exercise: a label for cards, worked out from the effort.)
   'body.exerciseAt',
   // (H2a: where a loaf comes out, how fast and from how near the fountain fills the urn, how much the ice box holds.)
   'world.breadOutSide', 'world.fountainFillSec', 'world.fountainFillRange', 'world.iceboxHolds',
   'chem.rewardHalfLifeSec', 'chem.punishmentHalfLifeSec', 'chem.rewardPerDriveDrop', 'chem.punishmentPerDriveRise', 'chem.patRewardFloor', 'chem.scoldPunishmentFloor',
   // (H1: how hot its body and things get, and where and when the cauldron fills the bowl. Temperature changes a feeling
-  // only through how fast it climbs by itself, which the score lists as a modifier, not counted: Rob's table.)
+  // only through how fast it climbs by itself, which the score lists as a modifier, not counted: the table.)
   'heat.roomAir', 'heat.bodyPerSec', 'heat.bodyFullGap', 'heat.perEffort', 'heat.foodWarms', 'heat.foodHalfLifeSec', 'heat.hotSoup', 'heat.coldSoup',
   'heat.torchHeat', 'heat.torchRange', 'heat.cauldronHeat', 'heat.cauldronRange', 'heat.candleHeat', 'heat.candleRange', 'heat.bedHeat', 'heat.bedRange',
   'heat.lightsWithin', 'heat.fillRange', 'heat.fillSec', 'heat.feelRamp',

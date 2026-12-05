@@ -1,4 +1,4 @@
-// C3a: reading the other's face, measured (11/28). `npm run measure -- faces` (Rob's effect numbers and the harm dial,
+// C3a: reading the other's face, measured (11/28). `npm run measure -- faces` (the tuned effect numbers and the harm dial,
 // as the rest of `measure`). 30 pairs of newborns in the full room for 20 minutes, left alone and with a light touch (a pat
 // every 30 s to the selected one, food held out or the bread box pressed when either is hungry (0.6), the soup refilled
 // 10 s after it empties). For each critter at the end: how many of the other's faces it reads, and how many it reads

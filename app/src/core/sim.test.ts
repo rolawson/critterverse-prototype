@@ -150,7 +150,7 @@ describe('the genome', () => {
     const still = defaultGenome();
     for (const d of DRIVES) still.chem.drives[d].driftPerSec = 0;
     still.chem.drives.hunger.start = 0.2;
-    // (Effort costs no hunger: Rob, 11/21, walking and every action through the body's converter.)
+    // (Effort costs no hunger: walking and every action through the body's converter.)
     still.body.hungerPerEffort = 0;
     // Take away everything that could change hunger: it must then stay exactly where it started.
     const s = createSim(1, still);
@@ -192,7 +192,7 @@ describe('the player', () => {
     expect(s.critters[0].brain.pointed[CLASSES.indexOf('food')]).toBe(0);
   });
 
-  it('draws the pet\'s eye by snapping, and less often by pointing (TP, Rob: a tap is much weaker than a Snap)', () => {
+  it('draws the pet\'s eye by snapping, and less often by pointing (TP: a tap is much weaker than a Snap)', () => {
     const looked = { point: 0, snap: 0 };
     for (const how of ['point', 'snap'] as const)
     for (let seed = 1; seed <= 20; seed++) {

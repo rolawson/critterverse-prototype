@@ -14,7 +14,7 @@ import { setState, upHigh, worldGenome } from '../room.ts';
 import { catchEye } from '../sight.ts';
 
 /**
- * How much the lights that are on widen what every critter sees from the floor (Rob, 11/22: "lit torch, candle and lamp
+ * How much the lights that are on widen what every critter sees from the floor ("lit torch, candle and lamp
  * should also increase the overall visibility of the room"): each light that is on adds its `widens`, as a share of the
  * lived span each way. A light in a critter's paws or out of the room (in the ice box) counts for nothing.
  */
@@ -36,7 +36,7 @@ function givesLight(cls: number): boolean {
 }
 
 /**
- * Light spoils rest and sleep (thirteenth pass, Rob): within any thing's light (the lava lamp while it is on, a lit
+ * Light spoils rest and sleep (thirteenth pass): within any thing's light (the lava lamp while it is on, a lit
  * candle close by: its `senses`), tiredness eases at only that light's share of the rate. (Where two lights overlap, the stronger one
  * counts.) 1 when nothing spoils it.
  */
@@ -88,7 +88,7 @@ export function spoiled(s: SimState, me: Critter, perSec: NonNullable<Affordance
 }
 
 /**
- * The lava lamp is switched on or off (thirteenth pass, Rob), by you or by the critter pushing or hitting it. On, its
+ * The lava lamp is switched on or off (thirteenth pass), by you or by the critter pushing or hitting it. On, its
  * blobs start, which catches the eye (fading); no fun of its own: the fun is in watching it. Off, nothing.
  */
 export function switchLamp(s: SimState, o: WorldObject, by: 'you' | 'it', ev: SimEvent[]): void {
@@ -98,9 +98,9 @@ export function switchLamp(s: SimState, o: WorldObject, by: 'you' | 'it', ev: Si
 }
 
 /**
- * A lit candle (SL, Rob 11/23; until then its whole glow made it drowsy): close to the flame it perks up (tiredness down,
+ * A lit candle (SL; until then its whole glow made it drowsy): close to the flame it perks up (tiredness down,
  * unrewarded, so it isn't drawn to the flame by it); farther out in its glow it soothes: tired, scared and upset ease a
- * little, quietly. (HT: a lit candle lantern's glow is the same, the candle's light rules and Rob's numbers on them.)
+ * little, quietly. (HT: a lit candle lantern's glow is the same, the candle's light rules and the tuned numbers on them.)
  */
 export function tickCandle(s: SimState, me: Critter): void {
   const w = me.genome.world;

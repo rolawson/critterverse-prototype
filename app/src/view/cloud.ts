@@ -5,7 +5,7 @@
 //   lives/<player>/life/<life>     one document per critter life (lives.ts). Counts only. Every player who said yes, each
 //                                  under their own id (an opaque one, from the page's `user` capability): nobody writes
 //                                  over anyone else's, and a new critter never takes an old one's place.
-//   reports/<life>                 the artifact's owner only (Rob's own phone): the teaching report, with its name and words.
+//   reports/<life>                 the artifact's owner only (the owner's own phone): the teaching report, with its name and words.
 //   saves/<browser>, .../parts/<i> the owner only: a copy of each browser's save, in parts under 200 KB. (Until 11/23's fix
 //                                  they shared one slot, `saves/latest`, and wrote over each other.)
 //

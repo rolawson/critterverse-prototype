@@ -1,6 +1,6 @@
 ## Look Pass: the room's things in one soft light (11/22)
 
-Rob, 11/22: "In general the art style seems to be getting more cartoony than before, which I'm not a fan of." Branch `look-objects`. Only the drawing changed (`app/src/view/render/`), so no simulation, save or seed changed, and every measured number is the same. The critter (`puppet.ts`) and the buttons are untouched.
+11/22: "In general the art style seems to be getting more cartoony than before, which I'm not a fan of." Branch `look-objects`. Only the drawing changed (`app/src/view/render/`), so no simulation, save or seed changed, and every measured number is the same. The critter (`puppet.ts`) and the buttons are untouched.
 
 ### What to look at in 5 minutes
 
@@ -18,13 +18,13 @@ Rob, 11/22: "In general the art style seems to be getting more cartoony than bef
 - **Ink outlines on the newest things.** The bread box, the loaf, the basket, the fountain and the plum (and its flies) had dark outlines. The first room's apple, ball and bed had none.
 - **Comic marks.** Stink lines and cartoon flies, snowflake icons for cold, squiggly steam with dark edges, the words "clunk" and "squeak!", and floating music notes.
 - **Near-black lumps.** The cauldron and the torch's cup.
-- **Stripes** on the jack-in-the-box. Stripes mean "in progress" to Rob.
+- **Stripes** on the jack-in-the-box. Stripes mean "in progress" to me.
 
-### Rob's pick
+### My pick
 
-The three finishes, shown on the same redrawn things: A, soft flat; B, two-tone; C, soft light. **Rob picked C, soft light** (11/22): smooth light and shade from the upper left, nearest the concept art.
+The three finishes, shown on the same redrawn things: A, soft flat; B, two-tone; C, soft light. **I picked C, soft light** (11/22): smooth light and shade from the upper left, nearest the concept art.
 
-![The three finishes Rob chose from](../status/pictures/look-pass/directions.webp)
+![The three finishes I chose from](../status/pictures/look-pass/directions.webp)
 
 ### What changed
 
@@ -56,9 +56,9 @@ The three finishes, shown on the same redrawn things: A, soft flat; B, two-tone;
 - **In the browser** on port 5191, at 375 wide and at desktop width: no console errors and no sideways scroll. The lit cauldron, the hot soup and the ripe and overripe plums read at phone size.
 - **The dashboard's pictures** (`status/pictures/pictures.json`) are redrawn.
 
-### Rob's look (11/22): the speaker, the bread and the bread box
+### My look (11/22): the speaker, the bread and the bread box
 
-Rob: "only issues are the speaker, the bread, and the breadbox looking muted. it's tough to see the detail." Those three now have more light and dark between their parts.
+I wrote: "only issues are the speaker, the bread, and the breadbox looking muted. it's tough to see the detail." Those three now have more light and dark between their parts.
 
 - **The loaf** is a deeper golden brown, lit strongly on top with a sheen along the dome and a dark bottom crust. Its scores are pale, opened edges over dark cuts. The bitten face has a crust rim and holes in the crumb.
 - **The bread box** has a front panel set in (lit below, shadowed under the lid), a dark gap under the curved lid, a lit top edge, a brass knob, a brighter lip under the slot and a dark plinth. Its button is still tall and pale when ready, and flat and dark with a loaf out.
@@ -66,9 +66,9 @@ Rob: "only issues are the speaker, the bread, and the breadbox looking muted. it
 
 ![The speaker, the loaf and the bread box: before (top) and after (bottom)](../status/pictures/look-pass/bread-and-speaker-before-after.webp)
 
-Rob, after that: "Looks right" (11/22). Merged into main on 11/22, on top of the phone controls (63afc94); the requirement is P18 (the phone controls took P17).
+Me, after that: "Looks right" (11/22). Merged into main on 11/22, on top of the phone controls (63afc94); the requirement is P18 (the phone controls took P17).
 
-### Not done, or Rob's call
+### Not done, or my call
 
 - **The toolbar's icons** (in `index.html`) are buttons, not things in the room, and keep their old look.
 - **The critter is unchanged.** It has a dark outline and the things now have none. If that jars, the critter's look is a pass of its own (`puppet.ts`).

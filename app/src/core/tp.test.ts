@@ -1,4 +1,4 @@
-// TP (Rob, 11/24): a tap is much weaker than a Snap; both work by distance and never out of its sight; what you carry draws
+// TP: a tap is much weaker than a Snap; both work by distance and never out of its sight; what you carry draws
 // no eye; and two critters don't do the same thing at once or compete for it.
 
 import { describe, expect, it } from 'vitest';

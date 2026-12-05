@@ -1,4 +1,4 @@
-// What didn't work drops (NP; Rob, 11/26: "a habit is learned for the feeling it had at the time").
+// What didn't work drops (NP: "a habit is learned for the feeling it had at the time").
 //
 // The trace (NOTES.md, NP): a nip at the other critter changes no feeling of the one that nips, and a let-down only comes
 // once a try has paid before, so a try that never paid taught nothing at the time. What it did teach came after: the

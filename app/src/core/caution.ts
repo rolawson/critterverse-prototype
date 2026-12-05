@@ -1,4 +1,4 @@
-// Caution (CN; Rob, 11/24: adrenaline and wariness as "a single 'thing', Caution"). A sudden hurt or fright makes it move
+// Caution (CN: adrenaline and wariness as "a single 'thing', Caution"). A sudden hurt or fright makes it move
 // away from what caused it, a bit faster, for a few seconds (the jolt). For a while after, fading, it looks at that thing
 // less, acts on it less, keeps back from it and is slower to climb back to the high place it fell or came down from.
 //
@@ -7,7 +7,7 @@
 // wins over the fade, and so does being asked. It teaches nothing (reinforce, spreadPain and spreadPunishment are as they
 // were), draws no random numbers, and while there is none it changes nothing.
 //
-// The numbers are in the genome (`caution`), all HQ's defaults for Rob to check.
+// The numbers are in the genome (`caution`), all HQ's defaults, to check.
 
 import { LEAVE } from './base.ts';
 import { spokenTo } from './gesture.ts';
@@ -67,7 +67,7 @@ function start(me: Critter, from: Source, strength: number, fear: boolean, pain:
 }
 
 /**
- * A Wag at this thing (WG; Rob, 11/24: "Yes, back away"): it backs off and then keeps away, as after a jolt, with no hurt or
+ * A Wag at this thing (WG: "Yes, back away"): it backs off and then keeps away, as after a jolt, with no hurt or
  * fright in it. By the object, so whatever state the thing is in. It never wears thin: it is you telling it, not a surprise.
  * (Neither sore nor scared: that is how a Caution from a Wag is told from the rest. Shown on the scared bar.)
  */

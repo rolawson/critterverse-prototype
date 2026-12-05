@@ -1,4 +1,4 @@
-// Getting used to things (Rob, 11/21: the mind's one rule; see mind.ts): how used it is to a source, one more repeat, and
+// Getting used to things (the mind's one rule; see mind.ts): how used it is to a source, one more repeat, and
 // forgetting by half every so often.
 
 import { fadePerTick } from './chemistry.ts';

@@ -1,4 +1,4 @@
-// H3 (Rob, 11/22): the basket becomes the ice box, the fountain's water is cold, it sleeps more easily by the fountain,
+// H3: the basket becomes the ice box, the fountain's water is cold, it sleeps more easily by the fountain,
 // the fan bot, and the full room laid out like a house. The plan is research/critters-temperature-time.md, "H3".
 
 import { describe, expect, it } from 'vitest';
@@ -27,7 +27,7 @@ function still(s: SimState): void {
   }
 }
 
-describe('H3: the ice box (the basket and the ice box are one thing: Rob, 11/22)', () => {
+describe('H3: the ice box (the basket and the ice box are one thing)', () => {
   it('is the basket\'s place and class, starts off, holds 3 and refuses a fourth; each thing has its own way out, to the floor beside it', () => {
     const s = full(1);
     const box = thing(s, 'icebox');
@@ -142,7 +142,7 @@ describe('H3: the ice box (the basket and the ice box are one thing: Rob, 11/22)
     expect(ev.some((e) => e.type === 'pressed' && !e.gave)).toBe(true);
   });
 
-  it('with plums kept, the plant still fruits: Rob can collect more fruit', () => {
+  it('with plums kept, the plant still fruits: the player can collect more fruit', () => {
     const s = full(7);
     still(s);
     const plant = thing(s, 'plant');
@@ -171,7 +171,7 @@ describe('H3: the ice box (the basket and the ice box are one thing: Rob, 11/22)
   });
 });
 
-describe('H3: water from the fountain is cold (Rob, 11/22)', () => {
+describe('H3: water from the fountain is cold', () => {
   it('the fountain fills the urn with cold water, tepid about 2 minutes later; the ice box makes it cold again, the lit cauldron hot', () => {
     const s = full(9);
     still(s);
@@ -210,7 +210,7 @@ describe('H3: water from the fountain is cold (Rob, 11/22)', () => {
   });
 });
 
-describe('H3: near the fountain it sleeps more easily (Rob, 11/22: "much like proximity to lamp makes it harder to sleep")', () => {
+describe('H3: near the fountain it sleeps more easily ("much like proximity to lamp makes it harder to sleep")', () => {
   it('within its sound it can go to sleep a little less tired, and the bed is within it', () => {
     const s = full(10);
     const me = s.critters[0];
@@ -266,7 +266,7 @@ describe('H3: near the fountain it sleeps more easily (Rob, 11/22: "much like pr
   });
 });
 
-describe('H3: the fan bot (Rob\'s TE11)', () => {
+describe('H3: the fan bot (TE11)', () => {
   it('hangs in the air, out of reach; dragged, it stays in the air; its button goes off, on, flying, off', () => {
     const s = full(13);
     const fan = thing(s, 'fan');
@@ -350,7 +350,7 @@ describe('H3: the fan bot (Rob\'s TE11)', () => {
   });
 });
 
-describe('H3: the room laid out like a house (Rob, 11/22)', () => {
+describe('H3: the room laid out like a house', () => {
   it('left to right: the bedroom, the lounge, the hearth and the play area, with the shelves, the wall and the air holding what belongs there', () => {
     const s = full(17);
     const x = (k: string): number => thing(s, k).x;

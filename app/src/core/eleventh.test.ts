@@ -1,4 +1,4 @@
-// Eleventh pass (11/20, Rob): a floating platform (climb, descend, falls), soup, a doll that squeaks, candle light,
+// Eleventh pass: a floating platform (climb, descend, falls), soup, a doll that squeaks, candle light,
 // and how much each thing catches the pet's eye.
 
 import { describe, expect, it } from 'vitest';

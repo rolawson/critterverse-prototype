@@ -115,7 +115,7 @@ function start(): void {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
 
-  // HH (Rob, 11/28: "I dont think this world will fully replace the Room for quite some time. Both need to be
+  // HH ("I dont think this world will fully replace the Room for quite some time. Both need to be
   // available on main."): the page opens on the world used last here (the Room or the Hearth, each with its own save),
   // and a brand-new player on the Room. `?room=roam` or `?room=hearth` opens that one.
   const forcedRoom = new URLSearchParams(location.search).get('room');
@@ -138,7 +138,7 @@ function start(): void {
   // Soft light (DESIGN.md, "The room's things"): smooth light and shade from the upper left, nothing harsh.
   // (Warm, like a room with the sun in it: a golden sun, and the shade filled from a peach floor, not a grey one.)
   // (HH: outdoors, the mock-up's day: a pale sky, the shade filled from warm earth, a high sun from the upper left.)
-  // (HH, Rob 11/28: "the world is a bit dark, esp in the hearth area": more sky light, and the shade under the tree's
+  // (HH: "the world is a bit dark, esp in the hearth area": more sky light, and the shade under the tree's
   // crown and the deck lighter, so the courtyard under them reads in the open; the sun's own strength and way are kept.)
   const hemi = hearthRoom ? new HemisphereLight('#eaf4ff', '#d6c08e', 1.75) : new HemisphereLight('#fff4e2', '#e8b890', 1.6);
   scene.add(hemi);
@@ -267,7 +267,7 @@ function start(): void {
   // are in other rooms, and a critter can't be moved between rooms yet; both are left as they are.)
   // (HH: the Hearth has its own too, and a fresh pair the first time.)
   const ROOM_NAME = hearthRoom ? 'hearth' : 'roam';
-  // (HH, 11/28: the Hearth grew from 180 by 120 to 252 by 168 after Rob's first play, so the first build's save, at the
+  // (HH, 11/28: the Hearth grew from 180 by 120 to 252 by 168 after the first play-test, so the first build's save, at the
   // old spots, is left behind and the bigger Hearth starts with a new pair.)
   const ROOM_SAVE = hearthRoom ? 'critters.3d.hearth2.save' : 'critters.3d.roam.save';
   const read = (key: string): string | null => {
@@ -301,7 +301,7 @@ function start(): void {
     fresh.send({ type: 'add' });
     return fresh;
   };
-  // The same game as the flat page: Rob's own effect numbers and the harm dial (effects.json), and over that this
+  // The same game as the flat page: the tuned effect numbers and the harm dial (effects.json), and over that this
   // browser's own dial if the flat game set one here. Without them the room ran the rules' raw numbers, with every
   // fright and every hunger landing in full, and critters died sooner here than there (found 11/27).
   setEffectOverrides(effectNumbers as Record<string, number>);
@@ -405,7 +405,7 @@ function start(): void {
         // (The bread box pressed with a loaf already out: it clunks, and its shape jolts.)
         if (e.type === 'pressed' && !e.gave) clunk.at = performance.now() / 1000;
         // (A tap on a thing the selected critter can't see from where it is does no pointing. A crossed-out eye over the
-        // thing said so, and is switched off: Rob, 11/27, "a strange crossed out eye icon that appears over some objects.
+        // thing said so, and is switched off: "a strange crossed out eye icon that appears over some objects.
         // Odd." To come back, in a form that explains itself, when the buttons and bars are redone.)
         if (SHOW_UNSEEN && e.type === 'unseen' && (typeof e.who !== 'number' || e.who === f.state.selected)) unseen = { kind: e.kind, until: performance.now() + 2500 };
       }
@@ -441,7 +441,7 @@ function start(): void {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
   // (HH: a little steeper over the courtyard, as the mock-up's view of it, so the deck shows under the crown.)
   const TILT = hearthRoom ? 0.62 : (30 * Math.PI) / 180;
-  // (HH, Rob 11/28: "I'm not sure how to rotate the camera". Over the Hearth a drag on open ground turns the view round
+  // (HH: "I'm not sure how to rotate the camera". Over the Hearth a drag on open ground turns the view round
   // the courtyard and tilts it, as the mock-up's page does; two fingers, a right-drag or a shift-drag slide it.)
   /** How far the Hearth's view tilts: from nearly level (under the deck) to nearly straight down, as the mock-up's. */
   const TILT_LOW = 0.2;
@@ -674,7 +674,7 @@ function start(): void {
   const stay = (): void => {
     if (open) open.until = performance.now() + BADGE_MS;
   };
-  // What is in the ice box, and what can be pulled off the plant: a button each, over the thing (Rob, 11/27: "the ice box
+  // What is in the ice box, and what can be pulled off the plant: a button each, over the thing ("the ice box
   // doesnt have the button that allows me to take the soup bowl out, so it's stuck there forever").
   const items = makeItemButtons(taps, (c) => client.send(c), stay);
   const thingOpen = (): SimState['objects'][number] | undefined => (open?.kind === 'thing' ? latest?.objects.find((o) => o.id === open!.id) : undefined);
@@ -746,7 +746,7 @@ function start(): void {
     return hit ? { hit, score: best } : null;
   }
 
-  // Dragging (E2; redone 11/27 from Rob's notes: the torch "can be taken across the floor along the wall ... but not
+  // Dragging (E2; redone from play notes: the torch "can be taken across the floor along the wall ... but not
   // back up the wall", and putting things on platforms "is awkward and very approximate"). Press on a thing and move,
   // and it is in your hand. On every move the place it would land is worked out, and it is drawn there with a mark
   // under it: on the top of a shelf or the platform, or on a wall spot (the torch alone), when the line through where it
@@ -846,7 +846,7 @@ function start(): void {
     const { from, way } = ray;
     let land: Land | null = null;
     // Up on something first, if it can go up: the one nearest the camera along the line, if the line meets two.
-    // (HH, Rob 11/28: "when I pick up the bed, I can't put it back down on the upper floor". Each surface by its own
+    // (HH: "when I pick up the bed, I can't put it back down on the upper floor". Each surface by its own
     // rule, the rules' own: the bedroom deck takes what the high floor takes, the bed too; a shelf, the platform or a
     // post what a platform takes.)
     const onPlatform = o.kind !== 'platform' && canGoUp(o.kind);
@@ -917,7 +917,7 @@ function start(): void {
       // (HH: inside the fence and off the ramp.)
       const { x, z } = room.floorSpot(fx, fz);
       land = { x, z, onto: null, y: 0, wall: false, draw: { x, y: HOVER, z }, fed: null, inBox: false };
-      // (HH, Rob 11/28: "when I take the cauldron off the fire, I can't put it back on". Held over the fire ring or near
+      // (HH: "when I take the cauldron off the fire, I can't put it back on". Held over the fire ring or near
       // it, the cauldron goes back on the fire, in its middle. The rules have to let it stand inside the ring: see
       // putOnFloor in core/room.ts.)
       if (room.hearth && o.kind === 'cauldron' && apartFrom({ x: COURT.cx, z: COURT.cz }, pxToRoom(fx * 50), room.roomZ(fz)) <= COURT.fire + CAULDRON_SNAP) {
@@ -1042,7 +1042,7 @@ function start(): void {
     }
   }
 
-  // Moving the room's pieces and the floating platform (Rob, 11/27: "mobile platforms move on just one axis ... perhaps
+  // Moving the room's pieces and the floating platform ("mobile platforms move on just one axis ... perhaps
   // should have an action button that allows it to be relocated, rather than the immediate drag"). A tap on one opens
   // its Move button; pressing that lifts it, and the next drag anywhere on the picture moves it both ways over the floor,
   // by as much as the finger moves. Lifting the finger sets it down; a tap without a drag lets it be.
@@ -1191,7 +1191,7 @@ function start(): void {
       put(right, r, y);
     }
   };
-  // GF step C (Rob 11/29, note 4: "my instinct is to hover over things while holding it"): the can, with pours left, held
+  // GF step C (note 4: "my instinct is to hover over things while holding it"): the can, with pours left, held
   // still over a plant, a critter, a fire or the fishbowl for `POUR_HOLD_MS`, tips and pours there: one `water` each
   // stop. Moved on more than `STILL_PX` and stopped again, it can pour again. Let go, it just sets down.
   const POUR_HOLD_MS = 500;
@@ -1383,7 +1383,7 @@ function start(): void {
   const fitTyping = (): void => {
     const vv = window.visualViewport;
     // (Only where a keyboard comes up over the page: a touch screen. A narrow window on a Mac has none, and kept its
-    // picture short for nothing: Rob, 11/27.)
+    // picture short for nothing.)
     const on = document.activeElement === sayBox && narrow.matches && touchScreen.matches;
     document.body.classList.toggle('typing', on);
     const left = on && vv && vv.height < window.innerHeight - 120 ? vv.height - el('talk').offsetHeight - 6 : 0;
@@ -1466,7 +1466,7 @@ function start(): void {
   };
   const SCRIBBLE = '<svg viewBox="0 -18 64 38" width="64" height="38" aria-hidden="true"><path d="M3 16l6-16M19 16l6-22M35 16l6-16M51 16l6-22" fill="none" stroke="#fffdf8" stroke-width="7" stroke-linecap="round"/><path d="M3 16l6-16M19 16l6-22M35 16l6-16M51 16l6-22" fill="none" stroke="#3a2a22" stroke-width="3.4" stroke-linecap="round"/></svg>';
   const blind = piece('mark unseen', iconSvg('unseen', 30));
-  // A second critter (HH, Rob 11/28: "my second critter disapepared from 3D hearth test. need a second"): the flat game's
+  // A second critter (HH: "my second critter disapepared from 3D hearth test. need a second"): the flat game's
   // "+ Critter" (view/main.ts), here a picture. A newborn that knows no words takes the dead one's place (core/pair.ts).
   const addCritter = el<HTMLButtonElement>('addcritter');
   addCritter.addEventListener('click', () => {
@@ -1553,7 +1553,7 @@ function start(): void {
     if (rowPat.disabled !== none) rowPat.disabled = rowScold.disabled = none;
   }
 
-  // The wheel (HH, Rob 11/28): a pinch on a trackpad (a wheel with ctrlKey) zooms; a two-finger swipe slides the view over
+  // The wheel (HH): a pinch on a trackpad (a wheel with ctrlKey) zooms; a two-finger swipe slides the view over
   // the ground the way the picture moves under the fingers, as in a map; a plain mouse wheel (whole lines, or big whole
   // steps straight up and down) zooms. Once a sideways swipe is seen, it is a trackpad for a second after.
   let trackpadAt = -Infinity;
@@ -1600,11 +1600,11 @@ function start(): void {
     if (latest) client.send({ type: 'night', on: !latest.night });
   });
 
-  // The keys (HH, Rob 11/28: "perhaps I wanted the arrows to move forward, back, left, and right, like a vehicle"): ↑
+  // The keys (HH: "perhaps I wanted the arrows to move forward, back, left, and right, like a vehicle"): ↑
   // goes forward over the ground the way the camera faces, ↓ back; ← → turn the view round the point it looks at, about
   // a quarter turn a second while held; with Shift they slide sideways instead. Each eases in and out. Moving is the same
   // share of the picture a second however far in it is zoomed.
-  // W A S D are a pad of their own for what the arrows don't do (HH, Rob 11/28: "can you also make WASD a separate
+  // W A S D are a pad of their own for what the arrows don't do (HH: "can you also make WASD a separate
   // arrowpad for rotating etc? that would help a lot", then "the WASD pad should handle whatever the regular arrow pad
   // does not already handle"): A and D slide the view sideways across the screen, as Shift with ← → does; W tilts it
   // toward looking straight down, S toward level (the Hearth's one-finger drag tilt, as far as TILT_LOW and TILT_HIGH;
@@ -1635,7 +1635,7 @@ function start(): void {
     if (((AHEAD[e.code] || PAD_SLIDE[e.code] || PAD_TILT[e.code]) && mode === 'room') || SIDE[e.code]) {
       keysDown.add(e.code);
       e.preventDefault();
-      // (Rob, 11/28: "up and down buttons still dont propel forward/back like driving". A press starts at full speed, so a
+      // ("up and down buttons still dont propel forward/back like driving". A press starts at full speed, so a
       // quick tap moves a little instead of nothing; held, it keeps going.)
       if (!e.repeat) {
         if (AHEAD[e.code]) gliding.ahead = AHEAD[e.code];
@@ -1698,7 +1698,7 @@ function start(): void {
       return;
     }
     // (Driving in: going forward also closes in, so what is ahead comes toward you, up to `DRIVE_ZOOM`, and from there it
-    // only moves on; backing up widens out again, as far as the whole place. Rob, 11/28: "propel forward/back like driving".)
+    // only moves on; backing up widens out again, as far as the whole place: "propel forward/back like driving".)
     if (gliding.ahead > 0 && zoom < DRIVE_ZOOM) zoom = Math.min(DRIVE_ZOOM, zoom * Math.exp(DOLLY * gliding.ahead * dt));
     else if (gliding.ahead < 0 && zoom > ZOOM_OUT) zoom = Math.max(ZOOM_OUT, zoom * Math.exp(DOLLY * gliding.ahead * dt));
     const step = GLIDE * (camera.right - camera.left) * dt;

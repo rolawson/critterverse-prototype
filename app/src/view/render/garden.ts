@@ -276,7 +276,7 @@ function star(ctx: CanvasRenderingContext2D, x: number, y: number, k: number): v
 }
 
 /**
- * Two things that go together glimmer (thirteenth pass, Rob): a ring of four-pointed stars that twinkle over each of them
+ * Two things that go together glimmer (thirteenth pass): a ring of four-pointed stars that twinkle over each of them
  * for a moment (and over the window, for the plant put under one). Told by the star shapes, not by a colour. (Look Pass:
  * each star sits in a soft warm halo, so it shows on the pale wall without an outline.)
  */

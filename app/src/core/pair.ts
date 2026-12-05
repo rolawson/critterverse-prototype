@@ -68,7 +68,7 @@ export function sawPatted(s: SimState, me: Critter, other: Critter, ev: SimEvent
 }
 
 /**
- * How much of its loneliness's own build-up lands this tick (EM, Rob 11/27: "if critters are interacting with each other,
+ * How much of its loneliness's own build-up lands this tick (EM: "if critters are interacting with each other,
  * loneliness should not be rising at all"). Close to the other critter, liked or not, none of it does: 0 at the game's own
  * setting, 1 when it isn't close or alone. `Company|buildUpCancelled` is the share that is cancelled (1 the game's own,
  * 0 means company doesn't slow it). sim.ts hands it to `tickChemistry`, which skips that much of the build-up, so the

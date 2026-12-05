@@ -1,6 +1,6 @@
 ## The health loop (third pass, 11/19)
 
-Rob's decision then: a neglected pet can get **ill, but it recovers**. Nothing dies. _(Replaced in the twelfth pass, Rob 11/20: a feeling at its worst for 3 minutes kills it. See "Twelfth pass".)_
+My decision then: a neglected pet can get **ill, but it recovers**. Nothing dies. _(Replaced in the twelfth pass, 11/20: a feeling at its worst for 3 minutes kills it. See "Twelfth pass".)_
 
 **What it is, in plain words**
 - The pet has a health level. It falls while the pet stays very hungry or very tired, and climbs back once both are properly dealt with.

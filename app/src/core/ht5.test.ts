@@ -1,4 +1,4 @@
-// HT, slice 5 (Rob, 11/29; research/ht-gp-gw-night.md, "Night"): the night switch, the starflies, and a starfly in a jar.
+// HT, slice 5: the night switch, the starflies, and a starfly in a jar.
 
 import { describe, expect, it } from 'vitest';
 import { createSim } from './sim.ts';

@@ -1,6 +1,6 @@
 ## CN: Caution (11/24, merged into main 11/24)
 
-Rob, 11/24: critters act more on what scares them and loop on the ladder. "Adrenaline + Wariness perhaps can be a single 'thing', Caution. When active, represent symbolically in the sore/scared feeling bars."
+11/24: critters act more on what scares them and loop on the ladder. "Adrenaline + Wariness perhaps can be a single 'thing', Caution. When active, represent symbolically in the sore/scared feeling bars."
 
 **What it does** (`caution.ts`; numbers in `genome.ts`, `caution`; it changes no feeling and no learning, and uses no random numbers while off):
 
@@ -10,10 +10,10 @@ Rob, 11/24: critters act more on what scares them and loop on the ladder. "Adren
 - **Then to 20 s in all, wary, fading:** it looks at it less, acts on it less, keeps back, and is less likely to climb back up.
 - **Climbing down** from the shelf or platform starts the wary part only. It doesn't wear thin with use. Shown on the scared bar.
 - **Ends early:** a need at 0.7 or more that the thing eases wins; a pat ends it; the thing leaving the room ends it. Being asked by word beats it. Repeats wear thin, by the mind's own rule.
-- **The mark** (`view/cautionmark.ts`): Rob's yield sign with "!", ink only. Solid in the jolt, outlined while wary. On the small bars, the long bars and the popover, for the feeling that rose. Read aloud: "cautious, 12 seconds left". Nothing drains.
+- **The mark** (`view/cautionmark.ts`): My yield sign with "!", ink only. Solid in the jolt, outlined while wary. On the small bars, the long bars and the popover, for the feeling that rose. Read aloud: "cautious, 12 seconds left". Nothing drains.
 - **Saves:** still version 20. `pet.caution` and its helpers are filled in on load (off) and checked; an older build can't read a save made since.
 
-**Measured** (full room, harm dial 75%, Rob's effect numbers, same seeds; before is FL with main dad897a in). The ladder and same-thing rows ran on the final code; the rest on the first CN commit, which plays the same (the 300 alone, rerun on the final code, came out identical). The dashboard's 30 newborns show 9 dead alone at 20 minutes (3 before): 30 is few, and the 300 say 5.0.
+**Measured** (full room, harm dial 75%, my effect numbers, same seeds; before is FL with main dad897a in). The ladder and same-thing rows ran on the final code; the rest on the first CN commit, which plays the same (the 300 alone, rerun on the final code, came out identical). The dashboard's 30 newborns show 9 dead alone at 20 minutes (3 before): 30 is few, and the 300 say 5.0.
 
 | | before | CN |
 |---|---|---|
@@ -32,9 +32,9 @@ Rob, 11/24: critters act more on what scares them and loop on the ladder. "Adren
 
 Time with it on: 6.8% alone (the jolt 1.3%), 9.8% in a pair, 14.1% beside a candle kept lit (HQ's line was about 15%). Starts in 10 minutes alone: 2.6 (climb-down from the shelf 1.1, doll 0.7, jack 0.6, climb-down from the platform 0.2, fall 0.1).
 
-**It is stronger than HQ's aim.** The aim was no more than chance (17%); it comes to about 1%. `look` and `act` soften it. Left as is for Rob's look.
+**It is stronger than HQ's aim.** The aim was no more than chance (17%); it comes to about 1%. `look` and `act` soften it. Left as is for me to look at.
 
-**For Rob to call:**
+**For me to call:**
 
 - **A Snap, a tap and a scolding raise neither scared nor sore today** (a scolding raises upset), so none of them starts it. Nothing was built for Snap. (A Wag starts it since WG.)
 - **Small hurts don't start it:** most are about 0.08. Alone, sore starts it only at a fall or a lit flame. `painJolt` is the number.

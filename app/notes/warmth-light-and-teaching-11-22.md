@@ -1,6 +1,6 @@
 ## Warmth, light and teaching (11/22)
 
-Built on branch `warmth-light-teaching` from Rob's play notes of 11/22 (the second pass in his order for the day). Merged into main 11/22 (see "After landing" below: the torch finding was the check's, and the drawings), on top of the phone controls and the Look Pass. Commits `c9efac2` (the build) and `fb8e3df` (tests and fixes), then main merged in (`ac623d2`, no conflicts: main had only the plan). Save version 18.
+Built on branch `warmth-light-teaching` from my play notes of 11/22 (the second pass in my order for the day). Merged into main 11/22 (see "After landing" below: the torch finding was the check's, and the drawings), on top of the phone controls and the Look Pass. Commits `c9efac2` (the build) and `fb8e3df` (tests and fixes), then main merged in (`ac623d2`, no conflicts: main had only the plan). Save version 18.
 
 ### Try it (about 5 minutes)
 
@@ -27,7 +27,7 @@ Built on branch `warmth-light-teaching` from Rob's play notes of 11/22 (the seco
 
 `npm run measure -- wl` is new (six sections; `-- wl cold` and so on runs one). Main is `b8551b4`. 30 newborns unless marked.
 
-| What | Main | This pass | Rob's target |
+| What | Main | This pass | My target |
 |---|---|---|---|
 | Back from 0.2 into the band: under the lit torch on its wall spot | | **80 s** | about 2 minutes |
 | ... asleep on the bed | | **92 s** (awake by it, 132 s) | about 2 minutes |
@@ -74,8 +74,8 @@ Port 5191, `?seed=7`, desktop and 375 px. The cauldron hot (steam), cooling (emb
 
 ### Shaky
 
-- **The torch teaching result above** is Rob's call: keep it (a lit torch is the most striking thing in the room), or make a lit torch catch the eye less.
-- **`cloud.ts` has never written to a real database.** It is tested with no database (it does nothing) and for its parts and reports. The first real run is on the phone page, after Rob's go to publish it with the `db` capability.
+- **The torch teaching result above** is my call: keep it (a lit torch is the most striking thing in the room), or make a lit torch catch the eye less.
+- **`cloud.ts` has never written to a real database.** It is tested with no database (it does nothing) and for its parts and reports. The first real run is on the phone page, after my go to publish it with the `db` capability.
 - The pair's 52 → 57 deaths are not explained.
 
 ### After landing (11/22)

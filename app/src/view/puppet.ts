@@ -28,7 +28,7 @@ import type { BlushShape, EarShape, LookGenes, PadShape, Pattern, TailShape, Top
 export { BLUSH_SHAPES, DEFAULT_LOOK, EAR_SHAPES, PAD_SHAPES, PATTERNS, TAIL_SHAPES, TOP_SHAPES, completeLook };
 export type { BlushShape, EarShape, LookGenes, PadShape, Pattern, TailShape, TopShape };
 
-// LATER parts (Rob, 11/21): drawn by this module, never rolled, and not in `LookGenes`, so the game's genome does not
+// LATER parts: drawn by this module, never rolled, and not in `LookGenes`, so the game's genome does not
 // take them in C1b. Fins and wings are for swimming and flying critters; leaves and sprouts for critters with elements.
 export const LATER_EAR_SHAPES = ['leaf', 'fin'] as const;
 export const LATER_TAIL_SHAPES = ['leaf'] as const;

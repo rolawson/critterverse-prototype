@@ -1,4 +1,4 @@
-// TP (Rob, 11/24): what your gestures on a thing do to the critter you are tuned to. A tap is a glance's worth, a Snap is
+// TP: what your gestures on a thing do to the critter you are tuned to. A tap is a glance's worth, a Snap is
 // "come", and both work by how far the critter is from the thing and how far it sees now. Neither works out of its sight,
 // or while its eyes are shut. Carrying a thing draws no eye at all, unless you also speak of it (or snapped it first).
 

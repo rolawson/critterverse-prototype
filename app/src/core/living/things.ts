@@ -1,6 +1,6 @@
 // The Garden's things (GA): the watering can filling by the fountain or the rain barrel, the can or the urn put down by
 // planted spots watering them (PL3), a picked flower put down by an empty pot standing in it, and food (or a shuffle bug)
-// falling into the fishbowl (GB, Rob: "any food dropped on the fish tank").
+// falling into the fishbowl (GB: "any food dropped on the fish tank").
 
 import type { SimEvent, SimState, WorldObject } from '../types.ts';
 import { FLOOR } from '../world.ts';
@@ -67,7 +67,7 @@ export function tickGardenThings(s: SimState, ev: SimEvent[] = []): void {
     const down = putDown(s, o);
     if (!down || !plantedNear(s, o.x, o.z ?? 0)) continue;
     // (GF step C, note 4: let go by you, the can just sets down; you pour by `water`, the page's hold to pour. A critter
-    // has no hold to pour: put down full by planted spots, it pours one of its pours there, as it watered before (Rob's
+    // has no hold to pour: put down full by planted spots, it pours one of its pours there, as it watered before (the
     // rule, 11/28: a critter can do what your buttons do, if it can reach; core/your-actions.ts `water`).)
     if (o.kind === 'can') {
       if (typeof down.by === 'number') pourCan(s, o, o.x, o.z ?? 0, down.by, ev);

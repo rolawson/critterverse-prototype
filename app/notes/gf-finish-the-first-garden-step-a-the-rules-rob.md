@@ -1,4 +1,4 @@
-## GF: finish the first Garden, step A, the rules (Rob, 11/29: "Ok, do step A and B")
+## GF: finish the first Garden, step A, the rules (11/29: "Ok, do step A and B")
 
 The rules half of research/gf-garden-finish.md step A (sections 1, 3, 4, 5, 7, 10, and section 8's reach data), built by one Opus critter-builder on `claude/gf-garden-finish`. The page half (src/view3d, src/mock3d, src/view) is another builder's. Tests: `core/gf.test.ts`. The old-save fixture `core/fixtures/hearth-before-gf.json.gz` was made with main at 81a61f1.
 
@@ -9,7 +9,7 @@ The rules half of research/gf-garden-finish.md step A (sections 1, 3, 4, 5, 7, 1
   - It curls up when it's too late to run (a critter coming at it within 10), or when it is poked, swatted, patted (`patBug`), picked up (`hold`), moved (`move`) or carried by a critter. Bugs are in `GRABBABLE` now, but not allowed in the ice box.
   - As a rock it is still. Its `state` is `'rock'` and `life.rock = {at, peek, until}`. Its moving catches no eye (`sight.ts`). Bitten, it gives upset `world.toyBite` and isn't eaten (classes.ts, by its state).
   - After 8 s it peeks out. With nothing within 16 it runs; otherwise it peeks again each second, up to 30 s, then runs and can't curl up again for 5 s (`life.again`). Held, it stays a rock; put down, it waits 1.5 s and runs.
-- **Food kinds** (`FOOD_OF`, `eatsThing` in `living/kinds.ts`): fruit, greens, grains, meat, sweets, drinks, as in Rob's table.
+- **Food kinds** (`FOOD_OF`, `eatsThing` in `living/kinds.ts`): fruit, greens, grains, meat, sweets, drinks, as in my table.
   - Each animal's `eats` is a list of kinds. One rule for every animal: never its own kind.
   - The shuffle bug eats fruit, greens and grains. New for it: a pulled leaf, the plant's picked flower, a picked dayflower (greens).
   - The goldfish eats fruit, greens, grains and meat. Nothing new for it: its kinds cover exactly its old list.
@@ -50,7 +50,7 @@ The rules half of research/gf-garden-finish.md step A (sections 1, 3, 4, 5, 7, 1
   - A critter's height on the ramp that already matches the ramp is kept as saved, so a save loads back exactly. A float rounding had shown up in HH6.
 - **Events** for the page: `poured`, `gate`, `bowlMoved`. Each fire put out also sends `fire`, lit false.
 
-### Defaults for Rob to check
+### Defaults for me to check
 
 - A swat or a poke still hurts a bug (as before), and now curls it up too.
 - The rock starts once a critter coming at the bug is within 10. After the 30 s cap the bug runs and can't curl up again for 5 s. That window is the only time a critter can catch one.

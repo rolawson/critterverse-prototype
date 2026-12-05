@@ -6,7 +6,7 @@
 // has (`SHOW_FEELING_ABOVE`), else content.
 //
 // Reading the other. "Critters should not read other critters' minds" (MC7): a critter knows how the other feels only
-// from its face and what it says, and it learns what a face means from its own feelings (MC11, Rob 11/28: "faces are
+// from its face and what it says, and it learns what a face means from its own feelings (MC11: "faces are
 // learned, not known"). It learns by lift (HQ, 11/28), so the feeling it has most often doesn't swamp every face. While it
 // is awake and the other is in sight and within hearing (`social.hearRange`):
 //
@@ -20,7 +20,7 @@
 //   so the counts stay consistent with the totals.
 // - Only a face that shows a feeling (`showsFeeling`) is counted or read: asleep, hot, cold and feverish are seen as what
 //   they are (HQ, 11/28).
-// - Born reading (Rob, 11/28): the faces in `faces.innate` (scared and sore) and their low states are read as their own
+// - Born reading: the faces in `faces.innate` (scared and sore) and their low states are read as their own
 //   feeling from birth. They are never counted, never fade and are never learned over.
 // - Every count halves every `faces.fadeHalfLifeSec`.
 // - It reads F as X when n(F) ≥ `faces.minSeen`, n(F,X) ≥ `faces.minBoth`, and the lift, (n(F,X)/n(F)) / (n(*,X)/n(*)),
@@ -123,7 +123,7 @@ export function showsFeeling(face: Face): boolean {
 }
 
 /**
- * The feeling it is born reading this face as (Rob, 11/28), or -1: a face in `faces.innate` reads as its own feeling, and
+ * The feeling it is born reading this face as, or -1: a face in `faces.innate` reads as its own feeling, and
  * that feeling's low state as the same.
  */
 export function innateReading(me: Critter, face: Face): number {

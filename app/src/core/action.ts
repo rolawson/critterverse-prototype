@@ -97,8 +97,8 @@ export function canDo(s: SimState, me: Critter, v: number): boolean {
     // shelf, unless the ladder stands there; then it climbs the ladder to it.)
     return false;
   }
-  // (By itself it only goes to sleep somewhere dark and quiet; told "sleep", anywhere. Rob, 11/20.)
-  // (Nor that hungry, unless told: Rob, 11/21.)
+  // (By itself it only goes to sleep somewhere dark and quiet; told "sleep", anywhere.)
+  // (Nor that hungry, unless told.)
   // (H3: a little less tired where the fountain lulls it.)
   if (verb === 'sleep') {
     // (HH: to sleep up on the deck it walks up the ramp first: the spot is where it will sleep, not the ramp's foot.)
@@ -250,7 +250,7 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
     // (SL: and its upset, by the fountain.)
     applyDriveChanges(s, me, lullCalm(s, me), 1 / TICK_HZ, 'slept by the fountain', ev);
     if (sleeping?.drifts) applyDrifts(me, sleeping.drifts);
-    // (A hungry pet wakes up: Rob, 11/21.)
+    // (A hungry pet wakes up.)
     if (s.tick >= pet.wakeAt || tooHungryToSleep(me)) wakeUp(s, me, ev, 'itself');
     return;
   }
@@ -301,7 +301,7 @@ export function tickAction(s: SimState, me: Critter, ev: SimEvent[]): void {
   if (aff) {
     // Slow, steady effects (resting) trickle in every tick for as long as the action lasts. (A rest in a light is spoiled.)
     // (They wear thin too, by how used it was to this when the go began: once its effect has landed, the count includes
-    // this go, so one less. Rob, 11/21.)
+    // this go, so one less.)
     const perSec = felt(me.genome, aff.drivesPerSec, usedTo(me, sourceOf(verb, obj ? CLASSES[obj.cls] : null, aff)) - (pet.effectDone ? 1 : 0));
     if (perSec) applyDriveChanges(s, me, verb === 'rest' ? spoiled(s, me, perSec) : perSec, 1 / TICK_HZ, aff.note, ev, aff.floors);
     if (aff.drifts) applyDrifts(me, aff.drifts);

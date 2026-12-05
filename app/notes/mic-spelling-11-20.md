@@ -1,6 +1,6 @@
 ## Mic spelling (11/20)
 
-Rob: the mic spells pet words differently each time ("beddy" as "betty", "beddie", "baddie"), so each spelling became its own word. View layer only (`soundalike.ts`, `voice.ts`, the `onSaid` handler); nothing in `core` changed.
+I wrote: the mic spells pet words differently each time ("beddy" as "betty", "beddie", "baddie"), so each spelling became its own word. View layer only (`soundalike.ts`, `voice.ts`, the `onSaid` handler); nothing in `core` changed.
 
 - **Matches every word the pet has met**, not only known ones. Before, a word still being taught ("beddy") wasn't a target, so "betty" and "beddie" each became a half-learned word. With two met words on one sound key, the known one wins, then the most heard; a tie changes nothing.
 - **`soundKey` folds two more things**: a t between vowels is a d, count kept ("betty", "bettie", "beddie" are "beddy"); and the ending "-a/-ah/-uh/-er/-ar" is one ending, for words of 4+ letters with a stem of 3+ letters and a vowel ("sleeper", "sleepah" are "sleepa"). Doubled letters, vowels, b/p and "-ee" stay apart (a prototype that folded them turned "body" into "potty" and "buddy" into "beddy").
@@ -8,7 +8,7 @@ Rob: the mic spells pet words differently each time ("beddy" as "betty", "beddie
 - Typed input is never corrected. The log line "The mic wrote X. Taken as Y." is kept.
 - Checked with a stand-in recogniser (taught "beddy", fed "betty" with "beddie" as an alternative: log said Taken as "beddy", no second word). No real voice.
 
-### Mic spelling, second go (11/20, after Rob's testing)
+### Mic spelling, second go (11/20, after my testing)
 
 - **Long words**: a heard word of 7+ letters that is a letter or two off (1 per 5 letters) exactly one met word, with the same first three letters, is taken as that word ("honeycrest" is "honeycrisp"). Short words are never stretched, and two close matches change nothing.
 - **Half a phrase**: if the whole utterance isn't a met word by itself and is the start or end of exactly one met phrase ("wake" or "up" for "wake up"), or another guess is a met phrase, the phrase is used. A met "wake" of its own is left alone.

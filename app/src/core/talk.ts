@@ -1,4 +1,4 @@
-// Critters talking to each other (C2, 11/22: MC4 and MC5; Rob: "the big bet").
+// Critters talking to each other (C2, 11/22: MC4 and MC5: "the big bet").
 //
 // What one critter says, the other hears, if it is awake and within `social.hearRange`. Two kinds of saying:
 //
@@ -7,7 +7,7 @@
 //   at, the word for the action if both are doing it, and, looking at the speaker, the speaker's name for itself. Each
 //   word only as that kind of word (the shared look singles the thing out, as your tap does), at `social.hearShare` of
 //   the rate your words teach, and nothing to answer, since nobody pats.
-// - Telling (MC5): it says something to the other, with its own words, the way Rob does. "no candle" when the other heads
+// - Telling (MC5): it says something to the other, with its own words, the way the player does. "no candle" when the other heads
 //   for a thing that hurt it (the lit candle), and the other's name when it is lonely and they are apart. If the other knows
 //   every word, it takes it as it would from you: "no candle" lands as your "no candle" does, and its name calls it over to
 //   the one who said it. If not, it learns from it as chatter about what it is looking at.
@@ -15,7 +15,7 @@
 // Following what it was told within `social.followSec` raises its affinity for the teller (MC3, `followedOther`); a "no"
 // from the other lowers it, as a swat does (`scoldedByOther`).
 //
-// Teaching (C3c, MC6; Rob, 11/28): the urge to teach is a number of its own (`social.urge`), 0 to `social.urgeCap` (the
+// Teaching (C3c, MC6): the urge to teach is a number of its own (`social.urge`), 0 to `social.urgeCap` (the
 // middle), not one of the seven feelings: it never kills, has no low state and moves no feeling. It builds while both are
 // awake and close, and when it is up and the other is looking at a thing it has a word for, it says that word to the other
 // (a third kind of telling, after the two above). The other learns it as above. If the other then says the word, or heads

@@ -1,5 +1,5 @@
 // C2's measured checks (11/22): learning by hearing the other, "no candle" from one critter to the other, calling the other
-// over, and Rob's teaching time with a second critter. Run: node scripts/c2.ts
+// over, and the player's teaching time with a second critter. Run: node scripts/c2.ts
 import { defaultGenome, type Genome } from '../src/core/genome.ts';
 import { meaningName, meaningOf } from '../src/core/language.ts';
 import { closeTo, rememberHurt } from '../src/core/others.ts';
@@ -35,7 +35,7 @@ const copyWord = (from: Critter, to: Critter, text: string, as?: { kind: 'noun' 
 };
 
 if (ARG !== 'calls') {
-// ---- 1. Rob's teaching time, alone and with a second critter -----------------------------------------------------------
+// ---- 1. The player's teaching time, alone and with a second critter -----------------------------------------------------------
 {
   const alone: number[] = [];
   const two: number[] = [];
@@ -49,7 +49,7 @@ if (ARG !== 'calls') {
     const r2 = teachNoun(b, 'ball', 'ball');
     if (r2.learned) two.push(r2.seconds);
   }
-  console.log(`1. Rob teaches "ball": alone ${alone.length}/${N} median ${med(alone)} s; with a second critter ${two.length}/${N} median ${med(two)} s`);
+  console.log(`1. The player teaches "ball": alone ${alone.length}/${N} median ${med(alone)} s; with a second critter ${two.length}/${N} median ${med(two)} s`);
 }
 
 // ---- 2. Learning by hearing: the first knows "ball" and "push"; the newcomer hears it, 20 minutes, no commands ----------

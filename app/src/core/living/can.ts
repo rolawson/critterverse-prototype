@@ -1,11 +1,11 @@
 // The watering can poured (GF, research/gf-garden-finish.md section 7): let go full, its water lands on whatever is
 // there. The plants near it are watered (PL3), as before, and the Hearth's houseplant too (GF: as the urn waters it,
 // `s.plant.wateredUntil`; the `poured` event's `watered` names what took water); a critter it is poured on is cooled, by about as much as a
-// cold drink of the fountain's water cools it (heat.ts `foodHeat`), and (GH, Rob 11/29) calmed: its fear and upset eased as a pat eases them (`pourCalm`); a lit torch, a lit candle or the cauldron's fire is
-// put out (the cauldron's itself since GF, Rob 11/29: "the fire can be doused by water or air"; the torch that lit it is
+// cold drink of the fountain's water cools it (heat.ts `foodHeat`), and (GH) calmed: its fear and upset eased as a pat eases them (`pourCalm`); a lit torch, a lit candle or the cauldron's fire is
+// put out (the cauldron's itself since GF: "the fire can be doused by water or air"; the torch that lit it is
 // left alone, fire.ts). None of those, it runs out onto the
-// ground: a puddle the page draws. GF step C (Rob 11/29, note 4: "my instinct is to hover over things while holding
-// it"): a full can holds six pours (GF, Rob 11/29: "double the water can's capacity"; it was three) (`GARDEN_THINGS.can.pours`), one each `water`, and is empty after the last; poured at
+// ground: a puddle the page draws. GF step C (note 4: "my instinct is to hover over things while holding
+// it"): a full can holds six pours (GF: "double the water can's capacity"; it was three) (`GARDEN_THINGS.can.pours`), one each `water`, and is empty after the last; poured at
 // the fishbowl it tops it up, as the bowl's button does. Let go, it no longer pours (living/things.ts): the page holds it
 // still over a thing to pour. Numbers: kinds.ts `GARDEN_THINGS.can`, `WETNESS`, `BOWL`.
 
@@ -46,8 +46,8 @@ export function usePour(s: SimState, can: WorldObject): void {
 }
 
 /**
- * What a pour on a critter eases (GH, Rob 11/29): its fear and its upset, by as much as one pat eases each
- * (`chem.patFearRelief`, `chem.patUpsetRelief`), or Rob's numbers (`Watering can|poured on it|<feeling>|nearby`).
+ * What a pour on a critter eases (GH): its fear and its upset, by as much as one pat eases each
+ * (`chem.patFearRelief`, `chem.patUpsetRelief`), or the tuned numbers (`Watering can|poured on it|<feeling>|nearby`).
  */
 export function pourCalm(g: Genome): DriveChanges {
   return nearbyChanges('pouredOn', { fear: -g.chem.patFearRelief, distress: -g.chem.patUpsetRelief });
@@ -71,7 +71,7 @@ export function pourCan(s: SimState, can: WorldObject, x: number, z: number, by:
   for (const c of s.critters) {
     if (c.pet.dead || apartFrom(c.pet, x, z) > within) continue;
     warmBy(c, foodHeat(c.genome, fountainWaterTemp(c.genome)));
-    // (GH, Rob 11/29: "pouring water on critter should decrease scared and upset": a feeling eased, as a pat eases them.)
+    // (GH: "pouring water on critter should decrease scared and upset": a feeling eased, as a pat eases them.)
     applyDriveChanges(s, c, pourCalm(c.genome), 1, POURED_ON, ev);
     cooled.push(c.id);
   }
@@ -86,7 +86,7 @@ export function pourCan(s: SimState, can: WorldObject, x: number, z: number, by:
     if (!o.present || o.state !== 'lit' || apartFrom(o, x, z) > within) continue;
     // (HT: and a lit candle lantern.)
     if (o.kind === 'torch' || o.kind === 'candle' || o.kind === 'lantern') douse(o);
-    // (GF, Rob 11/29: the cauldron's own fire, doused; a lit torch still close doesn't light it again until it goes and
+    // (GF: the cauldron's own fire, doused; a lit torch still close doesn't light it again until it goes and
     // comes back, fire.ts.)
     else if (o.kind === 'cauldron' && !doused.includes(o.id)) {
       putOutCauldron(s, o, 'doused', ev);

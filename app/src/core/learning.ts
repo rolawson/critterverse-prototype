@@ -28,7 +28,7 @@ export function tickFading(s: SimState, me: Critter): void {
   if (!isGuessing(s, me) && !gettingUp) scale(me.brain.heardNoun, fadePerTick(g.heardHalfLifeSec));
   if (!gettingUp) scale(me.brain.heardVerb, fadePerTick(g.heardHalfLifeSec));
   scale(me.brain.tried, fadePerTick(me.genome.lang.triedHalfLifeSec));
-  // What it got used to is forgotten, by half every so often, whatever it does meanwhile (Rob, 11/21: one rule).
+  // What it got used to is forgotten, by half every so often, whatever it does meanwhile (one rule).
   forgetUsed(me);
   // A thing you hold up in its sight stays shown for as long as you hold it there.
   const held = s.youHold >= 0 ? s.objects.find((o) => o.id === s.youHold && o.present) : undefined;

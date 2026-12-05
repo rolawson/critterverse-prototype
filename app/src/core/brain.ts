@@ -155,7 +155,7 @@ export function petStateActive(s: SimState, me: Critter, state: string): boolean
   if (state === 'at edge') return atEdge(s, me);
   if (state === 'on floating platform') return me.pet.perch >= 0;
   if (state === 'on high shelf') return me.pet.perch === HIGH_SHELF || me.pet.perch === LADDER;
-  // (GF step C, Rob 11/29: "hungry critters should obviously try eating when presented with an unfamiliar object".)
+  // (GF step C: "hungry critters should obviously try eating when presented with an unfamiliar object".)
   if (state === 'hungry by a new thing') return hungryByNew(s, me);
   return false;
 }

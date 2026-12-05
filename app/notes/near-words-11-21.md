@@ -1,6 +1,6 @@
 ## Near-words (11/21)
 
-The critter's half of the mic fix (Rob, 11/20: "bad" heard for "bed" when it has met both). The slim version of `NEXT-PASS.md` "the critter hears a near-word as a word it knows". Core only (`language.ts`); the mic fixer `soundalike.ts` is untouched.
+The critter's half of the mic fix (11/20: "bad" heard for "bed" when it has met both). The slim version of `NEXT-PASS.md` "the critter hears a near-word as a word it knows". Core only (`language.ts`); the mic fixer `soundalike.ts` is untouched.
 
 - **When:** a word it doesn't know (never met, or met but not known) is one sound off exactly one word it does know. One sound off (`oneSoundOff`): one vowel swapped, same length ("bad"/"bed"; "baddie"/"beddy" once a trailing "-ie" counts as "-y"), or one letter more or less when the longer word has 7+ letters ("bedtimes"/"bedtime"). Single words only, no phrases.
 - **It guesses:** it says "bed?" and acts on "bed" at half strength (`genome.lang.nearStrength`, 0.5, scales what the word calls the brain for). The heard word is not learned, and "bed" is not taught anything by the guess.

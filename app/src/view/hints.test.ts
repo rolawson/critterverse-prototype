@@ -15,7 +15,7 @@ describe('SC: hints as pictures', () => {
     expect(h.seq.filter((i) => 'pic' in i).length).toBeGreaterThan(0);
   });
 
-  // (Rob, 11/23: "I cant tell what the words below the textbox are. theyre not tappable.")
+  // ("I cant tell what the words below the textbox are. theyre not tappable.")
   it('shows no row of words when all is well, and only buttons say words', () => {
     const s = createSim(5, undefined, 'full');
     const base = inspect(s, s.critters[0]);

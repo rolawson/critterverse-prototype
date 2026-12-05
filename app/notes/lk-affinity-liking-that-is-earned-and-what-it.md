@@ -1,6 +1,6 @@
-## LK: affinity, liking that is earned, and what it does (Rob, 11/28: "Build all of these parts. Use Opus only")
+## LK: affinity, liking that is earned, and what it does (11/28: "Build all of these parts. Use Opus only")
 
-Rob, 11/25: they follow each other endlessly whatever their liking; one that likes the other talks about almost nothing else; one that dislikes the other should leave, push or hit it in a foul mood; jealous? should company tire them? Built in one pass on `claude/lk-affinity` (cut from NP). Code: `core/affinity.ts` (new: company wearing thin, side by side, the other's moving getting familiar, walking away, jealousy, bodies apart), `pair.ts` (`tickSocial` calls it; `buildUpShare` wears thin; a shove), `chemistry.ts` (upset follows sore and scared), `caution.ts` (`walkAway`), `action.ts` (`canDo`: push only upset, swat or nip only very upset, not when tired of it), `things/affordance.ts` (a push at one it dislikes is a shove), `sight.ts` (the other's moving wears thin; tired of it, it draws the eye less), `effects.ts` (a let-down's one note), `sim.ts` (`tickJealous`). Measure: `node scripts/lk.ts [pairs] [minutes] [full,roam]` (new; `LK_SET="social.takenDrop=0.1"` tries other numbers, `LK_FIRST=31` other seeds). Tests: `core/lk.test.ts` (23).
+11/25: they follow each other endlessly whatever their liking; one that likes the other talks about almost nothing else; one that dislikes the other should leave, push or hit it in a foul mood; jealous? should company tire them? Built in one pass on `claude/lk-affinity` (cut from NP). Code: `core/affinity.ts` (new: company wearing thin, side by side, the other's moving getting familiar, walking away, jealousy, bodies apart), `pair.ts` (`tickSocial` calls it; `buildUpShare` wears thin; a shove), `chemistry.ts` (upset follows sore and scared), `caution.ts` (`walkAway`), `action.ts` (`canDo`: push only upset, swat or nip only very upset, not when tired of it), `things/affordance.ts` (a push at one it dislikes is a shove), `sight.ts` (the other's moving wears thin; tired of it, it draws the eye less), `effects.ts` (a let-down's one note), `sim.ts` (`tickJealous`). Measure: `node scripts/lk.ts [pairs] [minutes] [full,roam]` (new; `LK_SET="social.takenDrop=0.1"` tries other numbers, `LK_FIRST=31` other seeds). Tests: `core/lk.test.ts` (23).
 
 ### What it does now
 
@@ -13,7 +13,7 @@ Rob, 11/25: they follow each other endlessly whatever their liking; one that lik
 
 Saves: still version 20. `social.company` and `social.sawMoving` are optional (missing: none) and checked on load. A saved critter still on `closePerSec` 0.003 or `disappointUpset` 0 takes today's (`RETUNED_LK`); missing numbers come from the default genome.
 
-| Number (`genome.ts`) | Default (HQ's, for Rob to check) |
+| Number (`genome.ts`) | Default (HQ's, for me to check) |
 |---|---|
 | `social.closePerSec`: liking a second close by | 0.0007 (was 0.003) |
 | `social.comeRise`: coming to it, of what is left | 0.02 |
@@ -36,7 +36,7 @@ Saves: still version 20. `social.company` and `social.sawMoving` are optional (m
 
 None of these has a dashboard key (none of their neighbours in `social` has one; `Company|buildUpCancelled` still scales what company cancels). `chem.upsetWithHurt` is a modifier row in `balance.ts` (listed, not counted); the let-down's note is mapped in `uses.ts`.
 
-### Measured (`node scripts/lk.ts`, pairs left alone 20 minutes, Rob's numbers, 75% dial; 120 pairs a room, seeds 1 to 120, before = this branch at c37be77)
+### Measured (`node scripts/lk.ts`, pairs left alone 20 minutes, my numbers, 75% dial; 120 pairs a room, seeds 1 to 120, before = this branch at c37be77)
 
 "Together" is within 30 steps; "overlap" is middles nearer than 12 (two critter footprints); "chance" is one critter against where the other was half the run later. Liking is the mean of the two.
 
@@ -56,7 +56,7 @@ Seeds 1 to 30 alone (the brief's size): liking at the end, pair quartiles 0.72 /
 
 `npm run measure -- balance` (one critter alone, flat): left alone 1 of 30 died (0 on this branch), of hunger; a light touch 0. Over 90 newborns (`node scripts/np.ts rates 90 20 full`): 3 of 90 before, 3 of 90 after, and 3 of 90 with parts 5's numbers off, so the one is the spread of 30. `-- balance roam`: 0 of 30 (2 on this branch); `-- balance roam pair`: 2 of 30 (0 on this branch), of hunger; over 240 roaming pairs above, 14 against 10.
 
-**Short of the aims, for Rob:**
+**Short of the aims, for me:**
 
 - **A liked pair is together less than half the time** (43% flat, 38% roaming; 51% and 46% before). Company wearing thin and the moving getting familiar take it there. `likedLasts` 5 and `moveWears` 0.1 gave the same (38% to 42%), with more liked pairs.
 - **Only a pair under 0.1 is together less than chance** (22% against 25%, 17% against 18%; few minutes). A pair under 0.3, now most of them, is as near as before (30%, 22%). Walking away when under 0.3 (tried first) did keep them apart (17% against 22%), but then no pair ever came to like the other and 8 to 10 of 60 died: they start at 0.1, so all were "disliked" from birth.

@@ -1,6 +1,6 @@
-## HT, slice 5: the rules for the night switch, the starflies and a starfly in a jar (Rob, 11/29)
+## HT, slice 5: the rules for the night switch, the starflies and a starfly in a jar (11/29)
 
-The rules half of slice 5 of `research/ht-gp-gw-night.md` ("Night", and Rob's notes: "the day/night cycle and effect on critters stays out for now. just the toggle and object effects"; "starflies are sometimes out during the day. they like water (fountain)"). One Opus critter-builder on `claude/ht-garden-night`; the page half is another builder's. Tests: `core/ht5.test.ts` (13).
+The rules half of slice 5 of `research/ht-gp-gw-night.md` ("Night", and my notes: "the day/night cycle and effect on critters stays out for now. just the toggle and object effects"; "starflies are sometimes out during the day. they like water (fountain)"). One Opus critter-builder on `claude/ht-garden-night`; the page half is another builder's. Tests: `core/ht5.test.ts` (13).
 
 ### What was built
 - **The night switch** (`core/night.ts` `setNight`; command `{ type: 'night', on }`, `commands.ts`). It sets `SimState.night`, saved with the world as before. Yours alone, like the harm dial: `your-actions.ts` lists it as yours ("not a thing in the world, so no critter presses it"). It changes no critter's feelings or sleep (test). What reads it, all through `growsNow`/`nightNow` (`things/fruit.ts`): most plants' phases stall, the datulip grows and opens (`crops.ts`), the bees and the warb fly home to sleep (their urgent `night` instinct), the dayflower's `byDay` upset stops (`things/affordance.ts` already asked `growsNow`), the plants' spot cache asks again at once, the starflies come out and glow, and a starfly stays in a jar only at night.

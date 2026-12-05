@@ -1,4 +1,4 @@
-// Praise and scold words (pass 15, Rob, 11/20 and 11/21: they are its words for its two cries; any word works). A word
+// Praise and scold words (pass 15: they are its words for its two cries; any word works). A word
 // said straight after a cry, a few times, becomes its word for it with no pat. Heard later it brings back a little of the
 // feeling and answers a word on its mind like Pat or Scold, wearing off if never backed. "no" with a thing aims at the
 // thing. Untaught, a spoken "no" is just a word.
@@ -196,7 +196,7 @@ describe('"no" and a thing', () => {
   });
 });
 
-describe('a spoken "no" it was never taught (Rob\'s open call; the plan\'s default)', () => {
+describe('a spoken "no" it was never taught (an open design call; the plan\'s default)', () => {
   it('is an ordinary word: no punishment, no answer, and it is learned like any word', () => {
     const s = createSim(15, noDeath(defaultGenome()), 'full');
     run(s, ticks(10));

@@ -1,4 +1,4 @@
-// The rows the dashboard's edit mode can change: every effect balance.ts lists that is one number of an affordance Rob can change, one row
+// The rows the dashboard's edit mode can change: every effect balance.ts lists that is one number of an affordance edit mode can change, one row
 // each, with the keys the dashboard's "The things" tab carries. Also what the save endpoint accepts. (Not loaded by the game.)
 
 import { SCORED_KINDS, feelingEffects } from './balance.ts';
@@ -109,7 +109,7 @@ export function actionEffectKeys(): Map<string, number> {
 }
 
 /**
- * The numbers of what a thing gives off that Rob can set: a light's range and rest share, a sound's keep-awake distance, a heat's strength and reach. One row
+ * The numbers of what a thing gives off that edit mode can set: a light's range and rest share, a sound's keep-awake distance, a heat's strength and reach. One row
  * for each thing that has it (every state of it shares the number), with the game's own number. Walked from `senses`, not listed.
  */
 export function senseRows(): { key: string; given: number }[] {
@@ -147,7 +147,7 @@ export function senseRows(): { key: string; given: number }[] {
   return [...out].map(([key, given]) => ({ key, given }));
 }
 
-/** How hot things are (overrides.ts): one row per temperature Rob can set. */
+/** How hot things are (overrides.ts): one row per temperature edit mode can set. */
 export function tempRows(): { key: string; given: number }[] {
   const g = defaultGenome();
   return TEMP_NAMES.map((n) => ({ key: tempKey(n), given: n === 'fever' ? 0.5 + g.sick.fever.warmShare * 0.5 : g.heat[n] }));
@@ -169,7 +169,7 @@ export interface NumberRow {
 }
 
 /**
- * EM (Rob, 11/27): the numbers that sat in the genome, as the page edits them. The other critter's company (its two actions as
+ * EM: the numbers that sat in the genome, as the page edits them. The other critter's company (its two actions as
  * the class has them, what the nuzzled one feels, a stranger's fear, how much of the loneliness build-up close by is cancelled);
  * how fast each feeling builds up by itself; and the death clock. The rows of what you do (a pat, a scolding, your voice) come
  * with `effectRows`: they are rows of balance.ts.

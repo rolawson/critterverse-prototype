@@ -202,7 +202,7 @@ export function badgeSpot(s: SimState, o: SimState['objects'][number], x: number
 export const badgeScale = { k: 1 };
 
 /**
- * The Pat, Scold, Snap and Wag buttons are a drawing each, no word (WB, Rob, 11/24), about as big as a speech bubble (Rob,
+ * The Pat, Scold, Snap and Wag buttons are a drawing each, no word (WB), about as big as a speech bubble (
  * 11/23: they were far bigger than the other writing). A tap counts a little outside them, so they are still a finger's size.
  */
 const PILL_H = 36;
@@ -246,7 +246,7 @@ export function patBadgeSpot(me: Critter, petPx: number): { pat: Pill; scold: Pi
 const THING_HALF: Partial<Record<string, number>> = { bed: 78, trampoline: 78, platform: 100, fountain: 62, cauldron: 48, breadbox: 46, icebox: 46, plant: 40, soup: 38 };
 
 /**
- * Snap ("come to this") and Wag ("stay off this") for a thing you tapped (TU, Rob: on the thing, with Pat and Scold staying
+ * Snap ("come to this") and Wag ("stay off this") for a thing you tapped (TU: on the thing, with Pat and Scold staying
  * on the critter): Snap on its left, Wag on its right, low, clear of its picture and its own button. Near an edge of the
  * window both go on the open side, Snap over Wag, as Pat and Scold do.
  */
@@ -309,7 +309,7 @@ export function drawPill(ctx: CanvasRenderingContext2D, p: Pill, which: 'pat' | 
 
 /**
  * Is this point on the button that is showing (the thing you tapped: `open`)? Returns the thing's id. Since the twelfth
- * pass a thing's button shows only after you tap the thing (Rob, 11/20); the thing's body is for pointing at it.
+ * pass a thing's button shows only after you tap the thing; the thing's body is for pointing at it.
  */
 export function controlAt(s: SimState, px: number, py: number, open: number | null | undefined): number | null {
   if (open === null || open === undefined) return null;
@@ -346,7 +346,7 @@ const ITEM_GAP = 50;
 const ITEM_UP = 92;
 
 /**
- * (H3, Rob 11/22: "Ice box has a ui button for each thing.") Where the buttons for what is in the ice box sit: a row
+ * (H3: "Ice box has a ui button for each thing.") Where the buttons for what is in the ice box sit: a row
  * above it, one for each thing, first put in on the left. Shown with its switch, after you tap it.
  */
 export function iceboxItemSpots(s: SimState, box: SimState['objects'][number], x: number): { x: number; y: number; id: number }[] {

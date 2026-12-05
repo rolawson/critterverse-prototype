@@ -1,4 +1,4 @@
-// LK: affinity, liking that is earned, and what it does. Run from app/ (Rob's effect numbers and the harm dial, as
+// LK: affinity, liking that is earned, and what it does. Run from app/ (the tuned effect numbers and the harm dial, as
 // `npm run measure` does):
 //   node scripts/lk.ts [seeds] [minutes] [full,roam]
 // Pairs left alone, in the flat room and the roaming room: how often they are together and how often their bodies
@@ -167,5 +167,5 @@ function measure(room: RoomName): void {
   console.log(`  died ${died} of ${2 * SEEDS}${died ? ` (${Object.entries(diedOf).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`);
 }
 
-console.log(`LK: ${SEEDS} pairs, ${MINUTES} minutes, left alone; Rob's effect numbers and the harm dial.`);
+console.log(`LK: ${SEEDS} pairs, ${MINUTES} minutes, left alone; the tuned effect numbers and the harm dial.`);
 for (const room of ROOMS) measure(room);

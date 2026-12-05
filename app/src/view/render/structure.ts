@@ -1,4 +1,4 @@
-// The room's structure (R1): the stoop, the ladder, the low and the high shelf, and the empty wall spots. Rob can drag the
+// The room's structure (R1): the stoop, the ladder, the low and the high shelf, and the empty wall spots. The player can drag the
 // first four. Each is told apart by its shape and where it stands, never by colour alone: a step on the floor, rails with
 // rungs, a board on brackets low down or high up, and a bracket with an empty ring on the wall.
 

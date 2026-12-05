@@ -1,4 +1,4 @@
-// SL (Rob, 11/23): what helps it sleep. The doll, the fountain and the candle's outer glow ease more than tiredness; the
+// SL: what helps it sleep. The doll, the fountain and the candle's outer glow ease more than tiredness; the
 // candle keeps it awake only close by; and a nap is as short as it needs.
 
 import { describe, expect, it } from 'vitest';

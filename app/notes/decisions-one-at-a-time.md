@@ -28,7 +28,7 @@
 - **Speech:** "word?" while unsure, "word!" when learned, then verb-plus-noun phrases when it starts an action it has words for.
 - **A forget button** (the × by each word). It's a debugger's tool, not a game mechanic.
 
-Added after Rob's first play:
+Added after my first play:
 - **A pat is an answer.** For ten seconds after a word it isn't sure of, a pat means "yes, that" and a scold means "no, not that". This is the change that made teaching fast, and it is how you train a dog.
 - **It guesses out loud.** A new word with nothing pointed at makes it try each action once, least-likely last, saying "sleep?" as it goes. It never just stands there while guessing. It gives up after 20 seconds.
 - **An ignored guess is a quiet no.** Without this, saying a word at random moments slowly taught it the wrong thing: it would guess whatever it had been doing, and hearing the word again made that stick.

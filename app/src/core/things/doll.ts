@@ -21,7 +21,7 @@ export function dollBeside(s: SimState, me: Critter): boolean {
 
 /**
  * The doll squeaks: the player squeezed it, or the pet pushed or hit it. GF step B: a loud sound (core/loud.ts,
- * `LOUDS.squeak`), heard as far as its reach and fading with distance (Rob: "affect all critters near it, to varying
+ * `LOUDS.squeak`), heard as far as its reach and fading with distance ("affect all critters near it, to varying
  * degrees based on distance"). Very close, it frightens it, less each time (it gets used to it), and wakes a sleeper;
  * nearer, it eases loneliness and upset more, perks it up more and catches its eye more. From the first squeak it hears,
  * the doll is a comfort to cuddle and hold. Out of reach, it hears nothing.
@@ -32,7 +32,7 @@ export function squeak(s: SimState, me: Critter, ev: SimEvent[], by: 'you' | 'it
   const doll = s.objects.find((o) => o.kind === 'doll' && o.present);
   if (!doll || !loudNearness(s, me, doll, LOUDS.squeak)) return;
   const full = nearbyChanges('squeak', { fear: w.squeakFright, loneliness: -w.squeakComfort, tiredness: -w.squeakWakes, distress: -w.squeakCalm }) ?? {};
-  // Squeezed by the player, the noise is about the doll, not about whatever the pet was doing (Rob, 11/20): it startles
+  // Squeezed by the player, the noise is about the doll, not about whatever the pet was doing: it startles
   // and turns to look at the doll, and what it was doing stops counting as the cause. Its own push or hit is
   // different: that fright follows what it did, like the jack's.
   if (by === 'you') startle(s, me, ev, doll);

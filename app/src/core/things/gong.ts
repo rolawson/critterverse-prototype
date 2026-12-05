@@ -1,4 +1,4 @@
-// The gong (GF step B, research/ht-hearth-toys.md "The gong"; Rob, 11/28: "a loud thing that draws critters' attention,
+// The gong (GF step B: "a loud thing that draws critters' attention,
 // like any other loud thing"). A thing in the Hearth, heavy: the Move button moves it (`moveGong`, onto clear floor),
 // not your hand. Rung by its button, or by a critter hitting it (world.ts 'gong': a little fun for it), it makes one
 // loud sound (core/loud.ts, `LOUDS.gong`): every critter in reach hears it by the shared rule, the one hitting it very

@@ -98,7 +98,7 @@ describe('the look lab (L1)', () => {
     expect(completeLook({ earShape: 'pointed' }).earShape).toBe('pointed');
   });
 
-  it('keeps plants and fins out of the game set (Rob, 11/21)', () => {
+  it('keeps plants and fins out of the game set', () => {
     const banned = /petal|leaf|flower|sprout|grass|fin|wing|crest/;
     for (const name of [...EAR_SHAPES, ...TAIL_SHAPES, ...TOP_SHAPES]) expect(name).not.toMatch(banned);
     expect(EAR_SHAPES).toHaveLength(4);

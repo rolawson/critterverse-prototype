@@ -1,6 +1,6 @@
 ## Eighth pass: eating by hand, naming by tap, one input box (11/19)
 
-What Rob said after playing the seventh build:
+What I said after playing the seventh build:
 1. "Say, Mic and Name it should be merged."
 2. "He won't eat! And I have no way of getting it to eat if it doesn't know a word for eat. I can say the word for the fruit all day long and it won't eat it. Its eat score on the fruit is extremely low, consistently."
 3. "I can't figure out how to get it to learn its name."
@@ -11,7 +11,7 @@ I tested each suspect on 30 pets before changing anything.
 
 | Suspect | What I measured | Verdict |
 |---|---|---|
-| An old saved pet. One born before the 5th pass has no urge to eat when hungry, and the page reloads the saved pet. | Such a pet, left alone 5 minutes: 8 of 30 ever ate. Its eat score on the food stays low whatever its hunger. A pet born today: first meal at 49 s, 28 of 30. | **The cause that fits everything he said.** I could not look at his actual save (reading the browser's storage was refused, rightly), so this is the likely cause, not a proven one. |
+| An old saved pet. One born before the 5th pass has no urge to eat when hungry, and the page reloads the saved pet. | Such a pet, left alone 5 minutes: 8 of 30 ever ate. Its eat score on the food stays low whatever its hunger. A pet born today: first meal at 49 s, 28 of 30. | **The cause that fits everything I said.** My actual save could not be read (reading the browser's storage was refused, rightly), so this is the likely cause, not a proven one. |
 | Biting the ball and bed ("yuck") teaches it that eating is bad. | Eat-on-food score in minutes 0 to 5: the same with and without the wrong bites (both climb, 0.16 against 0.21 by minute 5). Eat weights at 5 min the same to two decimals. | Ruled out |
 | Saying the food's name only turns its head. | True by design, but a new pet at hunger 0.7 told "apple" ate it within 20 s in 28 of 30. | Not the cause for a new pet |
 | Chrome hears "eat" as "it". | Can't measure without a voice. If it hears the same wrong word every time the pet just learns "it"; if it varies, the pet learns two words. | Possible; now visible (below) |
@@ -26,7 +26,7 @@ One more thing I found while testing the fix: a pet that starved for minutes (an
   - The bite is the player's doing, so it counts as "this is what we're doing", like pointing: a word said over it is about eating, never about how lonely or bored the pet is, and a pat on it counts from the first moment (the late-pat rule doesn't apply).
   - The hint for a hungry pet with no word for eating now says: "Drag the food to it and it will eat from your hand. While it chews, say eat and press Pat."
 - **Old saves are upgraded, and the page says so.** On load, a pet saved by an earlier build that was born without the urge to eat when hungry is given that one instinct (nothing else; an instinct it has keeps its own weight). A red notice stays at the top until closed: "This pet was born before pets knew to eat by themselves, so it may never have fed itself. It has that urge now. If it still won't eat, drag the food to it, or press New pet for a fresh one." The upgraded pet is saved, so the notice shows once.
-- **Its name, by tapping.** A pet with no name takes the first tapped word as its name, whatever it is feeling. Once it has a name, tapping works as in the 7th pass (a feeling if it has one, otherwise a name). Under the 7th pass, a hungry or lonely unnamed pet that was tapped took the word as the feeling, 30 of 30, which is almost certainly what happened to Rob: a pet that won't eat is always hungry.
+- **Its name, by tapping.** A pet with no name takes the first tapped word as its name, whatever it is feeling. Once it has a name, tapping works as in the 7th pass (a feeling if it has one, otherwise a name). Under the 7th pass, a hungry or lonely unnamed pet that was tapped took the word as the feeling, 30 of 30, which is almost certainly what happened to me: a pet that won't eat is always hungry.
 - **The first hint now teaches the name:** "It knows no words yet. Give it a name: tap the pet, say a name (type it and press Enter, or use the mic), then press Pat." Then a thing, then an action.
 - **One input.** One text box; Enter sends; the mic is an icon inside the box (tap it on, tap it off, red while listening). What the mic hears appears in the box in grey italics as you speak and stays a moment after it is sent, so a mishearing ("it" for "eat") is visible. The Say and Name it buttons are gone; Pat and Scold stay. At phone width the box is full width with Pat and Scold under it.
 - **Saves** go from version 5 to 6 (one new flag, "eating from your hand"). Old saves load.
@@ -54,7 +54,7 @@ One more thing I found while testing the fix: a pet that starved for minutes (an
 
 ### What still feels off
 
-1. **Rob's own save was not inspected.** The old-save explanation fits everything he said, but it is the likely cause, not a proven one. If his pet still won't eat after reloading this build, the notice will tell him whether it was an old pet.
+1. **My own save was not inspected.** The old-save explanation fits everything I said, but it is the likely cause, not a proven one. If my pet still won't eat after reloading this build, the notice will tell me whether it was an old pet.
 2. **A starved old pet is only partly rescued by the upgrade.** 20 of 30 feed themselves within 3 minutes; the rest need the hand-fed "eat" (30 of 30) and then a word when hungry. New pet is the clean fix.
 3. **Hand-feeding always works.** It never refuses, and a full pet that is fed by hand gets the usual tummy ache. That is honest, but it means you can't use it to show "it's not hungry now".
 4. **Drag only.** "Click the food, then the pet" would clash with clicking the food to name it, so I left it out. There is no keyboard way to feed it.

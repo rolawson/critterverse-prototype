@@ -43,7 +43,7 @@ export const CLASSES = [
   'glowing lamp',
   // C1a: the other critter (at most two in a room, so "the other" is one thing it can look at, come to, nuzzle or swat).
   'critter',
-  // H1: the torch (on a wall spot, or anywhere Rob puts it) and the cauldron, each unlit or lit.
+  // H1: the torch (on a wall spot, or anywhere the player puts it) and the cauldron, each unlit or lit.
   'torch', 'lit torch', 'cauldron', 'lit cauldron',
   // H2a: the bread box (one class whether a loaf is out or not: it can't see inside), the fountain and the ice box. The
   // loaf is 'food' to it, as the apple is, so a word for the apple carries over to the bread.
@@ -175,7 +175,7 @@ export const KINDS = ['food', 'ball', 'bed', 'candle', 'jack', 'doll', 'lamp', '
   // from, the fountain that fills the urn, and the ice box that keeps things out of sight.
   'bread', 'breadbox', 'fountain', 'icebox',
   // H2b (11/21): the plant's fruit, away until the plant drops them (two, then five since H3, so the plant fruits on while
-  // Rob keeps some in the ice box).
+  // the player keeps some in the ice box).
   'fruit',
   // H3 (11/22): the fan bot, in the air.
   'fan',
@@ -305,7 +305,7 @@ export interface WorldObject {
    */
   warmth?: number;
   /**
-   * The cauldron's fire, lit (GF, Rob 11/29: "that fire should go out over time"): the tick it burns out, `cauldronBurnSec`
+   * The cauldron's fire, lit (GF: "that fire should go out over time"): the tick it burns out, `cauldronBurnSec`
    * after it was lit or the lit torch was last near (fire.ts `fireLeft`). Missing while it is out. Only the cauldron has one.
    */
   burnsOutAt?: number;
@@ -322,7 +322,7 @@ export interface WorldObject {
    */
   fellAt?: number;
   /**
-   * HT (Rob, 11/29: "make sure nothing spoils or goes overripe while in the powered ice box or after coming out of it"): a
+   * HT ("make sure nothing spoils or goes overripe while in the powered ice box or after coming out of it"): a
    * food in the ice box, the seconds it has been in it switched on this time (`chill`); taken out, the tick it starts aging
    * again (`graceUntil`), as long after as it was in, up to `ICEBOX_GRACE_MAX_SEC` (things/icebox.ts `agesNow`). Missing:
    * none.
@@ -382,7 +382,7 @@ export interface Life {
   rock?: { at: number; peek: number; until: number };
   again?: number;
   /**
-   * GF step C (Rob, 11/29: "I should be able to easily separate them like ants"): a shuffle bug you carried
+   * GF step C ("I should be able to easily separate them like ants"): a shuffle bug you carried
    * `BUG_KEEP.patchFrom` or more from its mound and put down takes where it landed as its patch. It forages, rests and
    * flees round there, and goes home (slowly) only to carry food back. Missing: its home is the mound (and in old saves).
    */
@@ -466,7 +466,7 @@ export interface PetState {
   /** The tick it last sobbed (lonely and low), or -1. */
   lastSobAt: number;
   /**
-   * How used it is to each source right now (Rob, 11/21: getting used to things, one rule; see mind.ts): one more for
+   * How used it is to each source right now (getting used to things, one rule; see mind.ts): one more for
    * each repeat of what it did to what ("jump bed", "the jack popping", "the doll squeaking", "a glimmer: doll and bed"),
    * forgotten by half every so often. It replaces the squeak's and the jack's own counts (`squeakHabit`, `jackHabit`)
    * and the glimmer's. `squeaksHeard` still counts every squeak ever, for the doll's comfort.
@@ -521,7 +521,7 @@ export interface PetState {
   actedOnThing: { id: number; tick: number };
   /**
    * Its body temperature (H1, TE1): 0 the cold end, 1 the hot end, 0.5 the middle. Inside the comfortable band (the
-   * middle third) it changes nothing; outside it, it speeds or slows how fast each feeling climbs by itself (Rob's table,
+   * middle third) it changes nothing; outside it, it speeds or slows how fast each feeling climbs by itself (the table,
    * `heat` in the genome). It drifts slowly toward the air where it stands, exercise warms it, and so does hot food.
    */
   temp: number;
@@ -536,7 +536,7 @@ export interface PetState {
    */
   feverWarmth: number;
   /**
-   * GF step C (Rob, 11/29: "hungry critters should obviously try eating when presented with an unfamiliar object"): the
+   * GF step C ("hungry critters should obviously try eating when presented with an unfamiliar object"): the
    * kinds it has tried eating, a bite landed, food or not. A kind not here is new to its mouth (brain.ts `newToMouth`).
    * Missing: none yet (and in saves from before, where what it learned to expect of eating a kind counts too).
    */
@@ -569,7 +569,7 @@ export interface PetState {
   /** The plant's slow cure (FD): until this tick every ailment eases a little (a ripe fruit or a flower eaten). -1 when not. */
   plantCureUntil: number;
   /**
-   * What it has come to expect (Rob, 11/21: disappointment; see `mind` in the genome): for each thing it has done
+   * What it has come to expect (disappointment; see `mind` in the genome): for each thing it has done
    * something to ("eat soup", "jump bed"), how much that eased each feeling, by drive, before it got used to it; and for
    * each action on anything ("push (anything)"), the same. Until 11/21 it was the let-down's: for the soup, the water and
    * the flower, each feeling that thing had eased (1).
@@ -607,7 +607,7 @@ export interface WordEntry {
    */
   spelling?: string;
   /**
-   * Where it learned this word (C1b, UI8): the id of the critter it first heard it from, or missing for the player (Rob).
+   * Where it learned this word (C1b, UI8): the id of the critter it first heard it from, or missing for the player.
    * Set since C2, when the other critter's words teach it. Optional, so no save version changes.
    */
   from?: number;
@@ -662,7 +662,7 @@ export interface WordEntry {
   heardAt?: number;
   learnedIn?: { goes: number; sec: number };
   /**
-   * BT (Rob 11/25, its own name): when it was last said with the critter tapped, and whether that time it was said tapped
+   * BT (its own name): when it was last said with the critter tapped, and whether that time it was said tapped
    * again within `lang.renameWithinSec` (you insisting it is its name). Missing in saves from before BT: never.
    */
   tapped?: { at: number; again: boolean };
@@ -848,14 +848,14 @@ export interface SimState {
   rng: number;
   /**
    * The critters in the room (C1a, 11/21): at most two. Everything that belongs to one body and mind is in its record;
-   * the room keeps only what is shared. The first is always there; Rob adds the second.
+   * the room keeps only what is shared. The first is always there; the player adds the second.
    */
   critters: Critter[];
   /** The id of the critter that is selected: a pat or a scolding goes to it (MC9). One is always selected. */
   selected: number;
   objects: WorldObject[];
   /**
-   * The room's structure (R1, since version 15): where the stoop, the ladder and the two shelves are now (Rob can drag
+   * The room's structure (R1, since version 15): where the stoop, the ladder and the two shelves are now (the player can drag
    * them). Missing in a room without (the classic room).
    */
   structure?: Structure;
@@ -983,7 +983,7 @@ export interface LivingHappening {
   by?: 'you' | number;
 }
 
-/** The pairs of things that glimmer when they're together (thirteenth pass, Rob). */
+/** The pairs of things that glimmer when they're together (thirteenth pass). */
 export type GlimmerPair = 'doll and bed' | 'water and plant' | 'plant and window';
 
 /** What the player can do. The view sends these; the core never reads the mouse or keyboard. */
@@ -1040,7 +1040,7 @@ export type Command =
   | { type: 'pull'; id: number }
   /**
    * HT slice 5: the sun-and-moon button. Night (on) or day, in both worlds, saved with the world (`SimState.night`). Yours
-   * alone, like the harm dial: it is not a thing in the world. It changes no critter's feelings or sleep (Rob, 11/29).
+   * alone, like the harm dial: it is not a thing in the world. It changes no critter's feelings or sleep.
    */
   | { type: 'night'; on: boolean }
   /** GA, GB: the Garden's actions, for the page (core/living/actions.ts `gardenCommand`). */
@@ -1138,7 +1138,7 @@ type SimEventOf =
   | { type: 'watered'; tick: number; by: 'it' | 'you' }
   /** Two things that go together glimmered. `paid` is how much it eased boredom (0 when you made the pair). */
   | { type: 'glimmer'; tick: number; pair: GlimmerPair; by: 'it' | 'you'; paid: number }
-  /** An action that paid before paid nothing (Rob, 11/21): how much it expected, and the dip it felt. */
+  /** An action that paid before paid nothing: how much it expected, and the dip it felt. */
   | { type: 'disappointed'; tick: number; verb: VerbName; target: ClassName | null; expected: number; dip: number }
   /** A scolding right after it acted on a word it knew: it isn't sure of the word any more (pass 15). */
   | { type: 'doubt'; tick: number; word: string; shown: string; kind: MeaningKind; name: string; known: boolean }
@@ -1160,7 +1160,7 @@ type SimEventOf =
   /** It fell (R1: from the ladder or the high shelf too, or it hopped down with no ladder there: a small knock). */
   | { type: 'fell'; tick: number; from?: 'platform' | 'ladder' | 'high shelf'; /** It landed on the bed (FL). */ onBed?: true; /** HT: the soft thing it landed on (the bed, the stool): nothing of the fall landed. */ onto?: KindName }
   /**
-   * A fire came or went (H1): the lit torch lit a candle or the cauldron close by, or a fire went out. `why` (GF, Rob
+   * A fire came or went (H1): the lit torch lit a candle or the cauldron close by, or a fire went out. `why` (GF,
    * 11/29), for the cauldron's fire going out: it burnt down, a pour doused it, or the fan's wind blew it out.
    */
   | { type: 'fire'; tick: number; kind: KindName; lit: boolean; why?: 'burnt out' | 'doused' | 'blown out' | 'lifted off' | 'knocked' | 'snuffed' }

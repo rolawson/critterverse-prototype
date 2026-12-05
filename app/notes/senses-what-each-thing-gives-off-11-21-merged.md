@@ -1,6 +1,6 @@
 ## Senses: what each thing gives off (11/21, merged into main 11/21)
 
-Rob, 11/21: "systematize some of these object properties, such as glow, motion, and sound", so it is plain why a thing has the effect it does, and a new thing is easy to add. Before this, light, sound, smell and motion were rules written for one thing each (the candle, the lamp, the jambox, the soup, the flower), in six places.
+11/21: "systematize some of these object properties, such as glow, motion, and sound", so it is plain why a thing has the effect it does, and a new thing is easy to add. Before this, light, sound, smell and motion were rules written for one thing each (the candle, the lamp, the jambox, the soup, the flower), in six places.
 
 ### What was built
 
@@ -25,7 +25,7 @@ Rob, 11/21: "systematize some of these object properties, such as glow, motion, 
 | Soup, full | | | | 0.1 | |
 | Plant, in flower | | | | | 0.08 |
 
-### Two changes Rob approved (11/21), in a second commit
+### Two changes I approved (11/21), in a second commit
 
 - **The lava lamp's blobs count as moving.** On, it now catches the eye 0.45 (0.3 moving + 0.15 glow), the most of anything that stays that way, just above the candle flame (0.3) and a moving thing (0.3).
 - **In sight, not looking: half the comfort.** A thing whose comfort is in looking at it (the plant, the lava lamp) now gives `brain.seenShare` (0.5) of a look's comfort a second while its eyes are on it and it is doing something else (`tickSeen` in `sim.ts`). A proper look still gives all of it. Before, only the "look" action counted, and its eyes were on the plant 6 times as long as it looked. Like the hand's comfort, it is a reward, so it learns where to look (and, a little, whatever it was doing then).
@@ -52,7 +52,7 @@ Rob, 11/21: "systematize some of these object properties, such as glow, motion, 
 
 ### Calls I made
 
-- **The candle's flicker isn't counted as moving**, only as its glow (0.3, as before). Counted as moving too, the candle would be 0.6 and outrank the lamp. Rob's call.
+- **The candle's flicker isn't counted as moving**, only as its glow (0.3, as before). Counted as moving too, the candle would be 0.6 and outrank the lamp. My call.
 - **The playing jambox's sound catches no eye** (0, as before), but the knob is there now.
 - **The hand keeps its own rule**: full comfort while its eyes are on it, whatever it does, and only while lonelier than 0.4.
 - **A window is still a room rule**, not a thing with a light: it keeps it awake nearby, nothing else.

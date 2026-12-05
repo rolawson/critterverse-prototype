@@ -17,7 +17,7 @@ import { deathOf } from './overrides.ts';
  */
 export function tickLow(s: SimState, me: Critter, ev: SimEvent[]): void {
   const g = me.genome.low;
-  // (EM: Rob's own death clock, if he set one, over the genome's: the level, and how long it takes.)
+  // (EM: the tuned death clock, if one is set, over the genome's: the level, and how long it takes.)
   const deathAt = deathOf('deathAt', g.deathAt);
   const deathAfterSec = deathOf('deathAfterSec', g.deathAfterSec);
   const pet = me.pet;

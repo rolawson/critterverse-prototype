@@ -1,6 +1,6 @@
-## Rob's first play (11/19) and what changed
+## My first play (11/19) and what changed
 
-| Rob said | What changed | Status |
+| I said | What changed | Status |
 |---|---|---|
 | Takes too long to teach words | A pat now means "yes, that". One say and one pat teaches a word. The pet also guesses out loud instead of making you wait. | Done |
 | Can't do compound verbs like "wake up" | A run of new words is taken as one word. "lie down", "wake up" and "look at" all work. | Done |

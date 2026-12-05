@@ -1,4 +1,4 @@
-// C3c: critters teaching each other, measured (11/28). `npm run measure -- c3c` (Rob's effect numbers and the harm dial,
+// C3c: critters teaching each other, measured (11/28). `npm run measure -- c3c` (the tuned effect numbers and the harm dial,
 // as the rest of `measure`). The same 30 seeds in the full room: first the player teaches the first critter 4 names of
 // things, alone, before the second comes (so the second hears none of it), the way the other measures teach (tap the
 // thing, wait for it to look, say the word, Pat). Then the second, a newborn, arrives, and the pair is left 20 minutes,
@@ -19,7 +19,7 @@ const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
 const MINUTES = Number(env.C3C_MIN ?? 20);
 const ONLY = env.C3C_ONLY ?? '';
 const HUNGER = DRIVES.indexOf('hunger');
-/** The 4 names the player teaches the first critter: made-up words, as Rob's are. */
+/** The 4 names the player teaches the first critter: made-up words, as a player's are. */
 const WORDS: [ClassName, string][] = [
   ['ball', 'boba'],
   ['doll', 'dimi'],

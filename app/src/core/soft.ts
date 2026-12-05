@@ -1,4 +1,4 @@
-// Soft (HT, Rob 11/29: "big leaf is 'soft'"; research/ht-gp-gw-night.md "Rules that cover many things"). One rule for
+// Soft (HT: "big leaf is 'soft'"). One rule for
 // every soft thing (the bed, the leaf, the stool: core/softs.ts says which, with their own numbers):
 // - a fall onto it doesn't hurt: nothing of the landing lands (no soreness, fright or upset), so nothing is learned from it;
 // - bouncing on it never makes a critter sore (a jump's soreness is dropped: world.ts `affordanceFor`).

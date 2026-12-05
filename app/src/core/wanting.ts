@@ -1,4 +1,4 @@
-// FR (Rob, 11/29: "critters rarely seem to get upset. and a lot of things relieve upset"; of three ways offered, "Go on #1
+// FR ("critters rarely seem to get upset. and a lot of things relieve upset"; of three ways offered, "Go on #1
 // only"): upset from wanting. Before this, nearly everything that upset a critter was something it chose to do (a bite,
 // the jack-in-the-box, the soup knocked over), so it learnt to stop, and left alone it never got upset enough to show.
 // Now upset also comes from wanting something and not getting it:
@@ -52,7 +52,7 @@ export function thwarted(me: Critter): void {
 }
 
 /**
- * FR (Rob, 11/30: "If a critter is hungry and tries to eat a lamp, does that make it upset?", then "Yes, add it"): hungry
+ * FR ("If a critter is hungry and tries to eat a lamp, does that make it upset?", then "Yes, add it"): hungry
  * past the line where it shows, it ate something that eased no hunger (the lamp, the empty bowl or urn, the cauldron's rim
  * it can't reach over): a try that failed, by how plainly it feels hungry (full at `lang.feelRamp` past the line). Not a
  * drink: water isn't food. `hungerBefore` is its hunger as it began to eat, `eased` how much hunger the go eased.

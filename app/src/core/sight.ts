@@ -89,7 +89,7 @@ export function thingsInView(s: SimState, me: Critter): number {
 }
 
 /**
- * How many times as fast boredom builds right now (thirteenth pass, Rob: faster in a bare view). Seeing
+ * How many times as fast boredom builds right now (thirteenth pass: faster in a bare view). Seeing
  * `boredomBusyAt` things or more, 1; seeing none, `boredomBareTimes`; a straight line between. Asleep (or dead), 1.
  */
 export function boredomPace(s: SimState, me: Critter): number {
@@ -162,7 +162,7 @@ export function tickHand(s: SimState, me: Critter, ev: SimEvent[]): void {
 
 /**
  * Having in its eyes a thing whose comfort is in looking at it (the plant, the lava lamp: its look eases a feeling a
- * second) helps a little even when it isn't stopping to look (Rob, 11/21): while its eyes are on it, awake, doing
+ * second) helps a little even when it isn't stopping to look: while its eyes are on it, awake, doing
  * something else, it gets `brain.seenShare` of what a look gives a second, worn thin the same way. A proper look still
  * gives all of it. (The hand has its own rule, above.) Like any relief it is a reward, so it learns where to look.
  */

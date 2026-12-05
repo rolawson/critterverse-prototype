@@ -1,4 +1,4 @@
-// BT: teaching. Run from app/ (Rob's effect numbers and the harm dial, as `npm run measure` does):
+// BT: teaching. Run from app/ (the tuned effect numbers and the harm dial, as `npm run measure` does):
 //   node scripts/bt.ts name [seeds]      a new name over an old one: rounds of tap, word, Pat; then 10 minutes, does it keep it
 //   node scripts/bt.ts unname [seeds]    the old name said, then Scold: rounds until it is no longer its name
 //   node scripts/bt.ts no [seeds]        "no" then Scold: rounds until "no" is its scold word; where else "no" lands

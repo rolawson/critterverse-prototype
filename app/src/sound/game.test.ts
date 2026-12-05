@@ -205,7 +205,7 @@ describe("the room's own sounds", () => {
   });
 });
 
-describe("Rob's picks", () => {
+describe("the sound-board picks", () => {
   it('a sound he has not picked, or a file that is not picks, plays version A as designed', () => {
     for (const junk of [null, 7, {}, { picks: 'x' }, { picks: { say: 'x' } }]) expect(pickOf(junk, 'say')).toEqual({ version: 'A', knobs: DEFAULT_KNOBS });
   });
@@ -241,7 +241,7 @@ function fakeEngine(): Sound & { played: string[]; ducks: number[] } {
   };
 }
 
-describe('objects only (Rob, 11/28: "we are not doing critter sounds right now. just objects")', () => {
+describe('objects only ("we are not doing critter sounds right now. just objects")', () => {
   const voicesAndAlert = (s: SimState): SimEvent[] => [
     at(s, { type: 'said', text: 'babu' }),
     at(s, { type: 'tilt', word: 'eat', shown: 'Eat' }),
@@ -288,7 +288,7 @@ describe('the microphone does not hear the game', () => {
   });
 });
 
-describe("Rob's picks (11/29, after he finished picking)", () => {
+describe("the sound-board picks (after picking was finished)", () => {
   it('the game plays his object picks from sounds.json', () => {
     expect(pickOf(saved, 'jack-pop')).toEqual({ version: 'A', knobs: { pitch: 0.68, length: 0.91, bright: 0.88, loud: 0.62 } });
     expect(pickOf(saved, 'drink')).toEqual({ version: 'B', knobs: { pitch: 0.79, length: 0.08, bright: 0, loud: 0.5 } });
@@ -328,7 +328,7 @@ function tapeEngine() {
   return { engine, plays, loops };
 }
 
-describe('taming the sounds (SQ; Rob, 11/28: "some of the sounds are annoying already")', () => {
+describe('taming the sounds (SQ: "some of the sounds are annoying already")', () => {
   const here = () => ({ pan: 0, dist: 0 });
   /** A game sound on a clock the test moves, with no variation unless asked. */
   const make = (file: unknown = saved, random: () => number = () => 0.5) => {
@@ -470,7 +470,7 @@ describe('taming the sounds (SQ; Rob, 11/28: "some of the sounds are annoying al
     expect(g.sound.effective('bounce')).toEqual({ loud: 0.5 });
   });
 
-  it("sounds.json's tweaks (Rob's choices, copied in by HQ) are all good ones, with when they were set", () => {
+  it("sounds.json's tweaks (the player's choices, copied in by HQ) are all good ones, with when they were set", () => {
     // (Anything the rules wouldn't keep would be dropped silently: so the file must hold only what sanitizeTweaks keeps.)
     expect(make().sound.baked()).toEqual(saved.tweaks);
     expect(Object.keys(saved.tweaks).length === 0 || typeof saved.tweaksUpdated === 'string').toBe(true);

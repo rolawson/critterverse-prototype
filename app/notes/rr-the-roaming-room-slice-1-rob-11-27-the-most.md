@@ -1,4 +1,4 @@
-## RR: the roaming room, slice 1 (Rob, 11/27: "the most important thing to me is getting to an actual roaming 3D world")
+## RR: the roaming room, slice 1 (11/27: "the most important thing to me is getting to an actual roaming 3D world")
 
 Not merged: on `claude/roaming-room`, cut from `claude/3d-prototype`. The plan, the floor plan and what is left: `research/3d-prototype.md`, "What the roaming room's first slice decided".
 
@@ -12,9 +12,9 @@ Not merged: on `claude/roaming-room`, cut from `claude/3d-prototype`. The plan, 
 
 **Not measured.** The balance in the roaming room: nothing in `measure.ts` runs it yet.
 
-### RR: after Rob's ten minutes in it (11/27: "The roaming room DOES feel like roaming.")
+### RR: after my ten minutes in it (11/27: "The roaming room DOES feel like roaming.")
 
-His nine notes and what each became: `research/3d-prototype.md`, "After Rob's ten minutes in the roaming room". Not merged; on `claude/roaming-room`.
+My nine notes and what each became: `research/3d-prototype.md`, "After my ten minutes in the roaming room". Not merged; on `claude/roaming-room`.
 
 - **The room** (`ROOMS.roam`): both windows are 18 wide (back `[72, 90]`, left end wall `z: [75, 93]`). The cauldron is at depth 8 and the soup at (137, 13): at depth 14 a torch on the wall spot above it could never light it (`lightsWithin` is 12).
 - **`goesWith(s, o)`** in `core/reach.ts`: what a carried thing would do something with if put down near enough now, each with the sim's own distance (`{ id, range, does }`). Nothing in the sim reads it. Urn and fountain, urn and plant, empty bowl and cauldron, a lit torch and an unlit candle or the cauldron, a tea part and a brewable urn; both ways round. Left out on purpose: the doll and the bed (`dollMeetsBed`), which pays once and isn't one of the four `does`.
@@ -30,7 +30,7 @@ His nine notes and what each became: `research/3d-prototype.md`, "After Rob's te
 
 **Seen, not changed (rules).** Moving the stoop leaves what stood on it behind, as in the flat game (only shelves take things along). Things and critters still pass through each other and the stoop.
 
-### RR: the rules lane (11/27, after Rob tried the page fixes: "Tried it, go on")
+### RR: the rules lane (11/27, after I tried the page fixes: "Tried it, go on")
 
 What was decided and measured: `research/3d-prototype.md`, "What the roaming room's rules lane decided". Not merged; on `claude/roaming-room`.
 
@@ -44,7 +44,7 @@ What was decided and measured: `research/3d-prototype.md`, "What the roaming roo
 - **`window.critters3d`** (dev server only, `view3d/main.ts`): `state()`, `sent`, `send(command)`, `at(id, critter?)`. The Browser pane, hidden, runs the game but only draws when a screenshot is taken: take one before reading `at`.
 - Full `npm test`: 1021 of 1023; `ninth.test.ts` and `habits.test.ts` timed out with the machine busy and pass alone (30/30).
 
-### RR: two fixes after Rob tried version 13 (11/27)
+### RR: two fixes after I tried version 13 (11/27)
 
 - "the doll goes right through the bed": two causes. The page's `spread` (`room3d.ts`) steps two things at one spot apart for looks, which pushed the doll off the back of the bed; a thing on a stand-on is left where the rules have it now (`standOnUnder` in `room.ts`). And the bed's top was an oval, so its corners were floor; its top is a rectangle now (`box` in `FOOTPRINTS`; walked round, it is still an oval). A thing on the bed is drawn on the mattress (`MATTRESS_OVER`); a critter still sinks in a little.
 - "when I select the text box, the console extends its height way up (even on mac)": the picture was kept short for a phone keyboard in any narrow window. Now only on a touch screen (`(pointer: coarse)`, `fitTyping` in `view3d/main.ts`). Checked at 800 wide with a mouse: the picture keeps its height. Not re-checked on a phone.

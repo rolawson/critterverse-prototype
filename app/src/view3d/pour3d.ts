@@ -2,7 +2,7 @@
 // on the ground where it ran out onto nothing (the rules' `poured` with `puddle`), which fades; a small cool puff on each
 // critter it was poured on (`cooled`); and a puff of steam where it put a fire out (`doused`). Look only: the rules
 // already did it. Told by shape and lightness: the puddle is a dark wet patch with a pale shine, the puffs pale rounds
-// rising, the steam's taller and slower. GF step C (Rob 11/29): a filled drop over each plant a pour watered, sinking into
+// rising, the steam's taller and slower. GF step C: a filled drop over each plant a pour watered, sinking into
 // it; and over an empty can held still over something, an outlined drop, empty (its outline only, facing you).
 
 import { CircleGeometry, DoubleSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';

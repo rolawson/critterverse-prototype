@@ -22,7 +22,7 @@ describe('the harm dial', () => {
     expect(harmDial()).toBe(1);
   });
 
-  it('takes the game’s setting or Rob’s own, and refuses nonsense', () => {
+  it('takes the game’s setting or the tuned one, and refuses nonsense', () => {
     expect(harmFrom({})).toBe(HARM);
     expect(harmFrom({ [HARM_KEY]: 0.5 })).toBe(0.5);
     for (const bad of [NaN, Infinity, 0, -1, HARM_MIN - 0.01, HARM_MAX + 0.01]) {
@@ -99,7 +99,7 @@ describe('the harm dial', () => {
     expect(soft).not.toEqual(full);
   });
 
-  it('is saved with Rob’s effects: one known key, in its own limits', () => {
+  it('is saved with the tuned effects: one known key, in its own limits', () => {
     expect(harmRow()).toEqual({ key: HARM_KEY, given: HARM });
     expect(knownEffectKeys().has(HARM_KEY)).toBe(true);
     expect(effectRows().some((r) => r.key === HARM_KEY)).toBe(false);

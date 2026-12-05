@@ -1,4 +1,4 @@
-// Twelfth pass (11/20, Rob): feelings that hold, six low states, death, throw, the jambox, showing by holding,
+// Twelfth pass: feelings that hold, six low states, death, throw, the jambox, showing by holding,
 // what catches the eye, and saves from the eleventh pass.
 
 import { describe, expect, it } from 'vitest';
@@ -72,7 +72,7 @@ describe('feelings that hold (section 1)', () => {
     expect(s.critters[0].chem.drives[D('pain')]).toBeLessThan(0.5 - 0.2);
   });
 
-  // (BT, Rob 11/23: a pat no longer eases tiredness. It still eases fear, and doesn't wake it.)
+  // (BT: a pat no longer eases tiredness. It still eases fear, and doesn't wake it.)
   it('a pat eases loneliness and fear, not tiredness, and no longer wakes a sleeping pet', () => {
     const s = createSim(3, undefined, 'full');
     s.critters[0].chem.drives[D('tiredness')] = 0.9;
@@ -152,7 +152,7 @@ describe('low states (section 2)', () => {
   });
 });
 
-describe('death (section 2, Rob\'s rule)', () => {
+describe('death (section 2, the rule)', () => {
   it('a feeling at its worst (0.95 or more) for three minutes, while the game is in view, kills it', () => {
     const g = defaultGenome();
     const s = createSim(1, g, 'full');
@@ -437,7 +437,7 @@ describe('same seed, same run', () => {
   });
 });
 
-describe('exercise (section 10, Rob)', () => {
+describe('exercise (section 10)', () => {
   it('every jump, throw and climb, and pushing or hitting the ball, costs a little hunger and tiredness, unpunished', () => {
     const g = defaultGenome();
     const go = (cls: string, verb: string, exercise: boolean): void => {

@@ -1,4 +1,4 @@
-// Tenth pass (11/20, after Rob's play notes): the name keeps its capitals, info cards, two words for one action.
+// Tenth pass (after the play notes): the name keeps its capitals, info cards, two words for one action.
 
 import { describe, expect, it } from 'vitest';
 import { decisionInputLabels, decisionInputs } from './brain.ts';
@@ -101,7 +101,7 @@ describe('info cards', () => {
 });
 
 describe('two words for one action', () => {
-  // Rob's question (11/20): "play" for the doll and "pick up" for the apple. Each word is learned on its own, so both
+  // The question: "play" for the doll and "pick up" for the apple. Each word is learned on its own, so both
   // can come to mean grab. (A word that means an action and a thing together is not built: "play" means grab, whatever
   // it is looking at.)
   it('"play" and "pick up", both taught for grab, both work: "play doll" and "pick up apple"', () => {
@@ -182,7 +182,7 @@ describe('jumping on the bed', () => {
     expect(s.critters[0].pet.x).toBe(bed.x);
     // (Boredom creeps up a little while it walks over.)
     expect(s.critters[0].chem.drives[BORED]).toBeLessThan(0.5 - defaultGenome().world.bedJumpFun + 0.03);
-    // (Tiring as a jump is, the body's: Rob, 11/21.)
+    // (Tiring as a jump is, the body's.)
     expect(s.critters[0].chem.drives[TIRED]).toBeGreaterThan(0.2 + defaultGenome().body.effort.jump * defaultGenome().body.tirePerEffort - 0.01);
     expect(events.some((e) => e.type === 'punishment' && e.source.includes('bed'))).toBe(false);
     expect(events.find((e) => e.type === 'effect')).toMatchObject({ note: 'bounced on the bed' });

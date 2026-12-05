@@ -19,7 +19,7 @@ import { heldLift } from './things.ts';
 
 /** How long a tap, or a thing starting, makes its drawing stronger. */
 export const BOOST_SEC = 3;
-// (AV, Rob 11/27: "a little too busy all the time. they should be more subtle. very translucent, with fading animations.
+// (AV: "a little too busy all the time. they should be more subtle. very translucent, with fading animations.
 // seeing the fountain's constant soundwaves all the time is distracting.") Left alone, what a thing gives off only
 // breathes: a soft swell every BREATH_SEC, very see-through, then nothing for a while, each thing on its own clock so the
 // room never pulses together. A tap, or the thing starting, shows it plainly for BOOST_SEC, then it eases back.
@@ -116,7 +116,7 @@ const INK = '#4b443c';
 const AROMA = '#6b5136';
 const PINK = '#c9538f';
 const PINK_EDGE = '#7d2b57';
-/** (AV) Warmth orange, cold blue: a second cue only (Rob: blue against orange reads; the shapes tell them apart). */
+/** (AV) Warmth orange, cold blue: a second cue only (blue against orange reads; the shapes tell them apart). */
 const WARM = '#c46a1c';
 const COLD = '#3a76b8';
 const WIND = '#5d7387';
@@ -363,7 +363,7 @@ function drawWater(ctx: CanvasRenderingContext2D, g: Gives, x: number, y: number
   ctx.save();
   ctx.lineCap = 'round';
   ctx.strokeStyle = WATER;
-  // (Lower and smaller than the music's waves, but not so faint it vanishes at room distance: Rob asked for this one.)
+  // (Lower and smaller than the music's waves, but not so faint it vanishes at room distance: asked for in play-testing.)
   ctx.lineWidth = 1.8;
   const N = 6;
   for (let i = 0; i < N; i++) {

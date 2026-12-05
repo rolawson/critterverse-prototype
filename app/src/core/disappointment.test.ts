@@ -1,4 +1,4 @@
-// Disappointment replaces "tired for nothing" and the let-down (Rob, 11/21). An action that paid off before (on that
+// Disappointment replaces "tired for nothing" and the let-down. An action that paid off before (on that
 // thing) and pays nothing now is a small dip, sized by what it expected, worn thin as the fun is. The tummy aches stay,
 // as the food's own. The guard tests for old saves (v12, with everything the plan replaced) are here too.
 
@@ -55,7 +55,7 @@ function oneGo(s: SimState, cls: string, verb: VerbName): { ev: SimEvent[]; puni
 }
 const dipOf = (ev: SimEvent[]): number => ev.reduce((a, e) => a + (e.type === 'disappointed' ? e.dip : 0), 0);
 
-describe('disappointment (Rob, 11/21)', () => {
+describe('disappointment', () => {
   it('a newborn expects nothing: licking the empty bowl is no disappointment', () => {
     const s = createSim(2, stillGenome(), 'full');
     const bowl = thing(s, 'soup');

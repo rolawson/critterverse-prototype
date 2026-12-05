@@ -1,6 +1,6 @@
-// The shared harm dial (pass ST; Rob, 11/28). On the claude.ai copy, the dial the owner (or an editor) sets in the Harm dial
+// The shared harm dial (pass ST). On the claude.ai copy, the dial the owner (or an editor) sets in the Harm dial
 // fold is also kept in the artifact's own database, in one document, `dial/harm`: { pct, at, updatedAt }. Every browser
-// opening that link reads it at start, so a dial set on Rob's phone reaches the Mac app and any other device on the link.
+// opening that link reads it at start, so a dial set on one phone reaches the Mac app and any other device on the link.
 //
 // Each browser still keeps its own dial (pass GD, harmlocal.ts: the percent under HARM_LOCAL_KEY) and, since ST, when it was
 // set (HARM_AT_KEY, ms). The newest of the two wins: the shared one when it was set after this browser's, this browser's
@@ -8,7 +8,7 @@
 // server, the tests), this browser's own dial is the only one, exactly as before. A viewer who can't write keeps a dial for
 // their own browser; only the owner's and editors' changes are written (DB_RULES in cloud.ts: `dial`, read view, write admin).
 //
-// The effects.json dial (status/apply-dial.mjs, on Rob's word) is still baked in at build: it is "the game's own".
+// The effects.json dial (status/apply-dial.mjs) is still baked in at build: it is "the game's own".
 
 import { use } from './cloud.ts';
 import { HARM_LOCAL_KEY, readHarmPct } from './harmlocal.ts';

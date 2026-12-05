@@ -1,7 +1,7 @@
 // Sounds (SN, part 2): the game's ears. It turns what just happened in the game (its events and its state) into sounds,
-// each at its place in the room, played in the version and with the sliders Rob kept on the sound board (sounds.json).
+// each at its place in the room, played in the version and with the sliders kept on the sound board (sounds.json).
 // One file for every page that shows the game: the page only says where in its window a place in the room is (`Ear`).
-// Rob, 11/27: "id liek to test in game. if its still not good, we can do them last": so the critters' voices, the
+// "id liek to test in game. if its still not good, we can do them last": so the critters' voices, the
 // things and the room's own sounds each have a switch.
 
 import type { Critter, DriveName, LivingHappening, SimEvent, SimState } from '../core/types.ts';
@@ -22,7 +22,7 @@ export type Group = (typeof GROUPS)[number];
 export type Switches = Record<Group, boolean>;
 
 /**
- * Objects only (Rob, 11/28: "we are not doing critter sounds right now. just objects."). While this is true the critters'
+ * Objects only ("we are not doing critter sounds right now. just objects."). While this is true the critters'
  * voices (say, ask, the two cries, the sob) and the alert (a feeling at its worst) never play on any page, whatever a
  * switch saved in a browser says, and the critter-voices switch is not shown. Their code is all still here: **the pass
  * that brings them back sets this to false**, and nothing else has to change (the switch shows again, and a saved "off"
@@ -239,7 +239,7 @@ export function heardCues(events: SimEvent[], s: SimState, on: Switches, isNew?:
   return [...cuesFor(events, s), ...livingCues(s, isNew)].filter((c) => on[c.group] && !(OBJECTS_ONLY && (c.group === 'voices' || HELD_OFF.has(c.id))));
 }
 
-/** Rob's pick for a sound, from the saved file, made safe; a sound he hasn't picked plays version A as designed. */
+/** The pick for a sound, from the saved file, made safe; a sound not yet picked plays version A as designed. */
 export function pickOf(saved: unknown, id: string): { version: Version; knobs: Knobs } {
   const all = saved && typeof saved === 'object' ? (saved as { picks?: unknown }).picks : null;
   const p = all && typeof all === 'object' ? (all as Record<string, unknown>)[id] : null;

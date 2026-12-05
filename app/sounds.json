@@ -1,5 +1,5 @@
 {
-  "_readme": "Rob's picks from the sound board (data/sound-picks on the board's page), as the game plays them. The object sounds (what things do, the loops, the landings, the squeak, the tune and the fountain) are his picks as read 2026-11-29 01:24 UTC, after he finished picking (SN, objects only). The five critter sounds and alert-worst are left as they were (version A, sliders in the middle; the alert his B) and do not play yet: the critter voices and the alert wait for a pass of their own (Rob, 11/28: \"we are not doing critter sounds right now. just objects\").",
+  "_readme": "The picks from the sound board (data/sound-picks on the board's page), as the game plays them. The object sounds (what things do, the loops, the landings, the squeak, the tune and the fountain) are the picks as read 2026-11-29 01:24 UTC, after picking was finished (SN, objects only). The five critter sounds and alert-worst are left as they were (version A, sliders in the middle; the alert version B) and do not play yet: the critter voices and the alert wait for a pass of their own (\"we are not doing critter sounds right now. just objects\").",
   "picks": {
     "say": { "version": "A", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } },
     "ask": { "version": "A", "knobs": { "pitch": 0.5, "length": 0.5, "bright": 0.5, "loud": 0.5 } },

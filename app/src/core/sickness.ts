@@ -1,4 +1,4 @@
-// Sickness, defined once (H2a, 11/21; Rob's SK1, SK2 and SK5). Every kind of sickness is one `Sickness`: its name,
+// Sickness, defined once (H2a, 11/21; SK1, SK2 and SK5). Every kind of sickness is one `Sickness`: its name,
 // whether it is internal (a feeling left high too long) or external (caused by a thing), what causes it, what it does
 // (to how fast feelings climb, to its temperature, to what it can do), how it looks, how it ends, what helps, and whether
 // it spreads to another critter.
@@ -45,7 +45,7 @@ export interface Sickness {
   /** What causes it: a feeling above `low.above`, or a thing. `wired` false: defined, but nothing in the sim causes it yet. */
   cause: { feeling: DriveName } | { thing: string; how: string; wired: boolean };
   effects: SicknessEffects;
-  /** How it shows, to Rob and to the other critter (X1: if it can be learned, it has to show). By shape, never colour. */
+  /** How it shows, to the player and to the other critter (X1: if it can be learned, it has to show). By shape, never colour. */
   looks: string;
   /** How it ends. */
   ends: string;
@@ -111,7 +111,7 @@ const NO_EFFECT: SicknessEffects = {
 };
 
 /**
- * Fever, the first external sickness (SK3, Rob): from eating overripe fruit, its temperature climbs, and sore and tired
+ * Fever, the first external sickness (SK3): from eating overripe fruit, its temperature climbs, and sore and tired
  * rise faster for a few minutes. Rest helps, and so does a cool spot (H3's fan and ice box; for now, away from a fire,
  * which makes it last longer). It hurts through feelings only (TE4). Wired since H2b (fever.ts), read from the genome's
  * `sick.fever`.

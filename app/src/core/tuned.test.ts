@@ -126,7 +126,7 @@ describe('TU: Snap and Wag', () => {
   });
 });
 
-describe('TU: following by liking (Rob, 11/24)', () => {
+describe('TU: following by liking', () => {
   it('the other pulls on its eye as much as it likes it', () => {
     const s = pair(10);
     const a = s.critters[0];

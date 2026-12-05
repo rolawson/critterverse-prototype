@@ -1,10 +1,10 @@
-// LK: affinity, liking that is earned, and what it does (Rob, 11/25: "they follow each other endlessly whatever their
+// LK: affinity, liking that is earned, and what it does ("they follow each other endlessly whatever their
 // liking"; one that dislikes the other "shouldn't follow it, but leave, push or hit it in a foul mood"; should it be
 // jealous, and should others tire them after a while?). How much it likes the other is one number (others.ts); this is
 // what moves it beyond being close, and what it does: company wearing thin, walking away from one it doesn't like,
 // jealousy, the other catching its eye less as it gets to know it, and bodies easing apart.
 //
-// The numbers are in the genome (`social`), HQ's defaults for Rob to check.
+// The numbers are in the genome (`social`), HQ's defaults, to check.
 
 import { applyDriveChanges, fadePerTick } from './chemistry.ts';
 import { walkAway, wary } from './caution.ts';

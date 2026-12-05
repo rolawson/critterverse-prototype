@@ -80,7 +80,7 @@ export interface Affordance {
   physical?: PhysicalEffect;
   /**
    * This thing makes the action harder (or easier) on the body: its effort is the body's row (`body.effort` in the genome)
-   * times this. A thing never charges a cost of its own (Rob, 11/21: each effect has one home); this is how it says what
+   * times this. A thing never charges a cost of its own (each effect has one home); this is how it says what
    * is special about it ("jumping on the trampoline ×1.5"). See body.ts.
    */
   effortTimes?: number;
@@ -119,12 +119,12 @@ export interface Affordance {
   /** It makes it sick (H2b, SK1): the name of the sickness it brings on ("fever", from overripe fruit). See fever.ts. */
   sickens?: string;
   /**
-   * HT slice 2 (Rob, 11/29: "dayflowers ease a little more upset by day"): what it gives on top of `drives` by day (the
+   * HT slice 2 ("dayflowers ease a little more upset by day"): what it gives on top of `drives` by day (the
    * sky's: things/fruit.ts `growsNow`, always day until slice 5 adds night). things/affordance.ts adds it.
    */
   byDay?: DriveChanges;
   /**
-   * HT slice 3: eaten like a bite of bread, this share of it: its hunger is the bread's bite's (Rob's own number for it, if
+   * HT slice 3: eaten like a bite of bread, this share of it: its hunger is the bread's bite's (the tuned number for it, if
    * he set one) times this (a corn cob's bite 1, a brassica leaf 0.5: living/kinds.ts `LIKE_BREAD`). things/affordance.ts
    * fills it in.
    */
@@ -163,7 +163,7 @@ function bounceOn(g: Genome, b: Bounce, onIt: boolean, note: string): Affordance
 export const PLANT_STAGES = ['sprout', 'seedling', 'leafy', 'bud', 'flower'] as const;
 
 /**
- * After the flower (H2b, Rob's TE14: his stages 6 to 9): a fruit grows on it, then a second, then one falls, then the
+ * After the flower (H2b, TE14: stages 6 to 9): a fruit grows on it, then a second, then one falls, then the
  * other falls and the flower goes ('spent'). From 'spent' it is a bud again. Each still has its flower but 'spent'.
  */
 export const FRUIT_STAGES = ['one fruit', 'two fruit', 'one fruit left', 'spent'] as const;
@@ -217,7 +217,7 @@ export interface ClassDef {
 }
 
 /**
- * What a thing gives off to the critter's senses, in one state (Rob, 11/21: one set of properties for every thing, so
+ * What a thing gives off to the critter's senses, in one state (one set of properties for every thing, so
  * it is plain why a thing catches its eye or keeps it awake, and a new thing only has to say which it has). The numbers
  * live in the genome; `senses` says which are this thing's. Each property works the same for every thing that has it:
  *
@@ -231,7 +231,7 @@ export interface ClassDef {
  *   itself; within `lulls` steps it sleeps more easily (H3: the fountain's). (It hears about as far as it sees; what the
  *   sound does to its feelings is the thing's own, like the music's.)
  * - `aroma` (HT slice 2, a shared property: the soup, the overripe fruit, the rose): a smell that reaches. It catches the
- *   eye `pull`, as smells always did, and within its reach (`reach`, the page's `<Thing>|smell|range` when Rob sets one;
+ *   eye `pull`, as smells always did, and within its reach (`reach`, the page's `<Thing>|smell|range` when one is set;
  *   missing, `SOUP_SMELL_REACH`) it eases or raises a feeling `perSec` a second (core/aroma.ts). The soup's and the overripe
  *   fruit's only catch the eye.
  * - `colour`: its looks alone catch the eye this much (the flower).
@@ -286,7 +286,7 @@ export interface Light {
   /** (SL) It keeps it awake and spoils rest only within this many steps; farther in its light, it soothes. Missing: all its light. */
   wakes?: number;
   /**
-   * (11/22, Rob: lights make the room more visible.) While it is on, every critter sees further from the floor: this
+   * (lights make the room more visible.) While it is on, every critter sees further from the floor: this
    * share of the lived span more each way (`brain.sightShare` is the dark room's), up to the whole room.
    */
   widens: number;
@@ -297,7 +297,7 @@ export interface Sound {
   pull: number;
   keepsAwake: number;
   /**
-   * (H3, Rob 11/22: near the fountain it sleeps more easily.) Within this many steps it can go to sleep a little less tired
+   * (H3: near the fountain it sleeps more easily.) Within this many steps it can go to sleep a little less tired
    * than elsewhere, and sleeps its tiredness off faster (`body.lullSleepShare`, `body.lullSleepTimes`). 0 or missing: no.
    */
   lulls?: number;
@@ -309,7 +309,7 @@ export function sensesOf(cls: number): Senses {
   return !anyOverrides() ? base : withSenseOverrides(cls, base);
 }
 
-// Rob's numbers on a thing's light and sound (overrides.ts): the same senses, with his range, rest share or keep-awake
+// The tuned numbers on a thing's light and sound (overrides.ts): the same senses, with the tuned range, rest share or keep-awake
 // distance swapped in, for every critter. Built once per class until the numbers change.
 let wrapped = new Map<number, Senses>();
 let wrappedFor = -1;
@@ -461,7 +461,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
         drifts: { hunger: g.world.bedHungryPerSec },
         note: 'rested on the bed',
       }),
-      // A proper sleep: the best way to ease tiredness, a second as well as in all (Rob, 11/20). It lasts (see `sleep`
+      // A proper sleep: the best way to ease tiredness, a second as well as in all. It lasts (see `sleep`
       // in the genome's body numbers), calms its fears, and leaves it a little bored and hungry.
       sleep: (g) => ({
         drivesPerSec: { tiredness: -g.world.sleepBedPerSec, fear: -g.world.sleepCalmsFearPerSec, distress: -g.world.bedCalmPerSec },
@@ -478,7 +478,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     // (H1, TE16: some heat, close by. It still eases tired and sore.)
     senses: { heat: (g) => ({ strength: g.heat.bedHeat, range: g.heat.bedRange }) },
-    // (Rob, 11/20: by itself it only goes to sleep somewhere dark and quiet. See `quietForSleep` in sim.ts.)
+    // (by itself it only goes to sleep somewhere dark and quiet. See `quietForSleep` in sim.ts.)
     extras: (g) =>
       g.body.sleepNeedsQuiet > 0
         ? [`by itself it goes to sleep only somewhere dark and quiet: not close to a lit candle (${g.world.candleWakesWithin} steps) or in the lit lamp's or torch's light, near the jambox while it plays, or within ${g.body.sleepWindowNear} steps of a window; told "sleep", it sleeps anywhere`]
@@ -524,9 +524,9 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       push: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', source: JACK_POP, note: 'turned the handle and the jack-in-the-box popped out (eek!)' }),
       hit: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', source: JACK_POP, note: 'whacked the jack-in-the-box and it popped out (eek!)' }),
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the jack-in-the-box (yuck)' }),
-      // (Thirteenth pass, Rob: the pop is scary and fun, and a little company. It gets used to the fright and the fun, the
+      // (Thirteenth pass: the pop is scary and fun, and a little company. It gets used to the fright and the fun, the
       // way it gets used to anything: mind.ts. Every way of popping it is the one pop.)
-      // Picking it up (or trying to throw it) jolts the handle: it pops (and it is not picked up). Rob, 11/20: keep popping.
+      // Picking it up (or trying to throw it) jolts the handle: it pops (and it is not picked up). Keep popping.
       grab: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', source: JACK_POP, note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
       carry: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', source: JACK_POP, note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
       throw: (g) => ({ drives: { fear: g.world.jackFright, distress: g.world.jackUpset, boredom: -g.world.jackFun, loneliness: -g.world.jackCompany }, physical: 'pop', source: JACK_POP, note: 'picked up the jack-in-the-box and it popped out (eek!)' }),
@@ -537,7 +537,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   'open jack': {
     returnsAfterSec: 0,
     affordances: {
-      // Fun, and a little company (thirteenth pass, Rob: it's a doll of sorts).
+      // Fun, and a little company (thirteenth pass: it's a doll of sorts).
       push: (g) => ({ drives: { boredom: -g.world.jackBoingFun, loneliness: -g.world.jackBoingCompany }, physical: 'none', note: 'boinged the open jack-in-the-box' }),
       hit: (g) => ({ drives: { boredom: -g.world.jackBoingFun, loneliness: -g.world.jackBoingCompany }, physical: 'none', note: 'boinged the open jack-in-the-box' }),
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the jack-in-the-box (yuck)' }),
@@ -547,13 +547,13 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
   doll: {
     returnsAfterSec: 0,
     affordances: {
-      // A cuddle calms it, eases its fears and passes the time. It no longer makes it sleepy (Rob, 11/20).
+      // A cuddle calms it, eases its fears and passes the time. It no longer makes it sleepy.
       rest: (g) => ({
         drivesPerSec: { distress: -g.world.dollCuddleCalmPerSec, boredom: -g.world.dollCuddleFunPerSec, fear: -g.world.dollCuddleFearPerSec, loneliness: -g.world.dollCuddleCompanyPerSec },
         sleepy: g.world.dollCuddleSleepy,
         note: 'cuddled the doll',
       }),
-      // Asleep with the doll it sleeps better than on the floor, not as well as on the bed (Rob, 11/20).
+      // Asleep with the doll it sleeps better than on the floor, not as well as on the bed.
       sleep: (g) => ({
         drivesPerSec: { tiredness: -g.world.sleepDollPerSec, loneliness: -g.world.dollSleepPerSec, fear: -g.world.dollSleepBravePerSec, distress: -g.world.dollSleepCalmPerSec },
         note: 'slept with the doll',
@@ -570,7 +570,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       `a squeak (you press its button, or it pushes or hits it): scared +${g.world.squeakFright} the first time; loneliness −${g.world.squeakComfort}; upset −${g.world.squeakCalm}; tiredness −${g.world.squeakWakes}; catches its eye (+${g.world.squeakDrawsEye}, fading); it gets used to the squeak: ${usedLine(g)}`,
     ],
   },
-  // The lava lamp, switched off (thirteenth pass, Rob: it turns on and off). Off, it does nothing: looking at it is an
+  // The lava lamp, switched off (thirteenth pass: it turns on and off). Off, it does nothing: looking at it is an
   // ordinary look. Pushing or hitting it switches it on, as the jambox's music comes on, with no fun of its own.
   lamp: {
     returnsAfterSec: 0,
@@ -594,7 +594,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: { physical: 'switch', note: 'knocked the lava lamp and it went off' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'licked the lava lamp (yuck)' }),
     },
-    // (Its light isn't drowsy-making, unlike the candle's glow. Its blobs count as moving: Rob, 11/21.)
+    // (Its light isn't drowsy-making, unlike the candle's glow. Its blobs count as moving.)
     senses: {
       moves: 'its blobs rise and fall',
       light: (g) => ({ glow: g.world.lampDrawsEye, range: g.world.lampLightRange, lights: g.world.lampLightPull, restShare: g.world.lampSleepShare, widens: g.world.lampSight }),
@@ -649,7 +649,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the platform (it did not budge)' }),
       hit: { physical: 'none', note: 'thumped the platform' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the platform (yuck)' }),
-      // (HT, Rob 11/29: the leaf, soft. Up on it, and only there (canDo), it rests like the stool's sit and bounces gently
+      // (HT: the leaf, soft. Up on it, and only there (canDo), it rests like the stool's sit and bounces gently
       // like the bed. It is up there already, so not `onIt`.)
       rest: (g) => sitOn(g, SOFTS.platform!.rest!, 'rested on the leaf'),
       jump: (g) => bounceOn(g, SOFTS.platform!.bounce!, false, 'bounced on the leaf'),
@@ -722,7 +722,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     // The music: what it does to its feelings, by how far away it is, is `tickMusic` in sim.ts.
     senses: { sound: (g) => ({ pull: g.world.musicDrawsEye, keepsAwake: g.world.jamNearRange }) },
   },
-  // The plant (thirteenth pass, Rob): mostly something to look at. It grows (see `tickPlant` in sim.ts), and the bigger it
+  // The plant (thirteenth pass): mostly something to look at. It grows (see `tickPlant` in sim.ts), and the bigger it
   // is, the more looking at it calms it and keeps it company. A pot is heavy: it can't pick it up; pushing nudges it.
   plant: {
     returnsAfterSec: 0,
@@ -759,7 +759,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       'either way the plant is cut back to a sprout and grows again (any fruit still on it goes too)',
     ],
   },
-  // The glass urn of water (thirteenth pass, Rob): drinking is eating it. It holds a few drinks; the fountain fills it
+  // The glass urn of water (thirteenth pass): drinking is eating it. It holds a few drinks; the fountain fills it
   // (H2a). H2b (TE18): this is tepid water, which only fills (and calms a little); cold water also eases tiredness and
   // warm water tires it a little, by the urn's warmth (`waterByWarmth` in things/affordance.ts). It eased tiredness
   // `waterRefresh` at any warmth until H2b: cold water keeps that.
@@ -809,13 +809,13 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       // (EM: no longer a share by how much it likes the other: close by, none of the build-up lands, liked or not.)
       companyOf('buildUpCancelled', COMPANY_GIVEN.buildUpCancelled) >= 1
         ? `close by (within ${g.social.closeRange} steps), its loneliness does not build up at all, liked or not; a pat, a voice, a visit or a nuzzle still ease it`
-        : `close by, ${Math.round(companyOf('buildUpCancelled', COMPANY_GIVEN.buildUpCancelled) * 100)}% of its loneliness's build-up is cancelled, liked or not (Rob's setting)`,
+        : `close by, ${Math.round(companyOf('buildUpCancelled', COMPANY_GIVEN.buildUpCancelled) * 100)}% of its loneliness's build-up is cancelled, liked or not (a tuned setting)`,
       g.social.swatHurt || g.social.swatScare
         ? `a swat or a nip shoves the other ${g.social.swatShove} steps, and makes it sore ${g.social.swatHurt} and scared ${g.social.swatScare}`
         : `a swat or a nip shoves the other ${g.social.swatShove} steps and wakes it, but doesn't hurt or scare it (for now)`,
     ],
   },
-  // The torch (H1, TE7): a flaming stick, on a wall spot to start with. Rob lights it with its button; nothing else does.
+  // The torch (H1, TE7): a flaming stick, on a wall spot to start with. The player lights it with its button; nothing else does.
   // Unlit, it is a stick: it can be nudged where it stands on the floor or a shelf. It can never be picked up (a critter
   // never carries it), and on a wall spot it is out of reach.
   torch: {
@@ -826,7 +826,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'bit the torch (sooty, yuck)' }),
     },
     extras: (g) => [
-      'Rob lights it with its button (and puts it out); it can go on either wall spot, the floor or a shelf: only Rob moves it',
+      'you light it with its button (and put it out); it can go on either wall spot, the floor or a shelf: only you move it',
       `lit, it lights a candle or the cauldron's fire that comes within ${g.heat.lightsWithin} steps of it along the room, and keeps the cauldron's fire at full while it is that close`,
     ],
   },
@@ -845,7 +845,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
   },
   // The cauldron (H1, TE8): a big pot over a fire, on the floor. It can't be eaten from directly: it fills a soup bowl
-  // standing beside it (it never runs out), with cold soup while it is unlit. It is heavy (Rob can drag it).
+  // standing beside it (it never runs out), with cold soup while it is unlit. It is heavy (the player can drag it).
   cauldron: {
     returnsAfterSec: 0,
     affordances: {
@@ -873,7 +873,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     senses: { heat: (g) => ({ strength: g.heat.cauldronHeat, range: g.heat.cauldronRange }) },
   },
-  // H2a (11/21, Rob: things come from somewhere). The bread box: pressed (pushed or hit) while no loaf is out, a loaf
+  // H2a (things come from somewhere). The bread box: pressed (pushed or hit) while no loaf is out, a loaf
   // comes out beside it, and the press is a little fun; pressed while one is out, even half eaten, it clunks and gives
   // nothing, and a press that paid before and pays nothing now is a let-down (the mind's disappointment). It looks the
   // same either way: it can't see inside, only whether a loaf is out. See things/bread.ts.
@@ -890,7 +890,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       'a loaf is three bites; the last bite finishes it, and the box is ready again',
     ],
   },
-  // The fountain (H2a, Rob's W3): water that spills and splashes, always on. It fills the urn put by it. Watching it eases
+  // The fountain (H2a, W3): water that spills and splashes, always on. It fills the urn put by it. Watching it eases
   // boredom, like the lava lamp; its sound makes it a little sleepy, like the candle's glow (things/fountain.ts). It is
   // heavy: pushing it does nothing, and it can't drink from it (the urn is for that).
   fountain: {
@@ -899,11 +899,11 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       look: (g) => ({ drivesPerSec: { boredom: -g.world.fountainLookPerSec }, note: 'watched the fountain' }),
       push: (g) => ({ effortTimes: g.world.heavyPushEffort, note: 'pushed the fountain (it did not move)' }),
       hit: { physical: 'none', note: 'splashed the fountain' },
-      // (GF, Rob 11/29: "critter can drink from it"; "the fountain never loses liquid"; "drinking from the fountain cools
+      // (GF: "critter can drink from it"; "the fountain never loses liquid"; "drinking from the fountain cools
       // the critter down a little". A drink of its own cold water, always: the urn's water numbers, and its cold
       // cools it, effects.ts. It never runs dry.)
-      // (Rob, 11/29, after playing GF: "halve the fountain number". Its drink eases hunger half as much as the urn's.)
-      // (FW, Rob 11/30: "Yes, take it off". It no longer eases tiredness: in his room a critter drank about once a minute
+      // (after playing GF: "halve the fountain number". Its drink eases hunger half as much as the urn's.)
+      // (FW: "Yes, take it off". It no longer eases tiredness: in the play-tested room a critter drank about once a minute
       // from it, never ran dry, and never slept in two hours. The urn's cold water still refreshes.)
       eat: (g) => {
         const d = waterDrink(g);
@@ -912,7 +912,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     },
     senses: {
       moves: 'its water spills and splashes',
-      // (Its sound keeps it awake nowhere: Rob's default, it doesn't stop sleep. H3, Rob 11/22: near it, it sleeps more
+      // (Its sound keeps it awake nowhere: the default, it doesn't stop sleep. H3: near it, it sleeps more
       // easily.)
       sound: (g) => ({ pull: g.world.fountainSoundPull, keepsAwake: 0, lulls: rangeOf('fountain', 'lull', g.world.fountainLullRange) }),
       // (Its splashing and its sound are small: they catch the eye as far as its sound reaches. From anywhere, an always
@@ -925,7 +925,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       'it can\'t be switched off (for now)',
     ],
   },
-  // GF step B (Rob, 11/28: "a loud thing that draws critters' attention, like any other loud thing"). Hit, it rings: a
+  // GF step B ("a loud thing that draws critters' attention, like any other loud thing"). Hit, it rings: a
   // loud sound (core/loud.ts) every critter in reach hears, the one hitting it very close; a little fun for it, worn thin
   // like any toy's. Heavy: a push does nothing. Nothing makes a critter come to it.
   gong: {
@@ -939,7 +939,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       `a second ring within ${GONG_LOUD.againSec} s adds nothing`,
     ],
   },
-  // HT (Rob, 11/29; research/ht-hearth-toys.md): the mushroom stool, soft (core/soft.ts). A small bed that can't be slept
+  // HT: the mushroom stool, soft (core/soft.ts). A small bed that can't be slept
   // on: a sit (rest) when tired, a little boring, and a bounce, fun and calming, the bed's effort, never sore. Light: you
   // drag it, a push nudges it.
   stool: {
@@ -1019,8 +1019,8 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     senses: { light: (g) => jarLight(g) },
     extras: () => [`within ${JAR_LIGHT.range} steps its glow eases fear −${JAR_LIGHT.fearPerSec} a second; it never keeps it awake, and never burns`],
   },
-  // The ice box (H3, Rob 11/22: the basket of H2a and the ice box are one thing). A box that keeps things, switched on
-  // or off. What is in it can't be seen or smelled, and the critter can't open it (Rob, 11/22: his alone): only you put
+  // The ice box (H3: the basket of H2a and the ice box are one thing). A box that keeps things, switched on
+  // or off. What is in it can't be seen or smelled, and the critter can't open it (the player's alone): only you put
   // things in and take them out (things/icebox.ts). On, it cools what is in it; off, it only keeps things.
   'ice box': {
     returnsAfterSec: 0,
@@ -1029,7 +1029,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       hit: { physical: 'nudge', note: 'knocked the ice box' },
       eat: (g) => ({ drives: { distress: g.world.toyBite }, yuck: true, note: 'chewed the ice box (yuck)' }),
     },
-    // (HC, Rob 11/23: on, it gives off a little cold. Off, none: `heatOf` in heat.ts.)
+    // (HC: on, it gives off a little cold. Off, none: `heatOf` in heat.ts.)
     senses: { heat: (g) => ({ strength: -g.heat.iceboxChill, range: g.heat.iceboxChillRange }) },
     extras: (g) => [
       `it holds ${g.world.iceboxHolds} things: drag a small thing (or the soup bowl) onto it to put it in; each thing in it has its own button that takes it out`,
@@ -1039,7 +1039,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       'what is in it is out of its sight and out of reach, and can\'t be smelled; it can\'t open it',
     ],
   },
-  // The fan bot (H3, Rob's TE11): an orb with two propellers, in the air and out of every critter's reach. Still, it is
+  // The fan bot (H3, TE11): an orb with two propellers, in the air and out of every critter's reach. Still, it is
   // something to look at and no more. Its button cycles it off, on (turning where it hangs) and flying (things/fan.ts).
   'fan bot': {
     returnsAfterSec: 0,
@@ -1047,7 +1047,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
     extras: () => ['it hangs in the air, out of its reach: you press its button (off, on, flying) and drag it where you like', 'off, its propellers are still, and it does nothing'],
   },
   // The fan bot turning (H3): on where it hangs, or flying slowly to the end of the room and back. It cools the air below
-  // it, and blows out a lit candle, the lit torch or the cauldron's fire it comes over (the cauldron's since GF, Rob 11/29:
+  // it, and blows out a lit candle, the lit torch or the cauldron's fire it comes over (the cauldron's since GF:
   // "the fire can be doused by water or air").
   'turning fan bot': {
     returnsAfterSec: 0,
@@ -1062,7 +1062,7 @@ export const CLASS_DEFS: Record<ClassName, ClassDef> = {
       'a feverish critter under it cools down faster',
     ],
   },
-  // The plant's fruit (H2b, Rob's TE14): it falls from the plant ripe, and eaten fills more than a whole loaf. It can be
+  // The plant's fruit (H2b, TE14): it falls from the plant ripe, and eaten fills more than a whole loaf. It can be
   // carried, thrown and put in the ice box. Left on the floor it goes overripe, then is gone.
   fruit: {
     returnsAfterSec: 0,
@@ -1172,7 +1172,7 @@ export function isLoaf(state: string | undefined): boolean {
 }
 
 /**
- * What a verb does to the loaf (H2a, Rob's TE13): a bite is a third of the apple (hunger, and the apple's small calm), and
+ * What a verb does to the loaf (H2a, TE13): a bite is a third of the apple (hunger, and the apple's small calm), and
  * eases tiredness too; eaten when it isn't hungry, the apple's tummy ache. Its notes are its own, so the dashboard can
  * count the bread and the apple apart.
  */
@@ -1433,8 +1433,8 @@ export interface RoomDef {
 }
 
 /**
- * The room's structure (R1, Rob's "platforms, stoops, ladders, shelving"): where the middle of each piece is along the
- * room. Rob can drag each one. They are part of the room, not things: the critter doesn't see them as anything, it only
+ * The room's structure (R1, "platforms, stoops, ladders, shelving"): where the middle of each piece is along the
+ * room. The player can drag each one. They are part of the room, not things: the critter doesn't see them as anything, it only
  * walks up, climbs and reaches through them, so the brain has no new inputs.
  */
 export interface Structure {
@@ -1525,7 +1525,7 @@ export const PLATFORM_HEIGHT = 165 / 8.6;
 
 /**
  * What is in each room, and where. The classic room is the first three things, at the places they always had.
- * The full room is the page's. In the tenth pass it became 1.7 times as wide (Rob: "cluttered"), with things spread
+ * The full room is the page's. In the tenth pass it became 1.7 times as wide ("cluttered"), with things spread
  * out about twice as far apart:
  * the sleeping corner (bed, doll) at the left, the lamp, the food, the play mat with the ball in the middle, then the
  * candle, the jack-in-the-box and the trampoline. The candle stands well away from the doll (the ninth pass found a doll
@@ -1534,7 +1534,7 @@ export const PLATFORM_HEIGHT = 165 / 8.6;
 /** HH: how far round past the ramp's foot (degrees) its band starts being solid: the foot is where a critter steps on. */
 export const RAMP_FOOT_CLEAR = 4;
 
-/** A room's `mat` when it has none (HH, the Hearth since Rob's second play): ends the wrong way round, so no spot is on it. */
+/** A room's `mat` when it has none (HH, the Hearth since the second play-test): ends the wrong way round, so no spot is on it. */
 export const NO_MAT: [number, number] = [0, -1];
 
 /**
@@ -1560,11 +1560,11 @@ export const ROOMS: Record<RoomName, RoomDef> = {
   // Twelfth: 205, with the jambox in a music corner at the right end, past the trampoline. Thirteenth: 230, with the
   // water urn beside the soup and the plant between it and the mat; everything from the mat on moved 25 to the right.
   // The windows stay where they were drawn, so the middle one is over the mat now and the plant a short drag from it.)
-  // R1: 340, one wider room (Rob's RL1, on its default). Everything stays where it was. The new stretch past the jambox
+  // R1: 340, one wider room (RL1, on its default). Everything stays where it was. The new stretch past the jambox
   // has the stoop, the low shelf, the ladder and the high shelf, with floor between them for H1 and H2's things (the
   // cauldron under the second wall spot, the bread box on the stoop, the fountain, the ice box on a shelf). The first wall
   // spot is between the candle and the jack, where H1's torch can light the candle.
-  // H3 (Rob, 11/22): the room laid out like a house, in areas, left to right in the order Rob picked: the bedroom (the
+  // H3: the room laid out like a house, in areas, left to right in the order picked: the bedroom (the
   // bed, the candle), the lounge (the fountain, the plant under the first window, the torch on its wall spot), the hearth
   // (the urn, the soup, the cauldron under the second wall spot, the bread box on the stoop, the ice box on the low shelf)
   // and the play area (the trampoline, the jack-in-the-box, the mat with the ball, the doll, the floating platform with
@@ -1582,7 +1582,7 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     structure: { stoop: 155, lowShelf: 180, ladder: 309, highShelf: 322 },
     wallSpots: [85, 130],
     things: [
-      // (The first loaf starts out beside the bread box; the other three are away, for when Rob keeps loaves in the ice
+      // (The first loaf starts out beside the bread box; the other three are away, for when the player keeps loaves in the ice
       // box: H3. A loaf kept there isn't out, so the box can make another.)
       { kind: 'bread', x: 168 },
       { kind: 'ball', x: 255 },
@@ -1607,7 +1607,7 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'fountain', x: 38 },
       { kind: 'icebox', x: 180, on: LOW_SHELF },
       // The plant's fruit, away until it drops them beside its pot: two on the plant and three more, so it fruits on
-      // while Rob keeps some in the ice box (H3).
+      // while the player keeps some in the ice box (H3).
       { kind: 'fruit', x: 54 },
       { kind: 'fruit', x: 54 },
       { kind: 'fruit', x: 54 },
@@ -1624,14 +1624,14 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'fan', x: 200, on: AIR },
     ],
   },
-  // RR, the roaming room (Rob, 11/27: "everything feels like it's on a conveyor belt, a straight line"): the full room's
+  // RR, the roaming room ("everything feels like it's on a conveyor belt, a straight line"): the full room's
   // things over a floor nearer square, 180 along by 120 deep, from the floor plan he agreed ("floor plan is great. move
   // the jambox to the lounge area"). Four areas with open floor between them, where the pair starts:
   //   back left, the bed area: the bed and the candle (18 steps off: beyond where it keeps the bed awake, inside its glow);
   //   back right, the kitchen: the torch on the first wall spot, the cauldron under the second (8 deep: a lit torch on the second wall
   //     spot, at depth 0, is inside `lightsWithin` of it), the soup by the cauldron (inside `fillRange`), the urn, the bread box on the stoop, the ice box on the low shelf on the back wall;
   //   front left, the lounge: the fountain at its back edge (inside `fountainLullRange` of the bed, as in the full room),
-  //     the plant under the end wall's window, the floating platform, and the jambox at the front edge (Rob's change:
+  //     the plant under the end wall's window, the floating platform, and the jambox at the front edge (a design change:
   //     far beyond `jamNearRange` of the bed, so the bed can be slept in while it plays);
   //   front right, the play area: the mat and the ball, the trampoline, the jack-in-the-box, the doll (as far from the
   //     candle as the room allows: the ninth pass), the fan bot in the air, and the high shelf with its ladder and the
@@ -1686,13 +1686,13 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'fan', x: 130, z: 96, on: AIR },
     ],
   },
-  // HH, the Hearth (Rob, 11/28: the fire-ring courtyard, "the hollow back", "a fence and gate"): the roaming room's
-  // successor, 252 along by 168 deep (1.4 times the roaming room each way: Rob, 11/28, "cramped"), laid out round the fire as core/hearth.ts says (the mock-up draws today's
+  // HH, the Hearth (the fire-ring courtyard, "the hollow back", "a fence and gate"): the roaming room's
+  // successor, 252 along by 168 deep (1.4 times the roaming room each way: "cramped"), laid out round the fire as core/hearth.ts says (the mock-up draws today's
   // things where this list puts them). The fire ring and the cauldron at the middle, its fire lit (GF), the torch on
-  // the front-right standing stone (GF, Rob 11/29: carried to the cauldron lit, it lights its fire) and the soup beside it (within `fillRange`); the pantry on the ground at
+  // the front-right standing stone (GF: carried to the cauldron lit, it lights its fire) and the soup beside it (within `fillRange`); the pantry on the ground at
   // the right (the urn, the bread box on the stoop, the ice box on the low shelf, and the fountain, the kitchen's water);
   // the playroom on the ground under the bedroom deck (the ball, the trampoline, the jack-in-the-box, the doll, and the
-  // jambox and the lava lamp at its right end, far from the bed so it can sleep); the bedroom deck at 40 (28 until Rob's second play)
+  // jambox and the lava lamp at its right end, far from the bed so it can sleep); the bedroom deck at 40 (28 until the second play-test)
   // round the tree, the up-high level, with the bed by the top of the ramp and the candle near enough to glow on it, not
   // to keep it awake. The pair starts on the open courtyard floor in front of the fire. No windows: a plant grows under
   // open sky. The ramp (`ramp`) climbs the left side; the structure's `ladder` is its foot and its `highShelf` the deck's
@@ -1710,14 +1710,14 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     depth: PLACE.depth,
     petX: COURT.cx,
     petZ: COURT.cz + 20,
-    // (No play mat: Rob, 11/28, "remove the play rug. no longer needed". The ball rolls free, off the walls and solids.)
+    // (No play mat: "remove the play rug. no longer needed". The ball rolls free, off the walls and solids.)
     mat: NO_MAT,
     windows: [],
     // (It sees as far across the Hearth as it does across the roaming room: 230 there, 1.4 times that here.)
     livedSpan: 320,
     structure: { stoop: 189, lowShelf: 199, ladder: rampFoot(DECKS.ramp1).x, highShelf: COURT.cx },
     structureZ: { stoop: 113, lowShelf: 80, ladder: rampFoot(DECKS.ramp1).z, highShelf: polar(270, (DECKS.bed.r0 + DECKS.bed.r1) / 2).z },
-    // (GF, Rob 11/29: the torch's wall spot is the top of the front-right standing stone, hearth.ts `TORCH_STONE`.)
+    // (GF: the torch's wall spot is the top of the front-right standing stone, hearth.ts `TORCH_STONE`.)
     wallSpots: [torchSpot().x],
     wallSpotsAt: [{ z: torchSpot().z, height: TORCH_STONE.high }],
     highFloor: { cx: COURT.cx, cz: COURT.cz, ...DECKS.bed },
@@ -1765,7 +1765,7 @@ export const ROOMS: Record<RoomName, RoomDef> = {
     footprints: { fountain: { along: FOUNTAIN_SPOT.half, deep: FOUNTAIN_SPOT.half } },
     things: [
       { kind: 'bread', x: 176, z: 112 },
-      // (GF step C, Rob 11/29, note 16: new spots, hearth.ts `PLATFORM_SPOT` and the rest. The lamp and the jambox stand on
+      // (GF step C, note 16: new spots, hearth.ts `PLATFORM_SPOT` and the rest. The lamp and the jambox stand on
       // the platform, the thing at `HEARTH_PLATFORM` in this list: its id.)
       { kind: 'ball', x: BALL_SPOT.x, z: BALL_SPOT.z },
       { kind: 'bed', x: 76, z: 36, on: HIGH_SHELF },
@@ -1781,7 +1781,7 @@ export const ROOMS: Record<RoomName, RoomDef> = {
       { kind: 'plant', x: PLANT_SPOT.x, z: PLANT_SPOT.z },
       // (GF: the urn stands beside the fountain, by the gate: their working pair.)
       { kind: 'urn', x: URN_SPOT.x, z: URN_SPOT.z },
-      // (GF, Rob 11/29: the torch on the front-right standing stone; the cauldron's fire lit and full, burning on its own.)
+      // (GF: the torch on the front-right standing stone; the cauldron's fire lit and full, burning on its own.)
       { kind: 'torch', ...torchSpot(), on: WALL_SPOT },
       { kind: 'cauldron', x: COURT.cx, z: COURT.cz, lit: true },
       { kind: 'breadbox', x: 189, z: 113 },
@@ -1858,7 +1858,7 @@ function gardenPool(kind: KindName, n: number): { kind: KindName; x: number; z: 
 /**
  * What the pet doing `verb` to `obj` gives off, with any genome numbers filled in. Null if nothing. `dollWoken`: has
  * this pet heard the doll squeak yet? Until it has, the doll is no company: sleeping with it eases no loneliness
- * (Rob, eleventh pass: "the doll doesn't decrease loneliness until tapped"). Holding it: see tickHolding in sim.ts.
+ * (Eleventh pass: "the doll doesn't decrease loneliness until tapped"). Holding it: see tickHolding in sim.ts.
  */
 export function affordanceFor(g: Genome, verb: VerbName, obj: WorldObject | null, dollWoken = true): Affordance | null {
   const own = obj ? CLASS_DEFS[CLASSES[obj.cls] as ClassName].affordances[verb] : undefined;
@@ -1895,7 +1895,7 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
   push: { needsContact: true },
   hit: { needsContact: true },
   eat: { needsContact: true },
-  // (Twelfth pass: a lie-down eases tiredness only once it is tired enough, and more slowly than sleep: Rob, 11/20.)
+  // (Twelfth pass: a lie-down eases tiredness only once it is tired enough, and more slowly than sleep.)
   rest: {
     needsContact: true,
     anywhere: (g) => ({
@@ -1905,7 +1905,7 @@ export const VERB_DEFS: Record<VerbName, VerbDef> = {
     }),
   },
   // (Not bored, a jump used to tire it for nothing, 0.03: a disappointment since 11/21, the mind's.)
-  // (HC, Rob 11/23: a plain jump is a little fun and tires it a tiny bit; bouncing on a thing is the real play. Was 0.08.)
+  // (HC: a plain jump is a little fun and tires it a tiny bit; bouncing on a thing is the real play. Was 0.08.)
   jump: { needsContact: false, anywhere: { drives: { boredom: -0.02 }, note: 'jumped' } },
   look: { needsContact: false, anywhere: { drives: { boredom: -0.04 }, note: 'had a good look' } },
   grab: { needsContact: true, needsGrabbable: true, anywhere: { physical: 'grab', note: 'picked up the {thing}' } },
@@ -1956,7 +1956,7 @@ export const GRABBABLE: readonly KindName[] = ['food', 'ball', 'candle', 'jack',
   // (HT slice 5: a starfly, by your hand anywhere; by a critter only when it flies low enough to reach.)
   'starfly'];
 
-/** GF: things you can't pick up or move: the goldfish (it never leaves its bowl, Rob 11/29) and the gate (it hangs in the fence). */
+/** GF: things you can't pick up or move: the goldfish (it never leaves its bowl) and the gate (it hangs in the fence). */
 export const UNMOVABLE: readonly KindName[] = ['goldfish', 'gate',
   // (GF step B: the gong is heavy: the Move button moves it, `moveGong`, not your hand.)
   'gong',
@@ -1966,7 +1966,7 @@ export const UNMOVABLE: readonly KindName[] = ['goldfish', 'gate',
   'hive', 'feeder', 'bee', 'warb'];
 
 /**
- * GF step C (Rob, 11/29, note 13: "moving a plant or bug mound should require the move button, like moving furniture"):
+ * GF step C (note 13: "moving a plant or bug mound should require the move button, like moving furniture"):
  * the things that move only by the `move` command (the page's Move button), onto open floor this far round, never picked
  * up by your hand (`hold`) or carried by a critter: the flower pot, the Hearth's fruit plant and the mound (its bugs' home
  * goes with it). The tomato plants and the dayflowers in the beds stay rooted. (In a room with depth: in a flat room the
@@ -1977,7 +1977,7 @@ export const MOVE_BUTTON: Partial<Record<KindName, number>> = { pot: 3, plant: 3
 /** GF: what a critter's drink from the fountain says (its own note, so getting used to it is counted apart from the urn's). */
 export const FOUNTAIN_DRINK = 'drank from the fountain (cold and refreshing)';
 
-/** GF: how much of a drink of water's fill a drink from the fountain gives (Rob, 11/29: "halve the fountain number"). */
+/** GF: how much of a drink of water's fill a drink from the fountain gives ("halve the fountain number"). */
 export const FOUNTAIN_FILL_TIMES = 0.5;
 
 /** A drink of water (the urn's, and since GF the fountain's): its fill, calm and soothing, before its warmth (things/affordance.ts `waterByWarmth`). */
@@ -2031,7 +2031,7 @@ export const BOUNCE_KEEP = 0.7;
 export const STOP_SPEED = 1;
 
 /**
- * What stands solid on the floor of a room with depth (RR, the rules lane; Rob, 11/27: "critter can fully walk through
+ * What stands solid on the floor of a room with depth (RR, the rules lane: "critter can fully walk through
  * the trampoline", "... through bed"): half its size along the room and into it, in room units, from the 3D shapes'
  * own sizes (scene units / 0.172). A critter walks round it. The two with a `top` are stand-ons: a critter steps up onto
  * one to use it, and a thing put down on one sits on it. The tops are where the 3D page has always drawn a critter on

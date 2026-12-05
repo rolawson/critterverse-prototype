@@ -1,6 +1,6 @@
-// Thirteenth pass (11/20, Rob): more things ease upset, pointing only at what it sees, waking up, rest that rests, the
+// Thirteenth pass: more things ease upset, pointing only at what it sees, waking up, rest that rests, the
 // burn lesson that spreads, the plant, the water urn, boredom in a bare view, glimmers, the lava lamp's switch, things
-// that let it down, the jack's fun, and getting about tires it. And section 7's yuck lesson for "eat" (Rob's yes, 11/20).
+// that let it down, the jack's fun, and getting about tires it. And section 7's yuck lesson for "eat".
 
 import { describe, expect, it } from 'vitest';
 import { ATT, DEC, attentionInputLabels, attentionInputs, decisionInputLabels, decisionInputs } from './brain.ts';
@@ -347,7 +347,7 @@ describe('a plant that grows (section 8)', () => {
     };
     const upset = ['sprout', 'seedling', 'leafy', 'bud'].map((st) => look('plant', st).distress!);
     expect(upset.map((v) => Math.round(v * 1000) / 1000)).toEqual([-0.003, -0.006, -0.009, -0.012]);
-    // (Company: 0.08 a second in flower since 11/21, was 0.01. Rob: company it can find alone.)
+    // (Company: 0.08 a second in flower since 11/21, was 0.01: company it can find alone.)
     const company = defaultGenome().world.plantLookCompanyPerSec;
     expect(look('plant', 'sprout').loneliness).toBeCloseTo(-company * 0.2, 6);
     expect(look('plant in flower', 'flower').distress).toBeCloseTo(-0.015, 6);
@@ -816,7 +816,7 @@ describe('the lava lamp turns on and off (section 12)', () => {
   });
 });
 
-// (Section 13's let-down is a disappointment since 11/21, Rob: its tests are in disappointment.test.ts.)
+// (Section 13's let-down is a disappointment since 11/21: its tests are in disappointment.test.ts.)
 
 describe('the jack-in-the-box is scary and fun, and a little company (section 14)', () => {
   function pop(s: SimState): SimEvent[] {
@@ -935,7 +935,7 @@ describe('getting about tires it (section 15)', () => {
   });
 });
 
-describe('a yuck teaches "not that", not "don\'t eat" (section 7, Rob\'s yes 11/20)', () => {
+describe('a yuck teaches "not that", not "don\'t eat" (section 7)', () => {
   const weight = (s: SimState, input: number, verb: string): number => s.critters[0].brain.decision.inhFast[input * VERBS.length + V(verb)];
   const biteBall = (lesson: number) => {
     const g = defaultGenome();
@@ -995,7 +995,7 @@ describe('a yuck teaches "not that", not "don\'t eat" (section 7, Rob\'s yes 11/
   });
 });
 
-describe('by itself it only goes to sleep somewhere dark and quiet (Rob, 11/20)', () => {
+describe('by itself it only goes to sleep somewhere dark and quiet', () => {
   const tiredByTheBed = (g = defaultGenome()) => {
     const s = preH3Layout(createSim(3, g, 'full'));
     s.critters[0].chem.drives[D('tiredness')] = 0.8;

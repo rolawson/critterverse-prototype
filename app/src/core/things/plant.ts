@@ -12,7 +12,7 @@ import { presentKind, setState, together, worldGenome } from '../room.ts';
 import { glimmer } from './glimmers.ts';
 import { afterFlower, dropFruit, fruitStepSec, growsNow } from './fruit.ts';
 
-/** How fast the plant grows right now: faster under a window, faster watered (Rob), both at once their product. */
+/** How fast the plant grows right now: faster under a window, faster watered, both at once their product. */
 export function plantGrowRate(s: SimState, plant: WorldObject): number {
   const w = worldGenome(s).world;
   return (underWindow(s.room, plant.x, depthOf(plant)) >= 0 ? w.plantWindowTimes : 1) * (s.plant.wateredUntil > s.tick ? w.plantWaterTimes : 1);
@@ -76,7 +76,7 @@ export function plantCuring(s: SimState, me: Critter): boolean {
 }
 
 /**
- * The plant's slow cure (FD, Rob 11/23: superfoods that heal all ailments over time, whatever their temperature): every
+ * The plant's slow cure (FD: superfoods that heal all ailments over time, whatever their temperature): every
  * feeling eases a little, quietly, down to a floor; each low state is brought nearer its end. (A fever's clock runs faster
  * too: fever.ts.)
  */
@@ -101,7 +101,7 @@ export function useWater(s: SimState, urn: WorldObject): void {
 }
 
 /**
- * The urn, put down by the plant with water in it, waters the plant (Rob). The glimmer pays only if it wasn't watered.
+ * The urn, put down by the plant with water in it, waters the plant. The glimmer pays only if it wasn't watered.
  * `maker` is the critter that put it there, null for you.
  */
 export function water(s: SimState, maker: Critter | null, urn: WorldObject, ev: SimEvent[]): void {

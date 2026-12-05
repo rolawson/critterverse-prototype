@@ -14,7 +14,7 @@ import { DELIGHTED, HURT, SELF, secToTicks } from './base.ts';
 import { say, scheduleRedecide } from './critters.ts';
 
 /**
- * Fixing a wrong word (pass 15, Rob: let it play out, and let the player fix it with pat and scold). A scolding within
+ * Fixing a wrong word (pass 15: let it play out, and let the player fix it with pat and scold). A scolding within
  * `wrongWordSec` of starting an action that carried out a word it knows ("eat", and it jumped) weakens that word's link to
  * what it did and puts the word in doubt (`doubtWord` in language.ts). A word it is still unsure of gets the usual "no,
  * not that" instead (`denyPending`), so it isn't punished twice. One scolding, one correction.
@@ -56,7 +56,7 @@ export function noteActedOn(s: SimState, me: Critter): void {
 }
 
 /**
- * Its words for its two cries (Rob, 11/21: "good" and "no", or any word the player likes). Heard, one brings back a little
+ * Its words for its two cries ("good" and "no", or any word the player likes). Heard, one brings back a little
  * of that cry's feeling: its praise word a share of a pat's reward, its scold word a share of a scolding's punishment, at
  * its pull (which wears off if you never back it). No feeling changes: company, calm and rest still come from your hand.
  * It answers a word already on its mind like the Pat or Scold button, and its scold word corrects a word it just carried

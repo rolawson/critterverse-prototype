@@ -8,7 +8,7 @@
   --line: #cdbfa9;
   --soft: #e6dccd;
   --accent: #e2703a;
-  /* Blue and orange, never green against red (Rob is red-green colour blind); a label, a mark or a shape says it too. */
+  /* Blue and orange, never green against red (for red-green colour blindness); a label, a mark or a shape says it too. */
   --blue: #8fb4dc;
   --blue2: #2f6fb5;
   --orange: #d9691f;
@@ -194,7 +194,7 @@ h1.title {
   justify-self: center;
 }
 
-/* Pat and Scold are the size of the pictures beside them (Rob, 11/23: they were much bigger). */
+/* Pat and Scold are the size of the pictures beside them (they were much bigger). */
 .act {
   height: 52px;
   min-height: 52px;
@@ -308,7 +308,7 @@ canvas#stage.onpiece {
   cursor: grab;
 }
 
-/* The map of the whole room lies on the front of the floor, below where things stand (Rob, 11/22). */
+/* The map of the whole room lies on the front of the floor, below where things stand. */
 canvas.minimap {
   display: block;
   position: absolute;
@@ -543,7 +543,7 @@ button.again {
   height: 36px;
 }
 
-/* Words on their own are plain: only what can be tapped is boxed (Rob, 11/23). */
+/* Words on their own are plain: only what can be tapped is boxed. */
 .hint .hw {
   font-weight: 700;
   font-size: 16px;
@@ -1163,7 +1163,7 @@ body.aa #why {
 
 .hcold {
   left: 0;
-  /* Much darker than --blue, which means "well" on the bars beside it (Rob, 11/24). */
+  /* Much darker than --blue, which means "well" on the bars beside it. */
   background: #1f4e96;
   border-radius: 5.5px 0 0 5.5px;
 }

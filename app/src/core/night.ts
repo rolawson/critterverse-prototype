@@ -1,4 +1,4 @@
-// The night switch (HT slice 5, Rob 11/29: "the day/night cycle and effect on critters stays out for now. just the toggle
+// The night switch (HT slice 5: "the day/night cycle and effect on critters stays out for now. just the toggle
 // and object effects"): the sun-and-moon button turns `SimState.night` on and off, saved with the world. It is yours alone,
 // like the harm dial: no critter presses it. It changes no critter's feelings or sleep. What reads it (things/fruit.ts
 // `growsNow` and `nightNow`): most plants pause and the datulip grows and opens (living/plants.ts, crops.ts); the bees and
