@@ -1,21 +1,29 @@
 # Critterverse
 
-A small virtual pet that is born knowing no words, and learns yours.
-
 [![CI](https://github.com/rolawson/critterverse-prototype/actions/workflows/ci.yml/badge.svg)](https://github.com/rolawson/critterverse-prototype/actions/workflows/ci.yml)
+
+**A tiny creature with a mind of its own.**
+
+Critterverse is a virtual pet that hatches knowing nothing, not even which things are food, and works its world out for itself. Feed it, comfort it, play with it, and it learns from everything you do: a pat says "yes, that", a fright teaches it to keep away. No two turn out the same, because each one is raised by you. Leave it alone too long and it gets lonely, then sick. Bring in a second critter, and they get to know each other and comfort each other.
+
+**Talk to it, and it learns your words.** Any words, in any language: point at the ball and say "blorp", and blorp is what the ball is called. Within a few minutes it answers to its name and does what you ask, and a second critter picks up words from the first. There's no chatbot inside, just a small learning brain of its own, and a panel shows what it's looking at, what it chose and why, so you can watch it think.
 
 **Play it:** [https://rolawson.github.io/critterverse-prototype/](https://rolawson.github.io/critterverse-prototype/)
 **Read the one-page write-up:** [write-up/one-page.md](write-up/one-page.md)
 
 You don't need to install anything to play. Open the link, read the hint under the room, and follow it.
 
+![A newborn critter in its room with a ball and a doll, and its feelings in the panel beside it](write-up/room.png)
+
 ## What it is
 
-You teach the pet by typing (or speaking) a word and pointing at something. You pat it when it gets it right. A pat means "yes, that". A scold means "no, not that". It can learn a name for a thing, a name for an action, its own name, and two- or three-word commands like "spot push ball". "blorp" works as well as "ball".
+It hatches into a room full of things to play with, eat, climb and be scared of, with feelings that creep up: hungry, tired, bored, lonely, upset, sore and scared. It works out for itself what helps. You can feed it by hand, drag things to it, pat it ("yes, that") or scold it ("no, not that"), and it learns from each. Things in the room make sounds, glow and give off warmth, and it feels hot and cold. If it is left alone and miserable for too long, it falls ill and can die.
+
+Add a second critter and the two get to know each other: they learn each other's names, comfort each other, and pick up words from each other's chatter.
+
+Words are the deepest way to play, and they're optional. Type or say a word while pointing at something, and pat it when it gets it right. It can learn a name for a thing, a name for an action, its own name, words for how it feels, and two- or three-word commands like "spot push ball". "blorp" works as well as "ball".
 
 There is no language model inside the pet. Its brain is a small learning network of its own. A panel beside the room shows what it is looking at, what it chose to do and why, so you can see the learning happen.
-
-It also has feelings that creep up (hunger, tiredness, boredom, loneliness, fear, pain), a room full of things to play with, and a health bar. If it is left alone and miserable for too long, it dies. That makes the words matter: the better you teach it, the better you can look after it.
 
 ## How it learns, in four lines
 
@@ -24,7 +32,7 @@ It also has feelings that creep up (hunger, tiredness, boredom, loneliness, fear
 3. If you point first, the word becomes the name of that thing. If you say a word with no pointing, it tries actions out loud until you pat the right one.
 4. Pats and scolds change what it does next.
 
-The decisions, the measurements and what I still don't know are in the [one-page write-up](write-up/one-page.md). The full build log is in [app/NOTES.md](app/NOTES.md). The design brief is [DESIGN.md](DESIGN.md).
+The decisions, the measurements and what I still don't know are in the [one-page write-up](write-up/one-page.md). The full build log is in [app/NOTES.md](app/NOTES.md).
 
 ## Run it on your computer
 
@@ -64,7 +72,7 @@ Add `?seed=7` to the address to start the same newborn every time. A page opened
 | `app/src/view/` | The page: drawing, the text box, the mic, the thinking panel. |
 | `app/scripts/` | The measuring script and the field-notes script. |
 | `write-up/` | The one-page write-up. |
-| `DESIGN.md` | Where the game is going, and why. |
+| `WORLD.md` | The world the game is growing into. |
 | `.github/workflows/` | Tests on every push, and the play-link build. |
 | `LICENSE` | The licence. |
 
